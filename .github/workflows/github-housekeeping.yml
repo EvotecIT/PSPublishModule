@@ -25,5 +25,6 @@ jobs:
       config_path: ./.powerforge/github-housekeeping.json
       apply: ${{ (github.event_name == 'workflow_dispatch' && inputs.apply == 'true') || (github.event_name != 'workflow_dispatch' && vars.POWERFORGE_GITHUB_HOUSEKEEPING_APPLY == 'true') }}
       powerforge_ref: ${{ github.sha }}
+      upload_reports: ${{ github.event_name == 'workflow_dispatch' }}
     secrets:
       github-token: ${{ secrets.GITHUB_TOKEN }}

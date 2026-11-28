@@ -58,6 +58,11 @@ on:
         required: false
         default: ""
         type: string
+      upload_reports:
+        description: Upload the JSON and Markdown reports as a workflow artifact.
+        required: false
+        default: true
+        type: boolean
     secrets:
       github-token:
         required: false
@@ -162,7 +167,7 @@ jobs:
           summary-path: ${{ steps.resolved.outputs.summary_path }}
 
       - name: Upload housekeeping reports
-        if: always()
+        if: ${{ always() && inputs.upload_reports }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ${{ steps.resolved.outputs.report_artifact_name }}
