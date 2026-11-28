@@ -313,8 +313,14 @@ jobs:
       pages: write
       id-token: write
     steps:
+      - name: Record Pages source as the event commit
+        if: ${{ inputs.skip_superseded_pages_deployments && github.ref_type == 'branch' && needs.build.outputs.source_sha == github.sha && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        id: pages_source
+        shell: pwsh
+        run: Write-Host 'The Pages artifact was built from the event commit.'
+
       - name: Checkout shared Pages deployment check
-        if: ${{ inputs.skip_superseded_pages_deployments && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref_type == 'branch' && needs.build.outputs.source_sha == github.sha }}
+        if: ${{ steps.pages_source.outcome == 'success' && (github.event_name == 'push' || github.event_name == 'schedule') }}
         id: pages_check_source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -325,7 +331,7 @@ jobs:
           sparse-checkout: Build/Resolve-PowerForgePagesPublish.ps1
           sparse-checkout-cone-mode: false
 
-      - name: Verify Pages publish order for the event commit
+      - name: Check whether a newer revision is already deployed
         if: ${{ steps.pages_check_source.outcome == 'success' }}
         id: pages_candidate
         shell: pwsh

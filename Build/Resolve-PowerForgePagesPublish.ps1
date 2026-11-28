@@ -20,8 +20,13 @@ $headers = @{
     'X-GitHub-Api-Version' = '2022-11-28'
 }
 
-function Read-GitHub([string] $Path) {
-    Invoke-RestMethod -Uri "$api/$Path" -Headers $headers -TimeoutSec 15 -MaximumRetryCount 2
+function Read-GitHub {
+    param([string] $Path, [switch] $AllowMissing)
+    try {
+        Invoke-RestMethod -Uri "$api/$Path" -Headers $headers -TimeoutSec 15 -MaximumRetryCount 2 -RetryIntervalSec 1
+    } catch [Microsoft.PowerShell.Commands.HttpResponseException] {
+        if (!$AllowMissing -or $_.Exception.Response.StatusCode -ne [Net.HttpStatusCode]::NotFound) { throw }
+    }
 }
 
 $page = 1
@@ -44,21 +49,23 @@ do {
         # Pages records the event SHA. Require proof that this publisher checked that its build used that SHA.
         $receipt = [Regex]::Match($published.log_url, $jobUrl, 'IgnoreCase')
         $jobId = $receipt.Groups['job'].Value
-        try {
-            $job = Read-GitHub "actions/jobs/$jobId"
-        } catch [Microsoft.PowerShell.Commands.HttpResponseException] {
-            if ($_.Exception.Response.StatusCode -ne [Net.HttpStatusCode]::NotFound) { throw }
+        $job = Read-GitHub "actions/jobs/$jobId" -AllowMissing
+        if ($null -eq $job) {
             Write-Host 'The latest Pages deployment has no retained publisher job. Its source cannot order this publish.'
             return
         }
         $sourceProof = $job.steps | Where-Object {
-            $_.name -eq 'Verify Pages publish order for the event commit' -and $_.conclusion -eq 'success'
+            $_.name -eq 'Record Pages source as the event commit' -and $_.conclusion -eq 'success'
         } | Select-Object -First 1
         if ([string]$job.run_id -ne $receipt.Groups['run'].Value -or $null -eq $sourceProof) {
             return
         }
 
-        $comparison = Read-GitHub "compare/$SourceSha...${publishedSha}?per_page=1"
+        $comparison = Read-GitHub "compare/$SourceSha...${publishedSha}?per_page=1" -AllowMissing
+        if ($null -eq $comparison) {
+            Write-Host 'GitHub could not compare the commits. There is no verified descendant deployment.'
+            return
+        }
         if ($comparison.status -eq 'ahead') {
             Write-Host "Skipping Pages publish for $SourceSha because its descendant $publishedSha is already deployed."
             'superseded=true' >> $env:GITHUB_OUTPUT

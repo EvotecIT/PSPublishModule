@@ -336,7 +336,7 @@ Prefer `--site-config` over hardcoded route lists so route coverage stays aligne
 
 The reusable `powerforge-website-deploy.yml` queues Pages publication per repository. Site builds can still run in parallel, and a failed publication can still retry its staged artifact.
 
-If automatic push and scheduled builds publish their event commit, set `skip_superseded_pages_deployments: true`. A successful Pages deployment from a guarded run on the same branch can supersede an older candidate. The publisher verifies the previous Actions job before comparing commits. Manual runs, tag runs and explicit alternate build revisions can still publish. Callers with their own post-publish jobs can check `needs.<job>.outputs.pages_deployed == 'true'` before using the new deployment.
+Set `skip_superseded_pages_deployments: true` to skip an automatic branch build when a descendant has already been published. The publisher verifies that the previous deployment was built from its event commit before comparing commits. A manual publish of the branch head can supersede an older automatic build. Manual runs, tag runs and explicit alternate build revisions can still publish. Callers with their own post-publish jobs can check `needs.<job>.outputs.pages_deployed == 'true'` before using the new deployment.
 
 Let existing Pages publishers finish before updating the workflow pin. GitHub can rerun older jobs with their original pin, so those jobs may publish independently of the new queue.
 

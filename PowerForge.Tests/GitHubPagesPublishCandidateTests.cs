@@ -12,6 +12,7 @@ public sealed class GitHubPagesPublishCandidateTests
     [InlineData("diverged", false)]
     [InlineData("unguarded", false)]
     [InlineData("other-ref", false)]
+    [InlineData("unknown-ancestry", false)]
     [InlineData(null, false)]
     public async Task SkipsOnlyWhenASuccessfulPagesDeploymentContainsTheCandidate(string? comparison, bool superseded)
     {
@@ -34,10 +35,10 @@ public sealed class GitHubPagesPublishCandidateTests
                 [{"state":"success","environment_url":"https://docs.example/","log_url":"https://github.com/example/docs/actions/runs/4/job/5"}]
                 """,
             [$"{repo}/actions/jobs/5"] = $$"""
-                {"run_id":4,"steps":[{"name":"Verify Pages publish order for the event commit","conclusion":"{{(comparison == "unguarded" ? "skipped" : "success")}}"}]}
+                {"run_id":4,"steps":[{"name":"Record Pages source as the event commit","conclusion":"{{(comparison == "unguarded" ? "skipped" : "success")}}"}]}
                 """
         };
-        if (comparison is not null and not "unguarded" and not "other-ref")
+        if (comparison is "ahead" or "behind" or "diverged")
             responses.Add($"{repo}/compare/{candidate}...{deployed}", $$"""{"status":"{{comparison}}"}""");
 
         var port = LoopbackHttpListener.GetCandidatePort();
@@ -48,7 +49,8 @@ public sealed class GitHubPagesPublishCandidateTests
         var startInfo = new ProcessStartInfo("pwsh")
         {
             UseShellExecute = false,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            RedirectStandardOutput = true
         };
         foreach (var arg in new[] { "-NoProfile", "-File", Path.Combine(RepoRootLocator.Find(), "Build", "Resolve-PowerForgePagesPublish.ps1"), "-SourceSha", candidate, "-Branch", branch })
             startInfo.ArgumentList.Add(arg);
@@ -62,16 +64,19 @@ public sealed class GitHubPagesPublishCandidateTests
         try
         {
             var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+            var log = process.StandardOutput.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token);
             Assert.True(process.ExitCode == 0, await errors);
             Assert.Equal(superseded ? "superseded=true" : string.Empty, (await File.ReadAllTextAsync(output, timeout.Token)).Trim());
+            if (comparison == "unknown-ancestry")
+                Assert.Contains("There is no verified descendant deployment", await log, StringComparison.Ordinal);
         }
         finally
         {
             if (!process.HasExited) process.Kill(entireProcessTree: true);
             listener.Stop();
-            await server;
             File.Delete(output);
+            await server;
         }
     }
 
@@ -81,7 +86,7 @@ public sealed class GitHubPagesPublishCandidateTests
         {
             HttpListenerContext context;
             try { context = await listener.GetContextAsync().WaitAsync(cancellationToken); }
-            catch (HttpListenerException) when (!listener.IsListening) { return; }
+            catch (Exception error) when (!listener.IsListening && error is HttpListenerException or ObjectDisposedException) { return; }
 
             var request = context.Request;
             var path = request.Url!.AbsolutePath;

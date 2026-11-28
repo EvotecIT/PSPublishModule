@@ -120,7 +120,7 @@ public sealed class GitHubWebsiteDeployGuardrailTests
         malformedGate["failOnNewIssues"] = 1;
         var malformedGateResult = RunGuardrailWithStep(malformedGate);
         Assert.NotEqual(0, malformedGateResult.ExitCode);
-        Assert.Contains("no resolved ci seo-doctor step gates", malformedGateResult.Output, StringComparison.Ordinal);
+        Assert.Contains("seo-doctor step gates deployment", malformedGateResult.Output, StringComparison.Ordinal);
 
         var excludedFromCi = CreateSafeSeoDoctorStep();
         excludedFromCi["modes"] = new[] { "dev" };
