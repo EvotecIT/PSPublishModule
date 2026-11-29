@@ -30,6 +30,8 @@ jobs:
 For immutable pinning, use the same PSPublishModule commit SHA for both the reusable workflow ref and `powerforge-ref`.
 
 The reusable workflow uploads the generated JSON and Markdown reports as an artifact by default.
+Set `upload_reports: false` under the reusable workflow's `with` block to use the job summary without uploading a report artifact. This lets housekeeping run when GitHub Actions artifact storage is full.
+PSPublishModule's scheduled GitHub Housekeeping runs use the job summary. Manual runs also upload the reports.
 
 For self-hosted runner disk cleanup, use the dedicated reusable workflow entrypoint:
 
