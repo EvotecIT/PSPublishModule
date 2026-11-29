@@ -1,3 +1,5 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using PowerForge.Generators.Fluent;
 using Xunit;
@@ -29,6 +31,10 @@ public sealed class FluentGeneratorMutatorCoverageTests {
                 }
 
                 [Fluent] public class Board : BoardStage { }
+
+                [Fluent] public abstract class AbstractBoard {
+                    [FluentInline] public Layout Layout { get; } = new Layout();
+                }
             }
 
             namespace Sample {
@@ -44,14 +50,18 @@ public sealed class FluentGeneratorMutatorCoverageTests {
                     internal new void SetDepth(int panel) { Depth = -panel; }
                 }
 
+                [Fluent] public sealed class AbstractPanel : Shared.AbstractBoard { }
+
                 public static class Usage {
                     public static object[] Run() {
                         var panel = new Panel().Depth(4);
-                        return new object[] { new Widget().Depth(3).Depth, panel.Layout.Depth, panel.Depth };
+                        var abstractPanel = new AbstractPanel().Size(6).Depth(7);
+                        return new object[] { new Widget().Depth(3).Depth, panel.Layout.Depth, panel.Depth,
+                            abstractPanel.Layout.Size, abstractPanel.Layout.Depth };
                     }
                 }
             }
-            """, 3, 4, 0);
+            """, 3, 4, 0, 6, 7);
     }
 
     [Fact]
@@ -68,6 +78,7 @@ public sealed class FluentGeneratorMutatorCoverageTests {
                     public Button(int id) { }
                     public bool? Visible { get; set; }
                     public bool? Enabled { get; set; }
+                    public bool? Ready { get; set; }
                     public bool? Tagged { get; set; }
                     public string Log = "";
                     [FluentMutator] internal void SetMode(string mode = "generated") { Log += mode; }
@@ -76,6 +87,7 @@ public sealed class FluentGeneratorMutatorCoverageTests {
 
                 public class SpecialButton : Button { public SpecialButton() : base(0) { } }
                 public class OtherTag : Button, ITagged<Button> { public OtherTag() : base(0) { } }
+                public class LimitedButton : Button { public LimitedButton(int id) : base(id) { } }
 
                 [Fluent]
                 public sealed class Switch : Control { public bool? Visible { get; set; } }
@@ -88,29 +100,87 @@ public sealed class FluentGeneratorMutatorCoverageTests {
                 public static class ControlExtensions {
                     public static T Visible<T>(this T target, string mode = "optional") where T : Control => target;
                     public static T Enabled<T>(this T target, string mode = "optional") where T : Control, new() => target;
+                    public static T Ready<T>(this T target, string mode = "optional") where T : Button, new() => target;
                     public static T Tagged<T>(this T target, string mode = "optional") where T : Button, ITagged<T> => target;
                     public static T Mode<T>(this T target, bool mode = true) where T : Control => target;
                     public static T Depth<T>(this T target, string mode = "optional") where T : Button, new() => target;
-                    public static Model<T> Visible<T>(this Model<T> target, string mode = "optional") => target;
+                    public static Model<T> Visible<T>(this Model<T> target, string mode = "optional") where T : struct => target;
                 }
 
                 public static class Usage {
                     public static object[] Run() {
-                        var button = new Button(1).Visible().Enabled().Mode().Mode("explicit").Depth();
-                        SpecialButton special = new SpecialButton().Enabled().Depth();
-                        return new object[] { button.Visible == null, button.Enabled == true, button.Log,
+                        var button = new Button(1).Visible().Enabled().Ready().Mode().Mode("explicit").Depth();
+                        SpecialButton special = new SpecialButton().Ready().Depth();
+                        LimitedButton limited = new LimitedButton(1).Enabled();
+                        return new object[] { button.Visible == null, button.Enabled == true, button.Ready == true, button.Log,
                             new SpecialButton().Visible().Visible == null, new OtherTag().Tagged().Tagged == true,
                             new Switch().Visible().Visible == true, new Model<int>().Visible().Visible == null,
-                            special.Enabled == null, special.Log };
+                            special.Ready == null, special.Log, limited.Enabled == true };
                     }
                 }
             }
-            """, true, true, "explicit3", true, true, true, true, true, "");
+            """, true, true, true, "explicit3", true, true, true, true, true, "", true);
+    }
+
+    [Fact]
+    public void ReferencedSetterDoesNotCountAsAnInheritedInlineMutator() {
+        var (reference, referenceDiagnostics) = TestCompiler.Run("""
+            using PowerForge.Fluent;
+
+            namespace Shared {
+                public sealed class Layout {
+                    public int Depth;
+                    [FluentMutator] public void SetDepth(int depth) { Depth = depth; }
+                }
+
+                public abstract class Stage {
+                    [FluentInline] public virtual Layout Layout { get; } = new Layout();
+                }
+
+                [Fluent] public class Board : Stage {
+                    public override Layout Layout { get; } = new Layout();
+                    public int Depth { get; set; }
+                }
+            }
+            """, LanguageVersion.Latest, null, new FluentGenerator());
+        Assert.Empty(referenceDiagnostics);
+        using var image = new MemoryStream();
+        Assert.True(reference.Emit(image).Success);
+        byte[] bytes = image.ToArray();
+        var (compilation, diagnostics) = TestCompiler.Run("""
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                [Fluent] public sealed class Panel : Shared.Board {
+                    public new int Depth { get; set; }
+                }
+
+                public static class Usage {
+                    public static object[] Run() {
+                        var panel = new Panel().Depth(4);
+                        return new object[] { panel.Depth, panel.Layout.Depth };
+                    }
+                }
+            }
+            """, LanguageVersion.Latest, null, new[] { MetadataReference.CreateFromImage(bytes) }, new FluentGenerator());
+        Assert.Empty(diagnostics);
+        Assembly referenced = Assembly.Load(bytes);
+        ResolveEventHandler resolve = (_, args) => args.Name == referenced.FullName ? referenced : null;
+        AppDomain.CurrentDomain.AssemblyResolve += resolve;
+        try {
+            AssertUsage(compilation, 4, 0);
+        } finally {
+            AppDomain.CurrentDomain.AssemblyResolve -= resolve;
+        }
     }
 
     private static void AssertUsage(string source, params object[] expected) {
         var (compilation, diagnostics) = TestCompiler.Run(source, LanguageVersion.Latest, null, new FluentGenerator());
         Assert.Empty(diagnostics);
+        AssertUsage(compilation, expected);
+    }
+
+    private static void AssertUsage(Compilation compilation, params object[] expected) {
         var usage = TestCompiler.Load(compilation).GetType("Sample.Usage")!.GetMethod("Run")!;
         Assert.Equal(expected, (object[])usage.Invoke(null, null)!);
     }

@@ -381,7 +381,7 @@ namespace PowerForge.Generators.Fluent {
                     IPropertySymbol origin = OriginalProperty(property);
                     INamedTypeSymbol owner = origin.ContainingType;
                     if (!Prefixed && Attribute(origin, FluentAttributes.Inline) != null
-                        && BaseTypes(_type).Skip(1).Any(parent => _emitter.GeneratedInlineMutators(parent, origin))) {
+                        && BaseTypes(_type).Skip(1).Any(parent => IsGeneratingMutatorBase(parent) && _emitter.GeneratedInlineMutators(parent, origin))) {
                         return true;
                     }
                     return !SymbolEqualityComparer.Default.Equals(owner, _type) && !owner.IsSealed
@@ -703,11 +703,11 @@ namespace PowerForge.Generators.Fluent {
                         && m.Parameters.Skip(1).All(parameter => parameter.IsOptional || parameter.IsParams)
                         && Compilation.IsSymbolAccessibleWithin(m, Compilation.Assembly))) {
                         if (CanTieGeneratedReceiver(method)) { return DefaultConflict.Receiver; }
-                        // A subtype can satisfy additional constraints even when the declaring type cannot. Give the declaring
-                        // receiver a default overload, so a handwritten identity conversion still wins on that subtype.
+                        // An extension constrained to this very type previously owned the argless call for the whole
+                        // hierarchy. If extra constraints rule out this receiver, give it a default overload without
+                        // displacing the handwritten extension on subtypes that can already call it.
                         if (!_type.IsSealed && method.TypeParameters.Length == 1 && method.Parameters[0].Type is ITypeParameterSymbol self
-                            && !self.HasValueTypeConstraint && self.ConstraintTypes.Where(type => type.TypeKind == TypeKind.Class)
-                                .All(type => Derives(_type, type) || Derives(type, _type) || ContainsTypeParameter(type))) {
+                            && self.ConstraintTypes.Any(type => SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, _type.OriginalDefinition))) {
                             conflict = DefaultConflict.Subtype;
                         }
                     }
@@ -722,8 +722,10 @@ namespace PowerForge.Generators.Fluent {
                     if (!_type.IsGenericType) {
                         return !method.IsGenericMethod && SymbolEqualityComparer.Default.Equals(receiver, _type);
                     }
-                    return method.IsGenericMethod && SymbolEqualityComparer.Default.Equals(receiver.OriginalDefinition, _type.OriginalDefinition)
-                        && method.TypeParameters.All(type => Mentions(receiver, type)) && method.ReduceExtensionMethod(_type) != null;
+                    // A matching named receiver can tie for closed constructions even when the open type's parameters
+                    // do not imply the handwritten method's constraints. Preserve the existing default on that extension.
+                    return SymbolEqualityComparer.Default.Equals(receiver.OriginalDefinition, _type.OriginalDefinition)
+                        && method.TypeParameters.All(type => Mentions(receiver, type));
                 }
 
                 private static bool Mentions(ITypeSymbol type, ITypeParameterSymbol parameter) => type switch {

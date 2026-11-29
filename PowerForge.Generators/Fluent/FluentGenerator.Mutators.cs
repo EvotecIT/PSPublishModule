@@ -19,8 +19,9 @@ namespace PowerForge.Generators.Fluent {
 
             private bool MutatorGenerated(INamedTypeSymbol owner, string signature, IMethodSymbol method, IPropertySymbol? inlineProperty = null) {
                 if (!SymbolEqualityComparer.Default.Equals(owner.ContainingAssembly, _compilation.Assembly)) {
-                    return (inlineProperty == null || Properties(owner).Any(property =>
-                        SymbolEqualityComparer.Default.Equals(OriginalProperty(property).OriginalDefinition, inlineProperty.OriginalDefinition)))
+                    // A method in an older reference can share a signature with an inherited inline mutator.
+                    // Only that property's declaring owner supplies the convention lookup used by older output.
+                    return (inlineProperty == null || SymbolEqualityComparer.Default.Equals(owner.OriginalDefinition, inlineProperty.ContainingType.OriginalDefinition))
                         && ConventionGenerated(owner, signature);
                 }
                 return _emittedMutators.TryGetValue(owner.OriginalDefinition, out var emitted)
@@ -29,14 +30,9 @@ namespace PowerForge.Generators.Fluent {
                     && SymbolEqualityComparer.Default.Equals(mutator.InlineProperty?.OriginalDefinition, inlineProperty?.OriginalDefinition);
             }
 
-            private bool GeneratedInlineMutators(INamedTypeSymbol owner, IPropertySymbol property) {
-                if (SymbolEqualityComparer.Default.Equals(owner.ContainingAssembly, _compilation.Assembly)) {
-                    return _emittedMutators.TryGetValue(owner.OriginalDefinition, out var emitted) && emitted.Values.Any(mutator =>
-                        SymbolEqualityComparer.Default.Equals(mutator.InlineProperty?.OriginalDefinition, property.OriginalDefinition));
-                }
-                return property.Type is INamedTypeSymbol option && Mutators(option).Any(mutator =>
-                    MutatorGenerated(owner, SignatureKey(mutator.Name, mutator.Method.Parameters.Select(parameter => parameter.Type)), mutator.Method, property));
-            }
+            private bool GeneratedInlineMutators(INamedTypeSymbol owner, IPropertySymbol property) =>
+                _emittedMutators.TryGetValue(owner.OriginalDefinition, out var emitted) && emitted.Values.Any(mutator =>
+                    SymbolEqualityComparer.Default.Equals(mutator.InlineProperty?.OriginalDefinition, property.OriginalDefinition));
 
             // The [FluentMutator] methods of a type, declared or inherited (the most derived override of each), with their
             // fluent names. A method with the wrong shape is reported once, where it is declared, and left out; a method of a
