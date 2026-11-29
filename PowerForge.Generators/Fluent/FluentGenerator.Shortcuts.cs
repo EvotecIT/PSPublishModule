@@ -161,7 +161,6 @@ namespace PowerForge.Generators.Fluent {
                         foreach ((string name, IMethodSymbol target, string summary, string valueSummary) in forwards) {
                             AppendForward(name, target, summary, valueSummary);
                         }
-                        AppendMutators(option);
                         foreach (IPropertySymbol member in Properties(option)) {
                             if (!forwarded.Contains(member.Name)) {
                                 AppendConvention(member);
@@ -177,29 +176,38 @@ namespace PowerForge.Generators.Fluent {
                     IsReadable(property) && property.Type is INamedTypeSymbol option && property.Type.NullableAnnotation != NullableAnnotation.Annotated
                         && CollectionItem(property.Type) == null && _emitter.IsSettingsType(option) ? option : null;
 
-                // The mutators inlined properties bring are the canonical write path whatever the declaration order, so their
-                // signatures are reserved before any property setter can take them. That includes a property a generated base
-                // covers: its methods come from the base, and this type's setter must not win over them.
-                private void ReserveInlineMutators(IEnumerable<IPropertySymbol> properties) {
+                // Inline mutators take precedence over property setters. For a covered property, only reuse a mutator its
+                // declaring base generated and the caller can reach. A sealed type can expose a mutator from another namespace.
+                private void AppendInlineMutators(IEnumerable<IPropertySymbol> properties) {
                     foreach (IPropertySymbol property in properties) {
                         // A covered property's methods are the ones its generated base declaration emits, so that declaration
                         // decides whether it is inlined, not an override's own attributes.
-                        IPropertySymbol declaring = property;
-                        bool covered = CoveredByBase(property);
-                        if (covered) {
-                            while (declaring.OverriddenProperty != null) { declaring = declaring.OverriddenProperty; }
-                        }
+                        bool covered = CoveredByBase(property, includeHiddenInline: true);
+                        IPropertySymbol declaring = covered ? OriginalProperty(property) : property;
                         if (Attribute(declaring, FluentAttributes.Inline) == null || InlineType(declaring) is not INamedTypeSymbol option
                             || !Forced(declaring) && FreshGetterReason(declaring, Compilation) != null) {
                             continue;
                         }
-                        // A referenced base reserves only what it generated: one built with Prefixed naming has no inline methods.
-                        bool local = SymbolEqualityComparer.Default.Equals(declaring.ContainingType.ContainingAssembly, Compilation.Assembly);
-                        foreach ((IMethodSymbol method, string name) in _emitter.Mutators(option)) {
-                            string key = SignatureKey(name, method.Parameters.Select(p => p.Type));
-                            if (!covered || local || _emitter.ConventionGenerated(declaring.ContainingType, key)) {
-                                _mutated.Add(key);
+                        _via = declaring;
+                        try {
+                            foreach ((IMethodSymbol method, string name) in _emitter.Mutators(option)) {
+                                string signature = SignatureKey(name, method.Parameters.Select(p => p.Type));
+                                INamedTypeSymbol[] emitters = BaseTypes(_type).Skip(1).Where(owner => IsGeneratingMutatorBase(owner)
+                                    && _emitter.MutatorGenerated(owner, signature, method, declaring)).ToArray();
+                                if (emitters.Any(CanInheritMutatorFrom)) {
+                                    _mutated.Add(signature);
+                                    AppendInheritedMutatorDefault(method, name);
+                                } else if (!covered || emitters.Length > 0) {
+                                    AppendMutator(method, name);
+                                }
                             }
+                            if (covered && _emitter._conditionalDefaults.Count > 0 && CoveredByBase(property)) {
+                                foreach (IPropertySymbol member in Properties(option)) {
+                                    AppendInheritedSwitchDefault(member);
+                                }
+                            }
+                        } finally {
+                            _via = null;
                         }
                     }
                 }
@@ -215,7 +223,7 @@ namespace PowerForge.Generators.Fluent {
                     }
                     if (Prefixed ? Taken(name, value.Type) || !_generated.Add(name + "(" + value.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ")")
                         : !Claim(_via?.Locations.FirstOrDefault() ?? target.Locations.FirstOrDefault(), _via == null ? target.Name : _via.Name + "." + name, name, value.Type)) { return; }
-                    string owner = _via == null ? _receiver : _receiver + "." + Escape(_via.Name);
+                    string owner = _via == null ? _receiver : InlineTarget(_via);
                     AppendMethod(Doc(summary, valueSummary, value.Name), Escape(name), ", " + value.Type.ToDisplayString(TypeFormat) + " " + Escape(value.Name),
                         "            " + target.ContainingType.ToDisplayString(TypeFormat) + "." + Escape(target.Name) + "(" + owner + ", " + Escape(value.Name) + ");\n");
                 }
@@ -243,7 +251,7 @@ namespace PowerForge.Generators.Fluent {
                                 AppendMethod("        /// <summary>" + (attribute.NamedArguments.FirstOrDefault(a => a.Key == "Summary").Value.Value as string ?? "Applies the " + new XText(name) + " preset of " + Cref(property) + ".") + "</summary>\n"
                                     + "        /// <param name=\"" + _receiver.TrimStart('@') + "\">The instance.</param>\n"
                                     + "        /// <returns>The same instance.</returns>\n", name, string.Empty,
-                                    "            " + preset.ContainingType.ToDisplayString(TypeFormat) + "." + Escape(preset.Name) + "(" + _receiver + "." + Escape(_via.Name) + ");\n");
+                                    "            " + preset.ContainingType.ToDisplayString(TypeFormat) + "." + Escape(preset.Name) + "(" + InlineTarget(_via) + ");\n");
                             }
                             continue;
                         }

@@ -291,7 +291,18 @@ namespace PowerForge.Generators.Fluent {
                 Builder builder = new Builder(this, type, types);
                 string? source = builder.Build();
                 _signatures[type.OriginalDefinition] = builder.Generated;
+                if (builder.EmittedMutators.Count > 0) {
+                    _emittedMutators[type.OriginalDefinition] = builder.EmittedMutators;
+                }
+                if (builder.ConditionalDefaults.Count > 0) {
+                    _conditionalDefaults[type.OriginalDefinition] = builder.ConditionalDefaults;
+                }
                 return source;
+            }
+
+            private static IPropertySymbol OriginalProperty(IPropertySymbol property) {
+                while (property.OverriddenProperty != null) { property = property.OverriddenProperty; }
+                return property;
             }
 
             private sealed partial class Builder {
@@ -331,8 +342,13 @@ namespace PowerForge.Generators.Fluent {
                         .Select(p => p.Type).OfType<INamedTypeSymbol>().SelectMany(t => emitter.InlineForwards(t)))
                         .Select(forward => forward.Target.Parameters[1].Name), StringComparer.Ordinal);
                     // So are the mutators of the type and of its inlined settings types, with all their parameter names.
-                    parameters.UnionWith(emitter._settings.Prefixed ? Enumerable.Empty<string>() : new[] { type }.Concat(Properties(type).Where(p => Attribute(p, FluentAttributes.Inline) != null).Select(p => p.Type).OfType<INamedTypeSymbol>())
+                    parameters.UnionWith(emitter._settings.Prefixed ? Enumerable.Empty<string>() : new[] { type }.Concat(Properties(type)
+                        .Select(p => CoveredByBase(p, includeHiddenInline: true) ? OriginalProperty(p) : p)
+                        .Where(p => Attribute(p, FluentAttributes.Inline) != null).Select(p => p.Type).OfType<INamedTypeSymbol>())
                         .SelectMany(t => emitter.Mutators(t)).SelectMany(mutator => mutator.Method.Parameters).Select(parameter => parameter.Name));
+                    if (!emitter._settings.Prefixed) {
+                        parameters.UnionWith(InheritedDefaultParameterNames());
+                    }
                     bool Clashes(string name) => Reserved.Contains(name) || parameters.Contains(name);
                     for (int attempt = 0; Clashes(receiver.TrimStart('@')); attempt++) {
                         receiver = stem + "Instance" + (attempt == 0 ? string.Empty : attempt.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -368,10 +384,16 @@ namespace PowerForge.Generators.Fluent {
                 // base's generic methods; generating it again would make calls ambiguous. That base may be in a referenced library
                 // that generated its own methods. An abstract base's methods still get non-generic copies on sealed types, which
                 // win overload resolution.
-                private bool CoveredByBase(IPropertySymbol property) {
-                    IPropertySymbol origin = property;
-                    while (origin.OverriddenProperty != null) { origin = origin.OverriddenProperty; }
+                private bool CoveredByBase(IPropertySymbol property, bool includeHiddenInline = false) {
+                    IPropertySymbol origin = OriginalProperty(property);
                     INamedTypeSymbol owner = origin.ContainingType;
+                    // Finding the original inline write path and finding an extension callers can use are separate checks.
+                    if (!Prefixed && Attribute(origin, FluentAttributes.Inline) != null
+                        && BaseTypes(_type).Skip(1).Any(parent => IsGeneratingMutatorBase(parent)
+                            && (includeHiddenInline || CanInheritMutatorFrom(parent))
+                            && _emitter.GeneratedInlineMutators(parent, origin))) {
+                        return true;
+                    }
                     return !SymbolEqualityComparer.Default.Equals(owner, _type) && !owner.IsSealed
                         && (_types.Contains(owner.OriginalDefinition, SymbolEqualityComparer.Default) || _emitter.GeneratedSignatures(owner.OriginalDefinition) != null)
                         && (IsCandidate(owner) || IsNestedFluent(owner) || !_type.IsSealed);
@@ -389,17 +411,18 @@ namespace PowerForge.Generators.Fluent {
                         AppendForward(name, target, summary, valueSummary);
                     }
                     if (!Prefixed) {
-                        AppendMutators(_type);
+                        AppendMutators();
                     }
                     // A struct is a value: setting a property on the receiver would change a copy, so a struct handle gets only
                     // its mutator (and forward) methods, which write through the handle.
                     IEnumerable<IPropertySymbol> properties = _type.TypeKind == TypeKind.Struct ? Enumerable.Empty<IPropertySymbol>()
                         : Properties(_type).Where(property => !_forwards.Any(forward => forward.Name == property.Name)).ToList();
                     if (!Prefixed) {
-                        ReserveInlineMutators(properties);
+                        AppendInlineMutators(properties);
                     }
                     foreach (IPropertySymbol property in properties) {
                         if (CoveredByBase(property)) {
+                            if (!Prefixed) { AppendInheritedSwitchDefault(property); }
                             continue;
                         }
                         if (Prefixed) {
@@ -536,16 +559,8 @@ namespace PowerForge.Generators.Fluent {
                         return;
                     }
                     if (IsSettable(property) && !Mutated(name, property.Type)) {
-                        if (IsBool(property.Type) && AnswersThroughDefaults(name)) {
-                            // A handwritten Visible(string mode = "auto") already answers Visible(); a default here would make it ambiguous.
-                            if (Claim(property, name, property.Type)) {
-                                AppendMethod(Doc("Sets " + cref + summary, "The value.", "value") + Example(property), name, ", " + propertyType + " value", Assign(property, "value"));
-                            }
-                        } else if (IsBool(property.Type)) {
-                            // Visible(bool value = true) also answers Visible(), which a preset must not take.
-                            if (Claim(property, name, property.Type) && ClaimShortForm(property, name)) {
-                                AppendMethod(Doc("Sets " + cref + summary, "The value; true when omitted.", "value") + Example(property), name, ", " + propertyType + " value = true", Assign(property, "value"));
-                            }
+                        if (IsBool(property.Type)) {
+                            AppendSwitch(property, propertyType, name, cref, summary);
                         } else if (Claim(property, name, property.Type)) {
                             AppendMethod(Doc("Sets " + cref + summary, "The value.", "value") + Example(property), name, ", " + propertyType + " value", Assign(property, "value"));
                         }
@@ -589,9 +604,12 @@ namespace PowerForge.Generators.Fluent {
                         name, ", global::System.Action<" + optionType + "> configure", statements);
                 }
 
-                private void AppendMethod(string doc, string name, string parameters, string statements) {
-                    _body.Append(doc).Append("        public static ").Append(_self).Append(' ').Append(Escape(name)).Append(_generic).Append("(this ").Append(_self).Append(' ').Append(_receiver)
-                        .Append(parameters).Append(')').Append(_constraint).Append(" {\n")
+                private void AppendMethod(string doc, string name, string parameters, string statements, bool declaringReceiver = false) {
+                    string self = declaringReceiver ? _type.ToDisplayString(TypeFormat) : _self;
+                    bool omitReceiverParameter = declaringReceiver && !_type.IsSealed;
+                    _body.Append(doc).Append("        public static ").Append(self).Append(' ').Append(Escape(name))
+                        .Append(omitReceiverParameter ? string.Empty : _generic).Append("(this ").Append(self).Append(' ').Append(_receiver)
+                        .Append(parameters).Append(')').Append(omitReceiverParameter ? string.Empty : _constraint).Append(" {\n")
                         .Append(statements)
                         .Append("            return ").Append(_receiver).Append(";\n        }\n\n");
                     _methods++;
@@ -623,7 +641,10 @@ namespace PowerForge.Generators.Fluent {
 
                 // Convention mode: a name taken by an existing or already generated method, or one a delegate-valued member
                 // of the type would capture (x.Name(...) invokes the delegate), is a build error.
-                private bool Claim(Location? location, string member, string name, params ITypeSymbol[] parameters) {
+                private bool Claim(Location? location, string member, string name, params ITypeSymbol[] parameters) =>
+                    Claim(location, member, name, concreteDefault: false, parameters);
+
+                private bool Claim(Location? location, string member, string name, bool concreteDefault, ITypeSymbol[] parameters) {
                     bool captured = BaseTypes(_type).SelectMany(t => t.GetMembers(name)).Any(m => m.DeclaredAccessibility != Accessibility.Private
                         && (m is IPropertySymbol { Type.TypeKind: TypeKind.Delegate } || m is IFieldSymbol { Type.TypeKind: TypeKind.Delegate } || m is IEventSymbol));
                     // Nullable annotations do not distinguish C# signatures.
@@ -631,7 +652,7 @@ namespace PowerForge.Generators.Fluent {
                     // A generic method a base generated (its own or an inlined property's) and this type's generic method with the
                     // same value parameters both apply to this type and its derived types, so calls would be ambiguous. A sealed
                     // type's non-generic method wins over the base's.
-                    bool inherited = !_type.IsSealed && BaseTypes(_type).Skip(1)
+                    bool inherited = !concreteDefault && !_type.IsSealed && BaseTypes(_type).Skip(1)
                         .Any(type => _emitter.GeneratedSignatures(type.OriginalDefinition) is HashSet<string> generated && generated.Contains(signature));
                     if (captured || inherited || Taken(name, parameters)) {
                         _emitter._output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.Collision, location ?? Location.None, name, _type.Name, member));
@@ -668,28 +689,6 @@ namespace PowerForge.Generators.Fluent {
                         && parameters.Select((parameter, index) => SymbolEqualityComparer.Default.Equals(parameter, m.Parameters[index + offset].Type)).All(equal => equal);
                 });
 
-                // Whether name() already binds somewhere: Taken, or an extension for this type whose value parameters are all
-                // optional or params. A generated method that also answers name() through defaults would make that call
-                // ambiguous; an exact name() overload would not, since it wins over one filling in defaults. A generic
-                // extension only answers name() when the receiver alone infers its type arguments.
-                private bool AnswersArgless(string name) => Taken(name) || AnswersThroughDefaults(name);
-
-                // An extension that answers name() only through optional or params parameters, for exactly this type and in its
-                // namespace, where callers of the generated methods see it too: a generated method answering name() the same way
-                // makes that call ambiguous. One for a base type, or in another namespace, loses to the generated method or isn't
-                // in scope, so it changes nothing. For a type that can be derived from, the generated methods are generic over TSelf:
-                // a non-generic extension for the same receiver wins that tie, but a generic one (this TSelf) ties again.
-                private bool AnswersThroughDefaults(string name) => _emitter.Extensions[name].Any(m => m.Parameters.Length > 1
-                    && (_type.IsSealed || m.Parameters[0].Type is ITypeParameterSymbol)
-                    && ExactlyReceives(m.Parameters[0].Type) && m.TypeParameters.All(type => Mentions(m.Parameters[0].Type, type))
-                    && SymbolEqualityComparer.Default.Equals(m.ContainingNamespace, _type.ContainingNamespace)
-                    && m.Parameters.Skip(1).All(parameter => parameter.IsOptional || parameter.IsParams));
-
-                // A receiver that is this type, or a type parameter constrained to it.
-                private bool ExactlyReceives(ITypeSymbol receiver) => receiver is ITypeParameterSymbol parameter
-                    ? parameter.ConstraintTypes.Any(constraint => SymbolEqualityComparer.Default.Equals(constraint.OriginalDefinition, _type.OriginalDefinition))
-                    : SymbolEqualityComparer.Default.Equals(receiver.OriginalDefinition, _type.OriginalDefinition);
-
                 private static bool Mentions(ITypeSymbol type, ITypeParameterSymbol parameter) => type switch {
                     ITypeParameterSymbol candidate => SymbolEqualityComparer.Default.Equals(candidate, parameter),
                     IArrayTypeSymbol array => Mentions(array.ElementType, parameter),
@@ -699,7 +698,15 @@ namespace PowerForge.Generators.Fluent {
 
                 private INamedTypeSymbol Action(ITypeSymbol argument) => Compilation.GetTypeByMetadataName("System.Action`1")!.Construct(argument);
 
-                private string Member(IPropertySymbol property) => _receiver + (_via == null ? string.Empty : "." + Escape(_via.Name)) + "." + Escape(property.Name);
+                private string Member(IPropertySymbol property) =>
+                    (_via == null ? _receiver : InlineTarget(_via)) + "." + Escape(property.Name);
+
+                // Keep the inline property's declared type even when a covariant override returns a narrower type.
+                private string InlineTarget(IPropertySymbol property) {
+                    string owner = SymbolEqualityComparer.Default.Equals(property.ContainingType, _type)
+                        ? _receiver : "((" + property.ContainingType.ToDisplayString(TypeFormat) + ")" + _receiver + ")";
+                    return owner + "." + Escape(property.Name);
+                }
 
                 private string Assign(IPropertySymbol property, string value) => "            " + Member(property) + " = " + value + ";\n";
 

@@ -2,7 +2,7 @@ using System;
 using System.Reflection;
 using PowerForge.ModuleLoader.V1;
 
-namespace PowerForge.ModuleLoader.V3;
+namespace PowerForge.ModuleLoader.V4;
 
 /// <summary>
 /// Selects forwarding targets with an exact assembly surface for earlier type accelerator registrars.
