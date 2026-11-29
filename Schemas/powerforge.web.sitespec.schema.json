@@ -223,11 +223,20 @@
         "purgeMode": { "type": "string", "enum": ["files", "incremental", "hostname", "everything"] },
         "AlwaysPurgePaths": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
         "alwaysPurgePaths": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "PurgeOverflowPrefixes": { "$ref": "#/$defs/CloudflarePurgeOverflowPrefixes" },
+        "purgeOverflowPrefixes": { "$ref": "#/$defs/CloudflarePurgeOverflowPrefixes" },
         "ImmutablePaths": { "$ref": "#/$defs/CloudflareImmutablePaths" },
         "immutablePaths": { "$ref": "#/$defs/CloudflareImmutablePaths" },
         "SmartTieredCache": { "type": ["boolean", "null"] },
         "smartTieredCache": { "type": ["boolean", "null"] }
       }
+    },
+    "CloudflarePurgeOverflowPrefixes": {
+      "type": "array",
+      "description": "Site-relative directories whose paths Cloudflare does not rewrite. They may be purged by prefix when the changed URL count exceeds the incremental safety limit.",
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
     },
     "CloudflareImmutablePaths": {
       "type": "array",

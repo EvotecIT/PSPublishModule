@@ -113,7 +113,8 @@ internal static partial class WebCliCommandHandlers
             forcedHostnameFallbackReason: forceHostnameFallback
                 ? forceHostnameFallbackReason?.Trim() ?? "the managed site policy was reconciled"
                 : null,
-            alwaysPurgePaths: siteProfile?.Cloudflare?.AlwaysPurgePaths);
+            alwaysPurgePaths: siteProfile?.Cloudflare?.AlwaysPurgePaths,
+            purgeOverflowPrefixes: siteProfile?.Cloudflare?.PurgeOverflowPrefixes);
 
         if (outputJson)
         {
@@ -122,14 +123,17 @@ internal static partial class WebCliCommandHandlers
                 zoneId,
                 baseUrl,
                 CloudflareCachePurgeMode.Incremental,
-                result.ActualMode == CloudflareCachePurgeMode.Files ? result.TargetCount : 0,
+                result.ActualMode is CloudflareCachePurgeMode.Files or CloudflareCachePurgeMode.Prefixes
+                    ? result.TargetCount - result.PrefixCount
+                    : 0,
                 result.TargetCount,
                 dryRun,
                 result.Message,
                 result.ActualMode,
                 result.RequestCount,
                 result.UsedFallback,
-                result.FallbackReason);
+                result.FallbackReason,
+                prefixCount: result.PrefixCount > 0 ? result.PrefixCount : null);
             WebCliJsonWriter.Write(new WebCliJsonEnvelope
             {
                 SchemaVersion = outputSchemaVersion,

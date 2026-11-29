@@ -558,7 +558,8 @@ internal static partial class WebCliCommandHandlers
         CloudflareCachePurgeMode? actualMode = null,
         int? requestCount = null,
         bool? usedFallback = null,
-        string? fallbackReason = null)
+        string? fallbackReason = null,
+        int? prefixCount = null)
     {
         var result = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -580,6 +581,8 @@ internal static partial class WebCliCommandHandlers
             result["usedFallback"] = usedFallback.Value;
         if (fallbackReason is not null)
             result["fallbackReason"] = fallbackReason;
+        if (prefixCount is not null)
+            result["prefixCount"] = prefixCount.Value;
         return JsonSerializer.SerializeToElement(result, WebCliJson.Options);
     }
 

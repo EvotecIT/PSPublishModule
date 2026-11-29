@@ -10,13 +10,15 @@ internal enum CloudflareCachePurgeMode
     Files,
     Incremental,
     Hostname,
-    Everything
+    Everything,
+    Prefixes
 }
 
 internal static class CloudflareCachePurger
 {
     private const int MaxFileTargets = 100;
     private const int MaxHostnameTargets = 30;
+    internal const int MaxPrefixTargets = 100;
 
     internal static (bool ok, string message, bool requestAttempted) Purge(
         string zoneId,
@@ -35,7 +37,7 @@ internal static class CloudflareCachePurger
         if (mode == CloudflareCachePurgeMode.Incremental)
             return (false, "Incremental purge requires current and previous deployment manifests.", false);
 
-        var targetComparer = mode == CloudflareCachePurgeMode.Files
+        var targetComparer = mode is CloudflareCachePurgeMode.Files or CloudflareCachePurgeMode.Prefixes
             ? StringComparer.Ordinal
             : StringComparer.OrdinalIgnoreCase;
         var normalizedTargets = (targets ?? Array.Empty<string>())
@@ -59,6 +61,10 @@ internal static class CloudflareCachePurger
                     string.IsNullOrWhiteSpace(uri.Host))
                     return (false, $"Cloudflare file purge target must be an absolute HTTP or HTTPS URL: '{target}'.", false);
             }
+        }
+        else if (mode == CloudflareCachePurgeMode.Prefixes && normalizedTargets.Length > MaxPrefixTargets)
+        {
+            return (false, $"Cloudflare prefix purge accepts at most {MaxPrefixTargets} prefixes per request.", false);
         }
         else if (mode == CloudflareCachePurgeMode.Hostname)
         {
@@ -92,6 +98,7 @@ internal static class CloudflareCachePurger
         {
             CloudflareCachePurgeMode.Everything => new JsonObject { ["purge_everything"] = true },
             CloudflareCachePurgeMode.Hostname => new JsonObject { ["hosts"] = BuildTargetArray(normalizedTargets) },
+            CloudflareCachePurgeMode.Prefixes => new JsonObject { ["prefixes"] = BuildTargetArray(normalizedTargets) },
             _ => new JsonObject { ["files"] = BuildTargetArray(normalizedTargets) }
         };
 
@@ -112,6 +119,7 @@ internal static class CloudflareCachePurger
             {
                 CloudflareCachePurgeMode.Everything => (true, "Purged everything.", true),
                 CloudflareCachePurgeMode.Hostname => (true, $"Purged {normalizedTargets.Length} hostname(s).", true),
+                CloudflareCachePurgeMode.Prefixes => (true, $"Purged {normalizedTargets.Length} URL prefix(es).", true),
                 _ => (true, $"Purged {normalizedTargets.Length} URL(s).", true)
             };
         }
@@ -175,6 +183,7 @@ internal static class CloudflareCachePurger
     {
         CloudflareCachePurgeMode.Incremental => "incremental",
         CloudflareCachePurgeMode.Hostname => "hostname",
+        CloudflareCachePurgeMode.Prefixes => "prefixes",
         CloudflareCachePurgeMode.Everything => "everything",
         _ => "files"
     };
