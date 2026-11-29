@@ -301,12 +301,13 @@ jobs:
           path: ./.powerforge-cache-policy
           sparse-checkout: |
             .github/actions/cache-nuget
+            .github/actions/setup-dotnet
             .github/scripts
           persist-credentials: false
           fetch-depth: 1
 
       - name: Setup .NET
-        uses: ./.powerforge-runner/.github/actions/setup-dotnet
+        uses: ./.powerforge-cache-policy/.github/actions/setup-dotnet
         with:
           global-json-file: ${{ hashFiles('global.json') != '' && 'global.json' || '.powerforge-runner/global.json' }}
       - name: Select hosted npm cache directory
@@ -972,12 +973,13 @@ jobs:
           path: ./.powerforge-cache-policy
           sparse-checkout: |
             .github/actions/cache-nuget
+            .github/actions/setup-dotnet
             .github/scripts
           persist-credentials: false
           fetch-depth: 1
 
       - name: Setup .NET
-        uses: ./.powerforge-runner/.github/actions/setup-dotnet
+        uses: ./.powerforge-cache-policy/.github/actions/setup-dotnet
         with:
           global-json-file: ${{ hashFiles('global.json') != '' && 'global.json' || '.powerforge-runner/global.json' }}
       - name: Select hosted npm cache directory
