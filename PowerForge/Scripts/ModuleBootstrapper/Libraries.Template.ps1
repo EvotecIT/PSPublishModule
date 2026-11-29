@@ -4,6 +4,12 @@
 # Dependencies for this host, resolved from the Lib layout when the module was built.
 $LibrariesToLoad = {{LibrariesToLoad}}
 $ExportLibraries = {{ExportLibraries}}
+if ($PSEdition -ne 'Core') {
+    [PowerForge.ModuleLoader.V4.DesktopDependencyPreload]::Load($PSScriptRoot, [string[]]$LibrariesToLoad, [string[]]$ExportLibraries)
+    return
+}
+
+# Core uses this list only for modules that opt out of AssemblyLoadContext isolation.
 foreach ($L in $LibrariesToLoad) {
     try {
         $LibraryPathParts = @($PSScriptRoot) + @($L -split '[\\/]' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })

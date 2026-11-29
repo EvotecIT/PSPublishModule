@@ -14,6 +14,18 @@ namespace PowerForge.Generators.Fluent {
         private sealed partial class Emitter {
             private readonly Dictionary<INamedTypeSymbol, List<(IMethodSymbol Method, string Name)>> _mutators = new Dictionary<INamedTypeSymbol, List<(IMethodSymbol, string)>>(SymbolEqualityComparer.Default);
             private readonly HashSet<IMethodSymbol> _reportedMutators = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+            private readonly Dictionary<INamedTypeSymbol, Dictionary<string, (IMethodSymbol Method, IPropertySymbol? InlineProperty)>> _emittedMutators =
+                new Dictionary<INamedTypeSymbol, Dictionary<string, (IMethodSymbol, IPropertySymbol?)>>(SymbolEqualityComparer.Default);
+
+            private bool MutatorGenerated(INamedTypeSymbol owner, string signature, IMethodSymbol method, IPropertySymbol? inlineProperty = null) {
+                if (!SymbolEqualityComparer.Default.Equals(owner.ContainingAssembly, _compilation.Assembly)) {
+                    return ConventionGenerated(owner, signature);
+                }
+                return _emittedMutators.TryGetValue(owner.OriginalDefinition, out var emitted)
+                    && emitted.TryGetValue(signature, out var mutator)
+                    && SymbolEqualityComparer.Default.Equals(mutator.Method.OriginalDefinition, method.OriginalDefinition)
+                    && SymbolEqualityComparer.Default.Equals(mutator.InlineProperty, inlineProperty);
+            }
 
             // The [FluentMutator] methods of a type, declared or inherited (the most derived override of each), with their
             // fluent names. A method with the wrong shape is reported once, where it is declared, and left out; a method of a
@@ -135,13 +147,14 @@ namespace PowerForge.Generators.Fluent {
             private sealed partial class Builder {
                 // Value-parameter signatures [FluentMutator] methods generated; a property method with the same one gives way.
                 private readonly HashSet<string> _mutated = new HashSet<string>(StringComparer.Ordinal);
+                internal Dictionary<string, (IMethodSymbol Method, IPropertySymbol? InlineProperty)> EmittedMutators { get; } =
+                    new Dictionary<string, (IMethodSymbol, IPropertySymbol?)>(StringComparer.Ordinal);
 
                 internal static string? LiteralOf(object? value) => Literal(value);
 
-                // The mutators of the type being generated, or, while a [FluentInline] property is expanded, of its type.
-                private void AppendMutators(INamedTypeSymbol type) {
-                    foreach ((IMethodSymbol method, string name) in _emitter.Mutators(type)) {
-                        if (_via == null && CoveredByBase(method, name)) {
+                private void AppendMutators() {
+                    foreach ((IMethodSymbol method, string name) in _emitter.Mutators(_type)) {
+                        if (CoveredByBase(method, name)) {
                             // The base's method is the write path here too, so this type's own setter must not take it.
                             _mutated.Add(SignatureKey(name, method.Parameters.Select(p => p.Type)));
                             continue;
@@ -161,22 +174,18 @@ namespace PowerForge.Generators.Fluent {
                         chain.Add(declared.OriginalDefinition);
                     }
                     foreach (INamedTypeSymbol owner in BaseTypes(_type).Skip(1)) {
-                        // A sealed type's own non-generic method wins over a base's, so it gets one unless the base's method sits in
-                        // the same namespace, where callers of this type find it too.
-                        if (_type.IsSealed && !SymbolEqualityComparer.Default.Equals(owner.ContainingNamespace, _type.ContainingNamespace)) { continue; }
-                        // A referenced base must have generated that very method: one built with Prefixed naming has none.
-                        bool local = SymbolEqualityComparer.Default.Equals(owner.ContainingAssembly, Compilation.Assembly);
-                        if (CoveredByBase(owner) && _emitter.Mutators(owner).Any(m => m.Name == name && chain.Contains(m.Method.OriginalDefinition)
-                            && (local || _emitter.ConventionGenerated(owner, SignatureKey(name, m.Method.Parameters.Select(p => p.Type)))))) {
+                        if (CanInheritMutatorFrom(owner) && _emitter.Mutators(owner).Any(m => m.Name == name && chain.Contains(m.Method.OriginalDefinition)
+                            && _emitter.MutatorGenerated(owner, SignatureKey(name, m.Method.Parameters.Select(p => p.Type)), m.Method))) {
                             return true;
                         }
                     }
                     return false;
                 }
 
-                // A method declared by a generated base that can be derived from is covered by the base's generic methods.
-                private bool CoveredByBase(INamedTypeSymbol owner) =>
-                    !SymbolEqualityComparer.Default.Equals(owner, _type) && !owner.IsSealed && owner.TypeKind == TypeKind.Class
+                // A sealed type can expose its own non-generic overload when the inherited generic method is elsewhere.
+                private bool CanInheritMutatorFrom(INamedTypeSymbol owner) =>
+                    (!_type.IsSealed || SymbolEqualityComparer.Default.Equals(owner.ContainingNamespace, _type.ContainingNamespace))
+                    && !owner.IsSealed && owner.TypeKind == TypeKind.Class
                     && (_types.Contains(owner.OriginalDefinition, SymbolEqualityComparer.Default) || _emitter.GeneratedSignatures(owner.OriginalDefinition) != null)
                     && (IsCandidate(owner) || IsNestedFluent(owner) || !_type.IsSealed);
 
@@ -199,7 +208,6 @@ namespace PowerForge.Generators.Fluent {
                         return;
                     }
                     if (!Claim(location, member, name, method.Parameters.Select(p => p.Type).ToArray())) { return; }
-                    _mutated.Add(SignatureKey(name, method.Parameters.Select(p => p.Type)));
                     // A single bool without a default reads as a switch: Resolved() sets it. Not when an existing method already
                     // answers Resolved(): an instance method or an exact Resolved() takes that call first. An extension answering it
                     // through defaults would make it ambiguous, so the first parameter is then required too.
@@ -244,6 +252,9 @@ namespace PowerForge.Generators.Fluent {
                         : _emitter.Nullable && p.Type.NullableAnnotation != NullableAnnotation.NotAnnotated ? "(object?)" : "(object)") + Escape(p.Name)));
                     AppendMethod(doc.ToString(), name, string.Concat(parameters.Select(p => ", " + p)),
                         "            " + target + "." + Escape(method.Name) + "(" + arguments + ");\n");
+                    string signature = SignatureKey(name, method.Parameters.Select(p => p.Type));
+                    EmittedMutators.Add(signature, (method, _via));
+                    _mutated.Add(signature);
                     if (splitParams && method.Parameters[0].Type is IArrayTypeSymbol array && Claim(location, member, name, array.ElementType, array)) {
                         string element = array.ElementType.ToDisplayString(TypeFormat);
                         // The array type as Roslyn writes it: element + "[]" would turn int[][,] into int[,][].

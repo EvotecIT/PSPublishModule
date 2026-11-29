@@ -10,6 +10,7 @@ public sealed partial class ModuleBootstrapperSharedAssemblyTests
     [InlineData("PowerForge.ModuleLoader.V1.dll")]
     [InlineData("PowerForge.ModuleLoader.V2.dll")]
     [InlineData("PowerForge.ModuleLoader.V3.dll")]
+    [InlineData("PowerForge.ModuleLoader.V4.dll")]
     public void LoaderFileNames_FromEarlierAndCurrentReleases_AreNeverPreloadedAsModuleLibraries(string fileName)
     {
         Assert.True(ModuleBootstrapperGenerator.IsAssemblyLoadContextLoaderFileName("Retained", fileName));

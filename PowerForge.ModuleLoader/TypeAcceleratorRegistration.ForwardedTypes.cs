@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using PowerForge.ModuleLoader.V3;
+using PowerForge.ModuleLoader.V4;
 #if NETCOREAPP
 using System.Runtime.Loader;
 #endif

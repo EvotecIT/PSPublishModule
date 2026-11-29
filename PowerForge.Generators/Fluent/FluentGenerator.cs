@@ -291,6 +291,9 @@ namespace PowerForge.Generators.Fluent {
                 Builder builder = new Builder(this, type, types);
                 string? source = builder.Build();
                 _signatures[type.OriginalDefinition] = builder.Generated;
+                if (builder.EmittedMutators.Count > 0) {
+                    _emittedMutators[type.OriginalDefinition] = builder.EmittedMutators;
+                }
                 return source;
             }
 
@@ -389,14 +392,14 @@ namespace PowerForge.Generators.Fluent {
                         AppendForward(name, target, summary, valueSummary);
                     }
                     if (!Prefixed) {
-                        AppendMutators(_type);
+                        AppendMutators();
                     }
                     // A struct is a value: setting a property on the receiver would change a copy, so a struct handle gets only
                     // its mutator (and forward) methods, which write through the handle.
                     IEnumerable<IPropertySymbol> properties = _type.TypeKind == TypeKind.Struct ? Enumerable.Empty<IPropertySymbol>()
                         : Properties(_type).Where(property => !_forwards.Any(forward => forward.Name == property.Name)).ToList();
                     if (!Prefixed) {
-                        ReserveInlineMutators(properties);
+                        AppendInlineMutators(properties);
                     }
                     foreach (IPropertySymbol property in properties) {
                         if (CoveredByBase(property)) {
@@ -674,21 +677,16 @@ namespace PowerForge.Generators.Fluent {
                 // extension only answers name() when the receiver alone infers its type arguments.
                 private bool AnswersArgless(string name) => Taken(name) || AnswersThroughDefaults(name);
 
-                // An extension that answers name() only through optional or params parameters, for exactly this type and in its
-                // namespace, where callers of the generated methods see it too: a generated method answering name() the same way
-                // makes that call ambiguous. One for a base type, or in another namespace, loses to the generated method or isn't
-                // in scope, so it changes nothing. For a type that can be derived from, the generated methods are generic over TSelf:
-                // a non-generic extension for the same receiver wins that tie, but a generic one (this TSelf) ties again.
+                // A handwritten extension in this namespace can tie the generated method when both infer the same receiver
+                // and need to fill in optional or params arguments. Ask Roslyn to check a generic receiver's constraints after
+                // inference, including self-referential interface constraints and a public parameterless constructor.
                 private bool AnswersThroughDefaults(string name) => _emitter.Extensions[name].Any(m => m.Parameters.Length > 1
-                    && (_type.IsSealed || m.Parameters[0].Type is ITypeParameterSymbol)
-                    && ExactlyReceives(m.Parameters[0].Type) && m.TypeParameters.All(type => Mentions(m.Parameters[0].Type, type))
                     && SymbolEqualityComparer.Default.Equals(m.ContainingNamespace, _type.ContainingNamespace)
-                    && m.Parameters.Skip(1).All(parameter => parameter.IsOptional || parameter.IsParams));
-
-                // A receiver that is this type, or a type parameter constrained to it.
-                private bool ExactlyReceives(ITypeSymbol receiver) => receiver is ITypeParameterSymbol parameter
-                    ? parameter.ConstraintTypes.Any(constraint => SymbolEqualityComparer.Default.Equals(constraint.OriginalDefinition, _type.OriginalDefinition))
-                    : SymbolEqualityComparer.Default.Equals(receiver.OriginalDefinition, _type.OriginalDefinition);
+                    && m.Parameters.Skip(1).All(parameter => parameter.IsOptional || parameter.IsParams)
+                    && Compilation.IsSymbolAccessibleWithin(m, Compilation.Assembly)
+                    && (m.Parameters[0].Type is ITypeParameterSymbol
+                        ? !_type.IsSealed && m.TypeParameters.Length == 1 && m.ReduceExtensionMethod(_type) != null
+                        : _type.IsSealed && !m.IsGenericMethod && SymbolEqualityComparer.Default.Equals(m.Parameters[0].Type, _type)));
 
                 private static bool Mentions(ITypeSymbol type, ITypeParameterSymbol parameter) => type switch {
                     ITypeParameterSymbol candidate => SymbolEqualityComparer.Default.Equals(candidate, parameter),

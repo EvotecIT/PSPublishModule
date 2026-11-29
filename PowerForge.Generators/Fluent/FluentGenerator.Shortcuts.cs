@@ -161,7 +161,6 @@ namespace PowerForge.Generators.Fluent {
                         foreach ((string name, IMethodSymbol target, string summary, string valueSummary) in forwards) {
                             AppendForward(name, target, summary, valueSummary);
                         }
-                        AppendMutators(option);
                         foreach (IPropertySymbol member in Properties(option)) {
                             if (!forwarded.Contains(member.Name)) {
                                 AppendConvention(member);
@@ -177,10 +176,9 @@ namespace PowerForge.Generators.Fluent {
                     IsReadable(property) && property.Type is INamedTypeSymbol option && property.Type.NullableAnnotation != NullableAnnotation.Annotated
                         && CollectionItem(property.Type) == null && _emitter.IsSettingsType(option) ? option : null;
 
-                // The mutators inlined properties bring are the canonical write path whatever the declaration order, so their
-                // signatures are reserved before any property setter can take them. That includes a property a generated base
-                // covers: its methods come from the base, and this type's setter must not win over them.
-                private void ReserveInlineMutators(IEnumerable<IPropertySymbol> properties) {
+                // Inline mutators take precedence over property setters. For a covered property, only reuse a mutator its
+                // declaring base generated and the caller can reach. A sealed type can expose a mutator from another namespace.
+                private void AppendInlineMutators(IEnumerable<IPropertySymbol> properties) {
                     foreach (IPropertySymbol property in properties) {
                         // A covered property's methods are the ones its generated base declaration emits, so that declaration
                         // decides whether it is inlined, not an override's own attributes.
@@ -193,13 +191,22 @@ namespace PowerForge.Generators.Fluent {
                             || !Forced(declaring) && FreshGetterReason(declaring, Compilation) != null) {
                             continue;
                         }
-                        // A referenced base reserves only what it generated: one built with Prefixed naming has no inline methods.
-                        bool local = SymbolEqualityComparer.Default.Equals(declaring.ContainingType.ContainingAssembly, Compilation.Assembly);
-                        foreach ((IMethodSymbol method, string name) in _emitter.Mutators(option)) {
-                            string key = SignatureKey(name, method.Parameters.Select(p => p.Type));
-                            if (!covered || local || _emitter.ConventionGenerated(declaring.ContainingType, key)) {
-                                _mutated.Add(key);
+                        bool canInherit = covered && CanInheritMutatorFrom(declaring.ContainingType);
+                        _via = declaring;
+                        try {
+                            foreach ((IMethodSymbol method, string name) in _emitter.Mutators(option)) {
+                                string signature = SignatureKey(name, method.Parameters.Select(p => p.Type));
+                                if (covered && !_emitter.MutatorGenerated(declaring.ContainingType, signature, method, declaring)) {
+                                    continue;
+                                }
+                                if (canInherit) {
+                                    _mutated.Add(signature);
+                                } else {
+                                    AppendMutator(method, name);
+                                }
                             }
+                        } finally {
+                            _via = null;
                         }
                     }
                 }

@@ -4,16 +4,21 @@ public sealed partial class ModuleBootstrapperGeneratorWindowsPowerShellTests
 {
     // Pester's BeforeAll runs Import-Module -Force in a child scope. On that repeat import the inner binary module's
     // commands and aliases were missing from the generated module, so calling one autoloaded another installed copy.
-    [Fact]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("Category", "Integration")]
-    public void GeneratedModule_ReimportedWithForceFromChildScope_KeepsBinaryAliases()
+    public void GeneratedModule_ReimportedWithForceFromChildScope_KeepsBinaryAliasesWithoutAutoloadingCmdletModules(bool desktop)
     {
-        var host = FindExecutableOnPath(OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh");
+        if (desktop && !OperatingSystem.IsWindows()) return;
+        var host = desktop
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe")
+            : FindExecutableOnPath(OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh");
         if (host is null) return;
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "pf-alias-reimport-" + Guid.NewGuid().ToString("N"))).FullName;
         try
         {
-            var module = BuildAliasFixtureModule(root);
+            var module = BuildAliasFixtureModule(root, desktop ? "Default" : "Core");
             ModuleBootstrapperGenerator.Generate(module, "AliasModule",
                 new ExportSet(Array.Empty<string>(), new[] { "Get-AliasFixture" }, new[] { "gaf" }),
                 new[] { "AliasFixture.dll" }, handleRuntimes: false, useAssemblyLoadContext: true);
@@ -34,18 +39,20 @@ Import-Module $manifest
 if ((gaf) -ne 'alias-fixture') { throw 'Commands are missing after Remove-Module and import.' }
 $leaked = & (Get-Module AliasModule) { Get-Variable -Scope Script -Name Default, Core, Framework, Library, LibRoot, LibFolder, ImportModule, ModuleAssembly, InnerModule, BinaryModules, PowerForgeImportedAlias, PowerForgeImportedAliases, PowerForgeExportImportedAliases, PowerForgeLoaderModule -ErrorAction SilentlyContinue }
 if ($leaked) { throw "Loader variables stayed in the module: $($leaked.Name -join ', ')" }
-$context = [System.Runtime.Loader.AssemblyLoadContext]::GetLoadContext((Get-Command Get-AliasFixture).ImplementingType.Assembly)
-if ($context -eq [System.Runtime.Loader.AssemblyLoadContext]::Default) { throw 'The repeat import left the module context.' }
+if ($PSEdition -eq 'Core') {
+    $context = [System.Runtime.Loader.AssemblyLoadContext]::GetLoadContext((Get-Command Get-AliasFixture).ImplementingType.Assembly)
+    if ($context -eq [System.Runtime.Loader.AssemblyLoadContext]::Default) { throw 'The repeat import left the module context.' }
+}
 & {
     Import-Module $manifest -Force
     $module = Get-Module AliasModule
     if (-not $module.ExportedAliases.ContainsKey('gaf')) { throw "Alias lost after -Force re-import: $($module.ExportedAliases.Keys -join ',')" }
     if ((gaf) -ne 'alias-fixture') { throw 'Alias does not reach the re-imported module command.' }
-    if ([System.Runtime.Loader.AssemblyLoadContext]::GetLoadContext((Get-Command Get-AliasFixture).ImplementingType.Assembly) -eq [System.Runtime.Loader.AssemblyLoadContext]::Default) { throw 'The repeat import left the module context.' }
+    if ($PSEdition -eq 'Core' -and [System.Runtime.Loader.AssemblyLoadContext]::GetLoadContext((Get-Command Get-AliasFixture).ImplementingType.Assembly) -eq [System.Runtime.Loader.AssemblyLoadContext]::Default) { throw 'The repeat import left the module context.' }
 }
 'ALIAS_REIMPORT_OK'
 """);
-            var result = RunProcess(host, $"-NoLogo -NoProfile -NonInteractive -File \"{script}\"", root, timeoutMilliseconds: 60000);
+            var result = RunProcess(host, $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\"", root, timeoutMilliseconds: 60000);
             Assert.True(result.ExitCode == 0, result.StandardOutput + Environment.NewLine + result.StandardError);
             Assert.Contains("ALIAS_REIMPORT_OK", result.StandardOutput);
         }
@@ -55,7 +62,7 @@ if ($context -eq [System.Runtime.Loader.AssemblyLoadContext]::Default) { throw '
         }
     }
 
-    private static string BuildAliasFixtureModule(string root)
+    private static string BuildAliasFixtureModule(string root, string payloadFolder = "Core")
     {
         var project = Directory.CreateDirectory(Path.Combine(root, "Fixture")).FullName;
         File.WriteAllText(Path.Combine(project, "AliasFixture.csproj"), """
@@ -78,7 +85,7 @@ namespace AliasFixture {
 }
 """);
         var module = Path.Combine(root, "AliasModule");
-        var built = RunProcess("dotnet", $"build \"{project}\" -c Release -o \"{Path.Combine(module, "Lib", "Core")}\" -nologo -v:q", root, timeoutMilliseconds: 300000);
+        var built = RunProcess("dotnet", $"build \"{project}\" -c Release -o \"{Path.Combine(module, "Lib", payloadFolder)}\" -nologo -v:q", root, timeoutMilliseconds: 300000);
         Assert.True(built.ExitCode == 0, built.StandardOutput + Environment.NewLine + built.StandardError);
         return module;
     }

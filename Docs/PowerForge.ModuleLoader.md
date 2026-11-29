@@ -1,7 +1,7 @@
 # PowerForge module loader
 
 Binary and hybrid modules built by PowerForge ship a small precompiled loader,
-`PowerForge.ModuleLoader.V3.dll`, beside the generated `.psm1`:
+`PowerForge.ModuleLoader.V4.dll`, beside the generated `.psm1`:
 
 ```text
 <Module>/
@@ -9,12 +9,13 @@ Binary and hybrid modules built by PowerForge ship a small precompiled loader,
   <Module>.psm1            generated bootstrapper (plain script, no reflection)
   <Module>.Libraries.ps1   Windows PowerShell dependency preload list
   Lib/<payload folders>/   module and dependency assemblies
-  Loader/Core/PowerForge.ModuleLoader.V3.dll      PowerShell 7 (netcoreapp3.1, the PowerShell 7.0 floor)
-  Loader/Desktop/PowerForge.ModuleLoader.V3.dll   Windows PowerShell 5.1 (net472)
+  Loader/Core/PowerForge.ModuleLoader.V4.dll      PowerShell 7 (netcoreapp3.1, the PowerShell 7.0 floor)
+  Loader/Desktop/PowerForge.ModuleLoader.V4.dll   Windows PowerShell 5.1 (net472)
 ```
 
-The bootstrapper loads the build for the running edition with `Add-Type -Path` and calls its public
-members. Everything that needs reflection or a CLR callback lives in that compiled assembly, so the
+The bootstrapper uses `Import-Module` to load the build for the running edition and calls its public
+members. Windows PowerShell preloads the dependency list in one compiled call. Everything that
+needs reflection or a CLR callback lives in that compiled assembly, so the
 script contains no `Add-Type -TypeDefinition` compilation, no private PowerShell members
 (`BindingFlags NonPublic`, `[psobject].Assembly.GetType(...)`), no `Assembly.LoadFrom` and no
 monitor locking. Endpoint protection that scans script content through AMSI therefore sees an
@@ -54,7 +55,8 @@ take priority over an earlier version-blind resolver.
 
 The contract version is part of the assembly name so different releases can load in the same
 session. V2 introduced the scoped Desktop resolver. V3 resolves types forwarded by opted-in
-assemblies. Earlier registrars receive a forwarding target only when its exported types match
+assemblies. V4 preloads Desktop dependencies after the same version-conflict check. Earlier
+registrars receive a forwarding target only when its exported types match
 the configured surface. The registrar keeps its
 `V1` type name across loader releases. Generated scripts select the first loaded registrar, so
 modules share accelerator ownership and handover in either import order. Rebuild a module to
