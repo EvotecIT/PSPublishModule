@@ -18,6 +18,8 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
     [InlineData("delayed-mutation", true)]
     [InlineData("coordinated", true)]
     [InlineData("coordinated", false)]
+    [InlineData("build-only", false)]
+    [InlineData("coordinated-build-only", true)]
     public void Package_publication_waits_for_real_staged_validation(string mode, bool validationSucceeds)
     {
         var configPath = Write("release.json", "{}");
@@ -31,7 +33,9 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
         var requests = new List<ProjectBuildHostRequest>();
         var checkpoint = Checkpoint(package);
         checkpoint.Result.Release!.ResolvedVersionsByProject["Fixture"] = "1.2.3";
-        var coordinated = mode == "coordinated";
+        var coordinated = mode.StartsWith("coordinated", StringComparison.Ordinal);
+        var publishing = !mode.EndsWith("build-only", StringComparison.Ordinal);
+        var publishOnly = mode != "coordinated-build-only";
         using var cancellation = new CancellationTokenSource();
         var runner = new Runner(request => {
             order.Add("validation");
@@ -55,13 +59,13 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
                 }
                 if (request.PublicationCheckpoint is null) {
                     order.Add("build");
-                    Assert.True(request.DeferPublishing);
+                    Assert.Equal(publishing || !publishOnly, request.DeferPublishing);
                     Assert.True(request.ExecuteBuild);
-                    Assert.True(request.PublishNuget);
-                    Assert.True(request.PublishGitHub);
+                    Assert.Equal(publishing, request.PublishNuget);
+                    Assert.Equal(publishing, request.PublishGitHub);
                     return checkpoint;
                 }
-                order.Add("publish");
+                order.Add(publishing ? "publish" : "complete checkpoint");
                 Assert.Same(checkpoint, request.PublicationCheckpoint);
                 Assert.NotNull(validationContext);
                 var staged = Assert.Single(request.PublicationAssets, asset => asset.Path == package);
@@ -85,8 +89,9 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
             planDotNetTools: (_, _, _, _) => throw new InvalidOperationException("Unexpected tool planning"),
             runDotNetTools: _ => throw new InvalidOperationException("Unexpected tool build"),
             publishGitHubRelease: _ => throw new InvalidOperationException("Unexpected unified GitHub publication"),
-            executeModuleBuild: (_, _) => {
+            executeModuleBuild: (moduleRequest, _) => {
                 Assert.True(coordinated);
+                Assert.Equal(publishing, Directory.Exists(moduleRequest.StagingPath));
                 order.Add("module");
                 return new() { ExitCode = 0 };
             },
@@ -96,7 +101,9 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
             });
         var spec = new PowerForgeReleaseSpec {
             Packages = new() { RootPath = _root, Build = true, PublishNuget = true, PublishGitHub = true },
-            Validation = new() { AfterStaging = [mode == "script" ? new() { FilePath = input } : new() { ConfigPath = input }] }
+            Validation = new() { AfterStaging = [mode == "script"
+                ? new() { FilePath = input, PublishOnly = true }
+                : new() { ConfigPath = input, PublishOnly = publishOnly }] }
         };
         if (coordinated) {
             Directory.CreateDirectory(Path.Combine(_root, "Module"));
@@ -110,7 +117,7 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
         var request = new PowerForgeReleaseRequest {
             ConfigPath = configPath, StageRoot = Path.Combine(_root, "staged"), PackagesOnly = !coordinated,
             ModuleRunMode = ConfigurationGateMode.Build,
-            PublishNuget = true, PublishProjectGitHub = true, CancellationToken = cancellation.Token
+            PublishNuget = publishing, PublishProjectGitHub = publishing, CancellationToken = cancellation.Token
         };
 
         if (mode == "cancel") {
@@ -121,6 +128,18 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
         }
         var result = service.Execute(spec, request);
 
+        if (!publishing) {
+            Assert.True(result.Success, result.ErrorMessage);
+            if (publishOnly) {
+                Assert.Empty(result.ReleaseValidations);
+                Assert.Equal(new[] { "build" }, order);
+            } else {
+                Assert.True(Assert.Single(result.ReleaseValidations).Succeeded);
+                Assert.Null(validationContext!.ModuleStagingPath);
+                Assert.Equal(new[] { "plan", "module", "build", "validation", "complete checkpoint" }, order);
+            }
+            return;
+        }
         Assert.Equal(validationSucceeds && mode is not "publish-failure" and not "delayed-mutation", result.Success);
         Assert.Equal(validationSucceeds, Assert.Single(result.ReleaseValidations).Succeeded);
         var expectedOrder = new List<string>();
@@ -146,7 +165,7 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
     [InlineData(true, true, false)]
     [InlineData(true, false, false)]
     [InlineData(false, true, false)]
-    [InlineData(true, true, true)]
+    [InlineData(false, false, true)]
     public void Host_defers_both_destinations_and_retains_resolved_actions(bool publishNuget, bool publishGitHub, bool useDefaults)
     {
         var calls = new List<bool>();

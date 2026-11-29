@@ -132,9 +132,21 @@
     }
   },
   "Outputs": {
+    "Staging": {
+      "RootPath": "../Artefacts/UploadReady/PSPublishModule"
+    },
     "PowerForgeToolManifestPath": "../Artefacts/ProjectBuild/PowerForge-tool-manifest.json",
     "AdditionalAssetPaths": [
       "Install-PowerForgeTool.ps1"
+    ]
+  },
+  "Validation": {
+    "AfterStaging": [
+      {
+        "Name": "Verify signed release DLLs",
+        "PublishOnly": true,
+        "FilePath": "Private/Test-PSPublishModuleSignedRelease.ps1"
+      }
     ]
   },
   "GitHub": {

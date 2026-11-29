@@ -40,7 +40,8 @@ public sealed partial class PowerForgeReleaseServiceTests
                         new PowerForgeReleaseValidationAction
                         {
                             Name = "Signed checkpoint",
-                            ConfigPath = validationPath
+                            ConfigPath = validationPath,
+                            PublishOnly = true
                         }
                     ]
                 }

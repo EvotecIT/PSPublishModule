@@ -1271,6 +1271,9 @@ internal sealed class PowerForgeReleaseValidationAction
     /// <summary>Enables or disables the action.</summary>
     public bool Enabled { get; set; } = true;
 
+    /// <summary>Runs the action only when a selected module, package, or tool lane publishes.</summary>
+    public bool PublishOnly { get; set; }
+
     /// <summary>Friendly name used in progress and result output.</summary>
     public string? Name { get; set; }
 

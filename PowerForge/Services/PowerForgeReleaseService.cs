@@ -614,16 +614,19 @@ internal sealed partial class PowerForgeReleaseService
                 runPackages,
                 willRunTools,
                 willRunAppleApps,
-                HasAfterStagingValidation(spec));
+                HasAfterStagingValidation(spec, result));
+            if (!request.PlanOnly &&
+                !request.ValidateOnly &&
+                (deferModulePublishing ||
+                 (result.PublishesFromSelectedLanes && !request.DeferAfterStagingValidation &&
+                  HasAfterStagingValidation(spec, result))) &&
+                string.IsNullOrWhiteSpace(module.Request.StagingPath))
+            {
+                module.Request.StagingPath = temporaryReleaseDirectory.GetOrCreateSubdirectory("module-staging");
+                module.Plan.StagingPath = module.Request.StagingPath;
+            }
             if (deferModulePublishing)
             {
-                if (!request.PlanOnly &&
-                    !request.ValidateOnly &&
-                    string.IsNullOrWhiteSpace(module.Request.StagingPath))
-                {
-                    module.Request.StagingPath = temporaryReleaseDirectory.GetOrCreateSubdirectory("module-staging");
-                    module.Plan.StagingPath = module.Request.StagingPath;
-                }
                 module.Request.RequireReusableOutput = module.Request.ScriptPath is not null;
                 deferredModulePublishRequest = module.Request;
             }
@@ -747,7 +750,7 @@ internal sealed partial class PowerForgeReleaseService
                 request,
                 configurationOverride,
                 publishUnifiedGitHub,
-                deferPublishing: HasAfterStagingValidation(spec));
+                deferPublishing: HasAfterStagingValidation(spec, result));
             result.Packages = packages;
             if (!packages.Success)
             {
@@ -914,7 +917,7 @@ internal sealed partial class PowerForgeReleaseService
                 publishUnifiedGitHub,
                 request.ResolvedReleaseVersion,
                 spec.Module!.VersionPrimaryProject,
-                deferPublishing: HasAfterStagingValidation(spec));
+                deferPublishing: HasAfterStagingValidation(spec, result));
             result.Packages = packages;
             if (!packages.Success)
             {
@@ -933,7 +936,7 @@ internal sealed partial class PowerForgeReleaseService
                                            !request.ValidateOnly &&
                                            !request.CheckpointAppleApps &&
                                            !explicitAppleAction &&
-                                           HasAfterStagingValidation(spec) &&
+                                           HasAfterStagingValidation(spec, result) &&
                                            HasConfiguredAppleRemoteMutation(applePlan);
         PowerForgeAppleAppReleaseResult[]? deferredAppleCheckpointResults = null;
         string? deferredApplePlanSha256 = null;
@@ -979,7 +982,8 @@ internal sealed partial class PowerForgeReleaseService
                     sharedReleaseVersion,
                     moduleSelected: runModule,
                     packagesSelected: runPackages || result.ModulePlan?.IncludesProjectPackages == true,
-                    toolsSelected: willRunTools))
+                    toolsSelected: willRunTools,
+                    includePublishOnly: result.PublishesFromSelectedLanes))
             {
                 if (deferredAppleCheckpointStarted)
                 {
@@ -1010,7 +1014,7 @@ internal sealed partial class PowerForgeReleaseService
             }
         }
 
-        if (runPackages && HasAfterStagingValidation(spec) && !request.PlanOnly && !request.ValidateOnly)
+        if (runPackages && HasAfterStagingValidation(spec, result) && !request.PlanOnly && !request.ValidateOnly)
         {
             if (!ValidateReleaseValidationIntegrityBeforePublication(
                     request,
@@ -1058,7 +1062,7 @@ internal sealed partial class PowerForgeReleaseService
                         spec,
                         result.ModulePackagePlans,
                         result.ReleaseAssetEntries,
-                        requireStagedAssets: HasAfterStagingValidation(spec),
+                        requireStagedAssets: HasAfterStagingValidation(spec, result),
                         publishNuget: request.PublishNuget != false,
                         publishGitHub: request.PublishProjectGitHub != false,
                         remotePublishAttempted: () =>
@@ -1173,8 +1177,7 @@ internal sealed partial class PowerForgeReleaseService
                     configDirectory,
                     result,
                     sharedReleaseVersion,
-                    request.Progress,
-                    request.CancellationToken);
+                    request);
                 result.UnifiedGitHubRelease = unifiedGitHubRelease;
                 if (!unifiedGitHubRelease.Success)
                 {
@@ -1435,8 +1438,7 @@ internal sealed partial class PowerForgeReleaseService
                 configDirectory,
                 builtResult,
                 sharedReleaseVersion,
-                request.Progress,
-                request.CancellationToken);
+                request);
             builtResult.UnifiedGitHubRelease = unified;
             if (!unified.Success)
             {
@@ -4020,9 +4022,9 @@ internal sealed partial class PowerForgeReleaseService
         string configDirectory,
         PowerForgeReleaseResult result,
         string? sharedReleaseVersion,
-        IPowerForgeReleaseProgressReporter? progress,
-        CancellationToken cancellationToken)
+        PowerForgeReleaseRequest request)
     {
+        var cancellationToken = request.CancellationToken;
         var gitHub = spec.GitHub ?? throw new InvalidOperationException("Unified GitHub release options were not configured.");
         var recoveryConfigurationError = IsVerifiedGitHubRecoveryRequested(gitHub)
             ? GetVerifiedGitHubRecoveryConfigurationError(gitHub)
@@ -4075,7 +4077,21 @@ internal sealed partial class PowerForgeReleaseService
         if (recoveredPublishedNuGetAssets.Length > 0 ||
             recoveredPublishedPackageReleaseZips.Length > 0 ||
             recoveredPublishedModuleAssets.Length > 0)
-            RewriteReleaseSummaryFiles(result);
+        {
+            try
+            {
+                var restoredPaths = recoveredPublishedNuGetAssets.Concat(recoveredPublishedPackageReleaseZips)
+                    .Concat(recoveredPublishedModuleAssets);
+                if (!ValidateRecoveredGitHubAssets(spec, request, result, configDirectory, sharedReleaseVersion, restoredPaths))
+                {
+                    return new PowerForgeUnifiedGitHubReleaseResult { Success = false, ErrorMessage = result.ErrorMessage };
+                }
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                return new PowerForgeUnifiedGitHubReleaseResult { Success = false, ErrorMessage = exception.Message };
+            }
+        }
 
         var expectedAssets = result.ReleaseAssets
             .Concat(new[]
@@ -4168,7 +4184,7 @@ internal sealed partial class PowerForgeReleaseService
                     RequirePublishedStableRelease = gitHub.RequirePublishedStableRelease,
                     ReplaceExistingAssets = gitHub.ReuseExistingRelease && gitHub.ReplaceExistingAssets,
                     AssetFilePaths = assets,
-                    Progress = progress is IPowerForgeReleaseProgressReporterV2 detailedProgress
+                    Progress = request.Progress is IPowerForgeReleaseProgressReporterV2 detailedProgress
                         ? new GitHubReleaseProgressAdapter(detailedProgress)
                         : null
                 },

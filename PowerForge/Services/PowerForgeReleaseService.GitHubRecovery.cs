@@ -212,6 +212,42 @@ internal sealed partial class PowerForgeReleaseService
         }
     }
 
+    private bool ValidateRecoveredGitHubAssets(
+        PowerForgeReleaseSpec spec,
+        PowerForgeReleaseRequest request,
+        PowerForgeReleaseResult result,
+        string configDirectory,
+        string? sharedReleaseVersion,
+        IEnumerable<string> restoredAssets)
+    {
+        var restoredPaths = new HashSet<string>(restoredAssets.Select(Path.GetFullPath), PathComparer);
+        foreach (var entry in result.ReleaseAssetEntries)
+        {
+            if (!string.IsNullOrWhiteSpace(entry.StagedPath) && restoredPaths.Contains(entry.StagedPath!))
+                entry.StagedSha256 = ComputeSha256(entry.StagedPath!);
+        }
+        RewriteReleaseSummaryFiles(result);
+        if (result.ReleaseValidationIntegrity is not { } previous)
+            return true;
+
+        var allowedChanges = new HashSet<string>(result.ReleaseAssets.Where(restoredPaths.Contains), PathComparer);
+        foreach (var summary in new[] { result.ReleaseManifestPath, result.ReleaseChecksumsPath })
+        {
+            if (!string.IsNullOrWhiteSpace(summary))
+                allowedChanges.Add(Path.GetFullPath(summary!));
+        }
+        // Only restored assets and regenerated summaries may change before the second validation.
+        var replacement = CaptureValidationIntegrityCheckpoint(result, request.CancellationToken);
+        ValidateIntegrityHashes(previous.Hashes, replacement.Hashes, allowedChanges);
+        if (!ValidateBuiltReleaseOutputs(spec, request, result, configDirectory, sharedReleaseVersion, replacement) ||
+            !ValidateReleaseValidationIntegrityBeforePublication(request, result, PowerForgeReleaseProgressPhase.GitHub))
+        {
+            return false;
+        }
+        ValidatePostBuildSourceState(request);
+        return true;
+    }
+
     private static PowerForgeUnifiedGitHubReleaseResult CreateNuGetRecoveryError(
         string owner,
         string repository,

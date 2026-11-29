@@ -81,7 +81,9 @@ output paths and disables signing, installation, and publication. Existing signe
 staging remains available for recovery.
 
 Commit the resulting version metadata before running `Publish` against that new
-commit. `Prepare` continues to build and sign the complete release payload.
+commit. The public publish run builds and signs the release once, verifies the
+staged module and NuGet DLLs, then publishes the validated payload.
+`Prepare` is available for a standalone signed preview.
 
 Published NuGet payload read-back allows thirty minutes per package for registry
 indexing. Progress includes elapsed time and the last HTTP status. Cancellation
@@ -510,6 +512,8 @@ environment variables expose the same primary values, including `POWERFORGE_RELE
 `POWERFORGE_RELEASE_MANIFEST`, and `POWERFORGE_MODULE_STAGING_PATH`.
 
 The action runs in both Build and Publish modes. Build mode creates and validates the release without publishing it.
+Set `PublishOnly` on an action that requires signed publication artifacts. The action runs only when a selected
+module, package, or tool lane will publish.
 Explicit `SignAssemblies` and `SignPackages` requests apply to local Build mode without requiring a release
 checkpoint. A certificate alone keeps the ordinary Build defaults unsigned. Documentation mode skips package builds,
 including their signing and publication steps, even when the package configuration requests them.
