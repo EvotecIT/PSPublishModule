@@ -171,13 +171,23 @@ public sealed class FluentGeneratorTests {
                         if (run) action(this);
                     }
                 }
+
+                public interface IWithCallback {
+                    Action? OnSave { get; set; }
+                }
+
+                [Fluent]
+                public sealed class InterfaceCapture : IWithCallback {
+                    public Action? OnSave { get; set; }
+                    public InterfaceCapture Configure(Action<IWithCallback> action) => this;
+                }
             }
             """;
 
         (_, ImmutableArray<Diagnostic> diagnostics) = Run(library);
-        Assert.Equal(4, diagnostics.Length);
+        Assert.Equal(5, diagnostics.Length);
         Assert.All(diagnostics, diagnostic => Assert.Equal("PFF002", diagnostic.Id));
-        foreach (string receiver in new[] { "CapturedChart", "CapturedReport", "CapturedDocument", "OptionalCapture" }) {
+        foreach (string receiver in new[] { "CapturedChart", "CapturedReport", "CapturedDocument", "OptionalCapture", "InterfaceCapture" }) {
             Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().Contains(receiver + ".", StringComparison.Ordinal));
         }
     }

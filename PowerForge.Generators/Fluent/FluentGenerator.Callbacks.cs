@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using static PowerForge.Generators.Fluent.FluentModel;
 
 namespace PowerForge.Generators.Fluent {
@@ -48,9 +49,9 @@ namespace PowerForge.Generators.Fluent {
                         IPropertySymbol property = delegates[0];
                         // An action typed for any base is convertible to Action<TSelf>. A same-signature method or named setter
                         // on a base can capture that call even if a derived Configure would accept the action.
-                        if (CapturedByDelegate(ConfigureName) || TakesConfigureAction(Action(_type))
+                        if (CapturedByDelegate(ConfigureName) || Taken(ConfigureName, Action(_type)) || HasApplicableConfigureInstanceMethod()
                             || _generated.Contains(SignatureKey(ConfigureName, new[] { Action(_type) }))
-                            || parents.Any(parent => TakesConfigureAction(Action(parent))
+                            || parents.Any(parent => Taken(ConfigureName, Action(parent))
                                 || !_emitter.ConfiguresCallbacks(parent.OriginalDefinition)
                                     && _emitter.GeneratedSignatures(parent.OriginalDefinition)?.Contains(
                                         SignatureKey(ConfigureName, new[] { Action(parent) })) == true)) {
@@ -74,14 +75,25 @@ namespace PowerForge.Generators.Fluent {
                 private bool UsesConfigure(IPropertySymbol property) => IsSettable(property) && property.Type.TypeKind == TypeKind.Delegate
                     && (Prefixed || NamedArgument(Attribute(property, FluentAttributes.Fluent)) == null);
 
-                private bool TakesConfigureAction(INamedTypeSymbol action) => Taken(ConfigureName, action)
-                    || _existing.Any(method => method.Name == ConfigureName && !method.IsStatic && !method.IsGenericMethod
+                private bool HasApplicableConfigureInstanceMethod() =>
+                    _existing.Any(method => method.Name == ConfigureName && !method.IsStatic && !method.IsGenericMethod
                         && (method.DeclaredAccessibility == Accessibility.Public
                             || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, Compilation.Assembly))
                         && method.Parameters.Length > 0 && method.Parameters[0].RefKind == RefKind.None
-                        && SymbolEqualityComparer.Default.Equals(method.Parameters[0] is { IsParams: true, Type: IArrayTypeSymbol array }
-                            ? array.ElementType : method.Parameters[0].Type, action)
+                        && AcceptsReceiverAction(method.Parameters[0] is { IsParams: true, Type: IArrayTypeSymbol array }
+                            ? array.ElementType : method.Parameters[0].Type)
                         && method.Parameters.Skip(1).All(parameter => parameter.IsOptional || parameter.IsParams));
+
+                private bool AcceptsReceiverAction(ITypeSymbol parameterType) {
+                    if (parameterType is not INamedTypeSymbol action
+                        || !SymbolEqualityComparer.Default.Equals(action.OriginalDefinition, Action(_type).OriginalDefinition)
+                        || Compilation is not CSharpCompilation csharp) {
+                        return false;
+                    }
+                    // Action<T> is contravariant: a handler for a base or interface can configure the model too.
+                    Conversion conversion = csharp.ClassifyConversion(_type, action.TypeArguments[0]);
+                    return conversion.IsIdentity || (conversion.IsImplicit && conversion.IsReference);
+                }
             }
         }
     }
