@@ -343,7 +343,8 @@ namespace PowerForge.Generators.Fluent {
                         .Select(forward => forward.Target.Parameters[1].Name), StringComparer.Ordinal);
                     // So are the mutators of the type and of its inlined settings types, with all their parameter names.
                     parameters.UnionWith(emitter._settings.Prefixed ? Enumerable.Empty<string>() : new[] { type }.Concat(Properties(type)
-                        .Select(p => CoveredByBase(p) ? OriginalProperty(p) : p).Where(p => Attribute(p, FluentAttributes.Inline) != null).Select(p => p.Type).OfType<INamedTypeSymbol>())
+                        .Select(p => CoveredByBase(p, includeHiddenInline: true) ? OriginalProperty(p) : p)
+                        .Where(p => Attribute(p, FluentAttributes.Inline) != null).Select(p => p.Type).OfType<INamedTypeSymbol>())
                         .SelectMany(t => emitter.Mutators(t)).SelectMany(mutator => mutator.Method.Parameters).Select(parameter => parameter.Name));
                     if (!emitter._settings.Prefixed) {
                         parameters.UnionWith(InheritedDefaultParameterNames());
@@ -383,11 +384,14 @@ namespace PowerForge.Generators.Fluent {
                 // base's generic methods; generating it again would make calls ambiguous. That base may be in a referenced library
                 // that generated its own methods. An abstract base's methods still get non-generic copies on sealed types, which
                 // win overload resolution.
-                private bool CoveredByBase(IPropertySymbol property) {
+                private bool CoveredByBase(IPropertySymbol property, bool includeHiddenInline = false) {
                     IPropertySymbol origin = OriginalProperty(property);
                     INamedTypeSymbol owner = origin.ContainingType;
+                    // Finding the original inline write path and finding an extension callers can use are separate checks.
                     if (!Prefixed && Attribute(origin, FluentAttributes.Inline) != null
-                        && BaseTypes(_type).Skip(1).Any(parent => IsGeneratingMutatorBase(parent) && _emitter.GeneratedInlineMutators(parent, origin))) {
+                        && BaseTypes(_type).Skip(1).Any(parent => IsGeneratingMutatorBase(parent)
+                            && (includeHiddenInline || CanInheritMutatorFrom(parent))
+                            && _emitter.GeneratedInlineMutators(parent, origin))) {
                         return true;
                     }
                     return !SymbolEqualityComparer.Default.Equals(owner, _type) && !owner.IsSealed

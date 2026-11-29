@@ -182,7 +182,7 @@ namespace PowerForge.Generators.Fluent {
                     foreach (IPropertySymbol property in properties) {
                         // A covered property's methods are the ones its generated base declaration emits, so that declaration
                         // decides whether it is inlined, not an override's own attributes.
-                        bool covered = CoveredByBase(property);
+                        bool covered = CoveredByBase(property, includeHiddenInline: true);
                         IPropertySymbol declaring = covered ? OriginalProperty(property) : property;
                         if (Attribute(declaring, FluentAttributes.Inline) == null || InlineType(declaring) is not INamedTypeSymbol option
                             || !Forced(declaring) && FreshGetterReason(declaring, Compilation) != null) {
@@ -201,7 +201,7 @@ namespace PowerForge.Generators.Fluent {
                                     AppendMutator(method, name);
                                 }
                             }
-                            if (covered && _emitter._conditionalDefaults.Count > 0) {
+                            if (covered && _emitter._conditionalDefaults.Count > 0 && CoveredByBase(property)) {
                                 foreach (IPropertySymbol member in Properties(option)) {
                                     AppendInheritedSwitchDefault(member);
                                 }

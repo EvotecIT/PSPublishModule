@@ -41,6 +41,7 @@ public sealed class FluentGeneratorMutatorCoverageTests {
                 [Fluent] public class Intermediate : Shared.Base { }
                 [Fluent] public sealed class Widget : Intermediate { }
                 [Fluent] public class BoardIntermediate : Shared.Board { }
+                [Fluent] public sealed class PlainPanel : BoardIntermediate { }
                 [Fluent] public sealed class Panel : BoardIntermediate {
                     public override AdvancedLayout Layout { get; } = new AdvancedLayout();
                     public int Depth { get; set; }
@@ -56,12 +57,13 @@ public sealed class FluentGeneratorMutatorCoverageTests {
                     public static object[] Run() {
                         var panel = new Panel().Depth(4);
                         var abstractPanel = new AbstractPanel().Size(6).Depth(7);
+                        var plainPanel = new PlainPanel().Size(8).Depth(9);
                         return new object[] { new Widget().Depth(3).Depth, panel.Layout.Depth, panel.Depth,
-                            abstractPanel.Layout.Size, abstractPanel.Layout.Depth };
+                            abstractPanel.Layout.Size, abstractPanel.Layout.Depth, plainPanel.Layout.Size, plainPanel.Layout.Depth };
                     }
                 }
             }
-            """, 3, 4, 0, 6, 7);
+            """, 3, 4, 0, 6, 7, 8, 9);
     }
 
     [Fact]
