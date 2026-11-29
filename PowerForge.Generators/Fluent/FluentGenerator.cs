@@ -694,7 +694,15 @@ namespace PowerForge.Generators.Fluent {
 
                 private INamedTypeSymbol Action(ITypeSymbol argument) => Compilation.GetTypeByMetadataName("System.Action`1")!.Construct(argument);
 
-                private string Member(IPropertySymbol property) => _receiver + (_via == null ? string.Empty : "." + Escape(_via.Name)) + "." + Escape(property.Name);
+                private string Member(IPropertySymbol property) =>
+                    (_via == null ? _receiver : InlineTarget(_via)) + "." + Escape(property.Name);
+
+                // Keep the inline property's declared type even when a covariant override returns a narrower type.
+                private string InlineTarget(IPropertySymbol property) {
+                    string owner = SymbolEqualityComparer.Default.Equals(property.ContainingType, _type)
+                        ? _receiver : "((" + property.ContainingType.ToDisplayString(TypeFormat) + ")" + _receiver + ")";
+                    return owner + "." + Escape(property.Name);
+                }
 
                 private string Assign(IPropertySymbol property, string value) => "            " + Member(property) + " = " + value + ";\n";
 

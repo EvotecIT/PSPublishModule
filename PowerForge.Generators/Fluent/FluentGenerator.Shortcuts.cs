@@ -223,7 +223,7 @@ namespace PowerForge.Generators.Fluent {
                     }
                     if (Prefixed ? Taken(name, value.Type) || !_generated.Add(name + "(" + value.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ")")
                         : !Claim(_via?.Locations.FirstOrDefault() ?? target.Locations.FirstOrDefault(), _via == null ? target.Name : _via.Name + "." + name, name, value.Type)) { return; }
-                    string owner = _via == null ? _receiver : _receiver + "." + Escape(_via.Name);
+                    string owner = _via == null ? _receiver : InlineTarget(_via);
                     AppendMethod(Doc(summary, valueSummary, value.Name), Escape(name), ", " + value.Type.ToDisplayString(TypeFormat) + " " + Escape(value.Name),
                         "            " + target.ContainingType.ToDisplayString(TypeFormat) + "." + Escape(target.Name) + "(" + owner + ", " + Escape(value.Name) + ");\n");
                 }
@@ -251,7 +251,7 @@ namespace PowerForge.Generators.Fluent {
                                 AppendMethod("        /// <summary>" + (attribute.NamedArguments.FirstOrDefault(a => a.Key == "Summary").Value.Value as string ?? "Applies the " + new XText(name) + " preset of " + Cref(property) + ".") + "</summary>\n"
                                     + "        /// <param name=\"" + _receiver.TrimStart('@') + "\">The instance.</param>\n"
                                     + "        /// <returns>The same instance.</returns>\n", name, string.Empty,
-                                    "            " + preset.ContainingType.ToDisplayString(TypeFormat) + "." + Escape(preset.Name) + "(" + _receiver + "." + Escape(_via.Name) + ");\n");
+                                    "            " + preset.ContainingType.ToDisplayString(TypeFormat) + "." + Escape(preset.Name) + "(" + InlineTarget(_via) + ");\n");
                             }
                             continue;
                         }

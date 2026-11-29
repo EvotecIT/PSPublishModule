@@ -256,8 +256,7 @@ namespace PowerForge.Generators.Fluent {
                         doc.Append("        /// <param name=\"").Append(parameter.Name).Append("\">").Append(text).Append(switchLike ? " True when omitted." : string.Empty).Append("</param>\n");
                     }
                     doc.Append("        /// <returns>The same instance.</returns>\n");
-                    // Use the property through its declaring type to keep a covariant override from redirecting the mutator.
-                    string target = _via == null ? _receiver : InlineMutatorTarget(_via);
+                    string target = _via == null ? _receiver : InlineTarget(_via);
                     // Through the declaring type, so a method of the same name a derived type declares with new can't take the call.
                     ITypeSymbol receiverType = _via == null ? _type : _via.Type;
                     if (!SymbolEqualityComparer.Default.Equals(method.ContainingType.OriginalDefinition, receiverType.OriginalDefinition)) {
@@ -329,11 +328,6 @@ namespace PowerForge.Generators.Fluent {
                         + (fallback == null || parameter.IsParams ? string.Empty : " = " + fallback);
                 }
 
-                private string InlineMutatorTarget(IPropertySymbol property) {
-                    string owner = SymbolEqualityComparer.Default.Equals(property.ContainingType, _type)
-                        ? _receiver : "((" + property.ContainingType.ToDisplayString(TypeFormat) + ")" + _receiver + ")";
-                    return owner + "." + Escape(property.Name);
-                }
 
                 // The item type of a params collection: the type argument of a span, or of the IEnumerable<T> it implements.
                 private static ITypeSymbol? CollectionElement(ITypeSymbol type) {

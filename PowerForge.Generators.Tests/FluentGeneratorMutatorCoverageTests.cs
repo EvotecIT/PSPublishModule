@@ -80,7 +80,7 @@ public sealed class FluentGeneratorMutatorCoverageTests {
                     public bool? Enabled { get; set; }
                     public bool? Ready { get; set; }
                     public bool? Tagged { get; set; }
-                    [FluentInline] public ButtonSettings Settings { get; } = new ButtonSettings();
+                    [FluentInline] public virtual ButtonSettings Settings { get; } = new ButtonSettings();
                     public string Log = "";
                     [FluentMutator] internal void SetMode(string mode = "generated") { Log += mode; }
                     [FluentMutator] internal void SetDepth(int depth = 3) { Log += depth; }
@@ -88,10 +88,16 @@ public sealed class FluentGeneratorMutatorCoverageTests {
 
                 public class SpecialButton : Button { public SpecialButton() : base(0) { } }
                 public class OtherTag : Button, ITagged<Button> { public OtherTag() : base(0) { } }
-                public class LimitedButton : Button { public LimitedButton(int id) : base(id) { } }
+                public class LimitedButton : Button {
+                    public LimitedButton(int id) : base(id) { }
+                    public override AdvancedButtonSettings Settings { get; } = new AdvancedButtonSettings();
+                }
                 public sealed class ConstructibleLeaf : LimitedButton { public ConstructibleLeaf() : base(0) { } }
                 public sealed class LimitedLeaf : LimitedButton { public LimitedLeaf(int id) : base(id) { } }
-                public sealed class ButtonSettings { public bool? Highlighted { get; set; } }
+                public class ButtonSettings { public bool? Highlighted { get; set; } }
+                public sealed class AdvancedButtonSettings : ButtonSettings {
+                    public new string Highlighted { get; set; } = "hidden";
+                }
 
                 [Fluent]
                 public sealed class Switch : Control { public bool? Visible { get; set; } }
@@ -124,13 +130,14 @@ public sealed class FluentGeneratorMutatorCoverageTests {
                             new Switch().Visible().Visible == true, new Model<int>().Visible().Visible == null,
                             special.Enabled == null, special.Ready == null, special.Log,
                             limited.Enabled == true, limited.Ready == true, limited.Log,
-                            special.Settings.Highlighted == null, limited.Settings.Highlighted == true,
+                            special.Settings.Highlighted == null, ((ButtonSettings)limited.Settings).Highlighted == true,
+                            limited.Settings.Highlighted,
                             constructibleLeaf.Enabled == null, constructibleLeaf.Ready == null, constructibleLeaf.Log,
                             limitedLeaf.Enabled == true, limitedLeaf.Ready == true, limitedLeaf.Log };
                     }
                 }
             }
-            """, true, true, true, "explicit3", true, true, true, true, true, true, "", true, true, "3", true, true,
+            """, true, true, true, "explicit3", true, true, true, true, true, true, "", true, true, "3", true, true, "hidden",
             true, true, "", true, true, "3");
     }
 
