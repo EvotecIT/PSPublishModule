@@ -181,15 +181,39 @@ public sealed class FluentGeneratorTests {
                     public Action? OnSave { get; set; }
                     public InterfaceCapture Configure(Action<IWithCallback> action) => this;
                 }
+
+                public delegate void DocumentConfiguration(CustomDelegateCapture document);
+
+                [Fluent]
+                public sealed class CustomDelegateCapture {
+                    public Action? OnSave { get; set; }
+                    public CustomDelegateCapture Configure(DocumentConfiguration action) => this;
+                }
+
+                [Fluent]
+                public sealed class InferredCapture {
+                    public Action? OnSave { get; set; }
+                    public InferredCapture Configure<T>(Action<T> action) => this;
+                }
+
+                [Fluent]
+                public sealed class ConstrainedDocument {
+                    public Action? OnSave { get; set; }
+                    public ConstrainedDocument Configure<T>(Action<T> action) where T : struct => this;
+
+                    public static ConstrainedDocument Create(Action onSave) =>
+                        new ConstrainedDocument().Configure((ConstrainedDocument document) => document.OnSave = onSave);
+                }
             }
             """;
 
-        (_, ImmutableArray<Diagnostic> diagnostics) = Run(library);
-        Assert.Equal(5, diagnostics.Length);
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library);
+        Assert.Equal(7, diagnostics.Length);
         Assert.All(diagnostics, diagnostic => Assert.Equal("PFF002", diagnostic.Id));
-        foreach (string receiver in new[] { "CapturedChart", "CapturedReport", "CapturedDocument", "OptionalCapture", "InterfaceCapture" }) {
+        foreach (string receiver in new[] { "CapturedChart", "CapturedReport", "CapturedDocument", "OptionalCapture", "InterfaceCapture", "CustomDelegateCapture", "InferredCapture" }) {
             Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().Contains(receiver + ".", StringComparison.Ordinal));
         }
+        Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using static PowerForge.Generators.Fluent.FluentModel;
 
 namespace PowerForge.Generators.Fluent {
@@ -49,7 +50,7 @@ namespace PowerForge.Generators.Fluent {
                         IPropertySymbol property = delegates[0];
                         // An action typed for any base is convertible to Action<TSelf>. A same-signature method or named setter
                         // on a base can capture that call even if a derived Configure would accept the action.
-                        if (CapturedByDelegate(ConfigureName) || Taken(ConfigureName, Action(_type)) || HasApplicableConfigureInstanceMethod()
+                        if (CapturedByDelegate(ConfigureName) || Taken(ConfigureName, Action(_type)) || HasApplicableConfigureInstanceMethod(delegates)
                             || _generated.Contains(SignatureKey(ConfigureName, new[] { Action(_type) }))
                             || parents.Any(parent => Taken(ConfigureName, Action(parent))
                                 || !_emitter.ConfiguresCallbacks(parent.OriginalDefinition)
@@ -75,24 +76,30 @@ namespace PowerForge.Generators.Fluent {
                 private bool UsesConfigure(IPropertySymbol property) => IsSettable(property) && property.Type.TypeKind == TypeKind.Delegate
                     && (Prefixed || NamedArgument(Attribute(property, FluentAttributes.Fluent)) == null);
 
-                private bool HasApplicableConfigureInstanceMethod() =>
-                    _existing.Any(method => method.Name == ConfigureName && !method.IsStatic && !method.IsGenericMethod
-                        && (method.DeclaredAccessibility == Accessibility.Public
-                            || SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, Compilation.Assembly))
-                        && method.Parameters.Length > 0 && method.Parameters[0].RefKind == RefKind.None
-                        && AcceptsReceiverAction(method.Parameters[0] is { IsParams: true, Type: IArrayTypeSymbol array }
-                            ? array.ElementType : method.Parameters[0].Type)
-                        && method.Parameters.Skip(1).All(parameter => parameter.IsOptional || parameter.IsParams));
-
-                private bool AcceptsReceiverAction(ITypeSymbol parameterType) {
-                    if (parameterType is not INamedTypeSymbol action
-                        || !SymbolEqualityComparer.Default.Equals(action.OriginalDefinition, Action(_type).OriginalDefinition)
-                        || Compilation is not CSharpCompilation csharp) {
+                private bool HasApplicableConfigureInstanceMethod(IEnumerable<IPropertySymbol> delegates) {
+                    if (!_existing.Any(method => method.Name == ConfigureName && !method.IsStatic)) {
                         return false;
                     }
-                    // Action<T> is contravariant: a handler for a base or interface can configure the model too.
-                    Conversion conversion = csharp.ClassifyConversion(_type, action.TypeArguments[0]);
-                    return conversion.IsIdentity || (conversion.IsImplicit && conversion.IsReference);
+
+                    // Use the consumer compiler to bind the assignment forms, including delegate conversions, optional
+                    // parameters, generic inference and constraints. The probe is never added to generated output.
+                    string type = _type.ToDisplayString(TypeFormat);
+                    string generic = _type.TypeParameters.Length == 0 ? string.Empty : "<" + string.Join(", ", _type.TypeParameters.Select(p => Escape(p.Name))) + ">";
+                    StringBuilder source = new StringBuilder("namespace PowerForge.Fluent { internal static class CallbackBindingProbe")
+                        .Append(generic).Append(Constraints(_type)).Append(" { static void Bind(").Append(type)
+                        .Append(" receiver, global::System.Action<").Append(type).Append("> callback) { receiver.Configure(callback);\n");
+                    foreach (IPropertySymbol property in delegates) {
+                        string assignment = "target." + Escape(property.Name) + " = default(" + property.Type.ToDisplayString(TypeFormat) + ")";
+                        source.Append("receiver.Configure(target => ").Append(assignment).Append(");\n")
+                            .Append("receiver.Configure(target => { ").Append(assignment).Append("; });\n")
+                            .Append("receiver.Configure((").Append(type).Append(" target) => { ").Append(assignment).Append("; });\n");
+                    }
+                    source.Append("} } }");
+                    CSharpParseOptions? options = Compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions;
+                    SyntaxTree tree = CSharpSyntaxTree.ParseText(source.ToString(), options);
+                    SemanticModel model = Compilation.AddSyntaxTrees(tree).GetSemanticModel(tree);
+                    return tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
+                        .Any(call => model.GetSymbolInfo(call).Symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary, IsStatic: false });
                 }
             }
         }
