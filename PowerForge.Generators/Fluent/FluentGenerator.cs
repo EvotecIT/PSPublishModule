@@ -294,6 +294,9 @@ namespace PowerForge.Generators.Fluent {
                 if (builder.EmittedMutators.Count > 0) {
                     _emittedMutators[type.OriginalDefinition] = builder.EmittedMutators;
                 }
+                if (builder.ConditionalDefaults.Count > 0) {
+                    _conditionalDefaults[type.OriginalDefinition] = builder.ConditionalDefaults;
+                }
                 return source;
             }
 
@@ -342,6 +345,9 @@ namespace PowerForge.Generators.Fluent {
                     parameters.UnionWith(emitter._settings.Prefixed ? Enumerable.Empty<string>() : new[] { type }.Concat(Properties(type)
                         .Select(p => CoveredByBase(p) ? OriginalProperty(p) : p).Where(p => Attribute(p, FluentAttributes.Inline) != null).Select(p => p.Type).OfType<INamedTypeSymbol>())
                         .SelectMany(t => emitter.Mutators(t)).SelectMany(mutator => mutator.Method.Parameters).Select(parameter => parameter.Name));
+                    if (!emitter._settings.Prefixed) {
+                        parameters.UnionWith(InheritedDefaultParameterNames());
+                    }
                     bool Clashes(string name) => Reserved.Contains(name) || parameters.Contains(name);
                     for (int attempt = 0; Clashes(receiver.TrimStart('@')); attempt++) {
                         receiver = stem + "Instance" + (attempt == 0 ? string.Empty : attempt.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -412,6 +418,7 @@ namespace PowerForge.Generators.Fluent {
                     }
                     foreach (IPropertySymbol property in properties) {
                         if (CoveredByBase(property)) {
+                            if (!Prefixed) { AppendInheritedSwitchDefault(property); }
                             continue;
                         }
                         if (Prefixed) {
@@ -595,9 +602,10 @@ namespace PowerForge.Generators.Fluent {
 
                 private void AppendMethod(string doc, string name, string parameters, string statements, bool declaringReceiver = false) {
                     string self = declaringReceiver ? _type.ToDisplayString(TypeFormat) : _self;
+                    bool omitReceiverParameter = declaringReceiver && !_type.IsSealed;
                     _body.Append(doc).Append("        public static ").Append(self).Append(' ').Append(Escape(name))
-                        .Append(declaringReceiver ? string.Empty : _generic).Append("(this ").Append(self).Append(' ').Append(_receiver)
-                        .Append(parameters).Append(')').Append(declaringReceiver ? string.Empty : _constraint).Append(" {\n")
+                        .Append(omitReceiverParameter ? string.Empty : _generic).Append("(this ").Append(self).Append(' ').Append(_receiver)
+                        .Append(parameters).Append(')').Append(omitReceiverParameter ? string.Empty : _constraint).Append(" {\n")
                         .Append(statements)
                         .Append("            return ").Append(_receiver).Append(";\n        }\n\n");
                     _methods++;
@@ -629,7 +637,10 @@ namespace PowerForge.Generators.Fluent {
 
                 // Convention mode: a name taken by an existing or already generated method, or one a delegate-valued member
                 // of the type would capture (x.Name(...) invokes the delegate), is a build error.
-                private bool Claim(Location? location, string member, string name, params ITypeSymbol[] parameters) {
+                private bool Claim(Location? location, string member, string name, params ITypeSymbol[] parameters) =>
+                    Claim(location, member, name, concreteDefault: false, parameters);
+
+                private bool Claim(Location? location, string member, string name, bool concreteDefault, ITypeSymbol[] parameters) {
                     bool captured = BaseTypes(_type).SelectMany(t => t.GetMembers(name)).Any(m => m.DeclaredAccessibility != Accessibility.Private
                         && (m is IPropertySymbol { Type.TypeKind: TypeKind.Delegate } || m is IFieldSymbol { Type.TypeKind: TypeKind.Delegate } || m is IEventSymbol));
                     // Nullable annotations do not distinguish C# signatures.
@@ -637,7 +648,7 @@ namespace PowerForge.Generators.Fluent {
                     // A generic method a base generated (its own or an inlined property's) and this type's generic method with the
                     // same value parameters both apply to this type and its derived types, so calls would be ambiguous. A sealed
                     // type's non-generic method wins over the base's.
-                    bool inherited = !_type.IsSealed && BaseTypes(_type).Skip(1)
+                    bool inherited = !concreteDefault && !_type.IsSealed && BaseTypes(_type).Skip(1)
                         .Any(type => _emitter.GeneratedSignatures(type.OriginalDefinition) is HashSet<string> generated && generated.Contains(signature));
                     if (captured || inherited || Taken(name, parameters)) {
                         _emitter._output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.Collision, location ?? Location.None, name, _type.Name, member));

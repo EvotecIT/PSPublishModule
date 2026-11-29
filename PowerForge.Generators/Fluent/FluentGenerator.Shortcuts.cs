@@ -196,8 +196,14 @@ namespace PowerForge.Generators.Fluent {
                                     && _emitter.MutatorGenerated(owner, signature, method, declaring)).ToArray();
                                 if (emitters.Any(CanInheritMutatorFrom)) {
                                     _mutated.Add(signature);
+                                    AppendInheritedMutatorDefault(method, name);
                                 } else if (!covered || emitters.Length > 0) {
                                     AppendMutator(method, name);
+                                }
+                            }
+                            if (covered && _emitter._conditionalDefaults.Count > 0) {
+                                foreach (IPropertySymbol member in Properties(option)) {
+                                    AppendInheritedSwitchDefault(member);
                                 }
                             }
                         } finally {

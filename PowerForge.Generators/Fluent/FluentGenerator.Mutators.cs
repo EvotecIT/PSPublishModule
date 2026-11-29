@@ -164,6 +164,7 @@ namespace PowerForge.Generators.Fluent {
                         if (CoveredByBase(method, name)) {
                             // The base's method is the write path here too, so this type's own setter must not take it.
                             _mutated.Add(SignatureKey(name, method.Parameters.Select(p => p.Type)));
+                            AppendInheritedMutatorDefault(method, name);
                             continue;
                         }
                         AppendMutator(method, name);
@@ -199,7 +200,15 @@ namespace PowerForge.Generators.Fluent {
                     && (_types.Contains(owner.OriginalDefinition, SymbolEqualityComparer.Default) || _emitter.GeneratedSignatures(owner.OriginalDefinition) != null)
                     && (IsCandidate(owner) || IsNestedFluent(owner) || !_type.IsSealed);
 
-                private void AppendMutator(IMethodSymbol method, string name) {
+                private void AppendInheritedMutatorDefault(IMethodSymbol method, string name) {
+                    ITypeSymbol[] parameters = method.Parameters.Select(p => p.Type).ToArray();
+                    if (InheritedConditionalDefault(SignatureKey(name, parameters), method) is IMethodSymbol original
+                        && CanAddInheritedDefault(name, parameters)) {
+                        AppendMutator(original, name, inheritedDefault: true);
+                    }
+                }
+
+                private void AppendMutator(IMethodSymbol method, string name, bool inheritedDefault = false) {
                     Location? location = _via?.Locations.FirstOrDefault() ?? method.Locations.FirstOrDefault();
                     string member = _via == null ? method.Name : _via.Name + "." + method.Name;
                     // A sealed generic type's methods declare its type parameters, which a value parameter can't share a name with.
@@ -217,15 +226,19 @@ namespace PowerForge.Generators.Fluent {
                         }
                         return;
                     }
-                    if (!Claim(location, member, name, method.Parameters.Select(p => p.Type).ToArray())) { return; }
+                    ITypeSymbol[] parameterTypes = method.Parameters.Select(p => p.Type).ToArray();
+                    if (!Claim(location, member, name, inheritedDefault, parameterTypes)) { return; }
+                    string signature = SignatureKey(name, parameterTypes);
                     // A single bool without a default reads as a switch: Resolved() sets it. Not when an existing method already
                     // answers Resolved(): an instance method or an exact Resolved() takes that call first. An extension answering it
                     // through defaults would make it ambiguous, so the first parameter is then required too.
-                    DefaultConflict conflict = DefaultsConflict(name);
+                    DefaultConflict conflict = inheritedDefault ? DefaultConflict.None : DefaultsConflict(name);
                     bool ambiguous = conflict == DefaultConflict.Receiver;
                     bool argless = !ambiguous && !Taken(name);
-                    bool switchLike = argless && method.Parameters.Length == 1 && IsBool(method.Parameters[0].Type) && !method.Parameters[0].IsOptional;
-                    bool shortForm = argless && method.Parameters.Length > 0 && (switchLike || method.Parameters.All(p => p.IsOptional || p.IsParams));
+                    bool boolSwitch = method.Parameters.Length == 1 && IsBool(method.Parameters[0].Type) && !method.Parameters[0].IsOptional;
+                    bool hasShortForm = method.Parameters.Length > 0 && (boolSwitch || method.Parameters.All(p => p.IsOptional || p.IsParams));
+                    bool switchLike = argless && boolSwitch;
+                    bool shortForm = argless && hasShortForm;
                     if (shortForm && !_generated.Add(name + "()")) {
                         _emitter._output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.Duplicate, location ?? Location.None, name, _type.Name, member));
                         return;
@@ -256,12 +269,13 @@ namespace PowerForge.Generators.Fluent {
                     string statements = "            " + target + "." + Escape(method.Name) + "(" + arguments + ");\n";
                     string documentation = doc.ToString();
                     AppendMethod(documentation, name, string.Concat(method.Parameters.Select(p =>
-                        MutatorParameter(p, switchLike, requireValue && p.Ordinal == 0, splitParams))), statements);
+                        MutatorParameter(p, switchLike, requireValue && p.Ordinal == 0, splitParams))), statements, declaringReceiver: inheritedDefault);
+                    if (inheritedDefault) { return; }
                     if (declaringDefault) {
                         AppendMethod(documentation, name, string.Concat(method.Parameters.Select(p =>
                             MutatorParameter(p, switchLike, required: false, splitParams: false))), statements, declaringReceiver: true);
                     }
-                    string signature = SignatureKey(name, method.Parameters.Select(p => p.Type));
+                    if (!_type.IsSealed && conflict != DefaultConflict.None && hasShortForm) { ConditionalDefaults.Add(signature, (method, _via)); }
                     EmittedMutators.Add(signature, (method, _via));
                     _mutated.Add(signature);
                     if (splitParams && method.Parameters[0].Type is IArrayTypeSymbol array && Claim(location, member, name, array.ElementType, array)) {

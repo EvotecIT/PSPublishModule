@@ -80,6 +80,7 @@ public sealed class FluentGeneratorMutatorCoverageTests {
                     public bool? Enabled { get; set; }
                     public bool? Ready { get; set; }
                     public bool? Tagged { get; set; }
+                    [FluentInline] public ButtonSettings Settings { get; } = new ButtonSettings();
                     public string Log = "";
                     [FluentMutator] internal void SetMode(string mode = "generated") { Log += mode; }
                     [FluentMutator] internal void SetDepth(int depth = 3) { Log += depth; }
@@ -88,6 +89,9 @@ public sealed class FluentGeneratorMutatorCoverageTests {
                 public class SpecialButton : Button { public SpecialButton() : base(0) { } }
                 public class OtherTag : Button, ITagged<Button> { public OtherTag() : base(0) { } }
                 public class LimitedButton : Button { public LimitedButton(int id) : base(id) { } }
+                public sealed class ConstructibleLeaf : LimitedButton { public ConstructibleLeaf() : base(0) { } }
+                public sealed class LimitedLeaf : LimitedButton { public LimitedLeaf(int id) : base(id) { } }
+                public sealed class ButtonSettings { public bool? Highlighted { get; set; } }
 
                 [Fluent]
                 public sealed class Switch : Control { public bool? Visible { get; set; } }
@@ -101,6 +105,7 @@ public sealed class FluentGeneratorMutatorCoverageTests {
                     public static T Visible<T>(this T target, string mode = "optional") where T : Control => target;
                     public static T Enabled<T>(this T target, string mode = "optional") where T : Control, new() => target;
                     public static T Ready<T>(this T target, string mode = "optional") where T : Button, new() => target;
+                    public static T Highlighted<T>(this T target, string mode = "optional") where T : Control, new() => target;
                     public static T Tagged<T>(this T target, string mode = "optional") where T : Button, ITagged<T> => target;
                     public static T Mode<T>(this T target, bool mode = true) where T : Control => target;
                     public static T Depth<T>(this T target, string mode = "optional") where T : Button, new() => target;
@@ -110,16 +115,23 @@ public sealed class FluentGeneratorMutatorCoverageTests {
                 public static class Usage {
                     public static object[] Run() {
                         var button = new Button(1).Visible().Enabled().Ready().Mode().Mode("explicit").Depth();
-                        SpecialButton special = new SpecialButton().Ready().Depth();
-                        LimitedButton limited = new LimitedButton(1).Enabled();
+                        SpecialButton special = new SpecialButton().Enabled().Ready().Depth().Highlighted();
+                        LimitedButton limited = new LimitedButton(1).Enabled().Ready().Depth().Highlighted();
+                        ConstructibleLeaf constructibleLeaf = new ConstructibleLeaf().Enabled().Ready().Depth();
+                        LimitedLeaf limitedLeaf = new LimitedLeaf(1).Enabled().Ready().Depth();
                         return new object[] { button.Visible == null, button.Enabled == true, button.Ready == true, button.Log,
                             new SpecialButton().Visible().Visible == null, new OtherTag().Tagged().Tagged == true,
                             new Switch().Visible().Visible == true, new Model<int>().Visible().Visible == null,
-                            special.Ready == null, special.Log, limited.Enabled == true };
+                            special.Enabled == null, special.Ready == null, special.Log,
+                            limited.Enabled == true, limited.Ready == true, limited.Log,
+                            special.Settings.Highlighted == null, limited.Settings.Highlighted == true,
+                            constructibleLeaf.Enabled == null, constructibleLeaf.Ready == null, constructibleLeaf.Log,
+                            limitedLeaf.Enabled == true, limitedLeaf.Ready == true, limitedLeaf.Log };
                     }
                 }
             }
-            """, true, true, true, "explicit3", true, true, true, true, true, "", true);
+            """, true, true, true, "explicit3", true, true, true, true, true, true, "", true, true, "3", true, true,
+            true, true, "", true, true, "3");
     }
 
     [Fact]
