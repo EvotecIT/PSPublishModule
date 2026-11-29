@@ -113,6 +113,7 @@
             "additionalProperties": false,
             "properties": {
               "Enabled": { "type": "boolean" },
+              "PublishOnly": { "type": "boolean", "default": false },
               "Name": { "type": [ "string", "null" ] },
               "FilePath": { "type": [ "string", "null" ] },
               "ConfigPath": { "type": [ "string", "null" ] },

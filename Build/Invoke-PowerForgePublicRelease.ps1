@@ -142,6 +142,8 @@ function Invoke-PowerForgeReleaseBuildProcess {
     $startInfo.RedirectStandardError = $true
     $startInfo.EnvironmentVariables['POWERFORGE_RELEASE_BUILD_SCRIPT'] = $BuildScript
     $startInfo.EnvironmentVariables['POWERFORGE_RELEASE_BUILD_REQUEST'] = $RequestPath
+    $resultPath = Join-Path (Split-Path -Parent $RequestPath) '.release-build-result.json'
+    $startInfo.EnvironmentVariables['POWERFORGE_RELEASE_BUILD_RESULT'] = $resultPath
 
     $process = [Diagnostics.Process]::new()
     $process.StartInfo = $startInfo
@@ -156,6 +158,9 @@ function Invoke-PowerForgeReleaseBuildProcess {
             ExitCode = $process.ExitCode
             StdOut   = $stdout.GetAwaiter().GetResult()
             StdErr   = $stderr.GetAwaiter().GetResult()
+            Receipt  = if (Test-Path -LiteralPath $resultPath -PathType Leaf) {
+                [IO.File]::ReadAllText($resultPath, [Text.Encoding]::UTF8)
+            } else { $null }
         }
     } finally {
         $process.Dispose()
@@ -495,33 +500,34 @@ try {
         -BuildScript $buildScript `
         -RequestPath $buildRequestPath
     $exitCode = $buildProcess.ExitCode
-    $json = [string] $buildProcess.StdOut
-    $releaseOutput = $json
-    $json | Set-Content -LiteralPath $ReceiptPath -Encoding utf8
+    $json = $buildProcess.Receipt
+    $releaseOutput = @($json, $buildProcess.StdOut, $buildProcess.StdErr) -join [Environment]::NewLine
+    $nativeReceipt = $null
     try {
         $nativeReceipt = $json | ConvertFrom-Json -Depth 100
-        $preserveFailedReleaseReceipt = $nativeReceipt.Success -eq $false -and
-            $null -ne $nativeReceipt.PSObject.Properties['ReleaseAssetEntries']
     } catch {
         # The wrapper failure receipt records malformed or incomplete child output.
     }
+    if ($null -ne $nativeReceipt -and $nativeReceipt.Success -is [bool]) {
+        $json | Set-Content -LiteralPath $ReceiptPath -Encoding utf8
+        $preserveSuccessfulReceipt = $nativeReceipt.Success
+        $preserveFailedReleaseReceipt = $nativeReceipt.Success -eq $false -and
+            $null -ne $nativeReceipt.PSObject.Properties['ReleaseAssetEntries']
+    }
     if ($exitCode -ne 0) {
-        $standardError = ([string] $buildProcess.StdErr).Trim()
-        if (-not [string]::IsNullOrWhiteSpace($standardError)) {
-            $releaseOutput = "$json$([Environment]::NewLine)$standardError"
+        if ($null -ne $nativeReceipt -and $null -ne $nativeReceipt.PSObject.Properties['ErrorMessage'] -and
+            ![string]::IsNullOrWhiteSpace([string] $nativeReceipt.ErrorMessage)) {
+            throw "PowerForge $Operation failed with exit code ${exitCode}. $($nativeReceipt.ErrorMessage)"
         }
         throw "PowerForge $Operation failed with exit code $exitCode. Receipt: $ReceiptPath"
     }
 
-    try {
-        $receipt = $json | ConvertFrom-Json -Depth 100
-    } catch {
+    if ($null -eq $nativeReceipt -or $nativeReceipt.Success -isnot [bool]) {
         throw "PowerForge $Operation did not return a valid JSON receipt. Receipt: $ReceiptPath"
     }
-    if ($receipt.Success -ne $true) {
-        throw "PowerForge $Operation failed: $($receipt.ErrorMessage)"
+    if (!$nativeReceipt.Success) {
+        throw "PowerForge $Operation failed: $($nativeReceipt.ErrorMessage)"
     }
-    $preserveSuccessfulReceipt = $true
     . (Join-Path (Join-Path $toolBuildRoot 'Private') 'Set-PowerForgePublicReleaseAuthorizationReceipt.ps1')
     Set-PowerForgePublicReleaseAuthorizationReceipt `
         -ReceiptPath $ReceiptPath `

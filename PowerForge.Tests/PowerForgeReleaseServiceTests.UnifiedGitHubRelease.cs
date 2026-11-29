@@ -425,8 +425,12 @@ public sealed partial class PowerForgeReleaseServiceTests
         }
     }
 
-    [Fact]
-    public void FullUnifiedGitHubRelease_PublishesAllZippedToolFamiliesToOneRelease()
+    [Theory]
+    [InlineData("no validation")]
+    [InlineData("valid restored asset")]
+    [InlineData("invalid restored asset")]
+    [InlineData("unrelated asset changed")]
+    public void FullUnifiedGitHubRelease_PublishesAllZippedToolFamiliesToOneRelease(string validationMode)
     {
         var root = CreateSandbox();
         try
@@ -436,6 +440,11 @@ public sealed partial class PowerForgeReleaseServiceTests
             var powerForgeExecutable = Path.Combine(root, "PowerForge");
             var powerForgeWebExecutable = Path.Combine(root, "PowerForgeWeb");
             var recoveredPackageZip = Path.Combine(root, "PowerForge.1.0.7.zip");
+            var validationPath = Path.Combine(root, "verify.ps1");
+            File.WriteAllText(validationPath, "exit 0");
+            var validate = validationMode != "no validation";
+            var rejectRestoredAsset = validationMode == "invalid restored asset";
+            var mutateUnrelatedAsset = validationMode == "unrelated asset changed";
             File.WriteAllText(powerForgeZip, "zip");
             File.WriteAllText(powerForgeWebZip, "zip");
             File.WriteAllText(powerForgeExecutable, "exe");
@@ -443,10 +452,14 @@ public sealed partial class PowerForgeReleaseServiceTests
 
             var publishCalls = new List<GitHubReleasePublishRequest>();
             var publishedNuGetRecoveryCalls = 0;
+            var validatedPayloads = new List<string>();
             var service = new PowerForgeReleaseService(
                 new NullLogger(),
                 executePackages: (_, _, _) => throw new InvalidOperationException("Packages should not run."),
                 planTools: (_, _, _) => new PowerForgeToolReleasePlan(),
+                loadDotNetToolsSpec: (_, _) => throw new InvalidOperationException("No .NET publish configuration."),
+                planDotNetTools: (_, _, _, _) => throw new InvalidOperationException("No .NET publish plan."),
+                runDotNetTools: _ => throw new InvalidOperationException("No .NET publish build."),
                 runTools: _ => new PowerForgeToolReleaseResult
                 {
                     Success = true,
@@ -483,9 +496,24 @@ public sealed partial class PowerForgeReleaseServiceTests
                     publishedNuGetRecoveryCalls++;
                     Assert.Equal("1.0.7", version);
                     Assert.Equal(
-                        new[] { powerForgeZip, powerForgeWebZip }.OrderBy(static path => path),
-                        paths.OrderBy(static path => path));
-                    return ["PowerForge.1.0.7.nupkg", recoveredPackageZip];
+                        new[] { Path.GetFileName(powerForgeZip), Path.GetFileName(powerForgeWebZip) }.Order(),
+                        paths.Select(Path.GetFileName).Order());
+                    if (!validate)
+                        return ["PowerForge.1.0.7.nupkg", recoveredPackageZip];
+
+                    var restoredZip = paths.Single(path => Path.GetFileName(path) == Path.GetFileName(powerForgeZip));
+                    File.WriteAllText(restoredZip, "restored zip");
+                    if (mutateUnrelatedAsset)
+                        File.WriteAllText(paths.Single(path => Path.GetFileName(path) == Path.GetFileName(powerForgeWebZip)), "unrelated change");
+                    return ["PowerForge.1.0.7.nupkg", restoredZip];
+                },
+                runReleaseValidation: (_, context, _, _) =>
+                {
+                    var stagedZip = context.StagedAssets.Single(path => Path.GetFileName(path) == Path.GetFileName(powerForgeZip));
+                    var payload = File.ReadAllText(stagedZip);
+                    validatedPayloads.Add(payload);
+                    var success = !rejectRestoredAsset || payload == "zip";
+                    return new() { Succeeded = success, ExitCode = success ? 0 : 1, StdErr = success ? "" : "Restored asset rejected" };
                 });
 
             var result = service.Execute(
@@ -495,6 +523,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                     {
                         GitHub = new PowerForgeToolReleaseGitHubOptions { Publish = false }
                     },
+                    Validation = validate ? new() { AfterStaging = [new() { FilePath = validationPath, PublishOnly = true }] } : null,
                     GitHub = new PowerForgeReleaseGitHubOptions
                     {
                         Publish = true,
@@ -515,17 +544,34 @@ public sealed partial class PowerForgeReleaseServiceTests
                 },
                 new PowerForgeReleaseRequest
                 {
-                    ConfigPath = Path.Combine(root, "release.json")
+                    ConfigPath = Path.Combine(root, "release.json"),
+                    StageRoot = validate ? Path.Combine(root, "stage") : null
                 });
 
-            Assert.True(result.Success);
             Assert.Equal(1, publishedNuGetRecoveryCalls);
+            if (mutateUnrelatedAsset)
+            {
+                Assert.False(result.Success);
+                Assert.Contains("changed a release input", result.ErrorMessage);
+                Assert.Equal("zip", Assert.Single(validatedPayloads));
+                Assert.Empty(publishCalls);
+                return;
+            }
+            Assert.Equal(validate ? new[] { "zip", "restored zip" } : Array.Empty<string>(), validatedPayloads);
+            if (rejectRestoredAsset)
+            {
+                Assert.False(result.Success);
+                Assert.Contains("Restored asset rejected", result.ErrorMessage);
+                Assert.Empty(publishCalls);
+                return;
+            }
+            Assert.True(result.Success, result.ErrorMessage);
             Assert.Equal(
                 "PowerForge.1.0.7.nupkg",
                 Assert.Single(result.UnifiedGitHubRelease!.RecoveredPublishedNuGetAssets));
             Assert.Equal(
-                recoveredPackageZip,
-                Assert.Single(result.UnifiedGitHubRelease.RecoveredPublishedPackageReleaseZips));
+                Path.GetFileName(validate ? powerForgeZip : recoveredPackageZip),
+                Path.GetFileName(Assert.Single(result.UnifiedGitHubRelease.RecoveredPublishedPackageReleaseZips)));
             Assert.Empty(result.ToolGitHubReleases);
             var publish = Assert.Single(publishCalls);
             Assert.Equal("v1.0.7", publish.TagName);
@@ -537,8 +583,8 @@ public sealed partial class PowerForgeReleaseServiceTests
             Assert.True(publish.RequirePublishedStableRelease);
             Assert.True(publish.ReplaceExistingAssets);
             Assert.Equal(
-                new[] { powerForgeZip, powerForgeWebZip }.OrderBy(static path => path),
-                publish.AssetFilePaths.OrderBy(static path => path));
+                new[] { Path.GetFileName(powerForgeZip), Path.GetFileName(powerForgeWebZip) }.Order(),
+                publish.AssetFilePaths.Where(path => path.EndsWith(".zip", StringComparison.Ordinal)).Select(Path.GetFileName).Order());
             Assert.DoesNotContain(powerForgeExecutable, publish.AssetFilePaths);
             Assert.DoesNotContain(powerForgeWebExecutable, publish.AssetFilePaths);
         }

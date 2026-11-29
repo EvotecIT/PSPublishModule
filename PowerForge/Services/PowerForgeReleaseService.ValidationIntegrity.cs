@@ -99,11 +99,17 @@ internal sealed partial class PowerForgeReleaseService
 
     /// <summary>Rejects any changed, added, removed or substituted release input.</summary>
     internal static void ValidateIntegrityUnchanged(string[] roots, Dictionary<string, string> expected, CancellationToken token)
+        => ValidateIntegrityHashes(expected, CaptureValidationIntegrity(roots, token));
+
+    private static void ValidateIntegrityHashes(
+        Dictionary<string, string> expected,
+        Dictionary<string, string> actual,
+        ISet<string>? allowedChanges = null)
     {
-        var actual = CaptureValidationIntegrity(roots, token);
         var changed = expected.Keys.Concat(actual.Keys).Distinct(PathComparer)
-            .FirstOrDefault(path => !expected.TryGetValue(path, out var before) ||
-                !actual.TryGetValue(path, out var after) || !string.Equals(before, after, StringComparison.Ordinal));
+            .FirstOrDefault(path => allowedChanges?.Contains(path) != true &&
+                (!expected.TryGetValue(path, out var before) || !actual.TryGetValue(path, out var after) ||
+                 !string.Equals(before, after, StringComparison.Ordinal)));
         if (changed is not null)
         {
             throw new InvalidOperationException($"Release validation changed a release input: '{changed}'. Probes must leave release assets unchanged.");

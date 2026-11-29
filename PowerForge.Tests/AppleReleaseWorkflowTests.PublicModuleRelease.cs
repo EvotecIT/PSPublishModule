@@ -3,9 +3,11 @@ namespace PowerForge.Tests;
 public sealed partial class AppleReleaseWorkflowTests
 {
     [Theory]
-    [InlineData("powershell")]
-    [InlineData("pwsh")]
-    public void PublicReleaseBuildRunnerStreamsFailureReceiptBeforeChildExit(string shell)
+    [InlineData("powershell", true)]
+    [InlineData("powershell", false)]
+    [InlineData("pwsh", true)]
+    [InlineData("pwsh", false)]
+    public void PublicReleaseBuildRunnerKeepsProgressOutOfReceipt(string shell, bool success)
     {
         var root = Directory.CreateTempSubdirectory();
         try
@@ -15,11 +17,15 @@ public sealed partial class AppleReleaseWorkflowTests
                 "Build",
                 "Private",
                 "Invoke-PowerForgePublicReleaseBuild.ps1");
-            string buildScriptPath = Path.Combine(root.FullName, "failing-build.ps1");
+            string buildScriptPath = Path.Combine(root.FullName, "fixture-build.ps1");
             string requestPath = Path.Combine(root.FullName, "request.clixml");
+            string resultPath = Path.Combine(root.FullName, "result.json");
+            int exitCode = success ? 0 : 1;
             File.WriteAllText(
                 buildScriptPath,
-                "[pscustomobject]@{ Success = $false; ErrorMessage = 'engine failure detail' } | ConvertTo-Json\nexit 1\n");
+                "[Console]::Out.WriteLine('signing progress')\n" +
+                $"[pscustomobject]@{{ Success = ${(success ? "true" : "false")}; Message = 'engine result' }} | ConvertTo-Json\n" +
+                $"exit {exitCode}\n");
             var prepare = Run(
                 shell,
                 root.FullName,
@@ -31,15 +37,15 @@ public sealed partial class AppleReleaseWorkflowTests
             string command =
                 $"$env:POWERFORGE_RELEASE_BUILD_SCRIPT = '{buildScriptPath.Replace("'", "''", StringComparison.Ordinal)}'; " +
                 $"$env:POWERFORGE_RELEASE_BUILD_REQUEST = '{requestPath.Replace("'", "''", StringComparison.Ordinal)}'; " +
+                $"$env:POWERFORGE_RELEASE_BUILD_RESULT = '{resultPath.Replace("'", "''", StringComparison.Ordinal)}'; " +
                 $"& '{runnerPath.Replace("'", "''", StringComparison.Ordinal)}'";
             var result = Run(shell, root.FullName, "-NoProfile", "-Command", command);
 
-            Assert.Equal(1, result.ExitCode);
-            using var receipt = System.Text.Json.JsonDocument.Parse(result.StandardOutput);
-            Assert.False(receipt.RootElement.GetProperty("Success").GetBoolean());
-            Assert.Equal(
-                "engine failure detail",
-                receipt.RootElement.GetProperty("ErrorMessage").GetString());
+            Assert.Equal(exitCode, result.ExitCode);
+            Assert.Equal("signing progress", result.StandardOutput.Trim());
+            using var receipt = System.Text.Json.JsonDocument.Parse(File.ReadAllText(resultPath));
+            Assert.Equal(success, receipt.RootElement.GetProperty("Success").GetBoolean());
+            Assert.Equal("engine result", receipt.RootElement.GetProperty("Message").GetString());
         }
         finally
         {
@@ -478,7 +484,7 @@ public sealed partial class AppleReleaseWorkflowTests
         var command = $". '{escapedHelper}'; " +
                       $"$config = Get-Content -Raw -LiteralPath '{escapedConfig}' | ConvertFrom-Json; " +
                       $"$ids = @(Get-PowerForgeReleasePackageIds -ReleaseConfig $config -RepositoryRoot '{escapedRoot}'); " +
-                      "$expected = @('PowerForge','PowerForge.PowerShell','PowerForge.Compiler','PowerForge.PowerShell.ProviderSdk','PowerForge.PowerShell.Provider.Directory','PowerForge.PowerShell.Provider.Directory.Runtime','PowerForge.PowerShell.Provider.Management','PowerForge.PowerShell.Provider.Management.Runtime','PowerForge.Build','PowerForge.Blazor','PowerForge.Web','PowerForge.Web.Build','PowerForge.Web.Protocols','PowerForge.Generators'); " +
+                      "$expected = @('PowerForge','PowerForge.Modules','PowerForge.Versioning','PowerForge.PowerShell','PowerForge.Compiler','PowerForge.PowerShell.ProviderSdk','PowerForge.PowerShell.Provider.Directory','PowerForge.PowerShell.Provider.Directory.Runtime','PowerForge.PowerShell.Provider.Management','PowerForge.PowerShell.Provider.Management.Runtime','PowerForge.Build','PowerForge.Blazor','PowerForge.Web','PowerForge.Web.Build','PowerForge.Web.Protocols','PowerForge.Generators'); " +
                       "if (Compare-Object $expected $ids) { throw \"Resolved package IDs differ: $($ids -join ', ')\" }";
 
         Run("pwsh", root, "-NoProfile", "-Command", command).EnsureSuccess();

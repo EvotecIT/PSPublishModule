@@ -8,9 +8,13 @@ internal sealed partial class PowerForgeReleaseService
         PowerForgeReleaseRequest request,
         PowerForgeReleaseResult result,
         string? configDirectory = null,
-        string? resolvedVersion = null)
+        string? resolvedVersion = null,
+        ReleaseValidationIntegrityCheckpoint? expectedIntegrity = null)
     {
-        if (!HasAfterStagingValidation(spec) || result.ReleaseValidationIntegrity is not null)
+        var actions = GetAfterStagingValidationActions(spec.Validation, includePublishOnly: true);
+        if (actions.Length == 0 ||
+            (expectedIntegrity is null && result.ReleaseValidationIntegrity is not null &&
+             result.ReleaseValidations.Length == actions.Length))
             return true;
 
         var directory = configDirectory
@@ -26,7 +30,9 @@ internal sealed partial class PowerForgeReleaseService
             version,
             moduleSelected: result.ModulePlan is not null,
             packagesSelected: result.Packages is not null || result.ModulePlan?.IncludesProjectPackages == true,
-            toolsSelected: result.DotNetToolPlan is not null || result.ToolPlan is not null);
+            toolsSelected: result.DotNetToolPlan is not null || result.ToolPlan is not null,
+            includePublishOnly: true,
+            expectedIntegrity: expectedIntegrity);
     }
 
     private static void ValidateReleaseValidationConfiguration(
@@ -35,7 +41,7 @@ internal sealed partial class PowerForgeReleaseService
         PowerForgeReleaseRequest request,
         string configurationDirectory)
     {
-        var actions = GetAfterStagingValidationActions(validation);
+        var actions = GetAfterStagingValidationActions(validation, includePublishOnly: true);
         if (actions.Length == 0)
             return;
         if (string.IsNullOrWhiteSpace(request.StageRoot) &&
@@ -78,9 +84,11 @@ internal sealed partial class PowerForgeReleaseService
         string? resolvedVersion,
         bool moduleSelected,
         bool packagesSelected,
-        bool toolsSelected)
+        bool toolsSelected,
+        bool includePublishOnly,
+        ReleaseValidationIntegrityCheckpoint? expectedIntegrity = null)
     {
-        var actions = GetAfterStagingValidationActions(spec.Validation);
+        var actions = GetAfterStagingValidationActions(spec.Validation, includePublishOnly);
         if (actions.Length == 0)
             return true;
 
@@ -89,7 +97,7 @@ internal sealed partial class PowerForgeReleaseService
             actions.Length,
             "Validating the complete staged release");
         var validationResults = new List<PowerForgeReleaseValidationResult>(actions.Length);
-        ReleaseValidationIntegrityCheckpoint? integrity = null;
+        var integrity = expectedIntegrity;
         foreach (var action in actions)
         {
             request.CancellationToken.ThrowIfCancellationRequested();
@@ -228,13 +236,13 @@ internal sealed partial class PowerForgeReleaseService
     }
 
     private static PowerForgeReleaseValidationAction[] GetAfterStagingValidationActions(
-        PowerForgeReleaseValidationOptions? validation)
+        PowerForgeReleaseValidationOptions? validation, bool includePublishOnly)
         => (validation?.AfterStaging ?? Array.Empty<PowerForgeReleaseValidationAction>())
-            .Where(static action => action is not null && action.Enabled)
+            .Where(action => action is not null && action.Enabled && (!action.PublishOnly || includePublishOnly))
             .ToArray();
 
-    private static bool HasAfterStagingValidation(PowerForgeReleaseSpec spec)
-        => GetAfterStagingValidationActions(spec.Validation).Length > 0;
+    private static bool HasAfterStagingValidation(PowerForgeReleaseSpec spec, PowerForgeReleaseResult result)
+        => GetAfterStagingValidationActions(spec.Validation, result.PublishesFromSelectedLanes).Length > 0;
 
     private static string ResolveValidationProjectRoot(
         PowerForgeReleaseResult result,
