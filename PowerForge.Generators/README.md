@@ -11,7 +11,7 @@ runtime assembly.
 ## Fluent methods
 
 Mark a model, a base class or an interface with `[PowerForge.Fluent.Fluent]`. Every public concrete type deriving from it,
-and every public settings type of the same assembly reachable from their properties, gets extension methods generated
+and every public settings type of the same assembly reachable from their properties or fluent mutator parameters, gets extension methods generated
 from its public properties. They set the property and return the same instance, so chaining, object initializers and
 property access all edit one object.
 
@@ -21,12 +21,15 @@ property access all edit one object.
 | `bool Visible` / `bool IsVisible` (also `bool?`) | `Visible(bool value = true)` (`Visible(bool? value = true)`; Prefixed naming and cmdlet parameters keep `IsVisible` for a `bool?`) |
 | `Legend Legend` (a settings type) | `Legend(Action<Legend> configure)`, creating it when null |
 | `ICollection<Series> Series` | `Series(item)`, `Series(Action<Series> configure)`, `Series(IEnumerable<Series> items)` |
+| `Func<...> LabelFormatter` | `Configure(chart => chart.LabelFormatter = formatter)` |
 | `Func<...> LabelFormatter` with `[Fluent("FormatLabels")]` | `FormatLabels(Func<...> value)` |
 | `ChartBarMode Mode` with `[FluentPreset("Stacked", ChartBarMode.Stacked)]` | `Stacked()` |
 | `[FluentMutator] internal void SetZones(string left, string center = "")` | `Zones(string left, string center = "")`, calling `SetZones` |
 
 - `[Fluent("Name")]` renames a property's method, `[Child("Name")]` renames a collection's single-item methods and
   `[NoFluent]` leaves a property or type out.
+- Writable callback properties without an explicit verb share one `Configure` method. Its action receives the same
+  model instance, including its concrete type when called on a derived model.
 - `[FluentForward("Content", typeof(ContentBuilder), "Replace")]` on a base type or interface generates `Content(...)`
   for each static `Replace(owner, value)` overload, for values that must go through a helper.
 - `[FluentMutator]` on a public or internal instance method generates a fluent method that calls it, with the same
@@ -91,7 +94,7 @@ property access all edit one object.
   forward overload whose helper is internal to that library goes through the fluent method the library generated for
   that overload, while public overloads call the helper directly; when the library generated none for a name, the
   inlining owner keeps the property's own method instead.
-- A delegate property without a verb (PFF001), a method that collides with an existing one, with one a base type that
+- A method that collides with an existing one, with one a base type that
   can be derived from generates (including through `[FluentInline]`), or that a delegate-valued member would capture
   (PFF002), two members that map to one method (PFF003), a forward target without a usable
   overload (PFF004), a name that is not an identifier (PFF005), a preset whose value cannot be assigned or whose property

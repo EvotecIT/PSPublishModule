@@ -20,7 +20,7 @@ namespace PowerForge.Generators.Fluent {
     /// <para>
     /// The default naming follows the shared authoring convention: <c>Title(value)</c>, <c>Visible(bool value = true)</c>,
     /// <c>Legend(o =&gt; ...)</c> for a settings object, <c>Series(item)</c>, <c>Series(o =&gt; ...)</c> and
-    /// <c>Series(items)</c> for a collection, and a declared verb for a delegate. A collision is a build error.
+    /// <c>Series(items)</c> for a collection, and <c>Configure</c> or a declared verb for a delegate. A collision is a build error.
     /// <c>PowerForgeFluentNaming=Prefixed</c> keeps the earlier ConsoleMonster names (<c>AddX</c>, <c>AddXs</c>,
     /// <c>Configure</c>, <c>X()</c>) and skips a method that already exists, until that library moves to the convention.
     /// </para>
@@ -117,7 +117,7 @@ namespace PowerForge.Generators.Fluent {
             internal const string NamingMetadataKey = "PowerForge.Generators.FluentNaming";
 
             // Types marked [Fluent] and the concrete types deriving from a marked base or interface, then the settings
-            // types reachable from their properties and from their Add/Set method parameters.
+                // types reachable from their properties and from their Add/Set or fluent mutator parameters.
             private List<INamedTypeSymbol> FluentTypes() {
                 IAssemblySymbol assembly = _compilation.Assembly;
                 List<INamedTypeSymbol> all = AllTypes(assembly.GlobalNamespace).SelectMany(WithNested).ToList();
@@ -149,13 +149,19 @@ namespace PowerForge.Generators.Fluent {
                             }
                         }
                     }
-                    foreach (INamedTypeSymbol type in frontier.Where(t => t.TypeKind == TypeKind.Class)) {
-                        foreach (IMethodSymbol method in type.GetMembers().OfType<IMethodSymbol>().Where(m => m.MethodKind == MethodKind.Ordinary && !m.IsStatic && m.DeclaredAccessibility == Accessibility.Public
-                            && (m.Name.StartsWith("Add", StringComparison.Ordinal) || m.Name.StartsWith("Set", StringComparison.Ordinal)))) {
-                            foreach (IParameterSymbol parameter in method.Parameters) {
-                                if (parameter.Type.OriginalDefinition is INamedTypeSymbol named && IsOptionType(named) && seen.Add(named)) {
-                                    next.Add(named);
-                                }
+                    foreach (INamedTypeSymbol type in frontier) {
+                        IEnumerable<IMethodSymbol> methods = type.TypeKind == TypeKind.Class
+                            ? type.GetMembers().OfType<IMethodSymbol>().Where(m => m.MethodKind == MethodKind.Ordinary && !m.IsStatic && m.DeclaredAccessibility == Accessibility.Public
+                                && (m.Name.StartsWith("Add", StringComparison.Ordinal) || m.Name.StartsWith("Set", StringComparison.Ordinal)))
+                            : Enumerable.Empty<IMethodSymbol>();
+                        IEnumerable<ITypeSymbol> parameterTypes = methods.SelectMany(m => m.Parameters).Select(p => p.Type);
+                        if (!_settings.Prefixed) {
+                            parameterTypes = parameterTypes.Concat(Mutators(type).SelectMany(mutator => mutator.Method.Parameters)
+                                .Select(parameter => MutatorSettingsType(parameter.Type)));
+                        }
+                        foreach (ITypeSymbol parameterType in parameterTypes) {
+                            if (parameterType.OriginalDefinition is INamedTypeSymbol named && IsOptionType(named) && seen.Add(named)) {
+                                next.Add(named);
                             }
                         }
                     }
@@ -165,6 +171,14 @@ namespace PowerForge.Generators.Fluent {
                 }
                 return result;
             }
+
+            // Repeated native inputs such as params RichTextRun[] and IEnumerable<RichTextRun> also reach their settings.
+            private static ITypeSymbol MutatorSettingsType(ITypeSymbol type) => type switch {
+                IArrayTypeSymbol array => MutatorSettingsType(array.ElementType),
+                INamedTypeSymbol sequence when sequence.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T
+                    => MutatorSettingsType(sequence.TypeArguments[0]),
+                _ => type
+            };
 
             // A marked class gets methods itself, even when abstract (its methods are generic over TSelf), and so does a
             // marked struct (by-value methods for its mutators) and a marked public nested type whose containers allow it.
@@ -431,6 +445,9 @@ namespace PowerForge.Generators.Fluent {
                             AppendConvention(property);
                         }
                     }
+                    if (!Prefixed) {
+                        AppendConfigure();
+                    }
                     if (_methods == 0) {
                         return null;
                     }
@@ -453,26 +470,6 @@ namespace PowerForge.Generators.Fluent {
                         source.Append("}\n");
                     }
                     return source.ToString();
-                }
-
-                // Prefixed naming: one Configure(Action<T>) assigns every delegate-valued property.
-                private void AppendConfigure() {
-                    bool delegates = Properties(_type).Any(property => IsSettable(property) && property.Type.TypeKind == TypeKind.Delegate);
-                    for (INamedTypeSymbol? parent = _type.BaseType; parent != null; parent = parent.BaseType) {
-                        if (_types.Contains(parent, SymbolEqualityComparer.Default) && Properties(parent).Any(property => IsSettable(property) && property.Type.TypeKind == TypeKind.Delegate)) { return; }
-                    }
-                    if (!delegates || Taken("Configure", Action(_type))) {
-                        return;
-                    }
-                    StringBuilder doc = new StringBuilder(Doc("Assigns callbacks and related configuration without invoking delegate-valued properties.", "Assignments applied in order.", "configure"));
-                    foreach (IPropertySymbol property in Properties(_type).Where(property => IsSettable(property) && property.Type.TypeKind == TypeKind.Delegate)) {
-                        doc.Append(Example(property));
-                    }
-                    _body.Append(doc).Append("        public static ").Append(_self).Append(" Configure").Append(_generic).Append("(this ").Append(_self).Append(' ').Append(_receiver)
-                        .Append(", global::System.Action<").Append(_self).Append("> configure)").Append(_constraint).Append(" {\n")
-                        .Append(NullCheck("configure"))
-                        .Append("            configure(").Append(_receiver).Append(");\n            return ").Append(_receiver).Append(";\n        }\n\n");
-                    _methods++;
                 }
 
                 private void AppendPrefixed(IPropertySymbol property) {
@@ -509,7 +506,7 @@ namespace PowerForge.Generators.Fluent {
                     }
                 }
 
-                // The shared authoring convention: property-named setters, singular-named children, declared delegate verbs.
+                // The shared authoring convention: property-named setters, singular-named children, optional delegate verbs.
                 private void AppendConvention(IPropertySymbol property) {
                     AppendPresets(property);
                     AppendProperty(property);
@@ -525,11 +522,7 @@ namespace PowerForge.Generators.Fluent {
                     if (property.Type.TypeKind == TypeKind.Delegate) {
                         if (!IsSettable(property)) { return; }
                         string? verb = NamedArgument(Attribute(property, FluentAttributes.Fluent));
-                        if (verb == null) {
-                            Report(FluentDiagnostics.DelegateWithoutVerb, property, _type.Name, property.Name);
-                            return;
-                        }
-                        if (ValidName(property, verb) && !Mutated(verb, property.Type) && Claim(property, verb, property.Type)) {
+                        if (verb != null && ValidName(property, verb) && !Mutated(verb, property.Type) && Claim(property, verb, property.Type)) {
                             AppendMethod(Doc("Sets " + cref + summary, "The callback.", "value") + Example(property), verb, ", " + propertyType + " value", Assign(property, "value"));
                         }
                         return;
@@ -644,9 +637,11 @@ namespace PowerForge.Generators.Fluent {
                 private bool Claim(Location? location, string member, string name, params ITypeSymbol[] parameters) =>
                     Claim(location, member, name, concreteDefault: false, parameters);
 
-                private bool Claim(Location? location, string member, string name, bool concreteDefault, ITypeSymbol[] parameters) {
-                    bool captured = BaseTypes(_type).SelectMany(t => t.GetMembers(name)).Any(m => m.DeclaredAccessibility != Accessibility.Private
+                private bool CapturedByDelegate(string name) =>
+                    BaseTypes(_type).SelectMany(t => t.GetMembers(name)).Any(m => m.DeclaredAccessibility != Accessibility.Private
                         && (m is IPropertySymbol { Type.TypeKind: TypeKind.Delegate } || m is IFieldSymbol { Type.TypeKind: TypeKind.Delegate } || m is IEventSymbol));
+
+                private bool Claim(Location? location, string member, string name, bool concreteDefault, ITypeSymbol[] parameters) {
                     // Nullable annotations do not distinguish C# signatures.
                     string signature = SignatureKey(name, parameters);
                     // A generic method a base generated (its own or an inlined property's) and this type's generic method with the
@@ -654,7 +649,7 @@ namespace PowerForge.Generators.Fluent {
                     // type's non-generic method wins over the base's.
                     bool inherited = !concreteDefault && !_type.IsSealed && BaseTypes(_type).Skip(1)
                         .Any(type => _emitter.GeneratedSignatures(type.OriginalDefinition) is HashSet<string> generated && generated.Contains(signature));
-                    if (captured || inherited || Taken(name, parameters)) {
+                    if (CapturedByDelegate(name) || inherited || Taken(name, parameters)) {
                         _emitter._output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.Collision, location ?? Location.None, name, _type.Name, member));
                         return false;
                     }
@@ -767,7 +762,7 @@ namespace PowerForge.Generators.Fluent {
                     string entry = factory == null ? _receiver : factory.ContainingType.Name + "." + factory.Name + "()";
                     string call;
                     if (property.Type.TypeKind == TypeKind.Delegate) {
-                        call = Prefixed ? ".Configure(configured => configured." + property.Name + " = value)" : "." + NamedArgument(Attribute(property, FluentAttributes.Fluent)) + "(value)";
+                        call = UsesConfigure(property) ? ".Configure(configured => configured." + property.Name + " = value)" : "." + NamedArgument(Attribute(property, FluentAttributes.Fluent)) + "(value)";
                     } else {
                         call = "." + MethodName(property, nullableBool: !Prefixed) + "(value)";
                     }

@@ -12,6 +12,47 @@ namespace PowerForge.Generators.Tests;
 /// </summary>
 public sealed class FluentGeneratorReferenceTests {
     [Fact]
+    public void ReferencedConfigureKeepsTheDerivedReceiverWithoutAnAmbiguousOverload() {
+        const string baseLibrary = """
+            using System;
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                [Fluent]
+                public class Chart {
+                    public Func<string>? Formatter { get; set; }
+                }
+            }
+            """;
+        (Compilation baseCompilation, ImmutableArray<Diagnostic> baseDiagnostics) = Run(baseLibrary);
+        Assert.Empty(baseDiagnostics);
+        using MemoryStream image = new MemoryStream();
+        Assert.True(baseCompilation.Emit(image).Success);
+
+        const string derivedLibrary = """
+            using System;
+
+            namespace Sample {
+                public class ReportChart : Chart {
+                    public Action? OnRender { get; set; }
+                }
+
+                public static class Usage {
+                    public static ReportChart ConfigureReport() => new ReportChart()
+                        .Configure(chart => {
+                            chart.Formatter = () => "Report";
+                            chart.OnRender = () => { };
+                        });
+                }
+            }
+            """;
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = TestCompiler.Run(derivedLibrary, LanguageVersion.Latest, null,
+            new[] { MetadataReference.CreateFromImage(image.ToArray()) }, new FluentGenerator());
+        Assert.Empty(diagnostics);
+        Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Fact]
     public void SettingsFromAReferencedLibraryAreInlinedAndConfigured() {
         const string baseLibrary = @"
             using PowerForge.Fluent;

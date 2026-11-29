@@ -8,12 +8,12 @@ namespace Microsoft.CodeAnalysis {
 namespace PowerForge.Fluent {
     /// <summary>
     /// On a class, base class or interface: generates fluent methods for that type and every public concrete type in this
-    /// assembly that derives from it, plus the public settings types reachable from their properties. A public nested
-    /// class gets methods when it carries the attribute itself.
+    /// assembly that derives from it, plus public settings types reachable from their properties and fluent mutators.
+    /// A public nested class gets methods when it carries the attribute itself.
     /// On a struct: generates by-value extensions for its <see cref="FluentMutatorAttribute"/> methods, returning the same
     /// handle.
-    /// On a property: names its fluent method. A delegate-valued property must name one, because a method named after
-    /// the property would never be called. On a property whose getter builds a new object, it also asks for the in-place
+    /// On a property: names its fluent method. Without a named verb, a delegate-valued property uses
+    /// <c>Configure</c> for assignment. On a property whose getter builds a new object, it also asks for the in-place
     /// and add-item methods the generator otherwise leaves out.
     /// </summary>
     [global::Microsoft.CodeAnalysis.Embedded]

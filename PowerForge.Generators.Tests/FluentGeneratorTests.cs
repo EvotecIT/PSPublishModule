@@ -12,7 +12,7 @@ namespace PowerForge.Generators.Tests;
 /// </summary>
 public sealed class FluentGeneratorTests {
     [Fact]
-    public void ConventionNamesSetPropertiesAddChildrenAndKeepTheDerivedReceiver() {
+    public void ConventionNamesSetPropertiesAddChildrenAndConfigureCallbacksOnTheDerivedReceiver() {
         const string library = """
             using System;
             using System.Collections.Generic;
@@ -27,10 +27,12 @@ public sealed class FluentGeneratorTests {
                     public List<Series> Series { get; } = new();
                     [Fluent("FormatLabels")]
                     public Func<double, string>? LabelFormatter { get; set; }
+                    public Func<string>? FooterFormatter { get; set; }
                 }
 
                 public sealed class LineChart : Chart {
                     public double Tension { get; set; }
+                    public Action? OnRender { get; set; }
                 }
 
                 public sealed class Legend {
@@ -43,15 +45,23 @@ public sealed class FluentGeneratorTests {
 
                 public static class Usage {
                     public static object[] Run() {
+                        int draws = 0;
                         LineChart chart = new LineChart()
                             .Title("Orders").Visible().Tension(0.4)
                             .Legend(legend => legend.Position("Bottom"))
                             .Series(new Series().Name("North"))
                             .Series(series => series.Name("South"))
                             .Series(new[] { new Series().Name("East") })
-                            .FormatLabels(value => value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+                            .FormatLabels(value => value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))
+                            .Configure(options => {
+                                options.FooterFormatter = () => "Total";
+                                options.OnRender = () => draws++;
+                            });
+                        int drawsBeforeRender = draws;
+                        chart.OnRender!();
                         return new object[] { chart.Title!, chart.IsVisible, chart.Tension, chart.Legend!.Position!,
-                            string.Join(",", chart.Series.ConvertAll(s => s.Name)), chart.LabelFormatter!(2) };
+                            string.Join(",", chart.Series.ConvertAll(s => s.Name)), chart.LabelFormatter!(2),
+                            chart.FooterFormatter!(), drawsBeforeRender, draws };
                     }
                 }
             }
@@ -61,7 +71,115 @@ public sealed class FluentGeneratorTests {
         Assert.Empty(generatorDiagnostics);
         object[] result = Execute(compilation);
 
-        Assert.Equal(new object[] { "Orders", true, 0.4, "Bottom", "North,South,East", "2.0" }, result);
+        Assert.Equal(new object[] { "Orders", true, 0.4, "Bottom", "North,South,East", "2.0", "Total", 0, 1 }, result);
+    }
+
+    [Fact]
+    public void InternalMutatorReachesItsOptionGraphInCSharp73() {
+        const string library = """
+            using System.Collections.Generic;
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                [Fluent]
+                public readonly struct Header {
+                    private readonly string[] _zones;
+                    public Header(string[] zones) { _zones = zones; }
+
+                    [FluentMutator]
+                    internal void SetZones(params ZoneOptions[] options) {
+                        _zones[0] = options[0].Left;
+                        _zones[1] = options[0].Center.Text;
+                    }
+
+                    [FluentMutator]
+                    internal void SetSuffix(IEnumerable<SuffixOptions> options, string right = "right") {
+                        foreach (SuffixOptions suffix in options) {
+                            _zones[1] += suffix.Text;
+                        }
+                        _zones[2] = right;
+                    }
+                }
+
+                public sealed class ZoneOptions {
+                    public string Left { get; set; }
+                    public CenterOptions Center { get; set; }
+                }
+
+                public sealed class CenterOptions {
+                    public string Text { get; set; }
+                    public ZoneOptions Next { get; set; }
+                }
+
+                public sealed class SuffixOptions {
+                    public string Text { get; set; }
+                }
+
+                public static class Usage {
+                    public static object[] Run() {
+                        var zones = new string[3];
+                        new Header(zones).Zones(new ZoneOptions().Left("left").Center(c => c.Text("center")))
+                            .Suffix(new[] { new SuffixOptions().Text("!") });
+                        return zones;
+                    }
+                }
+            }
+            """;
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library, LanguageVersion.CSharp7_3);
+        Assert.Empty(diagnostics);
+        Assert.Equal(new object[] { "left", "center!", "right" }, Execute(compilation));
+    }
+
+    [Fact]
+    public void ConfigureReportsExistingMembersThatCanCaptureCallbackAssignment() {
+        const string library = """
+            using System;
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                [Fluent]
+                public class Chart {
+                    public Action? OnRender { get; set; }
+                }
+
+                public sealed class CapturedChart : Chart {
+                    [NoFluent]
+                    public Action<Action<CapturedChart>>? Configure { get; set; }
+                }
+
+                [Fluent]
+                public class Report {
+                    [Fluent("Configure")]
+                    public Action<Report>? OnOpen { get; set; }
+                }
+
+                public sealed class CapturedReport : Report {
+                    public Action? OnClose { get; set; }
+                }
+
+                [Fluent]
+                public sealed class CapturedDocument {
+                    public Action? OnSave { get; set; }
+                    public static CapturedDocument Configure(Action<CapturedDocument> action) => new();
+                }
+
+                [Fluent]
+                public sealed class OptionalCapture {
+                    public Action? OnSave { get; set; }
+                    public void Configure(Action<OptionalCapture> action, bool run = false) {
+                        if (run) action(this);
+                    }
+                }
+            }
+            """;
+
+        (_, ImmutableArray<Diagnostic> diagnostics) = Run(library);
+        Assert.Equal(4, diagnostics.Length);
+        Assert.All(diagnostics, diagnostic => Assert.Equal("PFF002", diagnostic.Id));
+        foreach (string receiver in new[] { "CapturedChart", "CapturedReport", "CapturedDocument", "OptionalCapture" }) {
+            Assert.Contains(diagnostics, diagnostic => diagnostic.GetMessage().Contains(receiver + ".", StringComparison.Ordinal));
+        }
     }
 
     [Fact]
@@ -74,7 +192,6 @@ public sealed class FluentGeneratorTests {
             namespace Sample {
                 [Fluent]
                 public sealed class View {
-                    public Func<string>? Formatter { get; set; }
                     public string? Title { get; set; }
                     public int Mode { get; set; }
                     public List<int> Modes { get; } = new();
@@ -95,9 +212,9 @@ public sealed class FluentGeneratorTests {
 
         (_, ImmutableArray<Diagnostic> diagnostics) = Run(library);
 
-        // Formatter has no verb; Title exists; Modes and Mode, Label and Caption (string? vs string) share a signature;
+        // Title exists; Modes and Mode, Label and Caption (string? vs string) share a signature;
         // Handler would invoke the delegate property; "not valid" is no identifier.
-        Assert.Equal(new[] { "PFF001", "PFF002", "PFF002", "PFF003", "PFF003", "PFF005" }, diagnostics.Select(d => d.Id).OrderBy(id => id, StringComparer.Ordinal));
+        Assert.Equal(new[] { "PFF002", "PFF002", "PFF003", "PFF003", "PFF005" }, diagnostics.Select(d => d.Id).OrderBy(id => id, StringComparer.Ordinal));
         Assert.All(diagnostics, diagnostic => Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity));
     }
 
