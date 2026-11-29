@@ -617,7 +617,9 @@ internal sealed partial class PowerForgeReleaseService
                 HasAfterStagingValidation(spec, result));
             if (!request.PlanOnly &&
                 !request.ValidateOnly &&
-                (deferModulePublishing || HasAfterStagingValidation(spec, result)) &&
+                (deferModulePublishing ||
+                 (result.PublishesFromSelectedLanes && !request.DeferAfterStagingValidation &&
+                  HasAfterStagingValidation(spec, result))) &&
                 string.IsNullOrWhiteSpace(module.Request.StagingPath))
             {
                 module.Request.StagingPath = temporaryReleaseDirectory.GetOrCreateSubdirectory("module-staging");

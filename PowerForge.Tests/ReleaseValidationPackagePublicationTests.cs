@@ -19,6 +19,7 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
     [InlineData("coordinated", true)]
     [InlineData("coordinated", false)]
     [InlineData("build-only", false)]
+    [InlineData("coordinated-build-only", true)]
     public void Package_publication_waits_for_real_staged_validation(string mode, bool validationSucceeds)
     {
         var configPath = Write("release.json", "{}");
@@ -32,8 +33,9 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
         var requests = new List<ProjectBuildHostRequest>();
         var checkpoint = Checkpoint(package);
         checkpoint.Result.Release!.ResolvedVersionsByProject["Fixture"] = "1.2.3";
-        var coordinated = mode == "coordinated";
-        var publishing = mode != "build-only";
+        var coordinated = mode.StartsWith("coordinated", StringComparison.Ordinal);
+        var publishing = !mode.EndsWith("build-only", StringComparison.Ordinal);
+        var publishOnly = mode != "coordinated-build-only";
         using var cancellation = new CancellationTokenSource();
         var runner = new Runner(request => {
             order.Add("validation");
@@ -57,13 +59,13 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
                 }
                 if (request.PublicationCheckpoint is null) {
                     order.Add("build");
-                    Assert.Equal(publishing, request.DeferPublishing);
+                    Assert.Equal(publishing || !publishOnly, request.DeferPublishing);
                     Assert.True(request.ExecuteBuild);
                     Assert.Equal(publishing, request.PublishNuget);
                     Assert.Equal(publishing, request.PublishGitHub);
                     return checkpoint;
                 }
-                order.Add("publish");
+                order.Add(publishing ? "publish" : "complete checkpoint");
                 Assert.Same(checkpoint, request.PublicationCheckpoint);
                 Assert.NotNull(validationContext);
                 var staged = Assert.Single(request.PublicationAssets, asset => asset.Path == package);
@@ -89,7 +91,7 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
             publishGitHubRelease: _ => throw new InvalidOperationException("Unexpected unified GitHub publication"),
             executeModuleBuild: (moduleRequest, _) => {
                 Assert.True(coordinated);
-                Assert.True(Directory.Exists(moduleRequest.StagingPath));
+                Assert.Equal(publishing, Directory.Exists(moduleRequest.StagingPath));
                 order.Add("module");
                 return new() { ExitCode = 0 };
             },
@@ -101,7 +103,7 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
             Packages = new() { RootPath = _root, Build = true, PublishNuget = true, PublishGitHub = true },
             Validation = new() { AfterStaging = [mode == "script"
                 ? new() { FilePath = input, PublishOnly = true }
-                : new() { ConfigPath = input, PublishOnly = true }] }
+                : new() { ConfigPath = input, PublishOnly = publishOnly }] }
         };
         if (coordinated) {
             Directory.CreateDirectory(Path.Combine(_root, "Module"));
@@ -128,8 +130,14 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
 
         if (!publishing) {
             Assert.True(result.Success, result.ErrorMessage);
-            Assert.Empty(result.ReleaseValidations);
-            Assert.Equal(new[] { "build" }, order);
+            if (publishOnly) {
+                Assert.Empty(result.ReleaseValidations);
+                Assert.Equal(new[] { "build" }, order);
+            } else {
+                Assert.True(Assert.Single(result.ReleaseValidations).Succeeded);
+                Assert.Null(validationContext!.ModuleStagingPath);
+                Assert.Equal(new[] { "plan", "module", "build", "validation", "complete checkpoint" }, order);
+            }
             return;
         }
         Assert.Equal(validationSucceeds && mode is not "publish-failure" and not "delayed-mutation", result.Success);
