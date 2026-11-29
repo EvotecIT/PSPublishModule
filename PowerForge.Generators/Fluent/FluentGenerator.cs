@@ -297,6 +297,11 @@ namespace PowerForge.Generators.Fluent {
                 return source;
             }
 
+            private static IPropertySymbol OriginalProperty(IPropertySymbol property) {
+                while (property.OverriddenProperty != null) { property = property.OverriddenProperty; }
+                return property;
+            }
+
             private sealed partial class Builder {
                 private readonly Emitter _emitter;
                 private readonly INamedTypeSymbol _type;
@@ -334,7 +339,8 @@ namespace PowerForge.Generators.Fluent {
                         .Select(p => p.Type).OfType<INamedTypeSymbol>().SelectMany(t => emitter.InlineForwards(t)))
                         .Select(forward => forward.Target.Parameters[1].Name), StringComparer.Ordinal);
                     // So are the mutators of the type and of its inlined settings types, with all their parameter names.
-                    parameters.UnionWith(emitter._settings.Prefixed ? Enumerable.Empty<string>() : new[] { type }.Concat(Properties(type).Where(p => Attribute(p, FluentAttributes.Inline) != null).Select(p => p.Type).OfType<INamedTypeSymbol>())
+                    parameters.UnionWith(emitter._settings.Prefixed ? Enumerable.Empty<string>() : new[] { type }.Concat(Properties(type)
+                        .Select(p => CoveredByBase(p) ? OriginalProperty(p) : p).Where(p => Attribute(p, FluentAttributes.Inline) != null).Select(p => p.Type).OfType<INamedTypeSymbol>())
                         .SelectMany(t => emitter.Mutators(t)).SelectMany(mutator => mutator.Method.Parameters).Select(parameter => parameter.Name));
                     bool Clashes(string name) => Reserved.Contains(name) || parameters.Contains(name);
                     for (int attempt = 0; Clashes(receiver.TrimStart('@')); attempt++) {
@@ -372,9 +378,12 @@ namespace PowerForge.Generators.Fluent {
                 // that generated its own methods. An abstract base's methods still get non-generic copies on sealed types, which
                 // win overload resolution.
                 private bool CoveredByBase(IPropertySymbol property) {
-                    IPropertySymbol origin = property;
-                    while (origin.OverriddenProperty != null) { origin = origin.OverriddenProperty; }
+                    IPropertySymbol origin = OriginalProperty(property);
                     INamedTypeSymbol owner = origin.ContainingType;
+                    if (!Prefixed && Attribute(origin, FluentAttributes.Inline) != null
+                        && BaseTypes(_type).Skip(1).Any(parent => _emitter.GeneratedInlineMutators(parent, origin))) {
+                        return true;
+                    }
                     return !SymbolEqualityComparer.Default.Equals(owner, _type) && !owner.IsSealed
                         && (_types.Contains(owner.OriginalDefinition, SymbolEqualityComparer.Default) || _emitter.GeneratedSignatures(owner.OriginalDefinition) != null)
                         && (IsCandidate(owner) || IsNestedFluent(owner) || !_type.IsSealed);
@@ -539,16 +548,8 @@ namespace PowerForge.Generators.Fluent {
                         return;
                     }
                     if (IsSettable(property) && !Mutated(name, property.Type)) {
-                        if (IsBool(property.Type) && AnswersThroughDefaults(name)) {
-                            // A handwritten Visible(string mode = "auto") already answers Visible(); a default here would make it ambiguous.
-                            if (Claim(property, name, property.Type)) {
-                                AppendMethod(Doc("Sets " + cref + summary, "The value.", "value") + Example(property), name, ", " + propertyType + " value", Assign(property, "value"));
-                            }
-                        } else if (IsBool(property.Type)) {
-                            // Visible(bool value = true) also answers Visible(), which a preset must not take.
-                            if (Claim(property, name, property.Type) && ClaimShortForm(property, name)) {
-                                AppendMethod(Doc("Sets " + cref + summary, "The value; true when omitted.", "value") + Example(property), name, ", " + propertyType + " value = true", Assign(property, "value"));
-                            }
+                        if (IsBool(property.Type)) {
+                            AppendSwitch(property, propertyType, name, cref, summary);
                         } else if (Claim(property, name, property.Type)) {
                             AppendMethod(Doc("Sets " + cref + summary, "The value.", "value") + Example(property), name, ", " + propertyType + " value", Assign(property, "value"));
                         }
@@ -562,6 +563,23 @@ namespace PowerForge.Generators.Fluent {
                         } else if (Claim(property, name, Action(option))) {
                             AppendOption(property, option, name, cref, summary);
                         }
+                    }
+                }
+
+                private void AppendSwitch(IPropertySymbol property, string propertyType, string name, string cref, string summary) {
+                    DefaultConflict conflict = DefaultsConflict(name);
+                    // An optional value also claims name(), so presets cannot take that call.
+                    if (!Claim(property, name, property.Type) || (conflict != DefaultConflict.Receiver && !ClaimShortForm(property, name))) {
+                        return;
+                    }
+                    string parameters = ", " + propertyType + " value";
+                    string statements = Assign(property, "value");
+                    if (conflict != DefaultConflict.None) {
+                        AppendMethod(Doc("Sets " + cref + summary, "The value.", "value") + Example(property), name, parameters, statements);
+                    }
+                    if (conflict != DefaultConflict.Receiver) {
+                        AppendMethod(Doc("Sets " + cref + summary, "The value; true when omitted.", "value") + Example(property), name,
+                            parameters + " = true", statements, declaringReceiver: conflict == DefaultConflict.Subtype);
                     }
                 }
 
@@ -592,9 +610,11 @@ namespace PowerForge.Generators.Fluent {
                         name, ", global::System.Action<" + optionType + "> configure", statements);
                 }
 
-                private void AppendMethod(string doc, string name, string parameters, string statements) {
-                    _body.Append(doc).Append("        public static ").Append(_self).Append(' ').Append(Escape(name)).Append(_generic).Append("(this ").Append(_self).Append(' ').Append(_receiver)
-                        .Append(parameters).Append(')').Append(_constraint).Append(" {\n")
+                private void AppendMethod(string doc, string name, string parameters, string statements, bool declaringReceiver = false) {
+                    string self = declaringReceiver ? _type.ToDisplayString(TypeFormat) : _self;
+                    _body.Append(doc).Append("        public static ").Append(self).Append(' ').Append(Escape(name))
+                        .Append(declaringReceiver ? string.Empty : _generic).Append("(this ").Append(self).Append(' ').Append(_receiver)
+                        .Append(parameters).Append(')').Append(declaringReceiver ? string.Empty : _constraint).Append(" {\n")
                         .Append(statements)
                         .Append("            return ").Append(_receiver).Append(";\n        }\n\n");
                     _methods++;
@@ -671,22 +691,40 @@ namespace PowerForge.Generators.Fluent {
                         && parameters.Select((parameter, index) => SymbolEqualityComparer.Default.Equals(parameter, m.Parameters[index + offset].Type)).All(equal => equal);
                 });
 
-                // Whether name() already binds somewhere: Taken, or an extension for this type whose value parameters are all
-                // optional or params. A generated method that also answers name() through defaults would make that call
-                // ambiguous; an exact name() overload would not, since it wins over one filling in defaults. A generic
-                // extension only answers name() when the receiver alone infers its type arguments.
-                private bool AnswersArgless(string name) => Taken(name) || AnswersThroughDefaults(name);
+                private enum DefaultConflict { None, Receiver, Subtype }
 
                 // A handwritten extension in this namespace can tie the generated method when both infer the same receiver
                 // and need to fill in optional or params arguments. Ask Roslyn to check a generic receiver's constraints after
                 // inference, including self-referential interface constraints and a public parameterless constructor.
-                private bool AnswersThroughDefaults(string name) => _emitter.Extensions[name].Any(m => m.Parameters.Length > 1
-                    && SymbolEqualityComparer.Default.Equals(m.ContainingNamespace, _type.ContainingNamespace)
-                    && m.Parameters.Skip(1).All(parameter => parameter.IsOptional || parameter.IsParams)
-                    && Compilation.IsSymbolAccessibleWithin(m, Compilation.Assembly)
-                    && (m.Parameters[0].Type is ITypeParameterSymbol
-                        ? !_type.IsSealed && m.TypeParameters.Length == 1 && m.ReduceExtensionMethod(_type) != null
-                        : _type.IsSealed && !m.IsGenericMethod && SymbolEqualityComparer.Default.Equals(m.Parameters[0].Type, _type)));
+                private DefaultConflict DefaultsConflict(string name) {
+                    DefaultConflict conflict = DefaultConflict.None;
+                    foreach (IMethodSymbol method in _emitter.Extensions[name].Where(m => m.Parameters.Length > 1
+                        && SymbolEqualityComparer.Default.Equals(m.ContainingNamespace, _type.ContainingNamespace)
+                        && m.Parameters.Skip(1).All(parameter => parameter.IsOptional || parameter.IsParams)
+                        && Compilation.IsSymbolAccessibleWithin(m, Compilation.Assembly))) {
+                        if (CanTieGeneratedReceiver(method)) { return DefaultConflict.Receiver; }
+                        // A subtype can satisfy additional constraints even when the declaring type cannot. Give the declaring
+                        // receiver a default overload, so a handwritten identity conversion still wins on that subtype.
+                        if (!_type.IsSealed && method.TypeParameters.Length == 1 && method.Parameters[0].Type is ITypeParameterSymbol self
+                            && !self.HasValueTypeConstraint && self.ConstraintTypes.Where(type => type.TypeKind == TypeKind.Class)
+                                .All(type => Derives(_type, type) || Derives(type, _type) || ContainsTypeParameter(type))) {
+                            conflict = DefaultConflict.Subtype;
+                        }
+                    }
+                    return conflict;
+                }
+
+                private bool CanTieGeneratedReceiver(IMethodSymbol method) {
+                    ITypeSymbol receiver = method.Parameters[0].Type;
+                    if (!_type.IsSealed) {
+                        return receiver is ITypeParameterSymbol && method.TypeParameters.Length == 1 && method.ReduceExtensionMethod(_type) != null;
+                    }
+                    if (!_type.IsGenericType) {
+                        return !method.IsGenericMethod && SymbolEqualityComparer.Default.Equals(receiver, _type);
+                    }
+                    return method.IsGenericMethod && SymbolEqualityComparer.Default.Equals(receiver.OriginalDefinition, _type.OriginalDefinition)
+                        && method.TypeParameters.All(type => Mentions(receiver, type)) && method.ReduceExtensionMethod(_type) != null;
+                }
 
                 private static bool Mentions(ITypeSymbol type, ITypeParameterSymbol parameter) => type switch {
                     ITypeParameterSymbol candidate => SymbolEqualityComparer.Default.Equals(candidate, parameter),

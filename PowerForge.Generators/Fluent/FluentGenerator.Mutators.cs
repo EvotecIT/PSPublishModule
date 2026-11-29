@@ -19,12 +19,23 @@ namespace PowerForge.Generators.Fluent {
 
             private bool MutatorGenerated(INamedTypeSymbol owner, string signature, IMethodSymbol method, IPropertySymbol? inlineProperty = null) {
                 if (!SymbolEqualityComparer.Default.Equals(owner.ContainingAssembly, _compilation.Assembly)) {
-                    return ConventionGenerated(owner, signature);
+                    return (inlineProperty == null || Properties(owner).Any(property =>
+                        SymbolEqualityComparer.Default.Equals(OriginalProperty(property).OriginalDefinition, inlineProperty.OriginalDefinition)))
+                        && ConventionGenerated(owner, signature);
                 }
                 return _emittedMutators.TryGetValue(owner.OriginalDefinition, out var emitted)
                     && emitted.TryGetValue(signature, out var mutator)
                     && SymbolEqualityComparer.Default.Equals(mutator.Method.OriginalDefinition, method.OriginalDefinition)
-                    && SymbolEqualityComparer.Default.Equals(mutator.InlineProperty, inlineProperty);
+                    && SymbolEqualityComparer.Default.Equals(mutator.InlineProperty?.OriginalDefinition, inlineProperty?.OriginalDefinition);
+            }
+
+            private bool GeneratedInlineMutators(INamedTypeSymbol owner, IPropertySymbol property) {
+                if (SymbolEqualityComparer.Default.Equals(owner.ContainingAssembly, _compilation.Assembly)) {
+                    return _emittedMutators.TryGetValue(owner.OriginalDefinition, out var emitted) && emitted.Values.Any(mutator =>
+                        SymbolEqualityComparer.Default.Equals(mutator.InlineProperty?.OriginalDefinition, property.OriginalDefinition));
+                }
+                return property.Type is INamedTypeSymbol option && Mutators(option).Any(mutator =>
+                    MutatorGenerated(owner, SignatureKey(mutator.Name, mutator.Method.Parameters.Select(parameter => parameter.Type)), mutator.Method, property));
             }
 
             // The [FluentMutator] methods of a type, declared or inherited (the most derived override of each), with their
@@ -174,7 +185,8 @@ namespace PowerForge.Generators.Fluent {
                         chain.Add(declared.OriginalDefinition);
                     }
                     foreach (INamedTypeSymbol owner in BaseTypes(_type).Skip(1)) {
-                        if (CanInheritMutatorFrom(owner) && _emitter.Mutators(owner).Any(m => m.Name == name && chain.Contains(m.Method.OriginalDefinition)
+                        if (IsGeneratingMutatorBase(owner) && CanInheritMutatorFrom(owner)
+                            && _emitter.Mutators(owner).Any(m => m.Name == name && chain.Contains(m.Method.OriginalDefinition)
                             && _emitter.MutatorGenerated(owner, SignatureKey(name, m.Method.Parameters.Select(p => p.Type)), m.Method))) {
                             return true;
                         }
@@ -184,8 +196,10 @@ namespace PowerForge.Generators.Fluent {
 
                 // A sealed type can expose its own non-generic overload when the inherited generic method is elsewhere.
                 private bool CanInheritMutatorFrom(INamedTypeSymbol owner) =>
-                    (!_type.IsSealed || SymbolEqualityComparer.Default.Equals(owner.ContainingNamespace, _type.ContainingNamespace))
-                    && !owner.IsSealed && owner.TypeKind == TypeKind.Class
+                    !_type.IsSealed || SymbolEqualityComparer.Default.Equals(owner.ContainingNamespace, _type.ContainingNamespace);
+
+                private bool IsGeneratingMutatorBase(INamedTypeSymbol owner) =>
+                    !owner.IsSealed && owner.TypeKind == TypeKind.Class
                     && (_types.Contains(owner.OriginalDefinition, SymbolEqualityComparer.Default) || _emitter.GeneratedSignatures(owner.OriginalDefinition) != null)
                     && (IsCandidate(owner) || IsNestedFluent(owner) || !_type.IsSealed);
 
@@ -211,37 +225,30 @@ namespace PowerForge.Generators.Fluent {
                     // A single bool without a default reads as a switch: Resolved() sets it. Not when an existing method already
                     // answers Resolved(): an instance method or an exact Resolved() takes that call first. An extension answering it
                     // through defaults would make it ambiguous, so the first parameter is then required too.
-                    bool argless = !AnswersArgless(name);
-                    bool ambiguous = AnswersThroughDefaults(name);
+                    DefaultConflict conflict = DefaultsConflict(name);
+                    bool ambiguous = conflict == DefaultConflict.Receiver;
+                    bool argless = !ambiguous && !Taken(name);
                     bool switchLike = argless && method.Parameters.Length == 1 && IsBool(method.Parameters[0].Type) && !method.Parameters[0].IsOptional;
                     bool shortForm = argless && method.Parameters.Length > 0 && (switchLike || method.Parameters.All(p => p.IsOptional || p.IsParams));
                     if (shortForm && !_generated.Add(name + "()")) {
                         _emitter._output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.Duplicate, location ?? Location.None, name, _type.Name, member));
                         return;
                     }
-                    List<string> parameters = new List<string>();
+                    bool declaringDefault = shortForm && conflict == DefaultConflict.Subtype;
+                    bool requireValue = ambiguous || declaringDefault;
                     System.Text.StringBuilder doc = new System.Text.StringBuilder();
                     string summary = DocText(method, "summary", null) ?? "Sets " + new XText(name) + ".";
                     doc.Append("        /// <summary>").Append(summary).Append("</summary>\n")
                         .Append("        /// <param name=\"").Append(_receiver.TrimStart('@')).Append("\">The instance.</param>\n");
                     // A params array that must not answer name() is an array here, plus an overload taking at least one item below.
-                    bool splitParams = ambiguous && method.Parameters.Length == 1 && method.Parameters[0].IsParams;
+                    bool splitParams = requireValue && method.Parameters.Length == 1 && method.Parameters[0].IsParams;
                     foreach (IParameterSymbol parameter in method.Parameters) {
-                        bool required = ambiguous && parameter.Ordinal == 0;
-                        string? fallback = required ? null : switchLike ? "true" : Emitter.DefaultLiteral(parameter);
-                        // string label = null! keeps its non-nullable type, so the call to the method doesn't warn.
-                        if (fallback is "null" or "default" && _emitter.Nullable && parameter.Type.IsReferenceType && parameter.Type.NullableAnnotation == NullableAnnotation.NotAnnotated) {
-                            fallback = "null!";
-                        }
-                        string optional = (!required && BareOptional(parameter) ? "[global::System.Runtime.InteropServices.Optional] " : string.Empty)
-                            + (required ? string.Empty : CallerInfo(parameter));
-                        parameters.Add(optional + (parameter.IsParams && !splitParams ? "params " : string.Empty) + ParameterType(parameter, fallback) + " " + Escape(parameter.Name)
-                            + (fallback == null || parameter.IsParams ? string.Empty : " = " + fallback));
                         string text = DocText(method, "param", parameter.Name) ?? "The value.";
                         doc.Append("        /// <param name=\"").Append(parameter.Name).Append("\">").Append(text).Append(switchLike ? " True when omitted." : string.Empty).Append("</param>\n");
                     }
                     doc.Append("        /// <returns>The same instance.</returns>\n");
-                    string target = _via == null ? _receiver : _receiver + "." + Escape(_via.Name);
+                    // Use the property through its declaring type to keep a covariant override from redirecting the mutator.
+                    string target = _via == null ? _receiver : InlineMutatorTarget(_via);
                     // Through the declaring type, so a method of the same name a derived type declares with new can't take the call.
                     ITypeSymbol receiverType = _via == null ? _type : _via.Type;
                     if (!SymbolEqualityComparer.Default.Equals(method.ContainingType.OriginalDefinition, receiverType.OriginalDefinition)) {
@@ -250,8 +257,14 @@ namespace PowerForge.Generators.Fluent {
                     // A dynamic argument would bind at run time, possibly to another overload; as object it binds to this method.
                     string arguments = string.Join(", ", method.Parameters.Select(p => (p.Type.TypeKind != TypeKind.Dynamic ? string.Empty
                         : _emitter.Nullable && p.Type.NullableAnnotation != NullableAnnotation.NotAnnotated ? "(object?)" : "(object)") + Escape(p.Name)));
-                    AppendMethod(doc.ToString(), name, string.Concat(parameters.Select(p => ", " + p)),
-                        "            " + target + "." + Escape(method.Name) + "(" + arguments + ");\n");
+                    string statements = "            " + target + "." + Escape(method.Name) + "(" + arguments + ");\n";
+                    string documentation = doc.ToString();
+                    AppendMethod(documentation, name, string.Concat(method.Parameters.Select(p =>
+                        MutatorParameter(p, switchLike, requireValue && p.Ordinal == 0, splitParams))), statements);
+                    if (declaringDefault) {
+                        AppendMethod(documentation, name, string.Concat(method.Parameters.Select(p =>
+                            MutatorParameter(p, switchLike, required: false, splitParams: false))), statements, declaringReceiver: true);
+                    }
                     string signature = SignatureKey(name, method.Parameters.Select(p => p.Type));
                     EmittedMutators.Add(signature, (method, _via));
                     _mutated.Add(signature);
@@ -291,6 +304,25 @@ namespace PowerForge.Generators.Fluent {
                             "            " + method.Parameters[0].Type.ToDisplayString(TypeFormat) + " value = [item, .. (items ?? global::System.Array.Empty<" + element + ">())];\n"
                             + "            " + target + "." + Escape(method.Name) + "(value);\n");
                     }
+                }
+
+                private string MutatorParameter(IParameterSymbol parameter, bool switchLike, bool required, bool splitParams) {
+                    string? fallback = required ? null : switchLike ? "true" : Emitter.DefaultLiteral(parameter);
+                    // string label = null! keeps its non-nullable type, so the call to the method doesn't warn.
+                    if (fallback is "null" or "default" && _emitter.Nullable && parameter.Type.IsReferenceType && parameter.Type.NullableAnnotation == NullableAnnotation.NotAnnotated) {
+                        fallback = "null!";
+                    }
+                    string optional = (!required && BareOptional(parameter) ? "[global::System.Runtime.InteropServices.Optional] " : string.Empty)
+                        + (required ? string.Empty : CallerInfo(parameter));
+                    return ", " + optional + (parameter.IsParams && !splitParams ? "params " : string.Empty)
+                        + ParameterType(parameter, fallback) + " " + Escape(parameter.Name)
+                        + (fallback == null || parameter.IsParams ? string.Empty : " = " + fallback);
+                }
+
+                private string InlineMutatorTarget(IPropertySymbol property) {
+                    string owner = SymbolEqualityComparer.Default.Equals(property.ContainingType, _type)
+                        ? _receiver : "((" + property.ContainingType.ToDisplayString(TypeFormat) + ")" + _receiver + ")";
+                    return owner + "." + Escape(property.Name);
                 }
 
                 // The item type of a params collection: the type argument of a span, or of the IEnumerable<T> it implements.

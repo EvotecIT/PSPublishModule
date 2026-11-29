@@ -182,26 +182,21 @@ namespace PowerForge.Generators.Fluent {
                     foreach (IPropertySymbol property in properties) {
                         // A covered property's methods are the ones its generated base declaration emits, so that declaration
                         // decides whether it is inlined, not an override's own attributes.
-                        IPropertySymbol declaring = property;
                         bool covered = CoveredByBase(property);
-                        if (covered) {
-                            while (declaring.OverriddenProperty != null) { declaring = declaring.OverriddenProperty; }
-                        }
+                        IPropertySymbol declaring = covered ? OriginalProperty(property) : property;
                         if (Attribute(declaring, FluentAttributes.Inline) == null || InlineType(declaring) is not INamedTypeSymbol option
                             || !Forced(declaring) && FreshGetterReason(declaring, Compilation) != null) {
                             continue;
                         }
-                        bool canInherit = covered && CanInheritMutatorFrom(declaring.ContainingType);
                         _via = declaring;
                         try {
                             foreach ((IMethodSymbol method, string name) in _emitter.Mutators(option)) {
                                 string signature = SignatureKey(name, method.Parameters.Select(p => p.Type));
-                                if (covered && !_emitter.MutatorGenerated(declaring.ContainingType, signature, method, declaring)) {
-                                    continue;
-                                }
-                                if (canInherit) {
+                                INamedTypeSymbol[] emitters = BaseTypes(_type).Skip(1).Where(owner => IsGeneratingMutatorBase(owner)
+                                    && _emitter.MutatorGenerated(owner, signature, method, declaring)).ToArray();
+                                if (emitters.Any(CanInheritMutatorFrom)) {
                                     _mutated.Add(signature);
-                                } else {
+                                } else if (!covered || emitters.Length > 0) {
                                     AppendMutator(method, name);
                                 }
                             }
