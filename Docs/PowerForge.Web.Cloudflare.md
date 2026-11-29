@@ -336,8 +336,9 @@ URL, so changing `docs/index.html` invalidates both `docs/index.html` and
 `docs/`. Other filename casing remains a distinct deployed path. Added, changed,
 and removed paths are purged. Up to 500 changed URL paths are sent in batches of
 100, matching Cloudflare's per-request URL limit. A missing, unreadable, or
-different-site baseline, or a larger diff, safely falls back to a hostname
-purge. The new baseline is saved only after deployment and purge succeed.
+different-site baseline falls back to a hostname purge. A larger diff also
+falls back when no prefix plan fits the limit. The new baseline is saved only
+after deployment and purge succeed.
 The manifest also fingerprints the effective managed cache policy. Changing a
 cache-affecting setting such as `Cloudflare.Cache.EdgeTtlSeconds` therefore
 forces a hostname purge even when every deployed file is byte-for-byte
@@ -390,8 +391,19 @@ the variants are a small, bounded part of the site's deployment contract:
 ```
 
 These site-relative URLs are included in every successful incremental purge,
-deduplicated with changed deployment URLs, and counted against the same 500-URL
-safety limit. Unknown or unbounded query-dependent responses should still keep
+deduplicated with changed deployment URLs, and counted against the same 500-target
+safety limit. For sites with large generated directories, set
+`Cloudflare.PurgeOverflowPrefixes` to known site-relative paths, for example
+`["/api/", "/assets/social/generated/api/"]`. If a file diff exceeds the limit,
+the planner replaces changed URLs inside active prefixes with one prefix target
+each. It retains exact URLs outside the prefixes and all configured
+`AlwaysPurgePaths`. Prefix purges use the post-rewrite origin path, so opt in
+only for directories whose paths Cloudflare does not rewrite. Prefixes also
+purge unchanged URLs and all query variants below the selected directory.
+If the total still exceeds the limit, or if deployment continuity or policy
+validation requires it, the existing hostname fallback still applies.
+
+Unknown or unbounded query-dependent responses should still keep
 `PurgeMode` set to `hostname`.
 The reusable managed-incremental action derives its hostname and base path from
 the same `site.json` `BaseUrl` used to build the manifest. It rejects the

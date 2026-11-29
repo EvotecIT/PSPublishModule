@@ -9,12 +9,13 @@ internal sealed class CloudflareIncrementalPurgeResult
     public string Message { get; init; } = string.Empty;
     public CloudflareCachePurgeMode ActualMode { get; init; }
     public int TargetCount { get; init; }
+    public int PrefixCount { get; init; }
     public int RequestCount { get; init; }
     public bool UsedFallback { get; init; }
     public string? FallbackReason { get; init; }
 }
 
-internal static class CloudflareIncrementalCachePurger
+internal static partial class CloudflareIncrementalCachePurger
 {
     internal const int MaxIncrementalTargets = 500;
     private const int FileTargetsPerRequest = 100;
@@ -29,7 +30,8 @@ internal static class CloudflareIncrementalCachePurger
         WebConsoleLogger? logger,
         HttpClient? httpClient = null,
         string? forcedHostnameFallbackReason = null,
-        IEnumerable<string>? alwaysPurgePaths = null)
+        IEnumerable<string>? alwaysPurgePaths = null,
+        IEnumerable<string>? purgeOverflowPrefixes = null)
     {
         CloudflareDeploymentManifest current;
         string normalizedBaseUrl;
@@ -82,15 +84,20 @@ internal static class CloudflareIncrementalCachePurger
             .ToArray();
 
         string[] urls;
+        Uri[] configuredPrefixes;
+        HashSet<string> explicitUrls;
         try
         {
+            explicitUrls = (alwaysPurgePaths ?? Array.Empty<string>())
+                .Select(path => ResolveAlwaysPurgeUrl(normalizedBaseUrl, path))
+                .ToHashSet(StringComparer.Ordinal);
             urls = changedPaths
                 .Select(path => CloudflareDeploymentManifestStore.ResolveUrl(normalizedBaseUrl, path).AbsoluteUri)
-                .Concat((alwaysPurgePaths ?? Array.Empty<string>())
-                    .Select(path => ResolveAlwaysPurgeUrl(normalizedBaseUrl, path)))
+                .Concat(explicitUrls)
                 .Distinct(StringComparer.Ordinal)
                 .OrderBy(url => url, StringComparer.Ordinal)
                 .ToArray();
+            configuredPrefixes = ResolveOverflowPrefixes(normalizedBaseUrl, purgeOverflowPrefixes);
         }
         catch (InvalidDataException ex)
         {
@@ -107,14 +114,20 @@ internal static class CloudflareIncrementalCachePurger
             };
         }
 
-        if (urls.Length > MaxIncrementalTargets)
+        var changedUrlCount = urls.Length;
+        var prefixes = Array.Empty<string>();
+        if (urls.Length > MaxIncrementalTargets && configuredPrefixes.Length > 0)
+            (prefixes, urls) = PlanOverflowPurge(configuredPrefixes, urls, explicitUrls);
+
+        var targetCount = prefixes.Length + urls.Length;
+        if (targetCount > MaxIncrementalTargets)
         {
             return PurgeHostnameFallback(
                 zoneId,
                 apiToken,
                 fallbackBaseUrls,
                 dryRun,
-                $"incremental purge contains {urls.Length} URL targets, exceeding the {MaxIncrementalTargets} target safety limit",
+                $"incremental purge contains {changedUrlCount} URL targets, exceeding the {MaxIncrementalTargets} target safety limit",
                 logger,
                 httpClient);
         }
@@ -124,7 +137,18 @@ internal static class CloudflareIncrementalCachePurger
         try
         {
             var requestCount = 0;
+            var actualMode = prefixes.Length == 0 ? CloudflareCachePurgeMode.Files : CloudflareCachePurgeMode.Prefixes;
             var plannedBatchCount = (urls.Length + FileTargetsPerRequest - 1) / FileTargetsPerRequest;
+            if (prefixes.Length > 0)
+            {
+                plannedBatchCount++;
+                var (ok, message, requestAttempted) = CloudflareCachePurger.Purge(
+                    zoneId, apiToken, CloudflareCachePurgeMode.Prefixes, prefixes, dryRun, logger, httpClient);
+                if (requestAttempted)
+                    requestCount++;
+                if (!ok)
+                    return Failure($"Incremental Cloudflare prefix purge failed: {message}", targetCount, requestCount, actualMode, prefixes.Length);
+            }
             foreach (var batch in urls.Chunk(FileTargetsPerRequest))
             {
                 var (ok, message, requestAttempted) = CloudflareCachePurger.Purge(
@@ -138,17 +162,22 @@ internal static class CloudflareIncrementalCachePurger
                 if (requestAttempted)
                     requestCount++;
                 if (!ok)
-                    return Failure($"Incremental Cloudflare purge stopped after {requestCount} request attempt(s): {message}", urls.Length, requestCount);
+                    return Failure($"Incremental Cloudflare purge stopped after {requestCount} request attempt(s): {message}",
+                        targetCount, requestCount, actualMode, prefixes.Length);
             }
 
+            var targetDescription = prefixes.Length == 0
+                ? $"{urls.Length} deployment URL(s)"
+                : $"{prefixes.Length} prefix(es) and {urls.Length} explicit deployment URL(s) covering {changedUrlCount} changed URL target(s)";
             return new CloudflareIncrementalPurgeResult
             {
                 Success = true,
                 Message = dryRun
-                    ? $"Incremental purge dry-run selected {urls.Length} deployment URL(s) in {plannedBatchCount} planned batch(es)."
-                    : $"Incrementally purged {urls.Length} deployment URL(s) in {requestCount} batch(es).",
-                ActualMode = CloudflareCachePurgeMode.Files,
-                TargetCount = urls.Length,
+                    ? $"Incremental purge dry-run selected {targetDescription} in {plannedBatchCount} planned batch(es)."
+                    : $"Incrementally purged {targetDescription} in {requestCount} batch(es).",
+                ActualMode = actualMode,
+                TargetCount = targetCount,
+                PrefixCount = prefixes.Length,
                 RequestCount = requestCount
             };
         }
@@ -255,12 +284,18 @@ internal static class CloudflareIncrementalCachePurger
         };
     }
 
-    private static CloudflareIncrementalPurgeResult Failure(string message, int targetCount = 0, int requestCount = 0) => new()
+    private static CloudflareIncrementalPurgeResult Failure(
+        string message,
+        int targetCount = 0,
+        int requestCount = 0,
+        CloudflareCachePurgeMode actualMode = CloudflareCachePurgeMode.Files,
+        int prefixCount = 0) => new()
     {
         Success = false,
         Message = message,
-        ActualMode = CloudflareCachePurgeMode.Files,
+        ActualMode = actualMode,
         TargetCount = targetCount,
+        PrefixCount = prefixCount,
         RequestCount = requestCount
     };
 }

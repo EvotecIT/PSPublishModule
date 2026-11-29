@@ -109,7 +109,8 @@ internal static partial class WebPipelineRunner
                 previousManifestPath,
                 dryRun,
                 logger: null,
-                alwaysPurgePaths: siteProfile?.Cloudflare?.AlwaysPurgePaths);
+                alwaysPurgePaths: siteProfile?.Cloudflare?.AlwaysPurgePaths,
+                purgeOverflowPrefixes: siteProfile?.Cloudflare?.PurgeOverflowPrefixes);
             stepResult.Success = result.Success;
             stepResult.Message = result.Message;
             if (!result.Success)

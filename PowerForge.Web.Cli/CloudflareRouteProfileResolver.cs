@@ -51,7 +51,10 @@ internal static class CloudflareRouteProfileResolver
         foreach (var path in spec.Cloudflare?.AlwaysPurgePaths ?? Array.Empty<string>())
             CloudflareIncrementalCachePurger.ResolveAlwaysPurgeUrl(baseUrl, path);
         if (spec.Cloudflare is not null)
+        {
+            CloudflareIncrementalCachePurger.ResolveOverflowPrefixes(baseUrl, spec.Cloudflare.PurgeOverflowPrefixes);
             ValidateImmutablePaths(spec.Cloudflare, baseUrl);
+        }
 
         return new CloudflareSiteRouteProfile
         {

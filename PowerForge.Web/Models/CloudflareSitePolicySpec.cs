@@ -16,6 +16,13 @@ public sealed class CloudflareSitePolicySpec
     public string[] AlwaysPurgePaths { get; set; } = Array.Empty<string>();
 
     /// <summary>
+    /// Optional site-relative directories that can be purged by Cloudflare prefix when changed URLs
+    /// exceed the incremental target limit. Configure only paths that Cloudflare does not rewrite
+    /// before caching. A selected prefix also evicts unchanged objects below it.
+    /// </summary>
+    public string[] PurgeOverflowPrefixes { get; set; } = Array.Empty<string>();
+
+    /// <summary>
     /// Site-relative Cloudflare wildcard patterns for public content-addressed files whose URL changes whenever their bytes change.
     /// Successful non-HTML, non-XHTML responses matching a pattern receive <c>Cache-Control: public, max-age=31536000, immutable</c>
     /// through the managed response-header policy. Each pattern must end in a literal file extension; list only
