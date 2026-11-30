@@ -54,6 +54,7 @@ New-ModuleAboutTopic -TopicName 'Troubleshooting' -OutputPath '.\Help\About'
 
 ## Decision Rules
 
+- For coordinated releases, add `-VerifyPublished` to the existing `New-ConfigurationRelease` call when public availability verification is wanted. It is off by default. Use `powerforge release verify-published --report <path>` with the report path printed by the publisher to retry unresolved checks without another publish.
 - For mixed legacy flat + versioned installs, prefer explicit config:
   - `VersionedInstallLegacyFlatHandling`: `Warn`, `Delete`, or `Convert`.
   - `VersionedInstallPreserveVersions`: versions that must not be removed.
@@ -66,5 +67,6 @@ New-ModuleAboutTopic -TopicName 'Troubleshooting' -OutputPath '.\Help\About'
 - `Module/Docs/Invoke-ModuleBuild.md` for command surface.
 - `Module/Docs/New-ConfigurationBuild.md` for build/install parameters.
 - `Docs/PSPublishModule.ProjectBuild.md` when module build and repo release flow intersect.
+- `Docs/PSPublishModule.UnifiedModuleProjectRelease.md#verify-the-published-release` for the opt-in, timeout, and report.
 - `Docs/PSPublishModule.ModuleDocumentation.md` for generated-doc workflow and about topics.
 - `Docs/PSPublishModule.DotNetPublish.Quickstart.md` when module work intersects DotNet publish engine usage.
