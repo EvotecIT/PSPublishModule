@@ -927,6 +927,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not acquire the runtime packs for $rid." }
           ./Benchmarks/PowerShellCompilation/Test-PowerShellCompilationTargetHost.ps1 -OutputDirectory (Join-Path $root 'contract')
 
+      - name: Test reviewed compiler builds and module automation on macOS
+        shell: pwsh
+        timeout-minutes: 10
+        run: >
+          dotnet test ./PowerForge.Tests/PowerForge.Tests.csproj -c Release --nologo
+          --filter 'FullyQualifiedName~PowerShellArtifactCmdletsBuildAReviewedSelectionAndRejectChangedSource|FullyQualifiedName~Public_dsl_switches_arbitrary_script_modules_to_hybrid_or_strict_binary_output|FullyQualifiedName~ReviewedBuildFindsTheConfiguredSdkWithoutDotnetOnPath|FullyQualifiedName~Doctor_ReportsExactRuntimePackMissingFromTheSelectedCache'
+
       - name: Test benchmark history contracts
         shell: pwsh
         timeout-minutes: 5

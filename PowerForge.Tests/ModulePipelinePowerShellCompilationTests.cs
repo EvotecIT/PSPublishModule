@@ -108,7 +108,7 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
         }
     }
 
-    [Fact]
+    [PwshNet10Fact]
     public void Public_dsl_switches_arbitrary_script_modules_to_hybrid_or_strict_binary_output()
     {
         var testRoot = Path.Combine(PowerShellCompilationWorkspace.TemporaryRoot, "PowerForge.Tests", Guid.NewGuid().ToString("N"));
@@ -596,10 +596,9 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
         }
     }
 
-    [Fact]
+    [CaseSensitiveTempFact]
     public void Public_pipeline_rejects_case_colliding_payload_on_case_sensitive_file_systems()
     {
-        if (OperatingSystem.IsWindows()) return;
         var testRoot = Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N"));
         var moduleName = "Random.CaseCollision." + Guid.NewGuid().ToString("N")[..8];
         var sourceRoot = CreateDslModule(

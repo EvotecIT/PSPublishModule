@@ -2,7 +2,7 @@ namespace PowerForge.Tests;
 
 public sealed partial class ModulePipelinePowerShellCompilationTests
 {
-    [Fact]
+    [PwshNet10Fact]
     public void PowerShellArtifactCmdletsBuildAReviewedSelectionAndRejectChangedSource()
     {
         var root = Path.Combine(PowerShellCompilationWorkspace.TemporaryRoot, "pfc-cmdlet-" + Guid.NewGuid().ToString("N"));
