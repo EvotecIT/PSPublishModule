@@ -51,11 +51,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
             return spec.RuntimeIdentifier;
         if (!spec.SingleFile && !spec.SelfContained)
             return null;
-        return GetDefaultRuntimeIdentifier(
-            RuntimeInformation.IsOSPlatform(OSPlatform.Windows),
-            RuntimeInformation.IsOSPlatform(OSPlatform.OSX),
-            GetHostRuntimeIdentifier(),
-            RuntimeInformation.ProcessArchitecture);
+        return PowerShellCompiler.GetDefaultExecutableRuntimeIdentifier();
     }
 
     internal static string? GetHostRuntimeIdentifier()

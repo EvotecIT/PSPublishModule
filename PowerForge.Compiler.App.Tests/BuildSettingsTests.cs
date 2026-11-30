@@ -65,18 +65,13 @@ public sealed class BuildSettingsTests : IDisposable
         var script = Path.Combine(_root, "DirectoryTarget.ps1");
         File.WriteAllText(script, "return 21");
         var settings = Path.Combine(_root, CompilerAppEngine.DefaultSettingsFileName);
+        var engine = new CompilerAppEngine();
+        var target = engine.GetTargets(PowerShellCompilationMode.Strict, PowerShellCompilationArtifactKind.Executable).First();
         var contract = PowerShellCompilationTargetContractService.Create(PowerShellCompilationArtifactKind.Executable,
-            PowerShellCompilationMode.Strict, "net10.0", System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier,
+            PowerShellCompilationMode.Strict, target.TargetFramework, target.RuntimeIdentifier,
             selfContained: false, singleFile: false, PowerShellCompilationExecutableOptimization.None, explicitContract: true);
         var projects = new PowerShellCompilationProjectManifestService();
-        var singleFile = PowerShellCompilationTargetContractService.Create(PowerShellCompilationArtifactKind.Executable,
-            PowerShellCompilationMode.Strict, "net10.0", contract.RuntimeIdentifier,
-            selfContained: false, singleFile: true, PowerShellCompilationExecutableOptimization.None, explicitContract: true);
-        projects.Save(settings, projects.Create(settings, script, "DirectoryTarget", singleFile));
-
-        var engine = new CompilerAppEngine();
-        var target = engine.GetTargets(PowerShellCompilationMode.Strict, PowerShellCompilationArtifactKind.Executable)
-            .First(candidate => candidate.RuntimeIdentifier == contract.RuntimeIdentifier);
+        projects.Save(settings, projects.Create(settings, script, "DirectoryTarget", target.ExactContract!));
         var saved = engine.SaveSettings(new SaveSettingsRequest(settings, script, FileRules.Default, target.Mode,
             target with { ExactContract = contract }, null));
         Assert.Null(saved.Problem);

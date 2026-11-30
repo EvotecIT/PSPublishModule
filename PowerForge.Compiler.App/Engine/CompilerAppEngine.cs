@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
@@ -34,7 +33,7 @@ internal sealed partial class CompilerAppEngine : ICompileEngine
 
     public IReadOnlyList<CompileTarget> GetTargets(PowerShellCompilationMode mode, PowerShellCompilationArtifactKind kind)
     {
-        var hostRuntime = RuntimeInformation.RuntimeIdentifier;
+        var hostRuntime = PowerShellCompiler.GetDefaultExecutableRuntimeIdentifier();
         var targets = PowerShellCompilationSupportMatrixService.Create().Profiles
             .Where(profile => profile.Mode == mode && profile.ArtifactKind == kind)
             .Select(static profile => new CompileTarget(

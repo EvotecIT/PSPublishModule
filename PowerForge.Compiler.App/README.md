@@ -16,7 +16,7 @@ Run this on the platform that will archive the app. Use the RID for that machine
 ./Build/Build-CompilerApp.ps1 -Runtime osx-arm64 -OutputDirectory ./Artefacts/CompilerApp -Archive
 ```
 
-The package includes the runtime needed to open the app. Compilation still needs the .NET SDK and target packs. If the app reports an SDK or targeting pack is missing, follow its download link and select **Check again**. The macOS archive contains a local `.app` bundle. Distribution outside development still requires the normal macOS signing and notarization process.
+The package includes the runtime needed to open the app. Compilation needs the .NET SDK and the selected target packs. If the SDK is missing, use **Download the .NET SDK**. If a runtime pack is missing, follow the restore command shown in the diagnostic. Select **Check again** after setup. The macOS archive contains a local `.app` bundle. Distribution outside development still requires the normal macOS signing and notarization process.
 
 Select **Review dependencies** to check the selected mode, target and file rules. The Dependencies tab shows what the build includes and what the target machine needs. **Confirm and compile** builds from that exact review. Changing the selection clears the review, and changed inputs require a fresh review when you build.
 

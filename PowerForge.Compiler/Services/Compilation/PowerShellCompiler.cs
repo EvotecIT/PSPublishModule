@@ -5,6 +5,14 @@ namespace PowerForge;
 /// <summary>Checks, prepares, and builds PowerShell artifacts.</summary>
 public sealed partial class PowerShellCompiler
 {
+    /// <summary>Gets the compiler's default executable RID for the current process.</summary>
+    public static string GetDefaultExecutableRuntimeIdentifier()
+        => PowerShellCompilationArtifactBuilder.GetDefaultRuntimeIdentifier(
+            RuntimeInformation.IsOSPlatform(OSPlatform.Windows),
+            RuntimeInformation.IsOSPlatform(OSPlatform.OSX),
+            PowerShellCompilationArtifactBuilder.GetHostRuntimeIdentifier(),
+            RuntimeInformation.ProcessArchitecture);
+
     /// <summary>Checks source and dependency eligibility for one exact selection without executing the source.</summary>
     public PowerShellCompilationCheckResult Check(PowerShellCompilationRequest request,
         CancellationToken cancellationToken = default, IProgress<PowerShellCompilationProgress>? progress = null)

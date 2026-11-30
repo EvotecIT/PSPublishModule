@@ -390,6 +390,8 @@ Self-contained targets, including trimmed and NativeAOT targets, require the act
 
 Prepare that prerequisite with an ordinary temporary .NET project targeting the same framework and RID, using the same SDK selection and NuGet package root. For example, restore that project with `dotnet restore --runtime win-x64 --property:SelfContained=true` for a Windows x64 target, then return to the compiler's analyze → lock → restore workflow. Keep the downloaded runtime package archive in the configured cache for signature verification. This preparation acquires build inputs; it does not install a shared runtime on the deployment target.
 
+NativeAOT also needs the platform linker. On macOS, install the Xcode command-line tools. On Windows, use the Visual Studio C++ build tools. If the linker reports that `vswhere.exe` cannot be found, start the build with the Visual Studio Installer directory on that process's `PATH`.
+
 Strict trimmed builds require the Microsoft-signed SDK runtime and linker packages. A distribution-provided SDK can restore unsigned, source-built packages. If the build reports a missing author signature, select the official Microsoft .NET SDK and restore the exact packages into a clean NuGet cache before retrying.
 
 Use `global.json` to select the SDK for Strict trimmed builds. Their generated restore and publish processes use a compiler-owned environment that excludes ambient MSBuild resolver and custom-target overrides and automatic response files. NuGet package, HTTP-cache and shared locking locations are selected explicitly before the compiler creates its private process home and workspace.
