@@ -80,7 +80,7 @@ New-ConfigurationBuild -Enable -SignModule `
 }
 ```
 
-The environment references resolve only when signing executes. Planning and configuration export keep the variable names and do not resolve the secrets. Missing or empty variables fail with the variable name, without its value. For a PFX file, use `CertificatePFXPath` with `CertificatePFXPasswordEnvironmentVariable`. Configure one certificate source: explicit thumbprint, PFX path or PFX Base64. Do not combine a literal secret with an environment reference for the same value.
+Signed module builds resolve the environment references and check the certificate before staging files. Unsigned builds, planning and configuration export keep the variable names without resolving the secrets. Missing or empty variables fail with the variable name, without its value. For a PFX file, use `CertificatePFXPath` with `CertificatePFXPasswordEnvironmentVariable`. Configure a single certificate source from an explicit thumbprint, PFX path or PFX Base64. If you use an environment reference, leave the corresponding literal value unset.
 
 Existing `CertificatePFXBase64` and `CertificatePFXPassword` inputs remain supported, including an explicit empty password for an unprotected fixture or PFX. Those literal values remain part of the configuration supplied by the caller; do not put private key material or passwords in checked-in build JSON or exported files.
 

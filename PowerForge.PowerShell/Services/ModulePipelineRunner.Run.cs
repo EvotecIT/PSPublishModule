@@ -137,6 +137,11 @@ public sealed partial class ModulePipelineRunner
                 EnsureDocumentationGateConfigured(plan);
         }
 
+        var publishFinalizedCheckpoint = plan.ReleaseCheckpoint && plan.BuildSpec.ReuseStaging &&
+                                         plan.GateMode == ConfigurationGateMode.Publish;
+        if (!publishFinalizedCheckpoint)
+            PreflightModuleSigning(plan);
+
         var manifestRequiredModules = plan.RequiredModules ?? Array.Empty<RequiredModuleReference>();
         var packagingRequiredModules = plan.RequiredModulesForPackaging ?? Array.Empty<RequiredModuleReference>();
         var manifestExternalModuleDependencies = plan.ExternalModuleDependencies ?? Array.Empty<string>();
@@ -159,7 +164,7 @@ public sealed partial class ModulePipelineRunner
                 : ReleaseSourceCommit.Capture(plan.ProjectRoot);
             if (plan.RequireReleaseSourceUnchanged)
                 ValidateReleaseSourceUnchanged(plan, generatedOutputPaths: null, trackedGeneratedOutputPaths: null);
-            if (plan.ReleaseCheckpoint && plan.BuildSpec.ReuseStaging && plan.GateMode == ConfigurationGateMode.Publish)
+            if (publishFinalizedCheckpoint)
                 return PublishFinalizedCheckpoint(spec, plan, session, pipeline, state);
             ExecutePreparationAndBuildPhases(plan, session, manifestRequiredModules, manifestExternalModuleDependencies, pipeline, state);
             var approvedForOutput = plan.ApprovedModules ?? Array.Empty<string>();
