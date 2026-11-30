@@ -8,7 +8,8 @@ namespace PowerForge;
 
 internal sealed partial class PowerShellModulePipelineHostedOperations :
     IModulePipelineHostedOperations,
-    IModulePipelinePublishPreflightOperations
+    IModulePipelinePublishPreflightOperations,
+    IModulePipelineSigningPreflightOperations
 {
     private readonly IPowerShellRunner _runner;
     private readonly ILogger _logger;
@@ -260,6 +261,35 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         }
     }
 
+    public void ValidateSigningCertificate(SigningOptionsConfiguration signing)
+    {
+        var diagnostics = new List<string>();
+        ResolvedModuleSigningInput signingInput;
+        try
+        {
+            signingInput = ModuleSigningCertificateResolver.ResolveInput(signing, diagnostics.Add);
+        }
+        catch (InvalidOperationException error) when (diagnostics.Count > 0)
+        {
+            throw new InvalidOperationException($"{error.Message} {string.Join(" ", diagnostics)}", error);
+        }
+
+        // Validate with the same PowerShell runtime, certificate provider and PFX import as final signing.
+        var args = CreateModuleSigningArguments(signing, signingInput);
+        args.Add("1");
+        var result = RunModuleSigningScript(signing, signingInput, args, TimeSpan.FromMinutes(1),
+            outputLineReceived: line =>
+            {
+                if (ModuleSigningProgressProtocol.TryParse(line, out _, out _, out var detail))
+                    diagnostics.Add(detail);
+            });
+        if (result.ExitCode != 0)
+            throw new InvalidOperationException($"{FormatSigningFailure(result, summary: null)} {string.Join(" ", diagnostics)}".TrimEnd());
+
+        foreach (var detail in diagnostics)
+            _logger.Verbose(detail);
+    }
+
     public ModuleSigningResult SignModuleOutput(
         string moduleName,
         string rootPath,
@@ -270,49 +300,23 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         Action<int, int, string>? progress = null)
     {
         var signingInput = ModuleSigningCertificateResolver.ResolveInput(signing, _logger.Info);
-        var pfxBase64 = signingInput.PfxBase64;
-        var pfxPassword = signingInput.PfxPassword;
         var normalizedPackageFilePaths = NormalizePackageFilePaths(packageFilePaths);
         // A caller that reports progress shows the guidance with the running signing step; log it only otherwise.
         if (progress is null) _logger.Info(ModuleSigningProgressProtocol.UserGuidance);
         progress?.Invoke(0, 0, "Starting signing host");
         var packageFileListPath = WriteTemporaryLineFile(normalizedPackageFilePaths);
-        var temporaryPackageFileLists = new List<string> { packageFileListPath };
-        var args = new List<string>(11)
-        {
-            rootPath,
-            packageFileListPath,
-            EncodeLines(includePatterns),
-            EncodeLines(excludeSubstrings),
-            signingInput.Thumbprint,
-            string.Empty,
-            string.Empty,
-            string.Empty,
-            signing.OverwriteSigned == true ? "1" : "0",
-            Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(signingInput.ApprovedThumbprints)),
-            SigningScheduler.ResolveParallelism(0).ToString(System.Globalization.CultureInfo.InvariantCulture)
-        };
-
-        var script = EmbeddedScripts.Load("Scripts/Signing/Sign-Module.ps1");
-        var useWindowsPowerShellStoreCertificate =
-            _isWindows &&
-            !string.IsNullOrWhiteSpace(signingInput.Thumbprint) &&
-            string.IsNullOrWhiteSpace(signing.CertificatePFXPath) &&
-            string.IsNullOrWhiteSpace(pfxBase64);
         PowerShellRunResult result;
         ModuleSigningResult? summary;
         ModuleSigningResult? attemptSummary;
         try
         {
-            result = RunScript(
-                script,
+            var args = CreateModuleSigningArguments(signing, signingInput, rootPath, packageFileListPath,
+                EncodeLines(includePatterns), EncodeLines(excludeSubstrings));
+            result = RunModuleSigningScript(
+                signing,
+                signingInput,
                 args,
                 CalculateSigningTimeout(normalizedPackageFilePaths.Length),
-                preferPwsh: !useWindowsPowerShellStoreCertificate,
-                hostRequirement: useWindowsPowerShellStoreCertificate
-                    ? PowerShellHostRequirement.WindowsPowerShell
-                    : PowerShellHostRequirement.Any,
-                environmentVariables: CreateSigningEnvironment(signing, pfxBase64, pfxPassword),
                 outputLineReceived: line =>
                 {
                     if (ModuleSigningProgressProtocol.TryParse(line, out var completed, out var total, out var detail))
@@ -326,10 +330,7 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         }
         finally
         {
-            foreach (var path in temporaryPackageFileLists)
-            {
-                try { File.Delete(path); } catch { /* best effort */ }
-            }
+            try { File.Delete(packageFileListPath); } catch { /* best effort */ }
         }
 
         if (result.ExitCode != 0 || (attemptSummary?.Failed ?? 0) > 0)
@@ -363,6 +364,45 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         }
 
         return summary;
+    }
+
+    private static List<string> CreateModuleSigningArguments(
+        SigningOptionsConfiguration signing,
+        ResolvedModuleSigningInput input,
+        string rootPath = "",
+        string packageFileListPath = "",
+        string include = "",
+        string exclude = "")
+        => new(12)
+        {
+            rootPath,
+            packageFileListPath,
+            include,
+            exclude,
+            input.Thumbprint,
+            string.Empty, // The three legacy PFX positions are reserved. Secrets travel via the child environment.
+            string.Empty,
+            string.Empty,
+            signing.OverwriteSigned == true ? "1" : "0",
+            Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(input.ApprovedThumbprints)),
+            SigningScheduler.ResolveParallelism(0).ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+
+    private PowerShellRunResult RunModuleSigningScript(
+        SigningOptionsConfiguration signing,
+        ResolvedModuleSigningInput input,
+        IReadOnlyList<string> args,
+        TimeSpan timeout,
+        Action<string> outputLineReceived)
+    {
+        var useWindowsPowerShellStoreCertificate = _isWindows && input.Thumbprint.Length != 0;
+        return RunScript(EmbeddedScripts.Load("Scripts/Signing/Sign-Module.ps1"), args, timeout,
+            preferPwsh: !useWindowsPowerShellStoreCertificate,
+            hostRequirement: useWindowsPowerShellStoreCertificate
+                ? PowerShellHostRequirement.WindowsPowerShell
+                : PowerShellHostRequirement.Any,
+            outputLineReceived: outputLineReceived,
+            environmentVariables: CreateSigningEnvironment(signing, input.PfxBase64, input.PfxPassword));
     }
 
     private void LogSigningDiagnostics(PowerShellRunResult result)

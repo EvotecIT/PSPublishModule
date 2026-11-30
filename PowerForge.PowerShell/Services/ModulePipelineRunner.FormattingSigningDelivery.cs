@@ -134,6 +134,20 @@ public sealed partial class ModulePipelineRunner
         if (string.IsNullOrWhiteSpace(rootPath))
             throw new ArgumentException("Root path is required.", nameof(rootPath));
 
+        signing = RequireModuleSigningOptions(signing);
+        var packageFilePaths = ArtefactBuilder.ResolveModulePackageSourceFiles(
+            rootPath,
+            information,
+            delivery,
+            includeScriptFolders,
+            finalizedPayloadFiles);
+        var include = BuildSigningIncludePatterns(signing);
+        var exclude = BuildSigningExcludeSubstrings(signing, delivery);
+        return _hostedOperations.SignModuleOutput(moduleName, rootPath, packageFilePaths, include, exclude, signing, progress);
+    }
+
+    private static SigningOptionsConfiguration RequireModuleSigningOptions(SigningOptionsConfiguration? signing)
+    {
         if (signing is null)
         {
             throw new InvalidOperationException(
@@ -154,15 +168,25 @@ public sealed partial class ModulePipelineRunner
                 "Configure AllowedCertificateThumbprints, CertificateThumbprint, CertificatePFXPath, or CertificatePFXBase64 before enabling delivery/module signing.");
         }
 
-        var packageFilePaths = ArtefactBuilder.ResolveModulePackageSourceFiles(
-            rootPath,
-            information,
-            delivery,
-            includeScriptFolders,
-            finalizedPayloadFiles);
-        var include = BuildSigningIncludePatterns(signing);
-        var exclude = BuildSigningExcludeSubstrings(signing, delivery);
-        return _hostedOperations.SignModuleOutput(moduleName, rootPath, packageFilePaths, include, exclude, signing, progress);
+        return signing;
+    }
+
+    private void PreflightModuleSigning(ModulePipelinePlan plan)
+    {
+        if (!plan.SignModule || _hostedOperations is not IModulePipelineSigningPreflightOperations preflight)
+            return;
+
+        try
+        {
+            preflight.ValidateSigningCertificate(RequireModuleSigningOptions(plan.Signing));
+        }
+        catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or
+            ArgumentException or NotSupportedException or System.Security.Cryptography.CryptographicException)
+        {
+            var setting = plan.Delivery?.Sign == true ? "Delivery.Sign" : "module signing";
+            throw new InvalidOperationException(
+                $"Signing preflight failed for '{plan.ModuleName}' ({setting} is enabled). {error.Message}", error);
+        }
     }
 
     private static string[] ResolveManifestLoadedSigningFiles(string rootPath, string manifestPath)

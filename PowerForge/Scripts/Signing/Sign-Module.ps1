@@ -9,7 +9,8 @@ param(
   [string]$PfxPassword,
   [string]$OverwriteSigned,
   [string]$AllowedThumbprintsB64,
-  [string]$Parallelism
+  [string]$Parallelism,
+  [string]$PreflightOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,11 +64,35 @@ function Get-SigningCertificateRejection([object]$certificate) {
   return $null
 }
 function Get-CodeSigningCertificateByThumbprint([string]$thumbprint) {
-  foreach ($storeRoot in @('Cert:\CurrentUser\My', 'Cert:\LocalMachine\My')) {
-    $candidate = Get-Item -LiteralPath ("{0}\{1}" -f $storeRoot, $thumbprint) -ErrorAction SilentlyContinue
+  foreach ($location in @('CurrentUser', 'LocalMachine')) {
+    $storeRoot = "Cert:\$location\My"
+    $candidate = $null
+    if ([System.IO.Path]::DirectorySeparatorChar -eq '\') {
+      $candidate = Get-Item -LiteralPath ("{0}\{1}" -f $storeRoot, $thumbprint) -ErrorAction SilentlyContinue
+    } else {
+      # PowerShell's Cert: drive only exists on Windows. Match the engine's .NET store lookup elsewhere.
+      $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('My', $location)
+      try {
+        $store.Open('ReadOnly, OpenExistingOnly')
+        foreach ($entry in $store.Certificates) {
+          if ($null -eq $candidate -and $entry.Thumbprint -eq $thumbprint) {
+            $candidate = $entry
+          } else {
+            $entry.Dispose()
+          }
+        }
+      } catch [System.Security.Cryptography.CryptographicException], [System.PlatformNotSupportedException], [System.UnauthorizedAccessException] {
+        if ($candidate) { $candidate.Dispose() }
+        EmitSigningProgress 0 0 ("Signing certificate {0} in {1}: certificate store unavailable" -f $thumbprint, $storeRoot)
+        continue
+      } finally {
+        $store.Dispose()
+      }
+    }
     $reason = Get-SigningCertificateRejection -certificate $candidate
     if (-not $reason) { return $candidate }
     EmitSigningProgress 0 0 ("Signing certificate {0} in {1}: {2}" -f $thumbprint, $storeRoot, $reason)
+    if ($candidate -is [System.Security.Cryptography.X509Certificates.X509Certificate2]) { $candidate.Dispose() }
   }
   return $null
 }
@@ -240,29 +265,21 @@ function Add-FailedFile {
 }
 
 try {
-  if ([string]::IsNullOrWhiteSpace($RootPath)) { throw "RootPath is required." }
-  if (-not (Test-Path -LiteralPath $RootPath)) { throw "RootPath not found: $RootPath" }
-  $root = (Resolve-Path -LiteralPath $RootPath).Path
-  if ([string]::IsNullOrWhiteSpace($PackageFileListPath)) { throw "PackageFileListPath is required." }
-  if (-not (Test-Path -LiteralPath $PackageFileListPath -PathType Leaf)) { throw "Package file list not found: $PackageFileListPath" }
-
-  $include = DecodeLines $IncludeB64
-  $exclude = DecodeLines $ExcludeB64
-  $packageFiles = @(Get-Content -LiteralPath $PackageFileListPath -ErrorAction Stop | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-  $overwrite = -not [string]::IsNullOrWhiteSpace($OverwriteSigned) -and $OverwriteSigned -eq '1'
-  $signingParallelism = 1
-  $parsedParallelism = 0
-  if ([int]::TryParse([string]$Parallelism, [ref]$parsedParallelism) -and $parsedParallelism -gt 1) {
-    $signingParallelism = [Math]::Min($parsedParallelism, 32)
-  }
-
-  if (-not $include -or $include.Count -eq 0) {
-    # Keep defaults aligned with the C# pipeline (PowerForge.Services.ModulePipelineRunner).
-    $include = @('*.ps1','*.psm1','*.psd1','*.dll','*.cat')
+  $checkCertificate = $PreflightOnly -eq '1'
+  if (-not $checkCertificate) {
+    if ([string]::IsNullOrWhiteSpace($RootPath)) { throw "RootPath is required." }
+    if (-not (Test-Path -LiteralPath $RootPath)) { throw "RootPath not found: $RootPath" }
+    $root = (Resolve-Path -LiteralPath $RootPath).Path
+    if ([string]::IsNullOrWhiteSpace($PackageFileListPath)) { throw "PackageFileListPath is required." }
+    if (-not (Test-Path -LiteralPath $PackageFileListPath -PathType Leaf)) { throw "Package file list not found: $PackageFileListPath" }
+  } else {
+    EmitSigningProgress 0 0 'Checking the signing certificate'
   }
 
   # Resolve certificate
-  EmitSigningProgress 0 0 'Loading signing certificate; the certificate provider may request a PIN or consent'
+  if (-not $checkCertificate) {
+    EmitSigningProgress 0 0 'Loading signing certificate; the certificate provider may request a PIN or consent'
+  }
   $cert = $null
   # Configuration policy and automatic selection were resolved by the shared engine.
   # Recheck the actual provider certificate identity before signing any file.
@@ -303,6 +320,22 @@ try {
     throw ("Signing certificate '{0}' is not in AllowedCertificateThumbprints." -f $thisTp)
   }
   EmitSigningProgress 0 0 ("Selected signing certificate {0}; valid through {1:u}" -f $thisTp, $cert.NotAfter.ToUniversalTime())
+  if ($checkCertificate) { exit 0 }
+
+  $include = DecodeLines $IncludeB64
+  $exclude = DecodeLines $ExcludeB64
+  $packageFiles = @(Get-Content -LiteralPath $PackageFileListPath -ErrorAction Stop | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+  $overwrite = -not [string]::IsNullOrWhiteSpace($OverwriteSigned) -and $OverwriteSigned -eq '1'
+  $signingParallelism = 1
+  $parsedParallelism = 0
+  if ([int]::TryParse([string]$Parallelism, [ref]$parsedParallelism) -and $parsedParallelism -gt 1) {
+    $signingParallelism = [Math]::Min($parsedParallelism, 32)
+  }
+
+  if (-not $include -or $include.Count -eq 0) {
+    # Keep defaults aligned with the C# pipeline (PowerForge.Services.ModulePipelineRunner).
+    $include = @('*.ps1','*.psm1','*.psd1','*.dll','*.cat')
+  }
 
   # Select signable files only from the final module package file set.
   EmitSigningProgress 0 0 'Selecting files from the finalized module package'
