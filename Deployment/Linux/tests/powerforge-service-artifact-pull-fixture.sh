@@ -37,6 +37,11 @@ jq -n --arg repo "$repo" --arg sha "$sha" --arg digest "$digest" \
 jq '.workflowRunAttempt="1"' "$task_root/package/package.json" >"$task_root/package/package-partial.json"
 jq '.artifactSha256="ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"' \
   "$task_root/package/package.json" >"$task_root/package/package-tamper.json"
+printf 'replacement bytes\n' >"$task_root/package/replacement.tar"
+replacement_digest=$(sha256sum "$task_root/package/replacement.tar")
+jq --arg digest "${replacement_digest%% *}" '.artifactSha256=$digest' \
+  "$task_root/package/package.json" >"$task_root/package/package-replacement.json"
+printf '2026-11-30T10:00:00.0000000Z PowerForge service release SHA-256: %s\n' "$digest" >"$task_root/package/provenance.log"
 python3 - "$task_root/package" <<'PY'
 import pathlib
 import sys
@@ -141,6 +146,25 @@ if [[ $1 == api ]]; then
         printf '{"artifacts":[{"id":54321,"name":"powerforge-service-example","expired":false,"size_in_bytes":1024}]}\n'
       fi
       ;;
+    repos/ExampleOrg/Service/releases/tags/powerforge-service-powerforge-service-example-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-12345-2)
+      metadata=package.json
+      archive=artifact.tar
+      case ${POWERFORGE_FIXTURE_MODE:-} in
+        release-tamper) metadata=package-tamper.json ;;
+        release-old-attempt) metadata=package-partial.json ;;
+        release-replaced) metadata=package-replacement.json; archive=replacement.tar ;;
+      esac
+      jq -n --arg tag "${endpoint##*/}" \
+        --argjson archive "$(stat -c %s "$POWERFORGE_FIXTURE_ROOT/package/$archive")" \
+        --argjson metadata "$(stat -c %s "$POWERFORGE_FIXTURE_ROOT/package/$metadata")" \
+        '{tag_name:$tag,draft:false,prerelease:true,assets:[
+          {name:"artifact.tar",id:67891,size:$archive,state:"uploaded"},
+          {name:"package.json",id:67892,size:$metadata,state:"uploaded"}
+        ]}'
+      ;;
+    repos/ExampleOrg/Service/actions/runs/12345/attempts/2/jobs\?per_page=100)
+      printf '98765\t5\n'
+      ;;
     *) exit 1 ;;
   esac
 else
@@ -167,6 +191,48 @@ fi
 [[ $* != *fixture-token* && $* != *fixture-signed-url* ]]
 [[ $* == *'--config -'* ]]
 config=$(cat)
+if [[ $* == *'/actions/jobs/98765/steps/5/logs' || $config == *'fixture-provenance-url'* ]]; then
+  if [[ $config == 'header = "Authorization: Bearer fixture-token"' ]]; then
+    [[ $* == *'/actions/jobs/98765/steps/5/logs' ]]
+    printf 'https://actions-storage.example.test/log.txt?sig=fixture-provenance-url'
+  else
+    [[ $config == 'url = "https://actions-storage.example.test/log.txt?sig=fixture-provenance-url"' ]]
+    [[ $* == *'--max-filesize 131072'* && $* != *fixture-provenance-url* ]]
+    cp "$POWERFORGE_FIXTURE_ROOT/package/provenance.log" "${*: -1}"
+  fi
+  exit 0
+fi
+if [[ $* == *'/releases/assets/'* || $config == *'fixture-release-url'* ]]; then
+  args=$*
+  while (($#)); do
+    if [[ $1 == --output ]]; then destination=$2; shift 2; else shift; fi
+  done
+  [[ -n ${destination:-} ]]
+  if [[ $args == *'/releases/assets/'* ]]; then
+    [[ $config == 'header = "Authorization: Bearer fixture-token"' ]]
+    [[ $args == *'Accept: application/octet-stream'* ]]
+    if [[ $args == *'/releases/assets/67891' ]]; then
+      printf '302\nhttps://release-storage.example.test/artifact.tar?sig=fixture-release-url'
+    else
+      [[ $args == *'/releases/assets/67892' ]]
+      metadata=package.json
+      case ${POWERFORGE_FIXTURE_MODE:-} in
+        release-tamper) metadata=package-tamper.json ;;
+        release-old-attempt) metadata=package-partial.json ;;
+        release-replaced) metadata=package-replacement.json ;;
+      esac
+      cp "$POWERFORGE_FIXTURE_ROOT/package/$metadata" "$destination"
+      printf '200\n'
+    fi
+  else
+    [[ $config == 'url = "https://release-storage.example.test/artifact.tar?sig=fixture-release-url"' ]]
+    [[ $args != *fixture-release-url* ]]
+    archive=artifact.tar
+    [[ ${POWERFORGE_FIXTURE_MODE:-} != release-replaced ]] || archive=replacement.tar
+    cp "$POWERFORGE_FIXTURE_ROOT/package/$archive" "$destination"
+  fi
+  exit 0
+fi
 if [[ $config == 'header = "Authorization: Bearer fixture-token"' ]]; then
   [[ $* == *'api.github.com/repos/'*'/actions/artifacts/54321/zip'* ]]
   printf 'https://artifact-storage.example.test/bundle.zip?sig=fixture-signed-url&x=1'
@@ -404,4 +470,23 @@ run_real_promoter >"$task_root/promoter-bound-success.log" 2>&1 || { cat "$task_
 grep -Fq "restart ${service}.service" "$task_root/work/systemctl.log"
 run_fixture success
 [[ $(wc -l <"$task_root/work/sudo.log") -eq 6 ]]
+
+printf 'PACKAGE_TRANSPORT=github-release\n' >>"$task_root/etc/powerforge/service-pull/${service}.env"
+if run_fixture release-tamper >"$task_root/release-tamper.log" 2>&1; then
+  echo 'Promoted a tampered GitHub Release package.' >&2; exit 1
+fi
+grep -Fq 'service package does not match the selected source, workflow run, and SHA-256' "$task_root/release-tamper.log"
+if run_fixture release-old-attempt >"$task_root/release-old-attempt.log" 2>&1; then
+  echo 'Promoted a GitHub Release package from a different run attempt.' >&2; exit 1
+fi
+grep -Fq 'service release package does not match the selected run attempt' "$task_root/release-old-attempt.log"
+if run_fixture release-replaced >"$task_root/release-replaced.log" 2>&1; then
+  echo 'Promoted a release with coherent replacement bytes and metadata.' >&2; exit 1
+fi
+grep -Fq 'service release SHA-256 does not match the selected workflow attempt evidence' "$task_root/release-replaced.log"
+[[ $(wc -l <"$task_root/work/sudo.log") -eq 6 && ! -e $task_root/work/.stage ]]
+run_fixture release-success
+[[ $(wc -l <"$task_root/work/sudo.log") -eq 7 ]]
+jq -e '.workflowRunId == "12345" and .packageRunAttempt == "2"' "$task_root/work/deployed.json" >/dev/null
+
 echo 'Host-initiated Linux service artifact pull fixture passed.'

@@ -852,6 +852,10 @@ jobs:
         shell: bash
         run: sudo bash Deployment/Linux/tests/powerforge-service-artifact-pull-fixture.sh
 
+      - name: Test Linux service release publishing and retention
+        shell: bash
+        run: bash Deployment/Linux/tests/powerforge-service-release-fixture.sh
+
       - name: Test bounded Linux service deployment diagnostics
         shell: pwsh
         run: pwsh -NoLogo -NoProfile -File Deployment/Linux/tests/powerforge-ssh-diagnostic-fixture.ps1

@@ -1,5 +1,5 @@
 name: PowerForge Linux Service Package
-description: Validate, prepare, and publish a Linux service artifact without deployment credentials.
+description: Validate, prepare, and publish a Linux service package without host credentials.
 
 inputs:
   service-root:
@@ -20,6 +20,14 @@ inputs:
     description: Number of days to retain the service artifact.
     required: false
     default: "7"
+  publish-release:
+    description: Publish package files as a private GitHub prerelease. Requires upload-artifact false and Contents write.
+    required: false
+    default: "false"
+  release-retention-count:
+    description: Number of published deployment releases to keep. Zero leaves retention to the caller.
+    required: false
+    default: "0"
   source-sha:
     description: Optional exact caller commit to package. Defaults to the workflow commit.
     required: false
@@ -36,6 +44,18 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Validate package destination
+      if: ${{ inputs.publish-release == 'true' }}
+      shell: bash
+      env:
+        UPLOAD_ARTIFACT: ${{ inputs.upload-artifact }}
+        PACKAGE_SHA: ${{ inputs.source-sha || github.sha }}
+        PACKAGE_NAME: ${{ inputs.artifact-name }}
+        RELEASE_RETENTION_COUNT: ${{ inputs.release-retention-count }}
+        REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: bash "$GITHUB_ACTION_PATH/publish-service-release.sh" check
+
     - name: Checkout caller repository
       uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       with:
@@ -65,3 +85,12 @@ runs:
           ${{ runner.temp }}/powerforge-service-package/package.json
         if-no-files-found: error
         retention-days: ${{ inputs.artifact-retention-days }}
+
+    - name: Publish validated service release
+      if: ${{ inputs.publish-release == 'true' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PACKAGE_NAME: ${{ inputs.artifact-name }}
+        RELEASE_RETENTION_COUNT: ${{ inputs.release-retention-count }}
+      run: bash "$GITHUB_ACTION_PATH/publish-service-release.sh" publish
