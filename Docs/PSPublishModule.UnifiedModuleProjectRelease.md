@@ -596,6 +596,7 @@ for up to 30 minutes. Use `-VerificationTimeoutSeconds` or the matching JSON set
 Build, documentation, and plan runs skip this check.
 
 The report is written under your release stage root, in `metadata/published-release-<module>-<version>.json`.
+If that root is inside temporary module staging, PowerForge uses the project's default `Artefacts/UploadReady` root so the report survives cleanup.
 It distinguishes verified, pending, failed, and unsupported destinations. An incomplete read-back is reported
 separately from the upload result. Use the report path printed by the publisher to retry the unfinished checks.
 Destinations need an exact recorded public endpoint. NuGet source names without a recorded endpoint, private

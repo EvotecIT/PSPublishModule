@@ -979,8 +979,10 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
         }
     }
 
-    [Fact]
-    public void Run_OptInWritesVerificationReportFromFinishedPublication()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Run_OptInWritesVerificationReportFromFinishedPublication(bool useTemporaryStage)
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
         try
@@ -992,7 +994,12 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             var logger = new PostPublishWarningLogger();
             var hostedOperations = new FakeHostedOperations(events)
             {
-                EffectiveRepositoryPublishSource = "https://packages.contoso.test/api/v2"
+                EffectiveRepositoryPublishSource = "https://packages.contoso.test/api/v2",
+                ModulePublishAction = (_, plan) =>
+                {
+                    if (useTemporaryStage)
+                        plan.Release!.Configuration.StageRoot = plan.BuildSpec.StagingPath;
+                }
             };
             var runner = new ModulePipelineRunner(logger, powerShellRunner: null,
                 moduleDependencyMetadataProvider: null, hostedOperations: hostedOperations);
@@ -1002,8 +1009,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                 {
                     Name = moduleName,
                     SourcePath = source.FullName,
-                    Version = "1.0.0",
-                    StagingPath = Path.Combine(root.FullName, "Working", "Staging")
+                    Version = "1.0.0"
                 },
                 Install = new ModulePipelineInstallOptions { Enabled = false },
                 Segments =
@@ -1032,7 +1038,9 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
 
             Assert.Equal("module:PowerShellGallery", Assert.Single(events));
             Assert.True(Assert.Single(result.PublishResults).Succeeded);
-            var path = Path.Combine(root.FullName, "Artefacts", "UploadReady", "metadata", "published-release-TestModule-1.0.0.json");
+            Assert.False(Directory.Exists(result.Plan.BuildSpec.StagingPath));
+            var reportRoot = useTemporaryStage ? source.FullName : root.FullName;
+            var path = Path.Combine(reportRoot, "Artefacts", "UploadReady", "metadata", "published-release-TestModule-1.0.0.json");
             Assert.Equal(path, result.PublishedVerificationReportPath);
             var check = Assert.Single(PublishedReleaseVerifier.ReadReport(path).Checks);
             Assert.Equal(moduleName, check.Target.PackageId);

@@ -491,8 +491,8 @@ public sealed class NewConfigurationReleaseCommand : PSCmdlet
     [Parameter] public ReleaseVersionCommitMode CommitVersionChanges { get; set; }
 
     /// <summary>
-    /// Checks the published NuGet.org packages, PowerShell Gallery module and GitHub release assets.
-    /// Writes a verification report that can be retried without running the publisher.
+    /// Checks recorded public NuGet.org packages, PowerShell Gallery modules and GitHub release assets.
+    /// Inspect the verification report for pending, failed or skipped checks. Retry the report without running the publisher again.
     /// </summary>
     [Parameter] public SwitchParameter VerifyPublished { get; set; }
 

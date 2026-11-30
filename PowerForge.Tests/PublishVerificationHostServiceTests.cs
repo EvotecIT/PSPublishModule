@@ -104,7 +104,7 @@ public sealed class PublishVerificationHostServiceTests
                     Version = "v1.2.3", Destination = "https://api.github.com/repos/Contoso/Repo/releases/tags/v1.2.3",
                     ExpectedAssets = ["module.zip"] } },
                 new() { Target = new() { TargetKind = "NuGet", TargetName = "Contoso",
-                    Version = "1.2.3", PackageId = "Contoso", Destination = "https://api.nuget.org/v3/index.json" } },
+                    Version = "1.2.3+build.7", PackageId = "Contoso", Destination = "https://api.nuget.org/v3/index.json" } },
                 new() { Target = new() { TargetKind = "PowerShellRepository", TargetName = "Contoso",
                     Version = "1.2.3", PackageId = "Contoso", Destination = "PSGallery" } }
             ]
@@ -199,7 +199,7 @@ public sealed class PublishVerificationHostServiceTests
     }
 
     [Fact]
-    public async Task ReleaseVerification_DoesNotRetryGitHubBeforeRateLimitReset()
+    public async Task ReleaseVerification_PreservesGitHubRateLimitResetAcrossSavedRetries()
     {
         int calls = 0;
         using var client = new HttpClient(new StubHttpMessageHandler(_ =>
@@ -228,6 +228,23 @@ public sealed class PublishVerificationHostServiceTests
 
         Assert.Equal(PublishVerificationStatus.Pending, check.Result?.Status);
         Assert.Contains("HTTP 403", check.Result!.Summary);
+
+        var path = Path.Combine(Path.GetTempPath(), $"powerforge-published-{Guid.NewGuid():N}.json");
+        try
+        {
+            PublishedReleaseVerifier.WriteReport(path, report);
+            var saved = PublishedReleaseVerifier.ReadReport(path);
+            await PublishedReleaseVerifier.VerifyAsync(saved, service, TimeSpan.FromMilliseconds(250),
+                TimeSpan.Zero, CancellationToken.None);
+            var savedResult = Assert.Single(saved.Checks).Result;
+            Assert.Equal(PublishVerificationStatus.Pending, savedResult?.Status);
+            Assert.NotNull(savedResult!.RetryNotBeforeUtc);
+            Assert.Equal(check.Result.RetryNotBeforeUtc, savedResult.RetryNotBeforeUtc);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
         Assert.Equal(1, calls);
     }
 

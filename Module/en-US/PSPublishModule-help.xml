@@ -58403,8 +58403,8 @@ and skip destinations that already completed.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>VerifyPublished</maml:name>
           <maml:description>
-            <maml:para>Checks the published NuGet.org packages, PowerShell Gallery module and GitHub release assets.&#xD;
-Writes a verification report that can be retried without running the publisher.</maml:para>
+            <maml:para>Checks recorded public NuGet.org packages, PowerShell Gallery modules and GitHub release assets.&#xD;
+Inspect the verification report for pending, failed or skipped checks. Retry the report without running the publisher again.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -58579,8 +58579,8 @@ and skip destinations that already completed.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>VerifyPublished</maml:name>
         <maml:description>
-          <maml:para>Checks the published NuGet.org packages, PowerShell Gallery module and GitHub release assets.&#xD;
-Writes a verification report that can be retried without running the publisher.</maml:para>
+          <maml:para>Checks recorded public NuGet.org packages, PowerShell Gallery modules and GitHub release assets.&#xD;
+Inspect the verification report for pending, failed or skipped checks. Retry the report without running the publisher again.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>

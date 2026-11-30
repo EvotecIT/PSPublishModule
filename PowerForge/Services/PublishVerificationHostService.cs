@@ -226,16 +226,16 @@ public sealed class PublishVerificationHostService : IDisposable
             return result;
 
         result.Retryable = true;
-        result.RetryAfter = retryAfter?.Delta ?? (retryAfter?.Date - now);
+        result.RetryNotBeforeUtc = retryAfter?.Delta is { } delay ? now.Add(delay) : retryAfter?.Date;
         if (exhausted && response.Headers.TryGetValues("X-RateLimit-Reset", out var resets) &&
             long.TryParse(resets.FirstOrDefault(), out long reset) && reset >= 0 &&
             reset <= DateTimeOffset.MaxValue.ToUnixTimeSeconds())
         {
-            var untilReset = DateTimeOffset.FromUnixTimeSeconds(reset) - now;
-            if (result.RetryAfter is not { } delay || untilReset > delay)
-                result.RetryAfter = untilReset;
+            var resetsAt = DateTimeOffset.FromUnixTimeSeconds(reset);
+            if (result.RetryNotBeforeUtc is not { } next || resetsAt > next)
+                result.RetryNotBeforeUtc = resetsAt;
         }
-        result.RetryAfter ??= TimeSpan.FromMinutes(1);
+        result.RetryNotBeforeUtc ??= now.AddMinutes(1);
         return result;
     }
 
@@ -466,15 +466,17 @@ public sealed class PublishVerificationHostService : IDisposable
 
     private static Uri BuildFlatContainerPackageUri(Uri baseUri, NuGetPackageIdentity identity)
     {
+        var version = NuGetVersion.TryParse(identity.Version, out var parsed) ? parsed.ToNormalizedString() : identity.Version;
+        var escapedVersion = Uri.EscapeDataString(version.ToLowerInvariant());
         var builder = new StringBuilder(baseUri.AbsoluteUri.TrimEnd('/'));
         builder.Append('/');
         builder.Append(Uri.EscapeDataString(identity.Id.ToLowerInvariant()));
         builder.Append('/');
-        builder.Append(Uri.EscapeDataString(identity.Version.ToLowerInvariant()));
+        builder.Append(escapedVersion);
         builder.Append('/');
         builder.Append(Uri.EscapeDataString(identity.Id.ToLowerInvariant()));
         builder.Append('.');
-        builder.Append(Uri.EscapeDataString(identity.Version.ToLowerInvariant()));
+        builder.Append(escapedVersion);
         builder.Append(".nupkg");
         return new Uri(builder.ToString(), UriKind.Absolute);
     }

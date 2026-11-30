@@ -71,7 +71,8 @@ public static class PublishedReleaseVerifier
                     check.Result = new PublishVerificationResult
                     {
                         Status = PublishVerificationStatus.Pending,
-                        Summary = check.Result?.Summary ?? "The verification window elapsed before the destination responded."
+                        Summary = check.Result?.Summary ?? "The verification window elapsed before the destination responded.",
+                        RetryNotBeforeUtc = check.Result?.RetryNotBeforeUtc
                     };
                 }
             }
@@ -79,8 +80,15 @@ public static class PublishedReleaseVerifier
 
         async Task VerifyCheckAsync(PublishedReleaseVerificationCheck check)
         {
+            var pollInterval = TimeSpan.Zero;
             while (true)
             {
+                var untilRetry = (check.Result?.RetryNotBeforeUtc - DateTimeOffset.UtcNow) ?? TimeSpan.Zero;
+                var delay = untilRetry > pollInterval ? untilRetry : pollInterval;
+                // Let the budget cancel delays that cannot finish in this pass.
+                if (delay > TimeSpan.Zero)
+                    await Task.Delay(delay < timeout ? delay : Timeout.InfiniteTimeSpan, budget.Token).ConfigureAwait(false);
+
                 await concurrency.WaitAsync(budget.Token).ConfigureAwait(false);
                 try
                 {
@@ -93,8 +101,7 @@ public static class PublishedReleaseVerifier
 
                 if (!check.Result.Retryable)
                     return;
-                var delay = check.Result.RetryAfter is { } retryAfter && retryAfter > interval ? retryAfter : interval;
-                await Task.Delay(delay < timeout ? delay : timeout, budget.Token).ConfigureAwait(false);
+                pollInterval = interval;
             }
         }
     }

@@ -159,8 +159,15 @@ public sealed partial class ModulePipelineRunner
 
         try
         {
-            var root = ResolveReleaseStageRoot(plan, release) ?? Path.Combine(plan.ProjectRoot, "Artefacts", "UploadReady");
-            var path = Path.Combine(root, "metadata", $"published-release-{plan.ModuleName}-{report.ReleaseVersion}.json");
+            var defaultRoot = Path.Combine(plan.ProjectRoot, "Artefacts", "UploadReady");
+            var root = ResolveReleaseStageRoot(plan, release) ?? defaultRoot;
+            var fileName = $"published-release-{plan.ModuleName}-{report.ReleaseVersion}.json";
+            var path = Path.Combine(root, "metadata", fileName);
+            if (plan.DeleteGeneratedStagingAfterRun && state.StagingPathForCleanup is { } staging &&
+                PowerShellCompilationPathSafety.IsContained(staging, path))
+            {
+                path = Path.Combine(defaultRoot, "metadata", fileName);
+            }
             PublishedReleaseVerifier.WriteReport(path, report);
             result.PublishedVerificationReportPath = path;
             return true;
