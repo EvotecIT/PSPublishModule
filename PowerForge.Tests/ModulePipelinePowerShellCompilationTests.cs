@@ -128,7 +128,14 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
             rejectedName,
             "function Get-RejectedValue { return [int](Get-Date -Format yyyy) }; Export-ModuleMember -Function Get-RejectedValue");
         var hybridStaging = Path.Combine(testRoot, "staging-hybrid");
-        var strictStaging = Path.Combine(testRoot, "staging-strict");
+        var strictStagingRecord = Path.Combine(testRoot, "strict-staging.txt");
+        var physicalTemp = Directory.CreateDirectory(Path.Combine(testRoot, "temp")).FullName;
+        var processTemp = physicalTemp;
+        if (!OperatingSystem.IsWindows())
+        {
+            processTemp = Path.Combine(testRoot, "temp-link");
+            Directory.CreateSymbolicLink(processTemp, physicalTemp);
+        }
         var rejectedStaging = Path.Combine(testRoot, "staging-rejected");
         var artefactRoot = Path.Combine(testRoot, "artefacts");
         var localRepository = Path.Combine(testRoot, "local-repository");
@@ -149,12 +156,14 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
                     New-ConfigurationPublish -Type PowerShellGallery -RepositoryName 'LocalAcceptance' `
                         -Tool ManagedModule -RepositoryUri '{{EscapePowerShellLiteral(localRepository)}}' -Enabled
                 } | Out-Null
-            Build-Module -Path '{{EscapePowerShellLiteral(testRoot)}}' -ModuleName '{{strictName}}' `
-                -StagingPath '{{EscapePowerShellLiteral(strictStaging)}}' -KeepStaging -SkipInstall -NoInteractive -Quiet -PassThru -Settings {
+            $env:TMPDIR = $env:TEMP = $env:TMP = '{{EscapePowerShellLiteral(processTemp)}}'
+            $strictBuild = Build-Module -Path '{{EscapePowerShellLiteral(testRoot)}}' -ModuleName '{{strictName}}' `
+                -KeepStaging -SkipInstall -NoInteractive -Quiet -PassThru -Settings {
                     New-ConfigurationBuild -Enable -CompilePowerShell -PowerShellCompilationMode Strict `
                         -PowerShellCompilationTargetFramework net10.0 -PowerShellCompilationAllowUnreviewedDependencies `
                         -PowerShellCompilationEmitIrSnapshots
-                } | Out-Null
+                }
+            Set-Content -LiteralPath '{{EscapePowerShellLiteral(strictStagingRecord)}}' -Value $strictBuild.BuildResult.StagingPath
             try {
                 Build-Module -Path '{{EscapePowerShellLiteral(testRoot)}}' -ModuleName '{{rejectedName}}' `
                     -StagingPath '{{EscapePowerShellLiteral(rejectedStaging)}}' -KeepStaging -SkipInstall -NoInteractive -Quiet -PassThru -Settings {
@@ -174,6 +183,9 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
             Assert.True(run.ExitCode == 0, run.StandardError + Environment.NewLine + run.StandardOutput);
             Assert.True(File.Exists(Path.Combine(hybridStaging, hybridName + ".dll")));
             Assert.True(File.Exists(Path.Combine(hybridStaging, "README.md")));
+            var strictStaging = File.ReadAllText(strictStagingRecord).Trim();
+            Assert.StartsWith(Path.Combine(physicalTemp, "PowerForge", "build") + Path.DirectorySeparatorChar,
+                strictStaging, StringComparison.Ordinal);
             Assert.True(File.Exists(Path.Combine(strictStaging, strictName + ".dll")));
             var strictEvidence = ReadCompilationEvidence(Path.Combine(strictStaging, strictName + ".powerforge-compilation.json"));
             Assert.True(strictEvidence.IrSnapshots?.Emitted, JsonSerializer.Serialize(strictEvidence.IrSnapshots));

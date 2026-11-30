@@ -103,6 +103,30 @@ public sealed class PowerShellCompilationSdkProcessEnvironmentTests
         }
     }
 
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void SdkDiscoveryPrefersAnSdkInStandardLocationsAndHonorsConfiguredHosts()
+    {
+        using var workspace = PowerShellCompilationWorkspace.Create(keep: false);
+        var runtime = Directory.CreateDirectory(Path.Combine(workspace.Path, "runtime-only")).FullName;
+        var sdk = Directory.CreateDirectory(Path.Combine(workspace.Path, "sdk-installation")).FullName;
+        Directory.CreateDirectory(Path.Combine(runtime, "sdk"));
+        var sdkVersion = Directory.CreateDirectory(Path.Combine(sdk, "sdk", "10.0.404")).FullName;
+        File.WriteAllText(Path.Combine(sdkVersion, "dotnet.dll"), string.Empty);
+        var executable = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
+        var runtimeHost = Path.Combine(runtime, executable);
+        var sdkHost = Path.Combine(sdk, executable);
+        File.WriteAllText(runtimeHost, string.Empty);
+        File.WriteAllText(sdkHost, string.Empty);
+
+        Assert.Equal(sdkHost, PowerShellCompilationSdkProcessEnvironment.FindDotNetHost(
+            executable, Array.Empty<string>(), new[] { runtime, sdk }));
+        Assert.Equal(runtimeHost, PowerShellCompilationSdkProcessEnvironment.FindDotNetHost(
+            executable, new[] { runtime }, new[] { sdk }));
+        Assert.Equal(runtimeHost, PowerShellCompilationSdkProcessEnvironment.FindDotNetHost(
+            executable, Array.Empty<string>(), new[] { runtime }));
+    }
+
     [WindowsOrLinuxX64Fact]
     [Trait("Category", "PowerShellCompilerGate")]
     public async Task AuthenticatedTrimmedProducerIgnoresInheritedSdkTargetsAndRuntimeInjection()

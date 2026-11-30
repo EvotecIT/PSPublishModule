@@ -932,7 +932,7 @@ jobs:
         timeout-minutes: 10
         run: >
           dotnet test ./PowerForge.Tests/PowerForge.Tests.csproj -c Release --nologo
-          --filter 'FullyQualifiedName~PowerShellArtifactCmdletsBuildAReviewedSelectionAndRejectChangedSource|FullyQualifiedName~Public_dsl_switches_arbitrary_script_modules_to_hybrid_or_strict_binary_output|FullyQualifiedName~ReviewedBuildFindsTheConfiguredSdkWithoutDotnetOnPath|FullyQualifiedName~Doctor_ReportsExactRuntimePackMissingFromTheSelectedCache'
+          --filter 'FullyQualifiedName~PowerShellArtifactCmdletsBuildAReviewedSelectionAndRejectChangedSource|FullyQualifiedName~Public_dsl_switches_arbitrary_script_modules_to_hybrid_or_strict_binary_output|FullyQualifiedName~ReviewedBuildFindsTheConfiguredSdkWithoutDotnetOnPath|FullyQualifiedName~Doctor_ReportsExactRuntimePackMissingFromTheSelectedCache|FullyQualifiedName~DefaultStagingRejectsTheAliasedSourceTree'
 
       - name: Test benchmark history contracts
         shell: pwsh

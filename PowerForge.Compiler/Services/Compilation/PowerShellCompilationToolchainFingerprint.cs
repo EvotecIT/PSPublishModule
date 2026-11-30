@@ -37,7 +37,7 @@ internal static class PowerShellCompilationToolchainFingerprint
                 "Install the .NET 10 SDK for this machine and reopen PowerForge, or add the SDK's dotnet folder to PATH.");
         using var environment = PowerShellCompilationWorkspace.Create(keep: false);
         var versionRun = new ProcessRunner().RunAsync(PowerShellCompilationSdkProcessEnvironment.CreateDiscoveryRequest(
-            Directory.GetCurrentDirectory(), environment.Path, new[] { "--version" }), cancellationToken).GetAwaiter().GetResult();
+            host, Directory.GetCurrentDirectory(), environment.Path, new[] { "--version" }), cancellationToken).GetAwaiter().GetResult();
         cancellationToken.ThrowIfCancellationRequested();
         if (!versionRun.Succeeded || string.IsNullOrWhiteSpace(versionRun.StdOut))
         {
@@ -51,7 +51,7 @@ internal static class PowerShellCompilationToolchainFingerprint
         }
         var sdkVersion = versionRun.StdOut.Trim();
         var run = new ProcessRunner().RunAsync(PowerShellCompilationSdkProcessEnvironment.CreateDiscoveryRequest(
-            Directory.GetCurrentDirectory(), environment.Path, new[] { "--list-sdks" }), cancellationToken).GetAwaiter().GetResult();
+            host, Directory.GetCurrentDirectory(), environment.Path, new[] { "--list-sdks" }), cancellationToken).GetAwaiter().GetResult();
         cancellationToken.ThrowIfCancellationRequested();
         if (!run.Succeeded)
             throw new InvalidOperationException("Unable to enumerate installed dotnet SDK paths for build-cache provenance.");
