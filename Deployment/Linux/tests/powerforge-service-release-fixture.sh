@@ -31,9 +31,9 @@ cat >"$scratch/bin/gh" <<'GH'
 set -Eeuo pipefail
 case $1:$2 in
   api:repos/ExampleOrg/Service)
-    printf '%s\tmain\n' "${LIVE_VISIBILITY:-private}"
+    printf '%s\tmain\tmain\n' "${LIVE_VISIBILITY:-private}"
     ;;
-  api:repos/ExampleOrg/Service/git/ref/heads/main)
+  api:repos/ExampleOrg/Service/branches/main)
     printf '%s\n' "${LIVE_TIP:-$GITHUB_SHA}"
     ;;
   release:create)

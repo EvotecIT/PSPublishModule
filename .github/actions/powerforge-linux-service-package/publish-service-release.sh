@@ -21,9 +21,11 @@ fi
 : "${GH_TOKEN:?}"
 export GH_HOST=github.com GH_PROMPT_DISABLED=1
 
-repository=$(gh api "repos/$GITHUB_REPOSITORY" --jq '[.visibility, .default_branch] | @tsv') ||
+repository=$(gh api "repos/$GITHUB_REPOSITORY" \
+  --template '{{.visibility}}{{"\t"}}{{.default_branch}}{{"\t"}}{{urlquery .default_branch}}') ||
   fail 'unable to verify the publication repository'
-[[ $repository == private$'\t'* && $GITHUB_REF == "refs/heads/${repository#*$'\t'}" ]] ||
+IFS=$'\t' read -r visibility default_branch encoded_branch <<<"$repository"
+[[ $visibility == private && -n $default_branch && $GITHUB_REF == "refs/heads/$default_branch" ]] ||
   fail 'publication repository must still be private and on its default branch'
 
 prefix="powerforge-service-$PACKAGE_NAME-"
@@ -49,7 +51,7 @@ fi
 tag_pattern="^${prefix}[0-9a-f]{40}-[1-9][0-9]*-[1-9][0-9]*$"
 current_tip() {
   local tip
-  tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/${GITHUB_REF#refs/}" --jq '.object.sha') || return 1
+  tip=$(gh api "repos/$GITHUB_REPOSITORY/branches/$encoded_branch" --jq '.commit.sha') || return 1
   [[ $tip == "$GITHUB_SHA" ]]
 }
 current_tip || exit 0

@@ -25,7 +25,7 @@ inputs:
     required: false
     default: "false"
   release-retention-count:
-    description: Number of published deployment releases to keep. Zero leaves retention to the caller.
+    description: Number of published deployment releases to keep, plus any other current-tip releases. Zero disables cleanup.
     required: false
     default: "0"
   source-sha:
