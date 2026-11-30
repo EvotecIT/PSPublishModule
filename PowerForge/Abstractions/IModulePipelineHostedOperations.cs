@@ -73,6 +73,11 @@ internal interface IModulePipelinePublishPreflightOperations
         bool allowExistingExactVersion);
 }
 
+internal interface IModulePipelineSigningPreflightOperations
+{
+    void ValidateSigningCertificate(SigningOptionsConfiguration signing);
+}
+
 internal enum ModulePublishVersionPreflightResult
 {
     Available,

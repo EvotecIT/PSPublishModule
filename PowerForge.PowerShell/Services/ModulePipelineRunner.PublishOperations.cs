@@ -353,19 +353,20 @@ public sealed partial class ModulePipelineRunner
                 continue;
             }
 
-            ExecuteModulePublish(
+            var result = ExecuteModulePublish(
                 plan,
                 session,
                 buildResult,
                 state,
                 publish,
                 () => MarkSynchronizedReleaseOperationAttempted(state, operationKey));
+            RecordModuleVerification(plan, state, operationKey, result);
             completed.Add(publish);
             MarkSynchronizedReleaseOperationCompleted(state, operationKey);
         }
     }
 
-    private void ExecuteModulePublish(
+    private ModulePublishResult ExecuteModulePublish(
         ModulePipelinePlan plan,
         ModulePipelineExecutionSession session,
         ModuleBuildResult buildResult,
@@ -399,7 +400,7 @@ public sealed partial class ModulePipelineRunner
                 ValidatePreparedRepositoryPayload();
                 MarkSynchronizedReleaseRemoteSideEffectObserved(state);
             };
-            state.PublishResults.Add(ShouldPublishUnifiedGitHubRelease(plan, publish.Configuration)
+            var result = ShouldPublishUnifiedGitHubRelease(plan, publish.Configuration)
                 ? PublishUnifiedGitHubRelease(publish.Configuration, plan, state, guardedRemotePublishAttempted, gitHubProgress)
                 : _hostedOperations.PublishModule(
                     publish.Configuration,
@@ -412,8 +413,10 @@ public sealed partial class ModulePipelineRunner
                     finalizeRepositoryModule: (root, moduleName) =>
                         repositoryPayloadIntegrity = FinalizeAndValidateRepositoryModulePayload(
                             plan, state, root, moduleName, finalizeSignatures: true),
-                    gitHubProgress: gitHubProgress));
+                    gitHubProgress: gitHubProgress);
+            state.PublishResults.Add(result);
             session.Done(step);
+            return result;
         }
         catch (Exception ex)
         {

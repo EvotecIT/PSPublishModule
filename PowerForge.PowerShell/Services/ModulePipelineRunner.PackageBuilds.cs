@@ -95,10 +95,7 @@ public sealed partial class ModulePipelineRunner
                     remotePublishAttempted,
                     coordinatedReleaseCheckpointActive))
             {
-                MarkSynchronizedReleaseOperationCompleted(
-                    state,
-                    operationKey,
-                    ResolveSynchronizedGitHubReleaseCheckpoints(state, segment, destination, operationKey));
+                CompletePackagePublication(plan, state, segment, destination, operationKey);
                 continue;
             }
 
@@ -113,10 +110,7 @@ public sealed partial class ModulePipelineRunner
                 useDuplicateTolerantNuGetRetry,
                 remotePublishAttempted,
                 coordinatedReleaseCheckpointActive);
-            MarkSynchronizedReleaseOperationCompleted(
-                state,
-                operationKey,
-                ResolveSynchronizedGitHubReleaseCheckpoints(state, segment, destination, operationKey));
+            CompletePackagePublication(plan, state, segment, destination, operationKey);
         }
 
         foreach (var segment in plan.PackageBuilds ?? Array.Empty<ConfigurationPackageBuildSegment>())
@@ -147,10 +141,7 @@ public sealed partial class ModulePipelineRunner
                     remotePublishAttempted,
                     coordinatedReleaseCheckpointActive))
             {
-                MarkSynchronizedReleaseOperationCompleted(
-                    state,
-                    operationKey,
-                    ResolveSynchronizedGitHubReleaseCheckpoints(state, segment, destination, operationKey));
+                CompletePackagePublication(plan, state, segment, destination, operationKey);
                 continue;
             }
 
@@ -165,10 +156,7 @@ public sealed partial class ModulePipelineRunner
                 useDuplicateTolerantNuGetRetry,
                 remotePublishAttempted,
                 coordinatedReleaseCheckpointActive);
-            MarkSynchronizedReleaseOperationCompleted(
-                state,
-                operationKey,
-                ResolveSynchronizedGitHubReleaseCheckpoints(state, segment, destination, operationKey));
+            CompletePackagePublication(plan, state, segment, destination, operationKey);
         }
     }
 
@@ -713,6 +701,8 @@ public sealed partial class ModulePipelineRunner
 
         if (mode is PackageBuildExecutionMode.PublishNuGet or PackageBuildExecutionMode.PublishGitHub)
         {
+            if (mode == PackageBuildExecutionMode.PublishNuGet && plan.Release?.Configuration?.VerifyPublished == true)
+                state.NuGetPublishResults[segment] = result;
             if (mode == PackageBuildExecutionMode.PublishGitHub)
             {
                 if (state.PackageBuildResultsBySegment.TryGetValue(segment, out var existing))

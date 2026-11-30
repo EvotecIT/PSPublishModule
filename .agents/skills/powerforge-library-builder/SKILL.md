@@ -30,6 +30,7 @@ Prefer one entrypoint script: `Build/Build-Project.ps1`.
 7. Handle tag conflicts intentionally.
    - Prefer configurable conflict policy instead of ad-hoc retries.
 8. Verify final release state.
+   - If the library ships through a coordinated module release, opt in with `New-ConfigurationRelease -VerifyPublished` when availability checks are wanted. Retry unresolved checks with `powerforge release verify-published --report <path>` using the report printed by the publisher.
    - Confirm release/tag and attached asset set match plan.
    - Inspect the published package content when the release adds or changes public APIs; version visibility and a valid signature alone do not prove the payload is current.
    - If an immutable feed already contains a stale package, publish a corrected higher version and keep consumers off the bad version.

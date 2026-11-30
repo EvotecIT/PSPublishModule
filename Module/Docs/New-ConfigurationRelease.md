@@ -11,7 +11,7 @@ Creates repo-level release coordination settings for a module and package build.
 ## SYNTAX
 ### __AllParameterSets
 ```powershell
-New-ConfigurationRelease [-StageRoot <string>] [-VersionSource <ReleaseVersionSource>] [-Version <string>] [-PrimaryProject <string>] [-SynchronizeModuleVersion] [-ResumeIncompleteRelease] [-ReusePreparedPackages] [-CommitVersionChanges <ReleaseVersionCommitMode>] [-BuildOrder <string[]>] [-PublishOrder <string[]>] [<CommonParameters>]
+New-ConfigurationRelease [-StageRoot <string>] [-VersionSource <ReleaseVersionSource>] [-Version <string>] [-PrimaryProject <string>] [-SynchronizeModuleVersion] [-ResumeIncompleteRelease] [-ReusePreparedPackages] [-CommitVersionChanges <ReleaseVersionCommitMode>] [-VerifyPublished] [-VerificationTimeoutSeconds <Int32>] [-BuildOrder <string[]>] [-PublishOrder <string[]>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -158,6 +158,39 @@ UseAsReleaseVersionSource. Package groups using AlignPackageVersions are raised 
 Publish runs persist a credential-free checkpoint for optional recovery. A normal invocation archives
 an incomplete checkpoint and starts fresh; use ResumeIncompleteRelease to retain the exact versions
 and skip destinations that already completed.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -VerificationTimeoutSeconds
+Maximum time to wait for public destinations after publishing. Defaults to 1800 seconds.
+
+```yaml
+Type: Int32
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -VerifyPublished
+Checks recorded public NuGet.org packages, PowerShell Gallery modules and GitHub release assets.
+Inspect the verification report for pending, failed or skipped checks. Retry the report without running the publisher again.
 
 ```yaml
 Type: SwitchParameter

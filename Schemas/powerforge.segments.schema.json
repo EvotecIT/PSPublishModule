@@ -1166,6 +1166,17 @@
         "SynchronizeModuleVersion": { "type": "boolean" },
         "ResumeIncompleteRelease": { "type": "boolean" },
         "ReusePreparedPackages": { "type": "boolean" },
+        "VerifyPublished": {
+          "type": "boolean",
+          "default": false,
+          "description": "Checks the exact public NuGet.org packages, PowerShell Gallery module and GitHub release assets after publishing."
+        },
+        "VerificationTimeoutSeconds": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 86400,
+          "description": "Maximum wait for public destinations after publishing. Omit to use 1800 seconds."
+        },
         "CommitVersionChanges": {
           "type": "string",
           "enum": ["Off", "Commit", "Push"],

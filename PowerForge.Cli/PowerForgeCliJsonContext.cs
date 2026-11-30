@@ -31,6 +31,7 @@ namespace PowerForge.Cli;
 [JsonSerializable(typeof(ModuleInstallerResult))]
 [JsonSerializable(typeof(ModuleTestSuiteResult))]
 [JsonSerializable(typeof(ModulePipelineResult))]
+[JsonSerializable(typeof(PublishedReleaseVerificationReport))]
 [JsonSerializable(typeof(ModulePipelineActionContext))]
 [JsonSerializable(typeof(ModulePipelineActionResult))]
 [JsonSerializable(typeof(ModulePipelineActionResult[]))]

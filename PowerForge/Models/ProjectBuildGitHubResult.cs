@@ -29,6 +29,9 @@ public sealed class ProjectBuildGitHubResult
     /// <summary>Release URL when publishing succeeded.</summary>
     public string? ReleaseUrl { get; set; }
 
+    /// <summary>Names of assets requested in the publish operation.</summary>
+    public string[] AssetNames { get; set; } = Array.Empty<string>();
+
     /// <summary>Error message when publishing failed.</summary>
     public string? ErrorMessage { get; set; }
 }

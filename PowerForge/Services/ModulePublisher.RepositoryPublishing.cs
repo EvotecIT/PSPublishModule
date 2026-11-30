@@ -166,7 +166,7 @@ public sealed partial class ModulePublisher
                     cancellationToken: cancellationToken);
 
                 temporaryPackagePath = Path.Combine(Path.GetTempPath(), "PowerForge", "managed-publish", Guid.NewGuid().ToString("N"));
-                PublishToRepositoryWithManagedModule(
+                var publishSource = PublishToRepositoryWithManagedModule(
                     publish,
                     plan,
                     modulePath,
@@ -180,7 +180,9 @@ public sealed partial class ModulePublisher
                     remotePublishAttempted: remotePublishAttempted);
                 CleanupTemporaryPublishPath(temporaryPublishPath);
                 temporaryPublishPath = null;
-                return CreateRepositoryPublishResult(repositoryName, versionText, tool);
+                var result = CreateRepositoryPublishResult(repositoryName, versionText, tool);
+                result.EffectiveRepositoryPublishSource = publishSource;
+                return result;
             }
 
             if (tool != PublishTool.PowerShellGet)

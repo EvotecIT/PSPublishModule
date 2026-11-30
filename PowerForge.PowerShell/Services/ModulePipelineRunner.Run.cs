@@ -27,6 +27,8 @@ public sealed partial class ModulePipelineRunner
     {
         if (spec is null) throw new ArgumentNullException(nameof(spec));
         if (plan is null) throw new ArgumentNullException(nameof(plan));
+        if (plan.Release?.Configuration is { VerifyPublished: true, VerificationTimeoutSeconds: < 1 or > 86400 })
+            throw new InvalidOperationException("Release VerificationTimeoutSeconds must be between 1 and 86400.");
 
         using var versionCommit = ReleaseVersionCommitSession.Begin(
             _logger,
@@ -50,6 +52,7 @@ public sealed partial class ModulePipelineRunner
             plan.ModuleName,
             FormatReleaseVersion(finalPlan),
             CollectReleaseVersions(finalPlan, result));
+        VerifyPublishedRelease(finalPlan, result);
         return result;
     }
 
@@ -137,6 +140,11 @@ public sealed partial class ModulePipelineRunner
                 EnsureDocumentationGateConfigured(plan);
         }
 
+        var publishFinalizedCheckpoint = plan.ReleaseCheckpoint && plan.BuildSpec.ReuseStaging &&
+                                         plan.GateMode == ConfigurationGateMode.Publish;
+        if (!publishFinalizedCheckpoint)
+            PreflightModuleSigning(plan);
+
         var manifestRequiredModules = plan.RequiredModules ?? Array.Empty<RequiredModuleReference>();
         var packagingRequiredModules = plan.RequiredModulesForPackaging ?? Array.Empty<RequiredModuleReference>();
         var manifestExternalModuleDependencies = plan.ExternalModuleDependencies ?? Array.Empty<string>();
@@ -159,7 +167,7 @@ public sealed partial class ModulePipelineRunner
                 : ReleaseSourceCommit.Capture(plan.ProjectRoot);
             if (plan.RequireReleaseSourceUnchanged)
                 ValidateReleaseSourceUnchanged(plan, generatedOutputPaths: null, trackedGeneratedOutputPaths: null);
-            if (plan.ReleaseCheckpoint && plan.BuildSpec.ReuseStaging && plan.GateMode == ConfigurationGateMode.Publish)
+            if (publishFinalizedCheckpoint)
                 return PublishFinalizedCheckpoint(spec, plan, session, pipeline, state);
             ExecutePreparationAndBuildPhases(plan, session, manifestRequiredModules, manifestExternalModuleDependencies, pipeline, state);
             var approvedForOutput = plan.ApprovedModules ?? Array.Empty<string>();
@@ -218,7 +226,9 @@ public sealed partial class ModulePipelineRunner
             ExecutePackagingPublishAndInstallPhases(spec, plan, session, packagingRequiredModules, pipeline, state);
 
             var result = BuildPipelineResult(spec, plan, state);
-            CompleteSynchronizedReleaseCheckpoint(state);
+            // Save the retry input before retiring the durable publication evidence.
+            if (TrySavePublishedVerificationReport(plan, result, state))
+                CompleteSynchronizedReleaseCheckpoint(state);
             if (plan.ReleaseCheckpoint && !plan.DeleteGeneratedStagingAfterRun)
                 SavePublicationCheckpoint(plan, state);
             return result;
