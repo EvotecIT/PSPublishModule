@@ -113,6 +113,7 @@ MSBuild settings:
 
 | Property | Meaning |
 | --- | --- |
+| `PowerForgeFluentNullableBooleanPropertyDefaults=false` | Require an explicit `true`, `false`, or `null` for convention-generated `bool?` property setters. Ordinary `bool` property switches and annotated mutator methods keep their existing defaults. |
 | `PowerForgeFluentNaming=Prefixed` | ConsoleMonster's earlier names (`AddX`, `AddXs`, one `Configure`, `X()` for a bool) in one `<Namespace>Fluent` class; an existing method silently wins. `[FluentInline]`, `[FluentPreset]`, `[FluentMutator]` and the PFF015 checks apply only to the convention. For ConsoleMonster until it adopts the convention. |
 | `PowerForgeFluentFactory=Namespace.Type` | Static factory classes (separate several with `;` or `,`) whose parameterless methods are used in the generated documentation examples. |
 
