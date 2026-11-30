@@ -40,30 +40,35 @@ public sealed partial class PowerShellCompiler
         var input = new PowerShellCompilationInputResolver(profileId).ResolveNormalizedPaths(paths, kind, mode,
             request.EntryPoint, request.ResourceMode == PowerShellCompilationResourceMode.CompleteModule &&
                                 mode != PowerShellCompilationMode.Strict);
-        var spec = new PowerShellCompilationBuildSpec(input.SourcePath,
-            request.OutputDirectory ?? PowerShellCompilationOutputPolicy.GetDefaultOutputDirectory(input),
-            PowerShellCompilationArtifactName.Normalize(request.ArtifactName ?? input.ArtifactName,
-                nameof(request.ArtifactName)), input.Kind, input.Mode)
-        {
-            ResolvedSourceRoot = input.ModuleRoot,
-            ModuleManifestPath = input.ModuleManifestPath,
-            TargetFramework = request.TargetFramework ?? PowerShellCompilationTargetFrameworkPolicy.Default,
-            RuntimeIdentifier = request.RuntimeIdentifier,
-            SelfContained = request.SelfContained ?? false,
-            SingleFile = request.SingleFile ?? true,
-            Optimization = request.Optimization ?? PowerShellCompilationExecutableOptimization.None,
-            SemanticProfileId = profileId,
-            TargetContract = selected,
-            ResourceMode = request.ResourceMode,
-            IncludeResource = request.IncludeResource?.ToArray() ?? Array.Empty<string>(),
-            ExcludeResource = request.ExcludeResource?.ToArray() ?? Array.Empty<string>(),
-            CompilationSourcePaths = input.CompilationSourceFiles,
-            RuntimeSourcePaths = input.SourceFiles
-        };
+        var spec = CreateBuildSpec(input, request.OutputDirectory ?? PowerShellCompilationOutputPolicy.GetDefaultOutputDirectory(input),
+            request.ArtifactName ?? input.ArtifactName);
+        spec.TargetFramework = request.TargetFramework ?? PowerShellCompilationTargetFrameworkPolicy.Default;
+        spec.RuntimeIdentifier = request.RuntimeIdentifier;
+        spec.SelfContained = request.SelfContained ?? false;
+        spec.SingleFile = request.SingleFile ?? true;
+        spec.Optimization = request.Optimization ?? PowerShellCompilationExecutableOptimization.None;
+        spec.SemanticProfileId = profileId;
+        spec.TargetContract = selected;
+        spec.ResourceMode = request.ResourceMode;
+        spec.IncludeResource = request.IncludeResource?.ToArray() ?? Array.Empty<string>();
+        spec.ExcludeResource = request.ExcludeResource?.ToArray() ?? Array.Empty<string>();
         var target = ResolveTarget(spec);
         PowerShellCompilationArtifactBuilder.ValidateSpec(spec);
         return (input, spec, target);
     }
+
+    // Project builds already resolved their source for the lock. Keep that
+    // exact source set when applying project-specific build settings.
+    internal static PowerShellCompilationBuildSpec CreateBuildSpec(PowerShellCompilationResolvedInput input,
+        string outputDirectory, string artifactName)
+        => new(input.SourcePath, outputDirectory,
+            PowerShellCompilationArtifactName.Normalize(artifactName, nameof(artifactName)), input.Kind, input.Mode)
+        {
+            ResolvedSourceRoot = input.ModuleRoot,
+            ModuleManifestPath = input.ModuleManifestPath,
+            CompilationSourcePaths = input.CompilationSourceFiles,
+            RuntimeSourcePaths = input.SourceFiles
+        };
 
     private static void ValidateSelection(PowerShellCompilationRequest request, PowerShellCompilationTargetContract target,
         string? profileId)

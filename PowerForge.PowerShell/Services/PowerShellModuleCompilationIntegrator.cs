@@ -30,39 +30,36 @@ internal sealed class PowerShellModuleCompilationIntegrator
 
         var stagingPath = Path.GetFullPath(buildResult.StagingPath);
         var moduleName = Path.GetFileNameWithoutExtension(buildResult.ManifestPath);
-        var workingRoot = Path.Combine(Path.GetTempPath(), "PowerForge", "module-compilation", Guid.NewGuid().ToString("N"));
+        var workingRoot = Path.Combine(PowerShellCompilationWorkspace.TemporaryRoot, "PowerForge", "module-compilation", Guid.NewGuid().ToString("N"));
         var outputRoot = Path.Combine(workingRoot, "output");
         var candidatePath = stagingPath + ".compiled-" + Guid.NewGuid().ToString("N");
         var backupPath = stagingPath + ".script-backup-" + Guid.NewGuid().ToString("N");
         var stagingInputSha256 = ComputeInventorySha256(BuildFileInventory(stagingPath));
+        var completed = false;
 
         try
         {
-            var resolved = ResolveInput(stagingPath, configuration);
-            var compilationSpec = new PowerShellCompilationBuildSpec(
-                resolved.SourcePath,
-                outputRoot,
-                moduleName,
-                PowerShellCompilationArtifactKind.BinaryModule,
-                configuration.Mode)
+            var compiler = new PowerShellCompiler();
+            var spec = compiler.Prepare(new PowerShellCompilationRequest(stagingPath)
             {
-                ModuleManifestPath = resolved.ModuleManifestPath,
-                CompilationSourcePaths = resolved.CompilationSourceFiles,
-                RuntimeSourcePaths = resolved.SourceFiles,
+                Kind = PowerShellCompilationArtifactKind.BinaryModule,
+                Mode = configuration.Mode,
+                TargetFramework = configuration.TargetFramework,
+                OutputDirectory = outputRoot,
+                ArtifactName = moduleName,
                 ResourceMode = configuration.ResourceMode,
                 IncludeResource = configuration.IncludeResource ?? Array.Empty<string>(),
-                ExcludeResource = configuration.ExcludeResource ?? Array.Empty<string>(),
-                TargetFramework = configuration.TargetFramework,
-                UseBuildCache = configuration.UseBuildCache,
-                BuildCacheDirectory = configuration.BuildCacheDirectory,
-                EmitIrSnapshots = configuration.EmitIrSnapshots,
-                ExpectedPublicAbiSha256 = configuration.ExpectedPublicAbiSha256,
-                ExpectedDependencyLock = configuration.DependencyLock,
-                AllowUnreviewedDependencyResolution = configuration.AllowUnreviewedDependencies,
-                TimeoutSeconds = configuration.TimeoutSeconds
-            };
+                ExcludeResource = configuration.ExcludeResource ?? Array.Empty<string>()
+            });
+            spec.UseBuildCache = configuration.UseBuildCache;
+            spec.BuildCacheDirectory = configuration.BuildCacheDirectory;
+            spec.EmitIrSnapshots = configuration.EmitIrSnapshots;
+            spec.ExpectedPublicAbiSha256 = configuration.ExpectedPublicAbiSha256;
+            spec.ExpectedDependencyLock = configuration.DependencyLock;
+            spec.AllowUnreviewedDependencyResolution = configuration.AllowUnreviewedDependencies;
+            spec.TimeoutSeconds = configuration.TimeoutSeconds;
 
-            var compiled = new PowerShellCompilationArtifactBuilder().Build(compilationSpec);
+            var compiled = compiler.Build(spec);
             if (!compiled.Succeeded || compiled.Manifest is null || string.IsNullOrWhiteSpace(compiled.ArtifactPath))
                 throw new InvalidOperationException("PowerShell module compilation failed. " + (compiled.Error ?? "No artifact was produced."));
 
@@ -79,6 +76,8 @@ internal sealed class PowerShellModuleCompilationIntegrator
             File.Copy(compiled.ManifestPath, candidateCompilationManifest, overwrite: true);
             var exports = ModuleManifestExportReader.ReadExports(candidateManifest);
 
+            releaseContract.ValidateStagedManifest(candidateManifest,
+                moduleName + (compiled.Manifest.UsesPowerShellRuntimeFallback ? ".psm1" : ".dll"));
             ReplaceDirectory(stagingPath, candidatePath, backupPath);
             var stagedManifest = Path.Combine(stagingPath, moduleName + ".psd1");
             var stagedAssembly = Path.Combine(stagingPath, moduleName + ".dll");
@@ -93,17 +92,18 @@ internal sealed class PowerShellModuleCompilationIntegrator
                 stagedCompilationManifest,
                 finalizedPayloadFiles,
                 stagingInputSha256);
-            releaseContract.ValidateStagedManifest(
-                stagedManifest,
-                moduleName + (manifest.UsesPowerShellRuntimeFallback ? ".psm1" : ".dll"));
-            return (
-                new ModuleBuildResult(stagingPath, stagedManifest, exports, buildResult.BuildNotes, finalizedPayloadFiles),
-                result);
+            var integratedBuild = new ModuleBuildResult(stagingPath, stagedManifest, exports, buildResult.BuildNotes, finalizedPayloadFiles);
+            completed = true;
+            return (integratedBuild, result);
+        }
+        catch (Exception error) when (Directory.Exists(backupPath))
+        {
+            throw new InvalidOperationException($"Compiled staging could not be finalized. The original staging tree is at '{backupPath}'.", error);
         }
         finally
         {
             TryDeleteDirectory(candidatePath);
-            TryDeleteDirectory(backupPath);
+            if (completed) TryDeleteDirectory(backupPath);
             TryDeleteDirectory(workingRoot);
         }
     }

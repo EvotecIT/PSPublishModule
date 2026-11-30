@@ -72,7 +72,7 @@ The target framework and publication profile determine what must already exist o
 
 Framework-dependent executables are the smallest normal build, but require the matching .NET runtime. Self-contained builds carry that runtime and are therefore larger and platform-specific. Single-file publication still targets one runtime identifier such as `win-x64` or `linux-x64`; it does not make one binary portable across operating systems. NativeAOT removes both the PowerShell and installed-.NET requirements, but is available only to Strict typed executables and must be built for each target platform and architecture.
 
-Target support is narrower than build availability. PowerForge currently marks only Strict `net10.0` framework-dependent and NativeAOT executables for `win-x64` and `linux-x64` as `Supported`, after executing both profiles on their target hosts. Portable managed artifacts retain the `PortableManaged` support level. Self-contained, trimmed, Package/Hybrid, macOS, and Arm64 profiles remain `Experimental` until that exact framework, deployment model, RID, and host behavior pass the same closure and execution gate. ReadyToRun is benchmark-only and cannot be selected as a public target.
+Strict `net10.0` framework-dependent and NativeAOT executables are `Supported` on Windows x64, Linux x64, and Apple Silicon. Portable managed artifacts use `PortableManaged`. Other exact profiles still need their own closure and execution evidence and are marked `Experimental`. ReadyToRun is benchmark-only.
 
 PowerShell 5.1 compatibility currently means a `net472` generated binary module loaded by Windows PowerShell. PowerForge does not currently produce a Windows PowerShell 5.1 packaged EXE. A Strict EXE is also not a hidden choice between PowerShell 5.1, 7.4, and 7.6: no PowerShell engine runs after a successful Strict compilation.
 
@@ -160,7 +160,7 @@ Test requires a clean module import on the selected PowerShell host. Windows Pow
 
 `recommend` is advisory only. Without a supplied boundary profile it reports static eligibility and suggests the next measurement. With `--boundary-profile <profile.json>`, it can recommend coarsening an expensive typed/hosted boundary, retaining hosted execution, or evaluating a Strict candidate. It never edits source, changes the project target, or describes eligible units as PowerShell language coverage.
 
-Use `powerforge powershell support --output json` for the canonical qualified support matrix. The current toolchain channel is `Preview`: portable managed outputs and the target-host-qualified Windows/Linux x64 Strict profiles are advertised, while macOS, Arm64, self-contained, and trimmed exact profiles remain experimental until their own semantic, lock, install, target-host, and performance packet passes.
+Use `powerforge powershell support --output json` for the qualified support matrix. The compiler is in Preview. Portable managed outputs and the qualified Strict framework-dependent and NativeAOT profiles for Windows x64, Linux x64, and Apple Silicon are advertised. Other exact profiles remain Experimental pending their own qualification.
 
 Project, target-contract, dependency-lock, provider-lock, compiler-manifest, explanation, diagnostic, cache, and ABI evidence carry explicit schema or semantic-profile identities. Unknown schema versions fail instead of being guessed. During preview, an intentional incompatible change requires a new schema or semantic profile plus migration guidance. The planned stable policy accepts an older schema through at least two minor release trains before removal unless retaining it would violate a security or correctness invariant. Additive diagnostic fields do not change a semantic or ABI identity; changed behavior does. Semantic profiles already participate in compilation identity; full profile promotion additionally requires the exact-host oracle evidence described in the roadmap. Public package publication, upgrade, and rollback proof remain a separate explicitly authorized release lane and are never inferred from a source checkout.
 
@@ -390,20 +390,34 @@ Self-contained targets, including trimmed and NativeAOT targets, require the act
 
 Prepare that prerequisite with an ordinary temporary .NET project targeting the same framework and RID, using the same SDK selection and NuGet package root. For example, restore that project with `dotnet restore --runtime win-x64 --property:SelfContained=true` for a Windows x64 target, then return to the compiler's analyze → lock → restore workflow. Keep the downloaded runtime package archive in the configured cache for signature verification. This preparation acquires build inputs; it does not install a shared runtime on the deployment target.
 
+NativeAOT also needs the platform linker. On macOS, install the Xcode command-line tools. On Windows, use the Visual Studio C++ build tools. If the linker reports that `vswhere.exe` cannot be found, start the build with the Visual Studio Installer directory on that process's `PATH`.
+
+Strict trimmed builds require the Microsoft-signed SDK runtime and linker packages. A distribution-provided SDK can restore unsigned, source-built packages. If the build reports a missing author signature, select the official Microsoft .NET SDK and restore the exact packages into a clean NuGet cache before retrying.
+
 Use `global.json` to select the SDK for Strict trimmed builds. Their generated restore and publish processes use a compiler-owned environment that excludes ambient MSBuild resolver and custom-target overrides and automatic response files. NuGet package, HTTP-cache and shared locking locations are selected explicitly before the compiler creates its private process home and workspace.
 
 ## Use the PSPublishModule cmdlet
 
-The cmdlet is a thin PowerShell surface over the same artifact builder:
+Check the compiler prerequisites, review the source and target, and build from the saved review.
 
 ```powershell
-Build-PowerShellArtifact `
-    -Path .\Operations `
-    -AllowUnreviewedDependencies `
-    -EmitSource
+$environment = Test-PowerShellArtifact -Environment
+if (-not $environment.Succeeded) {
+    $environment.Diagnostics | Format-List Message, Fix
+    return
+}
+
+$check = Test-PowerShellArtifact -Path ./Tool.ps1 -Mode Strict -WriteReview ./Tool.review.json
+if ($check.CanProceed) {
+    Build-PowerShellArtifact -Path ./Tool.ps1 -Mode Strict -ReviewedCheck ./Tool.review.json
+}
 ```
 
-It supports `-WhatIf`, returns `PowerShellCompilationBuildResult`, and uses the same discovery, defaults, overrides, and manifests as the CLI. `-Kind`, `-Mode`, `-Name`, and `-OutputDirectory` remain available when the inferred values are not the desired artifact.
+`Build-PowerShellArtifact` supports `-WhatIf` and returns a
+`PowerShellCompilationBuildResult`. A saved review can move between PowerShell,
+the desktop app, and the CLI. Keep the source, target, and resource choices
+the same when handing it off. `-DependencyLock` still accepts a separately
+reviewed graph, and `-AllowUnreviewedDependencies` enables a development build.
 
 ### Convert a module during `Build-Module`
 
@@ -421,7 +435,7 @@ Build-Module -ModuleName 'Any.Module' -Path $repositoryRoot -Settings {
 
 `Hybrid` is the migration default: eligible functions become binary cmdlets and unsupported behavior remains explicit script fallback. `Strict` fails unless every executable unit can be emitted without fallback. `ModulePipelineResult.PowerShellCompilationResult` reports analyzed and emitted units, semantic and shaping fallback, runtime-routed units, omissions, exact coverage percentage, and the staged assembly path. These counts come from one final unit-disposition ledger, so a typed CLR unit may also be runtime-routed when it contains a bounded hosted command region. A generated cmdlet that hosts an advanced-function lifecycle is recorded as a binary surface with retained hosted semantics, not as typed CLR emission.
 
-Release builds should pass a separately reviewed dependency graph through `-PowerShellCompilationDependencyLock`. `-PowerShellCompilationAllowUnreviewedDependencies` is the explicit local/development opt-out shown above. Resource inclusion remains declarative through `-PowerShellCompilationResourceMode`, `-PowerShellCompilationIncludeResource`, and `-PowerShellCompilationExcludeResource`; no module name or folder convention changes compiler behavior.
+Release builds should pass a separately reviewed dependency graph through `-PowerShellCompilationDependencyLock`. Review the prepared script staging tree that the build will compile. Earlier module steps can change the manifest, merge functions, or copy resources, which changes the graph. In CI, select the SDK first, acquire any required packs, then run the build with the reviewed lock. `-PowerShellCompilationAllowUnreviewedDependencies` is the explicit local/development opt-out shown above. Resource inclusion remains declarative through `-PowerShellCompilationResourceMode`, `-PowerShellCompilationIncludeResource`, and `-PowerShellCompilationExcludeResource`; no module name or folder convention changes compiler behavior.
 
 Use `-PowerShellCompilationEmitIrSnapshots` when a reviewed build needs a diffable semantic-only bound/lowered IR file. Use `-PowerShellCompilationExpectedPublicAbiSha256 <sha256>` with Strict compilation to fail closed when the generated public ABI differs from a reviewed baseline. The same controls are `-EmitIrSnapshots` / `-ExpectedPublicAbiSha256` on `Build-PowerShellArtifact` and `--emit-ir` / `--expected-abi-sha256` on the CLI.
 

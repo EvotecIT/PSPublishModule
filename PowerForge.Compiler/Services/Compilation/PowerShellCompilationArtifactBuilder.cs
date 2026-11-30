@@ -725,7 +725,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
             result.Failure = PowerShellCompilationDiagnosticsEvidenceBuilder.MapFailure(
                 failureStage,
                 failureStage + "Failure",
-                ex.Message,
+                ex is PowerShellCompilationPrerequisiteException prerequisite ? $"{ex.Message} {prerequisite.Fix}" : ex.Message,
                 result.BuildOutput,
                 failureExitCode,
                 failurePlan,

@@ -113,7 +113,7 @@ internal static partial class Program
             var manifestService = new PowerShellCompilationProjectManifestService();
             var manifest = manifestService.Create(projectPath, fullSource, projectName, target);
             manifest.Artifacts[0].EmitSource = args.Any(static value => value.Equals("--emit-source", StringComparison.OrdinalIgnoreCase));
-            manifestService.Save(projectPath, manifest);
+            manifestService.Save(projectPath, manifest, overwrite: false);
             var result = new PowerShellCompilationProjectResult
             {
                 Operation = "init",

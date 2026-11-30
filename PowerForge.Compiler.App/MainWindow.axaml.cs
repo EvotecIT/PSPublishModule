@@ -107,7 +107,9 @@ public sealed partial class MainWindow : Window
         {
             Title = "Choose a PowerShell script or module",
             AllowMultiple = false,
-            FileTypeFilter = new[]
+            // A native macOS picker uses content types. Let the compiler
+            // validate extensions that macOS does not classify as scripts.
+            FileTypeFilter = OperatingSystem.IsMacOS() ? null : new[]
             {
                 new FilePickerFileType("PowerShell") { Patterns = new[] { "*.ps1", "*.psm1", "*.psd1" } },
                 FilePickerFileTypes.All
@@ -115,6 +117,16 @@ public sealed partial class MainWindow : Window
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path) await _viewModel.SetInputAsync(path);
     }
+
+    private async void OnOpenPath(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not { IsBusy: false } viewModel) return;
+        var dialog = new OpenPathWindow();
+        if (await dialog.ShowDialog<string?>(this) is { } path) await viewModel.SetInputAsync(path);
+    }
+
+    private async void OnOpenSdkDownloads(object? sender, RoutedEventArgs e) =>
+        await Launcher.LaunchUriAsync(new Uri("https://dotnet.microsoft.com/download/dotnet/10.0"));
 
     private async void OnChooseFolder(object? sender, RoutedEventArgs e)
     {
@@ -174,6 +186,12 @@ public sealed partial class MainWindow : Window
     private async void OnOpenSettings(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is null) return;
+        if (OperatingSystem.IsMacOS())
+        {
+            if (await PickPathAsync("Open saved build settings", "Project file path", "Open") is { } settings)
+                await _viewModel.OpenSettingsAsync(settings);
+            return;
+        }
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Open saved build settings",
@@ -190,6 +208,12 @@ public sealed partial class MainWindow : Window
     private async void OnOpenReview(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is not { } viewModel) return;
+        if (OperatingSystem.IsMacOS())
+        {
+            if (await PickPathAsync("Open dependency review", "Review file path", "Open") is { } review)
+                await viewModel.OpenReviewAsync(review);
+            return;
+        }
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Open dependency review",
@@ -202,10 +226,18 @@ public sealed partial class MainWindow : Window
     private async void OnSaveReview(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is not { } viewModel) return;
+        var fileName = Path.GetFileNameWithoutExtension(viewModel.InputName) + ".review.json";
+        if (OperatingSystem.IsMacOS())
+        {
+            var suggested = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), fileName);
+            if (await PickPathAsync("Save dependency review", "Review file path outside the module source", "Save", suggested) is { } review)
+                viewModel.SaveReview(review);
+            return;
+        }
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Save dependency review",
-            SuggestedFileName = Path.GetFileNameWithoutExtension(viewModel.InputName) + ".review.json",
+            SuggestedFileName = fileName,
             DefaultExtension = "json",
             FileTypeChoices = new[] { new FilePickerFileType("Dependency review") { Patterns = new[] { "*.json" } } }
         });
@@ -224,6 +256,9 @@ public sealed partial class MainWindow : Window
 
     private async Task<string?> PickSettingsSavePathAsync(string suggestedPath)
     {
+        if (OperatingSystem.IsMacOS())
+            return await PickPathAsync("Save build settings", "New project file path", "Save", suggestedPath);
+
         var folder = await StorageProvider.TryGetFolderFromPathAsync(Path.GetDirectoryName(suggestedPath) ?? string.Empty);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
@@ -235,4 +270,7 @@ public sealed partial class MainWindow : Window
         });
         return file?.TryGetLocalPath();
     }
+
+    private Task<string?> PickPathAsync(string title, string label, string action, string? suggestedPath = null)
+        => new OpenPathWindow(title, label, action, suggestedPath).ShowDialog<string?>(this);
 }

@@ -124,6 +124,8 @@ public sealed class PowerShellCompilationEnvironmentResult
     public bool Succeeded => Diagnostics.Length == 0;
     /// <summary>The selected .NET SDK version, when discovered.</summary>
     public string? DotNetSdkVersion { get; set; }
+    /// <summary>Fully qualified directory of the selected .NET SDK, when discovered.</summary>
+    public string? DotNetSdkPath { get; set; }
     /// <summary>Missing or incompatible prerequisites.</summary>
     public PowerShellCompilationHostDiagnostic[] Diagnostics { get; set; } = Array.Empty<PowerShellCompilationHostDiagnostic>();
 }

@@ -54,18 +54,7 @@ public static class PowerShellCompilationReviewFile
         }
 
         var content = JsonSerializer.SerializeToUtf8Bytes(review, PowerShellCompilationReviewJsonContext.Default.PowerShellCompilationReview);
-        var created = false;
-        try
-        {
-            using var stream = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            created = true;
-            stream.Write(content, 0, content.Length);
-        }
-        catch
-        {
-            if (created) File.Delete(fullPath);
-            throw;
-        }
+        PowerShellCompilationPathSafety.WriteNewFile(fullPath, content);
     }
 
     private static string ComparableDirectory(string path)

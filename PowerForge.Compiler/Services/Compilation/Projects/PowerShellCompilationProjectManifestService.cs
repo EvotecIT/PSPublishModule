@@ -62,6 +62,10 @@ public sealed partial class PowerShellCompilationProjectManifestService
 
     /// <summary>Writes a normalized project manifest with portable relative paths.</summary>
     public void Save(string projectPath, PowerShellCompilationProjectManifest manifest)
+        => Save(projectPath, manifest, overwrite: true);
+
+    /// <summary>Writes a normalized project manifest, optionally requiring a new destination.</summary>
+    public void Save(string projectPath, PowerShellCompilationProjectManifest manifest, bool overwrite)
     {
         if (manifest.SchemaVersion == 1 && manifest.Artifacts.Any(static artifact => artifact.ModuleTest is not null))
             manifest.SchemaVersion = 2;
@@ -70,7 +74,12 @@ public sealed partial class PowerShellCompilationProjectManifestService
         var normalized = Normalize(fullPath, manifest, requireInputs: true);
         var parent = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrWhiteSpace(parent)) Directory.CreateDirectory(parent);
-        File.WriteAllText(fullPath, JsonSerializer.Serialize(normalized, JsonOptions) + Environment.NewLine, new UTF8Encoding(false));
+        var content = JsonSerializer.Serialize(normalized, JsonOptions) + Environment.NewLine;
+        var encoding = new UTF8Encoding(false);
+        if (overwrite)
+            File.WriteAllText(fullPath, content, encoding);
+        else
+            PowerShellCompilationPathSafety.WriteNewFile(fullPath, encoding.GetBytes(content));
     }
 
     internal static ProjectContext Open(string projectPath, bool requireInputs = true)

@@ -135,19 +135,17 @@ internal sealed partial class UnixOwnedProcessExecution : OwnedProcessExecution
         foreach (var directory in childPath?.Split(Path.PathSeparator) ?? Array.Empty<string>())
         {
             var candidate = Path.Combine(workingDirectory, directory, file);
-            var physicalPath = ResolvePhysicalSearchCandidate(candidate);
-            // Inspect the physical file, but preserve the selected spelling for
-            // scripts that dispatch or locate resources using their invocation path.
-            if (physicalPath is not null && File.Exists(physicalPath) && Access(candidate, 1) == 0) return candidate;
+            if (CanExecuteExistingFile(candidate)) return candidate;
         }
         throw new Win32Exception(2, $"Executable '{file}' was not found.");
     }
 
-    private static string? ResolvePhysicalSearchCandidate(string path)
+    internal static bool CanExecuteExistingFile(string path)
     {
-        // Let POSIX resolve symlinks and parent traversal in PATH entries. Lexical
-        // GetFullPath would select a different executable for "link/../probe".
-        return FileSystemPathSafety.ResolveExistingUnixPath(path);
+        // Let POSIX resolve links and parent traversal before checking the file.
+        // Check access on the original spelling, which is also used for launch.
+        var physicalPath = FileSystemPathSafety.ResolveExistingUnixPath(path);
+        return physicalPath is not null && File.Exists(physicalPath) && Access(path, 1) == 0;
     }
 
     private static void AddPipe(IntPtr actions, AnonymousPipeServerStream? pipe, int destination)

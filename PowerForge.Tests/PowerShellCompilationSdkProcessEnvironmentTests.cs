@@ -83,7 +83,8 @@ public sealed class PowerShellCompilationSdkProcessEnvironmentTests
             "compiler-owned-project", arguments, timeout, overrides);
 
         Assert.True(request.InheritEnvironment);
-        Assert.Equal("dotnet", request.FileName);
+        Assert.True(Path.IsPathFullyQualified(request.FileName));
+        Assert.Equal(OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet", Path.GetFileName(request.FileName));
         Assert.Equal("compiler-owned-project", request.WorkingDirectory);
         Assert.Equal(arguments, request.Arguments);
         Assert.Equal(timeout, request.Timeout);
@@ -100,6 +101,62 @@ public sealed class PowerShellCompilationSdkProcessEnvironmentTests
                 Assert.Equal(variable.Value, values[variable.Key]);
             Assert.Equal("false", overrides["DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK"]);
         }
+    }
+
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void SdkDiscoveryPrefersAnSdkInStandardLocationsAndHonorsConfiguredHosts()
+    {
+        using var workspace = PowerShellCompilationWorkspace.Create(keep: false);
+        var runtime = Directory.CreateDirectory(Path.Combine(workspace.Path, "runtime-only")).FullName;
+        var sdk = Directory.CreateDirectory(Path.Combine(workspace.Path, "sdk-installation")).FullName;
+        Directory.CreateDirectory(Path.Combine(runtime, "sdk"));
+        var sdkVersion = Directory.CreateDirectory(Path.Combine(sdk, "sdk", "10.0.404")).FullName;
+        File.WriteAllText(Path.Combine(sdkVersion, "dotnet.dll"), string.Empty);
+        var executable = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
+        var runtimeHost = Path.Combine(runtime, executable);
+        var sdkHost = Path.Combine(sdk, executable);
+        File.WriteAllText(runtimeHost, string.Empty);
+        File.WriteAllText(sdkHost, string.Empty);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(runtimeHost, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(sdkHost, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+
+        Assert.Equal(sdkHost, PowerShellCompilationSdkProcessEnvironment.FindDotNetHost(
+            executable, Array.Empty<string>(), new[] { runtime, sdk }));
+        Assert.Equal(runtimeHost, PowerShellCompilationSdkProcessEnvironment.FindDotNetHost(
+            executable, new[] { runtime }, new[] { sdk }));
+        Assert.Equal(runtimeHost, PowerShellCompilationSdkProcessEnvironment.FindDotNetHost(
+            executable, Array.Empty<string>(), new[] { runtime }));
+    }
+
+    [UnixSourcePathFact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void SdkDiscoveryResolvesRelativePathAndSkipsNonExecutableFiles()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var workspace = PowerShellCompilationWorkspace.Create(keep: false);
+        var first = Directory.CreateDirectory(Path.Combine(workspace.Path, "first")).FullName;
+        var tools = Directory.CreateDirectory(Path.Combine(workspace.Path, "tools \"sdk\" ")).FullName;
+        var blocked = Path.Combine(first, "dotnet");
+        var launcher = Path.Combine(tools, "dotnet");
+        File.WriteAllText(blocked, string.Empty);
+        File.WriteAllText(launcher, string.Empty);
+        File.SetUnixFileMode(blocked, UnixFileMode.UserRead);
+        File.SetUnixFileMode(launcher, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var relativeTools = Path.GetRelativePath(Directory.GetCurrentDirectory(), tools);
+
+        using var environment = new ScopedEnvironment(new Dictionary<string, string?>
+        {
+            ["PATH"] = first + Path.PathSeparator + relativeTools
+        });
+
+        var host = PowerShellCompilationSdkProcessEnvironment.FindDotNetHost();
+        Assert.NotNull(host);
+        Assert.True(Path.IsPathFullyQualified(host));
+        Assert.Equal(launcher, Path.GetFullPath(host));
     }
 
     [WindowsOrLinuxX64Fact]

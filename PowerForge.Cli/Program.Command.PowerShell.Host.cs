@@ -71,8 +71,8 @@ internal static partial class Program
             if (outputJson)
                 return WritePowerShellHostResult(command, result.Succeeded,
                     CliJson.SerializeToElement(result, CliJson.Context.PowerShellCompilationEnvironmentResult));
-            if (result.Succeeded)
-                logger.Info($"Selected .NET SDK: {result.DotNetSdkVersion}");
+            if (result.DotNetSdkVersion is not null)
+                logger.Info($"Selected .NET SDK: {result.DotNetSdkVersion} ({result.DotNetSdkPath})");
             WritePowerShellHostDiagnostics(result.Diagnostics, logger);
             return result.Succeeded ? 0 : 1;
         }

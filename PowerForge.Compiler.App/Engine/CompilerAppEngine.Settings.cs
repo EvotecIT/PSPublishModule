@@ -25,6 +25,10 @@ internal sealed partial class CompilerAppEngine
         try
         {
             var settingsPath = Path.GetFullPath(request.SettingsPath.Trim().Trim('"'));
+            if (request.CreateNew && File.Exists(settingsPath))
+                return new SettingsResult(null, SettingsProblem(request.SettingsPath,
+                    "Choose a new file name for Save as. Use Save to update the open settings."));
+
             var inputPath = Path.GetFullPath(request.InputPath);
             var service = new PowerShellCompilationProjectManifestService();
             var spec = Compiler.Prepare(CreateRequest(inputPath, request.Mode, request.Files, request.Target));
@@ -33,7 +37,7 @@ internal sealed partial class CompilerAppEngine
             // A fresh manifest gives the engine's own name, lock path and output folder for this target.
             var fresh = service.Create(settingsPath, inputPath, Path.GetFileNameWithoutExtension(inputPath.TrimEnd('\\', '/')), contract);
             var artifact = fresh.Artifacts[0];
-            var manifest = File.Exists(settingsPath) ? service.Load(settingsPath) : fresh;
+            var manifest = !request.CreateNew && File.Exists(settingsPath) ? service.Load(settingsPath) : fresh;
             if (!ReferenceEquals(manifest, fresh))
             {
                 // A settings file describes one script; never write another script's targets into it.
@@ -64,7 +68,7 @@ internal sealed partial class CompilerAppEngine
                 Include = request.Files.Include.ToArray(),
                 Exclude = request.Files.Exclude.ToArray()
             };
-            service.Save(settingsPath, manifest);
+            service.Save(settingsPath, manifest, overwrite: !request.CreateNew);
             return OpenSettings(settingsPath);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

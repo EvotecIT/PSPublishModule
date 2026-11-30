@@ -210,6 +210,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData(false, false, "linux-musl-x64", Architecture.X64, "linux-musl-x64")]
     [InlineData(false, false, "linux-musl-arm64", Architecture.Arm64, "linux-musl-arm64")]
     [InlineData(false, false, "linux-x64", Architecture.X64, "linux-x64")]
+    [InlineData(false, false, "ubuntu.24.04-x64", Architecture.X64, "linux-x64")]
     [InlineData(true, false, "win-x64", Architecture.X64, "win-x64")]
     [InlineData(false, true, "osx-arm64", Architecture.Arm64, "osx-arm64")]
     public void DefaultRuntimeIdentifier_PreservesHostLibc(

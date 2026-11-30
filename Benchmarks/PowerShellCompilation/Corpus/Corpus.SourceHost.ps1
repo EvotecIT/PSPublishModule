@@ -17,7 +17,8 @@ function Get-CorpusSourceHost {
         [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))) -WorkingDirectory $WorkingDirectory -TimeoutSeconds 60
     if ($probe.ExitCode -ne 0) { throw 'Cannot identify the source PowerShell host before timing.' }
     $identity = $probe.StandardOutput | ConvertFrom-Json
-    $coreClr = Join-Path $identity.runtimeRoot $(if ($IsWindows) { 'coreclr.dll' } else { 'libcoreclr.so' })
+    $coreClrFileName = if ($IsWindows) { 'coreclr.dll' } elseif ($IsMacOS) { 'libcoreclr.dylib' } else { 'libcoreclr.so' }
+    $coreClr = Join-Path $identity.runtimeRoot $coreClrFileName
     $files = @(
         @{ role = 'Launcher'; path = $launcher },
         @{ role = 'Executable'; path = $identity.executable },

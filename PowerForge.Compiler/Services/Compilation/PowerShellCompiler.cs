@@ -1,8 +1,18 @@
+using System.Runtime.InteropServices;
+
 namespace PowerForge;
 
 /// <summary>Checks, prepares, and builds PowerShell artifacts.</summary>
 public sealed partial class PowerShellCompiler
 {
+    /// <summary>Gets the compiler's default executable RID for the current process.</summary>
+    public static string GetDefaultExecutableRuntimeIdentifier()
+        => PowerShellCompilationArtifactBuilder.GetDefaultRuntimeIdentifier(
+            RuntimeInformation.IsOSPlatform(OSPlatform.Windows),
+            RuntimeInformation.IsOSPlatform(OSPlatform.OSX),
+            PowerShellCompilationArtifactBuilder.GetHostRuntimeIdentifier(),
+            RuntimeInformation.ProcessArchitecture);
+
     /// <summary>Checks source and dependency eligibility for one exact selection without executing the source.</summary>
     public PowerShellCompilationCheckResult Check(PowerShellCompilationRequest request,
         CancellationToken cancellationToken = default, IProgress<PowerShellCompilationProgress>? progress = null)
@@ -50,6 +60,13 @@ public sealed partial class PowerShellCompiler
                 ProposedReview = explanation.CanProceed && diagnostics.All(static item => item.Severity != PowerShellCompilationHostSeverity.Error)
                     ? new PowerShellCompilationReview { Target = target, DependencyLock = lockGraph }
                     : null
+            };
+        }
+        catch (PowerShellCompilationPrerequisiteException error)
+        {
+            return new PowerShellCompilationCheckResult
+            {
+                Diagnostics = new[] { PrerequisiteDiagnostic(error) }
             };
         }
         catch (Exception error) when (IsInputFailure(error))
@@ -120,23 +137,86 @@ public sealed partial class PowerShellCompiler
             }
         }
 
+        if (target?.Deployment == PowerShellCompilationDeploymentModel.NativeAot &&
+            !IsNativeAotHost(target.OperatingSystem))
+        {
+            return new PowerShellCompilationEnvironmentResult
+            {
+                Diagnostics = new[]
+                {
+                    Error("powershell.doctor.nativeToolchain",
+                        $"NativeAOT target '{target.RuntimeIdentifier}' needs a build host on '{target.OperatingSystem}'.",
+                        string.Empty, "Build on the target operating system or select a managed deployment.")
+                }
+            };
+        }
+
+        PowerShellCompilationSdkSelection? sdk = null;
         try
         {
-            var sdk = PowerShellCompilationToolchainFingerprint.DiscoverSelectedSdk(cancellationToken);
-            if (target is not null && PowerShellCompilationTargetFrameworkPolicy.IsModern(target.TargetFramework))
-                _ = PowerShellCompilationToolchainFingerprint.ResolveRuntimePackVersion(target.TargetFramework, sdk);
+            sdk = PowerShellCompilationToolchainFingerprint.DiscoverSelectedSdk(cancellationToken);
+            var framework = target?.TargetFramework ?? PowerShellCompilationTargetFrameworkPolicy.Default;
+            if (PowerShellCompilationTargetFrameworkPolicy.IsModern(framework))
+            {
+                var referenceVersion = PowerShellCompilationToolchainFingerprint.ResolveReferencePackVersion(framework, sdk);
+                var dotnetRoot = Directory.GetParent(Directory.GetParent(sdk.RootPath)!.FullName)!.FullName;
+                var references = Path.Combine(dotnetRoot, "packs", "Microsoft.NETCore.App.Ref", referenceVersion, "ref", framework);
+                if (!File.Exists(Path.Combine(references, "System.Runtime.dll")))
+                    throw new PowerShellCompilationPrerequisiteException("referencePack",
+                        $"The selected SDK's reference pack 'Microsoft.NETCore.App.Ref/{referenceVersion}' is missing in '{dotnetRoot}'.",
+                        "Repair or reinstall the selected .NET SDK. A runtime-only installation does not include reference assemblies.");
+                if (target?.Deployment is PowerShellCompilationDeploymentModel.SelfContained or
+                    PowerShellCompilationDeploymentModel.Trimmed or PowerShellCompilationDeploymentModel.NativeAot)
+                    _ = PowerShellCompilationDependencyGraphBuilder.ResolveRuntimePack(
+                        framework, target.RuntimeIdentifier, packageRoot: null,
+                        PowerShellCompilationToolchainFingerprint.ResolveRuntimePackVersion(framework, sdk));
+            }
+            else if (PowerShellGeneratedTypePolicy.GetReferenceAssemblyPaths(framework).Length == 0)
+                throw PowerShellGeneratedTypePolicy.MissingReferencePack(framework);
+            if (target?.Deployment == PowerShellCompilationDeploymentModel.NativeAot &&
+                target.RuntimeIdentifier.StartsWith("osx-", StringComparison.Ordinal) &&
+                RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            {
+                var clang = new ProcessRunner().RunAsync(new ProcessRunRequest("/usr/bin/xcrun", Directory.GetCurrentDirectory(),
+                    new[] { "--find", "clang" }, TimeSpan.FromSeconds(10)), cancellationToken).GetAwaiter().GetResult();
+                if (!clang.Succeeded || string.IsNullOrWhiteSpace(clang.StdOut))
+                    throw new PowerShellCompilationPrerequisiteException("nativeToolchain", "Apple clang could not be located.",
+                        "Run 'xcode-select --install' to install the Xcode command-line tools, then recheck the target.");
+            }
             cancellationToken.ThrowIfCancellationRequested();
-            return new PowerShellCompilationEnvironmentResult { DotNetSdkVersion = sdk.Version };
+            return new PowerShellCompilationEnvironmentResult { DotNetSdkVersion = sdk.Version, DotNetSdkPath = sdk.RootPath };
+        }
+        catch (PowerShellCompilationPrerequisiteException error)
+        {
+            return new PowerShellCompilationEnvironmentResult
+            {
+                DotNetSdkVersion = sdk?.Version,
+                DotNetSdkPath = sdk?.RootPath,
+                Diagnostics = new[] { PrerequisiteDiagnostic(error) }
+            };
         }
         catch (Exception error) when (IsInputFailure(error))
         {
             return new PowerShellCompilationEnvironmentResult
             {
+                DotNetSdkVersion = sdk?.Version,
+                DotNetSdkPath = sdk?.RootPath,
                 Diagnostics = new[] { Error("powershell.doctor.sdk", error.Message, string.Empty,
                     "Install a .NET SDK that supports the selected target and is allowed by global.json.") }
             };
         }
     }
+
+    private static bool IsNativeAotHost(string operatingSystem) => operatingSystem switch
+    {
+        "win" => RuntimeInformation.IsOSPlatform(OSPlatform.Windows),
+        "linux" => RuntimeInformation.IsOSPlatform(OSPlatform.Linux),
+        "osx" => RuntimeInformation.IsOSPlatform(OSPlatform.OSX),
+        _ => false
+    };
+
+    private static PowerShellCompilationHostDiagnostic PrerequisiteDiagnostic(PowerShellCompilationPrerequisiteException error)
+        => Error("powershell.doctor." + error.Prerequisite, error.Message, string.Empty, error.Fix);
 
     private static PowerShellCompilationTargetContract ResolveTarget(PowerShellCompilationBuildSpec spec)
     {

@@ -31,15 +31,27 @@ internal static class PowerShellCompilationToolchainFingerprint
     internal static PowerShellCompilationSdkSelection DiscoverSelectedSdk(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var host = PowerShellCompilationSdkProcessEnvironment.FindDotNetHost();
+        if (host is null)
+            throw new PowerShellCompilationPrerequisiteException("sdk", "The .NET host executable could not be found.",
+                "Install the .NET 10 SDK for this machine and reopen PowerForge, or add the SDK's dotnet folder to PATH.");
         using var environment = PowerShellCompilationWorkspace.Create(keep: false);
         var versionRun = new ProcessRunner().RunAsync(PowerShellCompilationSdkProcessEnvironment.CreateDiscoveryRequest(
-            Directory.GetCurrentDirectory(), environment.Path, new[] { "--version" }), cancellationToken).GetAwaiter().GetResult();
+            host, Directory.GetCurrentDirectory(), environment.Path, new[] { "--version" }), cancellationToken).GetAwaiter().GetResult();
         cancellationToken.ThrowIfCancellationRequested();
         if (!versionRun.Succeeded || string.IsNullOrWhiteSpace(versionRun.StdOut))
-            throw new InvalidOperationException("Unable to resolve the selected dotnet SDK version for PowerShell compilation.");
+        {
+            var details = string.Join(Environment.NewLine, new[] { versionRun.StdErr, versionRun.StdOut }
+                .Where(static message => !string.IsNullOrWhiteSpace(message))).Trim();
+            if (details.Length > 4096) details = details.Substring(0, 4096);
+            throw new PowerShellCompilationPrerequisiteException("sdk",
+                $"'{host}' did not select a .NET SDK in '{Directory.GetCurrentDirectory()}'." +
+                (details.Length == 0 ? string.Empty : Environment.NewLine + details),
+                "Install the SDK requested by global.json, or install the .NET 10 SDK when the project has no pin.");
+        }
         var sdkVersion = versionRun.StdOut.Trim();
         var run = new ProcessRunner().RunAsync(PowerShellCompilationSdkProcessEnvironment.CreateDiscoveryRequest(
-            Directory.GetCurrentDirectory(), environment.Path, new[] { "--list-sdks" }), cancellationToken).GetAwaiter().GetResult();
+            host, Directory.GetCurrentDirectory(), environment.Path, new[] { "--list-sdks" }), cancellationToken).GetAwaiter().GetResult();
         cancellationToken.ThrowIfCancellationRequested();
         if (!run.Succeeded)
             throw new InvalidOperationException("Unable to enumerate installed dotnet SDK paths for build-cache provenance.");
@@ -64,19 +76,28 @@ internal static class PowerShellCompilationToolchainFingerprint
         => ResolveRuntimePackVersion(targetFramework, ResolveSelectedSdk());
 
     internal static string ResolveRuntimePackVersion(string targetFramework, PowerShellCompilationSdkSelection selection)
+        => ReadFrameworkPackVersion(targetFramework, selection, "LatestRuntimeFrameworkVersion", "runtime");
+
+    internal static string ResolveReferencePackVersion(string targetFramework, PowerShellCompilationSdkSelection selection)
+        => ReadFrameworkPackVersion(targetFramework, selection, "TargetingPackVersion", "reference");
+
+    private static string ReadFrameworkPackVersion(string targetFramework, PowerShellCompilationSdkSelection selection,
+        string versionAttribute, string packKind)
     {
         var bundledVersionsPath = Path.Combine(selection.RootPath, "Microsoft.NETCoreSdk.BundledVersions.props");
         if (!File.Exists(bundledVersionsPath))
-            throw new InvalidOperationException($"Selected dotnet SDK '{selection.Version}' does not expose bundled runtime-pack metadata.");
+            throw new InvalidOperationException($"Selected dotnet SDK '{selection.Version}' does not expose framework-pack metadata.");
         var document = XDocument.Load(bundledVersionsPath, LoadOptions.None);
         var framework = document.Descendants()
             .Where(static element => element.Name.LocalName.Equals("KnownFrameworkReference", StringComparison.Ordinal))
             .SingleOrDefault(element =>
                 string.Equals((string?)element.Attribute("Include"), "Microsoft.NETCore.App", StringComparison.Ordinal) &&
                 string.Equals((string?)element.Attribute("TargetFramework"), targetFramework, StringComparison.OrdinalIgnoreCase));
-        var version = (string?)framework?.Attribute("LatestRuntimeFrameworkVersion");
+        var version = (string?)framework?.Attribute(versionAttribute);
         if (string.IsNullOrWhiteSpace(version))
-            throw new InvalidOperationException($"Selected dotnet SDK '{selection.Version}' has no Microsoft.NETCore.App runtime-pack identity for '{targetFramework}'.");
+            throw new PowerShellCompilationPrerequisiteException("sdk",
+                $"Selected .NET SDK '{selection.Version}' has no Microsoft.NETCore.App {packKind} pack for '{targetFramework}'.",
+                "Install a .NET SDK that supports the selected target and is allowed by global.json.");
         return version!;
     }
 

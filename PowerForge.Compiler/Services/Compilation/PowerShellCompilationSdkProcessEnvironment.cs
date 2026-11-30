@@ -48,16 +48,98 @@ internal static class PowerShellCompilationSdkProcessEnvironment
                 environment[variable.Key] = variable.Value;
         }
         environment["DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK"] = "true";
-        return new ProcessRunRequest("dotnet", workingDirectory, arguments, timeout, environment);
+        return new ProcessRunRequest(FindDotNetHost() ?? "dotnet", workingDirectory, arguments, timeout, environment);
     }
 
     /// <summary>Preserves PATH-based SDK selection while removing ambient resolver, MSBuild, and CLR startup overrides.</summary>
-    internal static ProcessRunRequest CreateDiscoveryRequest(string workingDirectory, string environmentDirectory,
-        IReadOnlyList<string> arguments)
+    internal static ProcessRunRequest CreateDiscoveryRequest(string host, string workingDirectory,
+        string environmentDirectory, IReadOnlyList<string> arguments)
     {
         var environment = CreateEnvironment(environmentDirectory, packageRoot: null);
         environment["PATH"] = Environment.GetEnvironmentVariable("PATH");
-        return Create("dotnet", workingDirectory, arguments, TimeSpan.FromSeconds(30), environment);
+        return Create(host, workingDirectory, arguments, TimeSpan.FromSeconds(30), environment);
+    }
+
+    // Desktop launchers may have a minimal PATH. Honor the shell selection
+    // first, then check configured and standard installations.
+    internal static string? FindDotNetHost()
+    {
+        var windows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+        return FindDotNetHost(windows ? "dotnet.exe" : "dotnet", GetConfiguredDotNetDirectories(),
+            GetStandardDotNetDirectories(windows));
+    }
+
+    internal static string? FindDotNetHost(string executable, IEnumerable<string?> configuredDirectories,
+        IEnumerable<string> standardDirectories)
+    {
+        var configuredHost = FindHosts(configuredDirectories, executable).FirstOrDefault();
+        if (configuredHost is not null)
+            return configuredHost;
+
+        string? firstHost = null;
+        foreach (var host in FindHosts(standardDirectories, executable))
+        {
+            firstHost ??= host;
+            if (HasInstalledSdk(host))
+                return host;
+        }
+        return firstHost;
+    }
+
+    private static IEnumerable<string> FindHosts(IEnumerable<string?> directories, string executable)
+    {
+        foreach (var directory in directories)
+        {
+            if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathRooted(directory))
+                continue;
+            var candidate = Path.Combine(directory!, executable);
+            if (FrameworkCompatibility.IsWindows() ? File.Exists(candidate) : UnixOwnedProcessExecution.CanExecuteExistingFile(candidate))
+                yield return candidate;
+        }
+    }
+
+    private static bool HasInstalledSdk(string host)
+    {
+        var sdkDirectory = Path.Combine(Path.GetDirectoryName(host)!, "sdk");
+        if (!Directory.Exists(sdkDirectory))
+            return false;
+        try
+        {
+            return Directory.EnumerateDirectories(sdkDirectory)
+                .Any(static directory => File.Exists(Path.Combine(directory, "dotnet.dll")));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static IEnumerable<string?> GetConfiguredDotNetDirectories()
+    {
+        var currentDirectory = Directory.GetCurrentDirectory();
+        var windows = FrameworkCompatibility.IsWindows();
+        foreach (var entry in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator))
+        {
+            var directory = windows ? entry.Trim().Trim('"') : entry;
+            if (directory.Length != 0)
+                yield return Path.Combine(currentDirectory, directory);
+        }
+        yield return Environment.GetEnvironmentVariable("DOTNET_ROOT_" + RuntimeInformation.ProcessArchitecture.ToString().ToUpperInvariant());
+        yield return Environment.GetEnvironmentVariable("DOTNET_ROOT");
+    }
+
+    private static IEnumerable<string> GetStandardDotNetDirectories(bool windows)
+    {
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dotnet");
+        if (windows)
+        {
+            yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
+        }
+        else
+        {
+            yield return "/usr/local/share/dotnet";
+            yield return "/usr/share/dotnet";
+        }
     }
 
     private static ProcessRunRequest Create(string executable, string workingDirectory, IReadOnlyList<string> arguments,

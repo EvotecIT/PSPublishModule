@@ -28,10 +28,11 @@ function Get-CorpusRuntimeStorage {
         $trace = [IO.File]::ReadAllText($tracePath)
         $pattern = if ($IsLinux) { '(?m)/[^\r\n''"=]*?/(?:libhostfxr|libhostpolicy|libcoreclr|libclrjit)\.so' }
             elseif ($IsWindows) { '(?im)[a-z]:[\\/][^\r\n''"=]*?[\\/](?:hostfxr|hostpolicy|coreclr|clrjit)\.dll' }
-            else { throw 'Runtime storage inspection supports Windows and Linux.' }
+            elseif ($IsMacOS) { '(?m)/[^\r\n''"=]*?/(?:libhostfxr|libhostpolicy|libcoreclr|libclrjit)\.dylib' }
+            else { throw 'Runtime storage inspection supports Windows, Linux, and macOS.' }
         $paths = @([regex]::Matches($trace, $pattern) |
             ForEach-Object { $_.Value.Trim() } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Sort-Object -Unique)
-        $coreClr = @($paths | Where-Object { [IO.Path]::GetFileName($_) -in @('libcoreclr.so', 'coreclr.dll') })
+        $coreClr = @($paths | Where-Object { [IO.Path]::GetFileName($_) -in @('libcoreclr.so', 'coreclr.dll', 'libcoreclr.dylib') })
         if (-not $coreClr.Count) {
             throw 'Host trace did not resolve CoreCLR; timing budgets cannot be evaluated.'
         }
@@ -62,7 +63,20 @@ function Get-CorpusRuntimeFileSystem {
         }
         return [string] $volumes[0].FileSystem
     }
-    throw 'Runtime storage inspection supports Windows and Linux.'
+    if ($IsMacOS) {
+        $disk = Invoke-OwnedProcess -FileName '/bin/df' -Arguments @('-P', $Path) -WorkingDirectory $WorkingDirectory -TimeoutSeconds 30
+        if ($disk.ExitCode -ne 0) { throw "df failed for runtime '$Path'." }
+        $fields = (($disk.StandardOutput.Trim() -split "`r?`n")[-1] -split '\s+', 6)
+        if ($fields.Count -ne 6) { throw "Cannot establish runtime mount for '$Path'." }
+        $drives = @([System.IO.DriveInfo]::GetDrives() | Where-Object Name -ceq $fields[5])
+        if ($drives.Count -ne 1 -or $drives[0].DriveType -ne [System.IO.DriveType]::Fixed) {
+            throw "Cannot establish fixed local runtime storage for '$Path'."
+        }
+        $fileSystem = $drives[0].DriveFormat
+        Assert-CorpusRuntimeMount -Path $Path -FileSystem $fileSystem
+        return $fileSystem
+    }
+    throw 'Runtime storage inspection supports Windows, Linux, and macOS.'
 }
 
 function Assert-CorpusRuntimeStorageUnchanged {

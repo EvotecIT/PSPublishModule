@@ -1,0 +1,18 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="PowerForge.Compiler.App.OpenPathWindow"
+        Title="Open path"
+        Width="560"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="24" Spacing="12">
+    <TextBlock x:Name="PathLabel" FontWeight="SemiBold" />
+    <TextBox x:Name="PathField" PlaceholderText="Paste a file or folder path" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="Cancel" IsCancel="True" Click="OnCancel" Padding="18,8" />
+      <Button x:Name="OpenButton" Classes="accent" IsDefault="True" IsEnabled="False"
+              Click="OnOpen" Padding="18,8" />
+    </StackPanel>
+  </StackPanel>
+</Window>

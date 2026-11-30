@@ -7,21 +7,8 @@ internal sealed partial class PowerShellCompilationDependencyGraphBuilder
         if (string.IsNullOrWhiteSpace(targetFramework) || string.IsNullOrWhiteSpace(runtimeIdentifier))
             throw new InvalidOperationException("A self-contained dependency lock requires an explicit target framework and runtime identifier.");
         var framework = targetFramework!.Trim().ToLowerInvariant();
-        var packageId = "microsoft.netcore.app.runtime." + runtimeIdentifier!.Trim().ToLowerInvariant();
-        var packageRoot = _nuGetPackageRoot ?? Environment.GetEnvironmentVariable("NUGET_PACKAGES");
-        if (string.IsNullOrWhiteSpace(packageRoot))
-            packageRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
-        var versionsRoot = Path.Combine(Path.GetFullPath(packageRoot!), packageId);
-        if (!Directory.Exists(versionsRoot))
-            throw new InvalidOperationException($"The reviewed runtime pack '{packageId}' is not restored in the configured NuGet package root.");
-        _ = ParseFrameworkMajor(framework);
-        var version = PowerShellCompilationToolchainFingerprint.ResolveRuntimePackVersion(framework);
-        var versionRoot = Path.Combine(versionsRoot, version);
-        if (!Directory.Exists(versionRoot))
-            throw new InvalidOperationException($"The runtime pack selected by the active dotnet SDK is not restored: '{packageId}/{version}'.");
-        var managedRoot = Path.Combine(versionRoot, "runtimes", runtimeIdentifier!, "lib", framework);
-        if (!Directory.Exists(managedRoot))
-            throw new InvalidOperationException($"The reviewed runtime pack '{packageId}/{version}' has no managed assets for '{framework}/{runtimeIdentifier}'.");
+        var (packageId, version, managedRoot, nativeRoot) = ResolveRuntimePack(
+            framework, runtimeIdentifier!, _nuGetPackageRoot, PowerShellCompilationToolchainFingerprint.ResolveRuntimePackVersion(framework));
 
         foreach (var path in Directory.EnumerateFiles(managedRoot, "*.dll", SearchOption.TopDirectoryOnly)
                      .OrderBy(static path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
@@ -58,9 +45,6 @@ internal sealed partial class PowerShellCompilationDependencyGraphBuilder
             AddEdge(rootId, id, PowerShellCompilationDependencyEdgeKind.RuntimeAsset, source);
         }
 
-        var nativeRoot = Path.Combine(versionRoot, "runtimes", runtimeIdentifier!, "native");
-        if (!Directory.Exists(nativeRoot))
-            throw new InvalidOperationException($"The reviewed runtime pack '{packageId}/{version}' has no native assets for '{runtimeIdentifier}'.");
         foreach (var path in Directory.EnumerateFiles(nativeRoot, "*", SearchOption.TopDirectoryOnly)
                      .OrderBy(static path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
         {
@@ -95,12 +79,20 @@ internal sealed partial class PowerShellCompilationDependencyGraphBuilder
         }
     }
 
-    private static int ParseFrameworkMajor(string framework)
+    internal static (string PackageId, string Version, string ManagedRoot, string NativeRoot) ResolveRuntimePack(
+        string framework, string runtimeIdentifier, string? packageRoot, string version)
     {
-        if (!framework.StartsWith("net", StringComparison.OrdinalIgnoreCase) ||
-            !int.TryParse(framework.Substring(3).Split('.')[0], out var major))
-            throw new InvalidOperationException($"Runtime-pack locking does not recognize target framework '{framework}'.");
-        return major;
+        var packageId = "microsoft.netcore.app.runtime." + runtimeIdentifier.Trim().ToLowerInvariant();
+        packageRoot ??= Environment.GetEnvironmentVariable("NUGET_PACKAGES");
+        if (string.IsNullOrWhiteSpace(packageRoot))
+            packageRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+        var versionRoot = Path.Combine(Path.GetFullPath(packageRoot!), packageId, version);
+        var managedRoot = Path.Combine(versionRoot, "runtimes", runtimeIdentifier, "lib", framework);
+        var nativeRoot = Path.Combine(versionRoot, "runtimes", runtimeIdentifier, "native");
+        if (!Directory.Exists(managedRoot) || !Directory.Exists(nativeRoot))
+            throw new PowerShellCompilationPrerequisiteException("runtimePack",
+                $"The selected SDK's runtime pack '{packageId}/{version}' is missing or incomplete in '{packageRoot}'.",
+                $"Restore a .NET project targeting {framework} with 'dotnet restore --runtime {runtimeIdentifier} -p:SelfContained=true' using the same SDK and NuGet package cache.");
+        return (packageId, version, managedRoot, nativeRoot);
     }
-
 }

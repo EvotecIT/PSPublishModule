@@ -18,7 +18,7 @@ internal static class PowerShellGeneratedReferenceAssemblyResolver
         if (TryResolve(target))
             return;
         if (!target.Equals("net472", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"Reference assemblies for target framework '{target}' could not be located.");
+            throw PowerShellGeneratedTypePolicy.MissingReferencePack(target);
 
         lock (Net472RestoreLock)
         {

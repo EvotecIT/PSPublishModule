@@ -111,6 +111,14 @@ public sealed record CompileTarget(
     public string DisplayName => (IsWindowsPowerShell ? "Windows PowerShell 5.1" : $"{Platform}, {DeploymentLabel}") +
                                  (Advertised ? string.Empty : " (preview)");
 
+    /// <summary>Platform shown on the first line of the selected target.</summary>
+    public string PlatformLabel => IsWindowsPowerShell ? "Windows PowerShell 5.1" : Platform;
+
+    /// <summary>Deployment requirement and preview status shown below the platform.</summary>
+    public string DeploymentStatus => IsWindowsPowerShell
+        ? ".NET Framework"
+        : DeploymentLabel + (Advertised ? string.Empty : " · preview");
+
     // .NET Framework targets run in Windows PowerShell 5.1; platform and deployment labels don't apply to them.
     private bool IsWindowsPowerShell => TargetFramework.StartsWith("net4", StringComparison.OrdinalIgnoreCase);
 
@@ -187,7 +195,11 @@ public sealed record SaveSettingsRequest(
     FileRules Files,
     PowerShellCompilationMode Mode,
     CompileTarget Target,
-    string? OutputDirectory);
+    string? OutputDirectory)
+{
+    /// <summary>Requires an unused destination path.</summary>
+    public bool CreateNew { get; init; }
+}
 
 /// <summary>The outcome of opening or saving settings.</summary>
 public sealed record SettingsResult(BuildSettings? Settings, CompileDiagnostic? Problem);

@@ -49,40 +49,31 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
                 }
                 var resolvedLock = environment.ResolvedLocks.Single(item =>
                     item.TargetName.Equals(artifact.Name, StringComparison.Ordinal));
-                var spec = new PowerShellCompilationBuildSpec(
-                    input.SourcePath,
-                    context.Resolve(artifact.OutputDirectory),
-                    GetArtifactName(context.Manifest, artifact),
-                    artifact.Target.ArtifactKind,
-                    artifact.Target.Mode)
-                {
-                    ResolvedSourceRoot = input.ModuleRoot,
-                    ModuleManifestPath = input.ModuleManifestPath,
-                    CompilationSourcePaths = input.CompilationSourceFiles,
-                    RuntimeSourcePaths = input.SourceFiles,
-                    ResourceMode = context.Manifest.Resources.Mode,
-                    IncludeResource = context.Manifest.Resources.Include,
-                    ExcludeResource = context.Manifest.Resources.Exclude,
-                    TargetContract = artifact.Target,
-                    SemanticProfileId = context.Manifest.SemanticProfileId,
-                    ExpectedDependencyLock = dependencyLock,
-                    DevelopmentBaselineLockSha256 = development && !reviewedLockSha256.Equals(dependencyLock.LockSha256, StringComparison.OrdinalIgnoreCase)
-                        ? reviewedLockSha256 : null,
-                    ProviderPackages = context.Manifest.ProviderPackages.Select(path => new PowerShellCompilationProviderPackageReference(context.Resolve(path))).ToArray(),
-                    ExpectedProviderLock = providerLock,
-                    ProviderTrustPolicy = context.Manifest.ProviderTrust,
-                    ExpectedPublicAbiSha256 = artifact.ExpectedAbiSha256,
-                    EmitSource = artifact.EmitSource,
-                    EmitIrSnapshots = artifact.EmitIr,
-                    DiagnosticsPolicy = context.Manifest.Diagnostics,
-                    NuGetPackageRoot = environment.PackageRoot,
-                    NuGetLockFilePath = context.Resolve(resolvedLock.Path),
-                    OfflineRestore = true,
-                    GeneratedOutputDirectories = GetGeneratedOutputDirectories(context),
-                    UseBuildCache = development,
-                    BuildCacheDirectory = development ? context.Resolve(".powerforge/cache") : null
-                };
-                var build = new PowerShellCompilationArtifactBuilder().Build(spec, cancellationToken);
+                var spec = PowerShellCompiler.CreateBuildSpec(input, context.Resolve(artifact.OutputDirectory),
+                    GetArtifactName(context.Manifest, artifact));
+                spec.ResourceMode = context.Manifest.Resources.Mode;
+                spec.IncludeResource = context.Manifest.Resources.Include;
+                spec.ExcludeResource = context.Manifest.Resources.Exclude;
+                spec.TargetContract = artifact.Target;
+                spec.SemanticProfileId = context.Manifest.SemanticProfileId;
+                spec.ExpectedDependencyLock = dependencyLock;
+                spec.DevelopmentBaselineLockSha256 = development &&
+                    !reviewedLockSha256.Equals(dependencyLock.LockSha256, StringComparison.OrdinalIgnoreCase)
+                    ? reviewedLockSha256 : null;
+                spec.ProviderPackages = context.Manifest.ProviderPackages.Select(path => new PowerShellCompilationProviderPackageReference(context.Resolve(path))).ToArray();
+                spec.ExpectedProviderLock = providerLock;
+                spec.ProviderTrustPolicy = context.Manifest.ProviderTrust;
+                spec.ExpectedPublicAbiSha256 = artifact.ExpectedAbiSha256;
+                spec.EmitSource = artifact.EmitSource;
+                spec.EmitIrSnapshots = artifact.EmitIr;
+                spec.DiagnosticsPolicy = context.Manifest.Diagnostics;
+                spec.NuGetPackageRoot = environment.PackageRoot;
+                spec.NuGetLockFilePath = context.Resolve(resolvedLock.Path);
+                spec.OfflineRestore = true;
+                spec.GeneratedOutputDirectories = GetGeneratedOutputDirectories(context);
+                spec.UseBuildCache = development;
+                spec.BuildCacheDirectory = development ? context.Resolve(".powerforge/cache") : null;
+                var build = new PowerShellCompiler().Build(spec, cancellationToken: cancellationToken);
                 var receiptPath = context.Resolve($".powerforge/build/{artifact.Name}.json");
                 WriteJson(receiptPath, build);
                 if (!build.Succeeded) throw new InvalidOperationException(build.Error + Environment.NewLine + build.BuildOutput);

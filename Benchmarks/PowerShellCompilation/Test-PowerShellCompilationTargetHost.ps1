@@ -16,7 +16,9 @@ $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 $useExistingArtifacts = -not [string]::IsNullOrWhiteSpace($ExistingManagedArtifactPath) -and
     -not [string]::IsNullOrWhiteSpace($ExistingNativeAotArtifactPath)
 if (-not $useExistingArtifacts -and [string]::IsNullOrWhiteSpace($ModuleAssemblyPath)) {
-    $framework = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'net472' } else { 'net10.0' }
+    $framework = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'net472' }
+        elseif ([Environment]::Version.Major -ge 10) { 'net10.0' }
+        else { 'net8.0' }
     $ModuleAssemblyPath = Join-Path $repositoryRoot "PSPublishModule\bin\Release\$framework\PSPublishModule.dll"
 }
 if (-not $useExistingArtifacts) {
@@ -128,6 +130,15 @@ function Get-ArtifactContainerIdentity {
                 default { throw "Unsupported ELF machine $machine`: $Path" }
             }
             return [pscustomobject]@{ Format = 'ELF'; Architecture = $architecture }
+        }
+        if ([BitConverter]::ToInt32($prefix, 0) -eq 0xfeedfacf) {
+            $machine = $reader.ReadUInt32()
+            $architecture = switch ($machine) {
+                0x01000007 { 'x64' }
+                0x0100000c { 'arm64' }
+                default { throw "Unsupported Mach-O CPU type 0x$($machine.ToString('x8')) for $Path" }
+            }
+            return [pscustomobject]@{ Format = 'MachO'; Architecture = $architecture }
         }
         throw "Unsupported executable container header: $Path"
     } finally {
@@ -256,8 +267,8 @@ function Test-ArtifactContract {
 
     $executablePermission = $true
     if (-not $RuntimeIdentifier.StartsWith('win-', [System.StringComparison]::OrdinalIgnoreCase)) {
-        $permission = Invoke-ContractProcess -FileName '/usr/bin/test' -Arguments @('-x', $Build.ArtifactPath)
-        $executablePermission = $permission.ExitCode -eq 0
+        $mode = [System.IO.File]::GetUnixFileMode($Build.ArtifactPath)
+        $executablePermission = ($mode -band [System.IO.UnixFileMode]::UserExecute) -ne 0
         if (-not $executablePermission) { throw "$Name does not have the Unix executable bit." }
     }
 

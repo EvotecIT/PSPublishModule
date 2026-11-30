@@ -124,7 +124,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
                       target.ArtifactKind == PowerShellCompilationArtifactKind.Executable &&
                       target.Deployment == PowerShellCompilationDeploymentModel.Trimmed
             ? PowerShellCompilationSdkProcessEnvironment.CreateRequest(sdk, workspace, arguments, timeout)
-            : new ProcessRunRequest("dotnet", workspace, arguments, timeout);
+            : PowerShellCompilationSdkProcessEnvironment.CreateInheritedRequest(workspace, arguments, timeout);
         var workspaceSdk = new ProcessRunner().RunAsync(request, cancellationToken).GetAwaiter().GetResult();
         cancellationToken.ThrowIfCancellationRequested();
         if (!workspaceSdk.Succeeded || !workspaceSdk.StdOut.Trim().Equals(sdkVersion, StringComparison.Ordinal))
