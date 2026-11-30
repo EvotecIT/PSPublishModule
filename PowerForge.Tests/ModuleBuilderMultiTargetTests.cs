@@ -73,7 +73,7 @@ public sealed class ModuleBuilderMultiTargetTests
 
     [Fact]
     [Trait("Category", "Integration")]
-    public void BuildInPlace_PreservesNet8AndNet10Payloads()
+    public void BuildInPlace_PreservesPayloadsAndRemovesVerbosePublishArtifacts()
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
         var moduleRoot = Directory.CreateDirectory(Path.Combine(root.FullName, "Module"));
@@ -86,12 +86,23 @@ public sealed class ModuleBuilderMultiTargetTests
             "@{ RootModule = 'DemoModule.psm1'; ModuleVersion = '1.0.0'; FunctionsToExport = @(); CmdletsToExport = @(); AliasesToExport = @() }");
         File.WriteAllText(
             projectPath,
-            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFrameworks>net8.0;net10.0</TargetFrameworks><AssemblyName>DemoModule</AssemblyName></PropertyGroup></Project>");
+            """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+                <AssemblyName>DemoModule</AssemblyName>
+              </PropertyGroup>
+              <Target Name="RecordPublishArtifactsPath" BeforeTargets="Publish" Condition="Exists('$(ArtifactsPath)')">
+                <WriteLinesToFile File="$(MSBuildProjectDirectory)/publish-artifacts-path.txt"
+                                  Lines="$(ArtifactsPath)" Overwrite="true" />
+              </Target>
+            </Project>
+            """);
         File.WriteAllText(Path.Combine(projectRoot.FullName, "Demo.cs"), "public static class Demo { public static string Value => \"demo\"; }");
 
         try
         {
-            var builder = ModuleBuilderTestDependencies.Create();
+            var builder = ModuleBuilderTestDependencies.Create(new BufferedLogger { IsVerbose = true });
             _ = builder.BuildInPlace(new ModuleBuilder.Options
             {
                 ProjectRoot = moduleRoot.FullName,
@@ -112,6 +123,9 @@ public sealed class ModuleBuilderMultiTargetTests
             Assert.Equal(
                 "net10.0",
                 File.ReadAllText(Path.Combine(moduleRoot.FullName, "Lib", "Core-net10.0", ModuleBinaryPayloadLayout.TargetFrameworkMarkerFileName)));
+            var artifactsPath = File.ReadAllText(Path.Combine(projectRoot.FullName, "publish-artifacts-path.txt")).Trim();
+            Assert.True(Path.IsPathFullyQualified(artifactsPath));
+            Assert.False(Directory.Exists(artifactsPath), $"Verbose build left publish artifacts at '{artifactsPath}'.");
         }
         finally
         {
