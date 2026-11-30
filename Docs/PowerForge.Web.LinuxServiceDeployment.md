@@ -200,6 +200,22 @@ tests, packages, and hashes the service. Deployment jobs keep the upload enabled
 
 Use `Deployment/Linux/powerforge-service-artifact-pull.sh` when the host must initiate routine deployment and no GitHub runner should SSH into it. Keep the secret-free package job above, but omit its `deploy` job and remove the example `push.paths` filter: every branch-tip commit needs a package run for recovery or a fresh host. Use only one routine deployment lane per service. The host polls the configured workflow for a successful `push` or `workflow_dispatch` run at the current branch-tip commit, downloads its named artifact with size limits, checks the package's source repository, commit, run identity, and SHA-256, and hands the verified files to the same root-owned service promoter. It rechecks the branch immediately before promotion and stops on a detected change. A repeated run with unchanged root-owned configuration is skipped; changing pull or promoter configuration promotes the same package again. A successful rerun of failed jobs can retain a package made by an earlier run attempt, which is recorded separately in deployment metadata.
 
+To deliver packages through private GitHub Releases, give the publishing job `contents: write`, assign the package step the ID `package`, and set `upload-artifact: 'false'` and `publish-release: 'true'`. Keep pull-request validation in a read-only job. Release publishing accepts pushes and manual runs on the private repository's default branch and requires the GitHub CLI on the runner. The action uploads `artifact.tar` and `package.json` from the runner as a prerelease tagged `powerforge-service-<artifact-name>-<sha>-<run-id>-<attempt>`. Set `release-retention-count` to trim published deployment releases in that package's namespace. Releases for the current branch tip are protected from pruning.
+
+Add this top-level step after the package action in the publishing job. Put the same value as `artifact-name` in the parentheses. Its output binds the release bytes to the trusted workflow attempt for that package.
+
+```yaml
+- name: Record service release provenance (powerforge-service-example)
+  shell: bash
+  env:
+    PACKAGE_SHA256: ${{ steps.package.outputs.artifact-sha256 }}
+  run: |
+    [[ $PACKAGE_SHA256 =~ ^[a-f0-9]{64}$ ]]
+    printf 'PowerForge service release SHA-256: %s\n' "$PACKAGE_SHA256"
+```
+
+Set `PACKAGE_TRANSPORT=github-release` in the host pull configuration and use the same lowercase service package name in `ARTIFACT_NAME`. The pull token uses the same Actions and Contents read permissions. The puller selects the exact successful workflow attempt and verifies both release files against that attempt's provenance before staging. If GitHub has expired the provenance log and the host needs to install the current commit, dispatch a fresh package run on the default branch. An omitted transport keeps the Actions artifact path.
+
 Install `gh`, `git`, `jq`, `curl`, Python 3, the `acl` tools (`getfacl` and `setfacl`), and the promoter on the host. Run the pull script as a dedicated unprivileged deployment account, never as root. The matching promoter configuration under `/etc/powerforge/services/<service>.env` and the pull configuration under `/etc/powerforge/service-pull/<service>.env` must be root-owned, mode `0640`, and readable by only that account's dedicated primary group. No other account may be a member of that group or use it as a primary group. These files and the root-owned token file must not have named or other extended ACL entries, even if `stat` still reports mode `0640`; directory ACLs for traversal remain separate. Give the token a repository-scoped, read-only GitHub credential with Contents and Actions read access. Keep the token and the temporary signed artifact URL out of process arguments. The pull work directory must belong to the deployment account and have mode `0700`. The service release root and its parent chain remain root-controlled. Provision traversal for the deployment account through `SERVICE_ROOT` and any existing `releases` directory; the promoter grants that account only the ACL access needed to traverse each newly extracted release and read its `_powerforge/deployment.json`. If current metadata is inaccessible, the pull fails closed rather than redeploying unchanged bytes. The two example configuration files in `Deployment/Linux` show the separate pull and promotion settings.
 
 For a service named `example`, provision a separate `example-deploy` account and primary group, then extend the host setup above:
