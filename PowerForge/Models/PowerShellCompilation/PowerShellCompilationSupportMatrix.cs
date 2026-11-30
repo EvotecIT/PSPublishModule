@@ -62,6 +62,7 @@ public static class PowerShellCompilationSupportMatrixService
     private static readonly HashSet<string> PromotedStrictExecutableRuntimeIdentifiers = new(StringComparer.OrdinalIgnoreCase)
     {
         "linux-x64",
+        "osx-arm64",
         "win-x64"
     };
 
@@ -107,42 +108,45 @@ public static class PowerShellCompilationSupportMatrixService
             Portable(PowerShellCompilationArtifactKind.Executable, PowerShellCompilationMode.Package, PowerShellCompilationTargetFrameworkPolicy.Modern, PowerShellCompilationRuntimeRequirement.DotNet)
         };
         foreach (var rid in CandidateRuntimeIdentifiers)
-        foreach (var deployment in new[]
-                 {
-                     PowerShellCompilationDeploymentModel.FrameworkDependent,
-                     PowerShellCompilationDeploymentModel.SelfContained,
-                     PowerShellCompilationDeploymentModel.Trimmed,
-                     PowerShellCompilationDeploymentModel.NativeAot
-                 })
+        foreach (var mode in new[] { PowerShellCompilationMode.Package, PowerShellCompilationMode.Hybrid, PowerShellCompilationMode.Strict })
         {
-            var support = Evaluate(
-                PowerShellCompilationArtifactKind.Executable,
-                PowerShellCompilationMode.Strict,
-                deployment,
-                "net10.0",
-                rid);
-            profiles.Add(new PowerShellCompilationSupportProfile
+            profiles.Add(Executable(rid, mode, PowerShellCompilationDeploymentModel.FrameworkDependent));
+            profiles.Add(Executable(rid, mode, PowerShellCompilationDeploymentModel.SelfContained));
+            if (mode == PowerShellCompilationMode.Strict)
             {
-                Id = QualifiedId(PowerShellCompilationArtifactKind.Executable, PowerShellCompilationMode.Strict, "net10.0", rid, deployment),
-                ArtifactKind = PowerShellCompilationArtifactKind.Executable,
-                Mode = PowerShellCompilationMode.Strict,
-                TargetFramework = "net10.0",
-                RuntimeIdentifier = rid,
-                Deployment = deployment,
-                SupportLevel = support,
-                Channel = support == "Supported" ? "Preview" : "Experimental",
-                Advertised = support == "Supported",
-                RuntimeRequirement = deployment == PowerShellCompilationDeploymentModel.FrameworkDependent
-                    ? PowerShellCompilationRuntimeRequirement.DotNet
-                    : PowerShellCompilationRuntimeRequirement.None,
-                RequiredEvidence = ExactTargetEvidence()
-            });
+                profiles.Add(Executable(rid, mode, PowerShellCompilationDeploymentModel.Trimmed));
+                profiles.Add(Executable(rid, mode, PowerShellCompilationDeploymentModel.NativeAot));
+            }
         }
         return new PowerShellCompilationSupportMatrix
         {
             CompatibilityPolicy = "Schema and semantic-profile changes are versioned; supported profiles receive compatibility fixes, while intentional breaks require a new schema or semantic profile and migration guidance.",
             SecurityPolicy = "Supported profiles fail closed on unreviewed locks or unverifiable closure. Security fixes may retire a profile when safe servicing cannot preserve its contract.",
             Profiles = profiles.OrderBy(static profile => profile.Id, StringComparer.Ordinal).ToArray()
+        };
+    }
+
+    private static PowerShellCompilationSupportProfile Executable(string rid, PowerShellCompilationMode mode,
+        PowerShellCompilationDeploymentModel deployment)
+    {
+        const PowerShellCompilationArtifactKind kind = PowerShellCompilationArtifactKind.Executable;
+        const string framework = PowerShellCompilationTargetFrameworkPolicy.Modern;
+        var support = Evaluate(kind, mode, deployment, framework, rid);
+        return new PowerShellCompilationSupportProfile
+        {
+            Id = QualifiedId(kind, mode, framework, rid, deployment),
+            ArtifactKind = kind,
+            Mode = mode,
+            TargetFramework = framework,
+            RuntimeIdentifier = rid,
+            Deployment = deployment,
+            SupportLevel = support,
+            Channel = support == "Supported" ? "Preview" : "Experimental",
+            Advertised = support == "Supported",
+            RuntimeRequirement = deployment == PowerShellCompilationDeploymentModel.FrameworkDependent
+                ? PowerShellCompilationRuntimeRequirement.DotNet
+                : PowerShellCompilationRuntimeRequirement.None,
+            RequiredEvidence = ExactTargetEvidence()
         };
     }
 

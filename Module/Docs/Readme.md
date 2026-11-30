@@ -634,6 +634,9 @@ Validates a curated isolated module profile without importing it.
 ### [Test-ManagedScriptFileInfo](Test-ManagedScriptFileInfo.md)
 Tests whether a script file contains readable PSResourceGet-compatible PSScriptInfo metadata.
 
+### [Test-PowerShellArtifact](Test-PowerShellArtifact.md)
+Checks a PowerShell artifact selection or reports compiler prerequisites.
+
 ### [Uninstall-ManagedModule](Uninstall-ManagedModule.md)
 Uninstalls installed PowerShell module versions through the managed module engine.
 

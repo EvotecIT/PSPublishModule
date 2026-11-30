@@ -45,7 +45,9 @@ internal sealed partial class CompilerAppEngine : ICompileEngine
                 profile.Deployment,
                 profile.SupportLevel,
                 profile.Advertised))
-            .OrderByDescending(static target => target.Advertised)
+            .OrderByDescending(target => target.RuntimeIdentifier.Equals(hostRuntime, StringComparison.OrdinalIgnoreCase) &&
+                target.Deployment == PowerShellCompilationDeploymentModel.FrameworkDependent)
+            .ThenByDescending(static target => target.Advertised)
             .ThenByDescending(target => target.RuntimeIdentifier.Equals(hostRuntime, StringComparison.OrdinalIgnoreCase))
             .ThenBy(static target => target.RuntimeIdentifier, StringComparer.Ordinal)
             .ThenBy(static target => target.Deployment)

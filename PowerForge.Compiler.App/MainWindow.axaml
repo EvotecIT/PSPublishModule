@@ -189,7 +189,7 @@
                      Foreground="{StaticResource PfConsoleText}" IsVisible="{Binding !HasInput}" />
           <TextBlock Text="{Binding InputName}" FontSize="26" FontWeight="SemiBold"
                      FontFamily="Segoe UI Variable Display, Segoe UI, Inter, sans-serif"
-                     Foreground="{StaticResource PfConsoleText}" IsVisible="{Binding HasInput}" />
+                     Foreground="{StaticResource PfConsoleText}" IsVisible="{Binding HasInput}" TextTrimming="CharacterEllipsis" />
           <TextBlock Classes="mono" Text="{Binding InputPath}" FontSize="12" Foreground="{StaticResource PfConsoleMuted}"
                      IsVisible="{Binding HasInput}" TextTrimming="CharacterEllipsis" />
           <TextBlock Text="{Binding InputSummary}" FontSize="13" Foreground="{StaticResource PfConsoleMuted}" IsVisible="{Binding HasCheck}" />
@@ -202,6 +202,7 @@
                 <MenuItem Header="Module folder…" Click="OnChooseFolder" />
                 <Separator />
                 <MenuItem Header="Saved settings…" Click="OnOpenSettings" />
+                <MenuItem Header="Paste a path…" Click="OnOpenPath" />
               </MenuFlyout>
             </Button.Flyout>
           </Button>
@@ -231,21 +232,31 @@
           <Button Classes="primary" Width="170" Content="Open script…" Click="OnChooseFile" />
           <Button Classes="quiet" Height="44" Padding="20,0" VerticalContentAlignment="Center" Content="Open folder…" Click="OnChooseFolder" />
         </StackPanel>
-        <Button Classes="link" Content="Open saved settings…" Click="OnOpenSettings" HorizontalAlignment="Center" />
+        <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
+          <Button Classes="link" Content="Open saved settings…" Click="OnOpenSettings" />
+          <Button Classes="link" Content="Open path…" Click="OnOpenPath" />
+        </StackPanel>
       </StackPanel>
     </Grid>
 
     <!-- Input problems before any mode could be checked -->
-    <StackPanel Grid.Row="0" Margin="32,26" Spacing="8" IsVisible="{Binding ShowInputProblems}">
-      <TextBlock Text="This can't be checked" FontSize="20" FontWeight="SemiBold" />
-      <ItemsControl ItemsSource="{Binding Diagnostics}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:DiagnosticItemViewModel">
-            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes="muted" />
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-    </StackPanel>
+    <ScrollViewer Grid.Row="0" IsVisible="{Binding ShowInputProblems}">
+      <StackPanel Margin="32,26" Spacing="12" MaxWidth="760" HorizontalAlignment="Left">
+        <TextBlock Text="This input needs attention" FontSize="20" FontWeight="SemiBold" />
+        <ItemsControl ItemsSource="{Binding Diagnostics}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:DiagnosticItemViewModel">
+              <StackPanel Spacing="4" Margin="0,0,0,8">
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Fix}" IsVisible="{Binding HasFix}" TextWrapping="Wrap" Classes="muted" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Classes="link" Content="Download the .NET SDK" Click="OnOpenSdkDownloads"
+                IsVisible="{Binding NeedsSdkSetup}" />
+      </StackPanel>
+    </ScrollViewer>
 
     <!-- Checked -->
     <Grid Grid.Row="0" RowDefinitions="Auto,Auto,*" Margin="32,26,32,0" IsVisible="{Binding HasCheck}">
@@ -300,6 +311,15 @@
             <StackPanel>
               <TextBlock Classes="label" Text="Build for" />
               <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding SelectedTarget}" HorizontalAlignment="Stretch" IsEnabled="{Binding !IsBusy}">
+                <ComboBox.SelectionBoxItemTemplate>
+                  <DataTemplate x:DataType="engine:CompileTarget">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding PlatformLabel}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="muted" Text="{Binding DeploymentStatus}" FontSize="12"
+                                 TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ComboBox.SelectionBoxItemTemplate>
                 <ComboBox.ItemTemplate>
                   <DataTemplate x:DataType="engine:CompileTarget">
                     <TextBlock Text="{Binding DisplayName}" />
@@ -310,12 +330,12 @@
             <StackPanel>
               <TextBlock Classes="label" Text="Save to" />
               <Grid ColumnDefinitions="*,Auto">
-                <TextBox Text="{Binding OutputDirectory}" PlaceholderText="Next to the script" IsEnabled="{Binding !IsBusy}" />
+                <TextBox Text="{Binding OutputDirectory}" PlaceholderText="Artifacts folder" IsEnabled="{Binding !IsBusy}" />
                 <Button Grid.Column="1" Classes="quiet" Content="Browse" Margin="8,0,0,0" Height="36" VerticalContentAlignment="Center"
                         Click="OnChooseOutput" IsEnabled="{Binding !IsBusy}" />
               </Grid>
             </StackPanel>
-            <StackPanel Spacing="6">
+            <StackPanel Spacing="6" IsVisible="{Binding SupportsArtifactSigning}">
               <CheckBox Content="Sign with my code-signing certificate" IsChecked="{Binding SignOutput}" IsEnabled="{Binding !IsBusy}" />
               <ComboBox ItemsSource="{Binding Certificates}" SelectedItem="{Binding SelectedCertificate}" HorizontalAlignment="Stretch"
                         IsVisible="{Binding SignOutput}" IsEnabled="{Binding !IsBusy}">
@@ -365,7 +385,10 @@
               <Grid>
                 <TextBlock Classes="muted" Text="Nothing to fix in this mode." IsVisible="{Binding !HasDiagnostics}" Margin="0,6" />
                 <ScrollViewer>
-                  <ItemsControl ItemsSource="{Binding Diagnostics}">
+                  <StackPanel Spacing="8">
+                    <Button Classes="link" Content="Download the .NET SDK" Click="OnOpenSdkDownloads"
+                            IsVisible="{Binding NeedsSdkSetup}" />
+                    <ItemsControl ItemsSource="{Binding Diagnostics}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:DiagnosticItemViewModel">
                         <Grid ColumnDefinitions="4,14,*" Margin="0,0,10,14">
@@ -382,7 +405,8 @@
                         </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                    </ItemsControl>
+                  </StackPanel>
                 </ScrollViewer>
               </Grid>
             </TabItem>

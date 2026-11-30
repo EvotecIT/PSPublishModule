@@ -457,6 +457,86 @@ public sealed partial class PowerForgeCliPowerShellCompilationTests
         Assert.Contains("optimization is supported only for Strict", invalidOptimization.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ReviewedBuildFindsTheConfiguredSdkWithoutDotnetOnPath()
+    {
+        var repository = FindRepositoryRoot();
+        var sdk = PowerShellCompilationToolchainFingerprint.ResolveSelectedSdk();
+        var sdkRoot = Directory.GetParent(Directory.GetParent(sdk.RootPath)!.FullName)!.FullName;
+        var dotnet = Path.Combine(sdkRoot, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+        var cli = PowerForgeCliTestHost.ResolveAssemblyPath(repository,
+            Environment.GetEnvironmentVariable(PowerForgeCliTestHost.AssemblyPathEnvironmentVariable));
+        var root = Path.Combine(PowerShellCompilationWorkspace.TemporaryRoot, "pfc-fallback-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var source = Path.Combine(root, "A.ps1");
+            var review = Path.Combine(root, "A.review.json");
+            var output = Path.Combine(root, "artifact");
+            var minimalPath = OperatingSystem.IsWindows() ? Environment.SystemDirectory : "/usr/bin:/bin";
+            var environment = new Dictionary<string, string?>
+            {
+                ["PATH"] = minimalPath,
+                ["DOTNET_ROOT"] = sdkRoot,
+                ["DOTNET_ROOT_" + System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToUpperInvariant()] = sdkRoot
+            };
+            File.WriteAllText(source, "return 42");
+
+            Task<ProcessRunResult> Invoke(params string[] arguments) => new ProcessRunner().RunAsync(new ProcessRunRequest(
+                dotnet, repository, new[] { cli, "powershell" }.Concat(arguments).ToArray(), TimeSpan.FromMinutes(3), environment));
+
+            var check = await Invoke("check", source, "--mode", "Strict", "--write-review", review, "--output", "json");
+            Assert.True(check.Succeeded, check.StdOut + check.StdErr);
+            var build = await Invoke("build", source, "--mode", "Strict", "--reviewed-check", review, "--out", output, "--output", "json");
+            Assert.True(build.Succeeded, build.StdOut + build.StdErr);
+            using var result = JsonDocument.Parse(build.StdOut);
+            var executable = result.RootElement.GetProperty("result").GetProperty("artifactPath").GetString()!;
+            var run = await new ProcessRunner().RunAsync(new ProcessRunRequest(executable, root, Array.Empty<string>(),
+                TimeSpan.FromSeconds(30), environment));
+            Assert.True(run.Succeeded, run.StdOut + run.StdErr);
+            Assert.Equal("42", run.StdOut.Trim());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Doctor_ReportsExactRuntimePackMissingFromTheSelectedCache()
+    {
+        var root = Directory.CreateTempSubdirectory("pfc-doctor-").FullName;
+        try
+        {
+            var target = PowerShellCompilationTargetContractService.Create(PowerShellCompilationArtifactKind.Executable,
+                PowerShellCompilationMode.Package, "net10.0", "osx-arm64", true, true,
+                PowerShellCompilationExecutableOptimization.None, explicitContract: true);
+            var contract = Path.Combine(root, "target.json");
+            File.WriteAllText(contract, JsonSerializer.Serialize(target, new JsonSerializerOptions
+            {
+                Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+            }));
+
+            var result = await RunCliAsync(FindRepositoryRoot(),
+                new[] { "powershell", "doctor", "--target-contract", contract, "--output", "json" },
+                new Dictionary<string, string> { ["NUGET_PACKAGES"] = root });
+
+            Assert.Equal(1, result.ExitCode);
+            using var json = JsonDocument.Parse(result.StdOut);
+            var environment = json.RootElement.GetProperty("result");
+            Assert.False(environment.GetProperty("succeeded").GetBoolean());
+            Assert.True(Path.IsPathRooted(environment.GetProperty("dotNetSdkPath").GetString()!));
+            var diagnostic = Assert.Single(environment.GetProperty("diagnostics").EnumerateArray());
+            Assert.Equal("powershell.doctor.runtimePack", diagnostic.GetProperty("featureId").GetString());
+            Assert.Contains("microsoft.netcore.app.runtime.osx-arm64/", diagnostic.GetProperty("message").GetString(), StringComparison.Ordinal);
+            Assert.Contains("dotnet restore --runtime osx-arm64", diagnostic.GetProperty("fix").GetString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("Package", "-Version 99.0", "PowerShell 99.0", false)]
     [InlineData("Hybrid", "-Version 99.0", "PowerShell 99.0", false)]

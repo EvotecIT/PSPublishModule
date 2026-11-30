@@ -20,7 +20,9 @@ public sealed class PowerShellCompilationMaturityTests
                 profile.RuntimeIdentifier)));
         Assert.Contains(matrix.Profiles, static profile => profile.Id == "executable-strict-net10.0-win-x64-nativeaot" && profile.Advertised);
         Assert.Contains(matrix.Profiles, static profile => profile.Id == "executable-strict-net10.0-linux-x64-frameworkdependent" && profile.Advertised);
-        Assert.Contains(matrix.Profiles, static profile => profile.Id == "executable-strict-net10.0-osx-arm64-nativeaot" && !profile.Advertised && profile.SupportLevel == "Experimental");
+        var appleAot = Assert.Single(matrix.Profiles, static profile => profile.Id == "executable-strict-net10.0-osx-arm64-nativeaot");
+        Assert.Equal("Supported", appleAot.SupportLevel);
+        Assert.True(appleAot.Advertised);
         Assert.DoesNotContain(matrix.Profiles, static profile => profile.SupportLevel == "Experimental" && profile.Advertised);
     }
 

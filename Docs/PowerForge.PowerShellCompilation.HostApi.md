@@ -14,7 +14,7 @@ resolve source paths, select a semantic profile and prepare a build.
 | `Prepare(request)` | Resolve a selection into a build specification. Set build controls such as caching and signing on the returned specification. |
 | `BuildReviewed(spec, review)` | Build after confirming the reviewed target and dependency graph. |
 | `Build(spec)` | Build with the specification's dependency lock or explicit unattended resolution policy. |
-| `CheckEnvironment(target)` | Validate a target and check the selected .NET SDK. |
+| `CheckEnvironment(target)` | Validate a target and check its SDK and installed packs. |
 
 ```csharp
 var compiler = new PowerShellCompiler();
@@ -53,7 +53,7 @@ Supply a source path and any mode, kind, target, resource or output settings for
 2. Confirm the proposed review for that selection. It carries schema version 1, the normalized target contract and the dependency graph. In the CLI, save it with `--write-review`, inspect it and pass it to `--reviewed-check`.
 3. Compile with the matching source, kind, mode, target and resource settings. The compiler verifies the target and resolves the dependency graph again before emission. Run a fresh check when the selection or reviewed inputs change.
 
-Save review files outside a module's source directory so they do not change the dependency inventory. The review writer requires a new file path. The desktop app uses the same compiler when you select **Review dependencies** and **Confirm and compile**. See the [compiler app](../PowerForge.Compiler.App/README.md).
+Save review files outside a module's source directory so they do not change the dependency inventory. The review writer requires a new file path. The same file works with the CLI, the [compiler app](../PowerForge.Compiler.App/README.md), and the PowerShell cmdlets. Apply the same target and resource settings when building from the review.
 
 The existing CLI `--dependency-lock` option accepts a dependency graph for scripted builds. Custom command providers use the provider and dependency lock workflow.
 
@@ -83,7 +83,25 @@ On success, `PowerShellCompilationBuildResult` gives the artifact and manifest p
 
 ### Check the environment
 
-`CheckEnvironment` reports the selected .NET SDK version. With an explicit modern target contract, it validates the target options and checks that the selected SDK describes the target framework. An invalid target has its own diagnostic and corrective action. Prerequisite checks for platform linkers, NativeAOT tools and signing certificates remain open.
+`CheckEnvironment` reports the SDK version and installation path. SDK selection follows `global.json` in the build working directory. An explicit target also checks reference assemblies and the exact runtime pack for self-contained, trimmed, or NativeAOT executables. On macOS, a native Apple target checks for Apple clang before NativeAOT compilation. The build still validates available linker options, signing, and delivered artifact dependencies.
+
+Run `powerforge powershell doctor --target-contract target.json --output json` or `Test-PowerShellArtifact -Environment -TargetContract $target` for the same diagnostics. Run without a target to check the default compiler prerequisites. The check reports missing items and leaves installation to the operator or CI setup.
+
+## Platform support
+
+The `powershell support` command lists status per artifact kind, mode,
+RID, and deployment. The compiler is in Preview. Strict `net10.0`
+framework-dependent and NativeAOT executables are supported on
+`win-x64`, `linux-x64`, and `osx-arm64`. A desktop package's RID
+describes the app that opens on the build machine. The selected compiler
+target describes the artifact that machine produces.
+
+The Apple Silicon qualification used the native target-host harness to check
+Unicode and resources, errors, termination, dependency closure, and executable
+permissions. The Strict NativeAOT project also passed lock, restore, build,
+test, pack, and install. Self-contained and trimmed executables ran locally
+without a shared .NET runtime. Broader qualification for those deployment forms,
+Intel Macs, and additional Arm64 targets remains open.
 
 ## Packaging work
 
@@ -150,7 +168,7 @@ The host is the program inside the executable that runs the script and implement
 | ID | Feature | Others | Engine today | Plan |
 |---|---|---|---|---|
 | T1 | Windows and Linux x64 | ps2exe and SAPIEN are Windows only | Supported (Strict profiles) | Done |
-| T2 | macOS and Arm64 | None | Preview (Milestone 30) | Next milestones |
+| T2 | macOS and Arm64 | None | Apple Silicon supports Strict framework-dependent and NativeAOT in the Preview toolchain. Other macOS and Arm64 profiles remain experimental. | Qualify additional RIDs and deployment forms |
 | T3 | Windows x86 | ps2exe (`-x86`), SAPIEN | Runtime identifier mapping exists; no support-matrix profile | Slice 15 |
 | T4 | Choice of PowerShell 7 version for executables (7.4 on `net8.0`, 7.6 on `net10.0`) | SAPIEN, Pro Tools | Semantic profiles exist for both; executables accept `net10.0` only | Slice 15 |
 | T5 | Windows PowerShell 5.1 executables | ps2exe, SAPIEN, Pro Tools | No executable profile. The compiler uses Windows PowerShell 5.1 as a semantic reference and supports applicable module targets | A .NET Framework executable host would need its own profile |

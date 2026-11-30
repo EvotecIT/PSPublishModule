@@ -316,7 +316,10 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [InlineData("win-x64", PowerShellCompilationExecutableOptimization.None, false, "Supported")]
     [InlineData("linux-x64", PowerShellCompilationExecutableOptimization.NativeAot, true, "Supported")]
-    [InlineData("osx-arm64", PowerShellCompilationExecutableOptimization.NativeAot, true, "Experimental")]
+    [InlineData("osx-arm64", PowerShellCompilationExecutableOptimization.None, false, "Supported")]
+    [InlineData("osx-arm64", PowerShellCompilationExecutableOptimization.NativeAot, true, "Supported")]
+    [InlineData("osx-arm64", PowerShellCompilationExecutableOptimization.Trimmed, true, "Experimental")]
+    [InlineData("osx-x64", PowerShellCompilationExecutableOptimization.NativeAot, true, "Experimental")]
     [InlineData("linux-arm64", PowerShellCompilationExecutableOptimization.NativeAot, true, "Experimental")]
     [InlineData("win-x64", PowerShellCompilationExecutableOptimization.Trimmed, true, "Experimental")]
     public void TargetContractPromotionIsLimitedToTargetHostCertifiedProfiles(

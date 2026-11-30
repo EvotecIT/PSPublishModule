@@ -222,6 +222,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>True when the problems list has entries.</summary>
     public bool HasDiagnostics => Diagnostics.Count > 0;
 
+    /// <summary>Shows SDK setup help beside a missing SDK or targeting pack diagnosis.</summary>
+    public bool NeedsSdkSetup => Diagnostics.Any(static item =>
+        item.Diagnostic.FeatureId is "powershell.doctor.sdk" or "powershell.doctor.referencePack");
+
+    /// <summary>The compiler currently supports Authenticode code signing on Windows.</summary>
+    public bool SupportsArtifactSigning => OperatingSystem.IsWindows();
+
     /// <summary>True when the dependency list has entries.</summary>
     public bool HasDependencies => Dependencies.Count > 0;
 
@@ -584,6 +591,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ProblemsHeader));
         OnPropertyChanged(nameof(DependenciesHeader));
         OnPropertyChanged(nameof(HasDiagnostics));
+        OnPropertyChanged(nameof(NeedsSdkSetup));
         OnPropertyChanged(nameof(HasDependencies));
         OnPropertyChanged(nameof(ShowInputProblems));
     }

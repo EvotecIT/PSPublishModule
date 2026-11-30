@@ -345,6 +345,8 @@ jobs:
         timeout-minutes: 10
         run: dotnet test .\PowerForge.Compiler.App.Tests\PowerForge.Compiler.App.Tests.csproj -c Release --nologo
 
+      - uses: ./.github/actions/build-compiler-app
+
       - name: Build Module
         shell: pwsh
         # Approved-module downloads can exceed ten minutes while the Gallery retries requests.
@@ -814,6 +816,12 @@ jobs:
           -c Release --nologo
           --filter 'FullyQualifiedName~WebPipelineRunnerParallelStepsTests|FullyQualifiedName~WebPipelineRunnerApiDocsBatchTests|FullyQualifiedName~GitHubWebsiteRunWorkflowTests|FullyQualifiedName~WebSiteVerifierTocCoverageTests|FullyQualifiedName~WebSiteVerifierTests|FullyQualifiedName~WebPipelineRunnerCloudflareTests|FullyQualifiedName~WebApiDocsGenerator|FullyQualifiedName~WebApiMemberSearchTests|FullyQualifiedName~WebApiSourceRevisionTests|FullyQualifiedName~WebPipelineProjectSetTests|FullyQualifiedName~WebSiteApiSearchTests|FullyQualifiedName~WebDotNetProcessLifetimeTests|FullyQualifiedName~WebWebsiteRunnerTests|FullyQualifiedName~WebSocialCard|FullyQualifiedName~WebApiSocialCard'
 
+      - name: Test the compiler app on Linux
+        timeout-minutes: 10
+        run: dotnet test ./PowerForge.Compiler.App.Tests/PowerForge.Compiler.App.Tests.csproj -c Release --nologo
+
+      - uses: ./.github/actions/build-compiler-app
+
       - name: Test Linux executable package and runtime closure
         shell: pwsh
         timeout-minutes: 10
@@ -894,11 +902,30 @@ jobs:
       - name: Restore NuGet packages
         id: nuget-cache
         uses: ./.github/actions/cache-nuget
+      - name: Test the compiler app on macOS
+        timeout-minutes: 10
+        run: dotnet test ./PowerForge.Compiler.App.Tests/PowerForge.Compiler.App.Tests.csproj -c Release --nologo
+
+      - uses: ./.github/actions/build-compiler-app
+
       - name: Build Module
         shell: pwsh
         # Approved-module downloads can exceed ten minutes while the Gallery retries requests.
         timeout-minutes: 30
         run: .\Build\Build-Project.ps1 -ModuleOnly
+
+      - name: Run the macOS compiler target-host contract
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'powerforge-compiler-target-host'
+          $rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+          $restoreProject = Join-Path $root 'runtime-packs'
+          dotnet new console --framework net10.0 --no-restore --output $restoreProject
+          if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the .NET runtime pack restore project.' }
+          dotnet restore $restoreProject --runtime $rid -p:SelfContained=true -p:PublishAot=true
+          if ($LASTEXITCODE -ne 0) { throw "Could not acquire the runtime packs for $rid." }
+          ./Benchmarks/PowerShellCompilation/Test-PowerShellCompilationTargetHost.ps1 -OutputDirectory (Join-Path $root 'contract')
 
       - name: Test benchmark history contracts
         shell: pwsh

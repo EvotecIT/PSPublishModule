@@ -20,9 +20,13 @@ internal sealed class PowerShellCompilationWorkspace : IDisposable
 
     internal string Path { get; }
 
+    // macOS exposes its system temp directory through /var or /tmp. Resolve
+    // the OS temp root before appending paths owned by the compiler.
+    internal static string TemporaryRoot => FrameworkCompatibility.ResolvePhysicalPath(System.IO.Path.GetTempPath());
+
     internal static PowerShellCompilationWorkspace Create(bool keep, bool offlineRestore = false)
     {
-        var powerForgeTempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "PowerForge");
+        var powerForgeTempRoot = System.IO.Path.Combine(TemporaryRoot, "PowerForge");
         var workspaceRoot = System.IO.Path.Combine(powerForgeTempRoot, "powershell-compilation");
         Directory.CreateDirectory(workspaceRoot);
         CleanupStaleWorkspaces(workspaceRoot, DateTime.UtcNow - StaleAge);

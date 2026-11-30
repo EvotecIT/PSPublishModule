@@ -111,7 +111,7 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
     [Fact]
     public void Public_dsl_switches_arbitrary_script_modules_to_hybrid_or_strict_binary_output()
     {
-        var testRoot = Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N"));
+        var testRoot = Path.Combine(PowerShellCompilationWorkspace.TemporaryRoot, "PowerForge.Tests", Guid.NewGuid().ToString("N"));
         var hybridName = "Random.Hybrid." + Guid.NewGuid().ToString("N")[..8];
         var strictName = "Random.Strict." + Guid.NewGuid().ToString("N")[..8];
         var rejectedName = "Random.Rejected." + Guid.NewGuid().ToString("N")[..8];

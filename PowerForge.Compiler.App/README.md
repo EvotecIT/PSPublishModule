@@ -6,13 +6,24 @@ A small desktop window over the PowerShell compiler. Drop a script, module file 
 dotnet run --project PowerForge.Compiler.App -- ./MyScript.ps1
 ```
 
-The path argument is optional; you can also drop a file on the window or use Open. Output goes to `artifacts` next to the input unless you pick a folder.
+The path argument is optional. Drop a file on the window, use **Open**, or paste a path using **Open path**. Output goes to the `artifacts` folder next to the input unless you choose a different destination.
+
+## Build a desktop package
+
+Run this on the platform that will archive the app. Use the RID for that machine, for example `osx-arm64`, `win-x64`, or `linux-x64`.
+
+```powershell
+./Build/Build-CompilerApp.ps1 -Runtime osx-arm64 -OutputDirectory ./Artefacts/CompilerApp -Archive
+```
+
+The package includes the runtime needed to open the app. Compilation still needs the .NET SDK and target packs. If the app reports an SDK or targeting pack is missing, follow its download link and select **Check again**. The macOS archive contains a local `.app` bundle. Distribution outside development still requires the normal macOS signing and notarization process.
 
 Select **Review dependencies** to check the selected mode, target and file rules. The Dependencies tab shows what the build includes and what the target machine needs. **Confirm and compile** builds from that exact review. Changing the selection clears the review, and changed inputs require a fresh review when you build.
 
 Use **Save review** in the Dependencies tab to pass the review to the CLI with
-`powerforge powershell build --reviewed-check`. Use **Open review** to load a
-file made by `powerforge powershell check --write-review`. Select the same
+`powerforge powershell build --reviewed-check` or `Build-PowerShellArtifact -ReviewedCheck`.
+Use **Open review** to load a file made by `powerforge powershell check --write-review`
+or `Test-PowerShellArtifact -WriteReview`. Select the same
 source, target and file rules first. The app checks the current dependency
 graph against the file before offering **Confirm and compile**. Save module
 review files outside the module's source directory.

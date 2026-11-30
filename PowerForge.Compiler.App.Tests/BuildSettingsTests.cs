@@ -6,7 +6,7 @@ namespace PowerForge.Compiler.App.Tests;
 
 public sealed class BuildSettingsTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "pf-compiler-settings-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(AppContext.BaseDirectory, "pf-compiler-settings-" + Guid.NewGuid().ToString("N"));
 
     public BuildSettingsTests() => Directory.CreateDirectory(_root);
 

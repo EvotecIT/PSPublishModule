@@ -1,5 +1,7 @@
 using System;
 using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
 using System.Linq;
 using System.Management.Automation;
 using System.Threading.Tasks;
@@ -10,6 +12,10 @@ namespace PSPublishModule;
 /// <summary>
 /// Builds a packaged executable, typed CLR library, or importable binary/hybrid module from PowerShell source.
 /// </summary>
+/// <example>
+/// <summary>Build after reviewing the selection in PowerShell, the desktop app, or the CLI</summary>
+/// <code>Build-PowerShellArtifact -Path .\tool.ps1 -ReviewedCheck .\tool.review.json</code>
+/// </example>
 /// <example>
 /// <summary>Build a module from a separately reviewed dependency graph</summary>
 /// <code>$lock = (powerforge powershell analyze .\MyModule --output json | ConvertFrom-Json).result.dependencyGraph; Build-PowerShellArtifact -Path .\MyModule -EmitSource -DependencyLock $lock</code>
@@ -142,6 +148,10 @@ public sealed class BuildPowerShellArtifactCommand : AsyncPSCmdlet
     [Parameter]
     public PowerShellCompilationDependencyGraph? DependencyLock { get; set; }
 
+    /// <summary>Review file from Test-PowerShellArtifact, the desktop app, or powerforge powershell check.</summary>
+    [Parameter]
+    public string? ReviewedCheck { get; set; }
+
     /// <summary>Explicitly allow a development build to resolve dependencies without a separately reviewed lock.</summary>
     [Parameter]
     public SwitchParameter AllowUnreviewedDependencies { get; set; }
@@ -149,11 +159,11 @@ public sealed class BuildPowerShellArtifactCommand : AsyncPSCmdlet
     /// <inheritdoc />
     protected override async Task ProcessRecordAsync()
     {
-        var requestedPaths = Path.Select(path => SessionState.Path.GetUnresolvedProviderPathFromPSPath(path))
+        var requestedPaths = Path.Select(path => PowerShellArtifactPaths.Resolve(SessionState, path))
             .ToArray();
         var entryPointPath = string.IsNullOrWhiteSpace(EntryPoint)
             ? null
-            : SessionState.Path.GetUnresolvedProviderPathFromPSPath(EntryPoint);
+            : PowerShellArtifactPaths.Resolve(SessionState, EntryPoint!);
         if (Mode == PowerShellCompilationMode.Analyze)
         {
             ThrowTerminatingError(new ErrorRecord(
@@ -161,6 +171,13 @@ public sealed class BuildPowerShellArtifactCommand : AsyncPSCmdlet
                 "PowerShellArtifactAnalyzeModeDoesNotBuild",
                 ErrorCategory.InvalidArgument,
                 Mode));
+            return;
+        }
+        if (ReviewedCheck is not null && (DependencyLock is not null || AllowUnreviewedDependencies.IsPresent))
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                new ArgumentException("Use ReviewedCheck, DependencyLock, or AllowUnreviewedDependencies individually."),
+                "PowerShellArtifactConflictingReview", ErrorCategory.InvalidArgument, ReviewedCheck));
             return;
         }
         var compiler = new PowerShellCompiler();
@@ -172,7 +189,7 @@ public sealed class BuildPowerShellArtifactCommand : AsyncPSCmdlet
                 EntryPoint = entryPointPath,
                 OutputDirectory = string.IsNullOrWhiteSpace(OutputDirectory)
                     ? null
-                    : SessionState.Path.GetUnresolvedProviderPathFromPSPath(OutputDirectory),
+                    : PowerShellArtifactPaths.Resolve(SessionState, OutputDirectory!),
                 ArtifactName = string.IsNullOrWhiteSpace(Name) ? null : Name,
                 Kind = Kind,
                 Mode = Mode,
@@ -195,6 +212,20 @@ public sealed class BuildPowerShellArtifactCommand : AsyncPSCmdlet
         if (!ShouldProcess(spec.OutputDirectory, $"Build {spec.Kind} artifact '{spec.ArtifactName}' from '{entryPointPath ?? requestedPaths[0]}'"))
             return;
 
+        PowerShellCompilationReview? review = null;
+        if (ReviewedCheck is not null)
+        {
+            try
+            {
+                review = PowerShellCompilationReviewFile.Read(PowerShellArtifactPaths.Resolve(SessionState, ReviewedCheck));
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or JsonException)
+            {
+                ThrowTerminatingError(new ErrorRecord(ex, "PowerShellArtifactReviewReadFailed", ErrorCategory.InvalidData, ReviewedCheck));
+                return;
+            }
+        }
+
         spec.UseBuildCache = UseBuildCache;
         spec.BuildCacheDirectory = BuildCacheDirectory;
         spec.SignArtifact = SignArtifact.IsPresent;
@@ -212,7 +243,9 @@ public sealed class BuildPowerShellArtifactCommand : AsyncPSCmdlet
         // Phases, heartbeats and build warnings are host lines; the generated build output streams to Verbose.
         var logger = new CmdletLogger(this, MyInvocation.BoundParameters.ContainsKey("Verbose"));
         var stopwatch = Stopwatch.StartNew();
-        var result = await Task.Run(() => compiler.Build(spec, logger, CancelToken), CancelToken);
+        var result = await Task.Run(() => review is null
+            ? compiler.Build(spec, logger, CancelToken)
+            : compiler.BuildReviewed(spec, review, logger, CancelToken), CancelToken);
         stopwatch.Stop();
         if (!result.Succeeded)
         {

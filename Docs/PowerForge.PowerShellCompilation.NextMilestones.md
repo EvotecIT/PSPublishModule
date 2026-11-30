@@ -371,7 +371,7 @@ The [public 3.0.168 ledger](../Benchmarks/PowerShellCompilation/Corpus/m30-publi
 
 Remaining work:
 
-- [ ] Qualify additional physical RID/deployment profiles for an actual consumer need. macOS/Arm64, Windows Arm64 and unobserved deployment forms retain experimental status.
+- [ ] Qualify additional physical RID/deployment profiles for an actual consumer need. Intel macOS, Linux Arm64, Windows Arm64, and unqualified deployment forms retain experimental status. The Apple Silicon Strict framework-dependent and NativeAOT targets have local target-host proof. Public delivery qualification for those Apple Silicon builds remains open.
 - [ ] Repeat installation and upgrade/rollback on a disposable clean Windows image before claiming that environment. Existing-server and runtime-absent filesystem controls do not establish clean-image reinstallation.
 - [ ] Perform broad management and the disposable management-target reboot/reconnect gate only within its separately authorized lifecycle. Keep parser/metadata inspection distinct from provider execution and live effects.
 - [ ] Repeat host-servicing qualification when another PowerShell patch changes the native-function/statement-error bridges; retain actionable refusal or authored fallback for unsupported private APIs.

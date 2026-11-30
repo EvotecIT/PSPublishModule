@@ -1514,7 +1514,7 @@ Exit gate: **Partial / local workflow complete.** From a clean project, the gene
 - [x] Add cold/warm startup, throughput, allocation, working-set, boundary, build-time, artifact-size, import, and clean-target execution budgets for the public packet. Record regressions separately from language-coverage changes.
 - [x] Define the support matrix, preview/stable channels, security and compatibility response policy, release cadence, and downstream pilot evidence required before a 1.0-quality claim.
 
-Exit gate: **Partial.** The support matrix advertises only the already target-proven `win-x64` and `linux-x64` Strict profiles, keeps macOS/Arm64 and additional deployment profiles experimental, and exposes measured opt-in recommendations plus explicit performance budgets. The Strict Linux artifact/profile proof remains valid, but the broader native-Linux test harness still needs the capability partition above before it can become an aggregate release gate. Physical macOS/Arm64 promotion and a stable-channel release remain separate qualification work.
+Exit gate: **Partial.** The support matrix advertises the target-proven Strict framework-dependent and NativeAOT profiles on `win-x64`, `linux-x64`, and `osx-arm64`, and exposes measured opt-in recommendations plus explicit performance budgets. The Strict Linux artifact/profile proof remains valid, but the broader native-Linux test harness still needs the capability partition above before it can become an aggregate release gate. Additional physical targets and a stable-channel release remain separate qualification work.
 
 ## Milestone 23 — Compile module-scale state and regions without a second runtime
 
@@ -1716,7 +1716,7 @@ The semantic compiler uses the existing AST, bound-IR and backend owners. Promot
 - [x] clean-project restore/build/test/pack/install and tamper diagnosis pass locally under Milestone 21 with effective profile selection and complete artifact-set install identity;
 - [x] Selected public 3.0.169 package install/upgrade/rollback and consumer proof is complete within the recorded Linux and existing Windows Server profiles; additional target/environment contracts remain explicit under M30.
 - [x] every currently advertised OS/architecture/deployment profile has Milestone 22 target-host and performance evidence;
-- [ ] Physical macOS/Arm64 promotion remains open under Milestone 22. Earlier October 11 release-availability observations remain dated evidence; availability alone does not close target-host or coherent-set qualification.
+- [x] Physical Apple Silicon target-host qualification covers the Strict framework-dependent and NativeAOT profiles under Milestone 22. Signed public distribution and upgrade or rollback qualification remain part of Milestone 30.
 - [x] M23 closes through the bounded M24–M26 continuation/transfer, full-module workflows, and independent Strict stateful lifetime contracts. Broader unsupported families remain explicit boundaries.
 - [x] Correct M27 package cancellation/metadata and recurring ABI/provider coverage. Document restore/rebuild consumption separately from unqualified binary drop-in replacement.
 - [x] Complete corrective full-gate, Strict corpus, and final fixture requalification.

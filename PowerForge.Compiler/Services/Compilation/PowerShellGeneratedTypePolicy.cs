@@ -261,7 +261,7 @@ internal static class PowerShellGeneratedTypePolicy
     internal static string[] GetReferenceAssemblyPaths(string targetFramework)
     {
         var referenceDirectory = ResolveReferenceDirectory(targetFramework)
-            ?? throw new InvalidOperationException($"Reference assemblies for target framework '{targetFramework}' could not be located.");
+            ?? throw MissingReferencePack(targetFramework);
         return (targetFramework.Equals("net472", StringComparison.OrdinalIgnoreCase)
                 ? Net472ImplicitReferenceAssemblies.Select(name => Path.Combine(referenceDirectory, name)).Where(File.Exists)
                 : Directory.EnumerateFiles(referenceDirectory, "*.dll", SearchOption.TopDirectoryOnly))
@@ -272,7 +272,7 @@ internal static class PowerShellGeneratedTypePolicy
     internal static string[] GetTargetRuntimeAssemblyPaths(string targetFramework)
     {
         var referenceDirectory = ResolveReferenceDirectory(targetFramework)
-            ?? throw new InvalidOperationException($"Reference assemblies for target framework '{targetFramework}' could not be located.");
+            ?? throw MissingReferencePack(targetFramework);
         return Directory.EnumerateFiles(
                 referenceDirectory,
                 "*.dll",
@@ -282,6 +282,12 @@ internal static class PowerShellGeneratedTypePolicy
             .OrderBy(static path => path, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
+
+    internal static PowerShellCompilationPrerequisiteException MissingReferencePack(string targetFramework)
+        => new("referencePack", $"Reference assemblies for target framework '{targetFramework}' could not be located.",
+            targetFramework.Equals("net472", StringComparison.OrdinalIgnoreCase)
+                ? "Restore Microsoft.NETFramework.ReferenceAssemblies for net472 or install the .NET Framework 4.7.2 targeting pack on Windows."
+                : "Install the .NET 10 SDK for this machine. A runtime-only installation does not include reference assemblies.");
 
     private static string? ResolveReferenceDirectory(string targetFramework)
     {
@@ -336,11 +342,8 @@ internal static class PowerShellGeneratedTypePolicy
 
     private static string? ResolveDotNetRoot()
     {
-        var configured = Environment.GetEnvironmentVariable("DOTNET_ROOT");
-        var pathDirectories = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-            .Split(Path.PathSeparator)
-            .Where(static directory => !string.IsNullOrWhiteSpace(directory));
-        return ResolveDotNetRoot(configured, pathDirectories);
+        var host = PowerShellCompilationSdkProcessEnvironment.FindDotNetHost();
+        return host is null ? null : ResolveDotNetRoot(null, new[] { Path.GetDirectoryName(host)! });
     }
 
     internal static string? ResolveDotNetRoot(

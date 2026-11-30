@@ -6,7 +6,7 @@ namespace PowerForge.Compiler.App.Tests;
 
 public sealed class CompilerAppEngineTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "pf-compiler-app-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(AppContext.BaseDirectory, "pf-compiler-app-" + Guid.NewGuid().ToString("N"));
 
     public CompilerAppEngineTests() => Directory.CreateDirectory(_root);
 
@@ -81,10 +81,9 @@ public sealed class CompilerAppEngineTests : IDisposable
         await model.SetInputAsync(script);
         model.OutputDirectory = Path.Combine(_root, "handoff-output");
         model.SelectedMode = Assert.Single(model.Modes, mode => mode.Mode == PowerShellCompilationMode.Strict);
-        var target = model.Targets.First(candidate =>
-            candidate.RuntimeIdentifier == System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier &&
-            candidate.Deployment == PowerShellCompilationDeploymentModel.FrameworkDependent);
-        model.SelectedTarget = target;
+        var target = Assert.IsType<CompileTarget>(model.SelectedTarget);
+        Assert.Equal(System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier, target.RuntimeIdentifier);
+        Assert.Equal(PowerShellCompilationDeploymentModel.FrameworkDependent, target.Deployment);
         var selection = new CompileRequest(script, target.Mode, target, model.OutputDirectory);
         var sourceCheck = await engine.ReviewAsync(selection, CancellationToken.None);
         Assert.True(sourceCheck.Review is not null, string.Join(Environment.NewLine,
@@ -123,7 +122,10 @@ public sealed class CompilerAppEngineTests : IDisposable
     {
         var script = Write("Portable.ps1", "Write-Output 'daily report'");
         var engine = new CompilerAppEngine();
-        var target = Assert.Single(engine.GetTargets(PowerShellCompilationMode.Package, PowerShellCompilationArtifactKind.Executable));
+        var targets = engine.GetTargets(PowerShellCompilationMode.Package, PowerShellCompilationArtifactKind.Executable);
+        var target = Assert.Single(targets, static target => string.IsNullOrEmpty(target.RuntimeIdentifier));
+        Assert.Contains(targets, target => target.RuntimeIdentifier == System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier &&
+            target.Deployment == PowerShellCompilationDeploymentModel.SelfContained);
         var check = await engine.ReviewAsync(new CompileRequest(script, target.Mode, target, null), CancellationToken.None);
 
         Assert.NotNull(check.Review?.Target);
@@ -160,7 +162,7 @@ public sealed class CompilerAppEngineTests : IDisposable
     }
 
     [Fact]
-    public async Task CheckCountsTypedFunctionAndEntryUnitsInHybridMode()
+    public async Task CheckCountsTypedFunctionAndOnlyAQualifiedHybridEntry()
     {
         var script = Write("Add.ps1", "function Add-Numbers {\n    param([int] $A, [int] $B)\n    return $A + $B\n}\nAdd-Numbers -A 2 -B 3\n");
 
@@ -168,7 +170,9 @@ public sealed class CompilerAppEngineTests : IDisposable
 
         var hybrid = Assert.Single(result.Modes, static mode => mode.Mode == PowerShellCompilationMode.Hybrid);
         Assert.Equal(CompileOutcome.Mixed, hybrid.Outcome);
-        Assert.Equal(2, hybrid.TypedUnits);
+        // The Hybrid native entry ABI is qualified only for Windows x64.
+        Assert.Equal(System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier == "win-x64" ? 2 : 1,
+            hybrid.TypedUnits);
         Assert.All(result.Modes, static mode => Assert.DoesNotContain(mode.Dependencies, static dependency => dependency.Name == "Add.ps1"));
     }
 

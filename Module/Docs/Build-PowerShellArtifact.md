@@ -11,7 +11,7 @@ Builds a packaged executable, typed CLR library, or importable binary/hybrid mod
 ## SYNTAX
 ### __AllParameterSets
 ```powershell
-Build-PowerShellArtifact [-Path] <string[]> [-EntryPoint <string>] [-Kind <PowerShellCompilationArtifactKind>] [-OutputDirectory <string>] [-Name <string>] [-Mode <PowerShellCompilationMode>] [-ResourceMode <PowerShellCompilationResourceMode>] [-IncludeResource <string[]>] [-ExcludeResource <string[]>] [-TargetFramework <string>] [-RuntimeIdentifier <string>] [-SelfContained] [-SingleFile <bool>] [-Optimization <PowerShellCompilationExecutableOptimization>] [-TargetContract <PowerShellCompilationTargetContract>] [-UseBuildCache <bool>] [-BuildCacheDirectory <string>] [-SignArtifact] [-CertificateThumbprint <string>] [-CertificateStoreLocation <CertificateStoreLocation>] [-TimeStampServer <string>] [-SigningTimeoutSeconds <int>] [-KeepBuildWorkspace] [-EmitSource] [-EmitIrSnapshots] [-ExpectedPublicAbiSha256 <string>] [-TimeoutSeconds <int>] [-DependencyLock <PowerShellCompilationDependencyGraph>] [-AllowUnreviewedDependencies] [-WhatIf] [-Confirm] [<CommonParameters>]
+Build-PowerShellArtifact [-Path] <string[]> [-EntryPoint <string>] [-Kind <PowerShellCompilationArtifactKind>] [-OutputDirectory <string>] [-Name <string>] [-Mode <PowerShellCompilationMode>] [-ResourceMode <PowerShellCompilationResourceMode>] [-IncludeResource <string[]>] [-ExcludeResource <string[]>] [-TargetFramework <string>] [-RuntimeIdentifier <string>] [-SelfContained] [-SingleFile <bool>] [-Optimization <PowerShellCompilationExecutableOptimization>] [-TargetContract <PowerShellCompilationTargetContract>] [-UseBuildCache <bool>] [-BuildCacheDirectory <string>] [-SignArtifact] [-CertificateThumbprint <string>] [-CertificateStoreLocation <CertificateStoreLocation>] [-TimeStampServer <string>] [-SigningTimeoutSeconds <int>] [-KeepBuildWorkspace] [-EmitSource] [-EmitIrSnapshots] [-ExpectedPublicAbiSha256 <string>] [-TimeoutSeconds <int>] [-DependencyLock <PowerShellCompilationDependencyGraph>] [-ReviewedCheck <string>] [-AllowUnreviewedDependencies] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -21,17 +21,23 @@ Builds a packaged executable, typed CLR library, or importable binary/hybrid mod
 
 ### EXAMPLE 1
 ```powershell
-$lock = (powerforge powershell analyze .\MyModule --output json | ConvertFrom-Json).result.dependencyGraph; Build-PowerShellArtifact -Path .\MyModule -EmitSource -DependencyLock $lock
+Build-PowerShellArtifact -Path .\tool.ps1 -ReviewedCheck .\tool.review.json
 ```
 
 
 ### EXAMPLE 2
 ```powershell
-Build-PowerShellArtifact -Path .\tool.ps1 -AllowUnreviewedDependencies
+$lock = (powerforge powershell analyze .\MyModule --output json | ConvertFrom-Json).result.dependencyGraph; Build-PowerShellArtifact -Path .\MyModule -EmitSource -DependencyLock $lock
 ```
 
 
 ### EXAMPLE 3
+```powershell
+Build-PowerShellArtifact -Path .\tool.ps1 -AllowUnreviewedDependencies
+```
+
+
+### EXAMPLE 4
 ```powershell
 Build-PowerShellArtifact -Path .\Public\Get-One.ps1, .\Public\Get-Two.ps1 -Kind BinaryModule -AllowUnreviewedDependencies
 ```
@@ -335,6 +341,22 @@ Type: PowerShellCompilationResourceMode
 Parameter Sets: __AllParameterSets
 Aliases: None
 Possible values: Declared, CompleteModule, None
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -ReviewedCheck
+Review file from Test-PowerShellArtifact, the desktop app, or powerforge powershell check.
+
+```yaml
+Type: String
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
 
 Required: False
 Position: named

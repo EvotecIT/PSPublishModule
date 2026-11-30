@@ -1,0 +1,23 @@
+name: Build the desktop compiler
+description: Package the self-contained app for this runner's operating system and architecture
+
+runs:
+  using: composite
+  steps:
+    - name: Publish and archive the compiler
+      shell: pwsh
+      run: |
+        $platform = if ($IsWindows) { 'win' } elseif ($IsMacOS) { 'osx' } else { 'linux' }
+        $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+        $runtime = "$platform-$architecture"
+        $output = Join-Path $env:RUNNER_TEMP 'powerforge-compiler-app'
+        ./Build/Build-CompilerApp.ps1 -Runtime $runtime -OutputDirectory $output -Archive
+        "POWERFORGE_COMPILER_APP_RID=$runtime" | Add-Content -LiteralPath $env:GITHUB_ENV
+
+    - name: Upload the compiler app
+      uses: actions/upload-artifact@v7
+      with:
+        name: PowerForgeCompiler-${{ env.POWERFORGE_COMPILER_APP_RID }}
+        path: ${{ runner.temp }}/powerforge-compiler-app/PowerForgeCompiler-*.*
+        if-no-files-found: error
+        retention-days: 7

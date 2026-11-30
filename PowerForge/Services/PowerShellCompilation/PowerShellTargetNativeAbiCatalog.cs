@@ -26,7 +26,12 @@ internal static class PowerShellTargetNativeAbiCatalog
 
     private static readonly HashSet<string> MacLibraries = new(StringComparer.Ordinal)
     {
-        "/usr/lib/libSystem.B.dylib", "libSystem.B.dylib", "libc", "libobjc.A.dylib"
+        "/usr/lib/libSystem.B.dylib", "libSystem.B.dylib", "libc", "libobjc.A.dylib",
+        // Exact system paths declared by the macOS .NET runtime pack.
+        "libSystem.dylib", "/usr/lib/libproc.dylib", "/usr/lib/libobjc.dylib",
+        // The macOS NativeAOT linker records these OS-provided libraries by install name.
+        "/usr/lib/libobjc.A.dylib", "/usr/lib/libicucore.A.dylib",
+        "/usr/lib/swift/libswiftCore.dylib", "/usr/lib/swift/libswiftFoundation.dylib"
     };
 
     internal static bool Contains(string runtimeIdentifier, string import)

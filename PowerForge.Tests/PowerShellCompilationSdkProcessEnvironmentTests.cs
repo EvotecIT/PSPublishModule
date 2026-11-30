@@ -83,7 +83,8 @@ public sealed class PowerShellCompilationSdkProcessEnvironmentTests
             "compiler-owned-project", arguments, timeout, overrides);
 
         Assert.True(request.InheritEnvironment);
-        Assert.Equal("dotnet", request.FileName);
+        Assert.True(Path.IsPathFullyQualified(request.FileName));
+        Assert.Equal(OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet", Path.GetFileName(request.FileName));
         Assert.Equal("compiler-owned-project", request.WorkingDirectory);
         Assert.Equal(arguments, request.Arguments);
         Assert.Equal(timeout, request.Timeout);

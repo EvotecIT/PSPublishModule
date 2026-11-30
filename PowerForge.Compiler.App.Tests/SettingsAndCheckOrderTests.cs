@@ -6,7 +6,7 @@ namespace PowerForge.Compiler.App.Tests;
 
 public sealed class SettingsAndCheckOrderTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "pf-compiler-order-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Combine(AppContext.BaseDirectory, "pf-compiler-order-" + Guid.NewGuid().ToString("N"));
 
     public SettingsAndCheckOrderTests() => Directory.CreateDirectory(_root);
 
