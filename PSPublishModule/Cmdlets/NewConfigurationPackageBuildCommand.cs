@@ -490,6 +490,15 @@ public sealed class NewConfigurationReleaseCommand : PSCmdlet
     /// </summary>
     [Parameter] public ReleaseVersionCommitMode CommitVersionChanges { get; set; }
 
+    /// <summary>
+    /// Checks the published NuGet.org packages, PowerShell Gallery module and GitHub release assets.
+    /// Writes a verification report that can be retried without running the publisher.
+    /// </summary>
+    [Parameter] public SwitchParameter VerifyPublished { get; set; }
+
+    /// <summary>Maximum time to wait for public destinations after publishing. Defaults to 1800 seconds.</summary>
+    [Parameter, ValidateRange(1, 86400)] public int? VerificationTimeoutSeconds { get; set; }
+
     /// <summary>Preferred build order for high-level release lanes.</summary>
     [Parameter] public string[]? BuildOrder { get; set; }
 
@@ -513,6 +522,8 @@ public sealed class NewConfigurationReleaseCommand : PSCmdlet
                 ResumeIncompleteRelease = ResumeIncompleteRelease.IsPresent,
                 ReusePreparedPackages = ReusePreparedPackages.IsPresent,
                 CommitVersionChanges = CommitVersionChanges,
+                VerifyPublished = VerifyPublished.IsPresent,
+                VerificationTimeoutSeconds = VerificationTimeoutSeconds,
                 BuildOrder = BuildOrder,
                 PublishOrder = PublishOrder
             }

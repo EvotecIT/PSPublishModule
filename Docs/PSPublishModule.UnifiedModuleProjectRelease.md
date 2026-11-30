@@ -580,6 +580,35 @@ The equivalent JSON segment is:
 }
 ```
 
+## Verify the published release
+
+Add `-VerifyPublished` to your existing `New-ConfigurationRelease` line to check a coordinated module release after publishing.
+Verification is off by default.
+
+```powershell
+New-ConfigurationRelease -VersionSource ProjectBuild -PrimaryProject 'Contoso.Core' -VerifyPublished
+```
+
+For a module pipeline JSON configuration, set `"VerifyPublished": true` in the `Release` segment's `Configuration`.
+PowerForge checks the exact packages on NuGet.org, the exact module package on the PowerShell Gallery, and the
+expected assets on public GitHub releases. It checks destinations in parallel and waits for registry indexing
+for up to 30 minutes. Use `-VerificationTimeoutSeconds` or the matching JSON setting to choose a shorter wait.
+Build, documentation, and plan runs skip this check.
+
+The report is written under your release stage root, in `metadata/published-release-<module>-<version>.json`.
+It distinguishes verified, pending, failed, and unsupported destinations. An incomplete read-back is reported
+separately from the upload result. Use the report path printed by the publisher to retry the unfinished checks.
+Destinations need an exact recorded public endpoint. NuGet source names without a recorded endpoint, private
+feeds, and earlier publications without destination evidence are marked skipped.
+
+```powershell
+powerforge release verify-published --report ./Artefacts/UploadReady/metadata/published-release-Contoso-1.2.3.json
+```
+
+The retry only reads the registry endpoints and updates the report. It exits with code 0 when every target
+is verified and 1 when any target still needs attention. Use [release artifact validation](PSPublishModule.ReleaseValidation.md)
+for signature checks and product-specific smoke tests.
+
 ## Saving Version Changes To Git
 
 A release writes the new version into tracked files: the module manifest, project files, and other version

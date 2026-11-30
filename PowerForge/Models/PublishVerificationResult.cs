@@ -10,4 +10,7 @@ public sealed class PublishVerificationResult
 
     /// <summary>Human-readable verification summary.</summary>
     public string Summary { get; set; } = string.Empty;
+
+    internal bool Retryable { get; set; }
+    internal TimeSpan? RetryAfter { get; set; }
 }

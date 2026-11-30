@@ -19,7 +19,8 @@ public sealed class ModuleBuildPreparationPublicationCheckpointTests {
                   "SchemaVersion": 1,
                   "Build": { "Name": "Sample", "SourcePath": "Module", "Version": "1.2.3", "KeepStaging": true },
                   "Install": { "Enabled": false },
-                  "Segments": [{ "Type": "GalleryNuget", "Configuration": {
+                  "Segments": [{ "Type": "Release", "Configuration": { "VerifyPublished": true } },
+                    { "Type": "GalleryNuget", "Configuration": {
                     "Enabled": true, "Destination": "PowerShellGallery", "Tool": "PSResourceGet",
                     "Force": true, "ApiKey": "fixture-token"
                   }}]
@@ -44,7 +45,7 @@ public sealed class ModuleBuildPreparationPublicationCheckpointTests {
                 SkipInstall = true, IncludeProjectPackages = false, RunMode = ConfigurationGateMode.Build
             };
             var build = preparation.Prepare(request);
-            runner.Run(build.PipelineSpec);
+            Assert.Null(runner.Run(build.PipelineSpec).PublishedVerificationReportPath);
             string checkpoint = staging + ".powerforge-publication.json";
             byte[] original = File.ReadAllBytes(checkpoint);
             string digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(original));
@@ -65,6 +66,11 @@ public sealed class ModuleBuildPreparationPublicationCheckpointTests {
             var result = runner.Run(publish.PipelineSpec, plan);
             Assert.True(Assert.Single(result.PublishResults).Succeeded);
             Assert.Equal(1, uploads);
+            Assert.NotNull(result.PublishedVerificationReportPath);
+            var check = Assert.Single(PublishedReleaseVerifier.ReadReport(result.PublishedVerificationReportPath).Checks);
+            Assert.Equal("Sample", check.Target.PackageId);
+            Assert.Equal("1.2.3", check.Target.Version);
+            Assert.Equal(PublishVerificationStatus.Skipped, check.Result?.Status);
         } finally {
             Environment.SetEnvironmentVariable(digestVariable, previous);
             root.Delete(recursive: true);

@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http;
 
@@ -64,6 +65,170 @@ public sealed class PublishVerificationHostServiceTests
         Assert.Equal(PublishVerificationStatus.Verified, result.Status);
         Assert.Contains("packages.contoso.test", result.Summary);
         Assert.Contains("2.5.0-preview1", result.Summary);
+    }
+
+    [Fact]
+    public async Task ReleaseVerification_RetriesUnindexedPackagesAndMissingAssetsWithoutRepeatingVerifiedChecks()
+    {
+        var calls = new ConcurrentDictionary<string, int>();
+        using var client = new HttpClient(new StubHttpMessageHandler(request =>
+        {
+            Assert.Contains(request.Method, new[] { HttpMethod.Get, HttpMethod.Head });
+            var address = request.RequestUri!;
+            int count = calls.AddOrUpdate(address.Host, 1, (_, previous) => previous + 1);
+            if (address.Host == "api.github.com")
+            {
+                var assets = count == 1 ? "[]" : """[{"name":"module.zip","state":"uploaded"}]""";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($$"""{"tag_name":"v1.2.3","draft":false,"assets":{{assets}}}""")
+                };
+            }
+
+            if (address.Host == "api.nuget.org")
+            {
+                Assert.EndsWith("/contoso/1.2.3/contoso.1.2.3.nupkg", address.AbsolutePath, StringComparison.Ordinal);
+                return new HttpResponseMessage(count <= 2 ? HttpStatusCode.NotFound : HttpStatusCode.OK);
+            }
+
+            Assert.Equal("https://www.powershellgallery.com/api/v2/package/Contoso/1.2.3", address.AbsoluteUri);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }));
+        using var service = new PublishVerificationHostService(client, new PowerShellRepositoryResolver());
+        var report = new PublishedReleaseVerificationReport
+        {
+            ReleaseVersion = "1.2.3",
+            Checks =
+            [
+                new() { Target = new() { TargetKind = "GitHub", TargetName = "Contoso/Repo v1.2.3",
+                    Version = "v1.2.3", Destination = "https://api.github.com/repos/Contoso/Repo/releases/tags/v1.2.3",
+                    ExpectedAssets = ["module.zip"] } },
+                new() { Target = new() { TargetKind = "NuGet", TargetName = "Contoso",
+                    Version = "1.2.3", PackageId = "Contoso", Destination = "https://api.nuget.org/v3/index.json" } },
+                new() { Target = new() { TargetKind = "PowerShellRepository", TargetName = "Contoso",
+                    Version = "1.2.3", PackageId = "Contoso", Destination = "PSGallery" } }
+            ]
+        };
+
+        var path = Path.Combine(Path.GetTempPath(), $"powerforge-published-{Guid.NewGuid():N}.json");
+        try
+        {
+            PublishedReleaseVerifier.WriteReport(path, report);
+            var saved = PublishedReleaseVerifier.ReadReport(path);
+            await PublishedReleaseVerifier.VerifyAsync(saved, service, TimeSpan.FromSeconds(5), TimeSpan.Zero, CancellationToken.None);
+            Assert.All(saved.Checks, check => Assert.Equal(PublishVerificationStatus.Verified, check.Result?.Status));
+            Assert.Equal(2, calls["api.github.com"]);
+            Assert.Equal(3, calls["api.nuget.org"]);
+            Assert.Equal(1, calls["www.powershellgallery.com"]);
+
+            PublishedReleaseVerifier.WriteReport(path, saved);
+            await PublishedReleaseVerifier.VerifyAsync(PublishedReleaseVerifier.ReadReport(path), service,
+                TimeSpan.FromSeconds(5), TimeSpan.Zero, CancellationToken.None);
+            Assert.Equal(6, calls.Values.Sum());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("NuGet", "https://packages.contoso.test/index.json", null)]
+    [InlineData("GitHub", "https://packages.contoso.test/tag/v1.2.3", null)]
+    [InlineData("PowerShellRepository", "PrivateGallery", ".")]
+    public async Task ReleaseVerification_RejectsTargetsThatRequirePrivateEndpointsOrLocalFiles(
+        string kind, string destination, string? sourcePath)
+    {
+        int networkCalls = 0;
+        int repositoryLookups = 0;
+        using var client = new HttpClient(new StubHttpMessageHandler(_ =>
+        {
+            networkCalls++;
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+        using var service = new PublishVerificationHostService(client, new PowerShellRepositoryResolver(new StubPowerShellRunner(_ =>
+        {
+            repositoryLookups++;
+            return new PowerShellRunResult(0, string.Empty, string.Empty, "pwsh");
+        })));
+        var check = new PublishedReleaseVerificationCheck
+        {
+            Target = new PublishVerificationRequest
+            {
+                TargetKind = kind,
+                PackageId = kind == "NuGet" ? "Contoso" : null,
+                Version = kind == "NuGet" ? "1.2.3" : null,
+                Destination = destination,
+                SourcePath = sourcePath
+            }
+        };
+        var report = new PublishedReleaseVerificationReport { ReleaseVersion = "1.2.3", Checks = [check] };
+
+        await PublishedReleaseVerifier.VerifyAsync(report, service, TimeSpan.FromSeconds(1),
+            TimeSpan.FromSeconds(30), CancellationToken.None);
+
+        Assert.Equal(PublishVerificationStatus.Failed, check.Result?.Status);
+        Assert.Equal(0, networkCalls);
+        Assert.Equal(0, repositoryLookups);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, PublishVerificationStatus.Pending)]
+    [InlineData(HttpStatusCode.Forbidden, PublishVerificationStatus.Failed)]
+    public async Task ReleaseVerification_ReportsIndexingTimeoutAndPermanentRejectionSeparately(
+        HttpStatusCode response, PublishVerificationStatus expected)
+    {
+        using var client = new HttpClient(new StubHttpMessageHandler(_ => new HttpResponseMessage(response)));
+        using var service = new PublishVerificationHostService(client, new PowerShellRepositoryResolver());
+        var check = new PublishedReleaseVerificationCheck
+        {
+            Target = new PublishVerificationRequest
+            {
+                TargetKind = "NuGet",
+                TargetName = "Contoso",
+                PackageId = "Contoso",
+                Version = "1.2.3",
+                Destination = "https://api.nuget.org/v3/index.json"
+            }
+        };
+        var report = new PublishedReleaseVerificationReport { ReleaseVersion = "1.2.3", Checks = [check] };
+        await PublishedReleaseVerifier.VerifyAsync(report, service, TimeSpan.FromMilliseconds(250),
+            TimeSpan.FromSeconds(30), CancellationToken.None);
+        Assert.Equal(expected, check.Result?.Status);
+        Assert.Contains($"HTTP {(int)response}", check.Result!.Summary);
+    }
+
+    [Fact]
+    public async Task ReleaseVerification_DoesNotRetryGitHubBeforeRateLimitReset()
+    {
+        int calls = 0;
+        using var client = new HttpClient(new StubHttpMessageHandler(_ =>
+        {
+            calls++;
+            var response = new HttpResponseMessage(HttpStatusCode.Forbidden);
+            response.Headers.Add("X-RateLimit-Remaining", "0");
+            response.Headers.Add("X-RateLimit-Reset", DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds().ToString());
+            return response;
+        }));
+        using var service = new PublishVerificationHostService(client, new PowerShellRepositoryResolver());
+        var check = new PublishedReleaseVerificationCheck
+        {
+            Target = new PublishVerificationRequest
+            {
+                TargetKind = "GitHub",
+                TargetName = "Contoso/Repo",
+                Version = "v1.2.3",
+                Destination = "https://api.github.com/repos/Contoso/Repo/releases/tags/v1.2.3"
+            }
+        };
+        var report = new PublishedReleaseVerificationReport { ReleaseVersion = "1.2.3", Checks = [check] };
+
+        await PublishedReleaseVerifier.VerifyAsync(report, service, TimeSpan.FromMilliseconds(250),
+            TimeSpan.Zero, CancellationToken.None);
+
+        Assert.Equal(PublishVerificationStatus.Pending, check.Result?.Status);
+        Assert.Contains("HTTP 403", check.Result!.Summary);
+        Assert.Equal(1, calls);
     }
 
     private static HttpResponseMessage CreateResponse(Uri? requestUri)

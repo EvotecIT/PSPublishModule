@@ -184,6 +184,8 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                     asset.GetProperty("fileName").GetString()!,
                     asset.GetProperty("sha256").GetString()!)));
             Assert.Single(result.PublishResults);
+            Assert.Null(result.PublishedVerification);
+            Assert.Empty(Directory.EnumerateFiles(Path.Combine(resolvedStageRoot, "metadata"), "published-release-*.json"));
             Assert.Equal(gitHubRequest.AssetFilePaths.OrderBy(static path => path, StringComparer.OrdinalIgnoreCase), result.PublishResults[0].AssetPaths.OrderBy(static path => path, StringComparer.OrdinalIgnoreCase));
         }
         finally
@@ -978,6 +980,94 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
     }
 
     [Fact]
+    public void Run_OptInWritesVerificationReportFromFinishedPublication()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
+        try
+        {
+            const string moduleName = "TestModule";
+            var source = root.CreateSubdirectory("source");
+            WriteMinimalModule(source.FullName, moduleName, "1.0.0");
+            var events = new List<string>();
+            var logger = new PostPublishWarningLogger();
+            var hostedOperations = new FakeHostedOperations(events)
+            {
+                EffectiveRepositoryPublishSource = "https://packages.contoso.test/api/v2"
+            };
+            var runner = new ModulePipelineRunner(logger, powerShellRunner: null,
+                moduleDependencyMetadataProvider: null, hostedOperations: hostedOperations);
+            var result = runner.Run(new ModulePipelineSpec
+            {
+                Build = new ModuleBuildSpec
+                {
+                    Name = moduleName,
+                    SourcePath = source.FullName,
+                    Version = "1.0.0",
+                    StagingPath = Path.Combine(root.FullName, "Working", "Staging")
+                },
+                Install = new ModulePipelineInstallOptions { Enabled = false },
+                Segments =
+                [
+                    new ConfigurationReleaseSegment
+                    {
+                        Configuration = new ReleaseConfiguration
+                        {
+                            StageRoot = Path.Combine(root.FullName, "Artefacts", "UploadReady"),
+                            VerifyPublished = true,
+                            VerificationTimeoutSeconds = 1
+                        }
+                    },
+                    new ConfigurationPublishSegment
+                    {
+                        Configuration = new PublishConfiguration
+                        {
+                            Enabled = true,
+                            Destination = PublishDestination.PowerShellGallery,
+                            RepositoryName = "PSGallery",
+                            ApiKey = "gallery-token"
+                        }
+                    }
+                ]
+            });
+
+            Assert.Equal("module:PowerShellGallery", Assert.Single(events));
+            Assert.True(Assert.Single(result.PublishResults).Succeeded);
+            var path = Path.Combine(root.FullName, "Artefacts", "UploadReady", "metadata", "published-release-TestModule-1.0.0.json");
+            Assert.Equal(path, result.PublishedVerificationReportPath);
+            var check = Assert.Single(PublishedReleaseVerifier.ReadReport(path).Checks);
+            Assert.Equal(moduleName, check.Target.PackageId);
+            Assert.Equal("1.0.0", check.Target.Version);
+            Assert.Null(check.Target.Destination);
+            Assert.Equal(PublishVerificationStatus.Skipped, check.Result?.Status);
+            Assert.Equal(0, logger.StoppingWarningCount);
+            Assert.Contains("0/1 verified", Assert.Single(logger.Advisories));
+        }
+        finally
+        {
+            try { root.Delete(recursive: true); } catch { }
+        }
+    }
+
+    private sealed class PostPublishWarningLogger : ILogger, IAdvisoryWarningLogger
+    {
+        public bool IsVerbose => false;
+        public int StoppingWarningCount { get; private set; }
+        public List<string> Advisories { get; } = [];
+        public void Info(string message) { }
+        public void Success(string message) { }
+        public void Error(string message) { }
+        public void Verbose(string message) { }
+        public void Warn(string message)
+        {
+            if (!message.StartsWith("Publish verification", StringComparison.Ordinal))
+                return;
+            StoppingWarningCount++;
+            throw new InvalidOperationException("Simulated -WarningAction Stop.");
+        }
+        public void WarnAdvisory(string message) => Advisories.Add(message);
+    }
+
+    [Fact]
     public void Run_AppliesUnifiedReleasePublishOrderAcrossPackageAndModuleDestinations()
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
@@ -1529,6 +1619,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
         }
 
         public List<string> PublishedModuleVersions { get; } = new();
+        public string? EffectiveRepositoryPublishSource { get; set; }
         public Func<PublishConfiguration, ModulePipelinePlan, ModulePublishVersionPreflightResult>? ModulePublishVersionPreflight { get; set; }
         public Func<PublishConfiguration, ModulePipelinePlan, bool, ModulePublishVersionPreflightResult>? ModulePublishVersionPreflightWithExistingPolicy { get; set; }
         public Action<PublishConfiguration, ModulePipelinePlan>? ModulePublishPreflightAction { get; set; }
@@ -1611,7 +1702,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                 assetPaths: Array.Empty<string>(),
                 releaseUrl: null,
                 succeeded: true,
-                errorMessage: null);
+                errorMessage: null) { EffectiveRepositoryPublishSource = EffectiveRepositoryPublishSource };
         }
 
         public ModulePublishVersionPreflightResult ValidateModulePublishVersion(

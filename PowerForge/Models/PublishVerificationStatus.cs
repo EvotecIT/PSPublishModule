@@ -12,5 +12,8 @@ public enum PublishVerificationStatus
     Failed,
 
     /// <summary>Verification was intentionally skipped because no reliable probe could be derived.</summary>
-    Skipped
+    Skipped,
+
+    /// <summary>The destination has not exposed the uploaded artifact within the verification window.</summary>
+    Pending
 }

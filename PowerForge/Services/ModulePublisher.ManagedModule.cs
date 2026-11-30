@@ -33,7 +33,7 @@ public sealed partial class ModulePublisher
         }
     }
 
-    private void PublishToRepositoryWithManagedModule(
+    private string PublishToRepositoryWithManagedModule(
         PublishConfiguration publish,
         ModulePipelinePlan plan,
         string modulePath,
@@ -46,6 +46,7 @@ public sealed partial class ModulePublisher
         bool skipDependenciesCheck,
         Action? remotePublishAttempted)
     {
+        var publishRepository = CreateManagedPublishRepository(repositoryName, repoConfig, plan.ProjectRoot);
         var managedResult = new ManagedModulePublishService(_logger, _managedRepositoryClient).PublishAsync(
                 new ManagedModulePublishRequest
                 {
@@ -53,7 +54,7 @@ public sealed partial class ModulePublisher
                     ManifestPath = Path.Combine(modulePath, $"{plan.ModuleName}.psd1"),
                     Name = plan.ModuleName,
                     Repository = CreateManagedReadRepository(repositoryName, repoConfig, plan.ProjectRoot),
-                    PublishRepository = CreateManagedPublishRepository(repositoryName, repoConfig, plan.ProjectRoot),
+                    PublishRepository = publishRepository,
                     OutputDirectory = temporaryPackagePath,
                     Credential = readCredential,
                     PublishCredential = publishCredential,
@@ -70,6 +71,7 @@ public sealed partial class ModulePublisher
             throw new InvalidOperationException(managedResult.Message ?? $"Managed module publish did not publish {plan.ModuleName} {versionText}.");
 
         _logger.Info($"Published {plan.ModuleName} {versionText} to repository '{repositoryName}' using {PublishTool.ManagedModule}.");
+        return publishRepository.Source;
     }
 
     private static ManagedModuleRepository CreateManagedPublishRepository(

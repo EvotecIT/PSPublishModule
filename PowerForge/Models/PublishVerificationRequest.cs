@@ -25,4 +25,13 @@ public sealed class PublishVerificationRequest
 
     /// <summary>Recorded local source path used during publish.</summary>
     public string? SourcePath { get; set; }
+
+    /// <summary>Exact published package or module identity for verification without local files.</summary>
+    public string? PackageId { get; set; }
+
+    /// <summary>Exact package or module version, or the GitHub release tag.</summary>
+    public string? Version { get; set; }
+
+    /// <summary>Exact names of the assets expected on a GitHub release.</summary>
+    public string[] ExpectedAssets { get; set; } = Array.Empty<string>();
 }

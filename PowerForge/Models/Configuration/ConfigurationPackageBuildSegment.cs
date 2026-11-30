@@ -510,6 +510,12 @@ public sealed class ReleaseConfiguration
     /// </summary>
     public ReleaseVersionCommitMode CommitVersionChanges { get; set; }
 
+    /// <summary>After a publish, check the exact public package versions and GitHub release assets.</summary>
+    public bool VerifyPublished { get; set; }
+
+    /// <summary>Maximum wait, in seconds, for public destinations. The default is 1800 seconds.</summary>
+    public int? VerificationTimeoutSeconds { get; set; }
+
     /// <summary>Explicit release version used when <see cref="VersionSource"/> is <see cref="ReleaseVersionSource.Manual"/>.</summary>
     public string? Version { get; set; }
 

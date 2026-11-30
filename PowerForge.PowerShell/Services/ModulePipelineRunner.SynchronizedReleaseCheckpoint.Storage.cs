@@ -446,6 +446,8 @@ public sealed partial class ModulePipelineRunner
         public string[] AttemptedLanes { get; set; } = Array.Empty<string>();
         public SynchronizedReleaseLaneCheckpoint[] Lanes { get; set; } = Array.Empty<SynchronizedReleaseLaneCheckpoint>();
         public SynchronizedGitHubReleaseCheckpoint[] GitHubReleases { get; set; } = Array.Empty<SynchronizedGitHubReleaseCheckpoint>();
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, PublishVerificationRequest[]>? VerificationTargets { get; set; }
         public DateTimeOffset CreatedUtc { get; set; }
     }
 

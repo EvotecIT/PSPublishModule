@@ -1,0 +1,220 @@
+using NuGet.Packaging;
+
+namespace PowerForge;
+
+public sealed partial class ModulePipelineRunner
+{
+    private static void RecordModuleVerification(
+        ModulePipelinePlan plan, ModulePipelineRunState state, string operationKey, ModulePublishResult publish)
+    {
+        if (plan.Release?.Configuration?.VerifyPublished != true || !publish.Succeeded)
+            return;
+
+        var target = publish.Destination == PublishDestination.GitHub
+            ? GitHubVerificationTarget(publish.UserName, publish.RepositoryName, publish.TagName,
+                publish.AssetPaths.Select(static path => Path.GetFileName(path)!))
+            : GalleryVerificationTarget(plan.ModuleName, publish.VersionText,
+                publish.EffectiveRepositoryPublishSource ?? publish.DiagnosticReport?.PublishSourceUri ?? publish.DiagnosticReport?.RegisteredUri);
+        RecordVerificationTargets(state, operationKey, [target]);
+    }
+
+    private void CompletePackagePublication(
+        ModulePipelinePlan plan, ModulePipelineRunState state, object segment,
+        PackageBuildPublishDestination destination, string operationKey)
+    {
+        if (plan.Release?.Configuration?.VerifyPublished == true)
+        {
+            if (destination != PackageBuildPublishDestination.NuGet ||
+                !state.NuGetPublishResults.TryGetValue(segment, out var result))
+                state.PackageBuildResultsBySegment.TryGetValue(segment, out result);
+            var targets = destination == PackageBuildPublishDestination.NuGet
+                ? NuGetVerificationTargets(result?.Result.Release)
+                : (result?.Result.GitHub.Where(static release => release.Success)
+                    .Select(static release => GitHubVerificationTarget(release.Owner, release.Repository, release.TagName, release.AssetNames))
+                    .ToArray() ?? Array.Empty<PublishVerificationRequest>());
+            RecordVerificationTargets(state, operationKey, targets.Length > 0 ? targets : [UnrecordedVerificationTarget()]);
+        }
+
+        MarkSynchronizedReleaseOperationCompleted(state, operationKey,
+            ResolveSynchronizedGitHubReleaseCheckpoints(state, segment, destination, operationKey));
+    }
+
+    private static PublishVerificationRequest[] NuGetVerificationTargets(DotNetRepositoryReleaseResult? release)
+    {
+        if (release is null)
+            return Array.Empty<PublishVerificationRequest>();
+
+        bool isNuGetOrg = Uri.TryCreate(release.PublishSource, UriKind.Absolute, out var source) &&
+            PublishVerificationHostService.IsPublicHttpsUri(source) &&
+            (source.Host.Equals("nuget.org", StringComparison.OrdinalIgnoreCase) ||
+             source.Host.EndsWith(".nuget.org", StringComparison.OrdinalIgnoreCase));
+
+        return release.PublishedPackages.Concat(release.SkippedDuplicatePackages)
+            .Where(static path => path.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase) &&
+                                  !path.EndsWith(".symbols.nupkg", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(path => NuGetVerificationTarget(path, isNuGetOrg))
+            .ToArray();
+    }
+
+    private static PublishVerificationRequest NuGetVerificationTarget(string path, bool isNuGetOrg)
+    {
+        if (!isNuGetOrg)
+            return new PublishVerificationRequest { TargetKind = "NuGet", TargetName = Path.GetFileName(path)! };
+
+        try
+        {
+            using var package = new PackageArchiveReader(path);
+            var identity = package.GetIdentity();
+            return new PublishVerificationRequest
+            {
+                TargetKind = "NuGet",
+                TargetName = Path.GetFileName(path)!,
+                Destination = "https://api.nuget.org/v3/index.json",
+                PackageId = identity.Id,
+                Version = identity.Version.ToNormalizedString()
+            };
+        }
+        catch (Exception)
+        {
+            return UnrecordedVerificationTarget(Path.GetFileName(path));
+        }
+    }
+
+    private static PublishVerificationRequest GitHubVerificationTarget(string? owner, string? repo, string? tag, IEnumerable<string> assets)
+    {
+        if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(repo) || string.IsNullOrWhiteSpace(tag))
+            return UnrecordedVerificationTarget();
+
+        return new PublishVerificationRequest
+        {
+            TargetKind = "GitHub",
+            TargetName = $"{owner}/{repo} {tag}",
+            Destination = $"https://api.github.com/repos/{Uri.EscapeDataString(owner!)}/{Uri.EscapeDataString(repo!)}/releases/tags/{Uri.EscapeDataString(tag!)}",
+            Version = tag,
+            ExpectedAssets = assets.Distinct(StringComparer.Ordinal).ToArray()
+        };
+    }
+
+    private static PublishVerificationRequest GalleryVerificationTarget(string name, string version, string? endpoint)
+    {
+        bool publicGallery = Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) &&
+            PublishVerificationHostService.IsPublicHttpsUri(uri) && uri.IsDefaultPort &&
+            (uri.Host.Equals("powershellgallery.com", StringComparison.OrdinalIgnoreCase) ||
+             uri.Host.Equals("www.powershellgallery.com", StringComparison.OrdinalIgnoreCase));
+        return new PublishVerificationRequest
+        {
+            TargetKind = "PowerShellRepository",
+            TargetName = $"{name} {version}",
+            PackageId = name,
+            Version = version,
+            Destination = publicGallery ? "PSGallery" : null
+        };
+    }
+
+    private static PublishVerificationRequest UnrecordedVerificationTarget(string? name = null)
+        => new() { TargetKind = "Unrecorded", TargetName = name ?? "Earlier or unrecorded publication" };
+
+    private static void RecordVerificationTargets(ModulePipelineRunState state, string operationKey, PublishVerificationRequest[] targets)
+    {
+        state.VerificationTargets[operationKey] = targets;
+        if (state.SynchronizedReleaseCheckpoint is { } checkpoint)
+        {
+            checkpoint.VerificationTargets ??= new Dictionary<string, PublishVerificationRequest[]>(StringComparer.OrdinalIgnoreCase);
+            checkpoint.VerificationTargets[operationKey] = targets;
+        }
+    }
+
+    private static PublishedReleaseVerificationReport? CreatePublishedVerificationReport(ModulePipelinePlan plan, ModulePipelineRunState state)
+    {
+        if (plan.Release?.Configuration?.VerifyPublished != true || plan.GateMode is not (null or ConfigurationGateMode.Publish))
+            return null;
+
+        var recorded = state.SynchronizedReleaseCheckpoint?.VerificationTargets ?? state.VerificationTargets;
+        IEnumerable<PublishVerificationRequest> targets = recorded.Values.SelectMany(static entries => entries);
+        if (state.SynchronizedReleaseCheckpoint is { } checkpoint &&
+            checkpoint.CompletedOperations.Any(operation => !recorded.ContainsKey(operation)))
+            targets = targets.Append(UnrecordedVerificationTarget());
+
+        var checks = targets.GroupBy(static target => (target.TargetKind, target.Destination, target.TargetName))
+            .Select(group =>
+            {
+                var target = group.First();
+                target.ExpectedAssets = group.SelectMany(static entry => entry.ExpectedAssets)
+                    .Distinct(StringComparer.Ordinal).ToArray();
+                return new PublishedReleaseVerificationCheck { Target = target };
+            })
+            .ToArray();
+        return checks.Length == 0 ? null : new PublishedReleaseVerificationReport
+        {
+            ReleaseVersion = state.ReleaseCoordinationResult?.ReleaseVersion ?? FormatReleaseVersion(plan) ?? plan.ResolvedVersion,
+            Checks = checks
+        };
+    }
+
+    private bool TrySavePublishedVerificationReport(ModulePipelinePlan plan, ModulePipelineResult result, ModulePipelineRunState state)
+    {
+        if (result.PublishedVerification is not { } report || plan.Release?.Configuration is not { } release)
+            return true;
+
+        try
+        {
+            var root = ResolveReleaseStageRoot(plan, release) ?? Path.Combine(plan.ProjectRoot, "Artefacts", "UploadReady");
+            var path = Path.Combine(root, "metadata", $"published-release-{plan.ModuleName}-{report.ReleaseVersion}.json");
+            PublishedReleaseVerifier.WriteReport(path, report);
+            result.PublishedVerificationReportPath = path;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            string recovery = state.SynchronizedReleaseCheckpoint is null
+                ? string.Empty : " Use ResumeIncompleteRelease to recover the completed operations after fixing report storage.";
+            WarnPublishedVerification($"Publication finished, but the verification report could not be saved: {ex.Message}{recovery}");
+            return false;
+        }
+    }
+
+    private void VerifyPublishedRelease(ModulePipelinePlan plan, ModulePipelineResult result)
+    {
+        if (result.PublishedVerification is not { } report || result.PublishedVerificationReportPath is not { } path ||
+            plan.Release?.Configuration is not { } release)
+            return;
+
+        try
+        {
+            _logger.Info($"Checking public release destinations. Retry with: powerforge release verify-published --report \"{path}\"");
+            var timeout = release.VerificationTimeoutSeconds is int seconds
+                ? TimeSpan.FromSeconds(seconds)
+                : PublishedReleaseVerifier.DefaultTimeout;
+            PublishedReleaseVerifier.VerifyAsync(report, timeout).GetAwaiter().GetResult();
+            PublishedReleaseVerifier.WriteReport(path, report);
+            foreach (var group in report.Checks.GroupBy(static check => check.Target.TargetKind))
+            {
+                int total = group.Count();
+                int verified = group.Count(static check => check.Result?.Status == PublishVerificationStatus.Verified);
+                string summary = $"Publish verification ({group.Key}): {verified}/{total} verified.";
+                if (verified == total) _logger.Success(summary);
+                else WarnPublishedVerification(summary + " See the verification report for details.");
+            }
+        }
+        catch (Exception ex)
+        {
+            WarnPublishedVerification($"Publication finished, but public verification could not complete: {ex.Message}");
+        }
+    }
+
+    private void WarnPublishedVerification(string message)
+    {
+        try
+        {
+            if (_logger is IAdvisoryWarningLogger advisory)
+                advisory.WarnAdvisory(message);
+            else
+                _logger.Warn(message);
+        }
+        catch
+        {
+            // Publication is already complete.
+        }
+    }
+}
