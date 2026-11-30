@@ -215,9 +215,9 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
         var originalAcl = inaccessible.GetAccessControl();
         var denied = inaccessible.GetAccessControl();
         denied.AddAccessRule(new FileSystemAccessRule(identity.User!, FileSystemRights.ListDirectory, AccessControlType.Deny));
-        inaccessible.SetAccessControl(denied);
         try
         {
+            inaccessible.SetAccessControl(denied);
             foreach (var pin in PowerShellCompilationSemanticHostArtifactPinCatalog.Pins)
             {
                 var build = BuildStrictStreamingFixture(fixture, "StrictFilesystemPermission", pin.ProfileId);
@@ -241,7 +241,11 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
         }
         finally
         {
-            inaccessible.SetAccessControl(originalAcl);
+            // A descriptor read from disk has no modified sections to persist.
+            var restored = new DirectorySecurity();
+            restored.SetSecurityDescriptorBinaryForm(originalAcl.GetSecurityDescriptorBinaryForm(), AccessControlSections.Access);
+            inaccessible.SetAccessControl(restored);
         }
+        Assert.Equal("hidden-by-access.txt", Assert.Single(inaccessible.EnumerateFiles()).Name);
     }
 }
