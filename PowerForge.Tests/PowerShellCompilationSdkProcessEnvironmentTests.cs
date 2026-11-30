@@ -139,7 +139,7 @@ public sealed class PowerShellCompilationSdkProcessEnvironmentTests
         if (OperatingSystem.IsWindows()) return;
         using var workspace = PowerShellCompilationWorkspace.Create(keep: false);
         var first = Directory.CreateDirectory(Path.Combine(workspace.Path, "first")).FullName;
-        var tools = Directory.CreateDirectory(Path.Combine(workspace.Path, "tools")).FullName;
+        var tools = Directory.CreateDirectory(Path.Combine(workspace.Path, "tools \"sdk\" ")).FullName;
         var blocked = Path.Combine(first, "dotnet");
         var launcher = Path.Combine(tools, "dotnet");
         File.WriteAllText(blocked, string.Empty);

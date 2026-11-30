@@ -117,9 +117,10 @@ internal static class PowerShellCompilationSdkProcessEnvironment
     private static IEnumerable<string?> GetConfiguredDotNetDirectories()
     {
         var currentDirectory = Directory.GetCurrentDirectory();
+        var windows = FrameworkCompatibility.IsWindows();
         foreach (var entry in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator))
         {
-            var directory = entry.Trim().Trim('"');
+            var directory = windows ? entry.Trim().Trim('"') : entry;
             if (directory.Length != 0)
                 yield return Path.Combine(currentDirectory, directory);
         }
