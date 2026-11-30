@@ -93,7 +93,7 @@ internal static class PowerShellCompilationSdkProcessEnvironment
             if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathRooted(directory))
                 continue;
             var candidate = Path.Combine(directory!, executable);
-            if (File.Exists(candidate))
+            if (FrameworkCompatibility.IsWindows() ? File.Exists(candidate) : UnixOwnedProcessExecution.CanExecuteExistingFile(candidate))
                 yield return candidate;
         }
     }
@@ -116,8 +116,13 @@ internal static class PowerShellCompilationSdkProcessEnvironment
 
     private static IEnumerable<string?> GetConfiguredDotNetDirectories()
     {
-        foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator))
-            yield return directory.Trim().Trim('"');
+        var currentDirectory = Directory.GetCurrentDirectory();
+        foreach (var entry in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator))
+        {
+            var directory = entry.Trim().Trim('"');
+            if (directory.Length != 0)
+                yield return Path.Combine(currentDirectory, directory);
+        }
         yield return Environment.GetEnvironmentVariable("DOTNET_ROOT_" + RuntimeInformation.ProcessArchitecture.ToString().ToUpperInvariant());
         yield return Environment.GetEnvironmentVariable("DOTNET_ROOT");
     }

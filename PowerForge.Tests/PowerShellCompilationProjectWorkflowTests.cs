@@ -14,6 +14,27 @@ public sealed class PowerShellCompilationProjectWorkflowTests
         if (OperatingSystem.IsWindows()) yield return new object[] { "net472" };
     }
 
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void ProjectCreatePreservesAnExistingManifest()
+    {
+        using var fixture = ProjectFixture.Create(specialPath: true);
+        var service = new PowerShellCompilationProjectManifestService();
+        var target = PowerShellCompilationTargetContractService.Create(
+            PowerShellCompilationArtifactKind.BinaryModule, PowerShellCompilationMode.Hybrid, "net10.0",
+            runtimeIdentifier: null, selfContained: false, singleFile: false,
+            PowerShellCompilationExecutableOptimization.None, explicitContract: true);
+        var original = service.Create(fixture.ProjectPath, fixture.ManifestPath, "Original", target);
+        service.Save(fixture.ProjectPath, original, overwrite: false);
+        var originalBytes = File.ReadAllBytes(fixture.ProjectPath);
+        var replacement = service.Create(fixture.ProjectPath, fixture.ManifestPath, "Replacement", target);
+
+        Assert.ThrowsAny<IOException>(() => service.Save(fixture.ProjectPath, replacement, overwrite: false));
+
+        Assert.Equal(originalBytes, File.ReadAllBytes(fixture.ProjectPath));
+        Assert.Equal("Original", service.Load(fixture.ProjectPath).Name);
+    }
+
     [Theory]
     [Trait("Category", "PowerShellCompilerGate")]
     [MemberData(nameof(ProjectModuleFrameworks))]

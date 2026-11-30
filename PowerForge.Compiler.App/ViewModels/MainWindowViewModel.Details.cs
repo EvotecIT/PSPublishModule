@@ -215,7 +215,10 @@ public sealed partial class MainWindowViewModel
             CurrentFileRules,
             card.Mode,
             target,
-            string.IsNullOrWhiteSpace(OutputDirectory) ? null : OutputDirectory.Trim()));
+            string.IsNullOrWhiteSpace(OutputDirectory) ? null : OutputDirectory.Trim())
+        {
+            CreateNew = askForPath
+        });
         if (result.Settings is { } settings)
         {
             SettingsPath = settings.SettingsPath;

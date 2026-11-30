@@ -60,6 +60,36 @@ public sealed class BuildSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveAsCreatesANewProjectWithoutChangingExistingSettings()
+    {
+        var engine = new CompilerAppEngine();
+        var model = new MainWindowViewModel(engine);
+        var script = WriteScript();
+        await model.SetInputAsync(script);
+        await model.SaveSettingsAsync();
+        var originalPath = Path.Combine(_root, CompilerAppEngine.DefaultSettingsFileName);
+        var before = File.ReadAllBytes(originalPath);
+
+        var output = Path.Combine(_root, "new-output");
+        model.OutputDirectory = output;
+        model.PickSettingsSavePath = _ => Task.FromResult<string?>(originalPath);
+        await model.SaveSettingsAsAsync();
+
+        Assert.Contains("Choose a new file name", model.SettingsMessage);
+        Assert.Equal(originalPath, model.SettingsPath);
+        Assert.Equal(before, File.ReadAllBytes(originalPath));
+
+        var copyPath = Path.Combine(_root, "copy.psproject.json");
+        model.PickSettingsSavePath = _ => Task.FromResult<string?>(copyPath);
+        await model.SaveSettingsAsAsync();
+
+        Assert.Equal(copyPath, model.SettingsPath);
+        var copy = Assert.IsType<BuildSettings>(engine.OpenSettings(copyPath).Settings);
+        Assert.Equal(output, Assert.Single(copy.Targets).OutputDirectory);
+        Assert.Equal(before, File.ReadAllBytes(originalPath));
+    }
+
+    [Fact]
     public async Task OpeningADirectoryTargetPreservesItsExactReviewContract()
     {
         var script = Path.Combine(_root, "DirectoryTarget.ps1");

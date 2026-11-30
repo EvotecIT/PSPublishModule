@@ -118,6 +118,11 @@ public sealed class PowerShellCompilationSdkProcessEnvironmentTests
         var sdkHost = Path.Combine(sdk, executable);
         File.WriteAllText(runtimeHost, string.Empty);
         File.WriteAllText(sdkHost, string.Empty);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(runtimeHost, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(sdkHost, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
 
         Assert.Equal(sdkHost, PowerShellCompilationSdkProcessEnvironment.FindDotNetHost(
             executable, Array.Empty<string>(), new[] { runtime, sdk }));
@@ -125,6 +130,33 @@ public sealed class PowerShellCompilationSdkProcessEnvironmentTests
             executable, new[] { runtime }, new[] { sdk }));
         Assert.Equal(runtimeHost, PowerShellCompilationSdkProcessEnvironment.FindDotNetHost(
             executable, Array.Empty<string>(), new[] { runtime }));
+    }
+
+    [UnixSourcePathFact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void SdkDiscoveryResolvesRelativePathAndSkipsNonExecutableFiles()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var workspace = PowerShellCompilationWorkspace.Create(keep: false);
+        var first = Directory.CreateDirectory(Path.Combine(workspace.Path, "first")).FullName;
+        var tools = Directory.CreateDirectory(Path.Combine(workspace.Path, "tools")).FullName;
+        var blocked = Path.Combine(first, "dotnet");
+        var launcher = Path.Combine(tools, "dotnet");
+        File.WriteAllText(blocked, string.Empty);
+        File.WriteAllText(launcher, string.Empty);
+        File.SetUnixFileMode(blocked, UnixFileMode.UserRead);
+        File.SetUnixFileMode(launcher, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var relativeTools = Path.GetRelativePath(Directory.GetCurrentDirectory(), tools);
+
+        using var environment = new ScopedEnvironment(new Dictionary<string, string?>
+        {
+            ["PATH"] = first + Path.PathSeparator + relativeTools
+        });
+
+        var host = PowerShellCompilationSdkProcessEnvironment.FindDotNetHost();
+        Assert.NotNull(host);
+        Assert.True(Path.IsPathFullyQualified(host));
+        Assert.Equal(launcher, Path.GetFullPath(host));
     }
 
     [WindowsOrLinuxX64Fact]

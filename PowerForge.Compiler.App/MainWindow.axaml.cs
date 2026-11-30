@@ -257,7 +257,7 @@ public sealed partial class MainWindow : Window
     private async Task<string?> PickSettingsSavePathAsync(string suggestedPath)
     {
         if (OperatingSystem.IsMacOS())
-            return await PickPathAsync("Save build settings", "Project file path", "Save", suggestedPath);
+            return await PickPathAsync("Save build settings", "New project file path", "Save", suggestedPath);
 
         var folder = await StorageProvider.TryGetFolderFromPathAsync(Path.GetDirectoryName(suggestedPath) ?? string.Empty);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions

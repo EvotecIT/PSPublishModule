@@ -195,7 +195,11 @@ public sealed record SaveSettingsRequest(
     FileRules Files,
     PowerShellCompilationMode Mode,
     CompileTarget Target,
-    string? OutputDirectory);
+    string? OutputDirectory)
+{
+    /// <summary>Requires an unused destination path.</summary>
+    public bool CreateNew { get; init; }
+}
 
 /// <summary>The outcome of opening or saving settings.</summary>
 public sealed record SettingsResult(BuildSettings? Settings, CompileDiagnostic? Problem);

@@ -83,7 +83,7 @@ public sealed class ModuleBuildPipeline
         spec.StagingPath = staging;
 
         if (IsChildPath(staging, source) ||
-            !hasExplicitStagingPath && IsChildPath(staging, FrameworkCompatibility.ResolvePhysicalPath(source)))
+            IsChildPath(FrameworkCompatibility.ResolvePhysicalPath(staging), FrameworkCompatibility.ResolvePhysicalPath(source)))
             throw new InvalidOperationException($"Staging path must not be under SourcePath. SourcePath='{source}', StagingPath='{staging}'.");
 
         if (spec.ReuseStaging)
@@ -559,7 +559,9 @@ public sealed class ModuleBuildPipeline
     {
         var parent = Path.GetFullPath(parentPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var child = Path.GetFullPath(candidateChildPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return child.StartsWith(parent, StringComparison.OrdinalIgnoreCase);
+        return child.StartsWith(parent, StringComparison.Ordinal) ||
+            (child.StartsWith(parent, StringComparison.OrdinalIgnoreCase) &&
+                FileSystemPathSafety.ExistingPathComparer.Equals(parent, child.Substring(0, parent.Length)));
     }
 
     private (int Converted, int Errors) NormalizeMixedPowerShellLineEndings(string stagingPath, ISet<string> excludedDirectoryNames, ISet<string> excludedFileNames)

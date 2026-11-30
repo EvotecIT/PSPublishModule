@@ -11,6 +11,23 @@ internal static class PowerShellCompilationPathSafety
 
     internal static FileSystemPathComparer PathComparer { get; } = new();
 
+    /// <summary>Claims a new file and removes its incomplete contents if writing fails.</summary>
+    internal static void WriteNewFile(string path, byte[] content)
+    {
+        var created = false;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            created = true;
+            stream.Write(content, 0, content.Length);
+        }
+        catch
+        {
+            if (created) File.Delete(path);
+            throw;
+        }
+    }
+
     /// <summary>
     /// Refuses Windows process launch paths at MAX_PATH before callers publish an installation
     /// or start a process. Long-path filesystem support does not remove CreateProcess limits.
