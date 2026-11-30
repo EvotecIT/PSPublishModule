@@ -163,7 +163,14 @@ if [[ $1 == api ]]; then
         ]}'
       ;;
     repos/ExampleOrg/Service/actions/runs/12345/attempts/2/jobs\?per_page=100)
-      printf '98765\t5\n'
+      other_package=another-service
+      [[ ${POWERFORGE_FIXTURE_MODE:-} != release-duplicate-receipt ]] || other_package=powerforge-service-example
+      jq -n --arg other "Record service release provenance ($other_package)" '{jobs:[
+        {id:23456,status:"completed",conclusion:"success",steps:[{name:$other,number:4,conclusion:"success"}]},
+        {id:98765,status:"completed",conclusion:"success",steps:[
+          {name:"Record service release provenance (powerforge-service-example)",number:5,conclusion:"success"}
+        ]}
+      ]}'
       ;;
     *) exit 1 ;;
   esac
@@ -484,6 +491,10 @@ if run_fixture release-replaced >"$task_root/release-replaced.log" 2>&1; then
   echo 'Promoted a release with coherent replacement bytes and metadata.' >&2; exit 1
 fi
 grep -Fq 'service release SHA-256 does not match the selected workflow attempt evidence' "$task_root/release-replaced.log"
+if run_fixture release-duplicate-receipt >"$task_root/release-duplicate-receipt.log" 2>&1; then
+  echo 'Promoted a release with duplicate provenance steps for the same package.' >&2; exit 1
+fi
+grep -Fq 'no unique provenance step for the selected workflow attempt' "$task_root/release-duplicate-receipt.log"
 [[ $(wc -l <"$task_root/work/sudo.log") -eq 6 && ! -e $task_root/work/.stage ]]
 run_fixture release-success
 [[ $(wc -l <"$task_root/work/sudo.log") -eq 7 ]]

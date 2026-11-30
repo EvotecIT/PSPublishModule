@@ -202,10 +202,10 @@ Use `Deployment/Linux/powerforge-service-artifact-pull.sh` when the host must in
 
 To deliver packages through private GitHub Releases, give the publishing job `contents: write`, assign the package step the ID `package`, and set `upload-artifact: 'false'` and `publish-release: 'true'`. Keep pull-request validation in a read-only job. Release publishing accepts pushes and manual runs on the private repository's default branch and requires the GitHub CLI on the runner. The action uploads `artifact.tar` and `package.json` from the runner as a prerelease tagged `powerforge-service-<artifact-name>-<sha>-<run-id>-<attempt>`. Set `release-retention-count` to trim published deployment releases in that package's namespace. Releases for the current branch tip are protected from pruning.
 
-Add this top-level step after the package action in the publishing job. Its output binds the release bytes to the trusted workflow attempt.
+Add this top-level step after the package action in the publishing job. Put the same value as `artifact-name` in the parentheses. Its output binds the release bytes to the trusted workflow attempt for that package.
 
 ```yaml
-- name: Record service release provenance
+- name: Record service release provenance (powerforge-service-example)
   shell: bash
   env:
     PACKAGE_SHA256: ${{ steps.package.outputs.artifact-sha256 }}

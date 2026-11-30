@@ -179,9 +179,13 @@ download_action_file() {
 
 read_release_digest() {
   local receipt job step digest
-  receipt=$(gh api --paginate --jq '.jobs[] | select(.status == "completed" and .conclusion == "success")
-      | [.id, (.steps[] | select(.name == "Record service release provenance" and .conclusion == "success") | .number)]
-      | select(length > 1) | @tsv' "repos/$SOURCE_REPOSITORY/actions/runs/$run_id/attempts/$run_attempt/jobs?per_page=100") ||
+  receipt=$(
+    gh api --paginate "repos/$SOURCE_REPOSITORY/actions/runs/$run_id/attempts/$run_attempt/jobs?per_page=100" |
+      jq -r --arg name "Record service release provenance ($ARTIFACT_NAME)" '
+        .jobs[] | select(.status == "completed" and .conclusion == "success")
+        | [.id, (.steps[] | select(.name == $name and .conclusion == "success") | .number)]
+        | select(length > 1) | @tsv'
+  ) ||
     fail 'unable to inspect the selected workflow attempt jobs'
   [[ $receipt =~ ^[1-9][0-9]*$'\t'[1-9][0-9]*$ ]] || fail 'no unique provenance step for the selected workflow attempt'
   IFS=$'\t' read -r job step <<<"$receipt"
