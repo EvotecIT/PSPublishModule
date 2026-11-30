@@ -58389,6 +58389,31 @@ and skip destinations that already completed.</maml:para>
           <dev:defaultValue>None</dev:defaultValue>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>VerificationTimeoutSeconds</maml:name>
+          <maml:description>
+            <maml:para>Maximum time to wait for public destinations after publishing. Defaults to 1800 seconds.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>VerifyPublished</maml:name>
+          <maml:description>
+            <maml:para>Checks recorded public NuGet.org packages, PowerShell Gallery modules and GitHub release assets.&#xD;
+Inspect the verification report for pending, failed or skipped checks. Retry the report without running the publisher again.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>Version</maml:name>
           <maml:description>
             <maml:para>Explicit release version used when VersionSource is Manual.</maml:para>
@@ -58531,6 +58556,31 @@ UseAsReleaseVersionSource. Package groups using AlignPackageVersions are raised 
 Publish runs persist a credential-free checkpoint for optional recovery. A normal invocation archives&#xD;
 an incomplete checkpoint and starts fresh; use ResumeIncompleteRelease to retain the exact versions&#xD;
 and skip destinations that already completed.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>VerificationTimeoutSeconds</maml:name>
+        <maml:description>
+          <maml:para>Maximum time to wait for public destinations after publishing. Defaults to 1800 seconds.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>VerifyPublished</maml:name>
+        <maml:description>
+          <maml:para>Checks recorded public NuGet.org packages, PowerShell Gallery modules and GitHub release assets.&#xD;
+Inspect the verification report for pending, failed or skipped checks. Retry the report without running the publisher again.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>

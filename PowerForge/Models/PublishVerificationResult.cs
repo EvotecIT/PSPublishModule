@@ -10,4 +10,10 @@ public sealed class PublishVerificationResult
 
     /// <summary>Human-readable verification summary.</summary>
     public string Summary { get; set; } = string.Empty;
+
+    /// <summary>Earliest UTC time when a throttled destination can be checked again.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? RetryNotBeforeUtc { get; set; }
+
+    internal bool Retryable { get; set; }
 }

@@ -101,7 +101,8 @@ public sealed partial class ModulePipelineRunner
                 state.PowerShellCompilationResult))
         {
             TypeAcceleratorSurfaceReport = state.TypeAcceleratorSurfaceReport,
-            PowerShellCompilationResult = state.PowerShellCompilationResult
+            PowerShellCompilationResult = state.PowerShellCompilationResult,
+            PublishedVerification = CreatePublishedVerificationReport(plan, state)
         };
 
         if (diagnosticsPolicy?.PolicyViolated == true)

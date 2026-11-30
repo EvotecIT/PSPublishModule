@@ -115,6 +115,12 @@ public sealed class ModulePipelineResult
     /// </summary>
     public ModulePublishResult[] PublishResults { get; }
 
+    /// <summary>Public destination verification when enabled for this release.</summary>
+    public PublishedReleaseVerificationReport? PublishedVerification { get; internal set; }
+
+    /// <summary>Path to the report for a verification-only retry.</summary>
+    public string? PublishedVerificationReportPath { get; internal set; }
+
     /// <summary>
     /// Package/project build results produced before the module lane.
     /// </summary>

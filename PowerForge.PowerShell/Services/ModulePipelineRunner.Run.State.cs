@@ -45,6 +45,8 @@ public sealed partial class ModulePipelineRunner
         public Dictionary<string, int> FinalizedLooseArtefactDirectoryUnixModes { get; } = new(PowerShellCompilationPathSafety.PathComparer);
         public Dictionary<string, string> FinalizedModulePayloadHashes { get; } = new(PowerShellCompilationPathSafety.PathComparer);
         public List<ModulePublishResult> PublishResults { get; } = new();
+        public Dictionary<string, PublishVerificationRequest[]> VerificationTargets { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<object, ProjectBuildHostExecutionResult> NuGetPublishResults { get; } = new();
         public List<ProjectBuildHostExecutionResult> ProjectBuildResults { get; } = new();
         public Dictionary<object, ProjectBuildHostExecutionResult> PackageBuildResultsBySegment { get; } = new();
         public List<ExternalAssetPreparationResult> ExternalAssetResults { get; } = new();

@@ -342,6 +342,7 @@ public sealed class ProjectBuildGitHubPublisher
                 ReleaseId = publishResult.ReleaseId,
                 CreatedRelease = publishResult.CreatedRelease,
                 ReleaseUrl = publishResult.ReleaseUrl,
+                AssetNames = publishResult.AssetNames,
                 ErrorMessage = publishResult.ErrorMessage
             });
         }
@@ -388,6 +389,7 @@ public sealed class ProjectBuildGitHubPublisher
             result.ReleaseId = publishResult.ReleaseId;
             result.CreatedRelease = publishResult.Succeeded && publishResult.ReleaseCreationSucceeded && !publishResult.ReusedExistingRelease;
             result.ReleaseUrl = publishResult.HtmlUrl;
+            result.AssetNames = assets.Select(static path => Path.GetFileName(path)!).ToArray();
             result.ErrorMessage = null;
             WriteGitHubPublishNotes(tag, publishResult);
         }

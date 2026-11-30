@@ -106,7 +106,9 @@ public sealed partial class ModulePipelineRunner {
         ExecuteActions(ModulePipelineActionStage.AfterPublish, plan, session, state);
         ValidatePublicationCheckpointIntegrity(state);
         ValidateDeliveredArtefactIntegrity(plan, state);
-        return BuildPipelineResult(spec, plan, state);
+        var result = BuildPipelineResult(spec, plan, state);
+        TrySavePublishedVerificationReport(plan, result, state);
+        return result;
     }
 
     private static void ValidatePublicationCheckpointIntegrity(ModulePipelineRunState state) {
