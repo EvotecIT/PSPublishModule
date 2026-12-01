@@ -56,6 +56,10 @@ internal sealed class DocumentationCommandHelp
     [DataMember(Name = "commandType")]
     public string CommandType { get; set; } = string.Empty;
 
+    /// <summary>Whether PowerShell supplies the standard WhatIf and Confirm parameters.</summary>
+    [DataMember(Name = "supportsShouldProcess", EmitDefaultValue = false)]
+    public bool SupportsShouldProcess { get; set; }
+
     /// <summary>Online help URI declared in the command's metadata, when available.</summary>
     [DataMember(Name = "helpUri")]
     public string? HelpUri { get; set; }

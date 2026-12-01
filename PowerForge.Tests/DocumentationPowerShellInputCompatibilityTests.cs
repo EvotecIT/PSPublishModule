@@ -51,7 +51,9 @@ function Get-AuthoredInputFixture {
     [CmdletBinding()]
     param(
         [Parameter(ValueFromPipeline = $true)]
-        [string] $InputObject
+        [string] $InputObject,
+
+        [string] $WhatIf
     )
 
     process { }
@@ -112,8 +114,15 @@ Export-ModuleMember -Function Install-InputFixture, Get-AuthoredInputFixture
                 Assert.Equal(2, installCommand.Descendants().Count(element => element.Name.LocalName == "syntaxItem"));
                 var authoredCommand = maml.Descendants().Single(element => element.Name.LocalName == "command" &&
                     element.Descendants().Any(child => child.Name.LocalName == "name" && child.Value == "Get-AuthoredInputFixture"));
-                Assert.DoesNotContain(authoredCommand.Descendants(), element =>
-                    element.Name.LocalName == "name" && (element.Value == "WhatIf" || element.Value == "Confirm"));
+                var authoredSyntax = Assert.Single(authoredCommand.Descendants(),
+                    element => element.Name.LocalName == "syntaxItem");
+                var customWhatIf = Assert.Single(authoredSyntax.Elements(), element =>
+                    element.Name.LocalName == "parameter" &&
+                    element.Elements().Any(child => child.Name.LocalName == "name" && child.Value == "WhatIf"));
+                var customValue = Assert.Single(customWhatIf.Elements(), child => child.Name.LocalName == "parameterValue");
+                Assert.Contains(customValue.Value, new[] { "String", "System.String" });
+                Assert.DoesNotContain(authoredSyntax.Descendants(), element =>
+                    element.Name.LocalName == "name" && element.Value == "Confirm");
 
                 var authored = Assert.Single(payload.Commands, item => item.Name == "Get-AuthoredInputFixture");
                 var authoredInput = Assert.Single(authored.Inputs);

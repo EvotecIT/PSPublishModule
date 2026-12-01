@@ -165,9 +165,11 @@ internal sealed class XmlDocCommentEnricher
                 if (member.PossibleValues.Length > 0)
                 {
                     var discovered = p.PossibleValues;
-                    p.PossibleValues = member.PossibleValues
+                    var accepted = member.PossibleValues
                         .Where(value => discovered is not { Count: > 0 } || discovered.Contains(value, StringComparer.Ordinal))
                         .ToList();
+                    if (accepted.Count > 0)
+                        p.PossibleValues = accepted;
                 }
             }
 
@@ -317,8 +319,7 @@ internal sealed class XmlDocCommentEnricher
                     alerts: ExtractAlerts(member).ToArray(),
                     inputs: ExtractInputs(member).ToArray(),
                     possibleValues: member.Element("possibleValues")?.Elements("value")
-                        .Select(value => value.Value.Trim())
-                        .Where(value => value.Length > 0)
+                        .Select(value => PowerShellDefaultValueFormatter.FormatDisplayText(value.Value))
                         .Distinct(StringComparer.Ordinal)
                         .ToArray() ?? Array.Empty<string>());
             }

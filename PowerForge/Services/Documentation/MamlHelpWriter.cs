@@ -161,7 +161,8 @@ internal sealed class MamlHelpWriter
             var parameters = (cmd.Parameters ?? Enumerable.Empty<DocumentationParameterHelp>())
                 .Where(p => set.ParameterNames is null ? ParameterInSet(p, setName) : set.ParameterNames.Contains(p.Name, StringComparer.OrdinalIgnoreCase))
                 .ToArray();
-            WriteSyntaxItem(writer, commandName, setName, parameters, set.Text, set.ParameterNames);
+            WriteSyntaxItem(writer, commandName, setName, parameters, set.Text,
+                cmd.SupportsShouldProcess ? set.ParameterNames : null);
         }
 
         writer.WriteEndElement(); // syntax
@@ -191,17 +192,14 @@ internal sealed class MamlHelpWriter
 
         // PowerShell lists these switches only on commands that support ShouldProcess.
         // Parameter details omit common parameters, so recover these two from the syntax set.
-        if (parameterNames is not null)
-        {
-            WriteShouldProcessSwitch("WhatIf", "Shows what would happen if the command runs.");
-            WriteShouldProcessSwitch("Confirm", "Prompts for confirmation before running the command.");
-        }
+        WriteShouldProcessSwitch("WhatIf", "Shows what would happen if the command runs.");
+        WriteShouldProcessSwitch("Confirm", "Prompts for confirmation before running the command.");
 
         writer.WriteEndElement(); // syntaxItem
 
         void WriteShouldProcessSwitch(string name, string description)
         {
-            if (!parameterNames!.Contains(name, StringComparer.OrdinalIgnoreCase) ||
+            if (parameterNames?.Contains(name, StringComparer.OrdinalIgnoreCase) != true ||
                 documented.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
                 return;
 

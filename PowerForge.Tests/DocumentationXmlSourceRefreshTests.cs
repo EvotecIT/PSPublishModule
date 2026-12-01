@@ -20,6 +20,12 @@ public sealed class DocumentationXmlSourceRefreshTests
                   <member name="P:Fixture.GetTest.Kind">
                     <possibleValues><value>Markdown</value><value>Code</value><value>Misspelled</value></possibleValues>
                   </member>
+                  <member name="P:Fixture.GetTest.Color">
+                    <possibleValues><value>Blue </value><value /></possibleValues>
+                  </member>
+                  <member name="P:Fixture.GetTest.Mode">
+                    <possibleValues><value>Misspelled</value></possibleValues>
+                  </member>
                 </members></doc>
                 """);
             var command = new DocumentationCommandHelp
@@ -29,7 +35,9 @@ public sealed class DocumentationXmlSourceRefreshTests
                 Inputs = new() { new() { Name = "System.String" } },
                 Parameters = new()
                 {
-                    new() { Name = "Kind", PossibleValues = new() { "Unknown", "Markdown", "Code" } }
+                    new() { Name = "Kind", PossibleValues = new() { "Unknown", "Markdown", "Code" } },
+                    new() { Name = "Color", PossibleValues = new() { "Red", "Blue ", "" } },
+                    new() { Name = "Mode", PossibleValues = new() { "Strict" } }
                 }
             };
             var payload = new DocumentationExtractionPayload { Commands = new() { command } };
@@ -43,7 +51,9 @@ public sealed class DocumentationXmlSourceRefreshTests
                     Assert.Equal("Use the file's literal path.", input.Description);
                 },
                 input => Assert.Equal("System.Management.Automation.PSObject", input.Name));
-            Assert.Equal(new[] { "Markdown", "Code" }, Assert.Single(command.Parameters).PossibleValues);
+            Assert.Equal(new[] { "Markdown", "Code" }, command.Parameters.Single(parameter => parameter.Name == "Kind").PossibleValues);
+            Assert.Equal(new[] { "Blue ", "" }, command.Parameters.Single(parameter => parameter.Name == "Color").PossibleValues);
+            Assert.Equal(new[] { "Strict" }, command.Parameters.Single(parameter => parameter.Name == "Mode").PossibleValues);
         }
         finally { root.Delete(recursive: true); }
     }
