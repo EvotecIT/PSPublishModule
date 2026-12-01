@@ -162,12 +162,9 @@ internal sealed class XmlDocCommentEnricher
                 if (string.IsNullOrWhiteSpace(desc)) desc = member.Body;
                 if (string.IsNullOrWhiteSpace(desc)) desc = member.Summary;
                 if (!string.IsNullOrWhiteSpace(desc)) p.Description = desc!;
-                if (p.HasEnumValues && member.EnumValues.Length > 0)
+                if (p.AcceptedEnumNames is { Count: > 0 } enumNames && member.EnumValues.Length > 0)
                 {
-                    var discovered = p.PossibleValues;
-                    var accepted = member.EnumValues
-                        .Where(value => discovered is not { Count: > 0 } || discovered.Contains(value, StringComparer.Ordinal))
-                        .ToList();
+                    var accepted = member.EnumValues.Where(enumNames.Contains).ToList();
                     if (accepted.Count > 0)
                         p.PossibleValues = accepted;
                 }
@@ -183,6 +180,7 @@ internal sealed class XmlDocCommentEnricher
                         ClrTypeName = input.ClrTypeName,
                         Description = input.Description
                     }).ToList();
+                    EnrichTypeDescriptions(cmd.Inputs.Where(input => string.IsNullOrWhiteSpace(input.Description)), xml);
                 }
                 else
                 {

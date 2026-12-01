@@ -341,12 +341,23 @@ internal static class DocumentationMetadataNormalizer
                 .ToList();
             if (!parameter.PossibleValuesNormalized)
             {
+                if (parameter.EnumPossibleValues is { Count: > 0 } enumNames)
+                {
+                    var validateSetComparer = parameter.ValidateSetCaseSensitive
+                        ? StringComparer.Ordinal
+                        : StringComparer.OrdinalIgnoreCase;
+                    var validateSet = parameter.HasValidateSet
+                        ? new HashSet<string>(parameter.PossibleValues ?? Enumerable.Empty<string>(), validateSetComparer)
+                        : null;
+                    parameter.AcceptedEnumNames = new HashSet<string>(
+                        enumNames.Where(name => validateSet is null || validateSet.Contains(name)),
+                        StringComparer.Ordinal);
+                }
                 parameter.PossibleValues = MergePossibleValues(
                     parameter.PossibleValues,
                     parameter.EnumPossibleValues,
                     parameter.HasValidateSet,
                     parameter.ValidateSetCaseSensitive);
-                parameter.HasEnumValues = parameter.EnumPossibleValues is { Count: > 0 };
                 parameter.EnumPossibleValues = new List<string>();
                 parameter.HasValidateSet = false;
                 parameter.ValidateSetCaseSensitive = false;

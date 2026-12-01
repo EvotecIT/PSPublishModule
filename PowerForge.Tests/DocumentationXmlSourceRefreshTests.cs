@@ -15,10 +15,15 @@ public sealed class DocumentationXmlSourceRefreshTests
                   <member name="T:Fixture.GetTest">
                     <inputType type="System.IO.FileInfo">Use the file's literal path.</inputType>
                     <inputType type="System.Management.Automation.PSObject">Supply a LiteralPath property.</inputType>
+                    <inputType type="Fixture.DeclaredInput" />
                   </member>
                   <member name="T:System.IO.FileInfo"><summary>A general file description.</summary></member>
+                  <member name="T:Fixture.DeclaredInput"><summary>A declared input description.</summary></member>
                   <member name="P:Fixture.GetTest.Kind">
                     <enumValues><value>Markdown</value><value>Code</value><value>Misspelled</value></enumValues>
+                  </member>
+                  <member name="P:Fixture.GetTest.StrictKind">
+                    <enumValues><value>Markdown</value><value>Code</value></enumValues>
                   </member>
                   <member name="P:Fixture.GetTest.Color">
                     <enumValues><value>Blue</value></enumValues>
@@ -35,7 +40,17 @@ public sealed class DocumentationXmlSourceRefreshTests
                 Inputs = new() { new() { Name = "System.String" } },
                 Parameters = new()
                 {
-                    new() { Name = "Kind", EnumPossibleValues = new() { "Unknown", "Markdown", "Code" } },
+                    new()
+                    {
+                        Name = "Kind", EnumPossibleValues = new() { "Unknown", "Markdown", "Code" },
+                        HasValidateSet = true, PossibleValues = new() { "Unknown", "Markdown", "code", "Misspelled" }
+                    },
+                    new()
+                    {
+                        Name = "StrictKind", EnumPossibleValues = new() { "Unknown", "Markdown", "Code" },
+                        HasValidateSet = true, ValidateSetCaseSensitive = true,
+                        PossibleValues = new() { "Unknown", "Markdown", "code" }
+                    },
                     new() { Name = "Color", HasValidateSet = true, PossibleValues = new() { "Red", "Blue", "Blue ", "" } },
                     new() { Name = "Mode", EnumPossibleValues = new() { "Strict" } }
                 }
@@ -51,8 +66,14 @@ public sealed class DocumentationXmlSourceRefreshTests
                     Assert.Equal("System.IO.FileInfo", input.Name);
                     Assert.Equal("Use the file's literal path.", input.Description);
                 },
-                input => Assert.Equal("System.Management.Automation.PSObject", input.Name));
+                input => Assert.Equal("System.Management.Automation.PSObject", input.Name),
+                input =>
+                {
+                    Assert.Equal("Fixture.DeclaredInput", input.Name);
+                    Assert.Equal("A declared input description.", input.Description);
+                });
             Assert.Equal(new[] { "Markdown", "Code" }, command.Parameters.Single(parameter => parameter.Name == "Kind").PossibleValues);
+            Assert.Equal(new[] { "Markdown" }, command.Parameters.Single(parameter => parameter.Name == "StrictKind").PossibleValues);
             Assert.Equal(new[] { "Red", "Blue", "Blue ", "" }, command.Parameters.Single(parameter => parameter.Name == "Color").PossibleValues);
             Assert.Equal(new[] { "Strict" }, command.Parameters.Single(parameter => parameter.Name == "Mode").PossibleValues);
         }
