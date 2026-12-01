@@ -52,17 +52,33 @@ public sealed partial class ArtefactBuilder
         foreach (var entry in copyPlan)
         {
             // Delivery files must not overwrite the module or dependency namespace.
-            if (IsSameOrBelowPath(entry.DestinationPath, modulesRoot) ||
-                IsSameOrBelowPath(entry.DestinationPath, requiredRoot) ||
-                IsSameOrBelowPath(modulesRoot, entry.DestinationPath) ||
-                IsSameOrBelowPath(requiredRoot, entry.DestinationPath))
-                throw new InvalidOperationException("Delivery files conflict with the configured modules directory.");
+            bool conflictsWithModules = OverlapsDeliveryModulePath(entry.DestinationPath, modulesRoot);
+            bool conflictsWithRequired = OverlapsDeliveryModulePath(entry.DestinationPath, requiredRoot);
+            if (conflictsWithModules || conflictsWithRequired)
+            {
+                var reservedPaths = new List<string>(2);
+                if (conflictsWithModules)
+                    reservedPaths.Add($"ModulesPath '{DisplayRelativeDeliveryPath(outputRoot, modulesRoot)}'");
+                if (conflictsWithRequired)
+                    reservedPaths.Add($"RequiredModulesPath '{DisplayRelativeDeliveryPath(outputRoot, requiredRoot)}'");
+                throw new InvalidOperationException(
+                    $"Delivery file '{DisplayRelativeDeliveryPath(stagingPath, entry.SourcePath)}' would be copied to " +
+                    $"'{DisplayRelativeDeliveryPath(outputRoot, entry.DestinationPath)}' in the {type} artefact, " +
+                    $"which conflicts with the reserved {string.Join(" and ", reservedPaths)}. " +
+                    "Set DeliveryPath to a separate folder for all delivery files, or use DeliveryMappings to give this file a different destination.");
+            }
             ValidateScriptDestinationDoesNotTraverseReparsePoint(entry.DestinationPath, outputRoot, "Delivery artefact files");
         }
         ValidateScriptDestinationDoesNotTraverseReparsePoint(outputRoot, outputRoot, "Delivery artefact output");
         ValidateScriptDestinationDoesNotTraverseReparsePoint(modulesRoot, outputRoot, "Delivery module directory");
         ValidateScriptDestinationDoesNotTraverseReparsePoint(requiredRoot, outputRoot, "Delivery dependency directory");
     }
+
+    private static bool OverlapsDeliveryModulePath(string file, string directory)
+        => IsSameOrBelowPath(file, directory) || IsSameOrBelowPath(directory, file);
+
+    private static string DisplayRelativeDeliveryPath(string root, string path)
+        => FrameworkCompatibility.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
 
     private static void ValidateDeliveryModulePath(string? path)
     {

@@ -82,6 +82,13 @@ needed. Use relative `ModulesPath` and `RequiredModulesPath` only when a differe
 module subdirectory is required. Delivery files cannot overwrite those module
 directories. Layout validation runs before existing output is cleared.
 
+If a packaged delivery file would land under `Modules/`, it overlaps the
+default module location. This can happen when the whole-tree layout promotes
+`Files/Modules/Setup.ps1` to `Modules/Setup.ps1`. Set `-DeliveryPath 'Support'` to
+copy the entire tree under `Support/`, or use `DeliveryMappings` to choose
+individual destinations while keeping a launcher at the bundle root. When you
+add mappings, list every file or directory you want copied out of the module.
+
 ### Choosing a different bundle structure
 
 Set `DeliveryPath` on each artefact to put delivery files in a relative folder.

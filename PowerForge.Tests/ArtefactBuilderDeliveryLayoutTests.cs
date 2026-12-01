@@ -287,16 +287,36 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
         Assert.Equal("keep", File.ReadAllText(marker));
     }
 
-    [Fact]
-    public void Build_DeliveryFilesCannotOverwriteModuleNamespace()
+    [Theory]
+    [InlineData(ArtefactType.Unpacked, false)]
+    [InlineData(ArtefactType.Packed, true)]
+    public void Build_DeliveryFileCollisionIdentifiesBothPathsAndPreservesOutput(ArtefactType type, bool mapped)
     {
         using var fixture = new Fixture();
-        Directory.CreateDirectory(Path.Combine(fixture.Staging, "Files", "Modules", "DemoModule"));
-        File.WriteAllText(Path.Combine(fixture.Staging, "Files", "Modules", "DemoModule", "DemoModule.psm1"), "wrong");
+        const string source = "Modules/DemoModule/DemoModule.psm1";
+        string sourcePath = Path.Combine(fixture.Staging, "Files", source);
+        Directory.CreateDirectory(Path.GetDirectoryName(sourcePath)!);
+        File.WriteAllText(sourcePath, "wrong");
+        var segment = fixture.Segment(type);
+        string destination = source;
+        string reservedPaths = "ModulesPath 'Modules' and RequiredModulesPath 'Modules'";
+        if (mapped)
+        {
+            segment.Configuration.RequiredModules.ModulesPath = "Application/Modules";
+            segment.Configuration.RequiredModules.Path = "Shared/Modules";
+            destination = "Shared/Modules";
+            reservedPaths = "RequiredModulesPath 'Shared/Modules'";
+            segment.Configuration.DeliveryMappings =
+                [new ArtefactCopyMapping { Source = source, Destination = destination }];
+        }
         string marker = Path.Combine(fixture.Output, "existing.txt");
         File.WriteAllText(marker, "keep");
 
-        Assert.Throws<InvalidOperationException>(() => fixture.Build(fixture.Segment(ArtefactType.Unpacked)));
+        var error = Assert.Throws<InvalidOperationException>(() => fixture.Build(segment));
+        Assert.Contains($"'Files/{source}' would be copied to '{destination}'", error.Message);
+        Assert.Contains($"conflicts with the reserved {reservedPaths}", error.Message);
+        Assert.Contains("DeliveryPath", error.Message);
+        Assert.Contains("DeliveryMappings", error.Message);
         Assert.Equal("keep", File.ReadAllText(marker));
     }
 
