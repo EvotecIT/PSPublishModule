@@ -31,21 +31,22 @@ public sealed partial class ArtefactBuilder
         if (type != ArtefactType.Packed && type != ArtefactType.Unpacked)
             throw new InvalidOperationException("Delivery layout is supported by Packed and Unpacked artefacts.");
         if (delivery?.Enable != true)
-            throw new InvalidOperationException("Delivery layout requires enabled delivery configuration.");
+            throw new InvalidOperationException(
+                "Delivery layout requires enabled delivery configuration. Enable New-ConfigurationDelivery (Delivery.Enable in JSON), or select the Module layout.");
         if (IsSameOrBelowPath(outputRoot, stagingPath) || IsSameOrBelowPath(stagingPath, outputRoot))
-            throw new InvalidOperationException("Delivery artefact output must not overlap module staging.");
+            throw new InvalidOperationException(
+                $"Delivery artefact Path resolves to '{outputRoot}', which overlaps StagingPath '{stagingPath}'. " +
+                "Choose an artefact Path outside staging that does not contain the staging directory.");
 
         // Both archive and folder bundles use relative module locations within their own root.
-        ValidateDeliveryModulePath(cfg.RequiredModules.Path);
-        ValidateDeliveryModulePath(cfg.RequiredModules.ModulesPath);
+        ValidateDeliveryModulePath("RequiredModulesPath", cfg.RequiredModules.Path);
+        ValidateDeliveryModulePath("ModulesPath", cfg.RequiredModules.ModulesPath);
         string requiredRoot = ArtefactLayoutPathResolver.ResolveRequiredModulesRootForUnpacked(
             cfg, outputRoot, moduleName, moduleVersion, preRelease);
         string modulesRoot = ArtefactLayoutPathResolver.ResolveModulesRootForUnpacked(
             cfg, outputRoot, requiredRoot, moduleName, moduleVersion, preRelease);
-        if (!IsSameOrBelowPath(requiredRoot, outputRoot) || !IsSameOrBelowPath(modulesRoot, outputRoot) ||
-            string.Equals(Path.GetFullPath(modulesRoot), Path.GetFullPath(outputRoot), GetArtefactPathComparison(outputRoot)) ||
-            string.Equals(Path.GetFullPath(requiredRoot), Path.GetFullPath(outputRoot), GetArtefactPathComparison(outputRoot)))
-            throw new InvalidOperationException("Delivery module paths must name subdirectories inside the artefact root.");
+        ValidateResolvedDeliveryModulePath("RequiredModulesPath", cfg.RequiredModules.Path, requiredRoot, outputRoot);
+        ValidateResolvedDeliveryModulePath("ModulesPath", cfg.RequiredModules.ModulesPath, modulesRoot, outputRoot);
 
         var copyPlan = ResolveDeliveryCopyPlan(cfg, stagingPath, outputRoot, information, delivery,
             includeScriptFolders, finalizedPayloadFiles);
@@ -80,10 +81,19 @@ public sealed partial class ArtefactBuilder
     private static string DisplayRelativeDeliveryPath(string root, string path)
         => FrameworkCompatibility.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
 
-    private static void ValidateDeliveryModulePath(string? path)
+    private static void ValidateDeliveryModulePath(string setting, string? path)
     {
         if (!string.IsNullOrWhiteSpace(path) && Path.IsPathRooted(PathValueResolver.NormalizeSeparators(path!)))
-            throw new InvalidOperationException("Delivery module paths must be relative to the artefact root.");
+            throw new InvalidOperationException(
+                $"Delivery {setting} '{path}' must be relative to the artefact root. Use a subdirectory such as 'Modules'.");
+    }
+
+    private static void ValidateResolvedDeliveryModulePath(string setting, string? path, string resolvedPath, string outputRoot)
+    {
+        if (!IsSameOrBelowPath(resolvedPath, outputRoot) ||
+            string.Equals(Path.GetFullPath(resolvedPath), Path.GetFullPath(outputRoot), GetArtefactPathComparison(outputRoot)))
+            throw new InvalidOperationException(
+                $"Delivery {setting} '{path}' resolves to '{resolvedPath}'. It must name a subdirectory inside the artefact root '{outputRoot}'.");
     }
 
     internal static string[] ResolveDeliveryOutputPaths(
@@ -114,16 +124,23 @@ public sealed partial class ArtefactBuilder
         string internalsRoot = Path.GetFullPath(Path.Combine(stagingPath, PathValueResolver.NormalizeSeparators(internalsPath)));
         if (!IsSameOrBelowPath(internalsRoot, stagingPath) ||
             IsSameOrBelowPath(stagingPath, internalsRoot))
-            throw new InvalidOperationException("Delivery internals must name a subdirectory inside module staging.");
+            throw new InvalidOperationException(
+                $"Delivery InternalsPath '{internalsPath}' resolves to '{internalsRoot}'. It must name a subdirectory inside StagingPath '{stagingPath}'.");
 
         string[] files = ResolveModulePackageSourceFiles(stagingPath, information, delivery, includeScriptFolders, finalizedPayloadFiles)
             .Where(path => IsSameOrBelowPath(path, internalsRoot))
             .ToArray();
         if (files.Length == 0)
-            throw new InvalidOperationException("Delivery layout has no packaged delivery files to copy to the artefact root.");
+        {
+            string detail = Directory.Exists(internalsRoot)
+                ? "No files under that folder are in the finalized module package. Check staging exclusions and package file selection."
+                : "That folder is missing from staging. Check InternalsPath and staging exclusions.";
+            throw new InvalidOperationException(
+                $"Delivery InternalsPath '{internalsPath}' resolves to '{internalsRoot}'. {detail}");
+        }
         string deliveryRoot = ArtefactLayoutPathResolver.ResolveDeliveryRoot(cfg, destinationRoot);
         if (cfg.DeliveryMappings is { Length: > 0 })
-            return ResolveMappedDeliveryCopyPlan(cfg.DeliveryMappings, internalsRoot, deliveryRoot, files);
+            return ResolveMappedDeliveryCopyPlan(cfg.DeliveryMappings, internalsRoot, deliveryRoot, destinationRoot, files);
         return CreateModulePackageCopyPlan(internalsRoot, deliveryRoot, files);
     }
 

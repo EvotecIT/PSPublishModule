@@ -148,6 +148,41 @@ public sealed class ModulePipelineDeliverySigningTests
     }
 
     [Fact]
+    public void Sign_WhenExclusionsRemoveAllMatches_ReportsTheEffectiveFilters()
+    {
+        if (OperatingSystem.IsMacOS()) return; // Ephemeral PFX imports require a keychain on macOS.
+
+        var root = Directory.CreateTempSubdirectory("powerforge-signing-filters-");
+        try
+        {
+            using var key = RSA.Create(2048);
+            var request = new CertificateRequest("CN=Signing filters fixture", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+            const string password = "fixture-password";
+            var signing = new SigningOptionsConfiguration
+            {
+                CertificatePFXBase64 = Convert.ToBase64String(cert.Export(X509ContentType.Pfx, password)),
+                CertificatePFXPassword = password
+            };
+            string path = Path.Combine(Directory.CreateDirectory(Path.Combine(root.FullName, "Files")).FullName, "Test.ps1");
+            File.WriteAllText(path, "# fixture");
+
+            var hosted = new PowerShellModulePipelineHostedOperations(new NullLogger());
+            var error = Assert.Throws<ModuleSigningException>(() => hosted.SignModuleOutput(
+                "TestModule", root.FullName, [path], ["*.ps1"], ["Files"], signing));
+
+            Assert.Contains("Considered 1 packaged file(s)", error.Message);
+            Assert.Contains("Include patterns [*.ps1] matched 1 file(s)", error.Message);
+            Assert.Contains("Exclude paths [Files] left 0", error.Message);
+            Assert.Contains("Signing.ExcludePaths", error.Message);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Run_WhenSigningIsDisabled_BuildsWithoutLoadingTheConfiguredPfx()
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));

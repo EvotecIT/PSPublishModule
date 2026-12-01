@@ -328,7 +328,41 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
         using var fixture = new Fixture();
         var segment = fixture.Segment(ArtefactType.Unpacked);
         segment.Configuration.RequiredModules.ModulesPath = modulePath;
-        Assert.Throws<InvalidOperationException>(() => fixture.Build(segment));
+        var error = Assert.Throws<InvalidOperationException>(() => fixture.Build(segment));
+        Assert.Contains($"ModulesPath '{modulePath}'", error.Message);
+        Assert.Contains(fixture.Output, error.Message);
+    }
+
+    [Theory]
+    [InlineData(false, "missing from staging")]
+    [InlineData(true, "No files under that folder are in the finalized module package")]
+    public void Build_DeliveryWithoutPackagedFilesExplainsTheStagingState(bool createFolder, string expectedReason)
+    {
+        using var fixture = new Fixture();
+        fixture.Delivery.InternalsPath = "Payload";
+        string payload = Path.Combine(fixture.Staging, "Payload");
+        if (createFolder)
+            Directory.CreateDirectory(payload);
+
+        var error = Assert.Throws<InvalidOperationException>(() => fixture.Build(fixture.Segment(ArtefactType.Unpacked)));
+
+        Assert.Contains("InternalsPath 'Payload'", error.Message);
+        Assert.Contains(payload, error.Message);
+        Assert.Contains(expectedReason, error.Message);
+    }
+
+    [Fact]
+    public void Build_DeliveryOutputOverlapIdentifiesBothPaths()
+    {
+        using var fixture = new Fixture();
+        var segment = fixture.Segment(ArtefactType.Unpacked);
+        segment.Configuration.Path = Path.Combine(fixture.Staging, "Bundle");
+
+        var error = Assert.Throws<InvalidOperationException>(() => fixture.Build(segment));
+
+        Assert.Contains($"Path resolves to '{segment.Configuration.Path}'", error.Message);
+        Assert.Contains($"StagingPath '{fixture.Staging}'", error.Message);
+        Assert.False(Directory.Exists(segment.Configuration.Path));
     }
 
     [Fact]

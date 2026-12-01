@@ -2,7 +2,7 @@
 
 ## Unreleased
 ### What's Changed
-- Name the source file, bundle destination and reserved module paths when delivery files collide with the module layout. The error points to `DeliveryPath` and `DeliveryMappings` for moving the files.
+- Explain delivery collisions, missing staged delivery folders, and invalid module locations with the affected paths and settings. Report the effective signing filters when they leave no files to sign, and list the artefacts the build produced when a GitHub release needs a ZIP.
 - Check the configured code-signing certificate before a signed module build stages files, including when delivery signing enables signing. Invalid or unavailable certificates stop the build early. Plan-only and unsigned builds leave signing credentials untouched.
 - Set `PowerForgePackaging=true` on every restore, build, pack and evaluation of a project build, so a project can keep packaging-only settings out of ordinary restores. A RID-specific .NET tool can list its `ToolPackageRuntimeIdentifiers` and `RuntimeIdentifiers` only under that condition, and normal restores no longer download every platform's runtime, app host and ReadyToRun packs.
 - Import binary modules without loading `Microsoft.PowerShell.Utility`. The generated `.psm1` used `Add-Type`, `Select-Object`, `Set-Alias`, `New-Object` and `Remove-Variable`, and the first use of any of them imports that module, which costs about 110 ms in a fresh PowerShell 7.6 process. The loader now comes in through `Import-Module`, binary-module aliases are defined at the module scope through the alias provider, and the rest uses .NET or session state calls. Windows PowerShell preloads the generated dependency list in one compiled call after checking for version conflicts.

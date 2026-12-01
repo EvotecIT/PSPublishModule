@@ -693,7 +693,7 @@ public sealed partial class ModulePublisher
 
         var isPreRelease = !string.IsNullOrWhiteSpace(plan.PreRelease) && !publish.DoNotMarkAsPreRelease;
 
-        var selected = SelectPackedArtefacts(artefactResults, publish.ID);
+        var selected = SelectPackedArtefacts(artefactResults, publish.ID, owner, repo, tag);
         ValidateDirectGitHubArtefactAssets(selected);
         var assets = selected
             .SelectMany(static artefact => new[] { artefact.OutputPath }.Concat(artefact.EvidencePaths))
@@ -740,14 +740,25 @@ public sealed partial class ModulePublisher
         return ModulePathTokenFormatter.ReplacePathTokens(publish.OverwriteTagName!, moduleName, resolvedVersion, preRelease);
     }
 
-    private static ArtefactBuildResult[] SelectPackedArtefacts(IReadOnlyList<ArtefactBuildResult> artefactResults, string? id)
+    private static ArtefactBuildResult[] SelectPackedArtefacts(
+        IReadOnlyList<ArtefactBuildResult> artefactResults, string? id, string owner, string repository, string tag)
     {
-        var packed = (artefactResults ?? Array.Empty<ArtefactBuildResult>())
+        var packed = artefactResults
             .Where(a => a is not null && (a.Type == ArtefactType.Packed || a.Type == ArtefactType.ScriptPacked))
             .ToArray();
 
         if (packed.Length == 0)
-            throw new InvalidOperationException("No packed artefacts were produced; cannot publish.");
+        {
+            var produced = artefactResults.Where(static artefact => artefact is not null)
+                .Select(static artefact => string.IsNullOrWhiteSpace(artefact.Id) ? artefact.Type.ToString() : $"{artefact.Type} (ID '{artefact.Id}')")
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            string producedText = produced.Length == 0 ? "(none)" : string.Join(", ", produced);
+            string requested = string.IsNullOrWhiteSpace(id) ? string.Empty : $" Publish requests artefact ID '{id}'.";
+            throw new InvalidOperationException(
+                $"GitHub release {owner}/{repository} tag '{tag}' needs a Packed or ScriptPacked artefact.{requested} " +
+                $"Produced artefacts [{producedText}]. Enable a Packed or ScriptPacked artefact in the build configuration.");
+        }
 
         if (string.IsNullOrWhiteSpace(id))
             return new[] { packed[0] };
