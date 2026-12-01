@@ -156,34 +156,47 @@ public sealed partial class AppStoreConnectClient
             GetUploadOperations(attributes, "uploadOperations"));
     }
 
-    internal sealed record DuoLibraryImage(string Id, string? ReferenceName, string? FileName, long? FileSize,
-        string? State, string? SpecId, long? Width, long? Height, AppStoreConnectUploadOperation[] UploadOperations)
+    internal sealed class DuoLibraryImage(string id, string? referenceName, string? fileName, long? fileSize,
+        string? state, string? specId, long? width, long? height, AppStoreConnectUploadOperation[] uploadOperations)
     {
+        internal string Id { get; } = id;
+        internal string? ReferenceName { get; } = referenceName;
+        internal string? FileName { get; } = fileName;
+        internal long? FileSize { get; } = fileSize;
+        internal string? State { get; } = state;
+        internal string? SpecId { get; } = specId;
+        internal long? Width { get; } = width;
+        internal long? Height { get; } = height;
+        internal AppStoreConnectUploadOperation[] UploadOperations { get; } = uploadOperations;
+
         internal bool CanPlace => State is "PREPARE_FOR_SUBMISSION" or "READY_FOR_REVIEW" or
             "WAITING_FOR_REVIEW" or "IN_REVIEW" or "ACCEPTED" or "APPROVED";
     }
 
-    internal sealed record DuoScreenshotPlacement(string Id, string? State, DuoLibraryImage Image)
+    internal sealed class DuoScreenshotPlacement(string id, string? state, DuoLibraryImage image)
     {
+        internal string Id { get; } = id;
+
         internal AppStoreConnectScreenshotInfo ToScreenshot() => new()
         {
-            Id = Id, FileName = Image.FileName, FileSize = Image.FileSize,
-            SourceFileChecksum = Image.ReferenceName?.StartsWith("sha256-", StringComparison.Ordinal) == true
-                ? Image.ReferenceName.Substring("sha256-".Length) : null,
-            AssetToken = Image.Id,
-            ImageAssetWidth = Image.Width,
-            ImageAssetHeight = Image.Height,
-            AssetDeliveryState = Image.CanPlace && (State == "ACTIVE" || State is
+            Id = Id, FileName = image.FileName, FileSize = image.FileSize,
+            SourceFileChecksum = image.ReferenceName?.StartsWith("sha256-", StringComparison.Ordinal) == true
+                ? image.ReferenceName.Substring("sha256-".Length) : null,
+            AssetToken = image.Id,
+            ImageAssetWidth = image.Width,
+            ImageAssetHeight = image.Height,
+            AssetDeliveryState = image.CanPlace && (state == "ACTIVE" || state is
                 "PARENT_PREPARE_FOR_SUBMISSION" or "PARENT_READY_FOR_REVIEW" or "PARENT_WAITING_FOR_REVIEW" or
-                "PARENT_IN_REVIEW" or "PARENT_ACCEPTED" or "PARENT_APPROVED") ? "COMPLETE" : State
+                "PARENT_IN_REVIEW" or "PARENT_ACCEPTED" or "PARENT_APPROVED") ? "COMPLETE" : state
         };
     }
 
-    internal sealed record DuoImageSpec(string Id, int MinWidth, int MaxWidth, int MinHeight, int MaxHeight,
-        long MaxFileSize, string[] FileExtensions)
+    internal sealed class DuoImageSpec(string id, int minWidth, int maxWidth, int minHeight, int maxHeight,
+        long maxFileSize, string[] fileExtensions)
     {
+        internal string Id { get; } = id;
         internal bool Matches(int width, int height, long length, string extension)
-            => width >= MinWidth && width <= MaxWidth && height >= MinHeight && height <= MaxHeight &&
-               length <= MaxFileSize && FileExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
+            => width >= minWidth && width <= maxWidth && height >= minHeight && height <= maxHeight &&
+               length <= maxFileSize && fileExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
     }
 }
