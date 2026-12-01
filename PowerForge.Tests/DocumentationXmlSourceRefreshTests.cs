@@ -36,7 +36,7 @@ public sealed class DocumentationXmlSourceRefreshTests
                 Parameters = new()
                 {
                     new() { Name = "Kind", EnumPossibleValues = new() { "Unknown", "Markdown", "Code" } },
-                    new() { Name = "Color", PossibleValues = new() { "Red", "Blue", "Blue ", "" } },
+                    new() { Name = "Color", HasValidateSet = true, PossibleValues = new() { "Red", "Blue", "Blue ", "" } },
                     new() { Name = "Mode", EnumPossibleValues = new() { "Strict" } }
                 }
             };
