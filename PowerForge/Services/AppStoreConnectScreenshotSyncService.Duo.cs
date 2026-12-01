@@ -175,12 +175,7 @@ public sealed partial class AppStoreConnectScreenshotSyncService
         {
             while (true)
             {
-                snapshot.ValidateUnchanged();
-                var placements = await _client.GetDuoScreenshotPlacementsAsync(localizationId, timeout.Token).ConfigureAwait(false);
-                var actual = placements.Select(static placement => placement.ToScreenshot()).ToArray();
-                if (actual.Select(static screenshot => screenshot.Id).SequenceEqual(ids, StringComparer.Ordinal) &&
-                    actual.Select(static screenshot => screenshot.SourceFileChecksum).SequenceEqual(sha256, StringComparer.OrdinalIgnoreCase) &&
-                    actual.All(static screenshot => screenshot.AssetDeliveryState == "COMPLETE"))
+                if (await DuoPlacementsMatchAsync(localizationId, ids, sha256, snapshot, timeout.Token).ConfigureAwait(false))
                     return;
 
                 await _delay(ReplacementInventoryPollInterval, timeout.Token).ConfigureAwait(false);
@@ -190,5 +185,16 @@ public sealed partial class AppStoreConnectScreenshotSyncService
         {
             throw new InvalidOperationException("App Store Connect did not return the expected active iPhone Duo placements in order.");
         }
+    }
+
+    private async Task<bool> DuoPlacementsMatchAsync(string localizationId, IReadOnlyList<string> ids, string[] sha256,
+        ScreenshotSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        snapshot.ValidateUnchanged();
+        var placements = await _client.GetDuoScreenshotPlacementsAsync(localizationId, cancellationToken).ConfigureAwait(false);
+        var actual = placements.Select(static placement => placement.ToScreenshot()).ToArray();
+        return actual.Select(static screenshot => screenshot.Id).SequenceEqual(ids, StringComparer.Ordinal) &&
+               actual.Select(static screenshot => screenshot.SourceFileChecksum).SequenceEqual(sha256, StringComparer.OrdinalIgnoreCase) &&
+               actual.All(static screenshot => screenshot.AssetDeliveryState == "COMPLETE");
     }
 }

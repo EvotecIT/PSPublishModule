@@ -331,18 +331,15 @@ public sealed partial class AppStoreConnectScreenshotSyncService
 
         if (request.ReplaceExisting)
         {
-            var mixedReplacement = replacementInventories.Count > 0 && duoPlacementInventory.HasValue;
+            Func<CancellationToken, Task<bool>>? checkDuo = replacementInventories.Count > 0 && duoPlacementInventory is { } duo
+                ? token => DuoPlacementsMatchAsync(localization.Id, duo.Ids, duo.Hashes, screenshotSnapshot, token)
+                : null;
             await ValidateExactReplacementInventoriesAsync(
                     replacementInventories,
                     screenshotSnapshot,
                     cancellationToken,
-                    verifySingleSet: mixedReplacement)
+                    checkDuo)
                 .ConfigureAwait(false);
-            if (mixedReplacement && duoPlacementInventory is { } duo)
-            {
-                await WaitForDuoPlacementsAsync(localization.Id, duo.Ids, duo.Hashes, screenshotSnapshot,
-                    cancellationToken).ConfigureAwait(false);
-            }
         }
 
         return new AppStoreConnectScreenshotSyncResult
