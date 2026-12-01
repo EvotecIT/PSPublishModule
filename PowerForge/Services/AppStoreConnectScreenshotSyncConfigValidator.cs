@@ -293,6 +293,7 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
     {
         var dimensions = new List<string>();
         var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var allowDifferentSizes = AppStoreConnectClient.IsDuoScreenshotGroup(set.ScreenshotDisplayType.Trim());
         var allowed = (set.AllowedDimensions ?? Array.Empty<string>())
             .Where(static value => !string.IsNullOrWhiteSpace(value))
             .Select(static value => value.Trim().ToLowerInvariant())
@@ -335,7 +336,14 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
                 hashes[hash] = info.Name;
         }
 
-        if (quality.RequireConsistentDimensions &&
+        if (allowDifferentSizes)
+        {
+            var missing = allowed.Except(dimensions, StringComparer.OrdinalIgnoreCase).ToArray();
+            if (missing.Length > 0)
+                messages.Add($"iPhone Duo screenshots are missing these display sizes: {string.Join(", ", missing)}.");
+        }
+
+        if (!allowDifferentSizes && quality.RequireConsistentDimensions &&
             dimensions.Where(static value => value != "unknown").Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any())
         {
             messages.Add("Screenshots in the same display set must use consistent dimensions.");

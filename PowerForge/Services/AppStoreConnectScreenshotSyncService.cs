@@ -62,19 +62,23 @@ public sealed partial class AppStoreConnectScreenshotSyncService
             spec.Locale,
             limit: 10,
             cancellationToken).ConfigureAwait(false)).FirstOrDefault();
-        var existingSets = localization is null
+        var existingSets = localization is null || spec.ScreenshotSets.All(set =>
+                AppStoreConnectClient.IsDuoScreenshotGroup(set.ScreenshotDisplayType.Trim()))
             ? Array.Empty<AppStoreConnectScreenshotSetInfo>()
             : await _client.GetScreenshotSetsAsync(localization.Id, limit: 200, cancellationToken).ConfigureAwait(false);
         var remoteInventory = new List<AppStoreConnectReleaseScreenshotSetReadiness>();
         foreach (var sourceSet in spec.ScreenshotSets)
         {
             var displayType = sourceSet.ScreenshotDisplayType.Trim();
+            var isDuo = AppStoreConnectClient.IsDuoScreenshotGroup(displayType);
             var set = existingSets.FirstOrDefault(candidate =>
                 string.Equals(candidate.ScreenshotDisplayType, displayType, StringComparison.OrdinalIgnoreCase));
-            var screenshots = set is null
-                ? Array.Empty<AppStoreConnectScreenshotInfo>()
-                : await _client.GetScreenshotsAsync(set.Id, limit: 200, cancellationToken).ConfigureAwait(false);
-            var inventorySet = CreateRemoteInventorySet(displayType, set?.Id, screenshots);
+            var screenshots = isDuo && localization is not null
+                ? await ReadDuoScreenshotsAsync(localization.Id, cancellationToken).ConfigureAwait(false)
+                : set is null
+                    ? Array.Empty<AppStoreConnectScreenshotInfo>()
+                    : await _client.GetScreenshotsAsync(set.Id, limit: 200, cancellationToken).ConfigureAwait(false);
+            var inventorySet = CreateRemoteInventorySet(displayType, isDuo ? localization?.Id : set?.Id, screenshots);
             inventorySet.Locale = spec.Locale;
             remoteInventory.Add(inventorySet);
         }
@@ -196,14 +200,21 @@ public sealed partial class AppStoreConnectScreenshotSyncService
             cancellationToken).ConfigureAwait(false)).FirstOrDefault()
             ?? throw new InvalidOperationException($"Localization '{spec.Locale}' was not found for App Store version '{version.Id}'.");
 
-        var existingSets = await _client.GetScreenshotSetsAsync(
-            localization.Id,
-            limit: 200,
-            cancellationToken).ConfigureAwait(false);
+        var existingSets = preflightedSets.All(set => AppStoreConnectClient.IsDuoScreenshotGroup(set.ScreenshotDisplayType))
+            ? Array.Empty<AppStoreConnectScreenshotSetInfo>()
+            : await _client.GetScreenshotSetsAsync(localization.Id, limit: 200, cancellationToken).ConfigureAwait(false);
 
         var plannedSets = new List<PlannedScreenshotSet>();
         foreach (var preflightedSet in preflightedSets)
         {
+            if (AppStoreConnectClient.IsDuoScreenshotGroup(preflightedSet.ScreenshotDisplayType))
+            {
+                var placements = await ReadDuoScreenshotsAsync(localization.Id, cancellationToken).ConfigureAwait(false);
+                var group = new AppStoreConnectScreenshotSetInfo { Id = localization.Id, ScreenshotDisplayType = AppStoreConnectClient.IphoneDuoScreenshotGroup };
+                plannedSets.Add(new PlannedScreenshotSet(preflightedSet, group, placements));
+                continue;
+            }
+
             var set = existingSets.FirstOrDefault(candidate =>
                 string.Equals(candidate.ScreenshotDisplayType, preflightedSet.ScreenshotDisplayType, StringComparison.OrdinalIgnoreCase));
             AppStoreConnectScreenshotInfo[] existingScreenshots = Array.Empty<AppStoreConnectScreenshotInfo>();
@@ -240,6 +251,13 @@ public sealed partial class AppStoreConnectScreenshotSyncService
         foreach (var plannedSet in plannedSets)
         {
             var displayType = plannedSet.Preflighted.ScreenshotDisplayType;
+            if (AppStoreConnectClient.IsDuoScreenshotGroup(displayType))
+            {
+                results.Add(await SyncDuoSetAsync(request, localization.Id, plannedSet, screenshotSnapshot,
+                    cancellationToken).ConfigureAwait(false));
+                continue;
+            }
+
             var set = plannedSet.ScreenshotSet;
             if (set is null)
             {
@@ -319,6 +337,10 @@ public sealed partial class AppStoreConnectScreenshotSyncService
             ScreenshotSets = results.ToArray()
         };
     }
+
+    private async Task<AppStoreConnectScreenshotInfo[]> ReadDuoScreenshotsAsync(string localizationId, CancellationToken cancellationToken)
+        => (await _client.GetDuoScreenshotPlacementsAsync(localizationId, cancellationToken).ConfigureAwait(false))
+            .Select(static placement => placement.ToScreenshot()).ToArray();
 
     private static AppStoreConnectReleaseScreenshotSetReadiness CreateRemoteInventorySet(
         string displayType,

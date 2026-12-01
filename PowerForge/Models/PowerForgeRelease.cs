@@ -294,6 +294,9 @@ internal sealed class PowerForgeReleaseRequest
     /// <summary>Reuse already-delivered remote screenshots instead of publishing local screenshot bytes.</summary>
     public bool AppleShipReuseRemoteScreenshots { get; set; } = true;
 
+    /// <summary>Submit explicitly selected external TestFlight targets to Beta App Review as part of Ship.</summary>
+    public bool AppleShipSubmitBetaReview { get; set; }
+
     /// <summary>Checkpoint-only archive hashes keyed by stable Apple target name.</summary>
     internal Dictionary<string, string> AppleExpectedArchiveSha256ByTarget { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

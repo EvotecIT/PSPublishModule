@@ -607,11 +607,16 @@ function Assert-ScreenshotPublicationBinding {
                 ($null -ne $_.VersionString -and $_.VersionString.Equals($selectedVersion, [StringComparison]::OrdinalIgnoreCase))
             return $appIdMatches -and $versionMatches
         })
-        if ($matchingConfigs.Count -ne 1) {
-            $reason = if ($matchingConfigs.Count -eq 0) { 'No' } else { 'Multiple' }
-            throw "$reason screenshot configurations match selected Apple app '$([string]$selectedApp.name)' version '$selectedVersion' platform '$([string]$selectedApp.platform)'."
+        if ($matchingConfigs.Count -eq 0) {
+            throw "No screenshot configurations match selected Apple app '$([string]$selectedApp.name)' version '$selectedVersion' platform '$([string]$selectedApp.platform)'."
         }
-        $selectedConfigs[$matchingConfigs[0].Path] = $matchingConfigs[0]
+        foreach ($locale in @($matchingConfigs | Group-Object { ([string]$_.Spec.Locale).Trim() })) {
+            if ($locale.Count -ne 1 -or [string]::IsNullOrWhiteSpace($locale.Name)) {
+                throw "Screenshot configurations for '$([string]$selectedApp.name)' must name one unique locale per mapping."
+            }
+            $match = $locale.Group[0]
+            $selectedConfigs[$match.Path] = $match
+        }
     }
 
     foreach ($selectedConfig in $selectedConfigs.Values) {

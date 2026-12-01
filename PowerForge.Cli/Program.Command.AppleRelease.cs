@@ -8,7 +8,7 @@ internal static partial class Program
         "[--config <release.json>] [--plan] [--validate] [--confirm-apple-action] " +
         "[--apple-version <marketing-version-or-X-pattern>] [--apple-source-commit <sha>] [--apple-expected-plan-sha256 <sha256>] " +
         "[--apple-adopt-existing-build] " +
-        "[--apple-testflight-target <Name[,Name...]>] [--apple-app-store-target <Name[,Name...]>] [--apple-sync-screenshots] " +
+        "[--apple-testflight-target <Name[,Name...]>] [--apple-app-store-target <Name[,Name...]>] [--apple-sync-screenshots] [--apple-submit-beta-review] " +
         "[--apple-resume|--no-apple-resume] [--apple-wait|--no-apple-wait] " +
         "[--apple-timeout-seconds <seconds>] [--apple-poll-seconds <seconds>] " +
         "[--target <Name[,Name...]>] [--summary] [--output json]. " +
@@ -85,7 +85,8 @@ internal static partial class Program
             "--no-apple-wait",
             "--summary",
             "--apple-resolve-target-identities",
-            "--apple-sync-screenshots"
+            "--apple-sync-screenshots",
+            "--apple-submit-beta-review"
         };
         var options = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {

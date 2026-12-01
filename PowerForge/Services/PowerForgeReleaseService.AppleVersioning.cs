@@ -275,7 +275,8 @@ internal sealed partial class PowerForgeReleaseService
         {
             var state = ReadAppleReleaseState(plan, app);
             var platform = AssertSinglePlatformState(state, app);
-            if (RequiresReadyAppleBetaPlanBuild(plan, app) &&
+            if ((RequiresReadyAppleBetaPlanBuild(plan, app) ||
+                 (plan.Action == PowerForgeAppleReleaseAction.Ship && plan.AdoptExistingBuild)) &&
                 (string.IsNullOrWhiteSpace(platform.MatchedBuild?.Id) ||
                  platform.MatchedBuild?.Expired != false ||
                  (!plan.AllowUnprocessedTestFlightBuild &&
@@ -751,6 +752,18 @@ internal sealed partial class PowerForgeReleaseService
 
         var storeApps = plan.Apps.Where(UsesAppStoreConnect).ToArray();
         var requested = plan.RequestedMarketingVersion!.Trim();
+        if (plan.Action == PowerForgeAppleReleaseAction.Ship && plan.AdoptExistingBuild)
+        {
+            if (!string.Equals(requested, current.MarketingVersion, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Apple Ship adoption requires the exact marketing version in the checked-in Apple version source.");
+
+            var adopted = source.Update(plan.VersionSourcePath!, approvedContent, current.MarketingVersion,
+                current.BuildNumber, highestRemoteBuildNumber: 0, whatIf: true);
+            adopted.RequestedMarketingVersion = requested;
+            adopted.SourcePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, plan.VersionSourcePath!).Replace('\\', '/');
+            return adopted;
+        }
+
         var resumed = ResolveApprovedAppleShipVersion(plan, current, requested);
         if (resumed is not null)
             return resumed;

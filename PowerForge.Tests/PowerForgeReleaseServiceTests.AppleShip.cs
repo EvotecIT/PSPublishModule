@@ -146,6 +146,62 @@ public sealed partial class PowerForgeReleaseServiceTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Execute_AppleShipPlan_adopts_exact_build_or_stops_without_allocating(bool buildExists)
+    {
+        var root = CreateSandbox();
+        try
+        {
+            CreateXcodeProject(root, "CasaRay.xcodeproj", "1.6.0", "14");
+            WriteXcodeGenVersionSource(root, "1.6.0", "14");
+            var keyPath = Path.Combine(root, "AuthKey_TEST.p8");
+            File.WriteAllText(keyPath, "private-key");
+            var spec = CreateAppleAutomationSpec(root, keyPath);
+            spec.AppleApps!.Automation.VersionSourcePath = "project.yml";
+            spec.AppleApps.Apps.Single().TestFlightPolicy = AppleTestFlightPolicy.External;
+
+            var service = CreateAppleAutomationService(request =>
+            {
+                var state = CreateReleaseState(request, buildExists ? "VALID" : null);
+                if (state.Platforms.Single().MatchedBuild is { } build)
+                    build.Expired = false;
+                return state;
+            }, getHighestAppleBuildNumber: (_, _, _) => throw new InvalidOperationException("Existing build mode must not allocate a build."));
+            var request = new PowerForgeReleaseRequest
+            {
+                ConfigPath = Path.Combine(root, "powerforge.release.json"),
+                PlanOnly = true,
+                AppleAction = PowerForgeAppleReleaseAction.Ship,
+                AppleMarketingVersion = "1.6.0",
+                AppleSourceCommit = AppleShipPlanSourceCommit,
+                AppleShipTestFlightTargets = ["CasaRay iOS"],
+                AppleShipSubmitBetaReview = true,
+                AppleAdoptExistingBuild = true
+            };
+
+            if (buildExists)
+            {
+                var result = service.Execute(spec, request);
+                Assert.True(result.Success, result.ErrorMessage);
+                Assert.Equal(PowerForgeAppleShipPhase.Release, result.AppleReceipt!.ShipPhase);
+                Assert.Equal("14", Assert.Single(result.AppleReceipt.Targets).Build);
+                Assert.Equal("build-id", Assert.Single(result.AppleReceipt.Targets).BuildId);
+                Assert.True(result.AppleAppPlan!.SubmitTestFlightBetaReview);
+            }
+            else
+            {
+                var exception = Assert.Throws<InvalidOperationException>(() => service.Execute(spec, request));
+                Assert.Contains("exact matched", exception.Message, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
     [Fact]
     public void Execute_AppleShipPlan_StopsAtVersionCheckpointAndBindsIntent()
     {

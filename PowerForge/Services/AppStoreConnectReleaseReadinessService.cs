@@ -173,20 +173,26 @@ public sealed partial class AppStoreConnectReleaseReadinessService
             return Array.Empty<AppStoreConnectReleaseScreenshotSetReadiness>();
         }
 
-        var sets = await _client.GetScreenshotSetsAsync(localizationId, limit: 200, cancellationToken).ConfigureAwait(false);
+        var sets = requiredTypes.All(AppStoreConnectClient.IsDuoScreenshotGroup)
+            ? Array.Empty<AppStoreConnectScreenshotSetInfo>()
+            : await _client.GetScreenshotSetsAsync(localizationId, limit: 200, cancellationToken).ConfigureAwait(false);
         var result = new List<AppStoreConnectReleaseScreenshotSetReadiness>();
         foreach (var displayType in requiredTypes)
         {
             var set = sets.FirstOrDefault(candidate =>
                 string.Equals(candidate.ScreenshotDisplayType, displayType, StringComparison.OrdinalIgnoreCase));
-            if (set is null)
+            var isDuo = AppStoreConnectClient.IsDuoScreenshotGroup(displayType);
+            if (set is null && !isDuo)
             {
                 AddCheck(checks, $"screenshots.{displayType}", false, $"Screenshot set '{displayType}' was not found.");
                 result.Add(new AppStoreConnectReleaseScreenshotSetReadiness { Locale = request.Locale, ScreenshotDisplayType = displayType });
                 continue;
             }
 
-            var screenshots = await _client.GetScreenshotsAsync(set.Id, limit: 200, cancellationToken).ConfigureAwait(false);
+            var screenshots = isDuo
+                ? (await _client.GetDuoScreenshotPlacementsAsync(localizationId, cancellationToken).ConfigureAwait(false))
+                    .Select(static placement => placement.ToScreenshot()).ToArray()
+                : await _client.GetScreenshotsAsync(set!.Id, limit: 200, cancellationToken).ConfigureAwait(false);
             var deliveryStates = screenshots
                 .Select(static screenshot => screenshot.AssetDeliveryState)
                 .Where(static state => !string.IsNullOrWhiteSpace(state))
@@ -205,7 +211,7 @@ public sealed partial class AppStoreConnectReleaseReadinessService
             {
                 Locale = request.Locale,
                 ScreenshotDisplayType = displayType,
-                ScreenshotSetId = set.Id,
+                ScreenshotSetId = isDuo ? localizationId : set!.Id,
                 Count = screenshots.Length,
                 AssetDeliveryStates = deliveryStates,
                 FileNames = fileNames,
@@ -223,6 +229,20 @@ public sealed partial class AppStoreConnectReleaseReadinessService
             AddCheck(checks, $"screenshots.{displayType}.count", enough, enough
                 ? $"Screenshot set '{displayType}' has {screenshots.Length} screenshot(s)."
                 : $"Screenshot set '{displayType}' has {screenshots.Length} screenshot(s), below required minimum {Math.Max(1, request.MinimumScreenshotsPerSet)}.");
+
+            if (isDuo)
+            {
+                var requiredDimensions = request.ScreenshotSpec?.ScreenshotSets
+                    .FirstOrDefault(mapping => AppStoreConnectClient.IsDuoScreenshotGroup(mapping.ScreenshotDisplayType))
+                    ?.AllowedDimensions ?? Array.Empty<string>();
+                var seenDimensions = screenshots.Where(screenshot => screenshot.AssetDeliveryState == "COMPLETE")
+                    .Select(screenshot => $"{screenshot.ImageAssetWidth}x{screenshot.ImageAssetHeight}")
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var missing = requiredDimensions.Where(dimension => !seenDimensions.Contains(dimension)).ToArray();
+                if (missing.Length > 0)
+                    AddCheck(checks, $"screenshots.{displayType}.dimensions", false,
+                        $"iPhone Duo screenshots are missing these display sizes: {string.Join(", ", missing)}.");
+            }
 
             if (request.RequireCompleteScreenshots)
             {
