@@ -102,6 +102,10 @@ public sealed partial class ModulePipelineRunner
                 session.Progress(session.PrepareStep, 0, 0, "Embedding module dependencies");
                 EmbedModuleDependencies(plan, buildResult);
             }
+            else
+            {
+                EmbeddedModuleDependencyService.ValidateStagedRefreshComplete(buildResult.StagingPath, plan.Delivery);
+            }
             session.Done(session.PrepareStep);
         }
         catch (Exception ex)

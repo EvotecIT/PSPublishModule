@@ -79,7 +79,7 @@ public partial class ModuleBootstrapperGeneratorTests
         }
     }
 
-    private static void CreateModuleDirectoryAlias(string alias, string physical)
+    internal static void CreateModuleDirectoryAlias(string alias, string physical)
     {
         if (!OperatingSystem.IsWindows())
         {

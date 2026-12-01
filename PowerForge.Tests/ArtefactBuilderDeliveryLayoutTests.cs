@@ -67,6 +67,23 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
     }
 
     [Fact]
+    public void Build_DeliveryRejectsPendingDependencyRecoveryBeforeChangingOutput()
+    {
+        using var fixture = new Fixture();
+        string recovery = Directory.CreateDirectory(Path.Combine(
+            fixture.Staging, "Files", "Modules", ".powerforge-embedded-refresh")).FullName;
+        File.WriteAllText(Path.Combine(recovery, "previous.json"), "{\"preserve\":true}");
+        string marker = Path.Combine(fixture.Output, "existing.txt");
+        File.WriteAllText(marker, "keep");
+
+        var error = Assert.Throws<InvalidOperationException>(() => fixture.Build(fixture.Segment(ArtefactType.Unpacked)));
+
+        Assert.Contains(recovery, error.Message);
+        Assert.Equal("keep", File.ReadAllText(marker));
+        Assert.Equal("{\"preserve\":true}", File.ReadAllText(Path.Combine(recovery, "previous.json")));
+    }
+
+    [Fact]
     public void Build_RejectsDeliveryPathWithoutDeliveryLayout()
     {
         using var fixture = new Fixture();

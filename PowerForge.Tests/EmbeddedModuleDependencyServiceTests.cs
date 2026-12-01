@@ -219,6 +219,13 @@ public sealed class EmbeddedModuleDependencyServiceTests
             Assert.False(Directory.Exists(Path.Combine(moduleRoot.FullName, "Internals", "Modules", "Stale.Dependency")));
             Assert.Equal("# authored setup", File.ReadAllText(supportScript));
 
+            var versionlessProvider = new Provider(new InstalledModuleMetadata(
+                "Current.Dependency", "", guid: null, moduleBasePath: currentDependencyRoot));
+            var versionless = service.Embed(moduleRoot.FullName, [new RequiredModuleReference("Current.Dependency")], versionlessProvider);
+            Assert.Equal("Current.Dependency", Assert.Single(versionless.Dependencies).RelativePath);
+            Assert.False(Directory.Exists(Path.Combine(modulesRoot.FullName, "Current.Dependency", "1.0.0")));
+            Assert.True(File.Exists(Path.Combine(modulesRoot.FullName, "Current.Dependency", "Current.Dependency.psd1")));
+
             service.Embed(moduleRoot.FullName, [], provider);
             Assert.False(Directory.Exists(Path.Combine(modulesRoot.FullName, "Current.Dependency")));
             Assert.False(File.Exists(Path.Combine(modulesRoot.FullName, "module-dependencies.json")));
@@ -226,6 +233,89 @@ public sealed class EmbeddedModuleDependencyServiceTests
         }
         finally
         {
+            try { root.Delete(recursive: true); } catch { /* best effort */ }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Embed_RejectsDestinationInsideInstalledSource(bool useAlias)
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
+        try
+        {
+            const string name = "Example.Dependency";
+            var moduleRoot = Directory.CreateDirectory(Path.Combine(root.FullName, "BuiltModule"));
+            string modulesRoot = Path.Combine(moduleRoot.FullName, "Internals", "Modules");
+            var source = Directory.CreateDirectory(Path.Combine(modulesRoot, name));
+            string sourcePath = source.FullName;
+            if (useAlias)
+            {
+                sourcePath = Path.Combine(root.FullName, "alias");
+                ModuleBootstrapperGeneratorTests.CreateModuleDirectoryAlias(sourcePath, source.FullName);
+            }
+            var provider = new Provider(new InstalledModuleMetadata(name, "1.0.0", guid: null, moduleBasePath: sourcePath));
+            var service = new EmbeddedModuleDependencyService(new NullLogger());
+
+            var error = Assert.Throws<InvalidOperationException>(() => service.Embed(
+                moduleRoot.FullName, [new RequiredModuleReference(name)], provider));
+
+            Assert.Contains("source module path", error.Message);
+            Assert.Contains(sourcePath, error.Message);
+            Assert.False(Directory.Exists(Path.Combine(source.FullName, "1.0.0")));
+            Assert.False(File.Exists(Path.Combine(modulesRoot, "module-dependencies.json")));
+        }
+        finally
+        {
+            try { root.Delete(recursive: true); } catch { /* best effort */ }
+        }
+    }
+
+    [WindowsTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Embed_PreservesThePreviousManifestAndPayloadWhenRefreshFails(bool lockManifest, bool versionless)
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
+        try
+        {
+            const string name = "Example.Dependency";
+            var moduleRoot = Directory.CreateDirectory(Path.Combine(root.FullName, "BuiltModule"));
+            string modulesRoot = Path.Combine(moduleRoot.FullName, "Internals", "Modules");
+            string oldSource = CreateModule(root.FullName, name, "1.0.0");
+            string newSource = CreateModule(root.FullName, name, "2.0.0");
+            var oldProvider = new Provider(new InstalledModuleMetadata(name, "1.0.0", guid: null, moduleBasePath: oldSource));
+            var newProvider = new Provider(new InstalledModuleMetadata(name, versionless ? "" : "2.0.0", guid: null, moduleBasePath: newSource));
+            var service = new EmbeddedModuleDependencyService(new NullLogger());
+            RequiredModuleReference[] dependencies = [new(name)];
+            service.Embed(moduleRoot.FullName, dependencies, oldProvider);
+            string manifestPath = Path.Combine(modulesRoot, "module-dependencies.json");
+            string oldManifest = File.ReadAllText(manifestPath);
+            string oldPayload = Path.Combine(modulesRoot, name, "1.0.0", name + ".psd1");
+            string oldContent = File.ReadAllText(oldPayload);
+            string oldParent = Path.Combine(modulesRoot, name);
+            File.SetAttributes(oldParent, File.GetAttributes(oldParent) | FileAttributes.Hidden);
+
+            string newSourceManifest = Path.Combine(newSource, name + ".psd1");
+            if (lockManifest)
+                File.SetAttributes(newSourceManifest, File.GetAttributes(newSourceManifest) | FileAttributes.ReadOnly);
+            string lockedPath = lockManifest ? manifestPath : newSourceManifest;
+            FileShare share = lockManifest ? FileShare.Read : FileShare.None;
+            using (File.Open(lockedPath, FileMode.Open, FileAccess.Read, share))
+                Assert.ThrowsAny<IOException>(() => service.Embed(moduleRoot.FullName, dependencies, newProvider));
+
+            Assert.Equal(oldManifest, File.ReadAllText(manifestPath));
+            Assert.Equal(oldContent, File.ReadAllText(oldPayload));
+            Assert.True((File.GetAttributes(oldParent) & FileAttributes.Hidden) != 0);
+            Assert.False(Directory.Exists(Path.Combine(modulesRoot, name, "2.0.0")));
+            var updated = Assert.Single(service.Embed(moduleRoot.FullName, dependencies, newProvider).Dependencies);
+            Assert.Equal(versionless ? name : name + "/2.0.0", updated.RelativePath);
+        }
+        finally
+        {
+            ClearReadOnlyAttributes(root.FullName);
             try { root.Delete(recursive: true); } catch { /* best effort */ }
         }
     }

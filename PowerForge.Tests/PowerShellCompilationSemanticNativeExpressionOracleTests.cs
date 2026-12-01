@@ -15,7 +15,12 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
                     1 | ForEach-Object -Parallel $block
                 } else {
                     $job = Start-Job -ScriptBlock $block
-                    Receive-Job -Job $job -Wait -AutoRemoveJob
+                    try {
+                        Wait-Job -Job $job | Out-Null
+                        Receive-Job -Job $job
+                    } finally {
+                        Remove-Job -Job $job -Force
+                    }
                 }
             }
             Export-ModuleMember -Function Read-TransportedValue

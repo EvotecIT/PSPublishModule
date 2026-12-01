@@ -111,7 +111,8 @@ public sealed partial class ArtefactBuilder
                 information, delivery, includeScriptFolders, finalizedPayloadFiles);
             overwrittenFiles.AddRange(deliveryFiles);
             var package = ResolveScriptPackageDestinationNamespace(stagingPath, moduleRoot,
-                information, delivery, includeScriptFolders, finalizedPayloadFiles, deliveryComparison);
+                information, delivery, includeScriptFolders, finalizedPayloadFiles,
+                IsSameOrBelowPath(moduleRoot, outputRoot) ? deliveryComparison : null);
             var payloadFiles = package.Files.ToList();
             var payloadDirectories = package.Directories.ToList();
             foreach (var module in preparedDependencies ?? Array.Empty<ArtefactModuleEntry>())

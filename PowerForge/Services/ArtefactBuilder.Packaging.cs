@@ -79,6 +79,7 @@ public sealed partial class ArtefactBuilder
         IReadOnlyList<string>? finalizedPayloadFiles = null,
         bool includeManifestLoadedFiles = true)
     {
+        EmbeddedModuleDependencyService.ValidateStagedRefreshComplete(stagingRoot, delivery);
         if (finalizedPayloadFiles is { Count: > 0 })
             return ValidateFinalizedPayloadFiles(stagingRoot, finalizedPayloadFiles);
 
