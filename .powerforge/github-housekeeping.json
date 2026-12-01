@@ -1,21 +1,23 @@
 {
-  "$schema": "https://raw.githubusercontent.com/EvotecIT/PSPublishModule/main/Schemas/github.housekeeping.schema.json",
-  "repository": "EvotecIT/PSPublishModule",
-  "tokenEnvName": "GITHUB_TOKEN",
-  "dryRun": false,
-  "artifacts": {
-    "enabled": true,
-    "keepLatestPerName": 10,
-    "maxAgeDays": 7,
-    "maxDelete": 200
+  "$schema": "https://raw.githubusercontent.com/EvotecIT/PSPublishModule/34edcdbb84469b623bb225cc16835106886da170/Schemas/github.housekeeping.schema.json",
+  "Repository": "EvotecIT/PSPublishModule",
+  "TokenEnvName": "GITHUB_TOKEN",
+  "Artifacts": {
+    "Enabled": true,
+    "IncludeNames": [
+      "*"
+    ],
+    "KeepLatestPerName": 3,
+    "MaxAgeDays": 3,
+    "MaxDelete": 800
   },
-  "caches": {
-    "enabled": true,
-    "keepLatestPerKey": 2,
-    "maxAgeDays": 14,
-    "maxDelete": 200
+  "Caches": {
+    "Enabled": true,
+    "KeepLatestPerKey": 3,
+    "MaxAgeDays": 14,
+    "MaxDelete": 200
   },
-  "runner": {
-    "enabled": false
+  "Runner": {
+    "Enabled": false
   }
 }

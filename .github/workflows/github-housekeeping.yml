@@ -2,7 +2,7 @@ name: GitHub Housekeeping
 
 on:
   schedule:
-    - cron: "17 4 * * *"
+    - cron: "03 */6 * * *"
   workflow_dispatch:
     inputs:
       apply:
@@ -25,6 +25,6 @@ jobs:
       config_path: ./.powerforge/github-housekeeping.json
       apply: ${{ (github.event_name == 'workflow_dispatch' && inputs.apply == 'true') || (github.event_name != 'workflow_dispatch' && vars.POWERFORGE_GITHUB_HOUSEKEEPING_APPLY == 'true') }}
       powerforge_ref: ${{ github.sha }}
-      upload_reports: ${{ github.event_name == 'workflow_dispatch' }}
+      upload_reports: false
     secrets:
       github-token: ${{ secrets.GITHUB_TOKEN }}
