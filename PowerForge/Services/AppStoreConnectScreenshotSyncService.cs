@@ -253,13 +253,16 @@ public sealed partial class AppStoreConnectScreenshotSyncService
 
         var results = new List<AppStoreConnectScreenshotSetSyncResult>();
         var replacementInventories = new List<ReplacementInventoryExpectation>();
+        (string[] Ids, string[] Hashes)? duoPlacementInventory = null;
         foreach (var plannedSet in plannedSets)
         {
             var displayType = plannedSet.Preflighted.ScreenshotDisplayType;
             if (AppStoreConnectClient.IsDuoScreenshotGroup(displayType))
             {
-                results.Add(await SyncDuoSetAsync(request, localization.Id, plannedSet, screenshotSnapshot,
-                    cancellationToken).ConfigureAwait(false));
+                var duo = await SyncDuoSetAsync(request, localization.Id, plannedSet, screenshotSnapshot,
+                    cancellationToken).ConfigureAwait(false);
+                results.Add(duo.Result);
+                duoPlacementInventory = (duo.Ids, duo.Hashes);
                 continue;
             }
 
@@ -328,11 +331,18 @@ public sealed partial class AppStoreConnectScreenshotSyncService
 
         if (request.ReplaceExisting)
         {
+            var mixedReplacement = replacementInventories.Count > 0 && duoPlacementInventory.HasValue;
             await ValidateExactReplacementInventoriesAsync(
                     replacementInventories,
                     screenshotSnapshot,
-                    cancellationToken)
+                    cancellationToken,
+                    verifySingleSet: mixedReplacement)
                 .ConfigureAwait(false);
+            if (mixedReplacement && duoPlacementInventory is { } duo)
+            {
+                await WaitForDuoPlacementsAsync(localization.Id, duo.Ids, duo.Hashes, screenshotSnapshot,
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return new AppStoreConnectScreenshotSyncResult

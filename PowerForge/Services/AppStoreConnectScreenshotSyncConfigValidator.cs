@@ -304,7 +304,7 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
     {
         var dimensions = new List<string>();
         var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var allowDifferentSizes = AppStoreConnectClient.IsDuoScreenshotGroup(set.ScreenshotDisplayType.Trim());
+        var allowDifferentSizes = AppStoreConnectClient.IsDuoScreenshotGroup(set.ScreenshotDisplayType);
         var allowed = (set.AllowedDimensions ?? Array.Empty<string>())
             .Where(static value => !string.IsNullOrWhiteSpace(value))
             .Select(static value => value.Trim().ToLowerInvariant())

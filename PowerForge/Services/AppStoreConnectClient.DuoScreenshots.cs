@@ -10,8 +10,8 @@ public sealed partial class AppStoreConnectClient
     private const string LibraryImageType = "appAssetLibraryImages";
     private const string LibraryPlacementType = "appAssetLibraryPlacements";
 
-    internal static bool IsDuoScreenshotGroup(string value)
-        => string.Equals(value, IphoneDuoScreenshotGroup, StringComparison.OrdinalIgnoreCase);
+    internal static bool IsDuoScreenshotGroup(string? value)
+        => string.Equals(value?.Trim(), IphoneDuoScreenshotGroup, StringComparison.OrdinalIgnoreCase);
 
     internal Task<DuoScreenshotPlacement[]> GetDuoScreenshotPlacementsAsync(
         string localizationId, CancellationToken cancellationToken)

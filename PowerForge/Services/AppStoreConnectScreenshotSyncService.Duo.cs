@@ -2,7 +2,7 @@ namespace PowerForge;
 
 public sealed partial class AppStoreConnectScreenshotSyncService
 {
-    private async Task<AppStoreConnectScreenshotSetSyncResult> SyncDuoSetAsync(
+    private async Task<(AppStoreConnectScreenshotSetSyncResult Result, string[] Ids, string[] Hashes)> SyncDuoSetAsync(
         AppStoreConnectScreenshotSyncRequest request,
         string localizationId,
         PlannedScreenshotSet planned,
@@ -90,7 +90,7 @@ public sealed partial class AppStoreConnectScreenshotSyncService
             await _client.OrderDuoScreenshotPlacementsAsync(localizationId, desiredIds.ToArray(), cancellationToken).ConfigureAwait(false);
 
         await WaitForDuoPlacementsAsync(localizationId, desiredIds, desiredHashes, snapshot, cancellationToken).ConfigureAwait(false);
-        return new AppStoreConnectScreenshotSetSyncResult
+        var result = new AppStoreConnectScreenshotSetSyncResult
         {
             ScreenshotDisplayType = AppStoreConnectClient.IphoneDuoScreenshotGroup,
             ScreenshotSetId = localizationId,
@@ -98,6 +98,7 @@ public sealed partial class AppStoreConnectScreenshotSyncService
             DeletedCount = stale.Length,
             Uploaded = uploaded.ToArray()
         };
+        return (result, desiredIds.ToArray(), desiredHashes);
     }
 
     private static HashSet<string> FindDuoSpecIds(string file, AppStoreConnectClient.DuoImageSpec[] specs)

@@ -89,9 +89,10 @@ public sealed partial class AppStoreConnectScreenshotSyncService
     private async Task ValidateExactReplacementInventoriesAsync(
         IReadOnlyCollection<ReplacementInventoryExpectation> expectations,
         ScreenshotSnapshot screenshotSnapshot,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool verifySingleSet)
     {
-        if (expectations.Count <= 1)
+        if (expectations.Count <= 1 && !verifySingleSet)
             return;
 
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

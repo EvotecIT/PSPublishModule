@@ -61,6 +61,9 @@ public sealed partial class AppStoreConnectReviewSubmissionService
                 var item = items.FirstOrDefault(candidate => MatchesAppStoreVersion(candidate, version.Id));
                 if (item is not null)
                 {
+                    var selectedBuildId = await _client.GetVersionBuildIdAsync(version.Id, cancellationToken).ConfigureAwait(false);
+                    if (build is null || !string.Equals(selectedBuildId, build.Id, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException($"App Store version '{versionString}' changed its selected build while verifying the existing submission.");
                     messages.Add($"Verified existing App Review submission '{submission.Id}' for version '{versionString}'.");
                     return BuildResult(submission, item);
                 }

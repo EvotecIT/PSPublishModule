@@ -238,7 +238,10 @@ public sealed partial class AppStoreConnectReleaseReadinessService
                 var seenDimensions = screenshots.Where(screenshot => screenshot.AssetDeliveryState == "COMPLETE")
                     .Select(screenshot => $"{screenshot.ImageAssetWidth}x{screenshot.ImageAssetHeight}")
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var missing = requiredDimensions.Where(dimension => !seenDimensions.Contains(dimension)).ToArray();
+                var missing = requiredDimensions.Where(static dimension => !string.IsNullOrWhiteSpace(dimension))
+                    .Select(static dimension => dimension.Trim())
+                    .Where(dimension => !seenDimensions.Contains(dimension))
+                    .ToArray();
                 if (missing.Length > 0)
                     AddCheck(checks, $"screenshots.{displayType}.dimensions", false,
                         $"iPhone Duo screenshots are missing these display sizes: {string.Join(", ", missing)}.");

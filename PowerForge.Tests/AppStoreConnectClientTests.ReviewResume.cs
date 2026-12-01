@@ -23,7 +23,8 @@ public sealed partial class AppStoreConnectClientTests
             new SequenceResponse(HttpStatusCode.OK, """
                 {"data":[{"id":"item-1","type":"reviewSubmissionItems",
                 "relationships":{"appStoreVersion":{"data":{"type":"appStoreVersions","id":"version-1"}}}}]}
-                """));
+                """),
+            new SequenceResponse(HttpStatusCode.OK, """{"data":{"type":"builds","id":"build-5"}}"""));
         using var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.appstoreconnect.apple.com/v1/") };
         using var client = new AppStoreConnectClient(CreateCredential(), http);
 
@@ -35,7 +36,7 @@ public sealed partial class AppStoreConnectClientTests
         Assert.Equal("build-5", result.Build!.Id);
         Assert.Equal("submission-1", result.ReviewSubmission.Id);
         Assert.Equal("item-1", result.ReviewSubmissionItem!.Id);
-        Assert.Equal(5, handler.Methods.Count);
+        Assert.Equal(6, handler.Methods.Count);
         Assert.All(handler.Methods, method => Assert.Equal(HttpMethod.Get, method));
     }
 }
