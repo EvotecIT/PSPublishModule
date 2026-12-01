@@ -307,6 +307,8 @@ internal sealed class DocumentationParameterHelp
     [DataMember(Name = "enumPossibleValues")]
     public List<string> EnumPossibleValues { get; set; } = new();
 
+    internal bool HasEnumValues { get; set; }
+
     /// <summary>True when possible values came from an explicit ValidateSet attribute.</summary>
     [DataMember(Name = "hasValidateSet")]
     public bool HasValidateSet { get; set; }

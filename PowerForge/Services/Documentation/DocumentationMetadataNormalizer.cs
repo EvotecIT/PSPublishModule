@@ -346,6 +346,7 @@ internal static class DocumentationMetadataNormalizer
                     parameter.EnumPossibleValues,
                     parameter.HasValidateSet,
                     parameter.ValidateSetCaseSensitive);
+                parameter.HasEnumValues = parameter.EnumPossibleValues is { Count: > 0 };
                 parameter.EnumPossibleValues = new List<string>();
                 parameter.HasValidateSet = false;
                 parameter.ValidateSetCaseSensitive = false;

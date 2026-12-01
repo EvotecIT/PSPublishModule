@@ -162,10 +162,10 @@ internal sealed class XmlDocCommentEnricher
                 if (string.IsNullOrWhiteSpace(desc)) desc = member.Body;
                 if (string.IsNullOrWhiteSpace(desc)) desc = member.Summary;
                 if (!string.IsNullOrWhiteSpace(desc)) p.Description = desc!;
-                if (member.PossibleValues.Length > 0)
+                if (p.HasEnumValues && member.EnumValues.Length > 0)
                 {
                     var discovered = p.PossibleValues;
-                    var accepted = member.PossibleValues
+                    var accepted = member.EnumValues
                         .Where(value => discovered is not { Count: > 0 } || discovered.Contains(value, StringComparer.Ordinal))
                         .ToList();
                     if (accepted.Count > 0)
@@ -318,8 +318,9 @@ internal sealed class XmlDocCommentEnricher
                     seeAlso: ExtractSeeAlso(member).ToArray(),
                     alerts: ExtractAlerts(member).ToArray(),
                     inputs: ExtractInputs(member).ToArray(),
-                    possibleValues: member.Element("possibleValues")?.Elements("value")
-                        .Select(value => PowerShellDefaultValueFormatter.FormatDisplayText(value.Value))
+                    enumValues: member.Element("enumValues")?.Elements("value")
+                        .Select(value => value.Value.Trim())
+                        .Where(value => value.Length > 0)
                         .Distinct(StringComparer.Ordinal)
                         .ToArray() ?? Array.Empty<string>());
             }
@@ -676,10 +677,10 @@ internal sealed class XmlDocCommentEnricher
         public XmlDocLink[] SeeAlso { get; }
         public XmlDocAlert[] Alerts { get; }
         public DocumentationTypeHelp[] Inputs { get; }
-        public string[] PossibleValues { get; }
+        public string[] EnumValues { get; }
 
         public XmlDocMember(string? summary, string? remarks, string? body, XmlDocExample[] examples,
-            XmlDocLink[] seeAlso, XmlDocAlert[] alerts, DocumentationTypeHelp[] inputs, string[] possibleValues)
+            XmlDocLink[] seeAlso, XmlDocAlert[] alerts, DocumentationTypeHelp[] inputs, string[] enumValues)
         {
             Summary = summary;
             Remarks = remarks;
@@ -688,7 +689,7 @@ internal sealed class XmlDocCommentEnricher
             SeeAlso = seeAlso ?? Array.Empty<XmlDocLink>();
             Alerts = alerts ?? Array.Empty<XmlDocAlert>();
             Inputs = inputs;
-            PossibleValues = possibleValues;
+            EnumValues = enumValues;
         }
     }
 }
