@@ -69,6 +69,8 @@ runs:
       env:
         DOTNET_NOLOGO: true
         DOTNET_CLI_TELEMETRY_OPTOUT: 1
+        # Keep MSBuild from loading targets from the caller checkout.
+        DirectoryBuildTargetsPath: ${{ github.action_path }}/../../../Directory.Build.targets
 
     - name: Run GitHub housekeeping
       id: housekeeping
@@ -117,6 +119,7 @@ runs:
       env:
         DOTNET_NOLOGO: true
         DOTNET_CLI_TELEMETRY_OPTOUT: 1
+        DirectoryBuildTargetsPath: ${{ github.action_path }}/../../../Directory.Build.targets
         INPUT_CONFIG_PATH: ${{ inputs['config-path'] }}
         INPUT_APPLY: ${{ inputs.apply }}
         INPUT_RUNNER_MIN_FREE_GB: ${{ inputs['runner-min-free-gb'] }}
