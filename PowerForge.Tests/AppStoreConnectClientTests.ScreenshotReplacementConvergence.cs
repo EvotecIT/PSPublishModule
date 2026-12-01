@@ -17,10 +17,6 @@ public sealed partial class AppStoreConnectClientTests
                 new SequenceResponse(HttpStatusCode.OK, """{ "data": [{ "id": "loc-1", "type": "appStoreVersionLocalizations", "attributes": { "locale": "en-US" } }] }"""),
                 new SequenceResponse(HttpStatusCode.OK, """{ "data": [{ "id": "set-1", "type": "appScreenshotSets", "attributes": { "screenshotDisplayType": "APP_IPHONE_65" } }] }"""),
                 new SequenceResponse(HttpStatusCode.OK, """{ "data": [{ "id": "old", "type": "appScreenshots", "attributes": { "sourceFileChecksum": "old-checksum" } }] }"""),
-                new SequenceResponse(HttpStatusCode.OK, """{ "data": [{ "id": "version-1", "type": "appStoreVersions", "attributes": { "versionString": "1.0.0", "platform": "IOS" } }] }"""),
-                new SequenceResponse(HttpStatusCode.OK, """{ "data": [{ "id": "loc-1", "type": "appStoreVersionLocalizations", "attributes": { "locale": "en-US" } }] }"""),
-                new SequenceResponse(HttpStatusCode.OK, """{ "data": [{ "id": "set-1", "type": "appScreenshotSets", "attributes": { "screenshotDisplayType": "APP_IPHONE_65" } }] }"""),
-                new SequenceResponse(HttpStatusCode.OK, """{ "data": [{ "id": "old", "type": "appScreenshots", "attributes": { "sourceFileChecksum": "old-checksum" } }] }"""),
                 new SequenceResponse(HttpStatusCode.OK, """{ "data": [] }"""),
                 new SequenceResponse(HttpStatusCode.NoContent, string.Empty),
                 ScreenshotReservation("approved", "01-home.png", 3),
@@ -77,7 +73,7 @@ public sealed partial class AppStoreConnectClientTests
 
             Assert.Equal(2, delayCount);
             Assert.Equal("approved", Assert.Single(Assert.Single(result.ScreenshotSets).Uploaded).Screenshot.Id);
-            Assert.Equal(15, handler.RequestUris.Count);
+            Assert.Equal(11, handler.RequestUris.Count);
             Assert.All(handler.RequestUris.Where(uri => uri.AbsolutePath.EndsWith("/placements")),
                 uri => Assert.Contains("IPHONE_DUO_PROFILE", uri.Query, StringComparison.Ordinal));
         }

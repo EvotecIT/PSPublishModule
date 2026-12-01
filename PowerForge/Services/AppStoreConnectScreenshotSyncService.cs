@@ -203,7 +203,11 @@ public sealed partial class AppStoreConnectScreenshotSyncService
             cancellationToken).ConfigureAwait(false)).FirstOrDefault()
             ?? throw new InvalidOperationException($"Localization '{spec.Locale}' was not found for App Store version '{version.Id}'.");
 
-        var existingSets = preflightedSets.All(set => AppStoreConnectClient.IsDuoScreenshotGroup(set.ScreenshotDisplayType))
+        var verifyInventory = request.ReplaceExisting && !string.IsNullOrWhiteSpace(request.ExpectedRemoteInventorySha256);
+        var displayTypesToRead = verifyInventory
+            ? spec.ScreenshotSets.Select(static mapping => mapping.ScreenshotDisplayType)
+            : preflightedSets.Select(static set => set.ScreenshotDisplayType);
+        var existingSets = displayTypesToRead.All(AppStoreConnectClient.IsDuoScreenshotGroup)
             ? Array.Empty<AppStoreConnectScreenshotSetInfo>()
             : await _client.GetScreenshotSetsAsync(localization.Id, limit: 200, cancellationToken).ConfigureAwait(false);
 
@@ -235,14 +239,30 @@ public sealed partial class AppStoreConnectScreenshotSyncService
             plannedSets.Add(new PlannedScreenshotSet(preflightedSet, set, existingScreenshots));
         }
 
-        if (request.ReplaceExisting && !string.IsNullOrWhiteSpace(request.ExpectedRemoteInventorySha256))
+        if (verifyInventory)
         {
-            var remoteInventory = plannedSets.Count != spec.ScreenshotSets.Length
-                ? await ReadRemoteInventoryAsync(spec, cancellationToken).ConfigureAwait(false)
-                : plannedSets.Select(static plannedSet => CreateRemoteInventorySet(
-                    plannedSet.Preflighted.ScreenshotDisplayType,
-                    plannedSet.ScreenshotSet?.Id,
-                    plannedSet.ExistingScreenshots)).ToArray();
+            // Validate the same IDs that replacement will delete. Retained sets fill out
+            // the approval inventory without participating in deletion or upload.
+            var remoteInventory = plannedSets.Select(static plannedSet => CreateRemoteInventorySet(
+                plannedSet.Preflighted.ScreenshotDisplayType,
+                plannedSet.ScreenshotSet?.Id,
+                plannedSet.ExistingScreenshots)).ToList();
+            var activeDisplayTypes = plannedSets.Select(static set => set.Preflighted.ScreenshotDisplayType)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var retained in spec.ScreenshotSets.Where(mapping => !activeDisplayTypes.Contains(mapping.ScreenshotDisplayType.Trim())))
+            {
+                var displayType = retained.ScreenshotDisplayType.Trim();
+                var isDuo = AppStoreConnectClient.IsDuoScreenshotGroup(displayType);
+                var set = existingSets.FirstOrDefault(candidate =>
+                    string.Equals(candidate.ScreenshotDisplayType, displayType, StringComparison.OrdinalIgnoreCase));
+                var screenshots = isDuo
+                    ? await ReadDuoScreenshotsAsync(localization.Id, cancellationToken).ConfigureAwait(false)
+                    : set is null
+                        ? Array.Empty<AppStoreConnectScreenshotInfo>()
+                        : await _client.GetScreenshotsAsync(set.Id, limit: 200, cancellationToken).ConfigureAwait(false);
+                remoteInventory.Add(CreateRemoteInventorySet(displayType, isDuo ? localization.Id : set?.Id, screenshots));
+            }
+
             var actualInventorySha256 = AppStoreConnectScreenshotInventory.ComputeSha256(remoteInventory);
             if (!actualInventorySha256.Equals(request.ExpectedRemoteInventorySha256, StringComparison.OrdinalIgnoreCase))
             {

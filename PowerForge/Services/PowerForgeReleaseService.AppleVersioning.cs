@@ -501,7 +501,7 @@ internal sealed partial class PowerForgeReleaseService
                                      .OrderBy(static value => value, StringComparer.Ordinal))
                             AddApplePlanInputFile(plan.ProjectRoot, file, files);
                     }
-                    else
+                    else if (!set.RetainRemoteWhenCaptureMissing)
                     {
                         throw new FileNotFoundException($"Apple screenshot plan input was not found: {assetPath}", assetPath);
                     }
