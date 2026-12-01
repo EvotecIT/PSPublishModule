@@ -14,11 +14,12 @@ public sealed partial class ArtefactBuilder
         string internalsRoot,
         string deliveryRoot,
         string artefactRoot,
-        IReadOnlyList<string> packagedFiles)
+        IReadOnlyList<string> packagedFiles,
+        StringComparison? outputComparison)
     {
         var plan = new List<ModulePackageCopyEntry>();
         var sourceComparison = GetArtefactPathComparison(internalsRoot);
-        var destinationComparison = GetArtefactPathComparison(deliveryRoot);
+        var destinationComparison = outputComparison ?? GetArtefactPathComparison(deliveryRoot);
         var comparer = destinationComparison == StringComparison.OrdinalIgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var destinations = new Dictionary<string, ModulePackageCopyEntry>(comparer);
         var directories = new Dictionary<string, ModulePackageCopyEntry>(comparer);
@@ -49,7 +50,7 @@ public sealed partial class ArtefactBuilder
                 var entry = new ModulePackageCopyEntry(file, target);
                 if (destinations.TryGetValue(target, out var previous) || directories.TryGetValue(target, out previous))
                     throw DescribeDeliveryMappingCollision(internalsRoot, artefactRoot, previous, entry, target);
-                for (string? parent = Path.GetDirectoryName(target); parent is not null && IsSameOrBelowPath(parent, deliveryRoot); parent = Path.GetDirectoryName(parent))
+                for (string? parent = Path.GetDirectoryName(target); parent is not null && IsSameOrBelowPath(parent, deliveryRoot, destinationComparison); parent = Path.GetDirectoryName(parent))
                 {
                     if (destinations.TryGetValue(parent, out previous))
                         throw DescribeDeliveryMappingCollision(internalsRoot, artefactRoot, previous, entry, parent);

@@ -128,7 +128,7 @@ public sealed partial class ArtefactBuilder
         var root = ResolveOutputRoot(cfg.Path, projectRoot, moduleName, moduleVersion, preRelease, segment.ArtefactType);
 
         ValidateDeliveryLayout(segment.ArtefactType, cfg, root, stagingPath, moduleName,
-            moduleVersion, preRelease, information, delivery, includeScriptFolders, finalizedPayloadFiles);
+            moduleVersion, preRelease, requiredModules, information, delivery, includeScriptFolders, finalizedPayloadFiles);
 
         ValidateExtraCopyMappings(cfg, segment.ArtefactType, projectRoot, root,
             stagingPath, moduleName, moduleVersion, preRelease, requiredModules,
@@ -178,14 +178,22 @@ public sealed partial class ArtefactBuilder
         IReadOnlyList<string>? finalizedPayloadFiles,
         IReadOnlyList<ArtefactModuleEntry>? preparedDependencies)
     {
-        if (cfg.DoNotClear != true)
-            ClearDirectorySafe(outputRoot);
-        Directory.CreateDirectory(outputRoot);
-
         var include = ResolvePackagingInformation(information, delivery, includeScriptFolders);
 
         var requiredRoot = ResolveRequiredModulesRootForUnpacked(cfg, outputRoot, projectRoot, moduleName, moduleVersion, preRelease);
         var modulesRoot = ResolveModulesRootForUnpacked(cfg, outputRoot, requiredRoot, projectRoot, moduleName, moduleVersion, preRelease);
+        var deliveryCopyPlan = ResolveDeliveryCopyPlan(cfg, stagingPath, outputRoot, information, delivery,
+            includeScriptFolders, finalizedPayloadFiles, ResolveDeliveryLayoutPathComparison(ArtefactType.Unpacked, cfg, outputRoot));
+
+        if (cfg.DoNotClear == true && deliveryCopyPlan.Count > 0)
+        {
+            var files = deliveryCopyPlan.Select(entry => entry.DestinationPath).ToArray();
+            ValidateExistingCopyDestinationKinds(cfg, ArtefactType.Unpacked, outputRoot, Array.Empty<string>(), files,
+                files.Select(path => Path.GetDirectoryName(path)!));
+        }
+        if (cfg.DoNotClear != true)
+            ClearDirectorySafe(outputRoot);
+        Directory.CreateDirectory(outputRoot);
 
         var copied = new List<ArtefactCopyEntry>();
         var modules = new List<ArtefactModuleEntry>();
@@ -197,7 +205,7 @@ public sealed partial class ArtefactBuilder
 
         AddRequiredModules(cfg, requiredRoot, requiredModules, modules, preparedDependencies);
 
-        CopyDeliveryFiles(cfg, stagingPath, outputRoot, information, delivery, includeScriptFolders, finalizedPayloadFiles, copied);
+        CopyDeliveryFiles(deliveryCopyPlan, copied);
         CopyExtraMappings(
             cfg,
             projectRoot,
@@ -221,8 +229,7 @@ public sealed partial class ArtefactBuilder
                 FinalizationRoots = modules.Select(module => Path.GetFullPath(module.Path))
                     .Concat(copied.Select(entry => Path.GetFullPath(entry.IsDirectory ? entry.Destination : Path.GetDirectoryName(entry.Destination)!)))
                     .Distinct(FrameworkCompatibility.PathComparer).ToArray(),
-                PromotedDeliveryFilePaths = ResolveDeliveryOutputPaths(cfg, stagingPath, outputRoot,
-                    information, delivery, includeScriptFolders, finalizedPayloadFiles)
+                PromotedDeliveryFilePaths = deliveryCopyPlan.Select(entry => entry.DestinationPath).ToArray()
             };
             evidencePaths = FinalizeArtefactLayout(finalizeArtefact, context);
         }
@@ -248,13 +255,10 @@ public sealed partial class ArtefactBuilder
     {
         var artefactName = ResolveArtefactFileName(cfg, moduleName, moduleVersion, preRelease);
         var zipPath = Path.Combine(outputRoot, artefactName);
-        Directory.CreateDirectory(outputRoot);
-        if (cfg.DoNotClear != true)
-            ClearDirectoryContentsSafe(outputRoot, excludePatterns: new[] { "*.zip" }, includeDirectories: false);
 
         var include = ResolvePackagingInformation(information, delivery, includeScriptFolders);
 
-        var tempRoot = Path.Combine(Path.GetTempPath(), "PowerForge", "artefacts", $"{moduleName}_{Guid.NewGuid():N}");
+        var tempRoot = Path.Combine(PackedArtefactsTemporaryRoot, $"{moduleName}_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
 
         var copied = new List<ArtefactCopyEntry>();
@@ -265,6 +269,18 @@ public sealed partial class ArtefactBuilder
         {
             var requiredRoot = ResolveRequiredModulesRootForPacked(cfg, outputRoot, tempRoot, moduleName, moduleVersion, preRelease);
             var modulesRoot = ResolveModulesRootForPacked(cfg, outputRoot, tempRoot, requiredRoot, moduleName, moduleVersion, preRelease);
+            var deliveryCopyPlan = ResolveDeliveryCopyPlan(cfg, stagingPath, tempRoot, information, delivery,
+                includeScriptFolders, finalizedPayloadFiles);
+            if (cfg.Layout == ArtefactLayout.Delivery)
+            {
+                // The temporary ZIP layout can have different case rules from the archive's output directory.
+                var moduleDirectories = GetDeliveryModuleDirectories(cfg, moduleName, modulesRoot, requiredRoot, requiredModules);
+                ValidateDeliveryModuleCollisions(ArtefactType.Packed, tempRoot, deliveryCopyPlan, moduleDirectories, stagingPath);
+            }
+
+            Directory.CreateDirectory(outputRoot);
+            if (cfg.DoNotClear != true)
+                ClearDirectoryContentsSafe(outputRoot, excludePatterns: new[] { "*.zip" }, includeDirectories: false);
 
             var mainModuleDest = Path.Combine(modulesRoot, moduleName);
             _logger.Info($"Staging packed artefact '{zipPath}'");
@@ -273,7 +289,7 @@ public sealed partial class ArtefactBuilder
 
             AddRequiredModules(cfg, requiredRoot, requiredModules, modules, preparedDependencies);
 
-            CopyDeliveryFiles(cfg, stagingPath, tempRoot, information, delivery, includeScriptFolders, finalizedPayloadFiles, copied);
+            CopyDeliveryFiles(deliveryCopyPlan, copied);
             CopyExtraMappings(
                 cfg,
                 projectRoot,
@@ -299,8 +315,7 @@ public sealed partial class ArtefactBuilder
                     moduleName,
                     version)
                 {
-                    PromotedDeliveryFilePaths = ResolveDeliveryOutputPaths(cfg, stagingPath, tempRoot,
-                        information, delivery, includeScriptFolders, finalizedPayloadFiles)
+                    PromotedDeliveryFilePaths = deliveryCopyPlan.Select(entry => entry.DestinationPath).ToArray()
                 };
                 evidencePaths = FinalizeArtefactLayout(finalizePackedArtefact, context);
             }
@@ -342,11 +357,11 @@ public sealed partial class ArtefactBuilder
         return entryPointPath;
     }
 
-    private static bool IsSameOrBelowPath(string path, string root)
+    private static bool IsSameOrBelowPath(string path, string root, StringComparison? pathComparison = null)
     {
         string candidate = Path.GetFullPath(path);
         string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        StringComparison comparison = GetArtefactPathComparison(fullRoot);
+        StringComparison comparison = pathComparison ?? GetArtefactPathComparison(fullRoot);
         return string.Equals(candidate, fullRoot, comparison) ||
                candidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison);
     }

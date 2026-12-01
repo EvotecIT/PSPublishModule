@@ -79,15 +79,18 @@ New-ConfigurationArtefact -Type Packed -Layout Delivery -Enable `
 The two packed declarations produce a versioned ZIP and a stable filename through
 the native artefact builder. No post-build `Move-Item` or `Compress-Archive` is
 needed. Use relative `ModulesPath` and `RequiredModulesPath` only when a different
-module subdirectory is required. Delivery files cannot overwrite those module
-directories. Layout validation runs before existing output is cleared.
+module subdirectory is required. Layout validation checks where files will land
+before existing output is cleared.
 
-If a packaged delivery file would land under `Modules/`, it overlaps the
-default module location. This can happen when the whole-tree layout promotes
-`Files/Modules/Setup.ps1` to `Modules/Setup.ps1`. Set `-DeliveryPath 'Support'` to
-copy the entire tree under `Support/`, or use `DeliveryMappings` to choose
-individual destinations while keeping a launcher at the bundle root. When you
-add mappings, list every file or directory you want copied out of the module.
+With `-InternalsPath 'Files'`, the whole-tree layout copies
+`Files/Modules/Setup.ps1` to `Modules/Setup.ps1`. It can sit alongside
+`Modules/DemoTool/` and any bundled dependency folders in both ZIP and unpacked
+output. Each module owns its own folder. A delivery file cannot land inside a
+module's folder or take the place of a directory needed to reach it.
+Set `-DeliveryPath 'Support'` to copy the entire tree under `Support/`, or use
+`DeliveryMappings` to choose individual destinations while keeping a launcher
+at the bundle root. When you add mappings, list every file or directory you
+want copied out of the module.
 
 ### Choosing a different bundle structure
 

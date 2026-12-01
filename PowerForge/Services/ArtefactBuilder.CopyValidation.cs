@@ -21,6 +21,9 @@ public sealed partial class ArtefactBuilder
             return;
 
         bool packed = type is ArtefactType.Packed or ArtefactType.ScriptPacked;
+        var deliveryComparison = cfg.Layout == ArtefactLayout.Delivery
+            ? ResolveDeliveryLayoutPathComparison(type, cfg, outputRoot)
+            : null;
         var sources = new List<(string Path, bool IsDirectory)>();
         var treeDestinations = new List<string>();
         var fileDestinations = new List<string>();
@@ -28,6 +31,13 @@ public sealed partial class ArtefactBuilder
         var allDirectories = new List<string>();
         var replacedDirectories = new List<string>();
         var overwrittenFiles = new List<string>();
+
+        bool IsSameOrBelowDestination(string path, string root)
+        {
+            bool insideBundle = deliveryComparison.HasValue && (packed ||
+                (IsSameOrBelowPath(path, outputRoot) && IsSameOrBelowPath(root, outputRoot)));
+            return IsSameOrBelowPath(path, root, insideBundle ? deliveryComparison : null);
+        }
 
         void Validate(ArtefactCopyMapping mapping, bool copyTree)
         {
@@ -97,11 +107,11 @@ public sealed partial class ArtefactBuilder
                     .Select(module => Path.Combine(requiredRoot, module.ModuleName.Trim())));
             if (!packed)
                 replacedDirectories.AddRange(moduleRoots);
-            string[] deliveryFiles = ResolveDeliveryOutputPaths(cfg, stagingPath, outputRoot,
+            string[] deliveryFiles = ResolveDeliveryOutputPaths(cfg, type, stagingPath, outputRoot,
                 information, delivery, includeScriptFolders, finalizedPayloadFiles);
             overwrittenFiles.AddRange(deliveryFiles);
             var package = ResolveScriptPackageDestinationNamespace(stagingPath, moduleRoot,
-                information, delivery, includeScriptFolders, finalizedPayloadFiles);
+                information, delivery, includeScriptFolders, finalizedPayloadFiles, deliveryComparison);
             var payloadFiles = package.Files.ToList();
             var payloadDirectories = package.Directories.ToList();
             foreach (var module in preparedDependencies ?? Array.Empty<ArtefactModuleEntry>())
@@ -113,19 +123,20 @@ public sealed partial class ArtefactBuilder
                     payloadDirectories.Add(Path.Combine(destination, ComputeRelativePath(module.Path, directory)));
             }
             allDirectories.AddRange(moduleRoots);
-            allDirectories.AddRange(payloadDirectories.Where(path => !treeDestinations.Any(destination => IsSameOrBelowPath(path, destination))));
-            allFiles.AddRange(payloadFiles.Where(path => !treeDestinations.Any(destination => IsSameOrBelowPath(path, destination))));
+            allDirectories.AddRange(payloadDirectories.Where(path => !treeDestinations.Any(destination => IsSameOrBelowDestination(path, destination))));
+            allFiles.AddRange(payloadFiles.Where(path => !treeDestinations.Any(destination => IsSameOrBelowDestination(path, destination))));
             allFiles.AddRange(deliveryFiles);
             foreach (string destination in treeDestinations)
             {
-                string? moduleFile = payloadFiles.FirstOrDefault(path => IsSameOrBelowPath(destination, path));
+                string? moduleFile = payloadFiles.FirstOrDefault(path => IsSameOrBelowDestination(destination, path));
                 if (moduleFile is not null)
                     throw new InvalidOperationException(
                         $"{type} artefact file copy destination '{moduleFile}' conflicts with directory copy destination '{destination}'. Choose a separate destination.");
-                if (moduleRoots.Any(root => IsSameOrBelowPath(root, destination)))
+                if (moduleRoots.Any(root => IsSameOrBelowDestination(root, destination)))
                     throw new InvalidOperationException(
                         $"{type} artefact directory copy destination '{destination}' would replace a bundled module directory. Choose a separate destination.");
-                string? deliveryConflict = deliveryFiles.FirstOrDefault(path => CopyPathsOverlap(path, destination));
+                string? deliveryConflict = deliveryFiles.FirstOrDefault(path =>
+                    IsSameOrBelowDestination(path, destination) || IsSameOrBelowDestination(destination, path));
                 if (deliveryConflict is not null)
                     throw new InvalidOperationException(
                         $"{type} artefact directory copy destination '{destination}' conflicts with promoted delivery file '{deliveryConflict}'. Choose a separate destination so the tree copy cannot erase delivery files.");
@@ -149,9 +160,9 @@ public sealed partial class ArtefactBuilder
         }
 
         allDirectories.AddRange(allFiles.Select(path => Path.GetDirectoryName(path)!));
-        ValidateDirectoryCopyDestinationsDoNotOverlap(treeDestinations);
-        ValidateFileCopyDestinationsDoNotConflict(allDirectories, fileDestinations);
-        ValidateCopyDestinationKinds(type, allFiles, allDirectories);
+        ValidateDirectoryCopyDestinationsDoNotOverlap(treeDestinations, IsSameOrBelowDestination);
+        ValidateFileCopyDestinationsDoNotConflict(allDirectories, fileDestinations, IsSameOrBelowDestination);
+        ValidateCopyDestinationKinds(type, allFiles, allDirectories, IsSameOrBelowDestination);
         if (!packed)
         {
             replacedDirectories.AddRange(treeDestinations);
@@ -183,7 +194,7 @@ public sealed partial class ArtefactBuilder
     }
 
     private static void ValidateCopyDestinationKinds(
-        ArtefactType type, IEnumerable<string> files, IEnumerable<string> directories)
+        ArtefactType type, IEnumerable<string> files, IEnumerable<string> directories, Func<string, string, bool> isSameOrBelow)
     {
         // A broad lookup narrows candidates; the filesystem-aware comparison remains authoritative.
         var filesByPath = files.ToLookup(Path.GetFullPath, StringComparer.OrdinalIgnoreCase);
@@ -192,7 +203,7 @@ public sealed partial class ArtefactBuilder
             for (string? ancestor = Path.GetFullPath(directory); ancestor is not null; ancestor = Path.GetDirectoryName(ancestor))
             {
                 foreach (string file in filesByPath[ancestor])
-                    if (IsSameOrBelowPath(directory, file))
+                    if (isSameOrBelow(directory, file))
                         throw new InvalidOperationException(
                             $"{type} artefact file copy destination '{file}' conflicts with directory copy destination '{directory}'. Change one of the destinations.");
             }
@@ -200,7 +211,7 @@ public sealed partial class ArtefactBuilder
     }
 
     private static void ValidateDirectoryCopyDestinationsDoNotOverlap(
-        IReadOnlyList<string> directoryDestinations)
+        IReadOnlyList<string> directoryDestinations, Func<string, string, bool> isSameOrBelow)
     {
         for (int firstIndex = 0; firstIndex < directoryDestinations.Count; firstIndex++)
         {
@@ -208,7 +219,7 @@ public sealed partial class ArtefactBuilder
             for (int secondIndex = firstIndex + 1; secondIndex < directoryDestinations.Count; secondIndex++)
             {
                 string second = directoryDestinations[secondIndex];
-                if (!IsSameOrBelowPath(first, second) && !IsSameOrBelowPath(second, first))
+                if (!isSameOrBelow(first, second) && !isSameOrBelow(second, first))
                     continue;
 
                 throw new InvalidOperationException(
@@ -220,7 +231,7 @@ public sealed partial class ArtefactBuilder
 
     private static void ValidateFileCopyDestinationsDoNotConflict(
         IReadOnlyList<string> directoryDestinations,
-        IReadOnlyList<string> fileDestinations)
+        IReadOnlyList<string> fileDestinations, Func<string, string, bool> isSameOrBelow)
     {
         // Narrow candidates by path; confirm using the filesystem-aware comparison.
         string Key(string path) => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -232,7 +243,7 @@ public sealed partial class ArtefactBuilder
                 bool matchedSelf = false;
                 foreach (string candidate in filesByPath[Key(ancestor)])
                 {
-                    if (!IsSameOrBelowPath(file, candidate))
+                    if (!isSameOrBelow(file, candidate))
                         continue;
                     if (!matchedSelf && string.Equals(file, candidate, StringComparison.Ordinal))
                     {
@@ -251,7 +262,7 @@ public sealed partial class ArtefactBuilder
             for (string? ancestor = Path.GetFullPath(directory); ancestor is not null; ancestor = Path.GetDirectoryName(ancestor))
             {
                 foreach (string file in filesByPath[Key(ancestor)])
-                    if (IsSameOrBelowPath(directory, file))
+                    if (isSameOrBelow(directory, file))
                         throw new InvalidOperationException(
                             $"Artefact file copy destination '{Path.GetFullPath(file)}' is equal to or contains directory copy destination '{Path.GetFullPath(directory)}'. " +
                             "Use separate destination paths so a file mapping cannot collide with a directory mapping.");

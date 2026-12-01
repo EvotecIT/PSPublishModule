@@ -7,7 +7,7 @@ namespace PowerForge;
 
 public sealed partial class ArtefactBuilder
 {
-    private static void ValidateDeliveryLayout(
+    private void ValidateDeliveryLayout(
         ArtefactType type,
         ArtefactConfiguration cfg,
         string outputRoot,
@@ -15,6 +15,7 @@ public sealed partial class ArtefactBuilder
         string moduleName,
         string moduleVersion,
         string? preRelease,
+        IReadOnlyList<RequiredModuleReference> requiredModules,
         InformationConfiguration? information,
         DeliveryOptionsConfiguration? delivery,
         bool includeScriptFolders,
@@ -48,35 +49,72 @@ public sealed partial class ArtefactBuilder
         ValidateResolvedDeliveryModulePath("RequiredModulesPath", cfg.RequiredModules.Path, requiredRoot, outputRoot);
         ValidateResolvedDeliveryModulePath("ModulesPath", cfg.RequiredModules.ModulesPath, modulesRoot, outputRoot);
 
+        var destinationComparison = ResolveDeliveryLayoutPathComparison(type, cfg, outputRoot);
         var copyPlan = ResolveDeliveryCopyPlan(cfg, stagingPath, outputRoot, information, delivery,
-            includeScriptFolders, finalizedPayloadFiles);
+            includeScriptFolders, finalizedPayloadFiles, destinationComparison);
+        var moduleDirectories = GetDeliveryModuleDirectories(cfg, moduleName, modulesRoot, requiredRoot, requiredModules);
+        ValidateDeliveryModuleCollisions(type, outputRoot, copyPlan, moduleDirectories, stagingPath, destinationComparison);
         foreach (var entry in copyPlan)
-        {
-            // Delivery files must not overwrite the module or dependency namespace.
-            bool conflictsWithModules = OverlapsDeliveryModulePath(entry.DestinationPath, modulesRoot);
-            bool conflictsWithRequired = OverlapsDeliveryModulePath(entry.DestinationPath, requiredRoot);
-            if (conflictsWithModules || conflictsWithRequired)
-            {
-                var reservedPaths = new List<string>(2);
-                if (conflictsWithModules)
-                    reservedPaths.Add($"ModulesPath '{DisplayRelativeDeliveryPath(outputRoot, modulesRoot)}'");
-                if (conflictsWithRequired)
-                    reservedPaths.Add($"RequiredModulesPath '{DisplayRelativeDeliveryPath(outputRoot, requiredRoot)}'");
-                throw new InvalidOperationException(
-                    $"Delivery file '{DisplayRelativeDeliveryPath(stagingPath, entry.SourcePath)}' would be copied to " +
-                    $"'{DisplayRelativeDeliveryPath(outputRoot, entry.DestinationPath)}' in the {type} artefact, " +
-                    $"which conflicts with the reserved {string.Join(" and ", reservedPaths)}. " +
-                    "Set DeliveryPath to a separate folder for all delivery files, or use DeliveryMappings to give this file a different destination.");
-            }
             ValidateScriptDestinationDoesNotTraverseReparsePoint(entry.DestinationPath, outputRoot, "Delivery artefact files");
-        }
         ValidateScriptDestinationDoesNotTraverseReparsePoint(outputRoot, outputRoot, "Delivery artefact output");
         ValidateScriptDestinationDoesNotTraverseReparsePoint(modulesRoot, outputRoot, "Delivery module directory");
         ValidateScriptDestinationDoesNotTraverseReparsePoint(requiredRoot, outputRoot, "Delivery dependency directory");
     }
 
-    private static bool OverlapsDeliveryModulePath(string file, string directory)
-        => IsSameOrBelowPath(file, directory) || IsSameOrBelowPath(directory, file);
+    private static StringComparison? ResolveDeliveryLayoutPathComparison(ArtefactType type, ArtefactConfiguration cfg, string outputRoot)
+    {
+        if (type == ArtefactType.Packed)
+            return GetArtefactPathComparison(PackedArtefactsTemporaryRoot);
+        // A cleared output directory is recreated under its parent and inherits the parent's case rules.
+        if (type == ArtefactType.Unpacked && cfg.DoNotClear != true)
+        {
+            string root = outputRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return GetArtefactPathComparison(Path.GetDirectoryName(root) ?? outputRoot);
+        }
+        return null;
+    }
+
+    private static string PackedArtefactsTemporaryRoot => Path.Combine(Path.GetTempPath(), "PowerForge", "artefacts");
+
+    private List<(string Path, string Setting, string Parent)> GetDeliveryModuleDirectories(
+        ArtefactConfiguration cfg, string moduleName, string modulesRoot, string requiredRoot,
+        IReadOnlyList<RequiredModuleReference> requiredModules)
+    {
+        var directories = new List<(string Path, string Setting, string Parent)>
+        {
+            (Path.Combine(modulesRoot, moduleName), "ModulesPath", modulesRoot)
+        };
+        if (cfg.RequiredModules.Enabled == true)
+        {
+            foreach (var module in FilterRequiredModulesForArtefact(requiredModules, cfg.RequiredModules.ExcludeModuleName, logExclusions: false))
+                directories.Add((Path.Combine(requiredRoot, module.ModuleName.Trim()), "RequiredModulesPath", requiredRoot));
+        }
+        return directories;
+    }
+
+    private static void ValidateDeliveryModuleCollisions(
+        ArtefactType type, string artefactRoot, IReadOnlyList<ModulePackageCopyEntry> copyPlan,
+        IReadOnlyList<(string Path, string Setting, string Parent)> moduleDirectories, string stagingPath,
+        StringComparison? newLayoutComparison = null)
+    {
+        // The parent can be shared, but each built or bundled module owns its entire directory.
+        foreach (var entry in copyPlan)
+        {
+            foreach (var module in moduleDirectories)
+            {
+                if (!IsSameOrBelowPath(entry.DestinationPath, module.Path, newLayoutComparison) &&
+                    !IsSameOrBelowPath(module.Path, entry.DestinationPath, newLayoutComparison))
+                    continue;
+
+                throw new InvalidOperationException(
+                    $"Delivery file '{DisplayRelativeDeliveryPath(stagingPath, entry.SourcePath)}' would be copied to " +
+                    $"'{DisplayRelativeDeliveryPath(artefactRoot, entry.DestinationPath)}' in the {type} artefact, " +
+                    $"which conflicts with module directory '{DisplayRelativeDeliveryPath(artefactRoot, module.Path)}' " +
+                    $"({module.Setting} '{DisplayRelativeDeliveryPath(artefactRoot, module.Parent)}'). " +
+                    "Use DeliveryMappings to move this file, or set DeliveryPath to a separate delivery folder.");
+            }
+        }
+    }
 
     private static string DisplayRelativeDeliveryPath(string root, string path)
         => FrameworkCompatibility.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
@@ -98,6 +136,7 @@ public sealed partial class ArtefactBuilder
 
     internal static string[] ResolveDeliveryOutputPaths(
         ArtefactConfiguration cfg,
+        ArtefactType type,
         string stagingPath,
         string destinationRoot,
         InformationConfiguration? information,
@@ -105,7 +144,7 @@ public sealed partial class ArtefactBuilder
         bool includeScriptFolders,
         IReadOnlyList<string>? finalizedPayloadFiles)
         => ResolveDeliveryCopyPlan(cfg, stagingPath, destinationRoot, information, delivery,
-                includeScriptFolders, finalizedPayloadFiles)
+                includeScriptFolders, finalizedPayloadFiles, ResolveDeliveryLayoutPathComparison(type, cfg, destinationRoot))
             .Select(entry => entry.DestinationPath).ToArray();
 
     private static IReadOnlyList<ModulePackageCopyEntry> ResolveDeliveryCopyPlan(
@@ -115,7 +154,8 @@ public sealed partial class ArtefactBuilder
         InformationConfiguration? information,
         DeliveryOptionsConfiguration? delivery,
         bool includeScriptFolders,
-        IReadOnlyList<string>? finalizedPayloadFiles)
+        IReadOnlyList<string>? finalizedPayloadFiles,
+        StringComparison? destinationComparison = null)
     {
         if (cfg.Layout != ArtefactLayout.Delivery)
             return Array.Empty<ModulePackageCopyEntry>();
@@ -140,22 +180,13 @@ public sealed partial class ArtefactBuilder
         }
         string deliveryRoot = ArtefactLayoutPathResolver.ResolveDeliveryRoot(cfg, destinationRoot);
         if (cfg.DeliveryMappings is { Length: > 0 })
-            return ResolveMappedDeliveryCopyPlan(cfg.DeliveryMappings, internalsRoot, deliveryRoot, destinationRoot, files);
-        return CreateModulePackageCopyPlan(internalsRoot, deliveryRoot, files);
+            return ResolveMappedDeliveryCopyPlan(cfg.DeliveryMappings, internalsRoot, deliveryRoot, destinationRoot, files, destinationComparison);
+        return CreateModulePackageCopyPlan(internalsRoot, deliveryRoot, files, destinationComparison);
     }
 
-    private static void CopyDeliveryFiles(
-        ArtefactConfiguration cfg,
-        string stagingPath,
-        string destinationRoot,
-        InformationConfiguration? information,
-        DeliveryOptionsConfiguration? delivery,
-        bool includeScriptFolders,
-        IReadOnlyList<string>? finalizedPayloadFiles,
-        List<ArtefactCopyEntry> copied)
+    private static void CopyDeliveryFiles(IReadOnlyList<ModulePackageCopyEntry> copyPlan, List<ArtefactCopyEntry> copied)
     {
-        foreach (var entry in ResolveDeliveryCopyPlan(cfg, stagingPath, destinationRoot, information, delivery,
-                     includeScriptFolders, finalizedPayloadFiles))
+        foreach (var entry in copyPlan)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(entry.DestinationPath)!);
             File.Copy(entry.SourcePath, entry.DestinationPath, overwrite: true);

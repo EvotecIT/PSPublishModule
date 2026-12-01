@@ -189,7 +189,15 @@ public sealed class ModulePipelineRegressionParityTests
             WriteMinimalModule(projectRoot.FullName, moduleName, "1.0.0");
             var stalePayloadRoot = Directory.CreateDirectory(Path.Combine(projectRoot.FullName, "Internals", "Modules", "Stale.Dependency", "1.0.0"));
             File.WriteAllText(Path.Combine(stalePayloadRoot.FullName, "Stale.Dependency.psd1"), "@{ ModuleVersion = '1.0.0' }");
-            File.WriteAllText(Path.Combine(projectRoot.FullName, "Internals", "Modules", "module-dependencies.json"), "{}");
+            File.WriteAllText(Path.Combine(projectRoot.FullName, "Internals", "Modules", "module-dependencies.json"), """
+                {
+                  "ModulesRoot": "Modules",
+                  "Dependencies": [
+                    { "Name": "Stale.Dependency", "Version": "1.0.0", "RelativePath": "Stale.Dependency/1.0.0" }
+                  ]
+                }
+                """);
+            string stagingRoot = Path.Combine(root.FullName, "Stage") + Path.DirectorySeparatorChar;
 
             var spec = new ModulePipelineSpec
             {
@@ -197,6 +205,7 @@ public sealed class ModulePipelineRegressionParityTests
                 {
                     Name = moduleName,
                     SourcePath = projectRoot.FullName,
+                    StagingPath = stagingRoot,
                     Version = "1.0.0",
                     CsprojPath = null,
                     KeepStaging = true

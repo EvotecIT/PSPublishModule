@@ -9,7 +9,7 @@ namespace PowerForge;
 /// <summary>
 /// Copies configured module dependencies into a module's internals payload and restores them later by exact path.
 /// </summary>
-internal sealed class EmbeddedModuleDependencyService
+internal sealed partial class EmbeddedModuleDependencyService
 {
     internal const string ManifestFileName = "module-dependencies.json";
 
@@ -40,16 +40,28 @@ internal sealed class EmbeddedModuleDependencyService
         var references = NormalizeReferences(modules);
         var internalsRoot = ResolveInternalsRoot(moduleRoot, delivery);
         var modulesRoot = Path.Combine(internalsRoot, "Modules");
-        if (Directory.Exists(modulesRoot))
-            Directory.Delete(modulesRoot, recursive: true);
-
-        if (references.Length == 0)
+        var manifestPath = Path.Combine(modulesRoot, ManifestFileName);
+        if (references.Length == 0 && !File.Exists(manifestPath))
             return new EmbeddedModuleDependencyManifest();
 
-        Directory.CreateDirectory(modulesRoot);
+        string boundary = Path.GetFullPath(moduleRoot);
+        if (boundary.Length > Path.GetPathRoot(boundary)!.Length)
+            boundary = boundary.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        FileSystemPathSafety.RejectReparsePoints(manifestPath, boundary, "Embedded dependency manifest");
+        if (File.Exists(modulesRoot) || Directory.Exists(manifestPath))
+            throw new InvalidOperationException($"Embedded dependencies cannot use '{manifestPath}'. Reserve a directory for Modules and a file for its dependency manifest.");
+        var ownedPaths = ReadEmbeddedPayloadPaths(manifestPath, modulesRoot);
+        if (references.Length == 0)
+        {
+            RemoveEmbeddedPayloadPaths(ownedPaths, modulesRoot);
+            File.Delete(manifestPath);
+            RemoveEmptyEmbeddedDirectory(modulesRoot);
+            return new EmbeddedModuleDependencyManifest();
+        }
 
         var installedModules = ResolveInstalledModules(references, metadataProvider);
         var entries = new List<EmbeddedModuleDependencyEntry>();
+        var copies = new List<(string Name, string Source, string Destination)>();
 
         foreach (var reference in references)
         {
@@ -64,20 +76,20 @@ internal sealed class EmbeddedModuleDependencyService
 
             ValidateInstalledVersion(reference, installed);
             var version = ResolveVersion(reference, installed);
-            var relativePath = string.IsNullOrWhiteSpace(version)
-                ? reference.ModuleName
-                : Path.Combine(reference.ModuleName, version!);
+            var relativePath = ResolveEmbeddedPayloadRelativePath(reference.ModuleName, version);
             var destination = Path.Combine(modulesRoot, relativePath);
-
-            CopyDirectory(installed.ModuleBasePath!, destination, overwrite: true, excludeBuildHostMetadata: true);
+            FileSystemPathSafety.RejectReparsePoints(destination, modulesRoot, "Embedded dependency output");
+            if (File.Exists(destination) || File.Exists(Path.GetDirectoryName(destination)) ||
+                (Directory.Exists(destination) && !ownedPaths.Contains(destination)))
+                throw new InvalidOperationException(
+                    $"Embedded dependency '{reference.ModuleName}' would overwrite untracked delivery content at '{destination}'. Move that content or change the embedded dependency configuration.");
+            copies.Add((reference.ModuleName, installed.ModuleBasePath!, destination));
             entries.Add(new EmbeddedModuleDependencyEntry
             {
                 Name = reference.ModuleName,
                 Version = version,
                 RelativePath = NormalizeRelativePath(relativePath)
             });
-
-            _logger.Info($"Embedded module dependency '{reference.ModuleName}' at '{NormalizeRelativePath(Path.Combine("Modules", relativePath))}'.");
         }
 
         var manifest = new EmbeddedModuleDependencyManifest
@@ -86,7 +98,32 @@ internal sealed class EmbeddedModuleDependencyService
             Dependencies = entries.ToArray()
         };
 
-        WriteManifest(Path.Combine(modulesRoot, ManifestFileName), manifest);
+        var startedCopies = new List<string>();
+        string pendingManifest = Path.Combine(modulesRoot, $"embedded-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            WriteManifest(pendingManifest, manifest);
+            RemoveEmbeddedPayloadPaths(ownedPaths, modulesRoot);
+            foreach (var copy in copies)
+            {
+                startedCopies.Add(copy.Destination);
+                CopyDirectory(copy.Source, copy.Destination, overwrite: false, excludeBuildHostMetadata: true);
+                _logger.Info($"Embedded module dependency '{copy.Name}' at '{NormalizeRelativePath(FrameworkCompatibility.GetRelativePath(internalsRoot, copy.Destination))}'.");
+            }
+            if (File.Exists(manifestPath))
+                File.Replace(pendingManifest, manifestPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+            else
+                File.Move(pendingManifest, manifestPath);
+        }
+        catch
+        {
+            RemoveEmbeddedPayloadPaths(startedCopies, modulesRoot);
+            throw;
+        }
+        finally
+        {
+            File.Delete(pendingManifest);
+        }
         return manifest;
     }
 
