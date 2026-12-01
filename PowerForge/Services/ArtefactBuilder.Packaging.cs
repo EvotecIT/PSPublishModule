@@ -79,6 +79,7 @@ public sealed partial class ArtefactBuilder
         IReadOnlyList<string>? finalizedPayloadFiles = null,
         bool includeManifestLoadedFiles = true)
     {
+        EmbeddedModuleDependencyService.ValidateStagedRefreshComplete(stagingRoot, delivery);
         if (finalizedPayloadFiles is { Count: > 0 })
             return ValidateFinalizedPayloadFiles(stagingRoot, finalizedPayloadFiles);
 
@@ -145,11 +146,12 @@ public sealed partial class ArtefactBuilder
     private static IReadOnlyList<ModulePackageCopyEntry> CreateModulePackageCopyPlan(
         string stagingRoot,
         string destinationRoot,
-        IEnumerable<string> sourceFiles)
+        IEnumerable<string> sourceFiles,
+        StringComparison? outputComparison = null)
     {
         var plan = new List<ModulePackageCopyEntry>();
         StringComparer destinationComparer =
-            GetArtefactPathComparison(destinationRoot) == StringComparison.OrdinalIgnoreCase
+            (outputComparison ?? GetArtefactPathComparison(destinationRoot)) == StringComparison.OrdinalIgnoreCase
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal;
         var destinations = new Dictionary<string, string>(destinationComparer);

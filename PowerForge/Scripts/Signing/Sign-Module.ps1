@@ -385,7 +385,11 @@ try {
   }
 
   if (-not $all -or $all.Count -eq 0) {
-    throw "No packaged files matched for signing under '$root'."
+    $effectiveExclusions = if ($exclude) { $exclude -join ', ' } else { '(none)' }
+    throw (("No packaged files matched for signing under '{0}'. Considered {1} packaged file(s). " +
+      "Include patterns [{2}] matched {3} file(s). Exclude paths [{4}] left 0. " +
+      "Review Signing.Include and Signing.ExcludePaths. For delivery internals, also check Signing.IncludeInternals.") -f
+      $root, @($packageFiles).Count, ($include -join ', '), $files.Count, $effectiveExclusions)
   }
 
   $ts = 'http://timestamp.digicert.com'

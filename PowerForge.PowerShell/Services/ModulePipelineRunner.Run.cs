@@ -240,7 +240,8 @@ public sealed partial class ModulePipelineRunner
         }
         finally
         {
-            if (plan.DeleteGeneratedStagingAfterRun)
+            if (plan.DeleteGeneratedStagingAfterRun &&
+                state.PipelineFailure is not EmbeddedModuleDependencyService.RecoveryRequiredException)
             {
                 session.Start(cleanupStep);
                 try { DeleteDirectoryWithRetries(state.StagingPathForCleanup); }

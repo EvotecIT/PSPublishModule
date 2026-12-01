@@ -77,6 +77,32 @@ public sealed partial class ModulePublisherRepositoryVersionTests
     }
 
     [Fact]
+    public void Publish_GitHubWithOnlyUnpackedOutput_ReportsTargetAndProducedArtefact()
+    {
+        var publish = new PublishConfiguration
+        {
+            Destination = PublishDestination.GitHub,
+            Enabled = true,
+            UserName = "owner",
+            RepositoryName = "repo",
+            ApiKey = "fixture",
+            ID = "zip"
+        };
+        var plan = CreatePlan("2.0.0");
+        var result = new ModuleBuildResult(plan.ProjectRoot, "Unused.psd1", new ExportSet([], [], []),
+            buildNotes: null);
+        var unpacked = new ArtefactBuildResult(ArtefactType.Unpacked, "folder", "Unused", [], []);
+        var publisher = new ModulePublisher(new NullLogger());
+
+        var error = Assert.Throws<InvalidOperationException>(() => publisher.Publish(publish, plan, result, [unpacked]));
+
+        Assert.Contains("GitHub release owner/repo tag 'v2.0.0'", error.Message);
+        Assert.Contains("Packed or ScriptPacked", error.Message);
+        Assert.Contains("artefact ID 'zip'", error.Message);
+        Assert.Contains("Unpacked (ID 'folder')", error.Message);
+    }
+
+    [Fact]
     public void WriteDirectGitHubChecksumCatalog_BindsArchiveAndSigningEvidenceByAssetName()
     {
         string root = Path.Combine(Path.GetTempPath(), "PowerForgeTests", Guid.NewGuid().ToString("N"));

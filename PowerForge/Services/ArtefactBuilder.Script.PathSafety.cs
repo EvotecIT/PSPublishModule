@@ -26,7 +26,8 @@ public sealed partial class ArtefactBuilder
         InformationConfiguration? information,
         DeliveryOptionsConfiguration? delivery,
         bool includeScriptFolders,
-        IReadOnlyList<string>? finalizedPayloadFiles)
+        IReadOnlyList<string>? finalizedPayloadFiles,
+        StringComparison? outputComparison = null)
     {
         string fullScriptRoot = Path.GetFullPath(scriptRoot);
         string[] sourceFiles = ResolveModulePackageSourceFiles(
@@ -39,7 +40,7 @@ public sealed partial class ArtefactBuilder
         string[] destinationFiles = CreateModulePackageCopyPlan(
                 Path.GetFullPath(stagingPath),
                 fullScriptRoot,
-                sourceFiles)
+                sourceFiles, outputComparison)
             .Select(static entry => entry.DestinationPath)
             .ToArray();
         string[] destinationDirectories = finalizedPayloadFiles is { Count: > 0 }

@@ -16,6 +16,8 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
     [InlineData(ArtefactType.Unpacked, null, "")]
     [InlineData(ArtefactType.Packed, ".", "")]
     [InlineData(ArtefactType.Unpacked, ".", "")]
+    [InlineData(ArtefactType.Packed, "Modules", "Modules/")]
+    [InlineData(ArtefactType.Unpacked, "Modules", "Modules/")]
     [InlineData(ArtefactType.Packed, "Launchers/Operations", "Launchers/Operations/")]
     [InlineData(ArtefactType.Unpacked, "Launchers/Operations", "Launchers/Operations/")]
     [InlineData(ArtefactType.Packed, " \"Launchers\\Tasks\" ", "Launchers/Tasks/")]
@@ -51,8 +53,8 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
     [InlineData(ArtefactType.Unpacked, "/outside")]
     [InlineData(ArtefactType.Packed, "C:\\outside")]
     [InlineData(ArtefactType.Unpacked, "C:\\outside")]
-    [InlineData(ArtefactType.Packed, "Modules")]
-    [InlineData(ArtefactType.Unpacked, "Modules")]
+    [InlineData(ArtefactType.Packed, "Modules/DemoModule")]
+    [InlineData(ArtefactType.Unpacked, "Modules/DemoModule")]
     public void Build_RejectsUnsafeDeliveryPathBeforeChangingOutput(ArtefactType type, string path)
     {
         using var fixture = new Fixture();
@@ -62,6 +64,23 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
         segment.Configuration.DeliveryPath = path;
         Assert.Throws<InvalidOperationException>(() => fixture.Build(segment));
         Assert.Equal("keep", File.ReadAllText(marker));
+    }
+
+    [Fact]
+    public void Build_DeliveryRejectsPendingDependencyRecoveryBeforeChangingOutput()
+    {
+        using var fixture = new Fixture();
+        string recovery = Directory.CreateDirectory(Path.Combine(
+            fixture.Staging, "Files", "Modules", ".powerforge-embedded-refresh")).FullName;
+        File.WriteAllText(Path.Combine(recovery, "previous.json"), "{\"preserve\":true}");
+        string marker = Path.Combine(fixture.Output, "existing.txt");
+        File.WriteAllText(marker, "keep");
+
+        var error = Assert.Throws<InvalidOperationException>(() => fixture.Build(fixture.Segment(ArtefactType.Unpacked)));
+
+        Assert.Contains(recovery, error.Message);
+        Assert.Equal("keep", File.ReadAllText(marker));
+        Assert.Equal("{\"preserve\":true}", File.ReadAllText(Path.Combine(recovery, "previous.json")));
     }
 
     [Fact]
@@ -142,9 +161,12 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
     [InlineData(ArtefactType.Unpacked, false)]
     [InlineData(ArtefactType.Packed, true)]
     [InlineData(ArtefactType.Unpacked, true)]
-    public void Build_DeliveryLayoutBundlesRemainingInstalledDependenciesAtConfiguredLocations(ArtefactType type, bool customPaths)
+    public void Build_DeliverySupportFileCanShareParentWithBuiltModuleAndInstalledDependencies(ArtefactType type, bool customPaths)
     {
         using var fixture = new Fixture();
+        string support = Path.Combine(fixture.Staging, "Files", "Modules", "Setup.ps1");
+        Directory.CreateDirectory(Path.GetDirectoryName(support)!);
+        File.WriteAllText(support, "'setup'");
         string installed = Path.Combine(fixture.Root, "installed");
         string dependency = Path.Combine(installed, "RuntimeDependency", "1.0.0");
         Directory.CreateDirectory(dependency);
@@ -159,12 +181,21 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
             segment.Configuration.RequiredModules.Path = customPaths ? "Shared/Modules" : null;
             segment.Configuration.RequiredModules.Enabled = true;
             segment.Configuration.RequiredModules.Source = RequiredModulesSource.Installed;
+            string supportDestination = "Modules/Setup.ps1";
+            if (customPaths)
+            {
+                supportDestination = "Shared/Modules/Setup.ps1";
+                segment.Configuration.DeliveryMappings =
+                    [new ArtefactCopyMapping { Source = "Modules/Setup.ps1", Destination = supportDestination }];
+            }
             var result = new ArtefactBuilder(new NullLogger()).BuildWithFinalizer(segment, fixture.Root, fixture.Staging,
                 "DemoModule", "1.2.3", null, new[] { new RequiredModuleReference("RuntimeDependency", requiredVersion: "1.0.0") },
                 finalizePackedArtefact: context =>
                 {
                     if (type == ArtefactType.Unpacked)
                         Assert.Contains(Path.GetFullPath(Path.Combine(context.RootPath, customPaths ? "Shared/Modules" : "Modules", "RuntimeDependency", "RuntimeDependency.psm1")), context.FinalizationFilePaths!);
+                    Assert.Contains(Path.Combine(context.RootPath, supportDestination.Replace('/', Path.DirectorySeparatorChar)),
+                        context.PromotedDeliveryFilePaths);
                     return null;
                 },
                 delivery: fixture.Delivery);
@@ -175,11 +206,14 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
                 using var zip = ZipFile.OpenRead(result.OutputPath);
                 Assert.NotNull(zip.GetEntry(relative));
                 Assert.NotNull(zip.GetEntry(main));
+                using var supportReader = new StreamReader(Assert.IsType<ZipArchiveEntry>(zip.GetEntry(supportDestination)).Open());
+                Assert.Equal("'setup'", supportReader.ReadToEnd());
             }
             else
             {
                 Assert.True(File.Exists(Path.Combine(result.OutputPath, relative)));
                 Assert.True(File.Exists(Path.Combine(result.OutputPath, main)));
+                Assert.Equal("'setup'", File.ReadAllText(Path.Combine(result.OutputPath, supportDestination)));
             }
         }
         finally
@@ -287,17 +321,65 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
         Assert.Equal("keep", File.ReadAllText(marker));
     }
 
-    [Fact]
-    public void Build_DeliveryFilesCannotOverwriteModuleNamespace()
+    [Theory]
+    [InlineData(ArtefactType.Unpacked, false)]
+    [InlineData(ArtefactType.Packed, true)]
+    [InlineData(ArtefactType.Unpacked, true)]
+    [InlineData(ArtefactType.Packed, false)]
+    public void Build_DeliveryFileCollisionIdentifiesBothPathsAndPreservesOutput(ArtefactType type, bool mapped)
     {
         using var fixture = new Fixture();
-        Directory.CreateDirectory(Path.Combine(fixture.Staging, "Files", "Modules", "DemoModule"));
-        File.WriteAllText(Path.Combine(fixture.Staging, "Files", "Modules", "DemoModule", "DemoModule.psm1"), "wrong");
+        const string source = "Modules/DemoModule/DemoModule.psm1";
+        string sourcePath = Path.Combine(fixture.Staging, "Files", source);
+        Directory.CreateDirectory(Path.GetDirectoryName(sourcePath)!);
+        File.WriteAllText(sourcePath, "wrong");
+        var segment = fixture.Segment(type);
+        string destination = source;
+        string moduleDirectory = "Modules/DemoModule";
+        string moduleSetting = "ModulesPath 'Modules'";
+        RequiredModuleReference[] dependencies = [];
+        if (mapped)
+        {
+            segment.Configuration.RequiredModules.ModulesPath = "Application/Modules";
+            segment.Configuration.RequiredModules.Path = "Shared/Modules";
+            segment.Configuration.RequiredModules.Enabled = true;
+            segment.Configuration.RequiredModules.Source = RequiredModulesSource.Installed;
+            dependencies = [new RequiredModuleReference("RuntimeDependency")];
+            destination = "Shared/Modules";
+            moduleDirectory = "Shared/Modules/RuntimeDependency";
+            moduleSetting = "RequiredModulesPath 'Shared/Modules'";
+            segment.Configuration.DeliveryMappings =
+                [new ArtefactCopyMapping { Source = source, Destination = destination }];
+        }
         string marker = Path.Combine(fixture.Output, "existing.txt");
         File.WriteAllText(marker, "keep");
 
-        Assert.Throws<InvalidOperationException>(() => fixture.Build(fixture.Segment(ArtefactType.Unpacked)));
+        var error = Assert.Throws<InvalidOperationException>(() => new ArtefactBuilder(new NullLogger()).Build(
+            segment, fixture.Root, fixture.Staging, "DemoModule", "1.2.3", null, dependencies, delivery: fixture.Delivery));
+        Assert.Contains($"'Files/{source}' would be copied to '{destination}'", error.Message);
+        Assert.Contains($"conflicts with module directory '{moduleDirectory}' ({moduleSetting})", error.Message);
+        Assert.Contains("DeliveryPath", error.Message);
+        Assert.Contains("DeliveryMappings", error.Message);
         Assert.Equal("keep", File.ReadAllText(marker));
+    }
+
+    [Fact]
+    public void Build_DeliveryFileCannotReplaceRetainedDirectoryBesideBundledModules()
+    {
+        using var fixture = new Fixture();
+        string source = Path.Combine(fixture.Staging, "Files", "Modules", "Setup.ps1");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        File.WriteAllText(source, "'setup'");
+        var segment = fixture.Segment(ArtefactType.Unpacked);
+        segment.Configuration.DoNotClear = true;
+        string existingDirectory = Path.Combine(fixture.Output, "Modules", "Setup.ps1");
+        Directory.CreateDirectory(existingDirectory);
+
+        var error = Assert.Throws<InvalidOperationException>(() => fixture.Build(segment));
+
+        Assert.Contains("already exists as a directory", error.Message);
+        Assert.Contains(existingDirectory, error.Message);
+        Assert.False(Directory.Exists(Path.Combine(fixture.Output, "Modules", "DemoModule")));
     }
 
     [Theory]
@@ -308,7 +390,41 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
         using var fixture = new Fixture();
         var segment = fixture.Segment(ArtefactType.Unpacked);
         segment.Configuration.RequiredModules.ModulesPath = modulePath;
-        Assert.Throws<InvalidOperationException>(() => fixture.Build(segment));
+        var error = Assert.Throws<InvalidOperationException>(() => fixture.Build(segment));
+        Assert.Contains($"ModulesPath '{modulePath}'", error.Message);
+        Assert.Contains(fixture.Output, error.Message);
+    }
+
+    [Theory]
+    [InlineData(false, "missing from staging")]
+    [InlineData(true, "No files under that folder are in the finalized module package")]
+    public void Build_DeliveryWithoutPackagedFilesExplainsTheStagingState(bool createFolder, string expectedReason)
+    {
+        using var fixture = new Fixture();
+        fixture.Delivery.InternalsPath = "Payload";
+        string payload = Path.Combine(fixture.Staging, "Payload");
+        if (createFolder)
+            Directory.CreateDirectory(payload);
+
+        var error = Assert.Throws<InvalidOperationException>(() => fixture.Build(fixture.Segment(ArtefactType.Unpacked)));
+
+        Assert.Contains("InternalsPath 'Payload'", error.Message);
+        Assert.Contains(payload, error.Message);
+        Assert.Contains(expectedReason, error.Message);
+    }
+
+    [Fact]
+    public void Build_DeliveryOutputOverlapIdentifiesBothPaths()
+    {
+        using var fixture = new Fixture();
+        var segment = fixture.Segment(ArtefactType.Unpacked);
+        segment.Configuration.Path = Path.Combine(fixture.Staging, "Bundle");
+
+        var error = Assert.Throws<InvalidOperationException>(() => fixture.Build(segment));
+
+        Assert.Contains($"Path resolves to '{segment.Configuration.Path}'", error.Message);
+        Assert.Contains($"StagingPath '{fixture.Staging}'", error.Message);
+        Assert.False(Directory.Exists(segment.Configuration.Path));
     }
 
     [Fact]

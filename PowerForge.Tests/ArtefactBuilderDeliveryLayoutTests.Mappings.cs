@@ -101,6 +101,7 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
     {
         using var fixture = new Fixture();
         var segment = fixture.Segment(ArtefactType.Packed);
+        segment.Configuration.DeliveryPath = "Support";
         segment.Configuration.DeliveryMappings = new[]
         {
             new ArtefactCopyMapping { Source = "Run.ps1", Destination = first },
@@ -108,7 +109,10 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
         };
         string marker = Path.Combine(fixture.Output, "keep.txt");
         File.WriteAllText(marker, "existing");
-        Assert.Throws<InvalidOperationException>(() => fixture.Build(segment));
+        var error = Assert.Throws<InvalidOperationException>(() => fixture.Build(segment));
+        Assert.Contains("bundle path 'Support/same'", error.Message);
+        Assert.Contains($"Source 'Run.ps1' maps to 'Support/{first}'", error.Message);
+        Assert.Contains($"Source 'config.json' maps to 'Support/{second}'", error.Message);
         Assert.Equal("existing", File.ReadAllText(marker));
     }
 

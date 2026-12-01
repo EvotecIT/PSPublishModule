@@ -113,7 +113,7 @@ public sealed partial class ModulePipelineRunner
             if (artefact.ArtefactType == ArtefactType.Unpacked && cfg.Layout == ArtefactLayout.Delivery && plan.Delivery?.Enable == true)
             {
                 ModuleBuildResult build = state.RequireBuildResult();
-                foreach (string destination in ArtefactBuilder.ResolveDeliveryOutputPaths(cfg, build.StagingPath, outputRoot,
+                foreach (string destination in ArtefactBuilder.ResolveDeliveryOutputPaths(cfg, artefact.ArtefactType, build.StagingPath, outputRoot,
                              plan.Information, plan.Delivery, !state.PackageWithoutScriptFolders, build.FinalizedPayloadFiles))
                     paths.Add(new ArtefactDestructivePath(destination,
                         "delivery file copy", ArtefactDestructivePathKind.ExactFile));
