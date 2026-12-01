@@ -1799,6 +1799,13 @@ public sealed partial class PowerForgeReleaseServiceTests
             var screenshotPath = Path.Combine(screenshotFolder.FullName, "home.png");
             File.WriteAllText(screenshotPath, "approved pixels");
             WriteScreenshotConfig(root, "screenshots.json", "6778025328", "1.2.0", "iOS", "screenshots", qualityEnabled: false);
+            var screenshotConfig = Path.Combine(root, "screenshots.json");
+            var mappings = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(screenshotConfig))!;
+            mappings["screenshotSets"]!.AsArray().Add(System.Text.Json.Nodes.JsonNode.Parse("""
+                {"screenshotDisplayType":"IPHONE_DUO_PROFILE","path":"independent-duo-capture","retainRemoteWhenCaptureMissing":true}
+                """));
+            File.WriteAllText(screenshotConfig, mappings.ToJsonString());
+
             var spec = CreateAppleAutomationSpec(root, keyPath);
             spec.AppleApps!.SyncScreenshots = true;
             spec.AppleApps.ScreenshotConfigPath = "screenshots.json";

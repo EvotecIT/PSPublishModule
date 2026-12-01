@@ -10,10 +10,11 @@ internal sealed partial class PowerForgeReleaseService
         {
             if (request.AppleShipTestFlightTargets.Length > 0 ||
                 request.AppleShipAppStoreTargets.Length > 0 ||
-                !request.AppleShipReuseRemoteScreenshots)
+                !request.AppleShipReuseRemoteScreenshots ||
+                request.AppleShipSubmitBetaReview)
             {
                 throw new InvalidOperationException(
-                    "Apple Ship target and screenshot options require Apple action 'Ship'.");
+                    "Apple Ship target, screenshot, and beta review options require Apple action 'Ship'.");
             }
             return;
         }
@@ -77,6 +78,9 @@ internal sealed partial class PowerForgeReleaseService
         }
         if (testFlight.Length == 0)
             plan.DistributeTestFlight = false;
+        if (request.AppleShipSubmitBetaReview && !testFlight.Any(UsesExternalTestFlight))
+            throw new InvalidOperationException("--apple-submit-beta-review requires an explicitly selected External TestFlight target.");
+        plan.SubmitTestFlightBetaReview = request.AppleShipSubmitBetaReview;
 
         plan.ShipTestFlightTargets = testFlight
             .Select(static app => app.Name)

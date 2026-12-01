@@ -597,9 +597,17 @@ public sealed partial class AppStoreConnectClient : IDisposable
         return parse(data);
     }
 
-    private async Task<T[]> GetArrayAsync<T>(
+    private Task<T[]> GetArrayAsync<T>(
         string relativeUrl,
         Func<JsonElement, T> parse,
+        CancellationToken cancellationToken,
+        bool returnEmptyOnNotFound = false,
+        int? maxResults = null)
+        => GetArrayAsync(relativeUrl, (item, _) => parse(item), cancellationToken, returnEmptyOnNotFound, maxResults);
+
+    private async Task<T[]> GetArrayAsync<T>(
+        string relativeUrl,
+        Func<JsonElement, JsonElement, T> parse,
         CancellationToken cancellationToken,
         bool returnEmptyOnNotFound = false,
         int? maxResults = null)
@@ -625,7 +633,7 @@ public sealed partial class AppStoreConnectClient : IDisposable
             {
                 foreach (var item in data.EnumerateArray())
                 {
-                    list.Add(parse(item));
+                    list.Add(parse(item, doc.RootElement));
                     if (maxResults.HasValue && list.Count >= maxResults.Value)
                         return list.ToArray();
                 }
@@ -729,13 +737,13 @@ public sealed partial class AppStoreConnectClient : IDisposable
         return JsonDocument.Parse(response.Content);
     }
 
-    private async Task<JsonDocument?> SendJsonAsync(HttpMethod method, string relativeUrl, object body, CancellationToken cancellationToken)
+    private async Task<JsonDocument?> SendJsonAsync(HttpMethod method, string relativeUrl, object? body, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(method, relativeUrl);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _tokenGenerator.CreateToken(_credential));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        var json = JsonSerializer.Serialize(body);
-        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        if (body is not null)
+            request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
 
         using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
         var content = await response.Content.ReadAsStringAsync().ConfigureAwait(false);

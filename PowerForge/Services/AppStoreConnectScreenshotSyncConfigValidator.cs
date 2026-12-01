@@ -39,7 +39,7 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
             messages.Add("At least one screenshot set mapping is required.");
 
         var setResults = new List<AppStoreConnectScreenshotSetSyncValidationResult>();
-        foreach (var set in spec.ScreenshotSets)
+        foreach (var set in spec.ScreenshotSets.Where(set => ShouldValidateLocalSet(set, baseDirectory)))
             setResults.Add(ValidateSet(set, spec.Quality ?? new AppStoreConnectScreenshotQualitySpec(), baseDirectory));
 
         var approvedFileSha256 = new Dictionary<string, string>(
@@ -234,6 +234,17 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
         return messages.ToArray();
     }
 
+    private static bool ShouldValidateLocalSet(AppStoreConnectScreenshotSetSyncSpec set, string baseDirectory)
+    {
+        if (!set.RetainRemoteWhenCaptureMissing || string.IsNullOrWhiteSpace(set.Path) ||
+            string.IsNullOrWhiteSpace(set.ScreenshotDisplayType))
+            return true;
+
+        var folder = ResolvePath(baseDirectory, set.Path);
+        // Keep invalid staged inputs visible to the normal validation.
+        return Directory.Exists(folder) || File.Exists(folder);
+    }
+
     private static AppStoreConnectScreenshotSetSyncValidationResult ValidateSet(
         AppStoreConnectScreenshotSetSyncSpec set,
         AppStoreConnectScreenshotQualitySpec quality,
@@ -293,6 +304,7 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
     {
         var dimensions = new List<string>();
         var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var allowDifferentSizes = AppStoreConnectClient.IsDuoScreenshotGroup(set.ScreenshotDisplayType);
         var allowed = (set.AllowedDimensions ?? Array.Empty<string>())
             .Where(static value => !string.IsNullOrWhiteSpace(value))
             .Select(static value => value.Trim().ToLowerInvariant())
@@ -335,7 +347,14 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
                 hashes[hash] = info.Name;
         }
 
-        if (quality.RequireConsistentDimensions &&
+        if (allowDifferentSizes)
+        {
+            var missing = allowed.Except(dimensions, StringComparer.OrdinalIgnoreCase).ToArray();
+            if (missing.Length > 0)
+                messages.Add($"iPhone Duo screenshots are missing these display sizes: {string.Join(", ", missing)}.");
+        }
+
+        if (!allowDifferentSizes && quality.RequireConsistentDimensions &&
             dimensions.Where(static value => value != "unknown").Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any())
         {
             messages.Add("Screenshots in the same display set must use consistent dimensions.");

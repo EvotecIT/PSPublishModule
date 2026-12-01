@@ -149,6 +149,14 @@ internal sealed partial class PowerForgeReleaseService
             plan.ShipPhase = versioning?.Changed == true
                 ? PowerForgeAppleShipPhase.VersionCheckpoint
                 : PowerForgeAppleShipPhase.Release;
+            if (plan.AdoptExistingBuild && versioning is not null)
+            {
+                foreach (var app in plan.Apps.Where(app => UsesAppStoreConnect(app) && ShouldExecuteAppleTarget(plan.Action, app)))
+                {
+                    app.MarketingVersion = versioning.MarketingVersion;
+                    app.BuildNumber = versioning.BuildNumber;
+                }
+            }
         }
 
         var screenshotSpecs = (plan.SyncScreenshots ||
@@ -275,7 +283,8 @@ internal sealed partial class PowerForgeReleaseService
         {
             var state = ReadAppleReleaseState(plan, app);
             var platform = AssertSinglePlatformState(state, app);
-            if (RequiresReadyAppleBetaPlanBuild(plan, app) &&
+            if ((RequiresReadyAppleBetaPlanBuild(plan, app) ||
+                 (plan.Action == PowerForgeAppleReleaseAction.Ship && plan.AdoptExistingBuild)) &&
                 (string.IsNullOrWhiteSpace(platform.MatchedBuild?.Id) ||
                  platform.MatchedBuild?.Expired != false ||
                  (!plan.AllowUnprocessedTestFlightBuild &&
@@ -492,7 +501,7 @@ internal sealed partial class PowerForgeReleaseService
                                      .OrderBy(static value => value, StringComparer.Ordinal))
                             AddApplePlanInputFile(plan.ProjectRoot, file, files);
                     }
-                    else
+                    else if (!set.RetainRemoteWhenCaptureMissing)
                     {
                         throw new FileNotFoundException($"Apple screenshot plan input was not found: {assetPath}", assetPath);
                     }
@@ -751,6 +760,18 @@ internal sealed partial class PowerForgeReleaseService
 
         var storeApps = plan.Apps.Where(UsesAppStoreConnect).ToArray();
         var requested = plan.RequestedMarketingVersion!.Trim();
+        if (plan.Action == PowerForgeAppleReleaseAction.Ship && plan.AdoptExistingBuild)
+        {
+            if (!string.Equals(requested, current.MarketingVersion, StringComparison.OrdinalIgnoreCase) || currentBuild <= 0)
+                throw new InvalidOperationException("Apple Ship adoption requires the exact marketing version and a positive build number in the checked-in Apple version source.");
+
+            current.RequestedMarketingVersion = requested;
+            current.PreviousMarketingVersion = current.MarketingVersion;
+            current.PreviousBuildNumber = current.BuildNumber;
+            current.SourcePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, plan.VersionSourcePath!).Replace('\\', '/');
+            return current;
+        }
+
         var resumed = ResolveApprovedAppleShipVersion(plan, current, requested);
         if (resumed is not null)
             return resumed;

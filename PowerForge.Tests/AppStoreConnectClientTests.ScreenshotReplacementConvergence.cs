@@ -17,6 +17,7 @@ public sealed partial class AppStoreConnectClientTests
                 new SequenceResponse(HttpStatusCode.OK, """{ "data": [{ "id": "loc-1", "type": "appStoreVersionLocalizations", "attributes": { "locale": "en-US" } }] }"""),
                 new SequenceResponse(HttpStatusCode.OK, """{ "data": [{ "id": "set-1", "type": "appScreenshotSets", "attributes": { "screenshotDisplayType": "APP_IPHONE_65" } }] }"""),
                 new SequenceResponse(HttpStatusCode.OK, """{ "data": [{ "id": "old", "type": "appScreenshots", "attributes": { "sourceFileChecksum": "old-checksum" } }] }"""),
+                new SequenceResponse(HttpStatusCode.OK, """{ "data": [] }"""),
                 new SequenceResponse(HttpStatusCode.NoContent, string.Empty),
                 ScreenshotReservation("approved", "01-home.png", 3),
                 ScreenshotCommit("approved", "01-home.png", "5289df737df57326fcdd22597afb1fac"),
@@ -41,6 +42,12 @@ public sealed partial class AppStoreConnectClientTests
             {
                 BaseDirectory = root.FullName,
                 ReplaceExisting = true,
+                ExpectedRemoteInventorySha256 = AppStoreConnectScreenshotInventory.ComputeSha256(
+                [
+                    new() { ScreenshotDisplayType = "APP_IPHONE_65", ScreenshotSetId = "set-1",
+                        Screenshots = [new() { Id = "old", SourceFileChecksum = "old-checksum" }] },
+                    new() { ScreenshotDisplayType = "IPHONE_DUO_PROFILE", ScreenshotSetId = "loc-1" }
+                ]),
                 Spec = new AppStoreConnectScreenshotSyncSpec
                 {
                     AppId = "app-1",
@@ -53,6 +60,12 @@ public sealed partial class AppStoreConnectClientTests
                         {
                             ScreenshotDisplayType = "APP_IPHONE_65",
                             Path = "iphone-6-5"
+                        },
+                        new AppStoreConnectScreenshotSetSyncSpec
+                        {
+                            ScreenshotDisplayType = "IPHONE_DUO_PROFILE",
+                            Path = "independent-duo-capture",
+                            RetainRemoteWhenCaptureMissing = true
                         }
                     ]
                 }
@@ -60,7 +73,9 @@ public sealed partial class AppStoreConnectClientTests
 
             Assert.Equal(2, delayCount);
             Assert.Equal("approved", Assert.Single(Assert.Single(result.ScreenshotSets).Uploaded).Screenshot.Id);
-            Assert.Equal(10, handler.RequestUris.Count);
+            Assert.Equal(11, handler.RequestUris.Count);
+            Assert.All(handler.RequestUris.Where(uri => uri.AbsolutePath.EndsWith("/placements")),
+                uri => Assert.Contains("IPHONE_DUO_PROFILE", uri.Query, StringComparison.Ordinal));
         }
         finally
         {

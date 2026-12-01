@@ -517,20 +517,40 @@ powerforge apple-release Ship --config powerforge.release.json --apple-version 1
 ```
 
 The same command supports iOS-only, Mac-only, or both platforms in TestFlight.
+Supply the exact checked-in version and add `--apple-adopt-existing-build` on
+both calls when the intended builds are already valid on Apple. Ship checks for
+each exact build during planning without reserving a new build number. The
+App Review step reuses an existing submission only after verifying its version
+and selected build.
+
+For an explicitly selected `External` TestFlight target, add
+`--apple-submit-beta-review` on both calls to submit that build to Beta App
+Review. Run one Ship plan per app configuration so another app can proceed when
+one app is waiting for processing.
+
 PowerForge never adds groups or testers that are not already configured. A worker
 defaults to an internal group; an operator may explicitly enroll an existing
 external group with `BetaGroupIsInternal: false`. Each selected target must declare
 the matching `TestFlightPolicy: Internal` or `External`. The worker rejects App
-Store review and does not submit Beta App Review. An external build that needs
-review or export compliance is held for the operator; a review already in progress
-is observed without repeating build assignment. Public App Store distribution
-remains a separate local release decision.
+Store review. Its enrollment controls whether it may submit Beta App Review.
+Export compliance still follows the operator workflow. Public App Store
+distribution remains a separate release decision.
 
 Internal tester identities are resolved within the target app using app and email
 filters. External enrollment retains the global email lookup. When `CreateMissingTesters`
 is enabled, an internal group can register an app-specific tester record only for
 an existing App Store Connect user with an eligible role and access to that app.
 Distribution does not create team accounts or grant roles or app permissions.
+
+Add `IPHONE_DUO_PROFILE` to an iOS screenshot mapping to verify Duo placements
+during readiness checks. For replacement, supply the approved ordered PNGs
+using the normal `Screenshots` evidence path. PowerForge validates the current
+Apple specifications, reuses matching library images, and verifies the exact
+placement order after sync. Set `retainRemoteWhenCaptureMissing` on an
+independently captured group to keep its placements when refreshing other
+screenshots. Release readiness still checks the retained group. Store the
+reviewed PNGs and hash manifest together outside the checkout so they survive
+simulator and checkout cleanup.
 
 Remote App Store screenshots are reused by default. Add
 `--apple-sync-screenshots` only when reviewed local screenshot inputs should replace

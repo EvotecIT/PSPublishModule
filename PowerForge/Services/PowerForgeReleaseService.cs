@@ -1356,6 +1356,7 @@ internal sealed partial class PowerForgeReleaseService
                     AppleShipTestFlightTargets = request.AppleShipTestFlightTargets.ToArray(),
                     AppleShipAppStoreTargets = request.AppleShipAppStoreTargets.ToArray(),
                     AppleShipReuseRemoteScreenshots = request.AppleShipReuseRemoteScreenshots,
+                    AppleShipSubmitBetaReview = request.AppleShipSubmitBetaReview,
                     AppleResume = request.AppleResume,
                     AppleWaitForProcessing = request.AppleWaitForProcessing,
                     AppleProcessingTimeoutSeconds = request.AppleProcessingTimeoutSeconds,
@@ -2968,13 +2969,19 @@ internal sealed partial class PowerForgeReleaseService
                 }
             }
 
+            var existingReview = plan.Action == PowerForgeAppleReleaseAction.Ship &&
+                                 result.RemoteState is { } remoteState &&
+                                 AssertSinglePlatformState(remoteState, app) is { MatchedBuildSelected: true, Version: { } existingVersion } &&
+                                 AppStoreConnectReviewSubmissionService.IsSubmittedVersion(existingVersion);
             var appInfoMetadataSpecs = app.DistributionRoute == AppleDistributionRoute.AppStore &&
+                                       !existingReview &&
                                        ShouldRunAppleShipAppStoreStep(plan, app) &&
                                        plan.SyncAppInfo &&
                                        pendingAppInfoAppIds.Remove(app.AppStoreConnectAppId!)
                 ? appInfoSpecsByAppId[app.AppStoreConnectAppId!]
                 : Array.Empty<AppStoreConnectAppInfoMetadataSpec>();
             if (app.DistributionRoute == AppleDistributionRoute.AppStore &&
+                !existingReview &&
                 ShouldRunAppleShipAppStoreStep(plan, app) &&
                 (plan.PrepareDistribution || plan.SyncScreenshots || plan.SyncMetadata || appInfoMetadataSpecs.Length > 0 || plan.CheckReleaseReadiness) &&
                 result.Success)
@@ -3056,7 +3063,8 @@ internal sealed partial class PowerForgeReleaseService
                 });
             }
 
-            if (plan.SubmitTestFlightBetaReview && result.Success && UsesExternalTestFlight(app))
+            if (plan.SubmitTestFlightBetaReview && result.Success && UsesExternalTestFlight(app) &&
+                ShouldRunAppleShipTestFlightDistribution(plan, app))
             {
                 var testFlightValues = valuesByApp[app];
                 AppleReleaseAppState.AssertMutationAllowed(plan, _appleAppStateRoot);

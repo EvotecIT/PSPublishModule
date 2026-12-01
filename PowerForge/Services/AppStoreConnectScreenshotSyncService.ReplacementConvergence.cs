@@ -89,9 +89,10 @@ public sealed partial class AppStoreConnectScreenshotSyncService
     private async Task ValidateExactReplacementInventoriesAsync(
         IReadOnlyCollection<ReplacementInventoryExpectation> expectations,
         ScreenshotSnapshot screenshotSnapshot,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<CancellationToken, Task<bool>>? checkAdditionalInventory)
     {
-        if (expectations.Count <= 1)
+        if (expectations.Count <= 1 && checkAdditionalInventory is null)
             return;
 
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -102,7 +103,9 @@ public sealed partial class AppStoreConnectScreenshotSyncService
         {
             while (true)
             {
-                var allExact = true;
+                // Re-read every group on each pass, even while one is still settling.
+                var allExact = checkAdditionalInventory is null ||
+                               await checkAdditionalInventory(boundedToken).ConfigureAwait(false);
                 foreach (var expectation in expectations)
                 {
                     screenshotSnapshot.ValidateUnchanged();

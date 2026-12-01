@@ -47,6 +47,31 @@ public sealed partial class AppStoreConnectReviewSubmissionService
 
         var build = await ResolveSelectedBuildAsync(version.Id, appId, versionString, buildNumber, request, cancellationToken).ConfigureAwait(false);
         AppStoreConnectReleaseReadinessResult? readiness = null;
+        if (IsSubmittedVersion(version))
+        {
+            if (!request.RequireSelectedBuild)
+                throw new InvalidOperationException("Reusing an App Review submission requires verification of the exact selected build.");
+
+            var submissions = await _client.GetReviewSubmissionsAsync(appId, request.Platform, limit: 50, cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var submission in submissions.Where(IsActiveSubmission))
+            {
+                var items = await _client.GetReviewSubmissionItemsAsync(submission.Id, cancellationToken: cancellationToken)
+                    .ConfigureAwait(false);
+                var item = items.FirstOrDefault(candidate => MatchesAppStoreVersion(candidate, version.Id));
+                if (item is not null)
+                {
+                    var selectedBuildId = await _client.GetVersionBuildIdAsync(version.Id, cancellationToken).ConfigureAwait(false);
+                    if (build is null || !string.Equals(selectedBuildId, build.Id, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException($"App Store version '{versionString}' changed its selected build while verifying the existing submission.");
+                    messages.Add($"Verified existing App Review submission '{submission.Id}' for version '{versionString}'.");
+                    return BuildResult(submission, item);
+                }
+            }
+
+            throw new InvalidOperationException($"App Store version '{versionString}' is already in review, but no matching submission could be verified.");
+        }
+
         if (request.CheckReadiness)
         {
             readiness = await new AppStoreConnectReleaseReadinessService(_client)
@@ -71,7 +96,10 @@ public sealed partial class AppStoreConnectReviewSubmissionService
         reviewSubmission = await _client.SubmitReviewSubmissionAsync(reviewSubmission.Id, cancellationToken).ConfigureAwait(false);
         messages.Add($"Submitted App Store version '{versionString}' to App Review.");
 
-        return new AppStoreConnectReviewSubmissionResult
+        return BuildResult(reviewSubmission, reviewSubmissionItem);
+
+        AppStoreConnectReviewSubmissionResult BuildResult(AppStoreConnectReviewSubmissionInfo submission,
+            AppStoreConnectReviewSubmissionItemInfo item) => new()
         {
             AppId = appId,
             VersionString = versionString,
@@ -79,12 +107,20 @@ public sealed partial class AppStoreConnectReviewSubmissionService
             Platform = request.Platform,
             Version = version,
             Build = build,
-            ReviewSubmission = reviewSubmission,
-            ReviewSubmissionItem = reviewSubmissionItem,
+            ReviewSubmission = submission,
+            ReviewSubmissionItem = item,
             Readiness = readiness,
             Messages = messages.ToArray()
         };
     }
+
+    internal static bool IsSubmittedVersion(AppStoreConnectVersionInfo version)
+        => IsReviewState(version.AppStoreState) || IsReviewState(version.AppVersionState);
+
+    private static bool IsActiveSubmission(AppStoreConnectReviewSubmissionInfo submission)
+        => IsReviewState(submission.State);
+
+    private static bool IsReviewState(string? state) => state is "WAITING_FOR_REVIEW" or "IN_REVIEW";
 
     private async Task<(AppStoreConnectReviewSubmissionInfo Submission, AppStoreConnectReviewSubmissionItemInfo Item)> ResolveReviewSubmissionAsync(
         string appId,
