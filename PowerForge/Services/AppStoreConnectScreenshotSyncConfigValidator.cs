@@ -39,7 +39,7 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
             messages.Add("At least one screenshot set mapping is required.");
 
         var setResults = new List<AppStoreConnectScreenshotSetSyncValidationResult>();
-        foreach (var set in spec.ScreenshotSets)
+        foreach (var set in spec.ScreenshotSets.Where(set => ShouldValidateLocalSet(set, baseDirectory)))
             setResults.Add(ValidateSet(set, spec.Quality ?? new AppStoreConnectScreenshotQualitySpec(), baseDirectory));
 
         var approvedFileSha256 = new Dictionary<string, string>(
@@ -232,6 +232,17 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
         }
 
         return messages.ToArray();
+    }
+
+    private static bool ShouldValidateLocalSet(AppStoreConnectScreenshotSetSyncSpec set, string baseDirectory)
+    {
+        if (!set.RetainRemoteWhenCaptureMissing || string.IsNullOrWhiteSpace(set.Path) ||
+            string.IsNullOrWhiteSpace(set.ScreenshotDisplayType))
+            return true;
+
+        var folder = ResolvePath(baseDirectory, set.Path);
+        // Keep invalid staged inputs visible to the normal validation.
+        return Directory.Exists(folder) || File.Exists(folder);
     }
 
     private static AppStoreConnectScreenshotSetSyncValidationResult ValidateSet(

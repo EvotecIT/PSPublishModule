@@ -153,7 +153,10 @@ public sealed partial class AppStoreConnectScreenshotSyncService
             throw new InvalidOperationException("A valid screenshot preflight is required before immutable snapshot creation.");
 
         var spec = request.Spec ?? throw new ArgumentException("Spec is required.", nameof(request));
+        var localDisplayTypes = validation.ScreenshotSets.Select(static set => set.ScreenshotDisplayType)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var sourceSets = spec.ScreenshotSets
+            .Where(set => localDisplayTypes.Contains(set.ScreenshotDisplayType.Trim()))
             .Select(setSpec => PreflightScreenshotSet(request.BaseDirectory, setSpec))
             .ToArray();
         return CreateScreenshotSnapshot(

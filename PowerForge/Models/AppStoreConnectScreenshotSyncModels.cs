@@ -49,6 +49,9 @@ public sealed class AppStoreConnectScreenshotSetSyncSpec
 
     /// <summary>Optional allowed PNG dimensions in WIDTHxHEIGHT form.</summary>
     public string[] AllowedDimensions { get; set; } = Array.Empty<string>();
+
+    /// <summary>Keep existing remote placements when this capture folder was not restored.</summary>
+    public bool RetainRemoteWhenCaptureMissing { get; set; }
 }
 
 /// <summary>

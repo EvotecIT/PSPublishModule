@@ -53,6 +53,12 @@ public sealed partial class AppStoreConnectClientTests
                         {
                             ScreenshotDisplayType = "APP_IPHONE_65",
                             Path = "iphone-6-5"
+                        },
+                        new AppStoreConnectScreenshotSetSyncSpec
+                        {
+                            ScreenshotDisplayType = "IPHONE_DUO_PROFILE",
+                            Path = "independent-duo-capture",
+                            RetainRemoteWhenCaptureMissing = true
                         }
                     ]
                 }

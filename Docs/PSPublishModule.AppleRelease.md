@@ -546,8 +546,11 @@ Add `IPHONE_DUO_PROFILE` to an iOS screenshot mapping to verify Duo placements
 during readiness checks. For replacement, supply the approved ordered PNGs
 using the normal `Screenshots` evidence path. PowerForge validates the current
 Apple specifications, reuses matching library images, and verifies the exact
-placement order after sync. Store the reviewed PNGs and hash manifest together
-outside the checkout so they survive simulator and checkout cleanup.
+placement order after sync. Set `retainRemoteWhenCaptureMissing` on an
+independently captured group to keep its placements when refreshing other
+screenshots. Release readiness still checks the retained group. Store the
+reviewed PNGs and hash manifest together outside the checkout so they survive
+simulator and checkout cleanup.
 
 Remote App Store screenshots are reused by default. Add
 `--apple-sync-screenshots` only when reviewed local screenshot inputs should replace
