@@ -237,10 +237,12 @@ public sealed partial class AppStoreConnectScreenshotSyncService
 
         if (request.ReplaceExisting && !string.IsNullOrWhiteSpace(request.ExpectedRemoteInventorySha256))
         {
-            var remoteInventory = plannedSets.Select(static plannedSet => CreateRemoteInventorySet(
-                plannedSet.Preflighted.ScreenshotDisplayType,
-                plannedSet.ScreenshotSet?.Id,
-                plannedSet.ExistingScreenshots));
+            var remoteInventory = plannedSets.Count != spec.ScreenshotSets.Length
+                ? await ReadRemoteInventoryAsync(spec, cancellationToken).ConfigureAwait(false)
+                : plannedSets.Select(static plannedSet => CreateRemoteInventorySet(
+                    plannedSet.Preflighted.ScreenshotDisplayType,
+                    plannedSet.ScreenshotSet?.Id,
+                    plannedSet.ExistingScreenshots)).ToArray();
             var actualInventorySha256 = AppStoreConnectScreenshotInventory.ComputeSha256(remoteInventory);
             if (!actualInventorySha256.Equals(request.ExpectedRemoteInventorySha256, StringComparison.OrdinalIgnoreCase))
             {

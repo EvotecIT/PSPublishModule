@@ -149,6 +149,14 @@ internal sealed partial class PowerForgeReleaseService
             plan.ShipPhase = versioning?.Changed == true
                 ? PowerForgeAppleShipPhase.VersionCheckpoint
                 : PowerForgeAppleShipPhase.Release;
+            if (plan.AdoptExistingBuild && versioning is not null)
+            {
+                foreach (var app in plan.Apps.Where(app => UsesAppStoreConnect(app) && ShouldExecuteAppleTarget(plan.Action, app)))
+                {
+                    app.MarketingVersion = versioning.MarketingVersion;
+                    app.BuildNumber = versioning.BuildNumber;
+                }
+            }
         }
 
         var screenshotSpecs = (plan.SyncScreenshots ||
@@ -754,14 +762,14 @@ internal sealed partial class PowerForgeReleaseService
         var requested = plan.RequestedMarketingVersion!.Trim();
         if (plan.Action == PowerForgeAppleReleaseAction.Ship && plan.AdoptExistingBuild)
         {
-            if (!string.Equals(requested, current.MarketingVersion, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Apple Ship adoption requires the exact marketing version in the checked-in Apple version source.");
+            if (!string.Equals(requested, current.MarketingVersion, StringComparison.OrdinalIgnoreCase) || currentBuild <= 0)
+                throw new InvalidOperationException("Apple Ship adoption requires the exact marketing version and a positive build number in the checked-in Apple version source.");
 
-            var adopted = source.Update(plan.VersionSourcePath!, approvedContent, current.MarketingVersion,
-                current.BuildNumber, highestRemoteBuildNumber: 0, whatIf: true);
-            adopted.RequestedMarketingVersion = requested;
-            adopted.SourcePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, plan.VersionSourcePath!).Replace('\\', '/');
-            return adopted;
+            current.RequestedMarketingVersion = requested;
+            current.PreviousMarketingVersion = current.MarketingVersion;
+            current.PreviousBuildNumber = current.BuildNumber;
+            current.SourcePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, plan.VersionSourcePath!).Replace('\\', '/');
+            return current;
         }
 
         var resumed = ResolveApprovedAppleShipVersion(plan, current, requested);

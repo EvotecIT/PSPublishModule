@@ -154,8 +154,9 @@ public sealed partial class PowerForgeReleaseServiceTests
         var root = CreateSandbox();
         try
         {
-            CreateXcodeProject(root, "CasaRay.xcodeproj", "1.6.0", "14");
-            WriteXcodeGenVersionSource(root, "1.6.0", "14");
+            CreateXcodeProject(root, "CasaRay.xcodeproj", "1.6.0", "13");
+            File.WriteAllText(Path.Combine(root, "project.yml"),
+                "settings:\n  base:\n    MARKETING_VERSION: 1.6.0\n    CURRENT_PROJECT_VERSION: '14'\n");
             var keyPath = Path.Combine(root, "AuthKey_TEST.p8");
             File.WriteAllText(keyPath, "private-key");
             var spec = CreateAppleAutomationSpec(root, keyPath);
@@ -164,6 +165,7 @@ public sealed partial class PowerForgeReleaseServiceTests
 
             var service = CreateAppleAutomationService(request =>
             {
+                Assert.Equal("14", request.BuildNumber);
                 var state = CreateReleaseState(request, buildExists ? "VALID" : null);
                 if (state.Platforms.Single().MatchedBuild is { } build)
                     build.Expired = false;
