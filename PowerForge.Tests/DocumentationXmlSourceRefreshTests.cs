@@ -3,6 +3,52 @@ namespace PowerForge.Tests;
 public sealed class DocumentationXmlSourceRefreshTests
 {
     [Fact]
+    public void Enrich_UsesAuthoredPipelineTypesAndAcceptedValues()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
+        try
+        {
+            var assemblyPath = Path.Combine(root.FullName, "Fixture.dll");
+            File.WriteAllBytes(assemblyPath, Array.Empty<byte>());
+            File.WriteAllText(Path.ChangeExtension(assemblyPath, ".xml"), """
+                <doc><members>
+                  <member name="T:Fixture.GetTest">
+                    <inputType type="System.IO.FileInfo">Use the file's literal path.</inputType>
+                    <inputType type="System.Management.Automation.PSObject">Supply a LiteralPath property.</inputType>
+                  </member>
+                  <member name="T:System.IO.FileInfo"><summary>A general file description.</summary></member>
+                  <member name="P:Fixture.GetTest.Kind">
+                    <possibleValues><value>Markdown</value><value>Code</value><value>Misspelled</value></possibleValues>
+                  </member>
+                </members></doc>
+                """);
+            var command = new DocumentationCommandHelp
+            {
+                Name = "Get-Test", CommandType = "Cmdlet", ImplementingType = "Fixture.GetTest",
+                AssemblyPath = assemblyPath,
+                Inputs = new() { new() { Name = "System.String" } },
+                Parameters = new()
+                {
+                    new() { Name = "Kind", PossibleValues = new() { "Unknown", "Markdown", "Code" } }
+                }
+            };
+            var payload = new DocumentationExtractionPayload { Commands = new() { command } };
+
+            new XmlDocCommentEnricher(new NullLogger()).Enrich(payload);
+
+            Assert.Collection(command.Inputs,
+                input =>
+                {
+                    Assert.Equal("System.IO.FileInfo", input.Name);
+                    Assert.Equal("Use the file's literal path.", input.Description);
+                },
+                input => Assert.Equal("System.Management.Automation.PSObject", input.Name));
+            Assert.Equal(new[] { "Markdown", "Code" }, Assert.Single(command.Parameters).PossibleValues);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void Enrich_RefreshesAuthoredMembersAndRetainsUndocumentedHelp()
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));

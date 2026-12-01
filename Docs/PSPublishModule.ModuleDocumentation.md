@@ -61,6 +61,8 @@ Useful XML authoring shapes that PowerForge now preserves for binary modules:
 - `<example>` with `<summary>`, `<prefix>`, `<code>`, and `<para>`
 - `<seealso>` links
 - XML docs on CLR input/output types for type descriptions
+- cmdlet `<inputType type="System.IO.FileInfo">...</inputType>` entries replace the inferred input list. Include all supported pipeline types and describe property-name binding when it applies.
+- parameter `<possibleValues><value>Markdown</value><value>Code</value></possibleValues>` documents a subset when the cmdlet enforces a narrower contract. Values outside known runtime metadata are excluded.
 
 This keeps the authored XML style familiar for teams coming from `XmlDoc2CmdletDoc`, while the generated outputs stay PowerShell-oriented and valid for `Get-Help`.
 
