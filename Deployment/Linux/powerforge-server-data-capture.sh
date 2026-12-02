@@ -314,7 +314,11 @@ while IFS=$'\t' read -r id provider database run_as required; do
       install -d -m 0711 -o root -g root "$work/sqlite"
       install -d -m 0700 -o "$run_as" "$work/sqlite/$id"
       staging_path="$work/sqlite/$id/backup.sqlite"
-      "$runuser_bin" -u "$run_as" -- "$sqlite3_bin" -readonly "$database" ".backup '$staging_path'"
+      # Wait briefly for a concurrent SQLite writer to release a required lock.
+      log "starting SQLite online backup: $id"
+      if ! "$runuser_bin" -u "$run_as" -- "$sqlite3_bin" -readonly -cmd '.timeout 15000' "$database" ".backup '$staging_path'"; then
+        die "SQLite online backup failed: $id"
+      fi
       # Revoke the service account's directory access before root inspects its output.
       install -d -m 0700 -o root -g root "$work/sqlite/$id"
       [[ -s "$staging_path" && -f "$staging_path" && ! -L "$staging_path" ]] || die "SQLite backup is missing or unsafe: $id"
