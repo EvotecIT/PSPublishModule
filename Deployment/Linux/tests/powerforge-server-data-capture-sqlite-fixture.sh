@@ -6,7 +6,13 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 capture_script="$script_dir/../powerforge-server-data-capture.sh"
 fixture_root="$(mktemp -d /var/tmp/powerforge-sqlite-capture.XXXXXXXX)"
 pg_database=''
+writer_pid=''
+writer_release="$fixture_root/data/writer-release"
 cleanup() {
+  if [[ -n "$writer_pid" ]]; then
+    touch -- "$writer_release"
+    wait "$writer_pid" || true
+  fi
   if [[ -n "$pg_database" ]]; then
     runuser -u postgres -- dropdb --if-exists "$pg_database" >/dev/null 2>&1 || true
   fi
@@ -38,7 +44,49 @@ jq -n \
   '{schemaVersion:2,name:"sqlite-fixture",target:{host:"localhost"},durableBackup:{exportRoot:$exportRoot,exportGroup:"root",recipient:$recipient,stagingRetentionHours:48,databases:[{id:"public",provider:"sqlite",database:$database,runAs:"nobody",required:true}],encryptedFiles:[{target:$encryptedFile,required:true,sensitive:true}],artifactStores:[{id:"release",path:$artifacts,required:true}]}}' \
   >"$fixture_root/manifest.json"
 
-bash "$capture_script" "$fixture_root/manifest.json"
+# Hold a real writer lock while capture starts, then commit a distinguishable row value.
+writer_ready="$fixture_root/data/writer-locked"
+runuser -u nobody -- sqlite3 -batch -bail "$database" <<SQL &
+BEGIN EXCLUSIVE;
+UPDATE updates SET title = 'committed during capture';
+.shell touch "$writer_ready"
+.shell timeout 30 bash -c 'until test -f "$writer_release"; do sleep 0.05; done'
+COMMIT;
+SQL
+writer_pid=$!
+for ((attempt=0; attempt<100; attempt++)); do
+  [[ ! -f "$writer_ready" ]] || break
+  sleep 0.05
+done
+if [[ ! -f "$writer_ready" ]]; then
+  echo 'The SQLite fixture writer did not acquire its lock.' >&2
+  exit 1
+fi
+capture_log="$fixture_root/capture.log"
+: >"$capture_log"
+bash "$capture_script" "$fixture_root/manifest.json" >"$capture_log" 2>&1 &
+capture_pid=$!
+backup_started=false
+for ((attempt=0; attempt<200; attempt++)); do
+  if grep -Fq 'starting SQLite online backup: public' "$capture_log"; then
+    backup_started=true
+    # Give the native backup time to encounter the still-held lock.
+    sleep 1
+    break
+  fi
+  kill -0 "$capture_pid" 2>/dev/null || break
+  sleep 0.05
+done
+touch -- "$writer_release"
+writer_status=0
+wait "$writer_pid" || writer_status=$?
+writer_pid=''
+capture_status=0
+wait "$capture_pid" || capture_status=$?
+cat "$capture_log"
+(( capture_status == 0 )) || exit "$capture_status"
+(( writer_status == 0 )) || exit "$writer_status"
+[[ "$backup_started" == true ]] || { echo 'Capture never reached the SQLite backup while the writer was held.' >&2; exit 1; }
 snapshot="$(find "$fixture_root/export/snapshots" -mindepth 1 -maxdepth 1 -type d -name '????????T??????Z' -print -quit)"
 [[ -n "$snapshot" && -f "$snapshot/READY" ]] || { echo 'No ready snapshot was produced.' >&2; exit 1; }
 for payload in SHA256SUMS READY VERIFIED; do
@@ -54,7 +102,7 @@ cp -- "$fixture_root/artifacts/SHA256SUMS" "$snapshot/artifacts/release/SHA256SU
 age -d -i "$fixture_root/identity" -o "$fixture_root/recovery.tar.gz" "$snapshot/recovery.tar.gz.age"
 tar -xzf "$fixture_root/recovery.tar.gz" -C "$fixture_root/restore" databases/public.sqlite
 [[ "$(sqlite3 -readonly "$fixture_root/restore/databases/public.sqlite" 'PRAGMA integrity_check;')" == 'ok' ]]
-[[ "$(sqlite3 -readonly "$fixture_root/restore/databases/public.sqlite" 'SELECT title FROM updates;')" == 'public update' ]]
+[[ "$(sqlite3 -readonly "$fixture_root/restore/databases/public.sqlite" 'SELECT title FROM updates;')" == 'committed during capture' ]]
 
 # A manifest accepted directly by the root script must not export live SQLite bytes
 # through the plaintext artifact-store lane.
