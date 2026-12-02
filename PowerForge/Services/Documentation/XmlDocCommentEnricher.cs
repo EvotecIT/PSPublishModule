@@ -70,9 +70,10 @@ internal sealed class XmlDocCommentEnricher
         {
             var implementingType = cmd.ImplementingType!.Trim();
             var xml = LoadXmlForAssembly(cmd.AssemblyPath, cmd.Name);
+            XmlDocMember? typeMember = null;
             if (xml is not null)
             {
-                var typeMember = xml.TryGetMember("T:" + implementingType);
+                typeMember = xml.TryGetMember("T:" + implementingType);
                 if (typeMember is not null)
                 {
                     if (!string.IsNullOrWhiteSpace(typeMember.Summary))
@@ -161,11 +162,30 @@ internal sealed class XmlDocCommentEnricher
                 if (string.IsNullOrWhiteSpace(desc)) desc = member.Body;
                 if (string.IsNullOrWhiteSpace(desc)) desc = member.Summary;
                 if (!string.IsNullOrWhiteSpace(desc)) p.Description = desc!;
+                if (p.AcceptedEnumNames is { Count: > 0 } enumNames && member.EnumValues.Length > 0)
+                {
+                    var accepted = member.EnumValues.Where(enumNames.Contains).ToList();
+                    if (accepted.Count > 0)
+                        p.PossibleValues = accepted;
+                }
             }
 
             if (xml is not null)
             {
-                EnrichTypeDescriptions(cmd.Inputs, xml);
+                if (typeMember is not null && typeMember.Inputs.Length > 0)
+                {
+                    cmd.Inputs = typeMember.Inputs.Select(input => new DocumentationTypeHelp
+                    {
+                        Name = input.Name,
+                        ClrTypeName = input.ClrTypeName,
+                        Description = input.Description
+                    }).ToList();
+                    EnrichTypeDescriptions(cmd.Inputs.Where(input => string.IsNullOrWhiteSpace(input.Description)), xml);
+                }
+                else
+                {
+                    EnrichTypeDescriptions(cmd.Inputs, xml);
+                }
                 EnrichTypeDescriptions(cmd.Outputs, xml);
             }
         }
@@ -294,7 +314,13 @@ internal sealed class XmlDocCommentEnricher
                     body: ExtractBodyText(member),
                     examples: ExtractExamples(member).ToArray(),
                     seeAlso: ExtractSeeAlso(member).ToArray(),
-                    alerts: ExtractAlerts(member).ToArray());
+                    alerts: ExtractAlerts(member).ToArray(),
+                    inputs: ExtractInputs(member).ToArray(),
+                    enumValues: member.Element("enumValues")?.Elements("value")
+                        .Select(value => value.Value.Trim())
+                        .Where(value => value.Length > 0)
+                        .Distinct(StringComparer.Ordinal)
+                        .ToArray() ?? Array.Empty<string>());
             }
 
             return new XmlDocFile(members);
@@ -369,6 +395,21 @@ internal sealed class XmlDocCommentEnricher
                     ex.Elements("para").Select(ExtractParagraphText).Where(s => !string.IsNullOrWhiteSpace(s)));
 
                 yield return new XmlDocExample(title, prefix, code, remarks);
+            }
+        }
+
+        private static IEnumerable<DocumentationTypeHelp> ExtractInputs(XElement member)
+        {
+            foreach (var element in member.Elements("inputType"))
+            {
+                var type = element.Attribute("type")?.Value.Trim();
+                if (string.IsNullOrEmpty(type)) continue;
+                yield return new DocumentationTypeHelp
+                {
+                    Name = type!,
+                    ClrTypeName = type!,
+                    Description = ExtractParagraphText(element) ?? string.Empty
+                };
             }
         }
 
@@ -633,8 +674,11 @@ internal sealed class XmlDocCommentEnricher
         public XmlDocExample[] Examples { get; }
         public XmlDocLink[] SeeAlso { get; }
         public XmlDocAlert[] Alerts { get; }
+        public DocumentationTypeHelp[] Inputs { get; }
+        public string[] EnumValues { get; }
 
-        public XmlDocMember(string? summary, string? remarks, string? body, XmlDocExample[] examples, XmlDocLink[] seeAlso, XmlDocAlert[] alerts)
+        public XmlDocMember(string? summary, string? remarks, string? body, XmlDocExample[] examples,
+            XmlDocLink[] seeAlso, XmlDocAlert[] alerts, DocumentationTypeHelp[] inputs, string[] enumValues)
         {
             Summary = summary;
             Remarks = remarks;
@@ -642,6 +686,8 @@ internal sealed class XmlDocCommentEnricher
             Examples = examples ?? Array.Empty<XmlDocExample>();
             SeeAlso = seeAlso ?? Array.Empty<XmlDocLink>();
             Alerts = alerts ?? Array.Empty<XmlDocAlert>();
+            Inputs = inputs;
+            EnumValues = enumValues;
         }
     }
 }

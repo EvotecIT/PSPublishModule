@@ -56,6 +56,10 @@ internal sealed class DocumentationCommandHelp
     [DataMember(Name = "commandType")]
     public string CommandType { get; set; } = string.Empty;
 
+    /// <summary>Whether PowerShell supplies the standard WhatIf and Confirm parameters.</summary>
+    [DataMember(Name = "supportsShouldProcess", EmitDefaultValue = false)]
+    public bool SupportsShouldProcess { get; set; }
+
     /// <summary>Online help URI declared in the command's metadata, when available.</summary>
     [DataMember(Name = "helpUri")]
     public string? HelpUri { get; set; }
@@ -302,6 +306,8 @@ internal sealed class DocumentationParameterHelp
     /// <summary>Case-sensitive enum member names captured from the target PowerShell host.</summary>
     [DataMember(Name = "enumPossibleValues")]
     public List<string> EnumPossibleValues { get; set; } = new();
+
+    internal HashSet<string>? AcceptedEnumNames { get; set; }
 
     /// <summary>True when possible values came from an explicit ValidateSet attribute.</summary>
     [DataMember(Name = "hasValidateSet")]

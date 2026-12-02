@@ -361,9 +361,17 @@ try {
     $defaultSet = $null
     try { $defaultSet = $c.DefaultParameterSet } catch { $defaultSet = $null }
 
+    $helpUri = ''
+    $supportsShouldProcess = $false
+    try {
+      $commandMetadata = [System.Management.Automation.CommandMetadata]::new($c)
+      $helpUri = [string]$commandMetadata.HelpUri
+      $supportsShouldProcess = [bool]$commandMetadata.SupportsShouldProcess
+    } catch { }
+
     $commandContexts = @($discoveryContexts | Microsoft.PowerShell.Core\Where-Object { $_.Command -eq $c.Name })
     $parameterMetadata = @{}
-    foreach ($name in @(& $collectorProtocol.GetParameterNames $c)) {
+    foreach ($name in @(& $collectorProtocol.GetParameterNames $c $supportsShouldProcess)) {
       $metadata = $c.Parameters[$name]
       if ($commandContexts.Count -eq 0 -or -not $metadata.IsDynamic) { $parameterMetadata[$name] = $metadata }
     }
@@ -381,7 +389,7 @@ try {
         } else {
           Microsoft.PowerShell.Core\Get-Command -Name $qualifiedName -ErrorAction Stop
         }
-        foreach ($name in @(& $collectorProtocol.GetParameterNames $discovered)) {
+        foreach ($name in @(& $collectorProtocol.GetParameterNames $discovered $supportsShouldProcess)) {
           $metadata = $discovered.Parameters[$name]
           if ($parameterMetadata.ContainsKey($name)) {
             $previousMetadata = $parameterMetadata[$name]
@@ -447,7 +455,8 @@ try {
     $unverified = @()
     if ((& $collectorProtocol.TestDynamicCommand $c) -and $commandContexts.Count -eq 0) {
       $commonNames = @('Verbose','Debug','ErrorAction','ErrorVariable','WarningAction','WarningVariable',
-        'InformationAction','InformationVariable','OutVariable','OutBuffer','PipelineVariable','WhatIf','Confirm','ProgressAction')
+        'InformationAction','InformationVariable','OutVariable','OutBuffer','PipelineVariable','ProgressAction')
+      if ($supportsShouldProcess) { $commonNames += @('WhatIf','Confirm') }
       foreach ($name in @($helpParamByName.get_Keys())) {
         if ($commonNames -notcontains $name -and -not $parameterMetadata.ContainsKey($name)) { $unverified += [string]$name }
       }
@@ -776,12 +785,10 @@ try {
       # best effort: RelatedLinks is optional and shaped differently between PowerShell versions
     }
 
-    $helpUri = ''
-    try { $helpUri = [string]([System.Management.Automation.CommandMetadata]::new($c)).HelpUri } catch { $helpUri = '' }
-
     $result.commands += [ordered]@{
       name = [string]$c.Name
       commandType = [string]$c.CommandType
+      supportsShouldProcess = $supportsShouldProcess
       helpUri = $helpUri
       implementingType = $implType
       assemblyPath = $dllPath

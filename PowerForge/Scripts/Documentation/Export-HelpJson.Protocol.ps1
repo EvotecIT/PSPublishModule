@@ -227,12 +227,13 @@ function GetDocumentationParameterRuntimeMetadata(
 }
 
 function GetDocumentationParameterNames(
-  [System.Management.Automation.CommandInfo]$command
+  [System.Management.Automation.CommandInfo]$command,
+  [bool]$supportsShouldProcess = $false
 ) {
   $commonNames = @(
     'Verbose','Debug','ErrorAction','ErrorVariable','WarningAction','WarningVariable',
-    'InformationAction','InformationVariable','OutVariable','OutBuffer','PipelineVariable',
-    'WhatIf','Confirm','ProgressAction')
+    'InformationAction','InformationVariable','OutVariable','OutBuffer','PipelineVariable','ProgressAction')
+  if ($supportsShouldProcess) { $commonNames += @('WhatIf','Confirm') }
   $runtimeParameters = $command.Parameters
   if ($null -eq $runtimeParameters) {
     throw ('Unable to read current parameter metadata for ' + $command.Name)

@@ -161,7 +161,8 @@ internal sealed class MamlHelpWriter
             var parameters = (cmd.Parameters ?? Enumerable.Empty<DocumentationParameterHelp>())
                 .Where(p => set.ParameterNames is null ? ParameterInSet(p, setName) : set.ParameterNames.Contains(p.Name, StringComparer.OrdinalIgnoreCase))
                 .ToArray();
-            WriteSyntaxItem(writer, commandName, setName, parameters, set.Text);
+            WriteSyntaxItem(writer, commandName, setName, parameters, set.Text,
+                cmd.SupportsShouldProcess ? set.ParameterNames : null);
         }
 
         writer.WriteEndElement(); // syntax
@@ -172,7 +173,8 @@ internal sealed class MamlHelpWriter
         string commandName,
         string? setName,
         IEnumerable<DocumentationParameterHelp>? parameters,
-        string? syntaxText = null)
+        string? syntaxText = null,
+        IReadOnlyCollection<string>? parameterNames = null)
     {
         writer.WriteStartElement("command", "syntaxItem", CommandNs);
         if (setName is not null)
@@ -182,13 +184,33 @@ internal sealed class MamlHelpWriter
         }
         writer.WriteElementString("maml", "name", MamlNs, commandName);
 
-        foreach (var p in (parameters ?? Enumerable.Empty<DocumentationParameterHelp>())
-                     .Where(p => p is not null && !string.IsNullOrWhiteSpace(p.Name)))
-        {
+        var documented = (parameters ?? Enumerable.Empty<DocumentationParameterHelp>())
+            .Where(p => p is not null && !string.IsNullOrWhiteSpace(p.Name))
+            .ToArray();
+        foreach (var p in documented)
             WriteParameter(writer, p, includeParameterValue: true, setName: setName, syntaxText: syntaxText);
-        }
+
+        // PowerShell lists these switches only on commands that support ShouldProcess.
+        // Parameter details omit common parameters, so recover these two from the syntax set.
+        WriteShouldProcessSwitch("WhatIf", "Shows what would happen if the command runs.");
+        WriteShouldProcessSwitch("Confirm", "Prompts for confirmation before running the command.");
 
         writer.WriteEndElement(); // syntaxItem
+
+        void WriteShouldProcessSwitch(string name, string description)
+        {
+            if (parameterNames?.Contains(name, StringComparer.OrdinalIgnoreCase) != true ||
+                documented.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
+                return;
+
+            WriteParameter(writer, new DocumentationParameterHelp
+            {
+                Name = name,
+                Type = "SwitchParameter",
+                Position = "Named",
+                Description = description
+            }, includeParameterValue: false);
+        }
     }
 
     private static void WriteParameters(XmlWriter writer, DocumentationCommandHelp cmd)

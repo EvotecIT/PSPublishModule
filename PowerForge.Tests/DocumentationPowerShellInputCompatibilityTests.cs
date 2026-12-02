@@ -6,7 +6,7 @@ namespace PowerForge.Tests;
 public sealed partial class DocumentationPowerShellCollectorTests
 {
     [Fact]
-    public void DocumentationEngine_SplitsAggregatedInputTypesAcrossPowerShellHosts()
+    public void DocumentationEngine_PreservesInputTypesAndShouldProcessSyntaxAcrossPowerShellHosts()
     {
         var root = Path.Combine(Path.GetTempPath(), "pf-doc-inputs-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -27,7 +27,7 @@ public sealed partial class DocumentationPowerShellCollectorTests
 """, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             File.WriteAllText(Path.Combine(root, "InputFixture.psm1"), """
 function Install-InputFixture {
-    [CmdletBinding(DefaultParameterSetName = 'ByName')]
+    [CmdletBinding(DefaultParameterSetName = 'ByName', SupportsShouldProcess = $true)]
     param(
         [Parameter(ValueFromPipeline = $true, ParameterSetName = 'ByName')]
         [string[]] $Name,
@@ -51,7 +51,9 @@ function Get-AuthoredInputFixture {
     [CmdletBinding()]
     param(
         [Parameter(ValueFromPipeline = $true)]
-        [string] $InputObject
+        [string] $InputObject,
+
+        [string] $WhatIf
     )
 
     process { }
@@ -97,6 +99,30 @@ Export-ModuleMember -Function Install-InputFixture, Get-AuthoredInputFixture
                 Assert.Equal(
                     new[] { "System.String[]", "System.Management.Automation.PSObject[]" },
                     inputNames);
+
+                foreach (var syntax in installCommand.Descendants().Where(element => element.Name.LocalName == "syntaxItem"))
+                {
+                    var parameters = syntax.Elements().Where(element => element.Name.LocalName == "parameter").ToArray();
+                    foreach (var switchName in new[] { "WhatIf", "Confirm" })
+                    {
+                        var parameter = Assert.Single(parameters, element => element.Elements()
+                            .Any(child => child.Name.LocalName == "name" && child.Value == switchName));
+                        Assert.Equal("false", (string?)parameter.Attribute("required"));
+                        Assert.DoesNotContain(parameter.Elements(), child => child.Name.LocalName == "parameterValue");
+                    }
+                }
+                Assert.Equal(2, installCommand.Descendants().Count(element => element.Name.LocalName == "syntaxItem"));
+                var authoredCommand = maml.Descendants().Single(element => element.Name.LocalName == "command" &&
+                    element.Descendants().Any(child => child.Name.LocalName == "name" && child.Value == "Get-AuthoredInputFixture"));
+                var authoredSyntax = Assert.Single(authoredCommand.Descendants(),
+                    element => element.Name.LocalName == "syntaxItem");
+                var customWhatIf = Assert.Single(authoredSyntax.Elements(), element =>
+                    element.Name.LocalName == "parameter" &&
+                    element.Elements().Any(child => child.Name.LocalName == "name" && child.Value == "WhatIf"));
+                var customValue = Assert.Single(customWhatIf.Elements(), child => child.Name.LocalName == "parameterValue");
+                Assert.Contains(customValue.Value, new[] { "String", "System.String" });
+                Assert.DoesNotContain(authoredSyntax.Descendants(), element =>
+                    element.Name.LocalName == "name" && element.Value == "Confirm");
 
                 var authored = Assert.Single(payload.Commands, item => item.Name == "Get-AuthoredInputFixture");
                 var authoredInput = Assert.Single(authored.Inputs);
