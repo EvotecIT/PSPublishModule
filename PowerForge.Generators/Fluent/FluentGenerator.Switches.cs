@@ -64,7 +64,7 @@ namespace PowerForge.Generators.Fluent {
                 }
 
                 private void AppendInheritedSwitchDefault(IPropertySymbol property) {
-                    if (!IsSettable(property) || !IsBool(property.Type)) { return; }
+                    if (!IsSettable(property) || !_emitter.IsPropertySwitch(property.Type)) { return; }
                     string name = MethodName(property);
                     ITypeSymbol[] parameters = { property.Type };
                     if (!Mutated(name, property.Type) && InheritedConditionalDefault(SignatureKey(name, parameters), property) != null

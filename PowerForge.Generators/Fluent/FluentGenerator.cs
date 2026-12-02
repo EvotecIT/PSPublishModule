@@ -39,20 +39,25 @@ namespace PowerForge.Generators.Fluent {
 
             internal string? Factory { get; private set; }
 
+            internal bool NullableBooleanPropertyDefaults { get; private set; }
+
             internal static FluentSettings Read(AnalyzerConfigOptions options) {
                 options.TryGetValue("build_property.PowerForgeFluentNaming", out string? naming);
                 options.TryGetValue("build_property.PowerForgeFluentFactory", out string? factory);
+                options.TryGetValue("build_property.PowerForgeFluentNullableBooleanPropertyDefaults", out string? nullableBooleanPropertyDefaults);
                 return new FluentSettings {
                     Prefixed = string.Equals(naming?.Trim(), "Prefixed", StringComparison.OrdinalIgnoreCase),
-                    Factory = string.IsNullOrWhiteSpace(factory) ? null : factory!.Trim()
+                    Factory = string.IsNullOrWhiteSpace(factory) ? null : factory!.Trim(),
+                    NullableBooleanPropertyDefaults = !string.Equals(nullableBooleanPropertyDefaults?.Trim(), "false", StringComparison.OrdinalIgnoreCase)
                 };
             }
 
-            public bool Equals(FluentSettings? other) => other != null && other.Prefixed == Prefixed && other.Factory == Factory;
+            public bool Equals(FluentSettings? other) => other != null && other.Prefixed == Prefixed && other.Factory == Factory
+                && other.NullableBooleanPropertyDefaults == NullableBooleanPropertyDefaults;
 
             public override bool Equals(object? obj) => Equals(obj as FluentSettings);
 
-            public override int GetHashCode() => (Prefixed ? 1 : 0) ^ (Factory?.GetHashCode() ?? 0);
+            public override int GetHashCode() => (Prefixed ? 1 : 0) ^ (NullableBooleanPropertyDefaults ? 2 : 0) ^ (Factory?.GetHashCode() ?? 0);
         }
 
         private sealed partial class Emitter {
@@ -85,6 +90,9 @@ namespace PowerForge.Generators.Fluent {
             internal bool Nullable { get; }
 
             internal SymbolDisplayFormat Format { get; }
+
+            internal bool IsPropertySwitch(ITypeSymbol type) => type.SpecialType == SpecialType.System_Boolean
+                || (_settings.NullableBooleanPropertyDefaults && IsBool(type));
 
             // Every extension method declared in this assembly, by name, collected once per compilation.
             internal ILookup<string, IMethodSymbol> Extensions => _extensions ??= AllTypes(_compilation.Assembly.GlobalNamespace)
@@ -552,7 +560,7 @@ namespace PowerForge.Generators.Fluent {
                         return;
                     }
                     if (IsSettable(property) && !Mutated(name, property.Type)) {
-                        if (IsBool(property.Type)) {
+                        if (_emitter.IsPropertySwitch(property.Type)) {
                             AppendSwitch(property, propertyType, name, cref, summary);
                         } else if (Claim(property, name, property.Type)) {
                             AppendMethod(Doc("Sets " + cref + summary, "The value.", "value") + Example(property), name, ", " + propertyType + " value", Assign(property, "value"));
