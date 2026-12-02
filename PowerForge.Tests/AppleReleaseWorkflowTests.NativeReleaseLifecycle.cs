@@ -107,6 +107,15 @@ public sealed partial class AppleReleaseWorkflowTests
                     RootPath = root.FullName,
                     StagingPath = "signed-staging",
                     CleanStaging = true,
+                    VersionBindings = nestedModuleConfiguration
+                        ? new[] { new ProjectVersionBinding
+                            {
+                                Path = "Module/Docs/Readme.md",
+                                Project = projectNames[0],
+                                Pattern = @"(?m)^Help Version: [^\r\n]*",
+                                Replacement = "Help Version: {Version}"
+                            } }
+                        : Array.Empty<ProjectVersionBinding>(),
                     VersionTracks = new Dictionary<string, object>
                     {
                         ["Fixture"] = new { ExpectedVersion = "3.0.X", AnchorProject = projectNames[0], Projects = projectNames.Skip(1).ToArray() }

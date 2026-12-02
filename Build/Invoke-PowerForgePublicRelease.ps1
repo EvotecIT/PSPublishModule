@@ -133,6 +133,10 @@ try {
     if ($request.ContainsKey('ReceiptPath') -and ![IO.File]::Exists($engineReadyPath)) {
         $failure = $_
         $receipt = $request.ReceiptPath
+        $priorReceipt = [IO.File]::Exists($receipt)
+        if ($priorReceipt) {
+            $receipt = Join-Path ([IO.Path]::GetTempPath()) "PowerForge.PublicRelease/bootstrap-$([Guid]::NewGuid().ToString('N')).json"
+        }
         $candidate = "$receipt.$([Guid]::NewGuid().ToString('N')).tmp"
         try {
             $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($receipt))
@@ -146,8 +150,8 @@ try {
                 ErrorMessage = $failure.Exception.Message
             } | ConvertTo-Json
             [IO.File]::WriteAllText($candidate, $result)
-            if ([IO.File]::Exists($receipt)) { [IO.File]::Replace($candidate, $receipt, [NullString]::Value) }
-            else { [IO.File]::Move($candidate, $receipt) }
+            [IO.File]::Move($candidate, $receipt)
+            if ($priorReceipt) { Write-Warning "The prior release receipt was preserved. Bootstrap failure evidence: $receipt" }
         } catch { Write-Warning "Release bootstrap failed and could not write its receipt '$receipt': $_" }
         finally { if ([IO.File]::Exists($candidate)) { [IO.File]::Delete($candidate) } }
     }

@@ -173,28 +173,36 @@ internal sealed partial class PowerForgeReleaseService
         if (!packageResult.Success || release is null)
             throw new InvalidOperationException(packageResult.ErrorMessage ?? "Project version preparation failed.");
 
-        var updates = new List<RepositoryTextFileUpdate>(release.PlannedVersionUpdates);
+        var updates = release.PlannedVersionUpdates.ToDictionary(update => Path.GetFullPath(update.FilePath),
+            FileSystemPathSafety.ExistingPathComparer);
         var actualManifest = Path.Combine(moduleConfig.ProjectRoot, $"{moduleConfig.Spec.Build.Name}.psd1");
         var readme = ResolveGuardedReadme(moduleConfig);
-        validateVersionInputs?.Invoke(updates.Select(update => update.FilePath)
+        validateVersionInputs?.Invoke(updates.Keys
             .Concat(readme is null ? new[] { actualManifest } : new[] { actualManifest, readme }));
-        var originalManifest = File.ReadAllText(actualManifest);
+        updates.TryGetValue(actualManifest, out var boundManifest);
+        var originalManifest = boundManifest?.OriginalContent ?? File.ReadAllText(actualManifest);
         if (readme is not null)
         {
-            var source = File.ReadAllText(readme);
+            updates.TryGetValue(readme, out var boundReadme);
+            var original = boundReadme?.OriginalContent ?? File.ReadAllText(readme);
+            var source = boundReadme?.UpdatedContent ?? original;
             var header = new Regex(@"(?m)^Help Version: [^\r\n]*", RegexOptions.CultureInvariant);
             if (header.Matches(source).Count != 1)
                 throw new InvalidOperationException($"Generated module README must contain one Help Version field: {readme}");
-            updates.Add(new RepositoryTextFileUpdate(readme, source, header.Replace(source, $"Help Version: {request.ModuleVersion}")));
+            updates[readme] = new RepositoryTextFileUpdate(readme, original, header.Replace(source, $"Help Version: {request.ModuleVersion}"));
         }
 
         request.CancellationToken.ThrowIfCancellationRequested();
         var preparedManifest = Path.Combine(evidence, "prepared-source-manifest.psd1");
+        File.Copy(actualManifest, preparedManifest);
+        var transaction = new RepositoryTextFileTransactionService();
+        if (boundManifest is not null)
+            transaction.Apply(new[] { new RepositoryTextFileUpdate(preparedManifest, originalManifest, boundManifest.UpdatedContent) });
         var result = prepareManifest(new PowerForgeModuleMetadataRequest(moduleConfig.ConfigPath, request.ModuleVersion!,
             Path.Combine(evidence, "module"), preparedManifest, request.GuardedModuleConfigurationHash));
         request.CancellationToken.ThrowIfCancellationRequested();
-        updates.Add(new RepositoryTextFileUpdate(actualManifest, originalManifest, File.ReadAllText(preparedManifest)));
-        new RepositoryTextFileTransactionService().Apply(updates);
+        updates[actualManifest] = new RepositoryTextFileUpdate(actualManifest, originalManifest, File.ReadAllText(preparedManifest));
+        transaction.Apply(updates.Values.ToArray());
         release.IsPlan = false;
         return new
         {

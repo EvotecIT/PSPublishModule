@@ -378,7 +378,8 @@ internal sealed partial class PowerForgeReleaseService
                     dotNetSourcePathForTools = ResolveDotNetPlanningConfigurationPath(
                         dotNetSource.SourceConfigPath,
                         configPath,
-                        spec.Tools!.DotNetPublish is not null);
+                        spec.Tools!.DotNetPublish is not null,
+                        request.GuardedDotNetConfigurationSourcePath);
                     toolTargetMatches = ResolveDotNetToolTargetMatches(dotNetSpecForTools, selectedTargets);
                 }
                 else
@@ -4608,7 +4609,8 @@ internal sealed partial class PowerForgeReleaseService
     private static string ResolveDotNetPlanningConfigurationPath(
         string loadedConfigurationPath,
         string sourceReleaseConfigurationPath,
-        bool inlineConfiguration)
+        bool inlineConfiguration,
+        string? guardedSourcePath)
     {
         if (inlineConfiguration)
             return Path.GetFullPath(sourceReleaseConfigurationPath);
@@ -4618,16 +4620,17 @@ internal sealed partial class PowerForgeReleaseService
         if (!stagedMatch.Success)
             return loadedPath;
 
-        PowerForgeReleaseSpec sourceSpec = LoadConfiguration(sourceReleaseConfigurationPath);
-        string? sourceReference = sourceSpec.Tools?.DotNetPublishConfigPath;
-        if (string.IsNullOrWhiteSpace(sourceReference))
-            throw new InvalidOperationException(
-                "The source release configuration no longer identifies the staged DotNet publish configuration.");
-        string sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(sourceReleaseConfigurationPath))
-            ?? Directory.GetCurrentDirectory();
-        string sourcePath = Path.GetFullPath(Path.IsPathRooted(sourceReference)
-            ? sourceReference
-            : Path.Combine(sourceDirectory, sourceReference));
+        string? sourcePath = guardedSourcePath;
+        if (sourcePath is null)
+        {
+            string? sourceReference = LoadConfiguration(sourceReleaseConfigurationPath).Tools?.DotNetPublishConfigPath;
+            if (string.IsNullOrWhiteSpace(sourceReference))
+                throw new InvalidOperationException(
+                    "The source release configuration no longer identifies the staged DotNet publish configuration.");
+            string sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(sourceReleaseConfigurationPath))
+                ?? Directory.GetCurrentDirectory();
+            sourcePath = PathTokenProtection.GetFullPath(sourceDirectory, sourceReference!);
+        }
         if (!File.Exists(sourcePath) || !string.Equals(
                 AppleNotarizationService.ComputeFileSha256(sourcePath),
                 stagedMatch.Groups["sha256"].Value,

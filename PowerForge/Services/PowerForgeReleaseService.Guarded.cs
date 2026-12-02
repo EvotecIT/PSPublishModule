@@ -45,12 +45,13 @@ internal sealed partial class PowerForgeReleaseService
             var raw = ReadCommittedGuardedInput(root, revision, source, operation.CancellationToken);
             var spec = LoadConfigurationContent(raw, source);
             var inputs = new List<string> { source };
-            string? dotNetConfiguration = null;
+            byte[]? dotNetConfiguration = null;
+            string? dotNetConfigurationSource = null;
             if (!string.IsNullOrWhiteSpace(spec.Tools?.DotNetPublishConfigPath))
             {
-                var path = PathTokenProtection.GetFullPath(Path.GetDirectoryName(source)!, spec.Tools!.DotNetPublishConfigPath!);
-                inputs.Add(path);
-                dotNetConfiguration = ReadCommittedGuardedInput(root, revision, path, operation.CancellationToken);
+                dotNetConfigurationSource = PathTokenProtection.GetFullPath(Path.GetDirectoryName(source)!, spec.Tools!.DotNetPublishConfigPath!);
+                inputs.Add(dotNetConfigurationSource);
+                dotNetConfiguration = ReadVerifiedDotNetConfiguration(root, revision, dotNetConfigurationSource, operation.CancellationToken);
             }
 
             string? moduleConfigurationHash = null;
@@ -89,7 +90,8 @@ internal sealed partial class PowerForgeReleaseService
                 SourceRepositoryRoot = publish ? root : null,
                 ExpectedSourceRevision = publish ? revision : null,
                 GuardedReceiptPath = PathIsWithin(summary.ReceiptPath!, root) ? summary.ReceiptPath : null,
-                GuardedModuleConfigurationHash = moduleConfigurationHash
+                GuardedModuleConfigurationHash = moduleConfigurationHash,
+                GuardedDotNetConfigurationSourcePath = dotNetConfigurationSource
             };
             var packageConfig = spec.Packages ?? throw new InvalidOperationException("Guarded release requires a packages section.");
             ApplyGuardedReleaseConfiguration(spec, operation, revision);

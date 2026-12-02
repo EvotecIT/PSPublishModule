@@ -69,13 +69,24 @@ internal sealed partial class PowerForgeReleaseService
         return result.StdOut.TrimStart('\uFEFF');
     }
 
-    private static void WriteGuardedEffectiveConfiguration(PowerForgeReleaseSpec spec, string destination, string? dotNetConfiguration)
+    private static byte[] ReadVerifiedDotNetConfiguration(string root, string revision, string input, CancellationToken token)
+    {
+        var committed = ReadCommittedGuardedInput(root, revision, input, token);
+        var bytes = File.ReadAllBytes(input);
+        using var reader = new StreamReader(new MemoryStream(bytes, writable: false), Encoding.UTF8,
+            detectEncodingFromByteOrderMarks: true);
+        if (ModulePipelineConfigurationService.ComputeConfigurationHash(reader.ReadToEnd()) !=
+            ModulePipelineConfigurationService.ComputeConfigurationHash(committed))
+            throw new InvalidOperationException($"DotNet publish configuration differs from the authorized release input: {input}");
+        return bytes;
+    }
+
+    private static void WriteGuardedEffectiveConfiguration(PowerForgeReleaseSpec spec, string destination, byte[]? dotNetConfiguration)
     {
         if (dotNetConfiguration is not null)
         {
-            var bytes = Encoding.UTF8.GetBytes(dotNetConfiguration);
-            var fileName = $".release.dotnetpublish.{ComputeConfigurationSha256(bytes)}.json";
-            File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(destination)!, fileName), bytes);
+            var fileName = $".release.dotnetpublish.{ComputeConfigurationSha256(dotNetConfiguration)}.json";
+            File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(destination)!, fileName), dotNetConfiguration);
             spec.Tools!.DotNetPublishConfigPath = fileName;
         }
         var effectiveBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(spec, CreateJsonOptions()));

@@ -299,6 +299,39 @@ public sealed class GuardedPublicReleaseTests
             fixture.Source.FullName, fixture.Revision, guardedReceiptPath: receipt));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GuardedToolPlansPreserveRawConfigurationBytesWithOrWithoutABom(bool bom)
+    {
+        using var fixture = new Fixture();
+        var directory = Path.GetDirectoryName(fixture.Request.ConfigPath)!;
+        var tools = Path.Combine(directory, "publish.json");
+        File.WriteAllText(tools, """
+            {
+              "DotNet": { "ProjectRoot": ".." },
+              "Targets": [{
+                "Name": "Fixture",
+                "ProjectPath": "packages/nested/Fixture.Package.csproj",
+                "Publish": { "Framework": "net8.0", "Runtimes": ["win-x64"] }
+              }]
+            }
+            """, new System.Text.UTF8Encoding(bom));
+        var config = JsonNode.Parse(File.ReadAllText(fixture.Request.ConfigPath))!;
+        config["Tools"] = new JsonObject { ["DotNetPublishConfigPath"] = "publish.json" };
+        config["GitHub"]!["Owner"] = "fixture-owner";
+        config["GitHub"]!["Repository"] = "fixture-repository";
+        File.WriteAllText(fixture.Request.ConfigPath, config.ToJsonString());
+        fixture.Git("add", "--", ".");
+        fixture.Commit();
+        fixture.Request.ExpectedSourceRevision = fixture.Git("rev-parse", "HEAD");
+
+        var result = fixture.Execute();
+        Assert.True(result.Success, result.ErrorMessage);
+        var staged = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(result.EffectiveConfigPath!)!, ".release.dotnetpublish.*.json"));
+        Assert.Equal(File.ReadAllBytes(tools), File.ReadAllBytes(staged));
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("powerforge-guarded-");
