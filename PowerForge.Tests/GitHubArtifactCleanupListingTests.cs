@@ -50,6 +50,83 @@ public sealed class GitHubArtifactCleanupListingTests
         Assert.Empty(handler.DeletedIds);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Prune_StableTerminalCountMismatch_UsesConfirmedArtifactsForRetention(int pageSize)
+    {
+        using var handler = new ListingHandler();
+        var newest = Artifact(11, 1);
+        var next = Artifact(12, 14);
+        var oldest = Artifact(13, 30);
+        if (pageSize == 2)
+        {
+            handler.Add(1, Page(4, newest, next), pageSize: 2, nextPage: true);
+            handler.Add(2, Page(4, oldest), pageSize: 2);
+        }
+        else
+        {
+            handler.Add(1, Page(4, newest, next, oldest), pageSize: 3);
+            handler.Add(2, Page(4), pageSize: 3);
+        }
+        handler.Add(1, Page(4, newest, next, oldest), pageSize: 100);
+        using var client = new HttpClient(handler);
+        var spec = Spec();
+        spec.KeepLatestPerName = 2;
+        spec.PageSize = pageSize;
+
+        var result = new GitHubArtifactCleanupService(new NullLogger(), client).Prune(spec);
+
+        Assert.Equal(3, result.ScannedArtifacts);
+        Assert.Equal(2, result.KeptByRecentWindow);
+        Assert.Equal(13, Assert.Single(result.Deleted).Id);
+        Assert.Equal(new long[] { 13 }, handler.DeletedIds);
+    }
+
+    [Fact]
+    public void Prune_ChangingTerminalRecords_StopsWithoutDeleting()
+    {
+        using var handler = new ListingHandler();
+        var newest = Artifact(11, 1);
+        var oldest = Artifact(12, 30);
+        var replacement = Artifact(13, 30);
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            handler.Add(1, Page(3, newest, oldest), pageSize: 3);
+            handler.Add(1, Page(3, newest, replacement), pageSize: 100);
+        }
+        using var client = new HttpClient(handler);
+        var spec = Spec();
+        spec.PageSize = 3;
+
+        var failure = Assert.Throws<InvalidOperationException>(() =>
+            new GitHubArtifactCleanupService(new NullLogger(), client).Prune(spec));
+
+        Assert.Contains("artifact records changed", failure.Message);
+        Assert.Empty(handler.Responses);
+        Assert.Empty(handler.DeletedIds);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(",\"expired\":\"false\"")]
+    public void Prune_InvalidExpiryInOverstatedInventory_StopsWithoutDeleting(string expiredProperty)
+    {
+        using var handler = new ListingHandler();
+        var unknownExpiry = JsonSerializer.Deserialize<JsonElement>(
+            "{\"id\":11,\"name\":\"reports\",\"created_at\":\"2025-01-02T00:00:00Z\",\"updated_at\":\"2025-01-02T00:00:00Z\"" +
+            expiredProperty + "}");
+        handler.Add(1, Page(3, unknownExpiry, Artifact(12, 400)));
+        using var client = new HttpClient(handler);
+
+        var failure = Assert.Throws<InvalidOperationException>(() =>
+            new GitHubArtifactCleanupService(new NullLogger(), client).Prune(Spec()));
+
+        Assert.Contains("valid expired flag", failure.Message);
+        Assert.Empty(handler.Responses);
+        Assert.Empty(handler.DeletedIds);
+    }
+
     [Fact]
     public void Prune_LaterExactNameChanges_RestartsAllNamesBeforePlanning()
     {
@@ -103,7 +180,7 @@ public sealed class GitHubArtifactCleanupListingTests
 
     private static void AddUnstableAttempt(ListingHandler handler, string change)
     {
-        handler.Add(1, Page(3, Artifact(999, 60), Artifact(998, 50)));
+        handler.Add(1, Page(3, Artifact(999, 60), Artifact(998, 50)), nextPage: true);
         handler.Add(2, change switch
         {
             "count-change" => Page(2, Artifact(997, 40)),
@@ -129,12 +206,12 @@ public sealed class GitHubArtifactCleanupListingTests
 
     private sealed class ListingHandler : HttpMessageHandler
     {
-        public Queue<(int Page, string? Name, string Body, HttpStatusCode Status)> Responses { get; } = new();
+        public Queue<(int Page, string? Name, string Body, HttpStatusCode Status, int? PageSize, bool NextPage)> Responses { get; } = new();
         public List<int> Pages { get; } = new();
         public List<long> DeletedIds { get; } = new();
 
-        public void Add(int page, string body, string? name = null, HttpStatusCode status = HttpStatusCode.OK) =>
-            Responses.Enqueue((page, name, body, status));
+        public void Add(int page, string body, string? name = null, HttpStatusCode status = HttpStatusCode.OK, int? pageSize = null, bool nextPage = false) =>
+            Responses.Enqueue((page, name, body, status, pageSize, nextPage));
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -149,14 +226,18 @@ public sealed class GitHubArtifactCleanupListingTests
             Assert.Equal(HttpMethod.Get, request.Method);
             var response = Responses.Dequeue();
             var query = request.RequestUri!.Query;
-            Assert.Contains($"page={response.Page}", query);
+            Assert.Contains($"&page={response.Page}", query);
+            if (response.PageSize is int pageSize) Assert.Contains($"?per_page={pageSize}&", query);
             Assert.Equal(response.Name is null, !query.Contains("&name="));
             if (response.Name is not null) Assert.Contains($"&name={response.Name}", query);
             Pages.Add(response.Page);
-            return Task.FromResult(new HttpResponseMessage(response.Status)
+            var message = new HttpResponseMessage(response.Status)
             {
                 Content = new StringContent(response.Body, Encoding.UTF8, "application/json")
-            });
+            };
+            if (response.NextPage)
+                message.Headers.Add("Link", $"<https://api.github.com/repositories/123/actions/artifacts?page={response.Page + 1}>; rel=\"next\"");
+            return Task.FromResult(message);
         }
     }
 }
