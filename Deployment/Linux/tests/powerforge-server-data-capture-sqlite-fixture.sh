@@ -66,12 +66,19 @@ capture_log="$fixture_root/capture.log"
 : >"$capture_log"
 bash "$capture_script" "$fixture_root/manifest.json" >"$capture_log" 2>&1 &
 capture_pid=$!
-backup_started=false
+sqlite_backup_is_waiting() {
+  local backup_user_pid backup_sqlite_pid wait_channel
+  backup_user_pid="$(pgrep -x -P "$capture_pid" runuser)" || return 1
+  backup_sqlite_pid="$(pgrep -x -P "$backup_user_pid" sqlite3)" || return 1
+  wait_channel="$(cat "/proc/$backup_sqlite_pid/wchan" 2>/dev/null)" || return 1
+  # The SQLite busy handler sleeps between lock attempts. Observe its own process
+  # so a delay between the shell's start message and SQLite opening the file cannot pass.
+  [[ "$wait_channel" == *nanosleep* || "$wait_channel" == *hrtimer* ]]
+}
+backup_waiting=false
 for ((attempt=0; attempt<200; attempt++)); do
-  if grep -Fq 'starting SQLite online backup: public' "$capture_log"; then
-    backup_started=true
-    # Give the native backup time to encounter the still-held lock.
-    sleep 1
+  if sqlite_backup_is_waiting; then
+    backup_waiting=true
     break
   fi
   kill -0 "$capture_pid" 2>/dev/null || break
@@ -86,7 +93,7 @@ wait "$capture_pid" || capture_status=$?
 cat "$capture_log"
 (( capture_status == 0 )) || exit "$capture_status"
 (( writer_status == 0 )) || exit "$writer_status"
-[[ "$backup_started" == true ]] || { echo 'Capture never reached the SQLite backup while the writer was held.' >&2; exit 1; }
+[[ "$backup_waiting" == true ]] || { echo 'The SQLite backup did not wait for the fixture writer lock.' >&2; exit 1; }
 snapshot="$(find "$fixture_root/export/snapshots" -mindepth 1 -maxdepth 1 -type d -name '????????T??????Z' -print -quit)"
 [[ -n "$snapshot" && -f "$snapshot/READY" ]] || { echo 'No ready snapshot was produced.' >&2; exit 1; }
 for payload in SHA256SUMS READY VERIFIED; do
