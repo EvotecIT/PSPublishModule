@@ -60,6 +60,9 @@ internal sealed class PowerForgeReleaseRequest
     internal string? EffectiveConfigurationPath { get; set; }
 
     internal string[] GeneratedProvenancePaths { get; set; } = Array.Empty<string>();
+    internal string? GuardedReceiptPath { get; set; }
+    internal string? GuardedModuleConfigurationHash { get; set; }
+    internal string? GuardedDotNetConfigurationSourcePath { get; set; }
 
     internal string? SourceRepositoryRoot { get; set; }
 

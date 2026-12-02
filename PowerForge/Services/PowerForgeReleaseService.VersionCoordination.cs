@@ -120,7 +120,11 @@ internal sealed partial class PowerForgeReleaseService
             PublishGitHub = suppressPublishing || publishUnifiedGitHub ? false : request.PublishProjectGitHub,
             ReleaseVersionFloor = canApplyReleaseVersionFloor ? releaseVersionFloor : null,
             ReleaseVersionFloorProject = canApplyReleaseVersionFloor ? releaseVersionFloorProject : null,
-            BuildSpecPrepared = preparedSpec => request.PackageBuildSpec = preparedSpec,
+            BuildSpecPrepared = preparedSpec =>
+            {
+                ValidateAuthorizedPackageProjectSelection(request, preparedSpec);
+                request.PackageBuildSpec = preparedSpec;
+            },
             RemotePublishAttempted = () => ValidatePostBuildSourceState(request),
             CancellationToken = request.CancellationToken
         };
@@ -138,6 +142,40 @@ internal sealed partial class PowerForgeReleaseService
         var result = _executePackages(packageRequest, packages, configPath);
         request.CancellationToken.ThrowIfCancellationRequested();
         return result;
+    }
+
+    internal static void ValidateAuthorizedPackageProjectSelection(
+        PowerForgeReleaseRequest request, DotNetRepositoryReleaseSpec packageBuild)
+    {
+        if (!HasPostBuildSourceStateGuard(request) ||
+            string.IsNullOrWhiteSpace(request.EffectiveConfigurationPath) ||
+            !AuthorizedConfigurationFileName.IsMatch(Path.GetFileName(request.EffectiveConfigurationPath)))
+        {
+            return;
+        }
+
+        // The guarded launcher adds precisely the committed package projects it
+        // checked for version and registry recovery to its explicit source inputs.
+        var packageInputs = request.SourceInputPaths
+            .Where(path => string.Equals(Path.GetExtension(path), ".csproj", StringComparison.OrdinalIgnoreCase))
+            .Select(Path.GetFullPath).ToArray();
+        if (packageInputs.Length == 0)
+            return;
+
+        var comparison = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(
+            System.Runtime.InteropServices.OSPlatform.Windows) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var expected = new HashSet<string>(packageInputs, comparison);
+        var selected = DotNetRepositoryReleaseService.ResolveSelectedProjectPaths(packageBuild)
+            .Select(Path.GetFullPath).ToArray();
+        if (expected.SetEquals(selected))
+            return;
+
+        var missing = expected.Except(selected, comparison);
+        var additional = selected.Except(expected, comparison);
+        throw new InvalidOperationException(
+            "The package build's selected projects do not match the authorized package projects. " +
+            $"Missing from the build: [{string.Join(", ", missing)}]. " +
+            $"Additional selected projects: [{string.Join(", ", additional)}].");
     }
 
     private static string ResolveCoordinatedPackageVersion(

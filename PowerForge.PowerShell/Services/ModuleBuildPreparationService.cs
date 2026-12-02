@@ -130,7 +130,7 @@ internal sealed class ModuleBuildPreparationService
         if (!File.Exists(configFullPath))
             throw new FileNotFoundException($"Module build config file not found: {configFullPath}", configFullPath);
 
-        var spec = new ModulePipelineConfigurationService().Load(configFullPath).Spec;
+        var spec = new ModulePipelineConfigurationService().Load(configFullPath, request.ExpectedConfigurationHash).Spec;
         spec.SourceInputPaths = new[] { configFullPath };
         ResolvePipelineSpecPaths(spec, configFullPath);
         ApplyConfigOverrides(spec, request);

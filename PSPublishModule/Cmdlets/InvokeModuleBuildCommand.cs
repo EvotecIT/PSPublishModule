@@ -495,6 +495,7 @@ public sealed partial class InvokeModuleBuildCommand : PSCmdlet
             Settings = Settings,
             Configuration = Configuration,
             ConfigPath = ConfigPath,
+            ExpectedConfigurationHash = Environment.GetEnvironmentVariable(ModulePipelineConfigurationService.ExpectedConfigurationHashEnvironmentVariable),
             ModuleName = ModuleName,
             RunMode = RunMode,
             ModuleVersion = ModuleVersion,

@@ -136,7 +136,7 @@ public sealed partial class GitHubReleasePublisher {
 
         if (string.Equals(type, "tag", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"GitHub tag '{tagName}' exceeded the supported annotated-tag depth.");
-        return string.IsNullOrWhiteSpace(sha)
+        return !string.Equals(type, "commit", StringComparison.OrdinalIgnoreCase) || !GitObjectId.IsFull(sha)
             ? throw new InvalidOperationException($"GitHub tag '{tagName}' has no commit object.")
             : sha;
     }

@@ -151,17 +151,21 @@ try {
     Import-Module $moduleBinary -Force -ErrorAction Stop -Verbose:$false
 
     if ($PrepareMetadata) {
-        . (Join-Path $PSScriptRoot 'Private/Invoke-PowerForgeReleaseMetadataPreparation.ps1')
         $metadataParameters = @{
             ConfigPath = $ConfigPath
             EffectiveConfigurationPath = $EffectiveConfigurationPath
-            Version = $ModuleVersion
+            ReleaseVersion = $ModuleVersion
+            PrepareMetadata = $true
+            Confirm = $false
+            ErrorAction = 'Stop'
         }
         if ($Json) {
             $metadataParameters.WarningAction = 'SilentlyContinue'
+            $result = Invoke-PowerForgeRelease @metadataParameters 6>$null
+            $result | ConvertTo-Json -Depth 20
+        } else {
+            Invoke-PowerForgeRelease @metadataParameters
         }
-        $result = Invoke-PowerForgeReleaseMetadataPreparation @metadataParameters
-        if ($Json) { $result | ConvertTo-Json -Depth 20 } else { $result }
         return
     }
 

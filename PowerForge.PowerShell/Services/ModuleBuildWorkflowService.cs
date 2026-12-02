@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace PowerForge;
 
 internal sealed class ModuleBuildWorkflowService
@@ -24,6 +26,29 @@ internal sealed class ModuleBuildWorkflowService
             ModulePipelineProgressProtocol.CreateReporterFromEnvironment(plan)));
         _runInteractive = runInteractive;
         _writeSummary = writeSummary ?? (_ => { });
+    }
+
+    public ModulePipelineResult PrepareManifest(PowerForgeModuleMetadataRequest request)
+    {
+        var prepared = new ModuleBuildPreparationService().Prepare(new ModuleBuildPreparationRequest
+        {
+            ParameterSetName = "Config",
+            ConfigPath = request.ConfigPath,
+            ExpectedConfigurationHash = request.ExpectedConfigurationHash,
+            RunMode = ConfigurationGateMode.Manifest,
+            ModuleVersion = request.Version,
+            StagingPath = request.StagingPath,
+            NoSign = true,
+            NoSignWasBound = true,
+            SkipInstall = true,
+            IncludeModulePublishing = false,
+            IncludeProjectPackages = false,
+            CurrentPath = Path.GetDirectoryName(request.ConfigPath)!,
+            ResolvePath = Path.GetFullPath
+        });
+        prepared.PipelineSpec.Build.PreparedSourceManifestPath = request.PreparedManifestPath;
+        var workflow = Execute(prepared, interactive: false, prepared.ConfigLabel);
+        return workflow.Result ?? throw workflow.Error ?? new InvalidOperationException("Module manifest preparation failed.");
     }
 
     public ModuleBuildWorkflowResult Execute(ModuleBuildPreparedContext context, bool interactive, string configLabel)

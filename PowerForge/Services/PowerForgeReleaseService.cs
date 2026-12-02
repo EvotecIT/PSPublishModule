@@ -378,7 +378,8 @@ internal sealed partial class PowerForgeReleaseService
                     dotNetSourcePathForTools = ResolveDotNetPlanningConfigurationPath(
                         dotNetSource.SourceConfigPath,
                         configPath,
-                        spec.Tools!.DotNetPublish is not null);
+                        spec.Tools!.DotNetPublish is not null,
+                        request.GuardedDotNetConfigurationSourcePath);
                     toolTargetMatches = ResolveDotNetToolTargetMatches(dotNetSpecForTools, selectedTargets);
                 }
                 else
@@ -411,6 +412,9 @@ internal sealed partial class PowerForgeReleaseService
             configPath,
             request,
             runModule);
+        if (request.GuardedReceiptPath is { } receiptPath)
+            request.GeneratedProvenancePaths = request.GeneratedProvenancePaths.Append(receiptPath).ToArray();
+        var publicReleaseModuleDirectory = ResolveAuthorizedPublicReleaseModuleDirectory(spec, request, configPath);
         var publishUnifiedGitHub = !explicitAppleAction &&
                                    ShouldPublishUnifiedGitHub(spec, request, runModule);
 
@@ -488,7 +492,7 @@ internal sealed partial class PowerForgeReleaseService
         {
             result.DotNetSourceCommitSha = VerifySharedReleaseSourceCommit(
                 ResolveDotNetSourceRootForPreflight(dotNetSpecForTools!, dotNetSourcePathForTools!),
-                "HEAD", expectedLoadedConfigurationPath);
+                "HEAD", expectedLoadedConfigurationPath, publicReleaseModuleDirectory, request.GuardedReceiptPath);
         }
 
         if (runWorkspaceValidation)
@@ -815,7 +819,9 @@ internal sealed partial class PowerForgeReleaseService
                         dotNetPlan,
                         sharedReleaseVersion,
                         spec.GitHub?.Commitish,
-                        request.EffectiveConfigurationPath ?? configPath);
+                        request.EffectiveConfigurationPath ?? configPath,
+                        publicReleaseModuleDirectory,
+                        request.GuardedReceiptPath);
                     if (result.DotNetSourceCommitSha is not null &&
                         !string.Equals(result.DotNetSourceCommitSha, verifiedSourceCommit, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException("The DotNet source checkout changed between preflight and planning.");
@@ -866,7 +872,9 @@ internal sealed partial class PowerForgeReleaseService
                         VerifySharedReleaseSourceCommit(
                             toolPlan.ProjectRoot,
                             spec.GitHub?.Commitish,
-                            request.EffectiveConfigurationPath ?? configPath);
+                            request.EffectiveConfigurationPath ?? configPath,
+                            publicReleaseModuleDirectory,
+                            request.GuardedReceiptPath);
                     }
                     if (nativeArchives.Length > 0)
                         SkipManagedBuildsCoveredByNativeArchives(toolPlan, nativeArchives);
@@ -1311,7 +1319,9 @@ internal sealed partial class PowerForgeReleaseService
         if (ShouldPublishUnifiedGitHub(spec, request,
                 spec.Module is not null && !request.PackagesOnly && !request.ToolsOnly))
             ValidateDraftWingetSubmission(spec, request);
-        BindBuiltDotNetSourceCommit(spec, builtResult, request.EffectiveConfigurationPath ?? configPath);
+        BindBuiltDotNetSourceCommit(
+            spec, builtResult, request.EffectiveConfigurationPath ?? configPath,
+            ResolveAuthorizedPublicReleaseModuleDirectory(spec, request, configPath), request.GuardedReceiptPath);
         var publishVirusTotalMonitor = ShouldPublishVirusTotalMonitorFromCheckpoint(
             spec,
             builtResult,
@@ -1719,7 +1729,7 @@ internal sealed partial class PowerForgeReleaseService
             throw new FileNotFoundException($"Module build config was not found: {configPath}", configPath);
         var moduleConfig = configPath is null
             ? null
-            : new ModulePipelineConfigurationService().Load(configPath);
+            : new ModulePipelineConfigurationService().Load(configPath, request.GuardedModuleConfigurationHash);
         if (moduleConfig is not null)
         {
             request.SourceRootPaths = request.SourceRootPaths
@@ -1765,6 +1775,7 @@ internal sealed partial class PowerForgeReleaseService
         {
             RepositoryRoot = repositoryRoot,
             ConfigPath = configPath,
+            ExpectedConfigurationHash = request.GuardedModuleConfigurationHash,
             ScriptPath = scriptPath,
             ModulePath = modulePath,
             Configuration = configurationOverride,
@@ -4598,7 +4609,8 @@ internal sealed partial class PowerForgeReleaseService
     private static string ResolveDotNetPlanningConfigurationPath(
         string loadedConfigurationPath,
         string sourceReleaseConfigurationPath,
-        bool inlineConfiguration)
+        bool inlineConfiguration,
+        string? guardedSourcePath)
     {
         if (inlineConfiguration)
             return Path.GetFullPath(sourceReleaseConfigurationPath);
@@ -4608,16 +4620,17 @@ internal sealed partial class PowerForgeReleaseService
         if (!stagedMatch.Success)
             return loadedPath;
 
-        PowerForgeReleaseSpec sourceSpec = LoadConfiguration(sourceReleaseConfigurationPath);
-        string? sourceReference = sourceSpec.Tools?.DotNetPublishConfigPath;
-        if (string.IsNullOrWhiteSpace(sourceReference))
-            throw new InvalidOperationException(
-                "The source release configuration no longer identifies the staged DotNet publish configuration.");
-        string sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(sourceReleaseConfigurationPath))
-            ?? Directory.GetCurrentDirectory();
-        string sourcePath = Path.GetFullPath(Path.IsPathRooted(sourceReference)
-            ? sourceReference
-            : Path.Combine(sourceDirectory, sourceReference));
+        string? sourcePath = guardedSourcePath;
+        if (sourcePath is null)
+        {
+            string? sourceReference = LoadConfiguration(sourceReleaseConfigurationPath).Tools?.DotNetPublishConfigPath;
+            if (string.IsNullOrWhiteSpace(sourceReference))
+                throw new InvalidOperationException(
+                    "The source release configuration no longer identifies the staged DotNet publish configuration.");
+            string sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(sourceReleaseConfigurationPath))
+                ?? Directory.GetCurrentDirectory();
+            sourcePath = PathTokenProtection.GetFullPath(sourceDirectory, sourceReference!);
+        }
         if (!File.Exists(sourcePath) || !string.Equals(
                 AppleNotarizationService.ComputeFileSha256(sourcePath),
                 stagedMatch.Groups["sha256"].Value,

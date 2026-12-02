@@ -35,7 +35,12 @@ public static class PowerForgeModuleSourceAttestationWriter
             sourceRevision,
             nameof(sourceRevision)).ToLowerInvariant();
         string destination = Path.Combine(Path.GetDirectoryName(manifest)!, FileName);
-        string content = string.Join(Environment.NewLine, new[]
+        File.WriteAllText(destination, FormatSourceAttestation(name, normalizedVersion, revision), new UTF8Encoding(false));
+        return destination;
+    }
+
+    private static string FormatSourceAttestation(string name, string normalizedVersion, string revision)
+        => string.Join(Environment.NewLine, new[]
         {
             "@{",
             "    SchemaVersion = '1'",
@@ -46,9 +51,6 @@ public static class PowerForgeModuleSourceAttestationWriter
             "}",
             string.Empty
         });
-        File.WriteAllText(destination, content, new UTF8Encoding(false));
-        return destination;
-    }
 
     internal static (string RegistryProvenancePath, string SourceAttestationPath) WriteReleaseProvenance(
         string manifestPath,
@@ -73,24 +75,40 @@ public static class PowerForgeModuleSourceAttestationWriter
         string registryProvenancePath = Path.Combine(
             Path.GetDirectoryName(manifest)!,
             PublishedRegistryProvenanceValidator.ModuleProvenanceFileName);
-        File.WriteAllBytes(
-            registryProvenancePath,
-            JsonSerializer.SerializeToUtf8Bytes(
-                new
-                {
-                    moduleName = name,
-                    version = normalizedVersion,
-                    repository,
-                    commit = revision,
-                    sourceDirty = false
-                },
-                new JsonSerializerOptions { WriteIndented = true }));
-        string sourceAttestationPath = Write(
-            manifest,
-            name,
-            normalizedVersion,
-            revision,
-            sourceDirty: false);
+        string sourceAttestationPath = Path.Combine(Path.GetDirectoryName(manifest)!, FileName);
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            schemaVersion = 1,
+            moduleName = name,
+            version = normalizedVersion,
+            repository,
+            commit = revision,
+            sourceDirty = false
+        }, new JsonSerializerOptions { WriteIndented = true });
+        var registryCreated = false;
+        var attestationCreated = false;
+        try
+        {
+            using (var stream = new FileStream(registryProvenancePath, FileMode.CreateNew, FileAccess.Write))
+            {
+                registryCreated = true;
+                stream.Write(payload, 0, payload.Length);
+            }
+            using (var stream = new FileStream(sourceAttestationPath, FileMode.CreateNew, FileAccess.Write))
+            {
+                attestationCreated = true;
+                using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+                writer.Write(FormatSourceAttestation(name, normalizedVersion, revision));
+            }
+        }
+        catch
+        {
+            if (attestationCreated)
+                File.Delete(sourceAttestationPath);
+            if (registryCreated)
+                File.Delete(registryProvenancePath);
+            throw;
+        }
         return (registryProvenancePath, sourceAttestationPath);
     }
 

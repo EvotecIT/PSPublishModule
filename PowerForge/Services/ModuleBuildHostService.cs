@@ -404,6 +404,8 @@ public sealed class ModuleBuildHostService
         };
 
         arguments.Add(BuildPublicationCheckpointEnvironmentAssignment(request));
+        if (request.ExpectedConfigurationHash is { } configurationHash)
+            arguments.Add($"$env:{ModulePipelineConfigurationService.ExpectedConfigurationHashEnvironmentVariable} = {QuoteLiteral(configurationHash)}");
 
         AddDirectStringArgument(arguments, "BuildConfiguration", request.Configuration);
         AddDirectStringArgument(arguments, "BuildFramework", request.Framework);

@@ -4,6 +4,53 @@ namespace PowerForge.Tests;
 
 public sealed partial class PowerForgeReleaseServiceTests
 {
+    [Fact]
+    public void GuardedPackageSelectionRejectsAnExcludedProjectAndItsUntrackedReplacement()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string project = """
+                <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
+                  <TargetFramework>net8.0</TargetFramework>
+                  <IsPackable>true</IsPackable>
+                </PropertyGroup></Project>
+                """;
+            string retained = Path.Combine(root.FullName, "Retained.csproj");
+            string authorized = Path.Combine(root.CreateSubdirectory("packages").FullName, "Fixture.csproj");
+            string replacement = Path.Combine(root.CreateSubdirectory("src").FullName, "Fixture.csproj");
+            File.WriteAllText(retained, project);
+            File.WriteAllText(authorized, project);
+            File.WriteAllText(replacement, project);
+
+            var revision = new string('a', 40);
+            var request = new PowerForgeReleaseRequest
+            {
+                ExpectedSourceRevision = revision,
+                EffectiveConfigurationPath = Path.Combine(root.FullName, $".release.authorized.1.2.3.{revision}.json"),
+                SourceInputPaths = [retained, authorized]
+            };
+            var packageBuild = new DotNetRepositoryReleaseSpec
+            {
+                RootPath = root.FullName,
+                ExpectedVersionMapAsInclude = true,
+                ExpectedVersionsByProject = new() { ["Retained"] = "1.2.3", ["Fixture"] = "1.2.3" }
+            };
+
+            var mismatch = Assert.Throws<InvalidOperationException>(() =>
+                PowerForgeReleaseService.ValidateAuthorizedPackageProjectSelection(request, packageBuild));
+            Assert.Contains($"Missing from the build: [{authorized}]", mismatch.Message);
+            Assert.Contains($"Additional selected projects: [{replacement}]", mismatch.Message);
+
+            request.SourceInputPaths = [retained, replacement];
+            PowerForgeReleaseService.ValidateAuthorizedPackageProjectSelection(request, packageBuild);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -139,19 +186,31 @@ public sealed partial class PowerForgeReleaseServiceTests
         }
     }
 
-    [Fact]
-    public void VerifySharedReleaseSourceCommit_accepts_only_validated_public_release_inputs()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void VerifySharedReleaseSourceCommit_accepts_only_validated_public_release_inputs(bool customModuleDirectory)
     {
-        var root = CreatePublicReleaseSourceSandbox(out var commit, out var configPath, out _, out _, out var evidenceRoot);
+        var root = CreatePublicReleaseSourceSandbox(
+            out var commit, out var configPath, out var provenancePath, out var signedProvenancePath, out var evidenceRoot);
         try
         {
-            var verified = PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, configPath);
+            string? moduleDirectory = null;
+            if (customModuleDirectory)
+            {
+                moduleDirectory = Directory.CreateDirectory(Path.Combine(root, "Products", "Consumer", "src")).FullName;
+                File.Move(provenancePath, Path.Combine(moduleDirectory, Path.GetFileName(provenancePath)));
+                File.Move(signedProvenancePath, Path.Combine(moduleDirectory, Path.GetFileName(signedProvenancePath)));
+                Assert.Throws<InvalidOperationException>(() =>
+                    PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, configPath));
+            }
+            var verified = PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, configPath, moduleDirectory);
 
             Assert.Equal(commit, verified);
 
             File.WriteAllText(Path.Combine(root, "Injected.cs"), "internal sealed class Injected { }");
             var error = Assert.Throws<InvalidOperationException>(() =>
-                PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, configPath));
+                PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, configPath, moduleDirectory));
             Assert.Contains("clean", error.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally

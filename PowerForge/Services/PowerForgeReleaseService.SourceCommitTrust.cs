@@ -29,7 +29,8 @@ internal sealed partial class PowerForgeReleaseService
     }
 
     internal static void BindBuiltDotNetSourceCommit(
-        PowerForgeReleaseSpec spec, PowerForgeReleaseResult builtResult, string configPath)
+        PowerForgeReleaseSpec spec, PowerForgeReleaseResult builtResult, string configPath,
+        string? moduleDirectory = null, string? guardedReceiptPath = null)
     {
         if (spec.GitHub is not { Commitish: "HEAD" })
             return;
@@ -42,7 +43,7 @@ internal sealed partial class PowerForgeReleaseService
             throw new InvalidOperationException("The built DotNet release plan source revision does not match its verified checkpoint commit.");
 
         var currentCommit = VerifySharedReleaseSourceCommit(
-            builtResult.DotNetToolPlan.ProjectRoot, "HEAD", configPath);
+            builtResult.DotNetToolPlan.ProjectRoot, "HEAD", configPath, moduleDirectory, guardedReceiptPath);
         if (!string.Equals(currentCommit, builtResult.DotNetSourceCommitSha, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("The DotNet source checkout changed after the release checkpoint was built.");
         spec.GitHub.Commitish = builtResult.DotNetSourceCommitSha;
@@ -52,11 +53,14 @@ internal sealed partial class PowerForgeReleaseService
         DotNetPublishPlan plan,
         string? sharedReleaseVersion,
         string? sourceCommit,
-        string? releaseConfigPath)
+        string? releaseConfigPath,
+        string? moduleDirectory,
+        string? guardedReceiptPath)
     {
         if (plan is null)
             throw new ArgumentNullException(nameof(plan));
-        var verifiedSourceCommit = VerifySharedReleaseSourceCommit(plan.ProjectRoot, sourceCommit, releaseConfigPath);
+        var verifiedSourceCommit = VerifySharedReleaseSourceCommit(
+            plan.ProjectRoot, sourceCommit, releaseConfigPath, moduleDirectory, guardedReceiptPath);
         ValidateNativeInstallerReleaseVersions(plan, sharedReleaseVersion);
         if (string.IsNullOrWhiteSpace(sharedReleaseVersion))
             return verifiedSourceCommit;
@@ -138,7 +142,9 @@ internal sealed partial class PowerForgeReleaseService
     internal static string? VerifySharedReleaseSourceCommit(
         string projectRoot,
         string? configuredCommit,
-        string? releaseConfigPath = null)
+        string? releaseConfigPath = null,
+        string? moduleDirectory = null,
+        string? guardedReceiptPath = null)
     {
         var expectedCommit = configuredCommit?.Trim();
         bool resolveHead = string.Equals(expectedCommit, "HEAD", StringComparison.Ordinal);
@@ -199,7 +205,13 @@ internal sealed partial class PowerForgeReleaseService
             root,
             releaseConfigPath,
             expectedCommit!,
-            resolveHead);
+            resolveHead,
+            moduleDirectory);
+        if (guardedReceiptPath is not null && PathIsWithin(guardedReceiptPath, Path.Combine(root, "release-receipts")))
+        {
+            AssertGuardedReceiptPathIsOrdinary(guardedReceiptPath);
+            allowedGeneratedPaths.Add(ToGitPath(root, guardedReceiptPath));
+        }
         var unexpectedChanges = ParseGitStatusPaths(status.StdOut)
             .Where(entry => !entry.IsUntracked || !allowedGeneratedPaths.Contains(entry.Path))
             .ToArray();
@@ -216,7 +228,8 @@ internal sealed partial class PowerForgeReleaseService
         string projectRoot,
         string? releaseConfigPath,
         string expectedCommit,
-        bool allowHeadCommitish)
+        bool allowHeadCommitish,
+        string? moduleDirectory)
     {
         var allowed = new HashSet<string>(
             RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -241,7 +254,8 @@ internal sealed partial class PowerForgeReleaseService
             !(allowHeadCommitish && string.Equals(configuredCommit, "HEAD", StringComparison.Ordinal)))
             throw new InvalidOperationException("The public release authorization config does not bind the expected commit.");
 
-        var provenancePath = Path.Combine(projectRoot, "Module", "PowerForge.ReleaseProvenance.json");
+        moduleDirectory ??= Path.Combine(projectRoot, "Module");
+        var provenancePath = Path.Combine(moduleDirectory, PublishedRegistryProvenanceValidator.ModuleProvenanceFileName);
         var expectedModuleName = GetRequiredNestedString(root, "Module", "ModuleName");
         var expectedVersion = GetRequiredNestedString(root, "Module", "ModuleVersion");
         var expectedOwner = GetRequiredNestedString(root, "GitHub", "Owner");
@@ -272,10 +286,7 @@ internal sealed partial class PowerForgeReleaseService
             allowed.Add(ToGitPath(projectRoot, provenancePath));
         }
 
-        var signedProvenancePath = Path.Combine(
-            projectRoot,
-            "Module",
-            PowerForgeModuleSourceAttestationWriter.FileName);
+        var signedProvenancePath = Path.Combine(moduleDirectory, PowerForgeModuleSourceAttestationWriter.FileName);
         if (File.Exists(signedProvenancePath))
         {
             EnsureOrdinaryGeneratedFile(projectRoot, signedProvenancePath, "Signed public release module provenance");

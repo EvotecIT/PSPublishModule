@@ -89,6 +89,61 @@ Published NuGet payload read-back allows thirty minutes per package for registry
 indexing. Progress includes elapsed time and the last HTTP status. Cancellation
 and an exhausted indexing budget retain the release failure state.
 
+### Run a guarded release with the installed command
+
+The installed `Invoke-PowerForgeRelease` cmdlet can plan, prepare, and publish
+from an exact source commit. The guarded mode supports coordinated public
+PowerShell Gallery, NuGet.org, and GitHub.com releases. Signed `Prepare` and
+`Publish` use the Windows certificate store. `Plan` and `PrepareMetadata` need
+no signing certificate.
+
+For guarded PSGallery publication, use the built-in managed publisher or a
+PSResourceGet registration whose endpoint matches the public Gallery. The
+guard checks the endpoint before publication and binds the GitHub tag resolved
+during preflight. If writing the receipt fails, the command reports that
+separately from the release outcome.
+
+In your release JSON, set `Module.RepositoryRoot` and `Packages.RootPath` relative
+to the release JSON directory. Set `Module.ConfigPath` and `Module.ManifestPath`
+relative to the module repository root. Set each version track's `AnchorProject`
+and `Projects` to project names, without the `.csproj` extension. Commit the
+release JSON, module configuration, manifest, and projects in the release
+checkout. PowerForge resolves package selection through its project build planner
+and verifies that the build uses those same tracked projects.
+
+The engine writes `PowerForge.ReleaseProvenance.json` and
+`PowerForge.ReleaseProvenance.psd1` beside the configured module manifest during
+`Publish`. Include both files in the module's distribution. The engine removes
+the generated source copies after the run.
+
+```powershell
+$source = 'D:\Source\ContosoToolkit'
+$version = '1.2.3'
+$sourceCommit = (git -C $source rev-parse HEAD).Trim()
+
+$release = @{
+    SourceRepositoryRoot = $source
+    ExpectedSourceRevision = $sourceCommit
+    ReleaseVersion = $version
+    ConfigPath = Join-Path $source 'release/release.json'
+    ReceiptPath = Join-Path ([IO.Path]::GetTempPath()) "ContosoToolkit-$version.json"
+}
+Invoke-PowerForgeRelease -GuardedOperation PrepareMetadata @release
+```
+
+Commit the metadata in the consumer repository before publication. Update
+`ExpectedSourceRevision` to that commit and pass
+`-PublishConfirmation 'publish:<version>:<source-commit>'` with
+`-GuardedOperation Publish`.
+
+Use `Build/Invoke-PowerForgePublicRelease.ps1` when you need to build the tool from
+a pinned Git checkout, including recovery with a newer tool commit. The source
+launcher bootstraps the same cmdlet under the process temp directory and removes
+its snapshot when it exits. With a separate `-ReleaseSourceRoot`, supply
+`-ExpectedToolCommit` and the confirmation
+`publish:<version>:<source-commit>:tool:<tool-commit>`. The receipt records the
+source and tool commits separately.
+
 ### Public release credentials
 
 This repository's `Build/Invoke-PowerForgePublicRelease.ps1` keeps its configured

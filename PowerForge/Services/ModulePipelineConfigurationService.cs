@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -8,6 +10,7 @@ namespace PowerForge;
 /// </summary>
 public sealed class ModulePipelineConfigurationService
 {
+    internal const string ExpectedConfigurationHashEnvironmentVariable = "POWERFORGE_MODULE_RELEASE_CONFIG_SHA256";
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
 
     /// <summary>
@@ -15,7 +18,9 @@ public sealed class ModulePipelineConfigurationService
     /// and resolves project-relative publish and artefact paths.
     /// </summary>
     /// <param name="configPath">Path to the module pipeline JSON document.</param>
-    public ModulePipelineConfigurationContext Load(string configPath)
+    public ModulePipelineConfigurationContext Load(string configPath) => Load(configPath, null);
+
+    internal ModulePipelineConfigurationContext Load(string configPath, string? expectedHash)
     {
         if (string.IsNullOrWhiteSpace(configPath))
             throw new ArgumentException("Module pipeline config path is required.", nameof(configPath));
@@ -24,10 +29,26 @@ public sealed class ModulePipelineConfigurationService
         if (!File.Exists(fullPath))
             throw new FileNotFoundException($"Module pipeline config was not found: {fullPath}", fullPath);
 
+        var content = File.ReadAllText(fullPath);
+        if (expectedHash is not null && !string.Equals(
+                ComputeConfigurationHash(content), expectedHash, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Module configuration differs from the authorized release input: {fullPath}");
+        return LoadContent(fullPath, content);
+    }
+
+    internal static string ComputeConfigurationHash(string content)
+    {
+        using var sha = SHA256.Create();
+        var bytes = Encoding.UTF8.GetBytes(content.TrimStart('\uFEFF').Replace("\r\n", "\n"));
+        return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", string.Empty).ToLowerInvariant();
+    }
+
+    internal ModulePipelineConfigurationContext LoadContent(string fullPath, string content)
+    {
         ModulePipelineSpec? spec;
         try
         {
-            spec = JsonSerializer.Deserialize<ModulePipelineSpec>(File.ReadAllText(fullPath), JsonOptions);
+            spec = JsonSerializer.Deserialize<ModulePipelineSpec>(content, JsonOptions);
         }
         catch (JsonException ex)
         {

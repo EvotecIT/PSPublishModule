@@ -28,7 +28,7 @@ namespace PSPublishModule;
 /// <code>Invoke-PowerForgeRelease -ConfigPath '.\Build\release.json' -ToolsOnly -PublishToolGitHub -ExitCode</code>
 /// </example>
 [Cmdlet(VerbsLifecycle.Invoke, "PowerForgeRelease", SupportsShouldProcess = true, DefaultParameterSetName = ParameterSetConfig)]
-[OutputType(typeof(PowerForgeReleaseResult), typeof(PowerForgeAppleReleaseReceipt))]
+[OutputType(typeof(PowerForgeReleaseResult), typeof(PowerForgeAppleReleaseReceipt), typeof(PowerForgeGuardedReleaseResult))]
 public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
 {
     private const string ParameterSetConfig = "Config";
@@ -39,6 +39,7 @@ public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
     /// and parent directories for standard release config file names.
     /// </summary>
     [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetGuarded)]
     public string? ConfigPath { get; set; }
 
     /// <summary>
@@ -50,278 +51,332 @@ public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
     /// <summary>
     /// Builds the release plan without executing steps.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter Plan { get; set; }
 
     /// <summary>
     /// Validates configuration through plan-only execution.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter Validate { get; set; }
 
     /// <summary>
     /// Executes only the package portion of the release.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter PackagesOnly { get; set; }
 
     /// <summary>
     /// Executes only the module portion of the release.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter ModuleOnly { get; set; }
 
     /// <summary>
     /// Executes only the tool/app portion of the release.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter ToolsOnly { get; set; }
 
     /// <summary>
     /// Enables NuGet publishing for this run.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter PublishNuget { get; set; }
 
     /// <summary>
     /// Enables project/package GitHub release publishing for this run.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter PublishProjectGitHub { get; set; }
 
     /// <summary>
     /// Enables tool/app GitHub release publishing for this run.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter PublishToolGitHub { get; set; }
 
     /// <summary>
     /// Optional configuration override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? Configuration { get; set; }
 
     /// <summary>
     /// Effective configuration created outside the checkout by the trusted public-release wrapper.
     /// The original <see cref="ConfigPath"/> remains the source/provenance anchor.
     /// </summary>
-    [Parameter(DontShow = true)]
+    [Parameter(ParameterSetName = ParameterSetConfig, DontShow = true)]
+    [Parameter(ParameterSetName = ParameterSetProject, DontShow = true)]
     public string? EffectiveConfigurationPath { get; set; }
 
     /// <summary>
     /// Git checkout whose source state must still match immediately after the module build and before publication.
     /// </summary>
-    [Parameter(DontShow = true)]
+    [Parameter(ParameterSetName = ParameterSetConfig, DontShow = true)]
+    [Parameter(ParameterSetName = ParameterSetProject, DontShow = true)]
+    [Parameter(ParameterSetName = ParameterSetGuarded)]
     public string? SourceRepositoryRoot { get; set; }
 
     /// <summary>
     /// Exact Git object id required by the post-build source-state guard.
     /// </summary>
-    [Parameter(DontShow = true)]
+    [Parameter(ParameterSetName = ParameterSetConfig, DontShow = true)]
+    [Parameter(ParameterSetName = ParameterSetProject, DontShow = true)]
+    [Parameter(Mandatory = true, ParameterSetName = ParameterSetGuarded)]
     [ValidatePattern("^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$")]
     public string? ExpectedSourceRevision { get; set; }
 
     /// <summary>
     /// Caller-owned configuration and build inputs that must remain regular tracked files.
     /// </summary>
-    [Parameter(DontShow = true)]
+    [Parameter(ParameterSetName = ParameterSetConfig, DontShow = true)]
+    [Parameter(ParameterSetName = ParameterSetProject, DontShow = true)]
     public string[]? SourceInputPath { get; set; }
 
     /// <summary>
     /// Exact PSPublishModule binary used to host the module lane while the release source remains separately pinned.
     /// </summary>
-    [Parameter(DontShow = true)]
+    [Parameter(ParameterSetName = ParameterSetConfig, DontShow = true)]
+    [Parameter(ParameterSetName = ParameterSetProject, DontShow = true)]
     public string? ModuleHostPath { get; set; }
 
     /// <summary>
     /// Target framework used by the native module-release lane.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [ValidateSet("auto", "net10.0", "net8.0")]
     public string? ModuleFramework { get; set; }
 
     /// <summary>
-    /// Exact x.y.z version override for an explicitly tool-only release.
+    /// Exact x.y.z version for a guarded release, metadata preparation, or an explicitly tool-only release.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
+    [Parameter(Mandatory = true, ParameterSetName = ParameterSetGuarded)]
     public string? ReleaseVersion { get; set; }
 
     /// <summary>Directory containing the Windows and Linux x64 native PowerForge archives for a build-only run at the shared version.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? NativeArchiveRoot { get; set; }
 
     /// <summary>
     /// Module pipeline gate used by the native module-release lane.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [ValidateSet("Manifest", "Documentation", "Build", "Publish")]
     public ConfigurationGateMode? ModuleRunMode { get; set; }
 
     /// <summary>
     /// Skips the dotnet build step inside the native module-release lane.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter ModuleNoDotnetBuild { get; set; }
 
     /// <summary>
     /// Optional module version override for the native module-release lane.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? ModuleVersion { get; set; }
 
     /// <summary>
     /// Optional prerelease tag override for the native module-release lane.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? ModulePreReleaseTag { get; set; }
 
     /// <summary>
     /// Disables signing for the native module-release lane.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter ModuleNoSign { get; set; }
 
     /// <summary>
     /// Skips installation after the native module-release lane completes.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter ModuleSkipInstall { get; set; }
 
     /// <summary>
     /// Enables signing for the native module-release lane.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter ModuleSignModule { get; set; }
 
     /// <summary>Maximum runtime in seconds for the native module-release lane.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [ValidateRange(1, int.MaxValue)]
     public int? ModuleTimeoutSeconds { get; set; }
 
     /// <summary>Optional signing certificate thumbprint for the native module-release lane.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? ModuleCertificateThumbprint { get; set; }
 
     /// <summary>Controls whether the native module-release lane signs binaries.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public bool ModuleSignIncludeBinaries { get; set; }
 
     /// <summary>Controls whether the native module-release lane signs internal files.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public bool ModuleSignIncludeInternals { get; set; }
 
     /// <summary>Controls whether the native module-release lane signs executables.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public bool ModuleSignIncludeExe { get; set; }
 
     /// <summary>Optional diagnostics baseline path for the native module-release lane.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? ModuleDiagnosticsBaselinePath { get; set; }
 
     /// <summary>Controls diagnostics baseline generation in the native module-release lane.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public bool ModuleGenerateDiagnosticsBaseline { get; set; }
 
     /// <summary>Controls diagnostics baseline updates in the native module-release lane.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public bool ModuleUpdateDiagnosticsBaseline { get; set; }
 
     /// <summary>Controls failure on new diagnostics in the native module-release lane.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public bool ModuleFailOnNewDiagnostics { get; set; }
 
     /// <summary>Optional diagnostics severity threshold for the native module-release lane.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [ValidateSet("Warning", "Error")]
     public string? ModuleFailOnDiagnosticsSeverity { get; set; }
 
     /// <summary>
     /// Skips workspace validation defined by the release config.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter SkipWorkspaceValidation { get; set; }
 
     /// <summary>
     /// Optional workspace validation config override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? WorkspaceConfigPath { get; set; }
 
     /// <summary>
     /// Optional workspace validation profile override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? WorkspaceProfile { get; set; }
 
     /// <para>Optional TestimoX workspace root passed to shared workspace validation.</para>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? WorkspaceTestimoXRoot { get; set; }
 
     /// <summary>
     /// Optional workspace feature enable list override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string[]? WorkspaceEnableFeature { get; set; }
 
     /// <summary>
     /// Optional workspace feature disable list override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string[]? WorkspaceDisableFeature { get; set; }
 
     /// <summary>
     /// Disables restore operations for the tool/app publish flow.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter SkipRestore { get; set; }
 
     /// <summary>
     /// Disables build operations for the tool/app publish flow.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter SkipBuild { get; set; }
 
     /// <summary>
     /// Optional target-name filter.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [Alias("Targets")]
     public string[]? Target { get; set; }
 
     /// <summary>
     /// Selects one explicit Apple release operation. Configured preserves legacy JSON action flags.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public PowerForgeAppleReleaseAction AppleAction { get; set; } = PowerForgeAppleReleaseAction.Configured;
 
     /// <summary>Overrides the Apple marketing version selected for this operation.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? AppleVersion { get; set; }
 
     /// <summary>Binds Apple release evidence to a full 40-character SHA-1 or 64-character SHA-256 source commit.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? AppleSourceCommit { get; set; }
 
     /// <summary>Requires the persisted Apple plan receipt to match this exact SHA-256.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? AppleExpectedPlanSha256 { get; set; }
 
     /// <summary>Apple target names or schemes that should receive the Ship build through internal TestFlight.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string[]? AppleShipTestFlightTarget { get; set; }
 
     /// <summary>Apple target names or schemes that should be submitted to App Store Review by Ship.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string[]? AppleShipAppStoreTarget { get; set; }
 
     /// <summary>Publishes reviewed local screenshot bytes during Ship instead of reusing complete remote screenshots.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter AppleShipSyncScreenshots { get; set; }
 
     /// <summary>
     /// Explicitly confirms a risky Apple screenshot replacement, review submission, or public release action.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter ConfirmAppleAction { get; set; }
 
     /// <summary>
@@ -329,64 +384,76 @@ public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
     /// Local receipts provide continuity evidence but never authorize cross-process recovery by themselves;
     /// this switch requires ConfirmAppleAction and is intended only for deliberate recovery.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter AdoptExistingAppleBuild { get; set; }
 
     /// <summary>Enables recovery discovery; deliberate cross-process reuse also requires AdoptExistingAppleBuild and ConfirmAppleAction.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter AppleResume { get; set; }
 
     /// <summary>Disables exact remote-build reuse on this run.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter NoAppleResume { get; set; }
 
     /// <summary>Waits for App Store Connect build processing on this run.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter AppleWaitForProcessing { get; set; }
 
     /// <summary>Returns after upload instead of waiting for build processing.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter NoAppleWaitForProcessing { get; set; }
 
     /// <summary>Maximum App Store Connect processing wait in seconds.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [ValidateRange(1, int.MaxValue)]
     public int? AppleProcessingTimeoutSeconds { get; set; }
 
     /// <summary>App Store Connect processing poll interval in seconds.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [ValidateRange(1, int.MaxValue)]
     public int? ApplePollIntervalSeconds { get; set; }
 
     /// <summary>Requests compact Apple receipt-oriented output from compatible hosts.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter AppleSummary { get; set; }
 
     /// <summary>
     /// Optional runtime filter.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [Alias("Runtime", "Rid")]
     public string[]? Runtimes { get; set; }
 
     /// <summary>
     /// Optional framework filter.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [Alias("Framework")]
     public string[]? Frameworks { get; set; }
 
     /// <summary>
     /// Optional publish style filter.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [Alias("Style")]
     public DotNetPublishStyle[]? Styles { get; set; }
 
     /// <summary>
     /// Optional legacy tool flavor filter.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [Alias("Flavor")]
     [ValidateSet("SingleContained", "SingleFx", "Portable", "Fx")]
     public string[]? Flavors { get; set; }
@@ -394,165 +461,192 @@ public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
     /// <summary>
     /// Optional tool/app output selection for DotNetPublish-backed release flows.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [ValidateSet("Tool", "Portable", "Installer", "Store")]
     public string[]? ToolOutput { get; set; }
 
     /// <summary>
     /// Optional tool/app output exclusion for DotNetPublish-backed release flows.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [ValidateSet("Tool", "Portable", "Installer", "Store")]
     public string[]? SkipToolOutput { get; set; }
 
     /// <summary>
     /// Optional output root override for tool/app assets.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? OutputRoot { get; set; }
 
     /// <summary>
     /// Optional staged release root override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? StageRoot { get; set; }
 
     /// <summary>
     /// Optional release manifest output path override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? ManifestJsonPath { get; set; }
 
     /// <summary>
     /// Allows DotNetPublish-backed outputs to resolve outside the configured project root.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter AllowOutputOutsideProjectRoot { get; set; }
 
     /// <summary>
     /// Allows DotNetPublish-backed manifest/report paths to resolve outside the configured project root.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter AllowManifestOutsideProjectRoot { get; set; }
 
     /// <summary>
     /// Optional release checksums output path override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? ChecksumsPath { get; set; }
 
     /// <summary>
     /// Skips top-level release checksums generation.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter SkipReleaseChecksums { get; set; }
 
     /// <summary>
     /// Keeps symbol files for tool/app artefacts.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter KeepSymbols { get; set; }
 
     /// <summary>
     /// Enables signing for tool/app outputs when supported by the release config.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter Sign { get; set; }
 
     /// <summary>
     /// Optional signing profile override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? SignProfile { get; set; }
 
     /// <summary>
     /// Optional signing tool path override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? SignToolPath { get; set; }
 
     /// <summary>
     /// Optional signing thumbprint override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? SignThumbprint { get; set; }
 
     /// <summary>
     /// Optional signing certificate subject name override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? SignSubjectName { get; set; }
 
     /// <summary>
     /// Optional policy when the configured signing tool is missing.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public DotNetPublishPolicyMode? SignOnMissingTool { get; set; }
 
     /// <summary>
     /// Optional policy when signing fails.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public DotNetPublishPolicyMode? SignOnFailure { get; set; }
 
     /// <para>Maximum signing process duration in seconds.</para>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [ValidateRange(1, int.MaxValue)]
     public int? SignTimeoutSeconds { get; set; }
 
     /// <summary>
     /// Optional signing timestamp URL override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? SignTimestampUrl { get; set; }
 
     /// <summary>
     /// Optional signing description override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? SignDescription { get; set; }
 
     /// <summary>
     /// Optional signing URL override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? SignUrl { get; set; }
 
     /// <summary>
     /// Optional signing CSP override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? SignCsp { get; set; }
 
     /// <summary>
     /// Optional signing key container override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? SignKeyContainer { get; set; }
 
     /// <summary>
     /// Optional package-signing thumbprint override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? PackageSignThumbprint { get; set; }
 
     /// <summary>
     /// Optional package-signing certificate store override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     [ValidateSet("CurrentUser", "LocalMachine")]
     public string? PackageSignStore { get; set; }
 
     /// <summary>
     /// Optional package-signing timestamp URL override.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string? PackageSignTimestampUrl { get; set; }
 
     /// <summary>
     /// Optional installer MSBuild property overrides in <c>Name=Value</c> form.
     /// </summary>
-    [Parameter]
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [Parameter(ParameterSetName = ParameterSetProject)]
     public string[]? InstallerProperty { get; set; }
 
     /// <summary>
@@ -582,6 +676,27 @@ public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
 
         try
         {
+            if (string.Equals(ParameterSetName, ParameterSetGuarded, StringComparison.Ordinal))
+            {
+                InvokeGuardedRelease();
+                return;
+            }
+            if (PrepareMetadata.IsPresent)
+            {
+                if (Plan.IsPresent || Validate.IsPresent || PackagesOnly.IsPresent ||
+                    ModuleOnly.IsPresent || ToolsOnly.IsPresent ||
+                    PublishNuget.IsPresent || PublishProjectGitHub.IsPresent || PublishToolGitHub.IsPresent)
+                    throw new PSArgumentException("PrepareMetadata cannot be combined with planning, validation, publication, or lane selection.");
+                var config = ResolveConfigPath(ConfigPath);
+                if (ShouldProcess(config, "Prepare release version metadata"))
+                    WriteObject(CreateGuardedReleaseService().PrepareReleaseMetadata(
+                        config, ResolveOptionalGuardedPath(EffectiveConfigurationPath),
+                        ReleaseVersion ?? ModuleVersion ?? throw new PSArgumentException("PrepareMetadata requires ReleaseVersion."),
+                        PrepareModuleManifest));
+                if (exitCodeMode)
+                    Host.SetShouldExit(0);
+                return;
+            }
             var scopedCount = (PackagesOnly.IsPresent ? 1 : 0) + (ModuleOnly.IsPresent ? 1 : 0) + (ToolsOnly.IsPresent ? 1 : 0);
             if (scopedCount > 1)
                 throw new PSArgumentException("Use at most one of -PackagesOnly, -ModuleOnly, or -ToolsOnly.");
@@ -691,7 +806,7 @@ public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
         return SessionState?.Path?.CurrentFileSystemLocation?.Path ?? Environment.CurrentDirectory;
     }
 
-    private static string? FindDefaultConfigPath(string baseDirectory)
+    private static string? FindDefaultConfigPath(string baseDirectory, bool includeParents = true)
     {
         var candidates = new[]
         {
@@ -701,7 +816,8 @@ public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
             "release.json"
         };
 
-        foreach (var directory in EnumerateSelfAndParents(baseDirectory))
+        var directories = includeParents ? EnumerateSelfAndParents(baseDirectory) : new[] { baseDirectory };
+        foreach (var directory in directories)
         {
             foreach (var relativePath in candidates)
             {

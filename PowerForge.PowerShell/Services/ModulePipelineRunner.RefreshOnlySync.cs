@@ -16,6 +16,12 @@ public sealed partial class ModulePipelineRunner
         if (!File.Exists(projectManifestPath))
             return null;
 
+        if (plan.BuildSpec.PreparedSourceManifestPath is { } preparedManifest)
+        {
+            RefreshProjectManifestFromPlan(plan, preparedManifest);
+            return "Prepared the project manifest update.";
+        }
+
         RefreshProjectManifestFromPlan(plan, projectManifestPath);
         var stagedExportsWereSynced = syncStagedExports &&
                                       buildResult is not null &&

@@ -912,7 +912,8 @@ jobs:
         shell: pwsh
         # Approved-module downloads can exceed ten minutes while the Gallery retries requests.
         timeout-minutes: 30
-        run: .\Build\Build-Project.ps1 -ModuleOnly
+        # The target-host contract imports the assembly for the runner's PowerShell runtime.
+        run: .\Build\Build-Project.ps1 -ModuleOnly -ModuleFramework net10.0
 
       - name: Run the macOS compiler target-host contract
         shell: pwsh
