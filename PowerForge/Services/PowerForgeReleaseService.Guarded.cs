@@ -38,15 +38,23 @@ internal sealed partial class PowerForgeReleaseService
         var started = false;
         var stage = "Preflight";
         var created = new List<string>();
+        object outcome;
         try
         {
-            var raw = File.ReadAllText(source);
+            CheckGuardedSource(root, summary.ReceiptPath, new[] { source }, revision);
+            var raw = ReadCommittedGuardedInput(root, revision, source, operation.CancellationToken);
             var spec = LoadConfigurationContent(raw, source);
             var inputs = new List<string> { source };
+            string? dotNetConfiguration = null;
             if (!string.IsNullOrWhiteSpace(spec.Tools?.DotNetPublishConfigPath))
-                inputs.Add(PathTokenProtection.GetFullPath(Path.GetDirectoryName(source)!, spec.Tools!.DotNetPublishConfigPath!));
+            {
+                var path = PathTokenProtection.GetFullPath(Path.GetDirectoryName(source)!, spec.Tools!.DotNetPublishConfigPath!);
+                inputs.Add(path);
+                dotNetConfiguration = ReadCommittedGuardedInput(root, revision, path, operation.CancellationToken);
+            }
 
-            var moduleConfig = LoadGuardedModule(spec, source, root);
+            var moduleConfig = LoadGuardedModule(spec, source, root,
+                path => ReadCommittedGuardedInput(root, revision, path, operation.CancellationToken));
             var module = spec.Module!;
             var manifest = module.ManifestPath!;
             inputs.AddRange(new[] { moduleConfig.ConfigPath, manifest });
@@ -55,9 +63,6 @@ internal sealed partial class PowerForgeReleaseService
             CheckGuardedSource(root, summary.ReceiptPath, inputs, revision);
             started = true;
             summary.Commit = revision;
-            if (PathIsWithin(summary.ReceiptPath!, root) && File.Exists(summary.ReceiptPath))
-                File.Delete(summary.ReceiptPath!);
-
             if (!string.IsNullOrWhiteSpace(operation.ExpectedToolRevision) &&
                 !string.Equals(summary.ToolCommit, operation.ExpectedToolRevision, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"Expected PowerForge tool commit '{operation.ExpectedToolRevision}', received '{summary.ToolCommit ?? "unknown"}'.");
@@ -77,7 +82,8 @@ internal sealed partial class PowerForgeReleaseService
                 ModuleSkipInstall = true,
                 ModuleSignModule = operation.Operation == PowerForgeGuardedReleaseOperation.Plan ? null : !metadata,
                 SourceRepositoryRoot = publish ? root : null,
-                ExpectedSourceRevision = publish ? revision : null
+                ExpectedSourceRevision = publish ? revision : null,
+                GuardedReceiptPath = PathIsWithin(summary.ReceiptPath!, root) ? summary.ReceiptPath : null
             };
             var packageConfig = spec.Packages ?? throw new InvalidOperationException("Guarded release requires a packages section.");
             ApplyGuardedReleaseConfiguration(spec, operation, revision);
@@ -103,32 +109,32 @@ internal sealed partial class PowerForgeReleaseService
 
             request.SourceInputPaths = inputs.ToArray();
             var effectivePath = Path.Combine(evidence, $".release.authorized.{version}.{revision}.json");
-            WriteGuardedEffectiveConfiguration(spec, source, effectivePath);
+            WriteGuardedEffectiveConfiguration(spec, effectivePath, dotNetConfiguration);
             summary.EffectiveConfigPath = effectivePath;
-            summary.EffectiveConfigSha256 = ComputeConfigurationSha256(File.ReadAllBytes(effectivePath));
+            summary.EffectiveConfigSha256 = spec.LoadedConfigurationSha256;
             request.EffectiveConfigurationPath = effectivePath;
             stage = "Build";
             if (metadata)
             {
-                var metadataResult = PrepareGuardedMetadata(spec, request, moduleConfig, evidence,
-                    prepareManifest ?? throw new InvalidOperationException("PrepareMetadata requires a module manifest host."));
-                WriteGuardedReceipt(summary, JsonSerializer.SerializeToNode(metadataResult, CreateJsonOptions())!.AsObject());
+                outcome = PrepareGuardedMetadata(spec, request, moduleConfig, evidence,
+                    prepareManifest ?? throw new InvalidOperationException("PrepareMetadata requires a module manifest host."),
+                    paths => CheckGuardedSource(root, summary.ReceiptPath, inputs.Concat(paths), revision));
                 summary.Success = true;
-                return summary;
             }
-
-            var result = Execute(LoadConfiguration(effectivePath), request);
-            WriteGuardedReceipt(summary, JsonSerializer.SerializeToNode(result, CreateJsonOptions())!.AsObject());
-            summary.Success = result.Success;
-            summary.ErrorMessage = result.ErrorMessage;
-            return summary;
+            else
+            {
+                var result = Execute(spec, request);
+                outcome = result;
+                summary.Success = result.Success;
+                summary.ErrorMessage = result.ErrorMessage;
+            }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             if (!started)
                 throw;
             summary.ErrorMessage = exception.Message;
-            WriteGuardedReceipt(summary, new JsonObject
+            outcome = new JsonObject
             {
                 ["Success"] = false,
                 ["Status"] = "Failed",
@@ -137,8 +143,7 @@ internal sealed partial class PowerForgeReleaseService
                 ["Version"] = version,
                 ["ExpectedCommit"] = revision,
                 ["ErrorMessage"] = exception.Message
-            });
-            return summary;
+            };
         }
         finally
         {
@@ -149,6 +154,17 @@ internal sealed partial class PowerForgeReleaseService
                 catch (UnauthorizedAccessException exception) { _logger.Warn($"Could not remove release provenance '{path}': {exception.Message}"); }
             }
         }
+
+        try
+        {
+            WriteGuardedReceipt(summary, outcome as JsonObject ??
+                JsonSerializer.SerializeToNode(outcome, CreateJsonOptions())!.AsObject());
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException)
+        {
+            summary.ReceiptError = $"Release execution reported {(summary.Success ? "success" : "failure")}, but its receipt could not be written to '{summary.ReceiptPath}': {exception.Message}";
+        }
+        return summary;
     }
 
     private static string? GuardedToolCommit()

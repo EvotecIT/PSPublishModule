@@ -37,54 +37,75 @@ $powerShell = if ($PSVersionTable.PSEdition -eq 'Desktop') {
 
 $toolRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $sourceRoot = if ($ReleaseSourceRoot) { (Resolve-Path -LiteralPath $ReleaseSourceRoot).Path } else { $toolRoot }
-$separateSource = $sourceRoot -ne $toolRoot
-if ($separateSource -and !$ExpectedToolCommit) {
-    throw 'ExpectedToolCommit is required when ReleaseSourceRoot differs from the PowerForge tool checkout.'
-}
-if (!$separateSource -and $ExpectedToolCommit -and $ExpectedToolCommit -ine $ExpectedCommit) {
-    throw 'ExpectedToolCommit must match ExpectedCommit when both use the same checkout.'
-}
+$comparison = if ($env:OS -eq 'Windows_NT') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+$separateSource = ![string]::Equals($sourceRoot, $toolRoot, $comparison)
 $expectedTool = if ($ExpectedToolCommit) { $ExpectedToolCommit } else { $ExpectedCommit }
-$toolCommit = & git -C $toolRoot rev-parse HEAD
-if ($LASTEXITCODE -ne 0 -or $toolCommit -ine $expectedTool) {
-    throw "Expected PowerForge tool commit '$expectedTool', received '$toolCommit'."
-}
-if ($separateSource) {
-    $toolStatus = & git -C $toolRoot status --porcelain=v1 --untracked-files=all
-    if ($LASTEXITCODE -ne 0 -or $toolStatus) {
-        throw 'The PowerForge tool checkout must start clean.'
-    }
-}
-
-$configuration = if ($ConfigPath) { (Resolve-Path -LiteralPath $ConfigPath).Path } else { Join-Path $sourceRoot 'Build/release.json' }
 $request = @{
     GuardedOperation = $Operation
-    ConfigPath = $configuration
     SourceRepositoryRoot = $sourceRoot
     ExpectedSourceRevision = $ExpectedCommit
     ReleaseVersion = $Version
     NoInteractive = $true
 }
-if ($separateSource) { $request.ExpectedToolRevision = $toolCommit }
+if ($separateSource -and $ExpectedToolCommit) { $request.ExpectedToolRevision = $ExpectedToolCommit }
 if ($Confirm) { $request.PublishConfirmation = $Confirm }
 if ($GitHubTokenEnvironmentVariable) { $request.GitHubTokenEnvironmentVariable = $GitHubTokenEnvironmentVariable }
 if ($ReceiptPath) {
     $request.ReceiptPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReceiptPath)
-    if ($separateSource) {
-        $toolUri = [Uri] ($toolRoot.TrimEnd([char[]] @('/', '\')) + [IO.Path]::DirectorySeparatorChar)
-        if ($toolUri.IsBaseOf([Uri] $request.ReceiptPath)) {
-            throw 'ReceiptPath must stay outside the PowerForge tool checkout when ReleaseSourceRoot is separate.'
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $toolPrefix = $toolRoot.TrimEnd([char[]] @('/', '\')) + $separator
+    $sourcePrefix = $sourceRoot.TrimEnd([char[]] @('/', '\')) + $separator
+    if ($separateSource -and $request.ReceiptPath.StartsWith($toolPrefix, $comparison)) {
+        throw 'ReceiptPath must stay outside the PowerForge tool checkout when ReleaseSourceRoot is separate.'
+    }
+    if ($request.ReceiptPath.StartsWith($sourcePrefix, $comparison)) {
+        $relative = $request.ReceiptPath.Substring($sourcePrefix.Length).Replace('\', '/')
+        if (!$relative.StartsWith('release-receipts/', $comparison)) {
+            throw 'ReceiptPath must stay outside the release checkout or under its dedicated release-receipts directory.'
+        }
+        $trustedSourceRoot = & git --no-replace-objects -C $sourceRoot rev-parse --show-toplevel
+        if ($LASTEXITCODE -ne 0 -or ![string]::Equals([IO.Path]::GetFullPath($trustedSourceRoot), $sourceRoot, $comparison)) {
+            throw 'ReleaseSourceRoot must identify its exact Git top-level directory.'
+        }
+        $tracked = & git --no-replace-objects -C $sourceRoot ls-files -- ":(literal)$relative"
+        if ($LASTEXITCODE -ne 0 -or $tracked) { throw 'ReceiptPath must not identify a tracked repository file.' }
+    }
+    for ($path = $request.ReceiptPath; $path; $path = [IO.Path]::GetDirectoryName($path)) {
+        $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "ReceiptPath must not traverse a symbolic link or junction: $path"
         }
     }
+    if ([IO.Directory]::Exists($request.ReceiptPath)) { throw 'ReceiptPath must identify a file.' }
 }
 
 $snapshot = Join-Path ([IO.Path]::GetTempPath()) "PowerForge/ReleaseTool/$([Guid]::NewGuid().ToString('N'))"
 $archive = "$snapshot.zip"
+$engineReadyPath = Join-Path $snapshot 'guarded-release-engine-ready'
 $savedNodeReuse = $env:MSBUILDDISABLENODEREUSE
 $savedBuildServer = $env:DOTNET_CLI_USE_MSBUILD_SERVER
 try {
+    if ($separateSource -and !$ExpectedToolCommit) {
+        throw 'ExpectedToolCommit is required when ReleaseSourceRoot differs from the PowerForge tool checkout.'
+    }
+    if (!$separateSource -and $ExpectedToolCommit -and $ExpectedToolCommit -ine $ExpectedCommit) {
+        throw 'ExpectedToolCommit must match ExpectedCommit when both use the same checkout.'
+    }
+    $toolCommit = & git --no-replace-objects -C $toolRoot rev-parse HEAD
+    if ($LASTEXITCODE -ne 0 -or $toolCommit -ine $expectedTool) {
+        throw "Expected PowerForge tool commit '$expectedTool', received '$toolCommit'."
+    }
+    if ($separateSource) {
+        $toolStatus = & git --no-replace-objects -C $toolRoot status --porcelain=v1 --untracked-files=all
+        if ($LASTEXITCODE -ne 0 -or $toolStatus) { throw 'The PowerForge tool checkout must start clean.' }
+        $sourceCommit = & git --no-replace-objects -C $sourceRoot rev-parse HEAD
+        if ($LASTEXITCODE -ne 0 -or $sourceCommit -ine $ExpectedCommit) {
+            throw "Expected release commit '$ExpectedCommit', received '$sourceCommit'."
+        }
+    }
+    $request.ConfigPath = if ($ConfigPath) { (Resolve-Path -LiteralPath $ConfigPath).Path } else { Join-Path $sourceRoot 'Build/release.json' }
     New-Item -ItemType Directory -Path $snapshot -Force | Out-Null
-    & git -C $toolRoot archive --format=zip --output=$archive $toolCommit
+    & git --no-replace-objects -C $toolRoot archive --format=zip --output=$archive $toolCommit
     if ($LASTEXITCODE -ne 0) { throw 'Unable to create the pinned PowerForge tool snapshot.' }
     [IO.Compression.ZipFile]::ExtractToDirectory($archive, $snapshot)
     Push-Location -LiteralPath $snapshot
@@ -99,13 +120,36 @@ try {
         $request | Export-Clixml -LiteralPath $requestPath
         $runner = Join-Path $snapshot 'Build/Private/Invoke-PowerForgePublicReleaseBuild.ps1'
         $resultPath = Join-Path $snapshot 'guarded-release-result.clixml'
-        & $powerShell -NoProfile -NonInteractive -File $runner -RequestPath $requestPath -ResultPath $resultPath |
+        & $powerShell -NoProfile -NonInteractive -File $runner -RequestPath $requestPath -ResultPath $resultPath -EngineReadyPath $engineReadyPath |
             ForEach-Object { Write-Host $_ }
         if ($LASTEXITCODE -ne 0) { throw "PowerForge $Operation failed (exit code $LASTEXITCODE)." }
         Import-Clixml -LiteralPath $resultPath
     } finally {
         Pop-Location
     }
+} catch {
+    if ($request.ContainsKey('ReceiptPath') -and ![IO.File]::Exists($engineReadyPath)) {
+        $failure = $_
+        $receipt = $request.ReceiptPath
+        $candidate = "$receipt.$([Guid]::NewGuid().ToString('N')).tmp"
+        try {
+            $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($receipt))
+            $result = @{
+                Success = $false
+                Status = 'Failed'
+                Stage = 'Preflight'
+                Operation = $Operation
+                Version = $Version
+                ExpectedCommit = $ExpectedCommit
+                ErrorMessage = $failure.Exception.Message
+            } | ConvertTo-Json
+            [IO.File]::WriteAllText($candidate, $result)
+            if ([IO.File]::Exists($receipt)) { [IO.File]::Replace($candidate, $receipt, [NullString]::Value) }
+            else { [IO.File]::Move($candidate, $receipt) }
+        } catch { Write-Warning "Release bootstrap failed and could not write its receipt '$receipt': $_" }
+        finally { if ([IO.File]::Exists($candidate)) { [IO.File]::Delete($candidate) } }
+    }
+    throw
 } finally {
     $env:MSBUILDDISABLENODEREUSE = $savedNodeReuse
     $env:DOTNET_CLI_USE_MSBUILD_SERVER = $savedBuildServer

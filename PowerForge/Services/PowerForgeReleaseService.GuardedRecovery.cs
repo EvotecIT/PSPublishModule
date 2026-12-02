@@ -26,6 +26,7 @@ internal sealed partial class PowerForgeReleaseService
             .ToArray();
         if (galleries.Length != 1 || !IsGuardedPublicGallery(galleries[0]))
             throw new InvalidOperationException("Guarded publication requires one enabled public PSGallery destination.");
+        ValidateGuardedGalleryEndpoint(galleries[0], module.ProjectRoot, cancellationToken);
         var configDirectory = Path.GetDirectoryName(source)!;
         var destination = ResolveUnifiedGitHubConfiguration(spec, github, configDirectory);
         if (destination.Error is not null)
@@ -38,6 +39,7 @@ internal sealed partial class PowerForgeReleaseService
         var tag = ApplyUnifiedGitHubTemplate(FirstNonEmpty(github.TagTemplate, "v{Version}")!, repository, version);
         if (string.IsNullOrWhiteSpace(tag) || tag.IndexOfAny(new[] { '{', '}' }) >= 0)
             throw new InvalidOperationException("The GitHub release tag template did not resolve to an exact tag.");
+        github.TagTemplate = tag;
         var state = new GitHubReleasePublisher(_logger)
             .InspectGuardedRecovery(owner, repository, destination.Token!, tag, revision, cancellationToken);
         github.Owner = owner;
@@ -70,6 +72,29 @@ internal sealed partial class PowerForgeReleaseService
                 .All(uri => string.Equals(uri!.TrimEnd('/'), GuardedGallerySource, StringComparison.OrdinalIgnoreCase));
     }
 
+    private static void ValidateGuardedGalleryEndpoint(
+        PublishConfiguration publish, string projectRoot, CancellationToken cancellationToken)
+    {
+        if (ModulePublisher.ShouldUseManagedModuleForAuto(publish, projectRoot))
+            return;
+
+        var tool = publish.Tool == PublishTool.Auto ? PublishTool.PSResourceGet : publish.Tool;
+        if (tool == PublishTool.PowerShellGet)
+            throw new InvalidOperationException("Guarded PSGallery publication requires ManagedModule or PSResourceGet so the upload endpoint can be verified.");
+        var diagnostic = new RepositoryDiagnosticService();
+        var registration = diagnostic.Inspect(new RepositoryDiagnosticRequest
+        {
+            RepositoryName = "PSGallery",
+            RepositoryUri = GuardedGallerySource,
+            Tool = tool,
+            WorkingDirectory = projectRoot
+        }, cancellationToken);
+
+        if (registration.RepositoryFound != true || !string.Equals(
+                registration.RegisteredUri?.TrimEnd('/'), GuardedGallerySource, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Guarded publication could not verify the public PSGallery publish endpoint for {tool}.");
+    }
+
     private static void ProbeGuardedRegistries(
         GuardedReleaseRecovery state, string[] packages, string moduleName, string version, string repositoryUrl,
         string revision, string evidence, CancellationToken cancellationToken)
@@ -99,19 +124,23 @@ internal sealed partial class PowerForgeReleaseService
     {
         using var transfer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         transfer.CancelAfter(TimeSpan.FromMinutes(2));
-        using var response = client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, transfer.Token)
-            .ConfigureAwait(false).GetAwaiter().GetResult();
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            return false;
-        response.EnsureSuccessStatusCode();
         var path = Path.Combine(evidence, $"registry-readback-{Guid.NewGuid():N}.nupkg");
         try
         {
+            using var response = client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, transfer.Token)
+                .ConfigureAwait(false).GetAwaiter().GetResult();
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return false;
+            response.EnsureSuccessStatusCode();
             using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
             using (var stream = response.Content.ReadAsStreamAsync().ConfigureAwait(false).GetAwaiter().GetResult())
                 stream.CopyToAsync(output, 81920, transfer.Token).ConfigureAwait(false).GetAwaiter().GetResult();
             validate(path);
             return true;
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Timed out reading the exact registry package at '{url}'.", exception);
         }
         finally
         {

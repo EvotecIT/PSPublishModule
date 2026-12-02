@@ -690,7 +690,7 @@ public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
                 var config = ResolveConfigPath(ConfigPath);
                 if (ShouldProcess(config, "Prepare release version metadata"))
                     WriteObject(CreateGuardedReleaseService().PrepareReleaseMetadata(
-                        config, EffectiveConfigurationPath,
+                        config, ResolveOptionalGuardedPath(EffectiveConfigurationPath),
                         ReleaseVersion ?? ModuleVersion ?? throw new PSArgumentException("PrepareMetadata requires ReleaseVersion."),
                         PrepareModuleManifest));
                 if (exitCodeMode)

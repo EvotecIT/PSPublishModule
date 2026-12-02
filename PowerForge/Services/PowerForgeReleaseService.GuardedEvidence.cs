@@ -56,17 +56,32 @@ internal sealed partial class PowerForgeReleaseService
             root, generatedPaths: receipt is null ? null : new[] { receipt },
             explicitInputPaths: inputs, sourceRootPaths: new[] { root }), revision);
 
-    private static void WriteGuardedEffectiveConfiguration(PowerForgeReleaseSpec spec, string source, string destination)
+    private static string ReadCommittedGuardedInput(string root, string revision, string input, CancellationToken token)
     {
-        if (!string.IsNullOrWhiteSpace(spec.Tools?.DotNetPublishConfigPath))
+        if (!PathIsWithin(input, root))
+            throw new InvalidOperationException($"Guarded release input lies outside the source checkout: {input}");
+        var relative = ToGitPath(root, input);
+        var result = GitClient.CreateTrustedSystemClient()
+            .RunRawAsync(root, ["cat-file", "blob", $"{revision}:{relative}"], TimeSpan.FromSeconds(30), token)
+            .GetAwaiter().GetResult();
+        if (!result.Succeeded)
+            throw new InvalidOperationException($"Guarded release input does not resolve to a file in revision '{revision}': {relative}");
+        return result.StdOut.TrimStart('\uFEFF');
+    }
+
+    private static void WriteGuardedEffectiveConfiguration(PowerForgeReleaseSpec spec, string destination, string? dotNetConfiguration)
+    {
+        if (dotNetConfiguration is not null)
         {
-            var config = PathTokenProtection.GetFullPath(Path.GetDirectoryName(source)!, spec.Tools!.DotNetPublishConfigPath!);
-            var bytes = File.ReadAllBytes(config);
+            var bytes = Encoding.UTF8.GetBytes(dotNetConfiguration);
             var fileName = $".release.dotnetpublish.{ComputeConfigurationSha256(bytes)}.json";
             File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(destination)!, fileName), bytes);
-            spec.Tools.DotNetPublishConfigPath = fileName;
+            spec.Tools!.DotNetPublishConfigPath = fileName;
         }
-        File.WriteAllText(destination, JsonSerializer.Serialize(spec, CreateJsonOptions()), new UTF8Encoding(false));
+        var effectiveBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(spec, CreateJsonOptions()));
+        File.WriteAllBytes(destination, effectiveBytes);
+        spec.LoadedConfigurationPath = destination;
+        spec.LoadedConfigurationSha256 = ComputeConfigurationSha256(effectiveBytes);
     }
 
     private static void WriteGuardedReceipt(PowerForgeGuardedReleaseResult summary, JsonObject result)

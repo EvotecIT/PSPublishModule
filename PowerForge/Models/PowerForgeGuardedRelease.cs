@@ -43,6 +43,7 @@ internal sealed class PowerForgeGuardedReleaseResult
     public string? EffectiveConfigSha256 { get; set; }
     public string? ReceiptPath { get; set; }
     public string? ErrorMessage { get; set; }
+    public string? ReceiptError { get; set; }
 }
 
 internal sealed class GuardedReleaseRecovery

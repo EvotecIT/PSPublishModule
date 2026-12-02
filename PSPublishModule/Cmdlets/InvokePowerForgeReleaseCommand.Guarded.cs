@@ -1,5 +1,6 @@
 using System;
 using System.Management.Automation;
+using System.Threading;
 using PowerForge;
 
 namespace PSPublishModule;
@@ -7,6 +8,7 @@ namespace PSPublishModule;
 public sealed partial class InvokePowerForgeReleaseCommand
 {
     private const string ParameterSetGuarded = "GuardedRelease";
+    private readonly CancellationTokenSource _guardedCancellation = new();
 
     /// <summary>Plans, prepares, or publishes a release from an exact, clean Git source.</summary>
     [Parameter(Mandatory = true, ParameterSetName = ParameterSetGuarded)]
@@ -59,14 +61,27 @@ public sealed partial class InvokePowerForgeReleaseCommand
             PublicationConfirmation = PublishConfirmation,
             ReceiptPath = ResolveOptionalGuardedPath(ReceiptPath),
             GitHubTokenEnvironmentVariable = GitHubTokenEnvironmentVariable,
-            ModuleHostPath = ThisModuleAssemblyPath()
+            ModuleHostPath = ThisModuleAssemblyPath(),
+            CancellationToken = _guardedCancellation.Token
         }, PrepareModuleManifest);
         WriteObject(result);
+        if (result.ReceiptError is { } receiptError)
+            throw new InvalidOperationException(receiptError);
         if (!result.Success)
             throw new InvalidOperationException(result.ErrorMessage ?? "Guarded release failed.");
         if (ExitCode.IsPresent)
             Host.SetShouldExit(0);
     }
+
+    /// <summary>Cancels a guarded release when the pipeline is stopped.</summary>
+    protected override void StopProcessing()
+    {
+        try { _guardedCancellation.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
+    /// <summary>Disposes the guarded release cancellation source after command execution.</summary>
+    protected override void EndProcessing() => _guardedCancellation.Dispose();
 
     private string? ResolveOptionalGuardedPath(string? path)
         => string.IsNullOrWhiteSpace(path) ? null : SessionState.Path.GetUnresolvedProviderPathFromPSPath(path);

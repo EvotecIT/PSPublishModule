@@ -176,7 +176,8 @@ public sealed class GuardedPublicReleaseTests
         if (ignoreConfig)
         {
             var exception = Assert.Throws<InvalidOperationException>(() => fixture.Execute());
-            Assert.Contains("an explicit release input is untracked", exception.Message);
+            Assert.Contains("does not resolve to a file in revision", exception.Message);
+            Assert.Contains("powerforge.json", exception.Message);
             Assert.False(File.Exists(fixture.Request.ReceiptPath));
             return;
         }
@@ -221,6 +222,48 @@ public sealed class GuardedPublicReleaseTests
         Assert.Equal("synthetic package lane failure", receipt.RootElement.GetProperty("ErrorMessage").GetString());
         Assert.Equal("original-signed.nupkg", receipt.RootElement.GetProperty("Packages").GetProperty("Result")
             .GetProperty("Release").GetProperty("PublishedPackages")[0].GetString());
+    }
+
+    [Fact]
+    public void CancellingAnInCheckoutRunPreservesItsPriorReceipt()
+    {
+        using var fixture = new Fixture();
+        using var cancellation = new CancellationTokenSource();
+        fixture.Request.CancellationToken = cancellation.Token;
+        fixture.Request.ReceiptPath = Path.Combine(fixture.Source.CreateSubdirectory("release-receipts").FullName, "receipt.json");
+        File.WriteAllText(fixture.Request.ReceiptPath, "prior release receipt");
+        var service = new PowerForgeReleaseService(new NullLogger(),
+            (request, _, _) =>
+            {
+                cancellation.Cancel();
+                request.CancellationToken.ThrowIfCancellationRequested();
+                throw new InvalidOperationException("The package request did not receive cancellation.");
+            },
+            (_, _, _) => throw new InvalidOperationException("The tool lane must not run."),
+            _ => throw new InvalidOperationException("The tool lane must not run."),
+            _ => throw new InvalidOperationException("The GitHub lane must not run."));
+
+        Assert.ThrowsAny<OperationCanceledException>(() => fixture.Execute(service));
+        Assert.Equal("prior release receipt", File.ReadAllText(fixture.Request.ReceiptPath));
+    }
+
+    [Fact]
+    public void FailedManifestPreparationRestoresTheVersionedSourceFiles()
+    {
+        using var fixture = new Fixture();
+        fixture.Request.Operation = PowerForgeGuardedReleaseOperation.PrepareMetadata;
+        var project = Path.Combine(fixture.Source.FullName, "packages", "nested", "Fixture.Package.csproj");
+        var manifest = Path.Combine(fixture.Source.FullName, "recipes", "Payload", "Fixture.psd1");
+        var result = new PowerForgeReleaseService(new NullLogger()).ExecuteGuarded(fixture.Request, (_, _, _) =>
+        {
+            Assert.Contains("<VersionPrefix>1.2.3</VersionPrefix>", File.ReadAllText(project));
+            File.AppendAllText(manifest, Environment.NewLine + "# Manifest preparation began");
+            throw new InvalidOperationException("synthetic manifest failure");
+        });
+
+        Assert.False(result.Success);
+        Assert.Equal("synthetic manifest failure", result.ErrorMessage);
+        Assert.Empty(fixture.Git("status", "--porcelain"));
     }
 
     private sealed class Fixture : IDisposable

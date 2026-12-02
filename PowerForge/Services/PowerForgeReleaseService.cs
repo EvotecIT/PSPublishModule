@@ -411,6 +411,8 @@ internal sealed partial class PowerForgeReleaseService
             configPath,
             request,
             runModule);
+        if (request.GuardedReceiptPath is { } receiptPath)
+            request.GeneratedProvenancePaths = request.GeneratedProvenancePaths.Append(receiptPath).ToArray();
         var publicReleaseModuleDirectory = ResolveAuthorizedPublicReleaseModuleDirectory(spec, request, configPath);
         var publishUnifiedGitHub = !explicitAppleAction &&
                                    ShouldPublishUnifiedGitHub(spec, request, runModule);

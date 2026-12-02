@@ -24,10 +24,15 @@ public sealed class ModulePipelineConfigurationService
         if (!File.Exists(fullPath))
             throw new FileNotFoundException($"Module pipeline config was not found: {fullPath}", fullPath);
 
+        return LoadContent(fullPath, File.ReadAllText(fullPath));
+    }
+
+    internal ModulePipelineConfigurationContext LoadContent(string fullPath, string content)
+    {
         ModulePipelineSpec? spec;
         try
         {
-            spec = JsonSerializer.Deserialize<ModulePipelineSpec>(File.ReadAllText(fullPath), JsonOptions);
+            spec = JsonSerializer.Deserialize<ModulePipelineSpec>(content, JsonOptions);
         }
         catch (JsonException ex)
         {

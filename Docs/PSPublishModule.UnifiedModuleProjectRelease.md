@@ -97,6 +97,12 @@ PowerShell Gallery, NuGet.org, and GitHub.com releases. Signed `Prepare` and
 `Publish` use the Windows certificate store. `Plan` and `PrepareMetadata` need
 no signing certificate.
 
+For guarded PSGallery publication, use the built-in managed publisher or a
+PSResourceGet registration whose endpoint matches the public Gallery. The
+guard checks the endpoint before publication and binds the GitHub tag resolved
+during preflight. If writing the receipt fails, the command reports that
+separately from the release outcome.
+
 In your release JSON, set `Module.RepositoryRoot` and `Packages.RootPath` relative
 to the release JSON directory. Set `Module.ConfigPath` and `Module.ManifestPath`
 relative to the module repository root. Set each version track's `AnchorProject`
