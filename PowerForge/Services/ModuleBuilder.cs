@@ -229,14 +229,25 @@ public sealed partial class ModuleBuilder
             }
             finally
             {
-                if (!_logger.IsVerbose)
+                try
                 {
+                    if (Directory.Exists(artifactsRoot))
+                        Directory.Delete(artifactsRoot, recursive: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    var message = $"Could not remove temporary .NET module build output '{artifactsRoot}': {ex.Message}";
                     try
                     {
-                        if (Directory.Exists(artifactsRoot))
-                            Directory.Delete(artifactsRoot, recursive: true);
+                        if (_logger is IAdvisoryWarningLogger advisory)
+                            advisory.WarnAdvisory(message);
+                        else
+                            _logger.Warn(message);
                     }
-                    catch { /* best effort */ }
+                    catch
+                    {
+                        // A cleanup diagnostic must preserve the build result even if the logger fails.
+                    }
                 }
             }
         }
