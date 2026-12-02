@@ -1,0 +1,214 @@
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+
+namespace PowerForge;
+
+internal sealed partial class PowerForgeReleaseService
+{
+    /// <summary>Runs a version of the unified release bound to one exact Git checkout and writes its receipt.</summary>
+    internal PowerForgeGuardedReleaseResult ExecuteGuarded(
+        PowerForgeGuardedReleaseRequest operation,
+        Func<string, string, string, ModulePipelineResult>? prepareManifest = null)
+    {
+        var source = Path.GetFullPath(operation.ConfigPath);
+        var root = ResolveGuardedReleaseRoot(source, operation.SourceRepositoryRoot, operation.CancellationToken);
+        var version = operation.Version;
+        var revision = operation.ExpectedSourceRevision.ToLowerInvariant();
+        if (!Enum.IsDefined(typeof(PowerForgeGuardedReleaseOperation), operation.Operation))
+            throw new InvalidOperationException("Unknown guarded release operation.");
+        if (!Regex.IsMatch(version, @"^\d+\.\d+\.\d+$", RegexOptions.CultureInvariant) ||
+            !Regex.IsMatch(revision, "^[0-9a-f]{40}$", RegexOptions.CultureInvariant))
+            throw new InvalidOperationException("Guarded release requires an exact x.y.z version and a full 40-character source commit.");
+        if (AuthorizedConfigurationFileName.IsMatch(Path.GetFileName(source)))
+            throw new InvalidOperationException("ConfigPath must identify a caller-owned source configuration.");
+
+        var summary = new PowerForgeGuardedReleaseResult
+        {
+            Operation = operation.Operation.ToString(),
+            Version = version,
+            ReleaseSourceRoot = root,
+            ToolCommit = GuardedToolCommit(),
+            ReceiptPath = ResolveGuardedReceiptPath(root, operation.ReceiptPath)
+        };
+        var publish = operation.Operation == PowerForgeGuardedReleaseOperation.Publish;
+        var metadata = operation.Operation == PowerForgeGuardedReleaseOperation.PrepareMetadata;
+        var started = false;
+        var stage = "Preflight";
+        var created = new List<string>();
+        try
+        {
+            var raw = File.ReadAllText(source);
+            var spec = LoadConfigurationContent(raw, source);
+            var inputs = new List<string> { source };
+            if (!string.IsNullOrWhiteSpace(spec.Tools?.DotNetPublishConfigPath))
+                inputs.Add(PathTokenProtection.GetFullPath(Path.GetDirectoryName(source)!, spec.Tools!.DotNetPublishConfigPath!));
+
+            var moduleConfig = LoadGuardedModule(spec, source, root);
+            var module = spec.Module!;
+            var manifest = module.ManifestPath!;
+            inputs.AddRange(new[] { moduleConfig.ConfigPath, manifest });
+            if (metadata && ResolveGuardedReadme(moduleConfig) is { } readme)
+                inputs.Add(readme);
+            CheckGuardedSource(root, summary.ReceiptPath, inputs, revision);
+            started = true;
+            summary.Commit = revision;
+            if (PathIsWithin(summary.ReceiptPath!, root) && File.Exists(summary.ReceiptPath))
+                File.Delete(summary.ReceiptPath!);
+
+            if (!string.IsNullOrWhiteSpace(operation.ExpectedToolRevision) &&
+                !string.Equals(summary.ToolCommit, operation.ExpectedToolRevision, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Expected PowerForge tool commit '{operation.ExpectedToolRevision}', received '{summary.ToolCommit ?? "unknown"}'.");
+
+            var request = new PowerForgeReleaseRequest
+            {
+                ConfigPath = source,
+                CancellationToken = operation.CancellationToken,
+                PlanOnly = operation.Operation == PowerForgeGuardedReleaseOperation.Plan,
+                PublishNuget = publish,
+                PublishProjectGitHub = publish ? null : false,
+                PublishToolGitHub = false,
+                SkipAppleApps = true,
+                ModuleHostPath = operation.ModuleHostPath,
+                ModuleVersion = version,
+                ModuleRunMode = publish ? ConfigurationGateMode.Publish : ConfigurationGateMode.Build,
+                ModuleSkipInstall = true,
+                ModuleSignModule = operation.Operation == PowerForgeGuardedReleaseOperation.Plan ? null : !metadata,
+                SourceRepositoryRoot = publish ? root : null,
+                ExpectedSourceRevision = publish ? revision : null
+            };
+            var packageConfig = spec.Packages ?? throw new InvalidOperationException("Guarded release requires a packages section.");
+            ApplyGuardedReleaseConfiguration(spec, operation, revision);
+            var moduleName = module.ModuleName!;
+            if (publish)
+                RequireGuardedConfirmation(operation);
+            if (!metadata)
+                ValidateGuardedSigning(spec, moduleConfig, summary, request.PlanOnly, Path.GetDirectoryName(source)!);
+
+            var evidence = Path.Combine(Path.GetTempPath(), "PowerForge", "ReleaseEvidence", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(evidence);
+            if (publish)
+            {
+                var packages = PlanGuardedPackages(packageConfig, request, evidence);
+                var releaseInputs = packages.Select(project => project.CsprojPath).ToArray();
+                inputs.AddRange(releaseInputs);
+                CheckGuardedSource(root, summary.ReceiptPath, inputs, revision);
+                AssertCommittedGuardedVersion(manifest, packages, version);
+                summary.GitHubRecovery = PrepareGuardedRecovery(spec, source, moduleConfig, moduleName, version, revision,
+                    packages.Select(project => project.PackageId).ToArray(), evidence, operation.CancellationToken);
+                WriteGuardedProvenance(manifest, moduleName, version, spec.GitHub!, revision, created);
+            }
+
+            request.SourceInputPaths = inputs.ToArray();
+            var effectivePath = Path.Combine(evidence, $".release.authorized.{version}.{revision}.json");
+            WriteGuardedEffectiveConfiguration(spec, source, effectivePath);
+            summary.EffectiveConfigPath = effectivePath;
+            summary.EffectiveConfigSha256 = ComputeConfigurationSha256(File.ReadAllBytes(effectivePath));
+            request.EffectiveConfigurationPath = effectivePath;
+            stage = "Build";
+            if (metadata)
+            {
+                var metadataResult = PrepareGuardedMetadata(spec, request, moduleConfig, evidence,
+                    prepareManifest ?? throw new InvalidOperationException("PrepareMetadata requires a module manifest host."));
+                WriteGuardedReceipt(summary, JsonSerializer.SerializeToNode(metadataResult, CreateJsonOptions())!.AsObject());
+                summary.Success = true;
+                return summary;
+            }
+
+            var result = Execute(LoadConfiguration(effectivePath), request);
+            WriteGuardedReceipt(summary, JsonSerializer.SerializeToNode(result, CreateJsonOptions())!.AsObject());
+            summary.Success = result.Success;
+            summary.ErrorMessage = result.ErrorMessage;
+            return summary;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            if (!started)
+                throw;
+            summary.ErrorMessage = exception.Message;
+            WriteGuardedReceipt(summary, new JsonObject
+            {
+                ["Success"] = false,
+                ["Status"] = "Failed",
+                ["Stage"] = stage,
+                ["Operation"] = summary.Operation,
+                ["Version"] = version,
+                ["ExpectedCommit"] = revision,
+                ["ErrorMessage"] = exception.Message
+            });
+            return summary;
+        }
+        finally
+        {
+            foreach (var path in created)
+            {
+                try { File.Delete(path); }
+                catch (IOException exception) { _logger.Warn($"Could not remove release provenance '{path}': {exception.Message}"); }
+                catch (UnauthorizedAccessException exception) { _logger.Warn($"Could not remove release provenance '{path}': {exception.Message}"); }
+            }
+        }
+    }
+
+    private static string? GuardedToolCommit()
+    {
+        var version = typeof(PowerForgeReleaseService).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;
+        var match = Regex.Match(version, @"\+([0-9a-fA-F]{40})$", RegexOptions.CultureInvariant);
+        return match.Success ? match.Groups[1].Value.ToLowerInvariant() : null;
+    }
+
+    private static void RequireGuardedConfirmation(PowerForgeGuardedReleaseRequest operation)
+    {
+        var suffix = string.IsNullOrWhiteSpace(operation.ExpectedToolRevision)
+            ? string.Empty
+            : $":tool:{operation.ExpectedToolRevision}";
+        var expected = $"publish:{operation.Version}:{operation.ExpectedSourceRevision}{suffix}";
+        if (!string.Equals(operation.PublicationConfirmation, expected, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Publish confirmation must exactly equal '{expected}'.");
+    }
+
+    private DotNetRepositoryProjectResult[] PlanGuardedPackages(
+        ProjectBuildConfiguration packages, PowerForgeReleaseRequest request, string evidence)
+    {
+        var priorPlanOutput = packages.PlanOutputPath;
+        try
+        {
+            packages.PlanOutputPath = Path.Combine(evidence, "package-selection.json");
+            var plan = _executePackages(new ProjectBuildHostRequest
+            {
+                ConfigPath = request.ConfigPath,
+                ExecuteBuild = false,
+                PlanOnly = true,
+                Build = false,
+                PublishNuget = false,
+                PublishGitHub = false,
+                CancellationToken = request.CancellationToken
+            }, packages, request.ConfigPath);
+            if (!plan.Success)
+                throw new InvalidOperationException(plan.ErrorMessage ?? "Unable to resolve guarded package selection.");
+            var projects = plan.Result.Release?.Projects.Where(project => project.IsPackable).ToArray()
+                ?? Array.Empty<DotNetRepositoryProjectResult>();
+            if (projects.Length == 0)
+                throw new InvalidOperationException("Guarded publication requires at least one selected package project.");
+            return projects;
+        }
+        finally { packages.PlanOutputPath = priorPlanOutput; }
+    }
+
+    private static void AssertCommittedGuardedVersion(
+        string manifest, IEnumerable<DotNetRepositoryProjectResult> projects, string version)
+    {
+        if (!string.Equals(ModuleManifestValueReader.ReadTopLevelString(manifest, "ModuleVersion"), version, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Publish requires committed module version '{version}' in '{manifest}'.");
+        foreach (var project in projects)
+        {
+            var versions = XDocument.Load(project.CsprojPath).Descendants()
+                .Where(element => element.Name.LocalName == "VersionPrefix")
+                .Select(element => element.Value.Trim()).Where(value => value.Length > 0).Distinct().ToArray();
+            if (versions.Length != 1 || !string.Equals(versions[0], version, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Publish requires committed project version '{version}' in '{project.CsprojPath}'.");
+        }
+    }
+}

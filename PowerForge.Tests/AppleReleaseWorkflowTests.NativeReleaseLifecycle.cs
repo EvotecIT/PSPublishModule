@@ -4,70 +4,6 @@ namespace PowerForge.Tests;
 
 public sealed partial class AppleReleaseWorkflowTests
 {
-    [Fact]
-    public void PublicMetadataOperationPreservesStructuredFailedNativeReceipt()
-    {
-        var root = Directory.CreateTempSubdirectory();
-        try
-        {
-            string repository = Path.Combine(root.FullName, "source");
-            string build = Path.Combine(repository, "Build");
-            string helpers = Path.Combine(build, "Private");
-            Directory.CreateDirectory(helpers);
-            string sourceBuild = Path.Combine(FindRepoRoot(), "Build");
-            string wrapper = Path.Combine(build, "Invoke-PowerForgePublicRelease.ps1");
-            File.Copy(Path.Combine(sourceBuild, "Invoke-PowerForgePublicRelease.ps1"), wrapper);
-            foreach (string helper in Directory.GetFiles(Path.Combine(sourceBuild, "Private"), "*.ps1"))
-                File.Copy(helper, Path.Combine(helpers, Path.GetFileName(helper)));
-            File.WriteAllText(Path.Combine(repository, "powerforge.json"), "{}");
-            File.WriteAllText(Path.Combine(build, "release.json"), """
-                {
-                  "Module": { "ModuleVersion": "3.0.X" },
-                  "Packages": { "VersionTracks": { "Main": { "ExpectedVersion": "3.0.X" } } },
-                  "GitHub": {}
-                }
-                """);
-            File.WriteAllText(Path.Combine(build, "Build-Project.ps1"), """
-                param([switch] $PrepareMetadata)
-                if (-not $PrepareMetadata) { throw 'PrepareMetadata was not forwarded' }
-                [pscustomobject]@{
-                    Success = $false
-                    ErrorMessage = 'native metadata failure'
-                    ReleaseAssetEntries = @(@{ Path = 'original-signed.nupkg' })
-                    Packages = @{ Result = @{ Release = @{ PublishedPackages = @('original-signed.nupkg') } } }
-                } | ConvertTo-Json -Depth 20
-                exit 1
-                """);
-            Run("git", repository, "init").EnsureSuccess();
-            Run("git", repository, "config", "user.email", "powerforge-tests@example.invalid").EnsureSuccess();
-            Run("git", repository, "config", "user.name", "PowerForge Tests").EnsureSuccess();
-            Run("git", repository, "add", ".").EnsureSuccess();
-            Run("git", repository, "commit", "-m", "fixture").EnsureSuccess();
-            string revision = Run("git", repository, "rev-parse", "HEAD").EnsureSuccess().StandardOutput.Trim();
-            string receiptPath = Path.Combine(root.FullName, "failed-native.json");
-            string command = $$"""
-                function dotnet { $global:LASTEXITCODE = 0 }
-                & '{{wrapper.Replace("'", "''", StringComparison.Ordinal)}}' -Operation PrepareMetadata `
-                    -Version 3.0.189 -ExpectedCommit {{revision}} -ReceiptPath '{{receiptPath.Replace("'", "''", StringComparison.Ordinal)}}'
-                """;
-
-            var result = Run("pwsh", repository, "-NoProfile", "-Command", command);
-
-            Assert.NotEqual(0, result.ExitCode);
-            using var receipt = JsonDocument.Parse(File.ReadAllText(receiptPath));
-            Assert.False(receipt.RootElement.GetProperty("Success").GetBoolean());
-            Assert.Equal("native metadata failure", receipt.RootElement.GetProperty("ErrorMessage").GetString());
-            Assert.Equal("original-signed.nupkg", receipt.RootElement.GetProperty("ReleaseAssetEntries")[0].GetProperty("Path").GetString());
-            Assert.True(string.IsNullOrWhiteSpace(Run("git", repository, "status", "--porcelain=v1").EnsureSuccess().StandardOutput));
-        }
-        finally
-        {
-            foreach (string file in Directory.EnumerateFiles(root.FullName, "*", SearchOption.AllDirectories))
-                File.SetAttributes(file, File.GetAttributes(file) & ~FileAttributes.ReadOnly);
-            root.Delete(recursive: true);
-        }
-    }
-
     [Theory]
     [InlineData("powershell")]
     [InlineData("pwsh")]
@@ -202,6 +138,9 @@ public sealed partial class AppleReleaseWorkflowTests
                 Assert.True(receipt.RootElement.GetProperty("Success").GetBoolean());
                 Assert.Equal("PrepareMetadata", receipt.RootElement.GetProperty("Operation").GetString());
                 Assert.Equal("3.0.189", receipt.RootElement.GetProperty("Version").GetString());
+                var module = receipt.RootElement.GetProperty("Module");
+                Assert.Equal(JsonValueKind.Object, module.GetProperty("Plan").ValueKind);
+                Assert.Equal(JsonValueKind.Object, module.GetProperty("BuildResult").ValueKind);
             }
             else
             {

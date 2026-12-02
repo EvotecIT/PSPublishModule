@@ -7,6 +7,21 @@ description: Build, validate, install, and publish PowerShell modules with PSPub
 
 Use this skill for module build pipeline work, not website work.
 
+## Release code ownership
+
+Put reusable release rules in the PowerForge C# engine. The installed cmdlet and
+CLI should call that same implementation. Keep PowerShell for source bootstrap,
+runner setup, calling the installed tool, and forwarding its result. Splitting a
+large script into private scripts does not make its release behavior available
+to installed-tool consumers.
+
+Before moving an existing script, trace its callers in workflows, the CLI,
+workers, tests, and pinned external consumers. A path like
+`scripts/Invoke-PinnedPowerForge.ps1` is part of the Apple runner contract while
+those callers use it. Move reusable trust, evidence, and recovery rules to their
+C# owners, then migrate the entry path with compatibility coverage. Verify the
+installed command and any retained source bootstrap before retiring a script.
+
 ## Golden Path (Do This In Order)
 
 1. Confirm repo/branch hygiene before changes.

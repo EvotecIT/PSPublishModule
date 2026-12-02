@@ -64,6 +64,13 @@ the CLI from one reviewed PSPublishModule commit and accepts any clean consumer
 branch for local deployment; publication commands continue to require a clean
 consumer `main` equal to `origin/main`.
 
+The top-level `scripts/` directory holds the pinned Apple runner entry points
+used by the TestFlight worker and the private screenshot workflow. A calling
+repository can select and validate a reviewed PowerForge commit before starting
+its CLI. Keep those entry paths compatible when changing the runner. Put
+reusable trust checks, recovery decisions, and receipt validation in the
+PowerForge Apple engine so every host applies the same rules.
+
 The iOS/iPadOS/watchOS device path runs `xcodebuild build`, installs with
 `xcrun devicectl`, and launches the selected profile. The macOS path builds the
 native or Mac Catalyst product, atomically replaces the app in `/Applications`,
