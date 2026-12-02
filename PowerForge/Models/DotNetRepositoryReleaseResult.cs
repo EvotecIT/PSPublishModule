@@ -7,6 +7,8 @@ namespace PowerForge;
 /// </summary>
 public sealed class DotNetRepositoryReleaseResult
 {
+    internal RepositoryTextFileUpdate[] PlannedVersionUpdates { get; set; } = Array.Empty<RepositoryTextFileUpdate>();
+
     /// <summary>Whether the workflow completed without fatal errors.</summary>
     public bool Success { get; set; } = true;
 

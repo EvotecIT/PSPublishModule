@@ -88,10 +88,10 @@ public sealed partial class InvokePowerForgeReleaseCommand
 
     private static string ThisModuleAssemblyPath() => typeof(InvokePowerForgeReleaseCommand).Assembly.Location;
 
-    private ModulePipelineResult PrepareModuleManifest(string config, string version, string stage)
+    private ModulePipelineResult PrepareModuleManifest(PowerForgeModuleMetadataRequest request)
     {
         var logger = new CmdletLogger(this, MyInvocation.BoundParameters.ContainsKey("Verbose"));
-        return new ModuleBuildWorkflowService(logger).PrepareManifest(config, version, stage);
+        return new ModuleBuildWorkflowService(logger).PrepareManifest(request);
     }
 
     private PowerForgeReleaseService CreateGuardedReleaseService()

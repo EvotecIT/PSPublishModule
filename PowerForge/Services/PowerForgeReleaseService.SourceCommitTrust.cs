@@ -30,7 +30,7 @@ internal sealed partial class PowerForgeReleaseService
 
     internal static void BindBuiltDotNetSourceCommit(
         PowerForgeReleaseSpec spec, PowerForgeReleaseResult builtResult, string configPath,
-        string? moduleDirectory = null)
+        string? moduleDirectory = null, string? guardedReceiptPath = null)
     {
         if (spec.GitHub is not { Commitish: "HEAD" })
             return;
@@ -43,7 +43,7 @@ internal sealed partial class PowerForgeReleaseService
             throw new InvalidOperationException("The built DotNet release plan source revision does not match its verified checkpoint commit.");
 
         var currentCommit = VerifySharedReleaseSourceCommit(
-            builtResult.DotNetToolPlan.ProjectRoot, "HEAD", configPath, moduleDirectory);
+            builtResult.DotNetToolPlan.ProjectRoot, "HEAD", configPath, moduleDirectory, guardedReceiptPath);
         if (!string.Equals(currentCommit, builtResult.DotNetSourceCommitSha, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("The DotNet source checkout changed after the release checkpoint was built.");
         spec.GitHub.Commitish = builtResult.DotNetSourceCommitSha;
@@ -54,12 +54,13 @@ internal sealed partial class PowerForgeReleaseService
         string? sharedReleaseVersion,
         string? sourceCommit,
         string? releaseConfigPath,
-        string? moduleDirectory)
+        string? moduleDirectory,
+        string? guardedReceiptPath)
     {
         if (plan is null)
             throw new ArgumentNullException(nameof(plan));
         var verifiedSourceCommit = VerifySharedReleaseSourceCommit(
-            plan.ProjectRoot, sourceCommit, releaseConfigPath, moduleDirectory);
+            plan.ProjectRoot, sourceCommit, releaseConfigPath, moduleDirectory, guardedReceiptPath);
         ValidateNativeInstallerReleaseVersions(plan, sharedReleaseVersion);
         if (string.IsNullOrWhiteSpace(sharedReleaseVersion))
             return verifiedSourceCommit;
@@ -142,7 +143,8 @@ internal sealed partial class PowerForgeReleaseService
         string projectRoot,
         string? configuredCommit,
         string? releaseConfigPath = null,
-        string? moduleDirectory = null)
+        string? moduleDirectory = null,
+        string? guardedReceiptPath = null)
     {
         var expectedCommit = configuredCommit?.Trim();
         bool resolveHead = string.Equals(expectedCommit, "HEAD", StringComparison.Ordinal);
@@ -205,6 +207,11 @@ internal sealed partial class PowerForgeReleaseService
             expectedCommit!,
             resolveHead,
             moduleDirectory);
+        if (guardedReceiptPath is not null && PathIsWithin(guardedReceiptPath, Path.Combine(root, "release-receipts")))
+        {
+            AssertGuardedReceiptPathIsOrdinary(guardedReceiptPath);
+            allowedGeneratedPaths.Add(ToGitPath(root, guardedReceiptPath));
+        }
         var unexpectedChanges = ParseGitStatusPaths(status.StdOut)
             .Where(entry => !entry.IsUntracked || !allowedGeneratedPaths.Contains(entry.Path))
             .ToArray();

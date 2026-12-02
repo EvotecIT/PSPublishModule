@@ -16,6 +16,7 @@ public sealed class ModuleBuildHostBuildRequest
     /// Path to a module pipeline JSON configuration. Mutually exclusive with <see cref="ScriptPath"/>.
     /// </summary>
     public string? ConfigPath { get; set; }
+    internal string? ExpectedConfigurationHash { get; set; }
 
     /// <summary>
     /// Path to the repository's legacy <c>Build-Module.ps1</c> script.

@@ -28,6 +28,25 @@ internal sealed class PowerForgeGuardedReleaseRequest
     public CancellationToken CancellationToken { get; set; }
 }
 
+internal sealed class PowerForgeModuleMetadataRequest
+{
+    public PowerForgeModuleMetadataRequest(
+        string configPath, string version, string stagingPath, string preparedManifestPath, string? expectedConfigurationHash)
+    {
+        ConfigPath = configPath;
+        Version = version;
+        StagingPath = stagingPath;
+        PreparedManifestPath = preparedManifestPath;
+        ExpectedConfigurationHash = expectedConfigurationHash;
+    }
+
+    public string ConfigPath { get; }
+    public string Version { get; }
+    public string StagingPath { get; }
+    public string PreparedManifestPath { get; }
+    public string? ExpectedConfigurationHash { get; }
+}
+
 internal sealed class PowerForgeGuardedReleaseResult
 {
     public bool Success { get; set; }

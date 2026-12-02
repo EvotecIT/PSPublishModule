@@ -299,6 +299,7 @@ public sealed partial class ModulePipelineRunner
             Name = moduleName,
             SourcePath = projectRoot,
             StagingPath = spec.Build.StagingPath,
+            PreparedSourceManifestPath = spec.Build.PreparedSourceManifestPath,
             // A validated outer checkpoint selects frozen publication even when a legacy wrapper forwards its default false.
             ReuseStaging = spec.Build.ReuseStaging ||
                 (spec.ReleaseCheckpoint && gateMode == ConfigurationGateMode.Publish &&

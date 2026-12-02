@@ -120,7 +120,7 @@ internal sealed partial class PowerForgeReleaseService
     }
 
     internal object PrepareReleaseMetadata(string sourcePath, string? effectivePath, string version,
-        Func<string, string, string, ModulePipelineResult> prepareManifest)
+        Func<PowerForgeModuleMetadataRequest, ModulePipelineResult> prepareManifest)
     {
         if (!Regex.IsMatch(version, @"^\d+\.\d+\.\d+$", RegexOptions.CultureInvariant))
             throw new InvalidOperationException("PrepareMetadata requires an exact x.y.z version.");
@@ -143,7 +143,7 @@ internal sealed partial class PowerForgeReleaseService
     private object PrepareGuardedMetadata(
         PowerForgeReleaseSpec spec, PowerForgeReleaseRequest request,
         ModulePipelineConfigurationContext moduleConfig, string evidence,
-        Func<string, string, string, ModulePipelineResult> prepareManifest,
+        Func<PowerForgeModuleMetadataRequest, ModulePipelineResult> prepareManifest,
         Action<IEnumerable<string>>? validateVersionInputs = null)
     {
         var packages = spec.Packages!;
@@ -156,90 +156,46 @@ internal sealed partial class PowerForgeReleaseService
         packages.SignAssemblies = false;
         packages.SignPackages = false;
         packages.CommitVersionChanges = ReleaseVersionCommitMode.Off;
-        var projectPaths = PlanGuardedPackages(packages, request, evidence).Select(project => project.CsprojPath);
-        var packageRoot = PathTokenProtection.GetFullPath(Path.GetDirectoryName(request.ConfigPath)!, packages.RootPath ?? ".");
-        var bindingPaths = (packages.VersionBindings ?? Array.Empty<ProjectVersionBinding>())
-            .Select(binding => PathTokenProtection.GetFullPath(packageRoot, binding.Path));
-        var pathComparer = FileSystemPathSafety.ExistingPathComparer;
-        var packagePaths = projectPaths.Concat(bindingPaths).Distinct(pathComparer).ToArray();
+        request.CancellationToken.ThrowIfCancellationRequested();
+        var packageResult = _executePackages(new ProjectBuildHostRequest
+        {
+            ConfigPath = request.ConfigPath,
+            ExecuteBuild = false,
+            PlanOnly = true,
+            UpdateVersions = true,
+            Build = false,
+            StageNuget = false,
+            PublishNuget = false,
+            PublishGitHub = false,
+            CancellationToken = request.CancellationToken
+        }, packages, request.ConfigPath);
+        var release = packageResult.Result.Release;
+        if (!packageResult.Success || release is null)
+            throw new InvalidOperationException(packageResult.ErrorMessage ?? "Project version preparation failed.");
+
+        var updates = new List<RepositoryTextFileUpdate>(release.PlannedVersionUpdates);
         var actualManifest = Path.Combine(moduleConfig.ProjectRoot, $"{moduleConfig.Spec.Build.Name}.psd1");
-        var mutablePaths = packagePaths.Append(actualManifest);
         var readme = ResolveGuardedReadme(moduleConfig);
-        if (readme is not null)
-            mutablePaths = mutablePaths.Append(readme);
-        var paths = mutablePaths.Distinct(pathComparer).ToArray();
-        validateVersionInputs?.Invoke(paths);
-        var originalFiles = paths.ToDictionary(path => path, File.ReadAllText, pathComparer);
-        string? amendedReadme = null;
+        validateVersionInputs?.Invoke(updates.Select(update => update.FilePath)
+            .Concat(readme is null ? new[] { actualManifest } : new[] { actualManifest, readme }));
+        var originalManifest = File.ReadAllText(actualManifest);
         if (readme is not null)
         {
-            var source = originalFiles[readme];
+            var source = File.ReadAllText(readme);
             var header = new Regex(@"(?m)^Help Version: [^\r\n]*", RegexOptions.CultureInvariant);
             if (header.Matches(source).Count != 1)
                 throw new InvalidOperationException($"Generated module README must contain one Help Version field: {readme}");
-            amendedReadme = header.Replace(source, $"Help Version: {request.ModuleVersion}");
+            updates.Add(new RepositoryTextFileUpdate(readme, source, header.Replace(source, $"Help Version: {request.ModuleVersion}")));
         }
 
-        var written = new Dictionary<string, string>(pathComparer);
-        void CapturePreparedFiles(IEnumerable<string> changedPaths)
-        {
-            foreach (var path in changedPaths)
-            {
-                var content = File.ReadAllText(path);
-                if (!string.Equals(content, originalFiles[path], StringComparison.Ordinal))
-                    written[path] = content;
-            }
-        }
-
-        ProjectBuildHostExecutionResult packageResult;
-        ModulePipelineResult result;
-        try
-        {
-            request.CancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                packageResult = _executePackages(new ProjectBuildHostRequest
-                {
-                    ConfigPath = request.ConfigPath,
-                    ExecuteBuild = true,
-                    PlanOnly = false,
-                    UpdateVersions = true,
-                    Build = false,
-                    StageNuget = false,
-                    PublishNuget = false,
-                    PublishGitHub = false,
-                    CancellationToken = request.CancellationToken
-                }, packages, request.ConfigPath);
-            }
-            finally { CapturePreparedFiles(packagePaths); }
-            if (!packageResult.Success)
-                throw new InvalidOperationException(packageResult.ErrorMessage ?? "Project version preparation failed.");
-
-            request.CancellationToken.ThrowIfCancellationRequested();
-            try { result = prepareManifest(moduleConfig.ConfigPath, request.ModuleVersion!, Path.Combine(evidence, "module")); }
-            finally { CapturePreparedFiles(new[] { actualManifest }); }
-            request.CancellationToken.ThrowIfCancellationRequested();
-            if (amendedReadme is not null)
-                new RepositoryTextFileTransactionService().Apply(new[]
-                {
-                    new RepositoryTextFileUpdate(readme!, originalFiles[readme!], amendedReadme)
-                });
-        }
-        catch (Exception exception)
-        {
-            try
-            {
-                var undo = written.Select(file => new RepositoryTextFileUpdate(
-                    file.Key, file.Value, originalFiles[file.Key])).ToArray();
-                new RepositoryTextFileTransactionService().Apply(undo);
-            }
-            catch (Exception rollbackException)
-            {
-                throw new AggregateException("Release metadata preparation failed and its prior metadata could not be restored.",
-                    exception, rollbackException);
-            }
-            throw;
-        }
+        request.CancellationToken.ThrowIfCancellationRequested();
+        var preparedManifest = Path.Combine(evidence, "prepared-source-manifest.psd1");
+        var result = prepareManifest(new PowerForgeModuleMetadataRequest(moduleConfig.ConfigPath, request.ModuleVersion!,
+            Path.Combine(evidence, "module"), preparedManifest, request.GuardedModuleConfigurationHash));
+        request.CancellationToken.ThrowIfCancellationRequested();
+        updates.Add(new RepositoryTextFileUpdate(actualManifest, originalManifest, File.ReadAllText(preparedManifest)));
+        new RepositoryTextFileTransactionService().Apply(updates);
+        release.IsPlan = false;
         return new
         {
             Success = true,

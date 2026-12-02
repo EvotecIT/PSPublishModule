@@ -38,6 +38,12 @@ $powerShell = if ($PSVersionTable.PSEdition -eq 'Desktop') {
 $toolRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $sourceRoot = if ($ReleaseSourceRoot) { (Resolve-Path -LiteralPath $ReleaseSourceRoot).Path } else { $toolRoot }
 $comparison = if ($env:OS -eq 'Windows_NT') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+foreach ($root in @($toolRoot, $sourceRoot)) {
+    $top = & git --no-replace-objects -C $root rev-parse --show-toplevel
+    if ($LASTEXITCODE -ne 0 -or ![string]::Equals([IO.Path]::GetFullPath($top), $root, $comparison)) {
+        throw "Release source and tool paths must identify exact Git top-level directories: $root"
+    }
+}
 $separateSource = ![string]::Equals($sourceRoot, $toolRoot, $comparison)
 $expectedTool = if ($ExpectedToolCommit) { $ExpectedToolCommit } else { $ExpectedCommit }
 $request = @{
@@ -62,10 +68,6 @@ if ($ReceiptPath) {
         $relative = $request.ReceiptPath.Substring($sourcePrefix.Length).Replace('\', '/')
         if (!$relative.StartsWith('release-receipts/', $comparison)) {
             throw 'ReceiptPath must stay outside the release checkout or under its dedicated release-receipts directory.'
-        }
-        $trustedSourceRoot = & git --no-replace-objects -C $sourceRoot rev-parse --show-toplevel
-        if ($LASTEXITCODE -ne 0 -or ![string]::Equals([IO.Path]::GetFullPath($trustedSourceRoot), $sourceRoot, $comparison)) {
-            throw 'ReleaseSourceRoot must identify its exact Git top-level directory.'
         }
         $tracked = & git --no-replace-objects -C $sourceRoot ls-files -- ":(literal)$relative"
         if ($LASTEXITCODE -ne 0 -or $tracked) { throw 'ReceiptPath must not identify a tracked repository file.' }

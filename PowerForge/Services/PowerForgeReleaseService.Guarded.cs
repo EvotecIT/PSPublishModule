@@ -11,7 +11,7 @@ internal sealed partial class PowerForgeReleaseService
     /// <summary>Runs a version of the unified release bound to one exact Git checkout and writes its receipt.</summary>
     internal PowerForgeGuardedReleaseResult ExecuteGuarded(
         PowerForgeGuardedReleaseRequest operation,
-        Func<string, string, string, ModulePipelineResult>? prepareManifest = null)
+        Func<PowerForgeModuleMetadataRequest, ModulePipelineResult>? prepareManifest = null)
     {
         var source = Path.GetFullPath(operation.ConfigPath);
         var root = ResolveGuardedReleaseRoot(source, operation.SourceRepositoryRoot, operation.CancellationToken);
@@ -53,8 +53,13 @@ internal sealed partial class PowerForgeReleaseService
                 dotNetConfiguration = ReadCommittedGuardedInput(root, revision, path, operation.CancellationToken);
             }
 
-            var moduleConfig = LoadGuardedModule(spec, source, root,
-                path => ReadCommittedGuardedInput(root, revision, path, operation.CancellationToken));
+            string? moduleConfigurationHash = null;
+            var moduleConfig = LoadGuardedModule(spec, source, root, path =>
+            {
+                var content = ReadCommittedGuardedInput(root, revision, path, operation.CancellationToken);
+                moduleConfigurationHash = ModulePipelineConfigurationService.ComputeConfigurationHash(content);
+                return content;
+            });
             var module = spec.Module!;
             var manifest = module.ManifestPath!;
             inputs.AddRange(new[] { moduleConfig.ConfigPath, manifest });
@@ -83,7 +88,8 @@ internal sealed partial class PowerForgeReleaseService
                 ModuleSignModule = operation.Operation == PowerForgeGuardedReleaseOperation.Plan ? null : !metadata,
                 SourceRepositoryRoot = publish ? root : null,
                 ExpectedSourceRevision = publish ? revision : null,
-                GuardedReceiptPath = PathIsWithin(summary.ReceiptPath!, root) ? summary.ReceiptPath : null
+                GuardedReceiptPath = PathIsWithin(summary.ReceiptPath!, root) ? summary.ReceiptPath : null,
+                GuardedModuleConfigurationHash = moduleConfigurationHash
             };
             var packageConfig = spec.Packages ?? throw new InvalidOperationException("Guarded release requires a packages section.");
             ApplyGuardedReleaseConfiguration(spec, operation, revision);

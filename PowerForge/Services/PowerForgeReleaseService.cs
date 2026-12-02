@@ -491,7 +491,7 @@ internal sealed partial class PowerForgeReleaseService
         {
             result.DotNetSourceCommitSha = VerifySharedReleaseSourceCommit(
                 ResolveDotNetSourceRootForPreflight(dotNetSpecForTools!, dotNetSourcePathForTools!),
-                "HEAD", expectedLoadedConfigurationPath, publicReleaseModuleDirectory);
+                "HEAD", expectedLoadedConfigurationPath, publicReleaseModuleDirectory, request.GuardedReceiptPath);
         }
 
         if (runWorkspaceValidation)
@@ -819,7 +819,8 @@ internal sealed partial class PowerForgeReleaseService
                         sharedReleaseVersion,
                         spec.GitHub?.Commitish,
                         request.EffectiveConfigurationPath ?? configPath,
-                        publicReleaseModuleDirectory);
+                        publicReleaseModuleDirectory,
+                        request.GuardedReceiptPath);
                     if (result.DotNetSourceCommitSha is not null &&
                         !string.Equals(result.DotNetSourceCommitSha, verifiedSourceCommit, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException("The DotNet source checkout changed between preflight and planning.");
@@ -871,7 +872,8 @@ internal sealed partial class PowerForgeReleaseService
                             toolPlan.ProjectRoot,
                             spec.GitHub?.Commitish,
                             request.EffectiveConfigurationPath ?? configPath,
-                            publicReleaseModuleDirectory);
+                            publicReleaseModuleDirectory,
+                            request.GuardedReceiptPath);
                     }
                     if (nativeArchives.Length > 0)
                         SkipManagedBuildsCoveredByNativeArchives(toolPlan, nativeArchives);
@@ -1318,7 +1320,7 @@ internal sealed partial class PowerForgeReleaseService
             ValidateDraftWingetSubmission(spec, request);
         BindBuiltDotNetSourceCommit(
             spec, builtResult, request.EffectiveConfigurationPath ?? configPath,
-            ResolveAuthorizedPublicReleaseModuleDirectory(spec, request, configPath));
+            ResolveAuthorizedPublicReleaseModuleDirectory(spec, request, configPath), request.GuardedReceiptPath);
         var publishVirusTotalMonitor = ShouldPublishVirusTotalMonitorFromCheckpoint(
             spec,
             builtResult,
@@ -1726,7 +1728,7 @@ internal sealed partial class PowerForgeReleaseService
             throw new FileNotFoundException($"Module build config was not found: {configPath}", configPath);
         var moduleConfig = configPath is null
             ? null
-            : new ModulePipelineConfigurationService().Load(configPath);
+            : new ModulePipelineConfigurationService().Load(configPath, request.GuardedModuleConfigurationHash);
         if (moduleConfig is not null)
         {
             request.SourceRootPaths = request.SourceRootPaths
@@ -1772,6 +1774,7 @@ internal sealed partial class PowerForgeReleaseService
         {
             RepositoryRoot = repositoryRoot,
             ConfigPath = configPath,
+            ExpectedConfigurationHash = request.GuardedModuleConfigurationHash,
             ScriptPath = scriptPath,
             ModulePath = modulePath,
             Configuration = configurationOverride,

@@ -369,20 +369,21 @@ public sealed partial class DotNetRepositoryReleaseService
                     versionBindingPlan, spec.VersionBindings, pathComparer);
                 spec.HasPendingVersionBindingChanges = spec.WhatIf && versionBindingPlan.Any(static item => item.HasChanges);
 
+                var boundPaths = new HashSet<string>(
+                    versionBindingPlan.Select(static item => Path.GetFullPath(item.Update.FilePath)),
+                    pathComparer);
+                var fileUpdates = pendingVersionUpdates
+                    .Where(item => !boundPaths.Contains(Path.GetFullPath(item.Value.FilePath)))
+                    .Select(static item => item.Value)
+                    .Concat(versionBindingPlan.Select(static item => item.Update))
+                    .ToArray();
                 if (spec.WhatIf)
                 {
+                    result.PlannedVersionUpdates = fileUpdates;
                     versionBindingService.LogPlanned(versionBindingPlan);
                 }
                 else
                 {
-                    var boundPaths = new HashSet<string>(
-                        versionBindingPlan.Select(static item => Path.GetFullPath(item.Update.FilePath)),
-                        pathComparer);
-                    var fileUpdates = pendingVersionUpdates
-                        .Where(item => !boundPaths.Contains(Path.GetFullPath(item.Value.FilePath)))
-                        .Select(static item => item.Value)
-                        .Concat(versionBindingPlan.Select(static item => item.Update))
-                        .ToArray();
                     new RepositoryTextFileTransactionService().Apply(fileUpdates);
 
                     // Imported bindings may change package identity even when restoring a

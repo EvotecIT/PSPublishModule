@@ -9,6 +9,7 @@ internal sealed class ModuleBuildPreparationRequest
     public ScriptBlock? Settings { get; set; }
     public IDictionary Configuration { get; set; } = new Hashtable();
     public string? ConfigPath { get; set; }
+    public string? ExpectedConfigurationHash { get; set; }
     public string? ModuleName { get; set; }
     public ConfigurationGateMode? RunMode { get; set; }
     public string? ModuleVersion { get; set; }

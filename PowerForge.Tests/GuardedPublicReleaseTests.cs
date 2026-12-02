@@ -248,22 +248,55 @@ public sealed class GuardedPublicReleaseTests
     }
 
     [Fact]
-    public void FailedManifestPreparationRestoresTheVersionedSourceFiles()
+    public void FailedManifestPreparationLeavesProjectVersionsAndConcurrentEditsIntact()
     {
         using var fixture = new Fixture();
         fixture.Request.Operation = PowerForgeGuardedReleaseOperation.PrepareMetadata;
         var project = Path.Combine(fixture.Source.FullName, "packages", "nested", "Fixture.Package.csproj");
         var manifest = Path.Combine(fixture.Source.FullName, "recipes", "Payload", "Fixture.psd1");
-        var result = new PowerForgeReleaseService(new NullLogger()).ExecuteGuarded(fixture.Request, (_, _, _) =>
+        var oldProject = File.ReadAllText(project);
+        var editedManifest = File.ReadAllText(manifest) + Environment.NewLine + "# Concurrent edit";
+        var result = new PowerForgeReleaseService(new NullLogger()).ExecuteGuarded(fixture.Request, preparation =>
         {
-            Assert.Contains("<VersionPrefix>1.2.3</VersionPrefix>", File.ReadAllText(project));
-            File.AppendAllText(manifest, Environment.NewLine + "# Manifest preparation began");
+            Assert.Equal(oldProject, File.ReadAllText(project));
+            Assert.NotEqual(manifest, preparation.PreparedManifestPath);
+            File.WriteAllText(manifest, editedManifest);
             throw new InvalidOperationException("synthetic manifest failure");
         });
 
         Assert.False(result.Success);
         Assert.Equal("synthetic manifest failure", result.ErrorMessage);
+        Assert.Equal(oldProject, File.ReadAllText(project));
+        Assert.Equal(editedManifest, File.ReadAllText(manifest));
+    }
+
+    [Fact]
+    public void GuardedModulePlanningRejectsAWorkingConfigGitStatusCannotSee()
+    {
+        using var fixture = new Fixture();
+        const string relativePath = "recipes/powershell.json";
+        fixture.Git("update-index", "--assume-unchanged", "--", relativePath);
+        File.AppendAllText(Path.Combine(fixture.Source.FullName, relativePath), Environment.NewLine + " ");
+        // The extra whitespace changes the captured bytes without invalidating the JSON.
         Assert.Empty(fixture.Git("status", "--porcelain"));
+
+        var result = fixture.Execute();
+        Assert.False(result.Success);
+        Assert.Contains("Module configuration differs from the authorized release input", result.ErrorMessage);
+    }
+
+    [Fact]
+    public void SharedToolVerificationAllowsOnlyTheValidatedPriorReceipt()
+    {
+        using var fixture = new Fixture();
+        var directory = fixture.Source.CreateSubdirectory("release-receipts");
+        var receipt = Path.Combine(directory.FullName, "receipt.json");
+        File.WriteAllText(receipt, "prior");
+        Assert.Equal(fixture.Revision, PowerForgeReleaseService.VerifySharedReleaseSourceCommit(
+            fixture.Source.FullName, fixture.Revision, guardedReceiptPath: receipt));
+        File.WriteAllText(Path.Combine(directory.FullName, "unrelated.json"), "unrelated");
+        Assert.Throws<InvalidOperationException>(() => PowerForgeReleaseService.VerifySharedReleaseSourceCommit(
+            fixture.Source.FullName, fixture.Revision, guardedReceiptPath: receipt));
     }
 
     private sealed class Fixture : IDisposable

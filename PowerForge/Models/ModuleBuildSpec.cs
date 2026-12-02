@@ -10,6 +10,7 @@ public sealed class ModuleBuildSpec
 
     /// <summary>Expected checkpoint fingerprint supplied by the build that preceded release validation.</summary>
     internal string? PublicationCheckpointSha256 { get; set; }
+    internal string? PreparedSourceManifestPath { get; set; }
 
     /// <summary>Locates the finalized publication checkpoint beside its persistent staging directory.</summary>
     internal static string GetPublicationCheckpointPath(string stagingPath)

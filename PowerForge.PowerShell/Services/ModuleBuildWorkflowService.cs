@@ -28,23 +28,25 @@ internal sealed class ModuleBuildWorkflowService
         _writeSummary = writeSummary ?? (_ => { });
     }
 
-    public ModulePipelineResult PrepareManifest(string config, string version, string stage)
+    public ModulePipelineResult PrepareManifest(PowerForgeModuleMetadataRequest request)
     {
         var prepared = new ModuleBuildPreparationService().Prepare(new ModuleBuildPreparationRequest
         {
             ParameterSetName = "Config",
-            ConfigPath = config,
+            ConfigPath = request.ConfigPath,
+            ExpectedConfigurationHash = request.ExpectedConfigurationHash,
             RunMode = ConfigurationGateMode.Manifest,
-            ModuleVersion = version,
-            StagingPath = stage,
+            ModuleVersion = request.Version,
+            StagingPath = request.StagingPath,
             NoSign = true,
             NoSignWasBound = true,
             SkipInstall = true,
             IncludeModulePublishing = false,
             IncludeProjectPackages = false,
-            CurrentPath = Path.GetDirectoryName(config)!,
+            CurrentPath = Path.GetDirectoryName(request.ConfigPath)!,
             ResolvePath = Path.GetFullPath
         });
+        prepared.PipelineSpec.Build.PreparedSourceManifestPath = request.PreparedManifestPath;
         var workflow = Execute(prepared, interactive: false, prepared.ConfigLabel);
         return workflow.Result ?? throw workflow.Error ?? new InvalidOperationException("Module manifest preparation failed.");
     }
