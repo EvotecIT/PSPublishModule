@@ -89,6 +89,57 @@ Published NuGet payload read-back allows thirty minutes per package for registry
 indexing. Progress includes elapsed time and the last HTTP status. Cancellation
 and an exhausted indexing budget retain the release failure state.
 
+### Run the guarded launcher from another repository
+
+Use a pinned PSPublishModule Git checkout as the release tool and keep the release
+configuration in your own repository. The launcher supports a coordinated signed
+PowerShell Gallery, NuGet.org, and GitHub.com release. Use PowerShell 7 on Windows
+for `Plan`, `Prepare`, and `Publish`. `PrepareMetadata` needs no certificate or
+registry credentials.
+
+In your release JSON, set `Module.RepositoryRoot` and `Packages.RootPath` relative
+to the release JSON directory. Set `Module.ConfigPath` and `Module.ManifestPath`
+relative to the module repository root. Set each version track's `AnchorProject`
+and `Projects` to exact project names, without the `.csproj` extension. Projects
+can live in nested folders under the package root and each name must match one
+tracked project there. Set `Packages.ExpectedVersionMapAsInclude` to `true` for
+guarded publication. Use the version tracks as the package selection. Additional
+project filters and version-map overrides belong to the general release cmdlet.
+Commit the release JSON, module configuration, manifest, and projects in the
+release checkout.
+
+The wrapper writes `PowerForge.ReleaseProvenance.json` and
+`PowerForge.ReleaseProvenance.psd1` beside the configured module manifest during
+`Publish`. Include both files in the module's distribution. The launcher removes
+the generated source copies after the run. The temporary tool snapshot lives
+under the process's temp directory in `PowerForge/ReleaseTool` and is also cleaned
+up after the run.
+
+```powershell
+$tool = 'D:\Source\PSPublishModule'
+$source = 'D:\Source\ContosoToolkit'
+$version = '1.2.3'
+$toolCommit = (git -C $tool rev-parse HEAD).Trim()
+$sourceCommit = (git -C $source rev-parse HEAD).Trim()
+
+$release = @{
+    ReleaseSourceRoot = $source
+    ExpectedCommit = $sourceCommit
+    ExpectedToolCommit = $toolCommit
+    Version = $version
+    ConfigPath = Join-Path $source 'release/release.json'
+    ReceiptPath = Join-Path ([IO.Path]::GetTempPath()) "ContosoToolkit-$version.json"
+}
+& (Join-Path $tool 'Build/Invoke-PowerForgePublicRelease.ps1') -Operation PrepareMetadata @release
+```
+
+Commit the metadata in the consumer repository before publication. Update
+`ExpectedCommit` to that commit, and pass the confirmation
+`publish:<version>:<source-commit>:tool:<tool-commit>` alongside
+`-Operation Publish`. The receipt records the consumer and tool commits
+separately. For other release layouts or destinations, call the installed
+`Invoke-PowerForgeRelease` cmdlet with your release configuration.
+
 ### Public release credentials
 
 This repository's `Build/Invoke-PowerForgePublicRelease.ps1` keeps its configured

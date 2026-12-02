@@ -177,6 +177,22 @@ Describe 'Public release committed version validation' {
         @($packageIds) | Should -Be @('Sample.Package')
     }
 
+    It 'rejects a tracked version-track name that could select two different projects' {
+        $repository = Join-Path $TestDrive 'ambiguous-package-selection'
+        New-Item -ItemType Directory -Path (Join-Path $repository 'Sample'), (Join-Path $repository 'Nested') | Out-Null
+        $script:SampleProjectContent | Set-Content -LiteralPath (Join-Path $repository 'Sample/Sample.csproj')
+        $script:SampleProjectContent | Set-Content -LiteralPath (Join-Path $repository 'Nested/Sample.csproj')
+        & git -C $repository init --quiet
+        & git -C $repository add .
+        if ($LASTEXITCODE) { throw 'Could not track the isolated package selection fixtures.' }
+        $config = $script:ReleaseConfig | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+        $config.Packages | Add-Member -NotePropertyName ExpectedVersionMapAsInclude -NotePropertyValue $true
+
+        {
+            Get-PowerForgeReleaseProjectPaths -ReleaseConfig $config -RepositoryRoot $repository -RequireTracked
+        } | Should -Throw '*must match one tracked project*Found 2*'
+    }
+
     It 'uses Release when the optional package configuration is omitted' {
         {
             Get-PowerForgeReleasePackageIds `

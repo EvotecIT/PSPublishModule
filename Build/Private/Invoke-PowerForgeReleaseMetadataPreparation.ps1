@@ -34,16 +34,17 @@ function Invoke-PowerForgeReleaseMetadataPreparation {
     . (Join-Path $PSScriptRoot 'Set-PowerForgeAuthorizedReleaseVersion.ps1')
     $config = Set-PowerForgeAuthorizedReleaseVersion -ReleaseConfig $config -Version $Version
 
-    $moduleRoot = if ([IO.Path]::IsPathRooted($config.Module.RepositoryRoot)) {
-        [IO.Path]::GetFullPath($config.Module.RepositoryRoot)
-    } else { [IO.Path]::GetFullPath((Join-Path $configDirectory $config.Module.RepositoryRoot)) }
-    $moduleConfigPath = Join-Path $moduleRoot $config.Module.ConfigPath
+    . (Join-Path $PSScriptRoot 'Get-PowerForgePublicReleaseConfiguration.ps1')
+    $moduleRoot = Resolve-PowerForgePublicReleasePath $configDirectory $config.Module.RepositoryRoot
+    $moduleConfigPath = Resolve-PowerForgePublicReleasePath $moduleRoot $config.Module.ConfigPath
     $moduleConfig = Get-Content -Raw -LiteralPath $moduleConfigPath | ConvertFrom-Json
     $documentation = @($moduleConfig.Segments | Where-Object { $_.Type -eq 'Documentation' })
     $readmePath = $null
     $readmeText = $null
     if ($documentation.Count -gt 0 -and $documentation[0].Configuration.PathReadme) {
-        $readmePath = Join-Path (Join-Path $moduleRoot $moduleConfig.Build.SourcePath) $documentation[0].Configuration.PathReadme
+        $moduleConfigDirectory = Split-Path -Parent $moduleConfigPath
+        $moduleSource = Resolve-PowerForgePublicReleasePath $moduleConfigDirectory $moduleConfig.Build.SourcePath
+        $readmePath = Resolve-PowerForgePublicReleasePath $moduleSource $documentation[0].Configuration.PathReadme
         $readmeText = [IO.File]::ReadAllText($readmePath)
         $helpVersion = [regex]::new('(?m)^Help Version: [^\r\n]*')
         if ($helpVersion.Matches($readmeText).Count -ne 1) {
@@ -56,9 +57,7 @@ function Invoke-PowerForgeReleaseMetadataPreparation {
     $outputRoot = Join-Path (New-PowerForgeReleaseEvidenceWorkspace -RepositoryRoot $moduleRoot) 'metadata'
     New-Item -ItemType Directory -Path $outputRoot -Force | Out-Null
     $packages = $config.Packages
-    $packages.RootPath = if ([IO.Path]::IsPathRooted($packages.RootPath)) {
-        [IO.Path]::GetFullPath($packages.RootPath)
-    } else { [IO.Path]::GetFullPath((Join-Path $configDirectory $packages.RootPath)) }
+    $packages.RootPath = Resolve-PowerForgePublicReleasePath $configDirectory $packages.RootPath
     foreach ($setting in @{
             StagingPath = (Join-Path $outputRoot 'projects')
             OutputPath = (Join-Path $outputRoot 'packages')

@@ -112,9 +112,9 @@ public sealed partial class AppleReleaseWorkflowTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void PrepareMetadataUpdatesOnlyTwelveProjectsManifestAndHelpVersion(bool json)
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void PrepareMetadataUpdatesOnlyTwelveProjectsManifestAndHelpVersion(bool json, bool nestedModuleConfiguration)
     {
         var root = Directory.CreateTempSubdirectory();
         try
@@ -149,10 +149,12 @@ public sealed partial class AppleReleaseWorkflowTests
                     </PropertyGroup></Project>
                     """);
             }
-            File.WriteAllText(Path.Combine(root.FullName, "powerforge.json"), """
+            var moduleConfiguration = nestedModuleConfiguration ? "Build/powerforge.json" : "powerforge.json";
+            var moduleSource = nestedModuleConfiguration ? "../Module" : "Module";
+            File.WriteAllText(Path.Combine(root.FullName, moduleConfiguration), $$"""
                 {
                   "SchemaVersion": 1,
-                  "Build": { "Name": "Fixture", "SourcePath": "Module", "Version": "3.0.X" },
+                  "Build": { "Name": "Fixture", "SourcePath": "{{moduleSource}}", "Version": "3.0.X" },
                   "Install": { "Enabled": true },
                   "Segments": [
                     { "Type": "Manifest", "Configuration": { "ModuleVersion": "3.0.X" } },
@@ -163,7 +165,7 @@ public sealed partial class AppleReleaseWorkflowTests
             string configPath = Path.Combine(root.FullName, "Build", "release.json");
             File.WriteAllText(configPath, JsonSerializer.Serialize(new
             {
-                Module = new { RepositoryRoot = "..", ConfigPath = "powerforge.json", ModuleVersion = "3.0.X" },
+                Module = new { RepositoryRoot = "..", ConfigPath = moduleConfiguration, ModuleVersion = "3.0.X" },
                 Packages = new
                 {
                     RootPath = root.FullName,

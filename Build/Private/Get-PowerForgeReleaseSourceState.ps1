@@ -143,3 +143,29 @@ function Get-PowerForgeReleaseSourceState {
         Changes     = [string[]] $changes
     }
 }
+function Resolve-PowerForgeGitRepositoryRoot {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string] $Path,
+
+        [Parameter(Mandatory)]
+        [string] $Name
+    )
+
+    $requestedRoot = (Resolve-Path -LiteralPath $Path).Path.TrimEnd(
+        [IO.Path]::DirectorySeparatorChar,
+        [IO.Path]::AltDirectorySeparatorChar)
+    $gitRoot = (& git -C $requestedRoot rev-parse --show-toplevel 2>$null)
+    $gitExitCode = $LASTEXITCODE
+    if ($gitExitCode -ne 0 -or [string]::IsNullOrWhiteSpace([string] $gitRoot)) {
+        throw "$Name is not a Git checkout: $requestedRoot"
+    }
+    $resolvedGitRoot = (Resolve-Path -LiteralPath ([string] $gitRoot).Trim()).Path.TrimEnd(
+        [IO.Path]::DirectorySeparatorChar,
+        [IO.Path]::AltDirectorySeparatorChar)
+    if (-not [string]::Equals($requestedRoot, $resolvedGitRoot, [StringComparison]::Ordinal)) {
+        throw "$Name must identify its exact Git top-level directory. Received '$requestedRoot'; Git reported '$resolvedGitRoot'."
+    }
+    $resolvedGitRoot
+}

@@ -1,3 +1,79 @@
+function Get-PowerForgeReleaseProjectPaths {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [psobject] $ReleaseConfig,
+
+        [Parameter(Mandatory)]
+        [string] $RepositoryRoot,
+
+        [switch] $RequireTracked
+    )
+
+    $tracks = $ReleaseConfig.Packages.PSObject.Properties['VersionTracks']
+    if ($null -eq $tracks -or $null -eq $tracks.Value) {
+        throw 'The release configuration does not define package version tracks.'
+    }
+
+    $projectNames = foreach ($track in $tracks.Value.PSObject.Properties) {
+        $entries = $track.Value.PSObject.Properties |
+            Where-Object Name -in 'AnchorProject', 'Projects' |
+            ForEach-Object Value
+        foreach ($project in $entries) {
+            if (-not [string]::IsNullOrWhiteSpace([string] $project)) {
+                [string] $project
+            }
+        }
+    }
+
+    $trackedProjects = $null
+    if ($RequireTracked) {
+        $selectionOverrides = $ReleaseConfig.Packages.PSObject.Properties |
+            Where-Object { $_.Name -in 'ExpectedVersionMap', 'ExpectedVersionMapUseWildcards', 'IncludeProjects', 'ExcludeProjects', 'ExcludeDirectories' -and $_.Value }
+        $includeTracks = $ReleaseConfig.Packages.PSObject.Properties['ExpectedVersionMapAsInclude']
+        if ($selectionOverrides -or $null -eq $includeTracks -or $includeTracks.Value -ne $true) {
+            throw 'Guarded publication requires exact version-track project names as the package selection. Set Packages.ExpectedVersionMapAsInclude to true and use VersionTracks without additional project filters or version-map overrides.'
+        }
+    }
+    foreach ($projectName in @($projectNames | Select-Object -Unique)) {
+        if ($RequireTracked -and ($projectName -match '[/\\]' -or $projectName -like '*.csproj')) {
+            throw "Version-track project '$projectName' must be a project name without a path or .csproj extension."
+        }
+        $relativeProjectPath = if ($projectName.EndsWith('.csproj', [StringComparison]::OrdinalIgnoreCase)) {
+            $projectName
+        } else {
+            $leaf = Split-Path -Leaf $projectName.TrimEnd([char[]] @('/', '\'))
+            Join-Path $projectName "$leaf.csproj"
+        }
+        $projectPath = if ([IO.Path]::IsPathRooted($relativeProjectPath)) {
+            [IO.Path]::GetFullPath($relativeProjectPath)
+        } else {
+            [IO.Path]::GetFullPath((Join-Path $RepositoryRoot $relativeProjectPath))
+        }
+        if (-not $RequireTracked -and (Test-Path -LiteralPath $projectPath -PathType Leaf)) {
+            $projectPath
+            continue
+        }
+        if ($projectName -match '[/\\]' -or $projectName.EndsWith('.csproj', [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Configured release project was not found: $projectPath"
+        }
+
+        # Version tracks select projects by name. A consumer's projects need
+        # not live in top-level directories named after their project files.
+        if ($null -eq $trackedProjects) {
+            $trackedProjects = @(& git -C $RepositoryRoot -c core.quotepath=false ls-files -- '*.csproj')
+            if ($LASTEXITCODE -ne 0) {
+                throw "Unable to enumerate tracked release projects in '$RepositoryRoot'."
+            }
+        }
+        $matches = @($trackedProjects | Where-Object { [IO.Path]::GetFileNameWithoutExtension($_) -ieq $projectName })
+        if ($matches.Count -ne 1) {
+            throw "Version-track project '$projectName' must match one tracked project under '$RepositoryRoot'. Found $($matches.Count)."
+        }
+        [IO.Path]::GetFullPath((Join-Path $RepositoryRoot $matches[0]))
+    }
+}
+
 function Get-PowerForgeReleasePackageIds {
     [CmdletBinding()]
     param(
@@ -5,24 +81,10 @@ function Get-PowerForgeReleasePackageIds {
         [psobject] $ReleaseConfig,
 
         [Parameter(Mandatory)]
-        [string] $RepositoryRoot
+        [string] $RepositoryRoot,
+
+        [string[]] $ProjectPaths
     )
-
-    $tracks = $ReleaseConfig.Packages.VersionTracks
-    if ($null -eq $tracks) {
-        throw 'The release configuration does not define package version tracks.'
-    }
-
-    $projectNames = foreach ($track in @($tracks.PSObject.Properties)) {
-        if (-not [string]::IsNullOrWhiteSpace([string] $track.Value.AnchorProject)) {
-            [string] $track.Value.AnchorProject
-        }
-        foreach ($project in @($track.Value.Projects)) {
-            if (-not [string]::IsNullOrWhiteSpace([string] $project)) {
-                [string] $project
-            }
-        }
-    }
 
     $configurationProperty =
         $ReleaseConfig.Packages.PSObject.Properties['Configuration']
@@ -35,18 +97,10 @@ function Get-PowerForgeReleasePackageIds {
         $configuration = 'Release'
     }
 
-    $packageIds = foreach ($projectName in @($projectNames | Select-Object -Unique)) {
-        $relativeProjectPath = if ($projectName.EndsWith('.csproj', [StringComparison]::OrdinalIgnoreCase)) {
-            $projectName
-        } else {
-            $leaf = Split-Path -Leaf $projectName.TrimEnd([char[]] @('/', '\'))
-            Join-Path $projectName "$leaf.csproj"
-        }
-        $projectPath = Join-Path $RepositoryRoot $relativeProjectPath
-        if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) {
-            throw "Configured release project was not found: $projectPath"
-        }
-
+    if (-not $PSBoundParameters.ContainsKey('ProjectPaths')) {
+        $ProjectPaths = @(Get-PowerForgeReleaseProjectPaths -ReleaseConfig $ReleaseConfig -RepositoryRoot $RepositoryRoot)
+    }
+    $packageIds = foreach ($projectPath in $ProjectPaths) {
         $evaluation = Get-PowerForgeEvaluatedProjectProperties `
             -ProjectPath $projectPath `
             -Configuration $configuration
@@ -124,9 +178,14 @@ function Get-PowerForgeEvaluatedProjectProperties {
         '-getProperty:TargetFrameworks'
     )
 
-    $output = & $dotnet.Source @arguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "MSBuild package identity evaluation failed for '$ProjectPath' with exit code $LASTEXITCODE."
+    Push-Location -LiteralPath (Split-Path -Parent $ProjectPath)
+    try {
+        $output = & $dotnet.Source @arguments
+        if ($LASTEXITCODE -ne 0) {
+            throw "MSBuild package identity evaluation failed for '$ProjectPath' with exit code $LASTEXITCODE."
+        }
+    } finally {
+        Pop-Location
     }
     $result = ConvertFrom-PowerForgeMsBuildPropertyOutput `
         -Output $output `

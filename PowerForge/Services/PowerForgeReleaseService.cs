@@ -411,6 +411,7 @@ internal sealed partial class PowerForgeReleaseService
             configPath,
             request,
             runModule);
+        var publicReleaseModuleDirectory = ResolveAuthorizedPublicReleaseModuleDirectory(spec, request, configPath);
         var publishUnifiedGitHub = !explicitAppleAction &&
                                    ShouldPublishUnifiedGitHub(spec, request, runModule);
 
@@ -488,7 +489,7 @@ internal sealed partial class PowerForgeReleaseService
         {
             result.DotNetSourceCommitSha = VerifySharedReleaseSourceCommit(
                 ResolveDotNetSourceRootForPreflight(dotNetSpecForTools!, dotNetSourcePathForTools!),
-                "HEAD", expectedLoadedConfigurationPath);
+                "HEAD", expectedLoadedConfigurationPath, publicReleaseModuleDirectory);
         }
 
         if (runWorkspaceValidation)
@@ -815,7 +816,8 @@ internal sealed partial class PowerForgeReleaseService
                         dotNetPlan,
                         sharedReleaseVersion,
                         spec.GitHub?.Commitish,
-                        request.EffectiveConfigurationPath ?? configPath);
+                        request.EffectiveConfigurationPath ?? configPath,
+                        publicReleaseModuleDirectory);
                     if (result.DotNetSourceCommitSha is not null &&
                         !string.Equals(result.DotNetSourceCommitSha, verifiedSourceCommit, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException("The DotNet source checkout changed between preflight and planning.");
@@ -866,7 +868,8 @@ internal sealed partial class PowerForgeReleaseService
                         VerifySharedReleaseSourceCommit(
                             toolPlan.ProjectRoot,
                             spec.GitHub?.Commitish,
-                            request.EffectiveConfigurationPath ?? configPath);
+                            request.EffectiveConfigurationPath ?? configPath,
+                            publicReleaseModuleDirectory);
                     }
                     if (nativeArchives.Length > 0)
                         SkipManagedBuildsCoveredByNativeArchives(toolPlan, nativeArchives);
@@ -1311,7 +1314,9 @@ internal sealed partial class PowerForgeReleaseService
         if (ShouldPublishUnifiedGitHub(spec, request,
                 spec.Module is not null && !request.PackagesOnly && !request.ToolsOnly))
             ValidateDraftWingetSubmission(spec, request);
-        BindBuiltDotNetSourceCommit(spec, builtResult, request.EffectiveConfigurationPath ?? configPath);
+        BindBuiltDotNetSourceCommit(
+            spec, builtResult, request.EffectiveConfigurationPath ?? configPath,
+            ResolveAuthorizedPublicReleaseModuleDirectory(spec, request, configPath));
         var publishVirusTotalMonitor = ShouldPublishVirusTotalMonitorFromCheckpoint(
             spec,
             builtResult,

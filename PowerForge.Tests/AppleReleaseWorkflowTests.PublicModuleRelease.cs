@@ -57,7 +57,16 @@ public sealed partial class AppleReleaseWorkflowTests
     public void PublicModuleReleaseHasNoGitHubWorkflowAndRetainsGuardedLocalScript()
     {
         var root = FindRepoRoot();
-        var script = Read(root, "Build", "Invoke-PowerForgePublicRelease.ps1");
+        var operation = Read(root, "Build", "Private", "Invoke-PowerForgePublicReleaseOperation.ps1");
+        var script = string.Join("\n", new[]
+        {
+            Read(root, "Build", "Invoke-PowerForgePublicRelease.ps1"),
+            operation,
+            Read(root, "Build", "Private", "Invoke-PowerForgeReleaseTool.ps1"),
+            Read(root, "Build", "Private", "Get-PowerForgePublicReleaseCredentials.ps1"),
+            Read(root, "Build", "Private", "Manage-PowerForgePublicReleaseReceipt.ps1"),
+            Read(root, "Build", "Private", "Write-PowerForgePublicReleaseProvenance.ps1")
+        });
         var buildProject = Read(root, "Build", "Build-Project.ps1");
         var sourceState = Read(root, "Build", "Private", "Get-PowerForgeReleaseSourceState.ps1");
         var evidenceWorkspace = Read(root, "Build", "Private", "New-PowerForgeReleaseEvidenceWorkspace.ps1");
@@ -117,9 +126,9 @@ public sealed partial class AppleReleaseWorkflowTests
         Assert.Contains("Get-PowerForgeReleasePackageIds", script, StringComparison.Ordinal);
         Assert.Contains("PowerForge.ReleaseProvenance.json", script, StringComparison.Ordinal);
         Assert.Contains("PowerForge.ReleaseProvenance.psd1", script, StringComparison.Ordinal);
-        Assert.Contains("moduleName    = [string] $releaseConfig.Module.ModuleName", script, StringComparison.Ordinal);
+        Assert.Contains("moduleName    = $moduleName", script, StringComparison.Ordinal);
         Assert.Contains("commit        = $ExpectedCommit", script, StringComparison.Ordinal);
-        Assert.Contains("sourceDirty   = $sourceDirty", script, StringComparison.Ordinal);
+        Assert.Contains("sourceDirty   = $SourceDirty", script, StringComparison.Ordinal);
         Assert.Contains("Get-PowerForgeReleaseSourceState", script, StringComparison.Ordinal);
         Assert.Contains("$generatedProvenancePaths = @(if ($Operation -eq 'Publish')", script, StringComparison.Ordinal);
         Assert.Contains("Resolve-PowerForgeEffectiveConfigurationReferences", script, StringComparison.Ordinal);
@@ -135,18 +144,17 @@ public sealed partial class AppleReleaseWorkflowTests
         Assert.Contains("[Guid]::NewGuid().ToString('N')", evidenceWorkspace, StringComparison.Ordinal);
         Assert.Contains("EffectiveConfigSha256", script, StringComparison.Ordinal);
         Assert.DoesNotContain("Remove-Item -LiteralPath $effectiveConfigPath", script, StringComparison.Ordinal);
-        Assert.Contains("$moduleProvenanceCreated", script, StringComparison.Ordinal);
-        Assert.Contains("$moduleSignedProvenanceCreated", script, StringComparison.Ordinal);
+        Assert.Contains("foreach ($path in $createdProvenance)", operation, StringComparison.Ordinal);
         Assert.Contains("ReceiptPath must stay outside the release checkout", script, StringComparison.Ordinal);
         Assert.Contains("Test-PowerForgeTrackedReleaseReceipt", script, StringComparison.Ordinal);
         Assert.Contains("ReceiptPath must not identify a tracked repository file", script, StringComparison.Ordinal);
         Assert.True(
-            script.IndexOf("Get-PowerForgeReleaseSourceState", StringComparison.Ordinal) <
-            script.IndexOf("New-Item -ItemType Directory -Path $receiptDirectory", StringComparison.Ordinal),
+            operation.IndexOf("$sourceState = Get-PowerForgeReleaseSourceState", StringComparison.Ordinal) <
+            operation.IndexOf("Initialize-PowerForgePublicReleaseReceipt", StringComparison.Ordinal),
             "Release receipts must not be created until the checkout is proven clean.");
         Assert.True(
-            script.IndexOf("Remove-Item -LiteralPath $ReceiptPath", StringComparison.Ordinal) <
-            script.IndexOf("$buildProcess = Invoke-PowerForgeReleaseBuildProcess", StringComparison.Ordinal),
+            operation.IndexOf("Initialize-PowerForgePublicReleaseReceipt", StringComparison.Ordinal) <
+            operation.IndexOf("$buildProcess = Invoke-PowerForgeReleaseToolBuild", StringComparison.Ordinal),
             "A prior untracked receipt must be removed before portable provenance is captured.");
         Assert.DoesNotContain("Status         = 'Running'", script, StringComparison.Ordinal);
         Assert.Contains("\"PowerForge.ReleaseProvenance.json\"", moduleConfig, StringComparison.Ordinal);
@@ -536,23 +544,8 @@ public sealed partial class AppleReleaseWorkflowTests
         try
         {
             string buildDirectory = Path.Combine(repository.FullName, "Build");
-            string privateDirectory = Path.Combine(buildDirectory, "Private");
-            Directory.CreateDirectory(privateDirectory);
-            File.Copy(
-                Path.Combine(root, "Build", "Invoke-PowerForgePublicRelease.ps1"),
-                Path.Combine(buildDirectory, "Invoke-PowerForgePublicRelease.ps1"));
-            File.Copy(
-                Path.Combine(root, "Build", "release.json"),
-                Path.Combine(buildDirectory, "release.json"));
-            File.Copy(
-                Path.Combine(root, "Build", "Private", "Get-PowerForgeReleaseSourceState.ps1"),
-                Path.Combine(privateDirectory, "Get-PowerForgeReleaseSourceState.ps1"));
-            File.Copy(
-                Path.Combine(root, "Build", "Private", "Test-PowerForgeTrackedReleaseReceipt.ps1"),
-                Path.Combine(privateDirectory, "Test-PowerForgeTrackedReleaseReceipt.ps1"));
-            File.Copy(
-                Path.Combine(root, "Build", "Private", "New-PowerForgeReleaseEvidenceWorkspace.ps1"),
-                Path.Combine(privateDirectory, "New-PowerForgeReleaseEvidenceWorkspace.ps1"));
+            CopyPublicReleaseHostFiles(root, buildDirectory);
+            File.WriteAllText(Path.Combine(buildDirectory, "release.json"), "{}");
             Run("git", repository.FullName, "init").EnsureSuccess();
             Run("git", repository.FullName, "config", "user.email", "powerforge-tests@example.invalid").EnsureSuccess();
             Run("git", repository.FullName, "config", "user.name", "PowerForge Tests").EnsureSuccess();
@@ -576,7 +569,7 @@ public sealed partial class AppleReleaseWorkflowTests
                 receiptPath);
 
             Assert.NotEqual(0, result.ExitCode);
-            Assert.True(File.Exists(receiptPath));
+            Assert.True(File.Exists(receiptPath), result.StandardError);
             var receipt = File.ReadAllText(receiptPath);
             Assert.Contains("\"Status\": \"Failed\"", receipt, StringComparison.Ordinal);
             Assert.Contains("\"Stage\": \"Preflight\"", receipt, StringComparison.Ordinal);
@@ -605,16 +598,7 @@ public sealed partial class AppleReleaseWorkflowTests
             Directory.CreateDirectory(releaseBuildDirectory);
             string scriptPath = Path.Combine(toolBuildDirectory, "Invoke-PowerForgePublicRelease.ps1");
             string configPath = Path.Combine(releaseBuildDirectory, "release.json");
-            File.Copy(Path.Combine(sourceRoot, "Build", "Invoke-PowerForgePublicRelease.ps1"), scriptPath);
-            File.Copy(
-                Path.Combine(sourceRoot, "Build", "Private", "Get-PowerForgeReleaseSourceState.ps1"),
-                Path.Combine(toolPrivateDirectory, "Get-PowerForgeReleaseSourceState.ps1"));
-            File.Copy(
-                Path.Combine(sourceRoot, "Build", "Private", "Test-PowerForgeTrackedReleaseReceipt.ps1"),
-                Path.Combine(toolPrivateDirectory, "Test-PowerForgeTrackedReleaseReceipt.ps1"));
-            File.Copy(
-                Path.Combine(sourceRoot, "Build", "Private", "New-PowerForgeReleaseEvidenceWorkspace.ps1"),
-                Path.Combine(toolPrivateDirectory, "New-PowerForgeReleaseEvidenceWorkspace.ps1"));
+            CopyPublicReleaseHostFiles(sourceRoot, toolBuildDirectory);
             File.WriteAllText(configPath, "{}");
 
             foreach (var repository in new[] { toolRepository, releaseRepository })
@@ -682,16 +666,7 @@ public sealed partial class AppleReleaseWorkflowTests
             Directory.CreateDirectory(releaseBuildDirectory);
             string scriptPath = Path.Combine(toolBuildDirectory, "Invoke-PowerForgePublicRelease.ps1");
             string configPath = Path.Combine(releaseBuildDirectory, "release.json");
-            File.Copy(Path.Combine(sourceRoot, "Build", "Invoke-PowerForgePublicRelease.ps1"), scriptPath);
-            File.Copy(
-                Path.Combine(sourceRoot, "Build", "Private", "Get-PowerForgeReleaseSourceState.ps1"),
-                Path.Combine(toolPrivateDirectory, "Get-PowerForgeReleaseSourceState.ps1"));
-            File.Copy(
-                Path.Combine(sourceRoot, "Build", "Private", "Test-PowerForgeTrackedReleaseReceipt.ps1"),
-                Path.Combine(toolPrivateDirectory, "Test-PowerForgeTrackedReleaseReceipt.ps1"));
-            File.Copy(
-                Path.Combine(sourceRoot, "Build", "Private", "New-PowerForgeReleaseEvidenceWorkspace.ps1"),
-                Path.Combine(toolPrivateDirectory, "New-PowerForgeReleaseEvidenceWorkspace.ps1"));
+            CopyPublicReleaseHostFiles(sourceRoot, toolBuildDirectory);
             File.WriteAllText(configPath, "{}");
 
             foreach (var repository in new[] { toolRepository, releaseRepository })
@@ -750,21 +725,10 @@ public sealed partial class AppleReleaseWorkflowTests
         try
         {
             string buildDirectory = Path.Combine(repository.FullName, "Build");
-            string privateDirectory = Path.Combine(buildDirectory, "Private");
-            Directory.CreateDirectory(privateDirectory);
             string scriptPath = Path.Combine(buildDirectory, "Invoke-PowerForgePublicRelease.ps1");
             string configPath = Path.Combine(buildDirectory, "release.json");
             string receiptPath = Path.Combine(receiptDirectory.FullName, "positional.json");
-            File.Copy(Path.Combine(sourceRoot, "Build", "Invoke-PowerForgePublicRelease.ps1"), scriptPath);
-            File.Copy(
-                Path.Combine(sourceRoot, "Build", "Private", "Get-PowerForgeReleaseSourceState.ps1"),
-                Path.Combine(privateDirectory, "Get-PowerForgeReleaseSourceState.ps1"));
-            File.Copy(
-                Path.Combine(sourceRoot, "Build", "Private", "Test-PowerForgeTrackedReleaseReceipt.ps1"),
-                Path.Combine(privateDirectory, "Test-PowerForgeTrackedReleaseReceipt.ps1"));
-            File.Copy(
-                Path.Combine(sourceRoot, "Build", "Private", "New-PowerForgeReleaseEvidenceWorkspace.ps1"),
-                Path.Combine(privateDirectory, "New-PowerForgeReleaseEvidenceWorkspace.ps1"));
+            CopyPublicReleaseHostFiles(sourceRoot, buildDirectory);
             File.WriteAllText(configPath, "{}");
             Run("git", repository.FullName, "init").EnsureSuccess();
             Run("git", repository.FullName, "config", "user.email", "powerforge-tests@example.invalid").EnsureSuccess();
@@ -848,7 +812,7 @@ public sealed partial class AppleReleaseWorkflowTests
             Directory.CreateDirectory(buildDirectory);
             string scriptPath = Path.Combine(buildDirectory, "Invoke-PowerForgePublicRelease.ps1");
             string trackedInputPath = Path.Combine(buildDirectory, "release.json");
-            File.Copy(Path.Combine(sourceRoot, "Build", "Invoke-PowerForgePublicRelease.ps1"), scriptPath);
+            CopyPublicReleaseHostFiles(sourceRoot, buildDirectory);
             File.WriteAllText(trackedInputPath, "tracked-input");
             Run("git", repository.FullName, "init").EnsureSuccess();
             Run("git", repository.FullName, "config", "user.email", "powerforge-tests@example.invalid").EnsureSuccess();
@@ -1010,16 +974,7 @@ public sealed partial class AppleReleaseWorkflowTests
             string scriptPath = Path.Combine(buildDirectory, "Invoke-PowerForgePublicRelease.ps1");
             string configPath = Path.Combine(buildDirectory, "release.json");
             string receiptPath = Path.Combine(receiptDirectory, "tracked-release.json");
-            File.Copy(Path.Combine(sourceRoot, "Build", "Invoke-PowerForgePublicRelease.ps1"), scriptPath);
-            File.Copy(
-                Path.Combine(sourceRoot, "Build", "Private", "Get-PowerForgeReleaseSourceState.ps1"),
-                Path.Combine(privateDirectory, "Get-PowerForgeReleaseSourceState.ps1"));
-            File.Copy(
-                Path.Combine(sourceRoot, "Build", "Private", "Test-PowerForgeTrackedReleaseReceipt.ps1"),
-                Path.Combine(privateDirectory, "Test-PowerForgeTrackedReleaseReceipt.ps1"));
-            File.Copy(
-                Path.Combine(sourceRoot, "Build", "Private", "New-PowerForgeReleaseEvidenceWorkspace.ps1"),
-                Path.Combine(privateDirectory, "New-PowerForgeReleaseEvidenceWorkspace.ps1"));
+            CopyPublicReleaseHostFiles(sourceRoot, buildDirectory);
             File.WriteAllText(configPath, "{}");
             File.WriteAllText(receiptPath, "tracked-receipt");
             Run("git", repository.FullName, "init").EnsureSuccess();
@@ -1056,5 +1011,17 @@ public sealed partial class AppleReleaseWorkflowTests
         {
             try { repository.Delete(recursive: true); } catch { }
         }
+    }
+
+    private static void CopyPublicReleaseHostFiles(string sourceRoot, string buildDirectory)
+    {
+        var sourceBuild = Path.Combine(sourceRoot, "Build");
+        var privateDirectory = Path.Combine(buildDirectory, "Private");
+        Directory.CreateDirectory(privateDirectory);
+        File.Copy(
+            Path.Combine(sourceBuild, "Invoke-PowerForgePublicRelease.ps1"),
+            Path.Combine(buildDirectory, "Invoke-PowerForgePublicRelease.ps1"));
+        foreach (var helper in Directory.EnumerateFiles(Path.Combine(sourceBuild, "Private"), "*.ps1"))
+            File.Copy(helper, Path.Combine(privateDirectory, Path.GetFileName(helper)));
     }
 }

@@ -1,3 +1,5 @@
+. (Join-Path $PSScriptRoot 'Get-PowerForgeReleasePackageIds.ps1')
+
 function Assert-PowerForgeCommittedReleaseVersion {
     [CmdletBinding()]
     param(
@@ -9,10 +11,13 @@ function Assert-PowerForgeCommittedReleaseVersion {
         [string] $Version,
 
         [Parameter(Mandatory)]
-        [psobject] $ReleaseConfig
+        [psobject] $ReleaseConfig,
+
+        [string] $ManifestPath = (Join-Path $RepositoryRoot 'Module/PSPublishModule.psd1'),
+
+        [string[]] $ProjectPaths
     )
 
-    $manifestPath = Join-Path (Join-Path $RepositoryRoot 'Module') 'PSPublishModule.psd1'
     if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
         throw "The committed module manifest is unavailable: $manifestPath"
     }
@@ -21,31 +26,14 @@ function Assert-PowerForgeCommittedReleaseVersion {
         throw "Publish requires committed module version '$Version'; the manifest contains '$($manifest.ModuleVersion)'."
     }
 
-    $tracks = @($ReleaseConfig.Packages.VersionTracks.PSObject.Properties)
-    if ($tracks.Count -eq 0) {
-        throw 'The release configuration does not declare any package version tracks.'
+    if (-not $PSBoundParameters.ContainsKey('ProjectPaths')) {
+        $ProjectPaths = @(Get-PowerForgeReleaseProjectPaths -ReleaseConfig $ReleaseConfig -RepositoryRoot $RepositoryRoot)
     }
-
-    $projectNames = foreach ($track in $tracks) {
-        [string] $track.Value.AnchorProject
-        @($track.Value.Projects) | ForEach-Object { [string] $_ }
-    }
-    $projectNames = @($projectNames |
-        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
-        Select-Object -Unique)
-    if ($projectNames.Count -eq 0) {
+    if ($projectPaths.Count -eq 0) {
         throw 'The release configuration does not resolve any package projects.'
     }
 
-    foreach ($projectName in $projectNames) {
-        if ($projectName -notmatch '^[A-Za-z0-9_.-]+$') {
-            throw "Release project name contains unsupported characters: $projectName"
-        }
-        $projectPath = Join-Path (Join-Path $RepositoryRoot $projectName) "$projectName.csproj"
-        if (-not (Test-Path -LiteralPath $projectPath -PathType Leaf)) {
-            throw "The committed release project is unavailable: $projectPath"
-        }
-
+    foreach ($projectPath in $projectPaths) {
         [xml] $project = Get-Content -Raw -LiteralPath $projectPath
         $committedVersions = @($project.Project.PropertyGroup |
             ForEach-Object {
