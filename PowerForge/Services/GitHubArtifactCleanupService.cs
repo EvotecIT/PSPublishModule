@@ -170,7 +170,7 @@ public sealed class GitHubArtifactCleanupService
         return result;
     }
 
-    private sealed class GitHubArtifactRecord
+    private sealed record GitHubArtifactRecord
     {
         public long Id { get; set; }
         public string Name { get; set; } = string.Empty;
@@ -242,7 +242,22 @@ public sealed class GitHubArtifactCleanupService
         {
             try
             {
-                return ListArtifactsAttempt(apiBaseUri, repository, token, pageSize, exactIncludeNames);
+                var artifacts = ListArtifactsAttempt(apiBaseUri, repository, token, pageSize, exactIncludeNames, out var shortTerminalPage);
+                if (!shortTerminalPage)
+                    return artifacts;
+
+                var verificationPageSize = pageSize == 100 ? 50 : 100;
+                var verified = ListArtifactsAttempt(apiBaseUri, repository, token, verificationPageSize, exactIncludeNames, out shortTerminalPage);
+                if (!shortTerminalPage)
+                    return verified;
+
+                if (!artifacts.OrderBy(a => a.Id).SequenceEqual(verified.OrderBy(a => a.Id)))
+                    throw new ArtifactListingChangedException("GitHub artifact records changed when verifying the terminal page; no deletions were attempted.");
+
+                // Only records with enough newer copies in this inventory qualify for pruning.
+                // Omitting records can retain more artifacts, but cannot make another artifact qualify.
+                _logger.Warn($"GitHub reported more artifacts than it returned. Two scans with different page sizes confirmed the same {verified.Length} artifact records.");
+                return verified;
             }
             catch (ArtifactListingChangedException exception)
             {
@@ -261,8 +276,10 @@ public sealed class GitHubArtifactCleanupService
         public ArtifactListingChangedException(string message) : base(message) { }
     }
 
-    private GitHubArtifactRecord[] ListArtifactsAttempt(Uri apiBaseUri, string repository, string token, int pageSize, string[] exactIncludeNames)
+    private GitHubArtifactRecord[] ListArtifactsAttempt(Uri apiBaseUri, string repository, string token, int pageSize,
+        string[] exactIncludeNames, out bool shortTerminalPage)
     {
+        shortTerminalPage = false;
         var records = new List<GitHubArtifactRecord>();
         var seenIds = new HashSet<long>();
         var names = exactIncludeNames.Length == 0 ? new string?[] { null } : exactIncludeNames;
@@ -271,6 +288,7 @@ public sealed class GitHubArtifactCleanupService
             var page = 1;
             var listedForName = 0;
             int? totalCount = null;
+            var previousPageAdvertisedNext = false;
             while (true)
             {
                 var query = $"actions/artifacts?per_page={pageSize}&page={page}";
@@ -319,14 +337,27 @@ public sealed class GitHubArtifactCleanupService
                     throw new ArtifactListingChangedException("GitHub artifact listing exceeded total_count; no deletions were attempted.");
                 if (listedForName == totalCount.Value)
                     break;
+                var advertisesNext = HasNextPage(response);
                 if (pageCount < pageSize)
-                    throw new ArtifactListingChangedException("GitHub artifact listing ended before total_count was reached; no deletions were attempted.");
+                {
+                    if (advertisesNext || (pageCount == 0 && previousPageAdvertisedNext))
+                        throw new ArtifactListingChangedException("GitHub artifact listing ended before total_count was reached; no deletions were attempted.");
+
+                    shortTerminalPage = true;
+                    break;
+                }
+
+                previousPageAdvertisedNext = advertisesNext;
                 page++;
             }
         }
 
         return records.ToArray();
     }
+
+    private static bool HasNextPage(HttpResponseMessage response)
+        => response.Headers.TryGetValues("Link", out var links) &&
+           links.Any(link => link.IndexOf("rel=\"next\"", StringComparison.OrdinalIgnoreCase) >= 0);
 
     private (bool Ok, int? StatusCode, string? Error) DeleteArtifact(Uri apiBaseUri, string repository, string token, long artifactId)
     {
@@ -434,6 +465,10 @@ public sealed class GitHubArtifactCleanupService
 
     private static GitHubArtifactRecord ParseArtifact(JsonElement artifact)
     {
+        if (!TryGetProperty(artifact, "expired", out var expired) ||
+            expired.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new InvalidOperationException("GitHub artifact listing contained an artifact without a valid expired flag; no deletions were attempted.");
+
         var workflowRunId = TryGetProperty(artifact, "workflow_run", out var workflowElement) &&
                             workflowElement.ValueKind == JsonValueKind.Object &&
                             TryGetProperty(workflowElement, "id", out var workflowIdElement) &&
@@ -446,7 +481,7 @@ public sealed class GitHubArtifactCleanupService
             Id = TryGetInt64(artifact, "id"),
             Name = TryGetString(artifact, "name") ?? string.Empty,
             SizeInBytes = TryGetInt64(artifact, "size_in_bytes"),
-            Expired = TryGetBool(artifact, "expired"),
+            Expired = expired.GetBoolean(),
             CreatedAt = TryGetDateTimeOffset(artifact, "created_at"),
             UpdatedAt = TryGetDateTimeOffset(artifact, "updated_at"),
             WorkflowRunId = workflowRunId
@@ -479,19 +514,6 @@ public sealed class GitHubArtifactCleanupService
             return 0;
 
         return value.TryGetInt64(out var parsed) ? parsed : 0;
-    }
-
-    private static bool TryGetBool(JsonElement element, string propertyName)
-    {
-        if (!TryGetProperty(element, propertyName, out var value))
-            return false;
-
-        return value.ValueKind switch
-        {
-            JsonValueKind.True => true,
-            JsonValueKind.False => false,
-            _ => false
-        };
     }
 
     private static DateTimeOffset? TryGetDateTimeOffset(JsonElement element, string propertyName)
