@@ -3,6 +3,7 @@ using System.Management.Automation;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using PowerForge;
+using PowerForge.ConsoleUi;
 
 namespace PSPublishModule;
 
@@ -10,7 +11,7 @@ namespace PSPublishModule;
 // Warnings raised on the pipeline thread go through WriteWarning, so -WarningAction and $WarningPreference apply.
 // A synchronous cmdlet cannot write from another thread (process output readers, timers), so those warnings go to
 // the wrapped logger instead of throwing.
-internal sealed class CmdletWarningLogger(PSCmdlet cmdlet, ILogger output) : ILogger, IAdvisoryWarningLogger
+internal sealed class CmdletWarningLogger(PSCmdlet cmdlet, ILogger output, TerminalOutputLogger? quietReleaseOutput = null) : ILogger, IAdvisoryWarningLogger, IReleaseStatusLogger
 {
     private readonly int _pipelineThread = Thread.CurrentThread.ManagedThreadId;
     private ExceptionDispatchInfo? _warningStop;
@@ -19,6 +20,13 @@ internal sealed class CmdletWarningLogger(PSCmdlet cmdlet, ILogger output) : ILo
     public void Success(string message) => output.Success(message);
     public void Error(string message) => output.Error(message);
     public void Verbose(string message) => output.Verbose(message);
+    public void WriteReleaseStatus(ReleaseStatusKind kind, string destination, string detail)
+    {
+        if (quietReleaseOutput is not null && kind is ReleaseStatusKind.Warning or ReleaseStatusKind.Failure)
+            quietReleaseOutput.WriteReleaseStatus(kind, destination, detail);
+        else
+            output.ReleaseStatus(kind, destination, detail);
+    }
     public void Warn(string message)
     {
         if (cmdlet is not AsyncPSCmdlet && Thread.CurrentThread.ManagedThreadId != _pipelineThread)

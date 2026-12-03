@@ -61,9 +61,13 @@ public sealed partial class GitHubReleasePublisherTests
     }
 
     [Theory]
-    [InlineData("Unrelated notes", false)]
-    [InlineData("- Prepared change.\r\n\r\n## Generated notes", true)]
-    public async Task PublishRelease_ValidatesPreparedChangelogWhenReusingRelease(string releasedBody, bool expectedMatch)
+    [InlineData("Unrelated notes", true, false, false)]
+    [InlineData("- Prepared change.\r\n\r\n## Generated notes", true, false, true)]
+    [InlineData("- Prepared change.\r\n\r\n## Generated notes", false, false, false)]
+    [InlineData("- Prepared change.\r\n\r\n## Generated notes", false, true, true)]
+    [InlineData("Unrelated notes", false, true, false)]
+    public async Task PublishRelease_ValidatesPreparedChangelogWhenReusingRelease(
+        string releasedBody, bool generateReleaseNotes, bool acceptGeneratedNotesOnReuse, bool expectedMatch)
     {
         using var listener = new HttpListener();
         string apiBaseUrl = $"http://127.0.0.1:{GetAvailablePort()}/";
@@ -91,8 +95,8 @@ public sealed partial class GitHubReleasePublisherTests
         {
             Owner = "EvotecIT", Repository = "example", Token = "fixture",
             ApiBaseUrl = apiBaseUrl, TagName = "v1.2.3", ReleaseNotes = "- Prepared change.",
-            GenerateReleaseNotes = true, ReuseExistingReleaseOnConflict = true,
-            RequireExpectedExistingRelease = true, ExpectedExistingReleaseId = 42,
+            GenerateReleaseNotes = generateReleaseNotes, AcceptGeneratedNotesOnReuse = acceptGeneratedNotesOnReuse,
+            ReuseExistingReleaseOnConflict = true, RequireExpectedExistingRelease = true, ExpectedExistingReleaseId = 42,
             RequireReleaseNotesMatchOnReuse = true
         };
 

@@ -105,6 +105,11 @@ public sealed partial class ModulePipelineRunner
                 $"Another coordinated release is already active for module '{plan.ModuleName}' and project '{plan.ProjectRoot}'.",
                 ex);
         }
+        if (state.PlannedSynchronizedOperationCount > 0)
+        {
+            state.CoordinatedReleaseLogPath = Path.ChangeExtension(checkpointPath, ".log");
+            AppendCoordinatedReleaseLog(state, $"Run started for {plan.ModuleName}.");
+        }
     }
 
     private static void ExitSynchronizedReleaseCheckpointScope(ModulePipelineRunState state)
@@ -239,6 +244,7 @@ public sealed partial class ModulePipelineRunner
             !IsValidSynchronizedGitHubReleaseCheckpoints(previous) ||
             !IsValidSynchronizedGitHubReleaseCheckpoints(candidate) ||
             !IsSynchronizedGitHubReleaseCheckpointSubset(previous.GitHubReleases, candidate.GitHubReleases) ||
+            !CanAdvanceOperationDiagnostics(previous, candidate) ||
             previous.NuGetPackageCounts is null || candidate.NuGetPackageCounts is null ||
             !previous.NuGetPackageCounts.All(entry =>
                 candidate.NuGetPackageCounts.TryGetValue(entry.Key, out int count) && count == entry.Value) ||
@@ -444,6 +450,8 @@ public sealed partial class ModulePipelineRunner
         public string[] CompletedOperations { get; set; } = Array.Empty<string>();
         public bool AuxiliaryRemoteSideEffectsObserved { get; set; }
         public string[] OperationFingerprints { get; set; } = Array.Empty<string>();
+        public Dictionary<string, int> OperationAttempts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, CoordinatedOperationFailure> OperationFailures { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, int> NuGetPackageCounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public string? PrimaryVersionProjectName { get; set; }
         public string? RequestedVersion { get; set; }

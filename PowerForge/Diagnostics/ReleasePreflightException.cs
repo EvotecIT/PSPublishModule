@@ -14,8 +14,7 @@ internal sealed class ReleasePreflightException : InvalidOperationException
 
     internal void Report(ILogger logger)
     {
-        logger.Error(Status);
-        logger.Info(NextAction);
+        logger.ReleaseStatus(ReleaseStatusKind.Failure, "Release preflight", Status + " · " + NextAction);
         if (logger.IsVerbose)
             logger.Verbose(ToString());
     }

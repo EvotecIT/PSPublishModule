@@ -41,7 +41,8 @@ public sealed partial class ModulePipelineRunner
         }
 
         MarkSynchronizedReleaseOperationCompleted(state, operationKey,
-            ResolveSynchronizedGitHubReleaseCheckpoints(state, segment, destination, operationKey));
+            ResolveSynchronizedGitHubReleaseCheckpoints(state, segment, destination, operationKey),
+            destination == PackageBuildPublishDestination.NuGet ? "NuGet" : "GitHub");
     }
 
     private static PublishVerificationRequest[] NuGetVerificationTargets(DotNetRepositoryReleaseResult? release)
@@ -145,7 +146,7 @@ public sealed partial class ModulePipelineRunner
         var recorded = state.SynchronizedReleaseCheckpoint?.VerificationTargets ?? state.VerificationTargets;
         IEnumerable<PublishVerificationRequest> targets = recorded.Values.SelectMany(static entries => entries);
         if (state.SynchronizedReleaseCheckpoint is { } checkpoint &&
-            checkpoint.CompletedOperations.Any(operation => !recorded.ContainsKey(operation)))
+            checkpoint.CompletedOperations.Any(operation => operation != ChangelogOperationKey && !recorded.ContainsKey(operation)))
             targets = targets.Append(UnrecordedVerificationTarget());
 
         var checks = targets.GroupBy(static target => (target.TargetKind, target.Destination, target.TargetName))
@@ -186,9 +187,17 @@ public sealed partial class ModulePipelineRunner
         }
         catch (Exception ex)
         {
-            string recovery = state.SynchronizedReleaseCheckpoint is null
-                ? string.Empty : " Fix report storage and run Publish again to finish the release.";
-            WarnPublishedVerification($"Publication finished, but the verification report could not be saved: {ex.Message}{recovery}");
+            if (state.SynchronizedReleaseCheckpoint is not null)
+            {
+                AppendCoordinatedReleaseLog(state, $"Release verification · {ex.Message}");
+                ReportCoordinatedReleaseStatus(state, ReleaseStatusKind.Warning, "Release verification",
+                    "Could not save the verification report · fix the report directory and run Publish again.");
+                _logger.Verbose(ex.Message);
+            }
+            else
+            {
+                WarnPublishedVerification($"Publication finished, but the verification report could not be saved: {ex.Message}");
+            }
             return false;
         }
     }

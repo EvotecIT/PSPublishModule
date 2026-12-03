@@ -11,6 +11,9 @@ internal sealed class ReleaseChangelog
     private static readonly Regex Heading = new(@"^ {0,3}(#{1,6})[ \t]+(.+?)\s*$", RegexOptions.CultureInvariant);
     private static readonly Regex Fence = new(@"^ {0,3}([~\x60]{3,})(.*)$", RegexOptions.CultureInvariant);
     private static readonly Regex Comments = new(@"<!--[\s\S]*?-->", RegexOptions.CultureInvariant);
+    private static readonly Regex ListEntry = new(@"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\S", RegexOptions.CultureInvariant);
+    private static readonly Regex TablePipe = new(@"(?<!\\)\|", RegexOptions.CultureInvariant);
+    private static readonly Regex DelimiterCell = new(@"^[ \t]*:?-+:?[ \t]*$", RegexOptions.CultureInvariant);
 
     private readonly string _path;
     private readonly byte[] _original;
@@ -68,28 +71,25 @@ internal sealed class ReleaseChangelog
         int end = FindEnd(headings, unreleased[0], lines.Length);
         string body = ReadBody(lines, unreleased[0].Index, end);
         bool hasEntries = HasEntries(body);
-        if (existing.Length > 1 || (existing.Length == 1 && hasEntries))
+        int existingEnd = existing.Length == 1 ? FindEnd(headings, existing[0], lines.Length) : -1;
+        string existingBody = existingEnd >= 0 ? ReadBody(lines, existing[0].Index, existingEnd) : string.Empty;
+        bool existingHasEntries = HasEntries(existingBody);
+        if (existing.Length > 1 || (existingHasEntries && hasEntries))
             throw new ReleasePreflightException($"Changelog {label} has conflicting entries for {version}.",
                 "Merge the entries into one section and leave Unreleased empty.");
 
-        if (existing.Length == 1)
-        {
-            string existingBody = ReadBody(lines, existing[0].Index, FindEnd(headings, existing[0], lines.Length));
-            body = HasEntries(existingBody) ? existingBody : string.Empty;
-        }
-        if (!HasEntries(body))
+        if (existingHasEntries)
+            return new ReleaseChangelog(path, original, original, existingBody);
+        if (!hasEntries)
         {
             if (configuration.RequireEntries)
                 throw new ReleasePreflightException($"Changelog {label} has no entries for this release.",
                     $"Add release notes under {heading}, then run Publish again.");
             return new ReleaseChangelog(path, original, original, null);
         }
-        if (existing.Length == 1)
-            return new ReleaseChangelog(path, original, original, body);
-
-        string[] updatedLines = lines.Take(unreleased[0].Index + 1)
-            .Concat(new[] { "", formattedHeading, "", body, "" })
-            .Concat(lines.Skip(end)).ToArray();
+        string[] updatedLines = existingEnd < 0
+            ? lines.Take(unreleased[0].Index + 1).Concat(new[] { "", formattedHeading, "", body, "" }).Concat(lines.Skip(end)).ToArray()
+            : FillExistingVersionSection(lines, unreleased[0].Index, end, existing[0].Index, existingEnd, body);
         string updatedText = string.Join("\n", updatedLines).Replace("\n", newline);
         if (hasBom)
             updatedText = "\uFEFF" + updatedText;
@@ -184,8 +184,51 @@ internal sealed class ReleaseChangelog
         => Comments.Replace(text, match => new string('\n', match.Value.Count(c => c == '\n')));
 
     private static bool HasEntries(string body)
-        => OutsideFences(RemoveComments(body).Split('\n')).Any(line =>
-            Regex.IsMatch(line.Text, @"^[ \t]*(?:[-*+]|\||\d+[.)])[ \t]+\S", RegexOptions.CultureInvariant));
+    {
+        string previous = string.Empty;
+        int previousIndex = -2;
+        foreach (var (line, index) in OutsideFences(RemoveComments(body).Split('\n')))
+        {
+            if (ListEntry.IsMatch(line))
+                return true;
+            if (index == previousIndex + 1 && TablePipe.IsMatch(previous) && TablePipe.IsMatch(line))
+            {
+                string[] header = ReadTableCells(previous);
+                string[] delimiter = ReadTableCells(line);
+                if (header.Length == delimiter.Length && header.Any(cell => !string.IsNullOrWhiteSpace(cell)) &&
+                    delimiter.All(cell => DelimiterCell.IsMatch(cell)))
+                    return true;
+            }
+            previous = line;
+            previousIndex = index;
+        }
+        return false;
+    }
+
+    private static string[] ReadTableCells(string row)
+    {
+        string[] cells = TablePipe.Split(row.Trim());
+        int first = cells[0].Length == 0 ? 1 : 0;
+        int last = cells.Length - (cells[cells.Length - 1].Length == 0 ? 1 : 0);
+        return cells.Skip(first).Take(last - first).ToArray();
+    }
+
+    private static string[] FillExistingVersionSection(string[] lines, int unreleasedStart, int unreleasedEnd,
+        int versionStart, int versionEnd, string notes)
+    {
+        var sections = new[]
+        {
+            (Start: unreleasedStart, End: unreleasedEnd, Body: new[] { "" }),
+            (Start: versionStart, End: versionEnd, Body: new[] { "", notes, "" })
+        };
+        var updated = lines.ToList();
+        foreach (var section in sections.OrderByDescending(section => section.Start))
+        {
+            updated.RemoveRange(section.Start + 1, section.End - section.Start - 1);
+            updated.InsertRange(section.Start + 1, section.Body);
+        }
+        return updated.ToArray();
+    }
 
     private static string ReadBody(string[] lines, int start, int end)
     {

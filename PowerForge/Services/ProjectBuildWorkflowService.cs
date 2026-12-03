@@ -100,6 +100,16 @@ internal sealed class ProjectBuildWorkflowService
         return workflow;
     }
 
+    private static void VerifyChangelogVersion(ProjectBuildConfiguration config, DotNetRepositoryReleaseResult release, string preparedVersion)
+    {
+        if (!PackageVersionUtility.TryNormalizeExact(ResolveReleaseVersion(config, release), out var actualVersion) ||
+            !string.Equals(preparedVersion, actualVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ReleasePreflightException($"The package build no longer resolves the prepared changelog version {preparedVersion}.",
+                "Align the effective package version and the release version, then run Publish again.");
+        }
+    }
+
     private static string? ResolveReleaseVersion(ProjectBuildConfiguration config, DotNetRepositoryReleaseResult? release)
     {
         if (release is null)
@@ -210,6 +220,7 @@ internal sealed class ProjectBuildWorkflowService
         }
 
         ReleaseChangelog? changelog = null;
+        string? preparedChangelogVersion = null;
         if (preflightErrors.Count == 0 && !deferPublishing && !preparation.StageNuget && !coordinatedReleaseCheckpointActive &&
             (preparation.PublishNuget || preparation.PublishGitHub) && config.Changelog is { } configuration)
         {
@@ -223,6 +234,8 @@ internal sealed class ProjectBuildWorkflowService
                     ?? (preparation.RootPath ?? configDir);
                 changelog = ReleaseChangelog.Prepare(configuration, root, exactVersion, DateTimeOffset.UtcNow);
                 changelog.VerifyUnchangedForPublication(changelog.OriginalHash);
+                preparedChangelogVersion = exactVersion;
+                spec.VerifyReleaseVersionBeforePublishing = result => VerifyChangelogVersion(config, result, exactVersion);
             }
             catch (ReleasePreflightException ex)
             {
@@ -264,6 +277,18 @@ internal sealed class ProjectBuildWorkflowService
                 releaseFailureReport);
 
         var result = new ProjectBuildResult { Release = release };
+        if (release is { Success: true } && preparedChangelogVersion is not null)
+        {
+            try
+            {
+                VerifyChangelogVersion(config, release, preparedChangelogVersion);
+            }
+            catch (ReleasePreflightException error)
+            {
+                result.ErrorMessage = error.Message;
+                return new ProjectBuildWorkflowResult { Result = result };
+            }
+        }
 
         if (release is null || !release.Success)
         {
@@ -323,6 +348,7 @@ internal sealed class ProjectBuildWorkflowService
             StagedNuGetAssets = stagedAssets,
             GenerateReleaseNotes = config.GitHubGenerateReleaseNotes,
             ReleaseNotes = config.CoordinatedReleaseNotes ?? changelog?.Notes,
+            AcceptGeneratedNotesOnReuse = config.CoordinatedReleaseNotes is not null,
             PublishFailFast = spec.PublishFailFast,
             ReleaseName = config.GitHubReleaseName,
             TagName = config.GitHubTagName,

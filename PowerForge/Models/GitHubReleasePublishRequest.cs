@@ -32,6 +32,7 @@ public sealed class GitHubReleasePublishRequest
     public string? ReleaseNotes { get; set; }
 
     internal bool RequireReleaseNotesMatchOnReuse { get; set; }
+    internal bool AcceptGeneratedNotesOnReuse { get; set; }
 
     /// <summary>Optional commitish to create the tag from.</summary>
     public string? Commitish { get; set; }

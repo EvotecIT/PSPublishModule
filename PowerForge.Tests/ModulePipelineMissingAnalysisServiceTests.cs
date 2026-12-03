@@ -398,7 +398,8 @@ public sealed class ModulePipelineMissingAnalysisServiceTests
             Action? remotePublishAttempted,
             Action? remoteSideEffectObserved,
             Action<string, string>? finalizeRepositoryModule,
-            IGitHubReleaseProgressReporter? gitHubProgress)
+            IGitHubReleaseProgressReporter? gitHubProgress,
+            Action<RepositoryPublishDiagnosticException>? uploadFailed)
             => throw new InvalidOperationException("Not used in this test.");
 
         public void ValidateModuleImports(

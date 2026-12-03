@@ -37,6 +37,7 @@ if (-not [string]::IsNullOrWhiteSpace($CredentialUser) -and -not [string]::IsNul
 
 try {
   Write-PFRepositoryDiagnostic -Repository $Repository -Tool PSResourceGet
+  Write-Output 'PFPSRG::PUBLISH::START'
   Publish-PSResource @params | Out-Null
   Write-Output 'PFPSRG::PUBLISH::OK'
   exit 0

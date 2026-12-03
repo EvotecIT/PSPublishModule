@@ -333,7 +333,7 @@ public sealed partial class ModulePipelineRunner
                 }
 
                 completed.Add(publish);
-                MarkSynchronizedReleaseOperationCompleted(state, operationKey);
+                MarkSynchronizedReleaseOperationCompleted(state, operationKey, destination: "PowerShell Gallery");
             }
         }
     }
@@ -368,12 +368,15 @@ public sealed partial class ModulePipelineRunner
                 buildResult,
                 state,
                 publish,
-                () => MarkSynchronizedReleaseOperationAttempted(state, operationKey));
+                operationKey);
             RecordModuleVerification(plan, state, operationKey, result);
             completed.Add(publish);
-            MarkSynchronizedReleaseOperationCompleted(state, operationKey);
+            MarkSynchronizedReleaseOperationCompleted(state, operationKey, destination: DescribeModulePublishDestination(destination));
         }
     }
+
+    private static string DescribeModulePublishDestination(PublishDestination destination)
+        => destination == PublishDestination.GitHub ? "GitHub" : "PowerShell Gallery";
 
     private ModulePublishResult ExecuteModulePublish(
         ModulePipelinePlan plan,
@@ -381,9 +384,10 @@ public sealed partial class ModulePipelineRunner
         ModuleBuildResult buildResult,
         ModulePipelineRunState state,
         ConfigurationPublishSegment publish,
-        Action remotePublishAttempted)
+        string operationKey)
     {
         var step = session.GetPublishStep(publish);
+        string destination = DescribeModulePublishDestination(publish.Configuration.Destination);
         var gitHubProgress = publish.Configuration.Destination == PublishDestination.GitHub
             ? new ModulePipelineGitHubReleaseProgressAdapter(session, step)
             : null;
@@ -401,7 +405,7 @@ public sealed partial class ModulePipelineRunner
             {
                 ValidateModuleReleaseSourceUnchangedBeforePublish(plan, state, buildResult);
                 ValidatePreparedRepositoryPayload();
-                remotePublishAttempted();
+                MarkSynchronizedReleaseOperationAttempted(state, operationKey, destination);
             };
             Action guardedRemoteSideEffectObserved = () =>
             {
@@ -422,7 +426,10 @@ public sealed partial class ModulePipelineRunner
                     finalizeRepositoryModule: (root, moduleName) =>
                         repositoryPayloadIntegrity = FinalizeAndValidateRepositoryModulePayload(
                             plan, state, root, moduleName, finalizeSignatures: true),
-                    gitHubProgress: gitHubProgress);
+                    gitHubProgress: gitHubProgress,
+                    uploadFailed: state.SynchronizedReleaseCheckpoint is not null
+                        ? error => RecordCoordinatedOperationFailure(state, operationKey, destination, error)
+                        : null);
             if (state.SynchronizedReleaseCheckpoint is not null && !result.Succeeded)
                 throw new InvalidOperationException($"{publish.Configuration.Destination} publishing did not succeed. Run Publish again to continue the release.");
             state.PublishResults.Add(result);
@@ -431,7 +438,18 @@ public sealed partial class ModulePipelineRunner
         }
         catch (Exception ex)
         {
-            session.Fail(step, ex);
+            string? detail = state.SynchronizedReleaseCheckpoint is not null
+                ? RecordCoordinatedOperationFailure(state, operationKey, destination, ex, ModuleDiagnosticSecrets(plan, publish.Configuration))
+                : null;
+            if (ex is RepositoryPublishDiagnosticException upload)
+            {
+                string message = detail ?? SanitizeReleaseDiagnostic(upload.PublishDetail ?? upload.Message);
+                session.Fail(step, new InvalidOperationException(message));
+            }
+            else
+            {
+                session.Fail(step, ex);
+            }
             throw;
         }
     }

@@ -1,0 +1,129 @@
+namespace PowerForge.Tests;
+
+public sealed class RepositoryUploadRetryTests
+{
+    private const string StreamFailure = "Error while copying content to a stream.";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Execute_ChecksExactVersionBeforeRetrying(bool alreadyPublished)
+    {
+        var events = new List<string>();
+        var logger = new BufferedLogger();
+        var result = new RepositoryPublishResult("test", false, "PSGallery", PublishTool.PSResourceGet, false, false);
+        var failure = Failure(StreamFailure);
+        int uploads = 0;
+        int reads = 0;
+
+        var actual = RepositoryUploadRetry.Execute(
+            () =>
+            {
+                events.Add("upload");
+                if (++uploads == 1) throw failure;
+                return result;
+            },
+            () =>
+            {
+                events.Add("exact version");
+                return ++reads == 2 && alreadyPublished;
+            },
+            error => { Assert.Same(failure, error); events.Add("save failure"); },
+            logger, CancellationToken.None,
+            (delay, _) => events.Add($"wait {delay.TotalSeconds:0}"));
+
+        var expected = new[] { "exact version", "upload", "save failure", "wait 30", "exact version" };
+        if (alreadyPublished)
+        {
+            Assert.Null(actual);
+            Assert.Equal(expected, events);
+            Assert.Contains(logger.Entries, entry => entry.Message.Contains("Exact version is already published"));
+        }
+        else
+        {
+            Assert.Same(result, actual);
+            Assert.Equal(expected.Append("upload"), events);
+            Assert.Contains(logger.Entries, entry => entry.Message.Contains("retrying upload (2/3)"));
+        }
+    }
+
+    [Fact]
+    public void Execute_StopsAfterThreeAttemptsAndKeepsTheFinalError()
+    {
+        var delays = new List<TimeSpan>();
+        int uploads = 0, checks = 0, failures = 0;
+        var error = Failure("The server returned (504) Gateway Timeout.");
+        var final = Assert.Throws<RepositoryPublishDiagnosticException>(() => RepositoryUploadRetry.Execute(
+            () => { uploads++; throw error; },
+            () => { checks++; return false; },
+            _ => failures++, new NullLogger(), CancellationToken.None,
+            (delay, _) => delays.Add(delay)));
+
+        Assert.Same(error, final);
+        Assert.Equal(3, uploads);
+        Assert.Equal(3, failures);
+        Assert.Equal(3, checks);
+        Assert.Equal(new[] { TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(90) }, delays);
+    }
+
+    [Theory]
+    [InlineData("HTTP 401 Unauthorized")]
+    [InlineData("HTTP 403 · connection reset")]
+    [InlineData("HTTP status '403'. Connection reset")]
+    [InlineData("HTTP 409: This version already exists")]
+    [InlineData("Response status code does not indicate success: 400 (Bad Request). Error while copying content to a stream.")]
+    [InlineData("Module manifest validation failed")]
+    [InlineData("An unrelated filesystem error")]
+    public void Execute_FailsImmediatelyForNonTransientErrors(string detail)
+    {
+        var error = Failure(detail);
+        int failures = 0, checks = 0;
+        var final = Assert.Throws<RepositoryPublishDiagnosticException>(() => RepositoryUploadRetry.Execute(
+            () => throw error,
+            () => { checks++; return false; },
+            _ => failures++, new NullLogger(), CancellationToken.None,
+            (_, _) => throw new Xunit.Sdk.XunitException("A permanent error reached the backoff.")));
+
+        Assert.Same(error, final);
+        Assert.Equal(1, failures);
+        Assert.Equal(1, checks);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void Execute_DoesNotCountAnExistingVersionAsTheResultOfThisUpload(bool coordinated, int expectedUploads)
+    {
+        int uploads = 0;
+        var error = Assert.Throws<ReleasePreflightException>(() => RepositoryUploadRetry.Execute(
+            () => { uploads++; throw Failure(StreamFailure); },
+            () => true,
+            null, new NullLogger(), CancellationToken.None,
+            (_, _) => { }, requireInitialAbsence: coordinated));
+
+        Assert.Contains("version", error.Status);
+        Assert.Equal(expectedUploads, uploads);
+    }
+
+    [Theory]
+    [InlineData(1, "", false)]
+    [InlineData(4, "", false)]
+    [InlineData(124, "", false)]
+    [InlineData(124, "PFPWSGET::PUBLISH::START", true)]
+    public void Failure_ClassifiesTimeoutOnlyDuringPublishing(int exitCode, string stdout, bool retry)
+        => Assert.Equal(retry, RepositoryDiagnosticService.PublishFailure(
+            PublishTool.PowerShellGet, exitCode, "The operation timed out.", stdout, "PSGallery", "TestModule", null, null).IsTransientUpload);
+
+    [Theory]
+    [InlineData("Response status code does not indicate success: 500 (Internal Server Error).")]
+    [InlineData("HTTP 408")]
+    [InlineData("HTTP 429")]
+    [InlineData("The underlying connection was closed")]
+    [InlineData("The operation timed out")]
+    public void Failure_ClassifiesTransientChildDiagnostics(string detail)
+        => Assert.True(Failure(detail).IsTransientUpload);
+
+    private static RepositoryPublishDiagnosticException Failure(string detail)
+        => RepositoryDiagnosticService.PublishFailure(
+            PublishTool.PSResourceGet, 1, detail, "PFPSRG::PUBLISH::START", "PSGallery", "TestModule", null, null);
+}

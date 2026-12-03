@@ -130,7 +130,7 @@ public sealed partial class GitHubReleasePublisher
             requirePublishedStableRelease,
             cancellationToken);
         if (request.RequireReleaseNotesMatchOnReuse && release.ReusedExistingRelease &&
-            !HasPreparedReleaseNotes(release.Body, releaseNotes, generateReleaseNotes))
+            !HasPreparedReleaseNotes(release.Body, releaseNotes, generateReleaseNotes || request.AcceptGeneratedNotesOnReuse))
         {
             throw new ReleasePreflightException($"The existing GitHub release for '{tagName}' has different notes.",
                 "Update the GitHub release body to match the prepared changelog, then run Publish again.");

@@ -260,7 +260,8 @@ public sealed class PowerShellGetClient
             redactor: RepositoryDiagnosticService.CreateRedactor(options.ApiKey, options.Credential));
         if (result.ExitCode != 0)
         {
-            var message = RepositoryDiagnosticService.DescribeChildFailure("Publish-Module", result, TryExtractError(result.StdOut));
+            var message = RepositoryDiagnosticService.DescribeChildFailure("Publish-Module", result, TryExtractError(result.StdOut),
+                RepositoryDiagnosticService.CreateRedactor(options.ApiKey, options.Credential));
             var failure = RepositoryDiagnosticService.PublishFailure(PublishTool.PowerShellGet, result.ExitCode,
                 message, result.StdOut, options.Repository, options.Path, options.ApiKey, options.Credential, options.ApiKeySource);
             var full = failure.Message;

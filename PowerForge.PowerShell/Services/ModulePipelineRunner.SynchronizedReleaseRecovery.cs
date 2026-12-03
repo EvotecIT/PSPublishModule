@@ -12,6 +12,9 @@ public sealed partial class ModulePipelineRunner
             !string.Equals(checkpoint.SourceCommitSha, plan.SourceCommitSha, StringComparison.OrdinalIgnoreCase))
             return "The source commit changed.";
 
+        if (HasCoordinatedPackageSourceChanged(plan, checkpoint))
+            return "A package lane source commit changed.";
+
         string? next = ResolveExplicitCoordinatedVersion(plan, release, checkpoint.PrimaryVersionProjectName);
         // Old checkpoints did not store the caller's version request.
         string? previous = checkpoint.RequestedVersion == string.Empty ? checkpoint.Version : checkpoint.RequestedVersion;
@@ -19,6 +22,45 @@ public sealed partial class ModulePipelineRunner
                !string.Equals(previous, next, StringComparison.OrdinalIgnoreCase)
             ? $"The requested version changed from {previous} to {next}."
             : null;
+    }
+
+    private bool HasCoordinatedPackageSourceChanged(ModulePipelinePlan plan, SynchronizedReleaseCheckpoint checkpoint)
+    {
+        if (!checkpoint.CapturedSourceCommits || checkpoint.PackageSourceCommitShas is not { Count: > 0 })
+            return false;
+
+        bool SourceChanged(string key, ProjectBuildConfiguration configuration, string configDirectory)
+        {
+            if (!checkpoint.PackageSourceCommitShas.TryGetValue(key, out string? previous) || !GitObjectId.IsFull(previous))
+                return false;
+            string root = ProjectBuildSupportService.ResolveOptionalPath(configuration.RootPath, configDirectory) ?? configDirectory;
+            string? current = ReleaseSourceCommit.Capture(root);
+            return GitObjectId.IsFull(current) && !string.Equals(previous, current, StringComparison.OrdinalIgnoreCase);
+        }
+
+        foreach (var segment in plan.ProjectBuilds)
+        {
+            var reference = segment.Configuration;
+            if (!IsSynchronizedReleaseLaneActive(plan.GateMode, reference.Enabled))
+                continue;
+            string path = ResolvePackageBuildPath(plan.ProjectRoot, reference.ConfigPath);
+            string key = ResolveSynchronizedReleaseLaneKey(plan, ReleaseVersionSource.ProjectBuild, segment, reference.Name ?? path);
+            if (SourceChanged(key, LoadProjectBuildConfiguration(path, reference), System.IO.Path.GetDirectoryName(path)!))
+                return true;
+        }
+
+        foreach (var segment in plan.PackageBuilds)
+        {
+            var configuration = segment.Configuration;
+            if (!IsSynchronizedReleaseLaneActive(plan.GateMode, configuration.Enabled))
+                continue;
+            string label = configuration.Name ?? System.IO.Path.Combine(plan.ProjectRoot, "module.packagebuild.inline.json");
+            string key = ResolveSynchronizedReleaseLaneKey(plan, ReleaseVersionSource.PackageBuild, segment, label);
+            if (SourceChanged(key, MapPackageBuildConfiguration(configuration, plan.ProjectRoot), plan.ProjectRoot))
+                return true;
+        }
+
+        return false;
     }
 
     private string? ResolveExplicitCoordinatedVersion(

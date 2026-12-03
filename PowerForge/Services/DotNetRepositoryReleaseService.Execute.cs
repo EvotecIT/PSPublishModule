@@ -668,9 +668,11 @@ public sealed partial class DotNetRepositoryReleaseService
                 }
             }
 
-            if (spec.Publish && ExecuteNuGetPublishing(spec, result, packable, root, progress, detailedProgress, cancellationToken))
+            if (spec.Publish)
             {
-                return result;
+                spec.VerifyReleaseVersionBeforePublishing?.Invoke(result);
+                if (ExecuteNuGetPublishing(spec, result, packable, root, progress, detailedProgress, cancellationToken))
+                    return result;
             }
 
             if (result.ResolvedVersionsByProject.Count > 0)

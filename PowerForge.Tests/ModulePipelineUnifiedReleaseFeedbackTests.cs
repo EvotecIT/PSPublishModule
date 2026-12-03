@@ -16,6 +16,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
         var firstStagingPath = Path.Combine(Path.GetTempPath(), "PowerForge.Tests.Staging", Guid.NewGuid().ToString("N"));
         var secondStagingPath = Path.Combine(Path.GetTempPath(), "PowerForge.Tests.Staging", Guid.NewGuid().ToString("N"));
         var recoveryStagingPath = Path.Combine(Path.GetTempPath(), "PowerForge.Tests.Staging", Guid.NewGuid().ToString("N"));
+        var blockedStagingPath = Path.Combine(Path.GetTempPath(), "PowerForge.Tests.Staging", Guid.NewGuid().ToString("N"));
         try
         {
             const string moduleName = "TestModule";
@@ -135,13 +136,16 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                 return result;
             }
 
+            const string galleryKey = "fixture-secret-must-not-be-recorded";
             var firstHosted = new FakeHostedOperations(new List<string>())
             {
-                ModulePublishAction = (_, _) => throw new InvalidOperationException("Simulated gallery outage.")
+                ModulePublishAction = (_, _) => throw new InvalidOperationException(
+                    $"Simulated gallery outage. The child echoed {galleryKey}.")
             };
             ModulePipelineSpec CreateSpec(string staging)
             {
                 var spec = CreateResumableReleaseSpec(root.FullName, staging, moduleName);
+                spec.Segments.OfType<ConfigurationPublishSegment>().Single().Configuration.ApiKey = galleryKey;
                 AddDuplicatePackedArtefacts(spec, root.FullName, moduleName, useExplicitIds: true);
                 var publish = new ConfigurationPublishSegment
                 {
@@ -177,7 +181,37 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             Assert.Equal(3, packagePublishCount);
             Assert.Equal(original, File.ReadAllText(changelog));
             var checkpointRoot = GetCoordinatedReleaseCheckpointRoot(root.FullName);
-            Assert.Single(Directory.GetFiles(checkpointRoot, "*.json"));
+            var firstCheckpointPath = Assert.Single(Directory.GetFiles(checkpointRoot, "*.json"));
+            string checkpointText = File.ReadAllText(firstCheckpointPath);
+            Assert.DoesNotContain(galleryKey, checkpointText);
+            using (var saved = System.Text.Json.JsonDocument.Parse(checkpointText))
+            {
+                var error = Assert.Single(saved.RootElement.GetProperty("OperationFailures").EnumerateObject()).Value;
+                Assert.Equal("PowerShell Gallery", error.GetProperty("Destination").GetString());
+                Assert.Equal(1, error.GetProperty("AttemptCount").GetInt32());
+                Assert.Equal(TimeSpan.Zero, error.GetProperty("FailedUtc").GetDateTimeOffset().Offset);
+                Assert.Contains("Simulated gallery outage.", error.GetProperty("Message").GetString());
+            }
+            string logPath = Path.ChangeExtension(firstCheckpointPath, ".log");
+            string failedLog = File.ReadAllText(logPath);
+            Assert.Contains("PowerShell Gallery", failedLog);
+            Assert.Contains("Simulated gallery outage.", failedLog);
+            Assert.DoesNotContain(galleryKey, failedLog);
+
+            if (!interruptedFinalization)
+            {
+                var blockedHosted = new FakeHostedOperations(new List<string>())
+                {
+                    ModulePublishRemoteSideEffectAction = _ => throw new InvalidOperationException("The prepared upload did not pass validation.")
+                };
+                var blockedRunner = CreateRunner(blockedHosted, ExecutePackageBuild);
+                Assert.Contains("did not pass validation", Assert.Throws<InvalidOperationException>(() =>
+                    blockedRunner.Run(CreateSpec(blockedStagingPath))).Message);
+                using var blockedCheckpoint = System.Text.Json.JsonDocument.Parse(File.ReadAllText(firstCheckpointPath));
+                var failure = Assert.Single(blockedCheckpoint.RootElement.GetProperty("OperationFailures").EnumerateObject()).Value;
+                Assert.Equal(1, failure.GetProperty("AttemptCount").GetInt32());
+                Assert.Contains("Simulated gallery outage.", failure.GetProperty("Message").GetString());
+            }
 
             runNumber = 2;
             var secondHosted = new FakeHostedOperations(new List<string>());
@@ -241,8 +275,15 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             Assert.Equal(1, gitHubCalls);
             Assert.Contains(logger.Entries, entry => entry.Level == "info" &&
                 entry.Message.Contains("NuGet (3 packages) already complete · continuing with PowerShell Gallery → GitHub → changelog."));
+            Assert.Contains(logger.Entries, entry => entry.Level == "warn" &&
+                entry.Message.Contains("Last attempt failed: Simulated gallery outage.", StringComparison.Ordinal));
+            Assert.DoesNotContain(logger.Entries, entry => entry.Message.Contains(galleryKey, StringComparison.Ordinal));
             Assert.DoesNotContain(logger.Entries, entry => entry.Level != "verbose" &&
                 entry.Message.Contains("Resume checkpoint:", StringComparison.Ordinal));
+            string finalLog = File.ReadAllText(logPath);
+            Assert.StartsWith(failedLog, finalLog);
+            Assert.Contains("Changelog · Finalized for 2.0.11", finalLog);
+            Assert.DoesNotContain(galleryKey, finalLog);
             Assert.Matches(@"^### Unreleased\n\n### 2\.0\.11 - \d{4}-\d{2}-\d{2}\n", File.ReadAllText(changelog));
             Assert.Contains(original.Substring(original.IndexOf("### 2.0.10", StringComparison.Ordinal)), File.ReadAllText(changelog));
 
@@ -261,6 +302,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             try { if (Directory.Exists(firstStagingPath)) Directory.Delete(firstStagingPath, recursive: true); } catch { }
             try { if (Directory.Exists(secondStagingPath)) Directory.Delete(secondStagingPath, recursive: true); } catch { }
             try { if (Directory.Exists(recoveryStagingPath)) Directory.Delete(recoveryStagingPath, recursive: true); } catch { }
+            try { if (Directory.Exists(blockedStagingPath)) Directory.Delete(blockedStagingPath, recursive: true); } catch { }
         }
     }
 

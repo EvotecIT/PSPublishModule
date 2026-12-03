@@ -17,8 +17,9 @@ public sealed partial class ModulePipelineRunner
         var projectChangelogs = (plan.ProjectBuilds ?? Array.Empty<ConfigurationProjectBuildSegment>())
             .Where(s => s.Configuration is { ConfigPath: { Length: > 0 } } reference &&
                 IsSynchronizedReleaseLaneActive(plan.GateMode, reference.Enabled))
-            .Select(s => LoadProjectBuildConfiguration(
-                ResolvePackageBuildPath(plan.ProjectRoot, s.Configuration.ConfigPath), s.Configuration).Changelog)
+            .Select(s => ResolvePackageBuildPath(plan.ProjectRoot, s.Configuration.ConfigPath))
+            .Where(File.Exists)
+            .Select(path => LoadProjectBuildConfiguration(path).Changelog)
             .OfType<ReleaseChangelogConfiguration>().ToArray();
         if (projectChangelogs.Length + (configured is null ? 0 : 1) > 1)
             throw new ReleasePreflightException("Multiple changelogs are configured for this release.",
@@ -73,7 +74,8 @@ public sealed partial class ModulePipelineRunner
                 ? new[] { prepared.TemporaryPath }
                 : Array.Empty<string>();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is not ReleasePreflightException &&
+                                   ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             _logger.Verbose($"Changelog recovery was not admitted: {ex.Message}");
             return Array.Empty<string>();
@@ -117,9 +119,18 @@ public sealed partial class ModulePipelineRunner
                 !ShouldSkipSynchronizedReleaseOperation(state, operation)))
             throw new InvalidOperationException("The changelog is waiting for all release destinations to finish.");
 
-        MarkSynchronizedReleaseOperationAttempted(state, ChangelogOperationKey);
-        changelog.Apply(checkpoint.ChangelogOriginalHash);
-        MarkSynchronizedReleaseOperationCompleted(state, ChangelogOperationKey);
-        _logger.Success($"Changelog finalized for {checkpoint.Version}.");
+        MarkSynchronizedReleaseOperationAttempted(state, ChangelogOperationKey, "Changelog");
+        try
+        {
+            changelog.Apply(checkpoint.ChangelogOriginalHash);
+        }
+        catch (Exception error)
+        {
+            RecordCoordinatedOperationFailure(state, ChangelogOperationKey, "Changelog", error);
+            throw;
+        }
+        MarkSynchronizedReleaseOperationCompleted(state, ChangelogOperationKey, destination: "Changelog");
+        ReportCoordinatedReleaseStatus(state, ReleaseStatusKind.Success, "Changelog",
+            $"Finalized for {checkpoint.Version} · release notes are ready.");
     }
 }

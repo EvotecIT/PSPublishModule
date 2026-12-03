@@ -5,7 +5,8 @@ public sealed partial class ModulePublisher
 {
     internal static void ValidateCoordinatedGalleryPublishKey(PublishConfiguration publish, string projectRoot)
     {
-        if (string.Equals(ResolveRepository(publish).RepositoryName, "PSGallery", StringComparison.OrdinalIgnoreCase) &&
+        if (publish.Enabled &&
+            string.Equals(ResolveRepository(publish).RepositoryName, "PSGallery", StringComparison.OrdinalIgnoreCase) &&
             string.IsNullOrWhiteSpace(ResolvePublishApiKey(publish, projectRoot)))
             throw MissingGalleryPublishKey();
     }
@@ -22,7 +23,8 @@ public sealed partial class ModulePublisher
         Action? remotePublishAttempted,
         Action? remoteSideEffectObserved,
         CancellationToken cancellationToken,
-        Action<string, string>? finalizeRepositoryModule)
+        Action<string, string>? finalizeRepositoryModule,
+        Action<RepositoryPublishDiagnosticException>? uploadFailed)
     {
         ModulePublishDependencyPolicy.Validate(publish, publish.Tool);
         var (repositoryName, repoConfig) = ResolveRepository(publish);
@@ -65,22 +67,23 @@ public sealed partial class ModulePublisher
                     remotePublishAttempted,
                     remoteSideEffectObserved,
                     cancellationToken,
-                    finalizeRepositoryModule);
+                    finalizeRepositoryModule,
+                    uploadFailed);
             }
 
             _logger.Info($"Publish tool Auto: using PSResourceGet for repository '{repositoryName}' because the built-in publisher does not support this repository configuration.");
             try
             {
-                return PublishToRepositoryWithTool(PublishTool.PSResourceGet, publish, plan, buildResult, repositoryName, repoConfig, includeScriptFolders, remotePublishAttempted, remoteSideEffectObserved, cancellationToken, finalizeRepositoryModule);
+                return PublishToRepositoryWithTool(PublishTool.PSResourceGet, publish, plan, buildResult, repositoryName, repoConfig, includeScriptFolders, remotePublishAttempted, remoteSideEffectObserved, cancellationToken, finalizeRepositoryModule, uploadFailed);
             }
             catch (PowerShellToolNotAvailableException ex)
             {
                 _logger.Warn($"PSResourceGet is not available, so publishing to '{repositoryName}' falls back to PowerShellGet. {ex.Message}");
-                return PublishToRepositoryWithTool(PublishTool.PowerShellGet, publish, plan, buildResult, repositoryName, repoConfig, includeScriptFolders, remotePublishAttempted, remoteSideEffectObserved, cancellationToken, finalizeRepositoryModule);
+                return PublishToRepositoryWithTool(PublishTool.PowerShellGet, publish, plan, buildResult, repositoryName, repoConfig, includeScriptFolders, remotePublishAttempted, remoteSideEffectObserved, cancellationToken, finalizeRepositoryModule, uploadFailed);
             }
         }
 
-        return PublishToRepositoryWithTool(tool, publish, plan, buildResult, repositoryName, repoConfig, includeScriptFolders, remotePublishAttempted, remoteSideEffectObserved, cancellationToken, finalizeRepositoryModule);
+        return PublishToRepositoryWithTool(tool, publish, plan, buildResult, repositoryName, repoConfig, includeScriptFolders, remotePublishAttempted, remoteSideEffectObserved, cancellationToken, finalizeRepositoryModule, uploadFailed);
     }
 
     private ModulePublishResult PublishToRepositoryWithTool(
@@ -94,7 +97,8 @@ public sealed partial class ModulePublisher
         Action? remotePublishAttempted,
         Action? remoteSideEffectObserved,
         CancellationToken cancellationToken,
-        Action<string, string>? finalizeRepositoryModule)
+        Action<string, string>? finalizeRepositoryModule,
+        Action<RepositoryPublishDiagnosticException>? uploadFailed)
     {
         ModulePublishDependencyPolicy.Validate(publish, tool);
         var readCredential = tool == PublishTool.ManagedModule
@@ -228,8 +232,7 @@ public sealed partial class ModulePublisher
                 }
             }
 
-            var repositoryPublishResult = _repositoryPublisher.Publish(
-                new RepositoryPublishRequest
+            var request = new RepositoryPublishRequest
                 {
                     Path = modulePath,
                     IsNupkg = false,
@@ -243,8 +246,22 @@ public sealed partial class ModulePublisher
                     SkipModuleManifestValidate = false,
                     RemotePublishAttempted = remotePublishAttempted,
                     CancellationToken = cancellationToken
-                });
-            diagnosticReport = repositoryPublishResult.DiagnosticReport;
+                };
+
+            if (string.Equals(repositoryName, "PSGallery", StringComparison.OrdinalIgnoreCase) &&
+                new[] { repoConfig?.Uri, repoConfig?.SourceUri, repoConfig?.PublishUri }.All(RepositoryUploadRetry.IsPublicGalleryEndpoint))
+            {
+                var repositoryPublishResult = RepositoryUploadRetry.Execute(
+                    () => _repositoryPublisher.Publish(request),
+                    () => _powerShellGalleryFeed.VersionExists(plan.ModuleName, versionText, TimeSpan.FromSeconds(30)),
+                    uploadFailed, _logger, cancellationToken, _repositoryRetryDelay,
+                    requireInitialAbsence: uploadFailed is not null);
+                diagnosticReport = repositoryPublishResult?.DiagnosticReport;
+            }
+            else
+            {
+                diagnosticReport = _repositoryPublisher.Publish(request).DiagnosticReport;
+            }
 
             _logger.Info($"Published {plan.ModuleName} {versionText} to repository '{repositoryName}' using {tool}.");
 

@@ -62,6 +62,7 @@ public sealed partial class ModulePipelineRunner
         ModulePipelineRunState state,
         PackageBuildPublishDestination destination)
     {
+        string destinationName = destination == PackageBuildPublishDestination.NuGet ? "NuGet" : "GitHub";
         var coordinatedReleaseCheckpointActive = state.SynchronizedReleaseCheckpoint is not null;
         var mode = destination == PackageBuildPublishDestination.NuGet
             ? PackageBuildExecutionMode.PublishNuGet
@@ -82,35 +83,52 @@ public sealed partial class ModulePipelineRunner
             var useDuplicateTolerantNuGetRetry = destination == PackageBuildPublishDestination.NuGet &&
                 state.IsResumingSynchronizedRelease &&
                 WasSynchronizedReleaseOperationAttempted(state, operationKey);
-            Action remotePublishAttempted = () => MarkSynchronizedReleaseOperationAttempted(state, operationKey);
-            if (!plan.GenerateReleaseProvenance &&
-                !plan.RequireReleaseSourceUnchanged &&
-                TryExecuteExistingProjectBuildPublish(
+            Action remotePublishAttempted = () => MarkSynchronizedReleaseOperationAttempted(state, operationKey, destinationName);
+            try
+            {
+                if (!plan.GenerateReleaseProvenance &&
+                    !plan.RequireReleaseSourceUnchanged &&
+                    TryExecuteExistingProjectBuildPublish(
+                        plan,
+                        session,
+                        state,
+                        segment,
+                        destination,
+                        useDuplicateTolerantNuGetRetry,
+                        remotePublishAttempted,
+                        coordinatedReleaseCheckpointActive))
+                {
+                    CompletePackagePublication(plan, state, segment, destination, operationKey);
+                    continue;
+                }
+
+                if (plan.Release?.Configuration?.ReusePreparedPackages == true)
+                    throw new InvalidOperationException("The prepared project payload cannot be published with this configuration. Preserve its checkpoint and artifacts.");
+                ExecuteProjectBuildSegment(
                     plan,
                     session,
                     state,
                     segment,
-                    destination,
+                    mode,
                     useDuplicateTolerantNuGetRetry,
                     remotePublishAttempted,
-                    coordinatedReleaseCheckpointActive))
-            {
+                    coordinatedReleaseCheckpointActive);
                 CompletePackagePublication(plan, state, segment, destination, operationKey);
-                continue;
             }
-
-            if (plan.Release?.Configuration?.ReusePreparedPackages == true)
-                throw new InvalidOperationException("The prepared project payload cannot be published with this configuration. Preserve its checkpoint and artifacts.");
-            ExecuteProjectBuildSegment(
-                plan,
-                session,
-                state,
-                segment,
-                mode,
-                useDuplicateTolerantNuGetRetry,
-                remotePublishAttempted,
-                coordinatedReleaseCheckpointActive);
-            CompletePackagePublication(plan, state, segment, destination, operationKey);
+            catch (Exception error)
+            {
+                if (state.SynchronizedReleaseCheckpoint?.OperationAttempts.ContainsKey(operationKey) == true)
+                {
+                    var secrets = ReadPackageDiagnosticSecrets(() =>
+                    {
+                        var configPath = ResolvePackageBuildPath(plan.ProjectRoot, segment.Configuration.ConfigPath);
+                        var configuration = LoadProjectBuildConfiguration(configPath, segment.Configuration);
+                        return PackageDiagnosticSecrets(configuration, Path.GetDirectoryName(configPath) ?? plan.ProjectRoot);
+                    });
+                    RecordCoordinatedOperationFailure(state, operationKey, destinationName, error, secrets);
+                }
+                throw;
+            }
         }
 
         foreach (var segment in plan.PackageBuilds ?? Array.Empty<ConfigurationPackageBuildSegment>())
@@ -128,35 +146,51 @@ public sealed partial class ModulePipelineRunner
             var useDuplicateTolerantNuGetRetry = destination == PackageBuildPublishDestination.NuGet &&
                 state.IsResumingSynchronizedRelease &&
                 WasSynchronizedReleaseOperationAttempted(state, operationKey);
-            Action remotePublishAttempted = () => MarkSynchronizedReleaseOperationAttempted(state, operationKey);
-            if (!plan.GenerateReleaseProvenance &&
-                !plan.RequireReleaseSourceUnchanged &&
-                TryExecuteExistingPackageBuildPublish(
+            Action remotePublishAttempted = () => MarkSynchronizedReleaseOperationAttempted(state, operationKey, destinationName);
+            try
+            {
+                if (!plan.GenerateReleaseProvenance &&
+                    !plan.RequireReleaseSourceUnchanged &&
+                    TryExecuteExistingPackageBuildPublish(
+                        plan,
+                        session,
+                        state,
+                        segment,
+                        destination,
+                        useDuplicateTolerantNuGetRetry,
+                        remotePublishAttempted,
+                        coordinatedReleaseCheckpointActive))
+                {
+                    CompletePackagePublication(plan, state, segment, destination, operationKey);
+                    continue;
+                }
+
+                if (plan.Release?.Configuration?.ReusePreparedPackages == true)
+                    throw new InvalidOperationException("The prepared package payload cannot be published with this configuration. Preserve its checkpoint and artifacts.");
+                ExecutePackageBuildSegment(
                     plan,
                     session,
                     state,
                     segment,
-                    destination,
+                    mode,
                     useDuplicateTolerantNuGetRetry,
                     remotePublishAttempted,
-                    coordinatedReleaseCheckpointActive))
-            {
+                    coordinatedReleaseCheckpointActive);
                 CompletePackagePublication(plan, state, segment, destination, operationKey);
-                continue;
             }
-
-            if (plan.Release?.Configuration?.ReusePreparedPackages == true)
-                throw new InvalidOperationException("The prepared package payload cannot be published with this configuration. Preserve its checkpoint and artifacts.");
-            ExecutePackageBuildSegment(
-                plan,
-                session,
-                state,
-                segment,
-                mode,
-                useDuplicateTolerantNuGetRetry,
-                remotePublishAttempted,
-                coordinatedReleaseCheckpointActive);
-            CompletePackagePublication(plan, state, segment, destination, operationKey);
+            catch (Exception error)
+            {
+                if (state.SynchronizedReleaseCheckpoint?.OperationAttempts.ContainsKey(operationKey) == true)
+                {
+                    var secrets = ReadPackageDiagnosticSecrets(() =>
+                    {
+                        var configuration = MapPackageBuildConfiguration(segment.Configuration, plan.ProjectRoot);
+                        return PackageDiagnosticSecrets(configuration, plan.ProjectRoot);
+                    });
+                    RecordCoordinatedOperationFailure(state, operationKey, destinationName, error, secrets);
+                }
+                throw;
+            }
         }
     }
 

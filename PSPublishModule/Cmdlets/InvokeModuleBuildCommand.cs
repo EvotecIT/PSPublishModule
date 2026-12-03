@@ -485,10 +485,9 @@ public sealed partial class InvokeModuleBuildCommand : PSCmdlet
                            (boundParameters?.TryGetValue(nameof(ExitCode), out var exitCodeValue) == true && IsTrue(exitCodeValue));
 
         using var consoleEncoding = ConsoleEncoding.UseUtf8();
-        ILogger outputLogger = Quiet.IsPresent
-            ? new NullLogger { IsVerbose = isVerbose }
-            : new ConsoleOutputLogger { IsVerbose = isVerbose };
-        var logger = new CmdletWarningLogger(this, outputLogger);
+        var terminalLogger = new ConsoleOutputLogger { IsVerbose = isVerbose };
+        ILogger outputLogger = Quiet.IsPresent ? new NullLogger { IsVerbose = isVerbose } : terminalLogger;
+        var logger = new CmdletWarningLogger(this, outputLogger, Quiet.IsPresent ? terminalLogger : null);
         var preparation = new ModuleBuildPreparationService().Prepare(new ModuleBuildPreparationRequest
         {
             ParameterSetName = ParameterSetName,
@@ -607,6 +606,13 @@ public sealed partial class InvokeModuleBuildCommand : PSCmdlet
             JsonOnly.IsPresent,
             useLegacy,
             sw.Elapsed);
+
+        if (exitCodeMode && workflow?.Error is RepositoryPublishDiagnosticException upload)
+        {
+            upload.WriteStatus(logger);
+            Host.SetShouldExit(outcome.ExitCode);
+            return;
+        }
 
         if (workflow?.Error is ReleasePreflightException preflight)
         {

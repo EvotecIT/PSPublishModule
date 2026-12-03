@@ -421,7 +421,8 @@ internal sealed partial class PowerForgeReleaseService
         if (publishUnifiedGitHub)
             ValidateDraftWingetSubmission(spec, request);
 
-        if (runPackages && spec.Packages?.Changelog is not null)
+        if ((runPackages || runModule && spec.Module!.IncludesPackages && !request.ModuleOnly) &&
+            spec.Packages?.Changelog is not null)
             throw CreateOuterReleaseChangelogError();
 
         ValidateVersionCoordinationConfiguration(spec, runModule);
@@ -1323,7 +1324,8 @@ internal sealed partial class PowerForgeReleaseService
             }
         }
         var configDirectory = Path.GetDirectoryName(configPath) ?? Directory.GetCurrentDirectory();
-        if (spec.Packages?.Changelog is not null && builtResult.Packages is not null)
+        if (spec.Packages?.Changelog is not null && (builtResult.Packages is not null ||
+            spec.Module?.IncludesPackages == true && builtResult.Module is not null && !request.ModuleOnly))
             throw CreateOuterReleaseChangelogError();
         if (ShouldPublishUnifiedGitHub(spec, request,
                 spec.Module is not null && !request.PackagesOnly && !request.ToolsOnly))

@@ -46,6 +46,22 @@ public sealed class ReleaseChangelogTests : IDisposable
         Assert.Equal(conflict, File.ReadAllText(path));
     }
 
+    [Theory]
+    [InlineData("|Package|Change|\n|---|---|\n|Core|Fixed a bug|")]
+    [InlineData("Package|Change\n---|---\nCore|Fixed a bug")]
+    public void Prepare_PromotesCompactTablesIntoAnExistingEmptyVersionSection(string notes)
+    {
+        string before = "### Unreleased\n\n" + notes + "\n\n### 1.2.3\n\n<!-- Placeholder -->\n\n### 1.2.2\n\n- Older.\n";
+        string path = Write(before);
+        var prepared = Prepare();
+
+        Assert.Equal(notes, prepared.Notes);
+        prepared.Apply();
+
+        Assert.Equal("### Unreleased\n\n### 1.2.3\n\n" + notes + "\n\n### 1.2.2\n\n- Older.\n", File.ReadAllText(path));
+        Assert.Equal(notes, Prepare().Notes);
+    }
+
     [Fact]
     public void Apply_LeavesConcurrentChangelogEditsIntact()
     {

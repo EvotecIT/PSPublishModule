@@ -3551,7 +3551,8 @@ public sealed partial class ModulePipelineHostedOperationsTests
             Action? remotePublishAttempted,
             Action? remoteSideEffectObserved,
             Action<string, string>? finalizeRepositoryModule,
-            IGitHubReleaseProgressReporter? gitHubProgress)
+            IGitHubReleaseProgressReporter? gitHubProgress,
+            Action<RepositoryPublishDiagnosticException>? uploadFailed)
         {
             if (!PrepareRepositoryPackageOnPublish)
                 throw new InvalidOperationException("Not used in this test.");

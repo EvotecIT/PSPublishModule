@@ -40,7 +40,10 @@ public sealed partial class ModulePublisher
     {
     }
 
-    internal ModulePublisher(ILogger logger, IPowerShellRunner runner, HttpClient? client, IProcessRunner? processRunner = null)
+    private readonly Action<TimeSpan, CancellationToken>? _repositoryRetryDelay;
+
+    internal ModulePublisher(ILogger logger, IPowerShellRunner runner, HttpClient? client, IProcessRunner? processRunner = null,
+        Action<TimeSpan, CancellationToken>? repositoryRetryDelay = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         if (runner is null) throw new ArgumentNullException(nameof(runner));
@@ -55,6 +58,7 @@ public sealed partial class ModulePublisher
         _powerShellGet = new PowerShellGetClient(runner, _logger);
         _gitHub = new GitHubReleasePublisher(_logger);
         _powerShellGalleryFeed = new PowerShellGalleryVersionFeedClient(_logger, client);
+        _repositoryRetryDelay = repositoryRetryDelay;
     }
 
     /// <summary>
@@ -88,7 +92,8 @@ public sealed partial class ModulePublisher
         Action? remoteSideEffectObserved,
         CancellationToken cancellationToken = default,
         Action<string, string>? finalizeRepositoryModule = null,
-        IGitHubReleaseProgressReporter? gitHubProgress = null)
+        IGitHubReleaseProgressReporter? gitHubProgress = null,
+        Action<RepositoryPublishDiagnosticException>? uploadFailed = null)
     {
         if (publish is null) throw new ArgumentNullException(nameof(publish));
         if (plan is null) throw new ArgumentNullException(nameof(plan));
@@ -122,7 +127,8 @@ public sealed partial class ModulePublisher
                 remotePublishAttempted,
                 remoteSideEffectObserved,
                 cancellationToken,
-                finalizeRepositoryModule),
+                finalizeRepositoryModule,
+                uploadFailed),
             PublishDestination.GitHub => PublishToGitHub(
                 publish,
                 plan,

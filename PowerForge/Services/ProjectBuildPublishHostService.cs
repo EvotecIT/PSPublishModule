@@ -208,6 +208,7 @@ public sealed class ProjectBuildPublishHostService
             IsPreRelease = configuration.GitHubIsPreRelease,
             GenerateReleaseNotes = configuration.GitHubGenerateReleaseNotes,
             ReleaseNotes = configuration.ReleaseNotes,
+            AcceptGeneratedNotesOnReuse = configuration.ReleaseNotes is not null,
             ReleaseName = configuration.GitHubReleaseName,
             TagName = configuration.GitHubTagName,
             TagTemplate = configuration.GitHubTagTemplate,

@@ -38,7 +38,8 @@ internal interface IModulePipelineHostedOperations
         Action? remotePublishAttempted,
         Action? remoteSideEffectObserved,
         Action<string, string>? finalizeRepositoryModule,
-        IGitHubReleaseProgressReporter? gitHubProgress);
+        IGitHubReleaseProgressReporter? gitHubProgress,
+        Action<RepositoryPublishDiagnosticException>? uploadFailed = null);
 
     ModulePipelineActionResult RunAction(
         ModulePipelineActionConfiguration action,

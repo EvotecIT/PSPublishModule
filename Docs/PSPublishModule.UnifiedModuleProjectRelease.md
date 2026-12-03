@@ -816,6 +816,23 @@ Payload-free, non-packable projects retain their identities through a read-only 
 Module preparation and destination checks run normally. Missing or corrupt payloads fail recovery
 and preserve the checkpoint. Controlled provenance rebuilding uses the normal release path.
 
+### Gallery retries and release logs
+
+PowerForge retries transient upload errors from `Publish-PSResource` and
+`Publish-Module` on the public PowerShell Gallery. It makes up to three attempts
+with 30-second and 90-second waits. PowerForge checks the exact version before
+uploading and before each retry. A
+version that becomes visible after the attempt started can finish the Gallery
+step without another push. An inconclusive read stops the retry so the next
+Publish can verify the exact version. Authentication, validation, and version
+conflicts fail immediately.
+
+A coordinated checkpoint keeps the destination, observed attempt count, UTC time,
+and redacted error from the last failed attempt for each operation. A retry shows
+the previous error for pending destinations. The plain-text run log alongside the
+checkpoint in `.git/powerforge/coordinated-release` is appended across runs and stays
+available after a release completes. It records release status and publish failures.
+
 ## Promote the changelog during publication
 
 Add a changelog to the existing synchronized release declaration:

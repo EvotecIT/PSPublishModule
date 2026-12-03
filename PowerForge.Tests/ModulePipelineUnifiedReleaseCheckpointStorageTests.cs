@@ -14,6 +14,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
     [Theory]
     [InlineData("restart")]
     [InlineData("commit")]
+    [InlineData("package commit")]
     [InlineData("version")]
     [InlineData("shadowed version")]
     public void Run_ArchivesIncompleteCheckpointWhenReleaseIdentityChangesOrRestartIsRequested(string change)
@@ -21,6 +22,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
         var firstStagingPath = Path.Combine(Path.GetTempPath(), "PowerForge.Tests.Staging", Guid.NewGuid().ToString("N"));
         var secondStagingPath = Path.Combine(Path.GetTempPath(), "PowerForge.Tests.Staging", Guid.NewGuid().ToString("N"));
+        string? separatePackageRoot = change == "package commit" ? root.FullName + ".package" : null;
         try
         {
             const string moduleName = "TestModule";
@@ -38,6 +40,15 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                     .Replace("{\"RootPath\"", "{\"ExpectedVersionMapUseWildcards\":true,\"ExpectedVersion\":\"2.0.11\",\"RootPath\"");
                 File.WriteAllText(projectConfigurationPath, sourceConfig);
             }
+            if (separatePackageRoot is not null)
+            {
+                Directory.CreateDirectory(separatePackageRoot);
+                File.WriteAllText(Path.Combine(separatePackageRoot, "package.txt"), "Independent package repository.");
+                InitializeModuleSourceGit(separatePackageRoot);
+                var configuration = JsonNode.Parse(sourceConfig)!;
+                configuration["RootPath"] = separatePackageRoot;
+                File.WriteAllText(projectConfigurationPath, configuration.ToJsonString());
+            }
             InitializeModuleSourceGit(root.FullName);
 
             ProjectBuildHostExecutionResult CreateResult(ProjectBuildHostRequest request, string? configPath, string version)
@@ -45,6 +56,8 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                 var result = CreateProjectBuildResult(root.FullName, moduleName, version,
                     Path.Combine(root.FullName, "Artifacts", "NuGet"), request, configPath, includePackage: false);
                 result.Result.Release!.Projects[0].PackageId = packageId;
+                if (separatePackageRoot is not null)
+                    result.Result.Release.SourceCommitSha = ReleaseSourceCommit.Capture(separatePackageRoot);
                 return result;
             }
 
@@ -69,6 +82,8 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             release.RestartRelease = change == "restart";
             if (change == "commit")
                 RunModuleSourceGit(root.FullName, "commit", "--quiet", "--allow-empty", "-m", "New source commit");
+            if (separatePackageRoot is not null)
+                RunModuleSourceGit(separatePackageRoot, "commit", "--quiet", "--allow-empty", "-m", "New package source commit");
             if (change == "version")
                 File.WriteAllText(projectConfigurationPath, sourceConfig.Replace("2.0.X", "2.0.12"));
             var repeatedPublishes = 0;
@@ -98,6 +113,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
         finally
         {
             try { root.Delete(recursive: true); } catch { }
+            try { if (separatePackageRoot is not null) Directory.Delete(separatePackageRoot, recursive: true); } catch { }
             try { if (Directory.Exists(firstStagingPath)) Directory.Delete(firstStagingPath, recursive: true); } catch { }
             try { if (Directory.Exists(secondStagingPath)) Directory.Delete(secondStagingPath, recursive: true); } catch { }
         }

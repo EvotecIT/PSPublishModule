@@ -82,6 +82,83 @@ public sealed class ProjectBuildVersionBindingPublicationTests
         }
     }
 
+    [Fact]
+    public void Execute_BlocksPublishingWhenVersionBindingChangesThePreparedChangelogVersion()
+    {
+        var root = Directory.CreateTempSubdirectory("pf-binding-changelog-");
+        try
+        {
+            File.WriteAllText(Path.Combine(root.FullName, "Source.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net8.0</TargetFramework>
+                    <Version>1.2.3</Version>
+                  </PropertyGroup>
+                </Project>
+                """);
+            File.WriteAllText(Path.Combine(root.FullName, "Consumer.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <Import Project="bound.props" />
+                  <PropertyGroup>
+                    <TargetFramework>net8.0</TargetFramework>
+                    <PackageVersion>$(BoundVersion)</PackageVersion>
+                  </PropertyGroup>
+                </Project>
+                """);
+            File.WriteAllText(Path.Combine(root.FullName, "bound.props"),
+                "<Project><PropertyGroup><BoundVersion>1.2.3</BoundVersion></PropertyGroup></Project>");
+            const string original = "### Unreleased\n\n- Updated package.\n";
+            string changelogPath = Path.Combine(root.FullName, "CHANGELOG.MD");
+            File.WriteAllText(changelogPath, original);
+            string feed = Directory.CreateDirectory(Path.Combine(root.FullName, "feed")).FullName;
+            bool attempted = false;
+            var result = new ProjectBuildWorkflowService(new NullLogger()).Execute(
+                new ProjectBuildConfiguration
+                {
+                    GitHubPrimaryProject = "Consumer",
+                    Changelog = new ReleaseChangelogConfiguration { RequireEntries = true }
+                },
+                root.FullName,
+                new ProjectBuildPreparedContext
+                {
+                    RootPath = root.FullName,
+                    PublishNuget = true,
+                    PublishApiKey = "local-test",
+                    Spec = new DotNetRepositoryReleaseSpec
+                    {
+                        RootPath = root.FullName,
+                        ExpectedVersionsByProject = new Dictionary<string, string> { ["Source"] = "1.2.4" },
+                        UpdateVersions = true,
+                        Publish = true,
+                        PublishSource = feed,
+                        PublishApiKey = "local-test",
+                        VersionSources = new[] { feed },
+                        VersionBindings = new[]
+                        {
+                            new ProjectVersionBinding
+                            {
+                                Path = "bound.props",
+                                Project = "Source",
+                                Pattern = @"(?<=<BoundVersion>)\d+\.\d+\.\d+"
+                            }
+                        }
+                    }
+                },
+                executeBuild: true, remotePublishAttempted: () => attempted = true).Result;
+
+            Assert.False(result.Success);
+            Assert.Contains("no longer resolves the prepared changelog version 1.2.3", result.ErrorMessage);
+            Assert.Equal("1.2.4", result.Release!.ResolvedVersionsByProject["Consumer"]);
+            Assert.False(attempted);
+            Assert.Empty(Directory.GetFiles(feed, "*.nupkg", SearchOption.AllDirectories));
+            Assert.Equal(original, File.ReadAllText(changelogPath));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

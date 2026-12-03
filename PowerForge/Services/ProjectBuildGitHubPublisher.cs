@@ -379,6 +379,7 @@ public sealed class ProjectBuildGitHubPublisher
                 GenerateReleaseNotes = request.GenerateReleaseNotes,
                 ReleaseNotes = request.ReleaseNotes,
                 RequireReleaseNotesMatchOnReuse = true,
+                AcceptGeneratedNotesOnReuse = request.AcceptGeneratedNotesOnReuse,
                 IsPreRelease = request.IsPreRelease,
                 IsDraft = request.IsDraft,
                 ReuseExistingReleaseOnConflict = reuseExistingReleaseOnConflict,

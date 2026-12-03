@@ -110,8 +110,19 @@ public sealed partial class ModulePipelineRunner
         var versionDescription = string.IsNullOrWhiteSpace(checkpoint.Version)
             ? "pending version resolution"
             : checkpoint.Version;
-        _logger.Info($"Resuming coordinated release {versionDescription}.");
-        _logger.Info(DescribeReleaseProgress(plan, checkpoint));
+        ReportCoordinatedReleaseStatus(state, ReleaseStatusKind.Info, "Coordinated release",
+            $"Resuming coordinated release {versionDescription}. · {DescribeReleaseProgress(plan, checkpoint)}");
+        foreach (var failure in checkpoint.OperationFailures.Where(entry =>
+                     !checkpoint.CompletedOperations.Contains(entry.Key, StringComparer.OrdinalIgnoreCase)).Select(entry => entry.Value))
+        {
+            const int consoleExcerptLength = 180;
+            string excerpt = failure.Message.Length <= consoleExcerptLength
+                ? failure.Message
+                : failure.Message.Substring(0, consoleExcerptLength - 3) + "...";
+            AppendCoordinatedReleaseLog(state, $"{failure.Destination} · Last attempt failed: {failure.Message}");
+            _logger.ReleaseStatus(ReleaseStatusKind.Warning, failure.Destination,
+                $"Last attempt failed: {excerpt} · continuing from the checkpoint.");
+        }
         _logger.Verbose($"Resume checkpoint: {path}");
     }
 
@@ -408,21 +419,26 @@ public sealed partial class ModulePipelineRunner
 
     private void MarkSynchronizedReleaseOperationAttempted(
         ModulePipelineRunState state,
-        string operationKey)
+        string operationKey,
+        string destination)
     {
         var checkpoint = state.SynchronizedReleaseCheckpoint;
         if (checkpoint is null)
             return;
 
         EnsureSynchronizedReleaseOperationIsPlanned(checkpoint, operationKey);
-        if (checkpoint.AttemptedOperations.Contains(operationKey, StringComparer.OrdinalIgnoreCase))
-            return;
-
-        checkpoint.AttemptedOperations = checkpoint.AttemptedOperations
-            .Append(operationKey)
-            .OrderBy(static value => value, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        if (!checkpoint.AttemptedOperations.Contains(operationKey, StringComparer.OrdinalIgnoreCase))
+        {
+            checkpoint.AttemptedOperations = checkpoint.AttemptedOperations
+                .Append(operationKey)
+                .OrderBy(static value => value, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        checkpoint.OperationAttempts.TryGetValue(operationKey, out int attempts);
+        checkpoint.OperationAttempts[operationKey] = attempts + 1;
         SaveSynchronizedReleaseCheckpoint(state);
+        state.CoordinatedOperationsAttemptedThisRun.Add(operationKey);
+        AppendCoordinatedReleaseLog(state, $"{destination} · attempt {attempts + 1} started.");
     }
 
     private void MarkSynchronizedReleaseRemoteSideEffectObserved(ModulePipelineRunState state)
@@ -438,7 +454,8 @@ public sealed partial class ModulePipelineRunner
     private void MarkSynchronizedReleaseOperationCompleted(
         ModulePipelineRunState state,
         string operationKey,
-        IReadOnlyCollection<SynchronizedGitHubReleaseCheckpoint>? gitHubReleases = null)
+        IReadOnlyCollection<SynchronizedGitHubReleaseCheckpoint>? gitHubReleases = null,
+        string? destination = null)
     {
         var checkpoint = state.SynchronizedReleaseCheckpoint;
         if (checkpoint is null)
@@ -498,6 +515,7 @@ public sealed partial class ModulePipelineRunner
             .OrderBy(static value => value, StringComparer.OrdinalIgnoreCase)
             .ToArray();
         SaveSynchronizedReleaseCheckpoint(state);
+        AppendCoordinatedReleaseLog(state, (destination ?? "Release operation") + " · completed.");
     }
 
     private static void EnsureSynchronizedReleaseOperationIsPlanned(
@@ -542,7 +560,8 @@ public sealed partial class ModulePipelineRunner
         }
         DeleteEmptySynchronizedReleaseCheckpointDirectories(path!);
         state.SynchronizedReleaseCheckpoint = null;
-        _logger.Success($"Coordinated release {checkpoint.Version} completed; checkpoint removed.");
+        ReportCoordinatedReleaseStatus(state, ReleaseStatusKind.Success, "Coordinated release",
+            $"Coordinated release {checkpoint.Version} completed.");
     }
 
     private static SynchronizedReleaseLaneCheckpoint CreateSynchronizedReleaseLaneCheckpoint(
@@ -700,6 +719,7 @@ public sealed partial class ModulePipelineRunner
             checkpoint.AttemptedLanes is null ||
             checkpoint.Lanes is null ||
             checkpoint.GitHubReleases is null ||
+            !HasValidOperationDiagnostics(checkpoint) ||
             checkpoint.NuGetPackageCounts is null ||
             checkpoint.NuGetPackageCounts.Any(entry => entry.Value < 0 ||
                 !checkpoint.CompletedOperations.Contains(entry.Key, StringComparer.OrdinalIgnoreCase)) ||

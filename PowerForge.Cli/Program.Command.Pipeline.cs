@@ -138,6 +138,10 @@ internal static partial class Program
         {
             preflight.Report(logger);
         }
+        else if (ex is RepositoryPublishDiagnosticException upload)
+        {
+            upload.WriteStatus(logger);
+        }
         else if (policyFailure is not null)
         {
             WritePipelineSummary(policyFailure.Result, cli, logger);
