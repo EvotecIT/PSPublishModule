@@ -36,14 +36,13 @@ public sealed class ManagedModulePackageReader
         return ReadMetadata(archive, fullPath, info.Length);
     }
 
+#if !NET472
     internal ManagedModulePackageMetadata ReadMetadata(Stream packageStream, string packageIdentity)
     {
         if (packageStream is null)
             throw new ArgumentNullException(nameof(packageStream));
         if (!packageStream.CanSeek)
             throw new ArgumentException("Package stream must be seekable.", nameof(packageStream));
-        if (packageStream.Length > MaxPackageBytes)
-            throw new InvalidOperationException($"Package '{packageIdentity}' exceeds the managed module metadata size limit.");
 
         var originalPosition = packageStream.Position;
         try
@@ -57,6 +56,7 @@ public sealed class ManagedModulePackageReader
             packageStream.Position = originalPosition;
         }
     }
+#endif
 
     private ManagedModulePackageMetadata ReadMetadata(ZipArchive archive, string packagePath, long packageBytes)
     {

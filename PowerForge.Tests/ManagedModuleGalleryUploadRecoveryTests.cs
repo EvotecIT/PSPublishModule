@@ -40,17 +40,25 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.Created, false)]
-    [InlineData(HttpStatusCode.Conflict, false)]
-    [InlineData(HttpStatusCode.Created, true)]
+    [InlineData(HttpStatusCode.Created, false, false)]
+    [InlineData(HttpStatusCode.Conflict, false, false)]
+    [InlineData(HttpStatusCode.Created, true, false)]
+    [InlineData(HttpStatusCode.Created, false, true)]
     public async Task Publish_retries_the_same_bytes_only_after_gallery_reports_the_exact_version_missing(
-        HttpStatusCode retryStatus, bool rateLimited)
+        HttpStatusCode retryStatus, bool rateLimited, bool replaceOriginal)
     {
         using var temp = new TemporaryDirectory();
         var (path, bytes) = CreatePackage(temp);
         var missing = Respond(HttpStatusCode.NotFound);
         var firstUpload = rateLimited ? Respond(HttpStatusCode.TooManyRequests) : ResetConnection;
-        var steps = new List<Func<HttpResponseMessage>> { firstUpload, missing, missing, missing, missing, Respond(retryStatus) };
+        HttpResponseMessage FirstReadback()
+        {
+            if (replaceOriginal)
+                File.WriteAllBytes(path, TestPackageFactory.CreateBytes("Company.Tools", "2.0.0"));
+            return missing();
+        }
+
+        var steps = new List<Func<HttpResponseMessage>> { firstUpload, FirstReadback, missing, missing, missing, Respond(retryStatus) };
         if (retryStatus == HttpStatusCode.Conflict)
             steps.Add(Respond(HttpStatusCode.OK, bytes));
         using var handler = new GalleryHandler(bytes, steps.ToArray());
@@ -60,6 +68,7 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
         var result = await client.PublishPackageAsync(Gallery, path);
 
         Assert.True(result.Published);
+        Assert.Equal(path, result.PackagePath);
         Assert.Equal(2, handler.Methods.Count(method => method == HttpMethod.Put));
         Assert.All(handler.Methods.Skip(1).Take(4), method => Assert.Equal(HttpMethod.Get, method));
         Assert.Equal(HttpMethod.Put, handler.Methods[5]);

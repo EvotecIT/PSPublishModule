@@ -137,22 +137,22 @@ public sealed partial class ManagedModuleRepositoryClient
                 .ConfigureAwait(false);
         }
 
-        return await PublishPackageAttemptAsync(repository, package, publishAddress, credential, apiKey,
-            () => File.OpenRead(package), singleAttempt: false, cancellationToken).ConfigureAwait(false);
+        return await PublishPackageAttemptAsync(repository, package, package, publishAddress, credential, apiKey,
+            singleAttempt: false, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<ManagedModulePackagePublishResult> PublishPackageAttemptAsync(
         ManagedModuleRepository repository,
         string package,
+        string packageInput,
         string publishAddress,
         RepositoryCredential? credential,
         string? apiKey,
-        Func<Stream> openPackage,
         bool singleAttempt,
         CancellationToken cancellationToken)
     {
         var uploadTarget = DescribeUploadTarget(publishAddress);
-        var uploadSize = OperationDisplay.FormatBytes(new FileInfo(package).Length);
+        var uploadSize = OperationDisplay.FormatBytes(new FileInfo(packageInput).Length);
         _logger.Info($"Uploading '{Path.GetFileName(package)}' ({uploadSize}) to {uploadTarget}.");
         var uploadTimer = System.Diagnostics.Stopwatch.StartNew();
         using var heartbeat = OperationHeartbeat.Start(_logger, $"Upload of '{Path.GetFileName(package)}' ({uploadSize}) to {uploadTarget}");
@@ -170,7 +170,7 @@ public sealed partial class ManagedModuleRepositoryClient
             request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
 #endif
             request.Headers.TryAddWithoutValidation(NuGetClientVersionHeader, NuGetPublishProtocolClientVersion);
-            var packageContent = new StreamContent(openPackage());
+            var packageContent = new StreamContent(File.OpenRead(packageInput));
             packageContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             var multipart = new MultipartFormDataContent();
             multipart.Add(packageContent, "package", Path.GetFileName(package));

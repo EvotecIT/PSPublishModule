@@ -21,20 +21,53 @@ public sealed partial class ManagedModuleRepositoryClient
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using var initial = File.OpenRead(package);
-        var metadata = _packageReader.ReadMetadata(initial, Path.GetFileName(package));
+        var directory = Path.Combine(Path.GetTempPath(), "PowerForge", "gallery-upload", Guid.NewGuid().ToString("N"));
+        var snapshot = Path.Combine(directory, Path.GetFileName(package));
+        try
+        {
+            Directory.CreateDirectory(directory);
+            using (var original = File.OpenRead(package))
+            using (var copy = CreatePackageFileStream(snapshot, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                await original.CopyToAsync(copy, PackageCopyBufferSize, cancellationToken).ConfigureAwait(false);
+
+            return await PublishPowerShellGallerySnapshotAsync(repository, package, snapshot, publishAddress, credential,
+                apiKey, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            try { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private async Task<ManagedModulePackagePublishResult> PublishPowerShellGallerySnapshotAsync(
+        ManagedModuleRepository repository,
+        string package,
+        string snapshot,
+        string publishAddress,
+        RepositoryCredential? credential,
+        string? apiKey,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var metadata = _packageReader.ReadMetadata(snapshot);
         var id = ManagedModulePackageIdentity.RequireSafeId(metadata.Id, nameof(metadata.Id));
         if (!PackageVersionUtility.TryNormalizeExact(metadata.Version, out var version))
             throw new InvalidOperationException($"Package '{id}' has an invalid version for PowerShell Gallery.");
-        var expectedHash = ReadUploadHash(initial);
+        string expectedHash;
+        using (var file = File.OpenRead(snapshot))
+        using (var sha256 = SHA256.Create())
+            expectedHash = FormatSha256(sha256.ComputeHash(file));
+        var readbackDirectory = Path.Combine(Path.GetDirectoryName(snapshot)!, "readback");
         var identity = $"'{id}' version '{version}'";
         var endpoint = DescribeUploadTarget(publishAddress);
         var timer = Stopwatch.StartNew();
         string failure;
         try
         {
-            return await PublishPackageAttemptAsync(repository, package, publishAddress, credential, apiKey,
-                () => initial, singleAttempt: true, cancellationToken).ConfigureAwait(false);
+            return await PublishPackageAttemptAsync(repository, package, snapshot, publishAddress, credential, apiKey,
+                singleAttempt: true, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (IsAmbiguousGalleryUpload(exception, cancellationToken))
         {
@@ -43,22 +76,19 @@ public sealed partial class ManagedModuleRepositoryClient
         }
 
         _logger.Warn($"{failure} Checking the exact public package before any retry.");
-        if (await VerifyGalleryUploadAsync(repository, id, version, expectedHash, failure, cancellationToken).ConfigureAwait(false))
+        if (await VerifyGalleryUploadAsync(repository, id, version, expectedHash, failure, readbackDirectory, cancellationToken).ConfigureAwait(false))
             return ConfirmGalleryUpload(package, publishAddress, identity);
 
         if (_options.MaxRetries <= 0)
             throw CreateGalleryUploadFailure(repository, failure, "Gallery returned HTTP 404 for the exact version. Upload retries are disabled.");
 
-        using var retry = File.OpenRead(package);
-        if (!string.Equals(ReadUploadHash(retry), expectedHash, StringComparison.Ordinal))
-            throw CreateGalleryUploadFailure(repository, failure, "The local package changed before retry. Upload stopped.");
         cancellationToken.ThrowIfCancellationRequested();
         _logger.Warn($"Gallery still returned HTTP 404 for {identity} after the indexing wait. Retrying once with the same package bytes.");
         timer.Restart();
         try
         {
-            var result = await PublishPackageAttemptAsync(repository, package, publishAddress, credential, apiKey,
-                () => retry, singleAttempt: true, cancellationToken).ConfigureAwait(false);
+            var result = await PublishPackageAttemptAsync(repository, package, snapshot, publishAddress, credential, apiKey,
+                singleAttempt: true, cancellationToken).ConfigureAwait(false);
             if (!result.Duplicate)
                 return result;
             failure = $"The retry of {identity} to {endpoint} returned HTTP 409 after {OperationDisplay.FormatDuration(timer.Elapsed)}.";
@@ -70,7 +100,7 @@ public sealed partial class ManagedModuleRepositoryClient
         }
 
         _logger.Warn($"{failure} Checking the exact public package after the retry.");
-        if (await VerifyGalleryUploadAsync(repository, id, version, expectedHash, failure, cancellationToken).ConfigureAwait(false))
+        if (await VerifyGalleryUploadAsync(repository, id, version, expectedHash, failure, readbackDirectory, cancellationToken).ConfigureAwait(false))
             return ConfirmGalleryUpload(package, publishAddress, identity);
         throw CreateGalleryUploadFailure(repository, failure, "Gallery returned HTTP 404 for the exact version after the retry.");
     }
@@ -81,6 +111,7 @@ public sealed partial class ManagedModuleRepositoryClient
         string version,
         string expectedHash,
         string failure,
+        string directory,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -93,7 +124,6 @@ public sealed partial class ManagedModuleRepositoryClient
                 "Exact Gallery readback was skipped because this HTTP client has additional default headers that could be forwarded to the CDN.");
         }
 
-        var directory = Path.Combine(Path.GetTempPath(), "PowerForge", "gallery-upload-readback", Guid.NewGuid().ToString("N"));
         var uri = BuildPowerShellGalleryCdnPackageUri(id, version);
         using var readback = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         readback.CancelAfter(GalleryReadbackTimeout);
@@ -131,13 +161,6 @@ public sealed partial class ManagedModuleRepositoryClient
             cancellationToken.ThrowIfCancellationRequested();
             throw CreateGalleryUploadFailure(repository, failure, $"Exact Gallery readback was inconclusive ({DescribeUploadFailure(exception)}).");
         }
-        finally
-        {
-            try { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
-
         throw CreateGalleryUploadFailure(repository, failure, "The public package bytes differ from the package that was submitted.");
     }
 
@@ -146,14 +169,6 @@ public sealed partial class ManagedModuleRepositoryClient
         var message = $"Confirmed {identity} on PowerShell Gallery by matching the exact package bytes.";
         _logger.Info(message);
         return new ManagedModulePackagePublishResult { PackagePath = package, PublishSource = publishAddress, Published = true, Message = message };
-    }
-
-    private static string ReadUploadHash(Stream stream)
-    {
-        using var sha256 = SHA256.Create();
-        var hash = FormatSha256(sha256.ComputeHash(stream));
-        stream.Position = 0;
-        return hash;
     }
 
     private static bool IsAmbiguousGalleryUpload(Exception exception, CancellationToken cancellationToken)
