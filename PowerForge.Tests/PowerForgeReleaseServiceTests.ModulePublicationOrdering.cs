@@ -212,6 +212,11 @@ public sealed partial class PowerForgeReleaseServiceTests
         Assert.False(allRegistriesSkipped);
         Assert.True(request.PublishNuget);
         Assert.Null(request.ModuleIncludePublishing);
+
+        gitHub.PublishedModuleAlreadyExists = true;
+        request.PublishNuget = false;
+        Assert.True(PowerForgeReleaseService.ApplyVerifiedGitHubRecoveryPublishingOverrides(
+            new PowerForgeReleaseSpec { GitHub = gitHub }, request));
     }
 
     [Fact]

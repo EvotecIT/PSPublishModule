@@ -32,19 +32,32 @@ public sealed class GuardedPublicReleaseTests
     }
 
     [Theory]
-    [InlineData(true, "sample.core", "Sample.Cli")]
-    [InlineData(false, "sample.core")]
-    [InlineData(false, "sample.core", "Other.Cli")]
-    public void RecoveryUploadsNuGetOnlyWhenTheExactPackageSetIsIncomplete(
-        bool complete, params string[] published)
+    [InlineData(true, null, false, "sample.core", "Sample.Cli", "Sample.Cli.linux-x64")]
+    [InlineData(true, false, false, "sample.core", "Sample.Cli", "Sample.Cli.linux-x64")]
+    [InlineData(false, null, false, "sample.core")]
+    [InlineData(false, false, false, "sample.core", "Other.Cli")]
+    [InlineData(false, true, false, "sample.core", "Sample.Cli")]
+    [InlineData(false, null, true, "sample.core", "Sample.Cli", "Sample.Cli.linux-x64")]
+    public void RecoverySkipsNuGetUploadsOnlyWhenTheExactPackageSetIsCompleteAndNoSymbolsAreRequested(
+        bool skipUploads, bool? build, bool includeSymbols, params string[] published)
     {
+        var packages = new ProjectBuildConfiguration { Build = build, IncludeSymbols = includeSymbols };
         var request = new PowerForgeReleaseRequest { PublishNuget = true };
         var recovery = new GuardedReleaseRecovery { PublishedPackages = published };
 
         new PowerForgeReleaseService(new NullLogger()).ApplyGuardedNuGetReadback(
-            request, recovery, ["Sample.Core", "Sample.Cli"]);
+            packages, request, recovery, ["Sample.Core", "Sample.Cli", "Sample.Cli.linux-x64"]);
 
-        Assert.Equal(!complete, request.PublishNuget);
+        Assert.Equal(!skipUploads, request.PublishNuget);
+        Assert.Equal(skipUploads ? true : build, packages.Build);
+        var preparation = new ProjectBuildPreparationService().Prepare(packages, Directory.GetCurrentDirectory(),
+            planPath: null, new ProjectBuildRequestedActions
+            {
+                PlanOnly = true,
+                PublishNuget = request.PublishNuget,
+                PublishGitHub = false
+            });
+        Assert.True(preparation.Spec.Pack);
     }
 
     [Fact]

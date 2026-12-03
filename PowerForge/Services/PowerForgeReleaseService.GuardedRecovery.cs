@@ -10,12 +10,17 @@ internal sealed partial class PowerForgeReleaseService
     private const string GuardedNuGetSource = "https://api.nuget.org/v3/index.json";
 
     internal void ApplyGuardedNuGetReadback(
-        PowerForgeReleaseRequest request, GuardedReleaseRecovery recovery, string[] packageIds)
+        ProjectBuildConfiguration packages, PowerForgeReleaseRequest request,
+        GuardedReleaseRecovery recovery, string[] packageIds)
     {
-        if (packageIds.Length == 0 ||
+        // The package feed readback cannot establish that companion symbols were uploaded.
+        if (packages.IncludeSymbols == true || packageIds.Length == 0 ||
             !new HashSet<string>(recovery.PublishedPackages, StringComparer.OrdinalIgnoreCase).SetEquals(packageIds))
             return;
 
+        // The publish flag also triggers packing when Build is omitted or false.
+        // Keep the staged package inventory that GitHub recovery will replace with public bytes.
+        packages.Build = true;
         request.PublishNuget = false;
         _logger.Info("All selected NuGet packages already match this release. Skipping NuGet uploads and restoring the published bytes for GitHub.");
     }

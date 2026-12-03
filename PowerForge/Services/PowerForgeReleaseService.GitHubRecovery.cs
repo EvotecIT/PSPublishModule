@@ -21,7 +21,7 @@ internal sealed partial class PowerForgeReleaseService
         {
             if (gitHub.PublishedModuleAlreadyExists)
                 request.ModuleIncludePublishing = false;
-            return false;
+            return gitHub.PublishedModuleAlreadyExists && request.PublishNuget == false;
         }
 
         request.PublishNuget = false;
