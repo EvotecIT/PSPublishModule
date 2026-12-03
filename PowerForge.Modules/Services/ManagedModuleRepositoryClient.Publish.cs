@@ -128,7 +128,10 @@ public sealed partial class ManagedModuleRepositoryClient
             throw new FileNotFoundException($"Package file was not found: {package}", package);
 
         var publishAddress = await ResolvePackagePublishAddressAsync(repository, credential, cancellationToken).ConfigureAwait(false);
-        if (string.Equals(publishAddress, "https://www.powershellgallery.com/api/v2/package", StringComparison.OrdinalIgnoreCase))
+        var endpoint = publishAddress.EndsWith("/", StringComparison.Ordinal)
+            ? publishAddress.Substring(0, publishAddress.Length - 1)
+            : publishAddress;
+        if (string.Equals(endpoint, "https://www.powershellgallery.com/api/v2/package", StringComparison.OrdinalIgnoreCase))
         {
             return await PublishPowerShellGalleryPackageAsync(repository, package, publishAddress, credential, apiKey, cancellationToken)
                 .ConfigureAwait(false);

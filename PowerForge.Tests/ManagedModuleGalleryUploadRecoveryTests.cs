@@ -9,23 +9,25 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
     private static readonly ManagedModuleRepository Gallery = new("PSGallery", ManagedModuleCatalogDefaults.PowerShellGalleryV2);
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task Publish_confirms_an_accepted_upload_without_repeating_it(bool serverError, bool directEndpoint)
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(false, "https://www.powershellgallery.com/api/v2/package")]
+    [InlineData(false, "https://www.powershellgallery.com/api/v2/package/")]
+    public async Task Publish_confirms_an_accepted_upload_without_repeating_it(bool serverError, string? directEndpoint)
     {
         using var temp = new TemporaryDirectory();
-        var (path, bytes) = CreatePackage(temp, directEndpoint ? "1.0.0.0" : "1.0.0");
+        var (path, bytes) = CreatePackage(temp, directEndpoint is null ? "1.0.0" : "1.0.0.0");
         var logger = new BufferedLogger();
         const string secret = "sentinel-upload-api-key";
         using var handler = new GalleryHandler(bytes, serverError ? Respond(HttpStatusCode.ServiceUnavailable) : ResetConnection,
-            Respond(HttpStatusCode.OK, bytes));
+            Respond(HttpStatusCode.OK, bytes))
+        {
+            UploadEndpoint = directEndpoint ?? "https://www.powershellgallery.com/api/v2/package"
+        };
         using var http = new HttpClient(handler);
         var client = CreateClient(http, logger);
 
-        var repository = directEndpoint
-            ? new ManagedModuleRepository("Public", "https://www.powershellgallery.com/api/v2/package")
-            : Gallery;
+        var repository = directEndpoint is null ? Gallery : new ManagedModuleRepository("Public", directEndpoint);
         var result = await client.PublishPackageAsync(repository, path, credential: null, apiKey: secret, force: false, CancellationToken.None);
 
         Assert.True(result.Published);
@@ -142,6 +144,7 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
     private sealed class GalleryHandler(byte[] expectedPackage, params Func<HttpResponseMessage>[] responses) : HttpMessageHandler
     {
         public List<HttpMethod> Methods { get; } = new();
+        public string UploadEndpoint { get; init; } = "https://www.powershellgallery.com/api/v2/package";
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -150,7 +153,7 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
             Assert.InRange(index, 0, responses.Length - 1);
             if (request.Method == HttpMethod.Put)
             {
-                Assert.Equal("https://www.powershellgallery.com/api/v2/package", request.RequestUri!.AbsoluteUri);
+                Assert.Equal(UploadEndpoint, request.RequestUri!.AbsoluteUri);
                 var part = Assert.Single(Assert.IsType<MultipartFormDataContent>(request.Content));
                 Assert.Equal(expectedPackage, await part.ReadAsByteArrayAsync(cancellationToken));
             }
