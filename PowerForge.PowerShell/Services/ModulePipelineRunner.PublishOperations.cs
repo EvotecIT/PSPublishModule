@@ -16,6 +16,7 @@ public sealed partial class ModulePipelineRunner
             return;
         }
 
+        state.ReleaseChangelog?.VerifyUnchangedForPublication(state.SynchronizedReleaseCheckpoint?.ChangelogOriginalHash);
         var publishBuildResult = BindSynchronizedReleasePayload(plan, buildResult, state);
         ValidateSelectedModuleReleaseProvenanceSourceContext(plan, state);
         var publishOrder = ResolvePublishOrder(plan);
@@ -23,6 +24,14 @@ public sealed partial class ModulePipelineRunner
         var packageGitHubPublished = false;
         var modulePublished = new HashSet<ConfigurationPublishSegment>();
         PreflightSynchronizedModulePublishVersions(plan, state, modulePublished);
+        if (state.SynchronizedReleaseCheckpoint is not null)
+        {
+            foreach (var github in plan.Publishes.Where(p => p.Configuration.Destination == PublishDestination.GitHub))
+            {
+                if (!ShouldSkipSynchronizedReleaseOperation(state, CreateModulePublishOperationFingerprint(plan, github)))
+                    _ = ResolveUnifiedGitHubPublishKey(plan, github.Configuration);
+            }
+        }
         PreflightRepositoryPublishPayload(plan, publishBuildResult, state, modulePublished);
         PreflightSynchronizedPackageGitHubRetrySafety(plan, state);
 
@@ -414,6 +423,8 @@ public sealed partial class ModulePipelineRunner
                         repositoryPayloadIntegrity = FinalizeAndValidateRepositoryModulePayload(
                             plan, state, root, moduleName, finalizeSignatures: true),
                     gitHubProgress: gitHubProgress);
+            if (state.SynchronizedReleaseCheckpoint is not null && !result.Succeeded)
+                throw new InvalidOperationException($"{publish.Configuration.Destination} publishing did not succeed. Run Publish again to continue the release.");
             state.PublishResults.Add(result);
             session.Done(step);
             return result;

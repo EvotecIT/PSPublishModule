@@ -209,6 +209,27 @@ internal sealed class ProjectBuildWorkflowService
                 preflightErrors.Add(gitHubPreflightError!);
         }
 
+        ReleaseChangelog? changelog = null;
+        if (preflightErrors.Count == 0 && !deferPublishing && !preparation.StageNuget && !coordinatedReleaseCheckpointActive &&
+            (preparation.PublishNuget || preparation.PublishGitHub) && config.Changelog is { } configuration)
+        {
+            try
+            {
+                string? version = ResolveReleaseVersion(config, plan);
+                if (!PackageVersionUtility.TryNormalizeExact(version, out var exactVersion))
+                    throw new ReleasePreflightException("The changelog requires one release version.",
+                        "Configure a shared version or set the primary project for the release.");
+                var root = ReleaseSourceCommit.FindRepositoryRoot(preparation.RootPath ?? configDir)
+                    ?? (preparation.RootPath ?? configDir);
+                changelog = ReleaseChangelog.Prepare(configuration, root, exactVersion, DateTimeOffset.UtcNow);
+                changelog.VerifyUnchangedForPublication(changelog.OriginalHash);
+            }
+            catch (ReleasePreflightException ex)
+            {
+                preflightErrors.Add(ex.Message);
+            }
+        }
+
         if (preflightErrors.Count > 0)
         {
             return new ProjectBuildWorkflowResult
@@ -253,6 +274,7 @@ internal sealed class ProjectBuildWorkflowService
 
         if (!preparation.PublishGitHub || deferPublishing)
         {
+            changelog?.Apply();
             result.Success = true;
             return new ProjectBuildWorkflowResult { Result = result };
         }
@@ -300,6 +322,7 @@ internal sealed class ProjectBuildWorkflowService
             IsDraft = preparation.StageNuget,
             StagedNuGetAssets = stagedAssets,
             GenerateReleaseNotes = config.GitHubGenerateReleaseNotes,
+            ReleaseNotes = config.CoordinatedReleaseNotes ?? changelog?.Notes,
             PublishFailFast = spec.PublishFailFast,
             ReleaseName = config.GitHubReleaseName,
             TagName = config.GitHubTagName,
@@ -328,6 +351,8 @@ internal sealed class ProjectBuildWorkflowService
         if (result.ErrorMessage is null)
             result.Success = result.GitHub.Count == 0 || result.GitHub.TrueForAll(gitHub => gitHub.Success);
 
+        if (result.Success)
+            changelog?.Apply();
         return new ProjectBuildWorkflowResult
         {
             Result = result,

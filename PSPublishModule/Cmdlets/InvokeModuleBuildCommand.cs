@@ -608,6 +608,25 @@ public sealed partial class InvokeModuleBuildCommand : PSCmdlet
             useLegacy,
             sw.Elapsed);
 
+        if (workflow?.Error is ReleasePreflightException preflight)
+        {
+            if (exitCodeMode)
+            {
+                preflight.Report(logger);
+                Host.SetShouldExit(outcome.ExitCode);
+            }
+            else
+            {
+                if (logger.IsVerbose)
+                    logger.Verbose(preflight.ToString());
+                WriteError(new ErrorRecord(preflight, "PowerForgeReleasePreflightFailed", ErrorCategory.InvalidData, null)
+                {
+                    ErrorDetails = new ErrorDetails(preflight.Message) { RecommendedAction = preflight.NextAction }
+                });
+            }
+            return;
+        }
+
         if (!outcome.Succeeded)
         {
             var ex = workflow?.Error!;

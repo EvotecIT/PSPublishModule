@@ -492,10 +492,16 @@ public sealed class ReleaseConfiguration
     public bool SynchronizeModuleVersion { get; set; }
 
     /// <summary>
-    /// When true, a publish run explicitly resumes a compatible incomplete synchronized release checkpoint.
-    /// When false, which is the default, an existing checkpoint is archived and a fresh release is started.
+    /// Requires continuing the existing checkpoint even if a different commit or requested version is detected.
+    /// Source and payload validation still apply.
     /// </summary>
     public bool ResumeIncompleteRelease { get; set; }
+
+    /// <summary>Archives the previous incomplete checkpoint and starts a fresh coordinated release.</summary>
+    public bool RestartRelease { get; set; }
+
+    /// <summary>Optional Markdown changelog promoted after all release destinations succeed.</summary>
+    public ReleaseChangelogConfiguration? Changelog { get; set; }
 
     /// <summary>
     /// Reuses the verified package and release archive payloads from an incomplete release instead of rebuilding them.

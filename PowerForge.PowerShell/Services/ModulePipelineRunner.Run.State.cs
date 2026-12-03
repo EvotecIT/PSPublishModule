@@ -54,6 +54,7 @@ public sealed partial class ModulePipelineRunner
         public string? CoordinatedVersionFloor { get; set; }
         public ModuleReleaseCoordinationResult? ReleaseCoordinationResult { get; set; }
         public SynchronizedReleaseCheckpoint? SynchronizedReleaseCheckpoint { get; set; }
+        public ReleaseChangelog? ReleaseChangelog { get; set; }
         public string? SynchronizedReleaseCheckpointPath { get; set; }
         public System.IO.FileStream? SynchronizedReleaseCheckpointLock { get; set; }
         public bool IsResumingSynchronizedRelease { get; set; }

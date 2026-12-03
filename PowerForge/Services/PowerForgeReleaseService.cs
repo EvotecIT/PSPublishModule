@@ -421,6 +421,9 @@ internal sealed partial class PowerForgeReleaseService
         if (publishUnifiedGitHub)
             ValidateDraftWingetSubmission(spec, request);
 
+        if (runPackages && spec.Packages?.Changelog is not null)
+            throw CreateOuterReleaseChangelogError();
+
         ValidateVersionCoordinationConfiguration(spec, runModule);
 
         var willRunTools = runTools && ShouldRunSectionForTargets(selectedTargets, toolTargetMatches, runAppleApps, appleTargetMatches);
@@ -1227,6 +1230,10 @@ internal sealed partial class PowerForgeReleaseService
         return result;
     }
 
+    private static ReleasePreflightException CreateOuterReleaseChangelogError()
+        => new("The outer release manifest cannot finalize Packages.Changelog.",
+            "Configure Changelog in the synchronized Build-Module publish pipeline or in a standalone project.build.json.");
+
     private static void ApplyExplicitToolOnlyReleaseVersion(
         PowerForgeReleaseRequest request,
         bool runModule,
@@ -1316,6 +1323,8 @@ internal sealed partial class PowerForgeReleaseService
             }
         }
         var configDirectory = Path.GetDirectoryName(configPath) ?? Directory.GetCurrentDirectory();
+        if (spec.Packages?.Changelog is not null && builtResult.Packages is not null)
+            throw CreateOuterReleaseChangelogError();
         if (ShouldPublishUnifiedGitHub(spec, request,
                 spec.Module is not null && !request.PackagesOnly && !request.ToolsOnly))
             ValidateDraftWingetSubmission(spec, request);

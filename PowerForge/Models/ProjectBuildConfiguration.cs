@@ -8,6 +8,8 @@ namespace PowerForge;
 internal sealed class ProjectBuildConfiguration
 {
     public string? RootPath { get; set; }
+    public ReleaseChangelogConfiguration? Changelog { get; set; }
+    internal string? CoordinatedReleaseNotes { get; set; }
     public string? ExpectedVersion { get; set; }
     public Dictionary<string, string>? ExpectedVersionMap { get; set; }
     public Dictionary<string, ProjectBuildVersionTrack>? VersionTracks { get; set; }

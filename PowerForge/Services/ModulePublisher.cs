@@ -276,9 +276,19 @@ public sealed partial class ModulePublisher
             return ValidateSingleLineSecret(publish.ApiKey, nameof(PublishConfiguration.ApiKey));
 
         if (!string.IsNullOrWhiteSpace(publish.ApiKeyFilePath))
-            return ReadSingleLineSecretFile(
-                ResolvePublishApiKeyFilePath(publish.ApiKeyFilePath!, basePath),
-                nameof(PublishConfiguration.ApiKeyFilePath));
+        {
+            try
+            {
+                return ReadSingleLineSecretFile(
+                    ResolvePublishApiKeyFilePath(publish.ApiKeyFilePath!, basePath),
+                    nameof(PublishConfiguration.ApiKeyFilePath));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new ReleasePreflightException($"The {publish.Destination} publishing key file is unavailable or invalid.",
+                    "Check the configured key file and supply a single-line key, then run Publish again.", ex);
+            }
+        }
 
         return string.Empty;
     }

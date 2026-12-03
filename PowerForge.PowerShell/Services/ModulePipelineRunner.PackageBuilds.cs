@@ -273,6 +273,7 @@ public sealed partial class ModulePipelineRunner
         var cfg = segment.Configuration ?? throw new InvalidOperationException("ProjectBuild configuration is missing.");
         var configPath = ResolvePackageBuildPath(plan.ProjectRoot, cfg.ConfigPath);
         var configuration = LoadProjectBuildConfiguration(configPath, cfg);
+        configuration.CoordinatedReleaseNotes = state.ReleaseChangelog?.Notes;
         ApplySynchronizedNuGetRetryPolicy(
             configuration,
             useDuplicateTolerantNuGetRetry,
@@ -320,6 +321,7 @@ public sealed partial class ModulePipelineRunner
             return false;
 
         var configuration = MapPackageBuildConfiguration(segment.Configuration, plan.ProjectRoot);
+        configuration.CoordinatedReleaseNotes = state.ReleaseChangelog?.Notes;
         ApplySynchronizedNuGetRetryPolicy(
             configuration,
             useDuplicateTolerantNuGetRetry,
@@ -561,6 +563,7 @@ public sealed partial class ModulePipelineRunner
                 GitHubIncludeProjectNameInTag = configuration.GitHubIncludeProjectNameInTag,
                 GitHubIsPreRelease = configuration.GitHubIsPreRelease,
                 GitHubGenerateReleaseNotes = configuration.GitHubGenerateReleaseNotes,
+                ReleaseNotes = configuration.CoordinatedReleaseNotes,
                 GitHubReleaseName = NormalizeOptional(configuration.GitHubReleaseName),
                 GitHubTagName = NormalizeOptional(configuration.GitHubTagName),
                 GitHubTagTemplate = NormalizeOptional(configuration.GitHubTagTemplate),
@@ -701,7 +704,8 @@ public sealed partial class ModulePipelineRunner
 
         if (mode is PackageBuildExecutionMode.PublishNuGet or PackageBuildExecutionMode.PublishGitHub)
         {
-            if (mode == PackageBuildExecutionMode.PublishNuGet && plan.Release?.Configuration?.VerifyPublished == true)
+            if (mode == PackageBuildExecutionMode.PublishNuGet &&
+                (state.SynchronizedReleaseCheckpoint is not null || plan.Release?.Configuration?.VerifyPublished == true))
                 state.NuGetPublishResults[segment] = result;
             if (mode == PackageBuildExecutionMode.PublishGitHub)
             {
@@ -752,6 +756,7 @@ public sealed partial class ModulePipelineRunner
 
         var configPath = ResolvePackageBuildPath(plan.ProjectRoot, cfg.ConfigPath);
         var configuration = LoadProjectBuildConfiguration(configPath, cfg);
+        configuration.CoordinatedReleaseNotes = state.ReleaseChangelog?.Notes;
         ApplySynchronizedNuGetRetryPolicy(
             configuration,
             useDuplicateTolerantNuGetRetry,
@@ -817,6 +822,7 @@ public sealed partial class ModulePipelineRunner
     {
         var cfg = segment.Configuration ?? throw new InvalidOperationException("PackageBuild configuration is missing.");
         var projectBuildConfig = MapPackageBuildConfiguration(cfg, plan.ProjectRoot);
+        projectBuildConfig.CoordinatedReleaseNotes = state.ReleaseChangelog?.Notes;
         ApplySynchronizedNuGetRetryPolicy(
             projectBuildConfig,
             useDuplicateTolerantNuGetRetry,

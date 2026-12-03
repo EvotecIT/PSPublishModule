@@ -285,7 +285,7 @@ public sealed partial class DotNetRepositoryReleaseService
             ? project.ProjectName
             : project.PackageId;
 
-    private static string? ResolveExpectedVersion(
+    internal static string? ResolveExpectedVersion(
         string projectName,
         string? expectedGlobal,
         IReadOnlyDictionary<string, string> expectedMap,

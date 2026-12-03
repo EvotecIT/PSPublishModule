@@ -7,6 +7,16 @@
     "$schema": {
       "type": "string"
     },
+    "Changelog": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "Path": { "type": "string" },
+            "UnreleasedHeading": { "type": "string" },
+            "SectionFormat": { "type": "string" },
+            "RequireEntries": { "type": "boolean" }
+          }
+        },
     "RootPath": {
       "type": "string"
     },

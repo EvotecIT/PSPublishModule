@@ -40415,6 +40415,151 @@ reporting hint and does not change the manifest or install anything by itself.</
   </command:command>
   <command:command xmlns:maml="http://schemas.microsoft.com/maml/2004/10" xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10" xmlns:MSHelp="http://msdn.microsoft.com/mshelp" xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10">
     <command:details>
+      <command:name>New-ConfigurationChangelog</command:name>
+      <command:verb>New</command:verb>
+      <command:noun>ConfigurationChangelog</command:noun>
+      <maml:description>
+        <maml:para>Configures a Markdown changelog for a coordinated release.</maml:para>
+      </maml:description>
+    </command:details>
+    <maml:description>
+      <maml:para>Configures a Markdown changelog for a coordinated release.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem parameterSetName="__AllParameterSets">
+        <maml:name>New-ConfigurationChangelog</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Path</maml:name>
+          <maml:description>
+            <maml:para>Changelog path relative to the repository root.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>RequireEntries</maml:name>
+          <maml:description>
+            <maml:para>Require release notes before uploading any artifacts.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>SectionFormat</maml:name>
+          <maml:description>
+            <maml:para>Heading template with {Version} and an optional UTC {Date}.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>UnreleasedHeading</maml:name>
+          <maml:description>
+            <maml:para>Markdown heading that contains the next release's entries.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Path</maml:name>
+        <maml:description>
+          <maml:para>Changelog path relative to the repository root.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>RequireEntries</maml:name>
+        <maml:description>
+          <maml:para>Require release notes before uploading any artifacts.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>SectionFormat</maml:name>
+        <maml:description>
+          <maml:para>Heading template with {Version} and an optional UTC {Date}.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>UnreleasedHeading</maml:name>
+        <maml:description>
+          <maml:para>Markdown heading that contains the next release's entries.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>None</maml:name>
+        </dev:type>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>PowerForge.ReleaseChangelogConfiguration</maml:name>
+        </dev:type>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para></maml:para>
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>EXAMPLE 1</maml:title>
+        <dev:code>New-ConfigurationRelease -VersionSource ProjectBuild -PrimaryProject Contoso.Core -Changelog (New-ConfigurationChangelog -Path CHANGELOG.MD -RequireEntries)</dev:code>
+        <dev:remarks>
+          <maml:para></maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks />
+  </command:command>
+  <command:command xmlns:maml="http://schemas.microsoft.com/maml/2004/10" xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10" xmlns:MSHelp="http://msdn.microsoft.com/mshelp" xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10">
+    <command:details>
       <command:name>New-ConfigurationCommand</command:name>
       <command:verb>New</command:verb>
       <command:noun>ConfigurationCommand</command:noun>
@@ -59701,6 +59846,18 @@ Requires PSResourceGet or ManagedModule and cannot be combined with PublishRequi
           <dev:defaultValue>None</dev:defaultValue>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>Changelog</maml:name>
+          <maml:description>
+            <maml:para>Changelog configuration from New-ConfigurationChangelog.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">ReleaseChangelogConfiguration</command:parameterValue>
+          <dev:type>
+            <maml:name>ReleaseChangelogConfiguration</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>CommitVersionChanges</maml:name>
           <maml:description>
             <maml:para>Saves the version numbers a publish run wrote into tracked files (module manifest, project files and other&#xD;
@@ -59746,11 +59903,23 @@ Required by SynchronizeModuleVersion to identify the package coordinated with mo
           </dev:type>
           <dev:defaultValue>None</dev:defaultValue>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="Fresh">
+          <maml:name>RestartRelease</maml:name>
+          <maml:description>
+            <maml:para>Archives the incomplete checkpoint and starts a fresh release.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>ResumeIncompleteRelease</maml:name>
           <maml:description>
-            <maml:para>Explicitly resumes a compatible incomplete synchronized release checkpoint.&#xD;
-Without this switch, an older checkpoint is archived and the invocation starts a fresh release.</maml:para>
+            <maml:para>Preserves the existing incomplete checkpoint even when the commit or requested version differs.&#xD;
+Source and payload validation still apply.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -59795,9 +59964,7 @@ At the same numeric version, a stable X-pattern candidate does not erase the con
 explicit prerelease versions retain normal semantic-version ordering.&#xD;
 PrimaryProject is required, and exactly one selected lane must run before the module and use&#xD;
 UseAsReleaseVersionSource. Package groups using AlignPackageVersions are raised together.&#xD;
-Publish runs persist a credential-free checkpoint for optional recovery. A normal invocation archives&#xD;
-an incomplete checkpoint and starts fresh; use ResumeIncompleteRelease to retain the exact versions&#xD;
-and skip destinations that already completed.</maml:para>
+Publish runs resume a compatible incomplete checkpoint and skip destinations that already completed.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -59877,6 +60044,18 @@ Inspect the verification report for pending, failed or skipped checks. Retry the
         <dev:defaultValue>None</dev:defaultValue>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>Changelog</maml:name>
+        <maml:description>
+          <maml:para>Changelog configuration from New-ConfigurationChangelog.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">ReleaseChangelogConfiguration</command:parameterValue>
+        <dev:type>
+          <maml:name>ReleaseChangelogConfiguration</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>CommitVersionChanges</maml:name>
         <maml:description>
           <maml:para>Saves the version numbers a publish run wrote into tracked files (module manifest, project files and other&#xD;
@@ -59922,11 +60101,23 @@ Required by SynchronizeModuleVersion to identify the package coordinated with mo
         </dev:type>
         <dev:defaultValue>None</dev:defaultValue>
       </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="Fresh">
+        <maml:name>RestartRelease</maml:name>
+        <maml:description>
+          <maml:para>Archives the incomplete checkpoint and starts a fresh release.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>ResumeIncompleteRelease</maml:name>
         <maml:description>
-          <maml:para>Explicitly resumes a compatible incomplete synchronized release checkpoint.&#xD;
-Without this switch, an older checkpoint is archived and the invocation starts a fresh release.</maml:para>
+          <maml:para>Preserves the existing incomplete checkpoint even when the commit or requested version differs.&#xD;
+Source and payload validation still apply.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>
@@ -59971,9 +60162,7 @@ At the same numeric version, a stable X-pattern candidate does not erase the con
 explicit prerelease versions retain normal semantic-version ordering.&#xD;
 PrimaryProject is required, and exactly one selected lane must run before the module and use&#xD;
 UseAsReleaseVersionSource. Package groups using AlignPackageVersions are raised together.&#xD;
-Publish runs persist a credential-free checkpoint for optional recovery. A normal invocation archives&#xD;
-an incomplete checkpoint and starts fresh; use ResumeIncompleteRelease to retain the exact versions&#xD;
-and skip destinations that already completed.</maml:para>
+Publish runs resume a compatible incomplete checkpoint and skip destinations that already completed.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>

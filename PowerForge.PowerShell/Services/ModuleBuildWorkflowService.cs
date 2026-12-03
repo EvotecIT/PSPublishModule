@@ -58,11 +58,13 @@ internal sealed class ModuleBuildWorkflowService
         if (context.PipelineSpec is null)
             throw new ArgumentException("Prepared pipeline spec is required.", nameof(context));
 
-        var plan = _planPipeline(context.PipelineSpec);
-        var usedInteractiveView = interactive && _runInteractive is not null;
+        ModulePipelinePlan? plan = null;
+        var usedInteractiveView = false;
 
         try
         {
+            plan = _planPipeline(context.PipelineSpec);
+            usedInteractiveView = interactive && _runInteractive is not null;
             var result = usedInteractiveView
                 ? _runInteractive!(context.PipelineSpec, plan, configLabel)
                 : _runPipeline(context.PipelineSpec, plan);
@@ -77,7 +79,7 @@ internal sealed class ModuleBuildWorkflowService
                 Result = result
             };
         }
-        catch (Exception ex)
+        catch (Exception ex) when (plan is not null || ex is ReleasePreflightException)
         {
             var policyFailure = ex as ModulePipelineDiagnosticsPolicyException;
             var wrotePolicySummary = false;

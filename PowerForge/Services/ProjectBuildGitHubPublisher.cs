@@ -377,6 +377,8 @@ public sealed class ProjectBuildGitHubPublisher
                 Commitish = request.Release.SourceCommitSha,
                 ExpectedTagCommitSha = request.Release.SourceCommitSha,
                 GenerateReleaseNotes = request.GenerateReleaseNotes,
+                ReleaseNotes = request.ReleaseNotes,
+                RequireReleaseNotesMatchOnReuse = true,
                 IsPreRelease = request.IsPreRelease,
                 IsDraft = request.IsDraft,
                 ReuseExistingReleaseOnConflict = reuseExistingReleaseOnConflict,

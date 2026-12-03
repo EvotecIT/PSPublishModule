@@ -165,7 +165,7 @@ public sealed partial class ModulePipelineRunner
             plan.SourceCommitSha = plan.BuildSpec.ReuseStaging
                 ? null
                 : ReleaseSourceCommit.Capture(plan.ProjectRoot);
-            if (plan.RequireReleaseSourceUnchanged)
+            if (plan.RequireReleaseSourceUnchanged && plan.ChangelogRecoveryPaths.Length == 0)
                 ValidateReleaseSourceUnchanged(plan, generatedOutputPaths: null, trackedGeneratedOutputPaths: null);
             if (publishFinalizedCheckpoint)
                 return PublishFinalizedCheckpoint(spec, plan, session, pipeline, state);
@@ -228,7 +228,10 @@ public sealed partial class ModulePipelineRunner
             var result = BuildPipelineResult(spec, plan, state);
             // Save the retry input before retiring the durable publication evidence.
             if (TrySavePublishedVerificationReport(plan, result, state))
+            {
+                CompleteCoordinatedChangelog(state);
                 CompleteSynchronizedReleaseCheckpoint(state);
+            }
             if (plan.ReleaseCheckpoint && !plan.DeleteGeneratedStagingAfterRun)
                 SavePublicationCheckpoint(plan, state);
             return result;

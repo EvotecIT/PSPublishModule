@@ -56,7 +56,7 @@ public sealed partial class ModulePipelineRunner
             }
             RequireCompleteSynchronizedReleaseArchive(finalArchivePath, transaction);
             File.Delete(transactionPath);
-            _logger.Warn($"Completed interrupted coordinated release checkpoint archival to '{finalArchivePath}' {reason}.");
+            ReportArchivedCheckpoint(path, finalArchivePath, reason);
             return;
         }
 
@@ -84,7 +84,14 @@ public sealed partial class ModulePipelineRunner
         RequireCompleteSynchronizedReleaseArchive(pendingArchivePath, transaction);
         Directory.Move(pendingArchivePath, finalArchivePath);
         File.Delete(transactionPath);
-        _logger.Warn($"Archived incomplete coordinated release checkpoint '{path}' to '{finalArchivePath}' {reason}.");
+        ReportArchivedCheckpoint(path, finalArchivePath, reason);
+    }
+
+    private void ReportArchivedCheckpoint(string checkpointPath, string archivePath, string reason)
+    {
+        _logger.Info($"Archived the incomplete release checkpoint. {reason}");
+        _logger.Info("Continuing with a fresh release.");
+        _logger.Verbose($"Checkpoint: {checkpointPath}{Environment.NewLine}Archive: {archivePath}");
     }
 
     private static bool HasSynchronizedReleaseCheckpointArchiveTransaction(string path)
@@ -305,7 +312,8 @@ public sealed partial class ModulePipelineRunner
         File.Delete(path);
         File.Delete(path + ".tmp");
         DeleteEmptySynchronizedReleaseCheckpointDirectories(path);
-        _logger.Warn($"Discarded unused coordinated release checkpoint '{path}' {reason}.");
+        _logger.Info($"Discarded an unused release checkpoint {reason}.");
+        _logger.Verbose($"Discarded checkpoint: {path}");
     }
 
     private static bool IsResettableSynchronizedReleaseCheckpoint(

@@ -18,11 +18,17 @@ public sealed partial class ModulePipelineRunner
                 plan.Release?.Configuration?.StageRoot,
                 plan.Release?.Configuration?.VersionSource.ToString(),
                 plan.Release?.Configuration?.PrimaryProject,
-                plan.Release?.Configuration?.Version,
+                plan.Release?.Configuration?.VersionSource == ReleaseVersionSource.Manual
+                    ? plan.Release.Configuration.Version
+                    : null,
                 plan.Release?.Configuration?.SynchronizeModuleVersion.ToString(),
                 string.Join(",", plan.Release?.Configuration?.BuildOrder ?? Array.Empty<string>()),
                 string.Join(",", plan.Release?.Configuration?.PublishOrder ?? Array.Empty<string>()))
         };
+
+        if (plan.Changelog is { } changelog)
+            fingerprints.Add(CreateSynchronizedReleaseFingerprint("Changelog", changelog.Path,
+                changelog.UnreleasedHeading, changelog.SectionFormat, changelog.RequireEntries.ToString()));
 
         foreach (var artefact in plan.Artefacts ?? Array.Empty<ConfigurationArtefactSegment>())
         {

@@ -15,17 +15,17 @@ public sealed partial class ModulePipelineRunner
         {
             ArchiveSynchronizedReleaseCheckpoint(
                 path,
-                "while completing an interrupted checkpoint archival transaction");
+                "Recovered an interrupted archive operation.");
         }
         var checkpointExists = HasSynchronizedReleaseCheckpoint(path);
         var shouldUseCheckpoint = ShouldUseSynchronizedReleaseCheckpoint(plan, state);
-        var resumeIncompleteRelease = plan.Release?.Configuration?.ResumeIncompleteRelease == true;
-        if (checkpointExists && shouldUseCheckpoint && !resumeIncompleteRelease)
+        var release = plan.Release?.Configuration;
+        if (checkpointExists && shouldUseCheckpoint && release?.RestartRelease == true)
         {
             state.SynchronizedReleaseCheckpointPath = path;
             ArchiveSynchronizedReleaseCheckpoint(
                 path,
-                "because this invocation starts a fresh release; configure ResumeIncompleteRelease only when the incomplete release should be continued");
+                "RestartRelease was requested.");
             return;
         }
         var sourceMutatingGate = plan.GateMode is ConfigurationGateMode.Manifest or
@@ -79,9 +79,16 @@ public sealed partial class ModulePipelineRunner
                 $"Gate mode {plan.GateMode} cannot run while coordinated release checkpoint '{path}' is incomplete because it may mutate release-bound source files. Resume or explicitly abandon the coordinated release before running this gate.");
         }
 
+        if (release is { ResumeIncompleteRelease: false, ReusePreparedPackages: false } &&
+            GetReleaseCheckpointIdentityChange(plan, release, checkpoint) is { } identityChange)
+        {
+            ArchiveSynchronizedReleaseCheckpoint(path, identityChange);
+            return;
+        }
+
         try
         {
-            ValidateSynchronizedReleaseCheckpoint(plan, state, checkpoint, path);
+            ValidateSynchronizedReleaseCheckpoint(plan, checkpoint, path);
         }
         catch (InvalidOperationException) when (IsResettableSynchronizedReleaseCheckpoint(checkpoint, path))
         {
@@ -94,8 +101,8 @@ public sealed partial class ModulePipelineRunner
         if (checkpointRead.TemporaryPath is not null)
         {
             PromoteSynchronizedReleaseCheckpointFile(checkpointRead.TemporaryPath, path);
-            _logger.Warn(
-                $"Recovered a newer durable coordinated release checkpoint from '{checkpointRead.TemporaryPath}'.");
+            _logger.Info("Recovered a newer coordinated release checkpoint.");
+            _logger.Verbose($"Recovered checkpoint: {checkpointRead.TemporaryPath}");
         }
 
         state.SynchronizedReleaseCheckpoint = checkpoint;
@@ -103,8 +110,9 @@ public sealed partial class ModulePipelineRunner
         var versionDescription = string.IsNullOrWhiteSpace(checkpoint.Version)
             ? "pending version resolution"
             : checkpoint.Version;
-        _logger.Warn(
-            $"Resuming incomplete coordinated release ({versionDescription}) from '{path}'. Completed publish operations: {DescribeCompletedOperations(checkpoint)}. Auxiliary remote side effects observed: {(checkpoint.AuxiliaryRemoteSideEffectsObserved ? "yes" : "no")}.");
+        _logger.Info($"Resuming coordinated release {versionDescription}.");
+        _logger.Info(DescribeReleaseProgress(plan, checkpoint));
+        _logger.Verbose($"Resume checkpoint: {path}");
     }
 
     private void InitializeSynchronizedReleaseCheckpoint(
@@ -134,6 +142,7 @@ public sealed partial class ModulePipelineRunner
         }
 
         checkpoint.Version = normalizedVersion;
+        CaptureRequestedCoordinatedVersion(plan, state, checkpoint);
         foreach (var candidate in state.ReleaseVersionCandidates)
         {
             RecordSynchronizedReleaseLaneCheckpoint(
@@ -175,13 +184,14 @@ public sealed partial class ModulePipelineRunner
                 .ToArray(),
             PlannedLanes = ResolveSynchronizedReleaseLaneKeys(plan),
             OperationFingerprints = ResolveSynchronizedReleaseOperationFingerprints(plan),
-            CreatedUtc = DateTimeOffset.UtcNow
+            CreatedUtc = DateTimeOffset.UtcNow,
+            SourceCommitSha = plan.SourceCommitSha
         };
 
         state.SynchronizedReleaseCheckpoint = checkpoint;
         state.SynchronizedReleaseCheckpointPath ??= ResolveSynchronizedReleaseCheckpointPath(plan);
         SaveSynchronizedReleaseCheckpoint(state);
-        _logger.Info($"Coordinated release checkpoint created at '{state.SynchronizedReleaseCheckpointPath}'.");
+        _logger.Verbose($"Coordinated release checkpoint created at '{state.SynchronizedReleaseCheckpointPath}'.");
     }
 
     private static string[] ResolveSynchronizedReleaseLaneKeys(ModulePipelinePlan plan)
@@ -365,7 +375,10 @@ public sealed partial class ModulePipelineRunner
             return Array.Empty<string>();
         }
 
-        return ResolveSynchronizedReleasePublishOperationKeys(plan);
+        var operations = ResolveSynchronizedReleasePublishOperationKeys(plan);
+        return operations.Length > 0 && plan.Changelog is not null
+            ? operations.Append(ChangelogOperationKey).ToArray()
+            : operations;
     }
 
     private static bool ShouldUseSynchronizedReleaseCheckpoint(
@@ -668,7 +681,6 @@ public sealed partial class ModulePipelineRunner
 
     private void ValidateSynchronizedReleaseCheckpoint(
         ModulePipelinePlan plan,
-        ModulePipelineRunState state,
         SynchronizedReleaseCheckpoint checkpoint,
         string path)
     {
@@ -688,6 +700,9 @@ public sealed partial class ModulePipelineRunner
             checkpoint.AttemptedLanes is null ||
             checkpoint.Lanes is null ||
             checkpoint.GitHubReleases is null ||
+            checkpoint.NuGetPackageCounts is null ||
+            checkpoint.NuGetPackageCounts.Any(entry => entry.Value < 0 ||
+                !checkpoint.CompletedOperations.Contains(entry.Key, StringComparer.OrdinalIgnoreCase)) ||
             checkpoint.Lanes.Any(static lane =>
                 lane is null ||
                 string.IsNullOrWhiteSpace(lane.Label) ||
@@ -750,15 +765,11 @@ public sealed partial class ModulePipelineRunner
                       checkpoint.CompletedOperations.Length == 0));
         if (!valid)
         {
-            throw new InvalidOperationException(
-                $"Coordinated release configuration no longer matches incomplete checkpoint '{path}'. Restore the original release configuration or delete the checkpoint only if that release should be abandoned.");
+            _logger.Verbose($"Incomplete checkpoint: {path}");
+            throw new InvalidOperationException("Coordinated release configuration no longer matches incomplete checkpoint." +
+                Environment.NewLine + "Restore the original configuration to resume, or pass RestartRelease to start fresh.");
         }
     }
-
-    private static string DescribeCompletedOperations(SynchronizedReleaseCheckpoint checkpoint)
-        => checkpoint.CompletedOperations.Length == 0
-            ? "none"
-            : $"{checkpoint.CompletedOperations.Length} of {checkpoint.PlannedOperations.Length}";
 
     private static string? NormalizeCheckpointValue(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value!.Trim();

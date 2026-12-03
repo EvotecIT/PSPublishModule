@@ -4,6 +4,32 @@ namespace PowerForge.Tests;
 
 public sealed partial class PowerForgeReleaseServiceTests
 {
+    [Fact]
+    public void Execute_RejectsOuterChangelogBeforePublishingAnyAssets()
+    {
+        var root = CreateSandbox();
+        try
+        {
+            var service = new PowerForgeReleaseService(new NullLogger());
+            var spec = new PowerForgeReleaseSpec
+            {
+                Packages = new ProjectBuildConfiguration
+                {
+                    PublishNuget = true,
+                    Changelog = new ReleaseChangelogConfiguration { RequireEntries = true }
+                },
+                GitHub = new PowerForgeReleaseGitHubOptions { Publish = true }
+            };
+            var result = Assert.Throws<ReleasePreflightException>(() => service.Execute(spec,
+                new PowerForgeReleaseRequest { ConfigPath = Path.Combine(root, "release.json"), PublishNuget = true }));
+            Assert.Contains("outer release manifest", result.Status);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

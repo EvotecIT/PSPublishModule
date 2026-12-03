@@ -13,10 +13,25 @@ public sealed partial class ModulePipelineRunner
         ModuleBuildPipeline pipeline,
         ModulePipelineRunState state)
     {
+        if (plan.Release?.Configuration is { RestartRelease: true } release && release.ResumeIncompleteRelease)
+            throw new ReleasePreflightException("RestartRelease conflicts with release recovery options.",
+                "Choose RestartRelease or keep the existing checkpoint and retry.");
         if (plan.Release?.Configuration is { ReusePreparedPackages: true, ResumeIncompleteRelease: false })
             throw new InvalidOperationException("ReusePreparedPackages requires ResumeIncompleteRelease. The existing checkpoint must be preserved.");
         EnterSynchronizedReleaseCheckpointScope(plan, state);
         RestoreSynchronizedReleaseCheckpoint(plan, state);
+        if (plan.ChangelogRecoveryPaths.Length > 0)
+        {
+            // The plan is read-only. Recheck the exact recovery files under the publish lock.
+            if (!state.IsResumingSynchronizedRelease ||
+                !plan.ChangelogRecoveryPaths.SequenceEqual(
+                    FindChangelogRecoveryPaths(plan, plan.SourceCommitSha ?? ReleaseSourceCommit.Capture(plan.ProjectRoot),
+                        state.SynchronizedReleaseCheckpoint)))
+                throw new ReleasePreflightException("The changelog recovery state changed after planning.",
+                    "Restore the prepared changelog and run Publish again.");
+            if (plan.RequireReleaseSourceUnchanged)
+                ValidateReleaseSourceUnchanged(plan, generatedOutputPaths: null, trackedGeneratedOutputPaths: null);
+        }
         ValidatePreparedPackageRecovery(plan, state);
         PreflightSynchronizedPackageGitHubConfigurationRetrySafety(plan, state);
         var synchronizeVersionBeforeLifecycleActions = ShouldSynchronizeModuleVersionForRun(
@@ -39,6 +54,7 @@ public sealed partial class ModulePipelineRunner
             SynchronizeModuleVersionAndCheckpoint(plan, session, state);
         }
 
+        PrepareCoordinatedChangelog(plan, state);
         ExecuteActions(ModulePipelineActionStage.BeforeVersioning, plan, session, state);
         SyncSourceProjectVersionIfRequested(plan);
         ExecuteAppleVersioningPhase(plan, session, state);

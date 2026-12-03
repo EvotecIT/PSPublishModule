@@ -7,12 +7,15 @@ namespace PowerForge.Tests;
 
 public sealed partial class ModulePipelineUnifiedReleaseTests
 {
-    [Fact]
-    public void Run_ResumesExactCoordinatedVersionAfterPartialPublishFailure()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Run_ResumesExactCoordinatedVersionAndFinalizesChangelogAfterGalleryFailure(bool interruptedFinalization)
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
         var firstStagingPath = Path.Combine(Path.GetTempPath(), "PowerForge.Tests.Staging", Guid.NewGuid().ToString("N"));
         var secondStagingPath = Path.Combine(Path.GetTempPath(), "PowerForge.Tests.Staging", Guid.NewGuid().ToString("N"));
+        var recoveryStagingPath = Path.Combine(Path.GetTempPath(), "PowerForge.Tests.Staging", Guid.NewGuid().ToString("N"));
         try
         {
             const string moduleName = "TestModule";
@@ -21,7 +24,12 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             const string companionVersion = "5.0.7";
             const string companionExtraName = "CompanionExtra";
             const string companionExtraVersion = "6.0.9";
-            WriteMinimalModule(root.FullName, moduleName, "2.0.10");
+            WriteMinimalModule(root.FullName, moduleName, interruptedFinalization ? synchronizedVersion : "2.0.10");
+            File.WriteAllText(Path.Combine(root.FullName, ".gitignore"), "Artifacts/\nArtefacts/\n");
+            const string notes = "- Keep a partial release resumable.";
+            const string original = "### Unreleased\n\n" + notes + "\n\n### 2.0.10\n\n- Previous release.\n";
+            var changelog = Path.Combine(root.FullName, "CHANGELOG.MD");
+            File.WriteAllText(changelog, original);
             var configPath = Path.Combine(root.FullName, "Build", "project.build.json");
             var companionConfigPath = Path.Combine(root.FullName, "Build", "companion.build.json");
             var companionExtraConfigPath = Path.Combine(root.FullName, "Build", "companion-extra.build.json");
@@ -37,7 +45,8 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                     "  \"UpdateVersions\": true,",
                     "  \"Build\": true,",
                     "  \"PublishNuget\": true,",
-                    "  \"PublishGitHub\": false",
+                    "  \"PublishGitHub\": false,",
+                    "  \"Changelog\": { \"Path\": \"CHANGELOG.MD\", \"RequireEntries\": true }",
                     "}"
                 }));
             File.WriteAllText(
@@ -68,6 +77,8 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                     "  \"PublishGitHub\": false",
                     "}"
                 }));
+
+            InitializeModuleSourceGit(root.FullName);
 
             var packagePublishCount = 0;
             var resumedDependencyBuildUsedExactVersion = false;
@@ -111,7 +122,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                         resumedDependencyBuildUsedExactVersion = usedExactVersion;
                 }
 
-                return CreateProjectBuildResult(
+                var result = CreateProjectBuildResult(
                     root.FullName,
                     projectName,
                     projectVersion,
@@ -119,12 +130,35 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                     request,
                     loadedConfigPath,
                     includePackage: false);
+                if (request.PublishNuget == true)
+                    result.Result.Release!.PublishedPackages.Add($"{projectName}.{projectVersion}.nupkg");
+                return result;
             }
 
             var firstHosted = new FakeHostedOperations(new List<string>())
             {
                 ModulePublishAction = (_, _) => throw new InvalidOperationException("Simulated gallery outage.")
             };
+            ModulePipelineSpec CreateSpec(string staging)
+            {
+                var spec = CreateResumableReleaseSpec(root.FullName, staging, moduleName);
+                AddDuplicatePackedArtefacts(spec, root.FullName, moduleName, useExplicitIds: true);
+                var publish = new ConfigurationPublishSegment
+                {
+                    Configuration = new PublishConfiguration
+                    {
+                        Destination = PublishDestination.GitHub,
+                        Enabled = true,
+                        ApiKey = "fixture",
+                        UserName = "owner",
+                        RepositoryName = "repo",
+                        ID = "Primary"
+                    }
+                };
+                spec.Segments = spec.Segments.Append(publish).ToArray();
+                return spec;
+            }
+
             var firstRunner = new ModulePipelineRunner(
                 new NullLogger(),
                 powerShellRunner: null,
@@ -133,29 +167,84 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                 manifestMutator: null,
                 missingFunctionAnalysisService: null,
                 scriptFunctionExportDetector: null,
-                packageBuildExecutor: ExecutePackageBuild);
+                packageBuildExecutor: ExecutePackageBuild,
+                gitHubReleasePublisher: _ => throw new Xunit.Sdk.XunitException("GitHub ran before Gallery completed."));
 
             var firstException = Assert.Throws<InvalidOperationException>(() =>
-                firstRunner.Run(CreateResumableReleaseSpec(root.FullName, firstStagingPath, moduleName)));
+                firstRunner.Run(CreateSpec(firstStagingPath)));
 
             Assert.Contains("gallery outage", firstException.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(3, packagePublishCount);
+            Assert.Equal(original, File.ReadAllText(changelog));
             var checkpointRoot = GetCoordinatedReleaseCheckpointRoot(root.FullName);
             Assert.Single(Directory.GetFiles(checkpointRoot, "*.json"));
 
             runNumber = 2;
             var secondHosted = new FakeHostedOperations(new List<string>());
+            int gitHubCalls = 0;
+            var logger = new BufferedLogger { IsVerbose = true };
             var secondRunner = new ModulePipelineRunner(
-                new NullLogger(),
+                logger,
                 powerShellRunner: null,
                 moduleDependencyMetadataProvider: null,
                 hostedOperations: secondHosted,
                 manifestMutator: null,
                 missingFunctionAnalysisService: null,
                 scriptFunctionExportDetector: null,
-                packageBuildExecutor: ExecutePackageBuild);
+                packageBuildExecutor: ExecutePackageBuild,
+                gitHubReleasePublisher: request =>
+                {
+                    gitHubCalls++;
+                    Assert.Equal(notes, request.ReleaseNotes);
+                    Assert.Equal(new[] { synchronizedVersion }, secondHosted.PublishedModuleVersions);
+                    Assert.Equal(original, File.ReadAllText(changelog));
+                    if (interruptedFinalization)
+                        File.WriteAllText(changelog, original + "\n- Edited while GitHub responded.\n");
+                    return new GitHubReleasePublishResult { Succeeded = true, ReleaseId = 42 };
+                });
 
-            var result = secondRunner.Run(CreateResumableReleaseSpec(root.FullName, secondStagingPath, moduleName));
+            ModulePipelineResult result;
+            if (interruptedFinalization)
+            {
+                var failure = Assert.Throws<ReleasePreflightException>(() => secondRunner.Run(CreateSpec(secondStagingPath)));
+                Assert.Contains("changed during publication", failure.Status);
+
+                // Recreate the state after the atomic replacement and before its checkpoint write.
+                string checkpointPath = Assert.Single(Directory.GetFiles(checkpointRoot, "*.json"));
+                using var checkpoint = System.Text.Json.JsonDocument.Parse(File.ReadAllText(checkpointPath));
+                var date = checkpoint.RootElement.GetProperty("CreatedUtc").GetDateTimeOffset();
+                File.WriteAllText(changelog, original);
+                var prepared = ReleaseChangelog.Prepare(new ReleaseChangelogConfiguration { RequireEntries = true },
+                    root.FullName, synchronizedVersion, date);
+                prepared.Apply();
+                File.WriteAllText(prepared.BackupPath, original);
+
+                // The normal module build may refresh generated manifest metadata. Restore
+                // the tracked manifest to isolate the moved changelog in the clean-source check.
+                RunModuleSourceGit(root.FullName, "restore", "--", $"{moduleName}.psd1");
+                var guarded = CreateSpec(recoveryStagingPath);
+                guarded.Segments = guarded.Segments.Append(new ConfigurationReleaseProtectionSegment
+                {
+                    Configuration = new ReleaseProtectionConfiguration { RequireCleanSource = true }
+                }).ToArray();
+                var recoveryHosted = new FakeHostedOperations(new List<string>());
+                var recovery = CreateRunner(recoveryHosted, ExecutePackageBuild,
+                    _ => throw new Xunit.Sdk.XunitException("Completed GitHub publication was repeated."));
+                result = recovery.Run(guarded);
+                Assert.Empty(recoveryHosted.PublishedModuleVersions);
+                Assert.False(File.Exists(prepared.BackupPath));
+            }
+            else
+            {
+                result = secondRunner.Run(CreateSpec(secondStagingPath));
+            }
+            Assert.Equal(1, gitHubCalls);
+            Assert.Contains(logger.Entries, entry => entry.Level == "info" &&
+                entry.Message.Contains("NuGet (3 packages) already complete · continuing with PowerShell Gallery → GitHub → changelog."));
+            Assert.DoesNotContain(logger.Entries, entry => entry.Level != "verbose" &&
+                entry.Message.Contains("Resume checkpoint:", StringComparison.Ordinal));
+            Assert.Matches(@"^### Unreleased\n\n### 2\.0\.11 - \d{4}-\d{2}-\d{2}\n", File.ReadAllText(changelog));
+            Assert.Contains(original.Substring(original.IndexOf("### 2.0.10", StringComparison.Ordinal)), File.ReadAllText(changelog));
 
             Assert.True(resumedDependencyBuildUsedExactVersion);
             Assert.True(resumedCompanionBuildUsedExactVersion);
@@ -171,6 +260,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             try { root.Delete(recursive: true); } catch { }
             try { if (Directory.Exists(firstStagingPath)) Directory.Delete(firstStagingPath, recursive: true); } catch { }
             try { if (Directory.Exists(secondStagingPath)) Directory.Delete(secondStagingPath, recursive: true); } catch { }
+            try { if (Directory.Exists(recoveryStagingPath)) Directory.Delete(recoveryStagingPath, recursive: true); } catch { }
         }
     }
 
@@ -602,8 +692,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                         VersionSource = ReleaseVersionSource.ProjectBuild,
                         PrimaryProject = moduleName,
                         SynchronizeModuleVersion = true,
-                        ResumeIncompleteRelease = true,
-                        PublishOrder = new[] { "NuGet", "PowerShellGallery" }
+                        PublishOrder = new[] { "NuGet", "PowerShellGallery", "GitHub" }
                     }
                 }
             }

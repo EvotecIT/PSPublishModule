@@ -463,17 +463,21 @@ public sealed class NewConfigurationReleaseCommand : PSCmdlet
     /// explicit prerelease versions retain normal semantic-version ordering.
     /// <c>PrimaryProject</c> is required, and exactly one selected lane must run before the module and use
     /// <c>UseAsReleaseVersionSource</c>. Package groups using <c>AlignPackageVersions</c> are raised together.
-    /// Publish runs persist a credential-free checkpoint for optional recovery. A normal invocation archives
-    /// an incomplete checkpoint and starts fresh; use <c>ResumeIncompleteRelease</c> to retain the exact versions
-    /// and skip destinations that already completed.
+    /// Publish runs resume a compatible incomplete checkpoint and skip destinations that already completed.
     /// </summary>
     [Parameter] public SwitchParameter SynchronizeModuleVersion { get; set; }
 
     /// <summary>
-    /// Explicitly resumes a compatible incomplete synchronized release checkpoint.
-    /// Without this switch, an older checkpoint is archived and the invocation starts a fresh release.
+    /// Preserves the existing incomplete checkpoint even when the commit or requested version differs.
+    /// Source and payload validation still apply.
     /// </summary>
     [Parameter] public SwitchParameter ResumeIncompleteRelease { get; set; }
+
+    /// <summary>Archives the incomplete checkpoint and starts a fresh release.</summary>
+    [Parameter, Alias("Fresh")] public SwitchParameter RestartRelease { get; set; }
+
+    /// <summary>Changelog configuration from New-ConfigurationChangelog.</summary>
+    [Parameter] public ReleaseChangelogConfiguration? Changelog { get; set; }
 
     /// <summary>
     /// Reuses the verified package and release archive payloads from an incomplete release without rebuilding or signing them again.
@@ -520,6 +524,8 @@ public sealed class NewConfigurationReleaseCommand : PSCmdlet
                     (!string.IsNullOrWhiteSpace(PrimaryProject) &&
                      VersionSource is ReleaseVersionSource.ProjectBuild or ReleaseVersionSource.PackageBuild),
                 ResumeIncompleteRelease = ResumeIncompleteRelease.IsPresent,
+                RestartRelease = RestartRelease.IsPresent,
+                Changelog = Changelog,
                 ReusePreparedPackages = ReusePreparedPackages.IsPresent,
                 CommitVersionChanges = CommitVersionChanges,
                 VerifyPublished = VerifyPublished.IsPresent,

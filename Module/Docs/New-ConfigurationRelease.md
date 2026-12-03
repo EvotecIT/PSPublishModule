@@ -11,7 +11,7 @@ Creates repo-level release coordination settings for a module and package build.
 ## SYNTAX
 ### __AllParameterSets
 ```powershell
-New-ConfigurationRelease [-StageRoot <string>] [-VersionSource <ReleaseVersionSource>] [-Version <string>] [-PrimaryProject <string>] [-SynchronizeModuleVersion] [-ResumeIncompleteRelease] [-ReusePreparedPackages] [-CommitVersionChanges <ReleaseVersionCommitMode>] [-VerifyPublished] [-VerificationTimeoutSeconds <Int32>] [-BuildOrder <string[]>] [-PublishOrder <string[]>] [<CommonParameters>]
+New-ConfigurationRelease [-StageRoot <string>] [-VersionSource <ReleaseVersionSource>] [-Version <string>] [-PrimaryProject <string>] [-SynchronizeModuleVersion] [-ResumeIncompleteRelease] [-RestartRelease] [-Changelog <ReleaseChangelogConfiguration>] [-ReusePreparedPackages] [-CommitVersionChanges <ReleaseVersionCommitMode>] [-VerifyPublished] [-VerificationTimeoutSeconds <Int32>] [-BuildOrder <string[]>] [-PublishOrder <string[]>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -32,6 +32,22 @@ Preferred build order for high-level release lanes.
 
 ```yaml
 Type: String[]
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Changelog
+Changelog configuration from New-ConfigurationChangelog.
+
+```yaml
+Type: ReleaseChangelogConfiguration
 Parameter Sets: __AllParameterSets
 Aliases: None
 Possible values:
@@ -96,9 +112,25 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
+### -RestartRelease
+Archives the incomplete checkpoint and starts a fresh release.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: __AllParameterSets
+Aliases: Fresh
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
 ### -ResumeIncompleteRelease
-Explicitly resumes a compatible incomplete synchronized release checkpoint.
-Without this switch, an older checkpoint is archived and the invocation starts a fresh release.
+Preserves the existing incomplete checkpoint even when the commit or requested version differs.
+Source and payload validation still apply.
 
 ```yaml
 Type: SwitchParameter
@@ -155,9 +187,7 @@ At the same numeric version, a stable X-pattern candidate does not erase the con
 explicit prerelease versions retain normal semantic-version ordering.
 PrimaryProject is required, and exactly one selected lane must run before the module and use
 UseAsReleaseVersionSource. Package groups using AlignPackageVersions are raised together.
-Publish runs persist a credential-free checkpoint for optional recovery. A normal invocation archives
-an incomplete checkpoint and starts fresh; use ResumeIncompleteRelease to retain the exact versions
-and skip destinations that already completed.
+Publish runs resume a compatible incomplete checkpoint and skip destinations that already completed.
 
 ```yaml
 Type: SwitchParameter

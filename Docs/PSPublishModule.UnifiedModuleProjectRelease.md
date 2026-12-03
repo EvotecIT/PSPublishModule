@@ -797,19 +797,76 @@ without building, signing, or publishing.
 - `Release.VersionSource`, `PrimaryProject`, lane-level `UseAsReleaseVersionSource`, and
   `SynchronizeModuleVersion` produce one module/package version decision.
 - Publish runs preflight the synchronized module version before the first remote package publish.
-- A credential-free checkpoint records exact project versions and completed destinations for explicit recovery.
-  A normal new invocation archives any incomplete checkpoint and computes a fresh release; configure
-  `ResumeIncompleteRelease` only when the operator intentionally wants to continue that exact release and skip
-  destinations that already completed.
+- A credential-free checkpoint records the source commit, exact versions and completed destinations.
+  Run the same Publish command again after a partial release. PowerForge retains the resolved version, skips
+  completed operations and reports which destinations are still pending. Duplicate NuGet pushes on recovery
+  count as success, including when a push finished just before the process stopped.
+- A different source commit or pinned release version starts a fresh release and archives the prior checkpoint.
+  To restart deliberately, set `New-ConfigurationRelease -RestartRelease` (alias `-Fresh`) or
+  `"RestartRelease": true` in the Release segment. `ResumeIncompleteRelease` remains available to preserve a
+  checkpoint across an identity change. Source, operation and payload checks still apply.
 
 For a partial publication with a complete payload cache, add `ReusePreparedPackages` alongside
-`ResumeIncompleteRelease` to retain the prepared NuGet packages, symbols and project release ZIPs
+`ResumeIncompleteRelease` to retain the
+prepared NuGet packages, symbols and project release ZIPs
 without another build, pack or signing pass. This also accepts existing schema-5 checkpoints.
 The cache contents, package identities, versions and source snapshot are checked before publication.
 Every packable cached project needs a primary package, and its lane needs `OutputPath` or `StagingPath`.
 Payload-free, non-packable projects retain their identities through a read-only project plan.
 Module preparation and destination checks run normally. Missing or corrupt payloads fail recovery
 and preserve the checkpoint. Controlled provenance rebuilding uses the normal release path.
+
+## Promote the changelog during publication
+
+Add a changelog to the existing synchronized release declaration:
+
+```powershell
+$changelog = New-ConfigurationChangelog -Path CHANGELOG.MD -RequireEntries
+New-ConfigurationRelease -VersionSource ProjectBuild -PrimaryProject 'Contoso.Core' -Changelog $changelog
+```
+
+The path is relative to the Git checkout root, including when the module lives in a subdirectory.
+The defaults are `### Unreleased` and `### {Version} - {Date}`, with the date in UTC.
+Use `-UnreleasedHeading` and `-SectionFormat` for another heading level or format. PowerForge
+recognizes Markdown list and table entries, and preserves their surrounding Markdown when
+moving the section. With `-RequireEntries`, an empty Unreleased section stops the release
+before uploads unless a populated section already exists for the exact version. If both
+sections contain entries, merge them into the version section before retrying.
+
+In a module pipeline JSON file, put the same object under the Release segment's
+`Configuration.Changelog`. Alternatively, add the following property to the referenced
+`project.build.json`:
+
+```json
+{
+  "Changelog": {
+    "Path": "CHANGELOG.MD",
+    "UnreleasedHeading": "### Unreleased",
+    "SectionFormat": "### {Version} - {Date}",
+    "RequireEntries": true
+  }
+}
+```
+
+Use one declaration per coordinated release. The project JSON form also works for a
+standalone `Invoke-ProjectBuild` publication. A standalone build promotes the changelog
+after its own configured destinations succeed. Coordinated checkpoint recovery applies to
+the synchronized module release. The outer release manifest used by `Invoke-ProjectRelease`
+has a separate staged publication flow. Declare the changelog in the synchronized module
+pipeline or in a standalone `project.build.json`.
+
+PowerForge supplies the prepared section to GitHub when it creates a release. It moves the
+section locally only after all configured publishers succeed. Until then, the changelog stays
+unchanged. If publication stops while the local file is being finalized, running Publish
+again recognizes an already-written section and completes the checkpoint without pushing
+the packages again. The release tag still points to the source commit used for the built
+artifacts. Commit the promoted changelog with your normal repository workflow afterward.
+
+To migrate from a repository changelog script, remove the pre-publish `-Check` call and the
+post-build call that moves Unreleased based on `$?`. Add either declaration above to the same
+build entry point and keep the existing version source and publish destinations. For a live
+release that started under the old configuration, finish that release before enabling the
+built-in changelog for the next release.
 
 ## Validation Contract
 

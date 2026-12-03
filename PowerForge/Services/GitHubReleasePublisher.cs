@@ -129,6 +129,12 @@ public sealed partial class GitHubReleasePublisher
             expectedExistingReleaseId,
             requirePublishedStableRelease,
             cancellationToken);
+        if (request.RequireReleaseNotesMatchOnReuse && release.ReusedExistingRelease &&
+            !HasPreparedReleaseNotes(release.Body, releaseNotes, generateReleaseNotes))
+        {
+            throw new ReleasePreflightException($"The existing GitHub release for '{tagName}' has different notes.",
+                "Update the GitHub release body to match the prepared changelog, then run Publish again.");
+        }
         if (release.Id <= 0)
         {
             throw new InvalidOperationException(
@@ -310,6 +316,16 @@ public sealed partial class GitHubReleasePublisher
             parsed.PublishedAt,
             parsed.TargetCommitish,
             parsed.TagName);
+    }
+
+    private static bool HasPreparedReleaseNotes(string? body, string? prepared, bool includesGeneratedNotes)
+    {
+        if (string.IsNullOrWhiteSpace(prepared))
+            return true;
+        string expected = prepared!.Replace("\r\n", "\n").TrimEnd();
+        string actual = (body ?? string.Empty).Replace("\r\n", "\n").TrimEnd();
+        return string.Equals(actual, expected, StringComparison.Ordinal) ||
+               includesGeneratedNotes && actual.StartsWith(expected + "\n", StringComparison.Ordinal);
     }
 
     private GitHubReleaseApiResponse GetReleaseByTag(

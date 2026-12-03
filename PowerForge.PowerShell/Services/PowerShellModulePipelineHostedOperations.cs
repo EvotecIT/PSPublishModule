@@ -123,10 +123,13 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         PublishConfiguration publish,
         ModulePipelinePlan plan,
         bool allowExistingExactVersion)
-        => new ModulePublisher(_logger, _runner).ValidateVersionForPublish(
+    {
+        ModulePublisher.ValidateCoordinatedGalleryPublishKey(publish, plan.ProjectRoot);
+        return new ModulePublisher(_logger, _runner).ValidateVersionForPublish(
             publish,
             plan,
             allowExistingExactVersion);
+    }
 
     public ModulePipelineActionResult RunAction(
         ModulePipelineActionConfiguration action,

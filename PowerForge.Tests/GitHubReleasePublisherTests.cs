@@ -61,6 +61,52 @@ public sealed partial class GitHubReleasePublisherTests
     }
 
     [Theory]
+    [InlineData("Unrelated notes", false)]
+    [InlineData("- Prepared change.\r\n\r\n## Generated notes", true)]
+    public async Task PublishRelease_ValidatesPreparedChangelogWhenReusingRelease(string releasedBody, bool expectedMatch)
+    {
+        using var listener = new HttpListener();
+        string apiBaseUrl = $"http://127.0.0.1:{GetAvailablePort()}/";
+        listener.Prefixes.Add(apiBaseUrl);
+        listener.Start();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var server = Task.Run(async () =>
+        {
+            var context = await listener.GetContextAsync().WaitAsync(timeout.Token);
+            Assert.Equal("GET", context.Request.HttpMethod);
+            var body = Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                id = 42,
+                tag_name = "v1.2.3",
+                html_url = apiBaseUrl + "release",
+                upload_url = apiBaseUrl + "uploads{?name,label}",
+                body = releasedBody
+            }));
+            context.Response.ContentType = "application/json";
+            context.Response.ContentLength64 = body.Length;
+            await context.Response.OutputStream.WriteAsync(body, timeout.Token);
+            context.Response.Close();
+        });
+        var request = new GitHubReleasePublishRequest
+        {
+            Owner = "EvotecIT", Repository = "example", Token = "fixture",
+            ApiBaseUrl = apiBaseUrl, TagName = "v1.2.3", ReleaseNotes = "- Prepared change.",
+            GenerateReleaseNotes = true, ReuseExistingReleaseOnConflict = true,
+            RequireExpectedExistingRelease = true, ExpectedExistingReleaseId = 42,
+            RequireReleaseNotesMatchOnReuse = true
+        };
+
+        var publisher = new GitHubReleasePublisher(new NullLogger());
+        if (expectedMatch)
+            Assert.True(publisher.PublishRelease(request, timeout.Token).ReusedExistingRelease);
+        else
+            Assert.Contains("different notes", Assert.Throws<ReleasePreflightException>(() =>
+                publisher.PublishRelease(request, timeout.Token)).Status);
+
+        await server.WaitAsync(timeout.Token);
+    }
+
+    [Theory]
     [InlineData(true, false, true)]
     [InlineData(false, false, true)]
     [InlineData(true, true, true)]

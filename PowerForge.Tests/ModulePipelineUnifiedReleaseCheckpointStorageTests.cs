@@ -11,8 +11,12 @@ namespace PowerForge.Tests;
 
 public sealed partial class ModulePipelineUnifiedReleaseTests
 {
-    [Fact]
-    public void Run_DefaultFreshReleaseArchivesIncompleteCheckpointInsteadOfResuming()
+    [Theory]
+    [InlineData("restart")]
+    [InlineData("commit")]
+    [InlineData("version")]
+    [InlineData("shadowed version")]
+    public void Run_ArchivesIncompleteCheckpointWhenReleaseIdentityChangesOrRestartIsRequested(string change)
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
         var firstStagingPath = Path.Combine(Path.GetTempPath(), "PowerForge.Tests.Staging", Guid.NewGuid().ToString("N"));
@@ -22,48 +26,73 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             const string moduleName = "TestModule";
             WriteMinimalModule(root.FullName, moduleName, "2.0.10");
             WriteSynchronizedProjectBuildConfig(root.FullName, "project.build.json", moduleName, publishNuGet: false);
+            var projectConfigurationPath = Path.Combine(root.FullName, "Build", "project.build.json");
+            var sourceConfig = File.ReadAllText(projectConfigurationPath);
+            bool shadowed = change == "shadowed version";
+            const string packageId = "Contoso.Test";
+            if (change == "version")
+                File.WriteAllText(projectConfigurationPath, sourceConfig.Replace("2.0.X", "2.0.11"));
+            if (shadowed)
+            {
+                sourceConfig = sourceConfig.Replace($"\"{moduleName}\":\"2.0.X\"", "\"Test*\":\"2.0.X\"")
+                    .Replace("{\"RootPath\"", "{\"ExpectedVersionMapUseWildcards\":true,\"ExpectedVersion\":\"2.0.11\",\"RootPath\"");
+                File.WriteAllText(projectConfigurationPath, sourceConfig);
+            }
+            InitializeModuleSourceGit(root.FullName);
+
+            ProjectBuildHostExecutionResult CreateResult(ProjectBuildHostRequest request, string? configPath, string version)
+            {
+                var result = CreateProjectBuildResult(root.FullName, moduleName, version,
+                    Path.Combine(root.FullName, "Artifacts", "NuGet"), request, configPath, includePackage: false);
+                result.Result.Release!.Projects[0].PackageId = packageId;
+                return result;
+            }
 
             var firstHosted = new FakeHostedOperations(new List<string>())
             {
                 ModulePublishAction = (_, _) => throw new InvalidOperationException("Simulated interruption after the remote side effect.")
             };
-            var firstRunner = CreateRunner(
-                firstHosted,
-                (request, configuration, configPath) => CreateProjectBuildResult(
-                    root.FullName,
-                    moduleName,
-                    "2.0.11",
-                    Path.Combine(root.FullName, "Artifacts", "NuGet"),
-                    request,
-                    configPath,
-                    includePackage: false));
-            Assert.Throws<InvalidOperationException>(() => firstRunner.Run(
-                CreateGalleryReleaseSpec(root.FullName, firstStagingPath, moduleName)));
+            var firstRunner = CreateRunner(firstHosted, (request, _, configPath) => CreateResult(request, configPath, "2.0.11"));
+            var firstSpec = CreateGalleryReleaseSpec(root.FullName, firstStagingPath, moduleName);
+            if (shadowed)
+                Assert.IsType<ConfigurationReleaseSegment>(firstSpec.Segments[^1]).Configuration.PrimaryProject = packageId;
+            Assert.Contains("Simulated interruption", Assert.Throws<InvalidOperationException>(() => firstRunner.Run(firstSpec)).Message);
 
             var freshSpec = CreateGalleryReleaseSpec(root.FullName, secondStagingPath, moduleName);
-            Assert.IsType<ConfigurationReleaseSegment>(freshSpec.Segments[^1])
-                .Configuration.ResumeIncompleteRelease = false;
+            var release = Assert.IsType<ConfigurationReleaseSegment>(freshSpec.Segments[^1]).Configuration;
+            if (shadowed)
+            {
+                release.PrimaryProject = packageId;
+                File.WriteAllText(projectConfigurationPath, sourceConfig.Replace("\"2.0.11\"", "\"2.0.12\""));
+            }
+            release.ResumeIncompleteRelease = false;
+            release.RestartRelease = change == "restart";
+            if (change == "commit")
+                RunModuleSourceGit(root.FullName, "commit", "--quiet", "--allow-empty", "-m", "New source commit");
+            if (change == "version")
+                File.WriteAllText(projectConfigurationPath, sourceConfig.Replace("2.0.X", "2.0.12"));
             var repeatedPublishes = 0;
             var secondHosted = new FakeHostedOperations(new List<string>())
             {
                 ModulePublishAction = (_, _) => repeatedPublishes++
             };
-            var secondRunner = CreateRunner(
-                secondHosted,
-                (request, configuration, configPath) => CreateProjectBuildResult(
-                    root.FullName,
-                    moduleName,
-                    "2.0.12",
-                    Path.Combine(root.FullName, "Artifacts", "NuGet"),
-                    request,
-                    configPath,
-                    includePackage: false));
+            var secondRunner = CreateRunner(secondHosted, (request, _, configPath) => CreateResult(request, configPath, "2.0.12"));
+            var checkpointRoot = GetCoordinatedReleaseCheckpointRoot(root.FullName);
+            var archiveRoot = Path.Combine(checkpointRoot, "archive");
+            if (shadowed)
+            {
+                var error = Assert.Throws<InvalidOperationException>(() => secondRunner.Run(freshSpec));
+                Assert.Contains("no longer matches incomplete checkpoint", error.Message);
+                Assert.Single(Directory.GetFiles(checkpointRoot, "*.json"));
+                Assert.False(Directory.Exists(archiveRoot));
+                Assert.Equal(0, repeatedPublishes);
+                return;
+            }
 
             secondRunner.Run(freshSpec);
 
             Assert.Equal(1, repeatedPublishes);
             AssertNoCoordinatedReleaseCheckpoint(root.FullName);
-            var archiveRoot = Path.Combine(GetCoordinatedReleaseCheckpointRoot(root.FullName), "archive");
             Assert.Single(Directory.GetFiles(archiveRoot, "checkpoint.json", SearchOption.AllDirectories));
         }
         finally
@@ -81,7 +110,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
     [InlineData(3, false, false)]
     [InlineData(4, false, false)]
     [InlineData(3, true, false)]
-    public void Run_DefaultFreshReleaseCompletesInterruptedArchiveTransaction(
+    public void Run_RestartReleaseCompletesInterruptedArchiveTransaction(
         int completedMoves,
         bool holdReleaseLock,
         bool leaveTornMarkerWrite)
@@ -174,8 +203,9 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                     configPath,
                     includePackage: false));
             var freshSpec = CreateGalleryReleaseSpec(root.FullName, secondStagingPath, moduleName);
-            Assert.IsType<ConfigurationReleaseSegment>(freshSpec.Segments[^1])
-                .Configuration.ResumeIncompleteRelease = false;
+            var release = Assert.IsType<ConfigurationReleaseSegment>(freshSpec.Segments[^1]).Configuration;
+            release.ResumeIncompleteRelease = false;
+            release.RestartRelease = true;
 
             if (holdReleaseLock)
             {

@@ -37,6 +37,9 @@ public sealed class ProjectBuildGitHubPublishRequest
     /// <summary>Whether GitHub should auto-generate release notes.</summary>
     public bool GenerateReleaseNotes { get; set; }
 
+    /// <summary>Prepared release notes to use as the GitHub release body.</summary>
+    public string? ReleaseNotes { get; set; }
+
     /// <summary>Whether publishing failures should stop on first error.</summary>
     public bool PublishFailFast { get; set; } = true;
 

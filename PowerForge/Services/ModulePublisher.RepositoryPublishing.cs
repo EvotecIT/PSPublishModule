@@ -3,6 +3,17 @@ namespace PowerForge;
 /// <content>Repository publishing workflow and dependency validation.</content>
 public sealed partial class ModulePublisher
 {
+    internal static void ValidateCoordinatedGalleryPublishKey(PublishConfiguration publish, string projectRoot)
+    {
+        if (string.Equals(ResolveRepository(publish).RepositoryName, "PSGallery", StringComparison.OrdinalIgnoreCase) &&
+            string.IsNullOrWhiteSpace(ResolvePublishApiKey(publish, projectRoot)))
+            throw MissingGalleryPublishKey();
+    }
+
+    private static ReleasePreflightException MissingGalleryPublishKey()
+        => new("PowerShell Gallery publishing needs an API key.",
+            "Set the PowerShell Gallery publishing key or key file and run Publish again.");
+
     private ModulePublishResult PublishToRepository(
         PublishConfiguration publish,
         ModulePipelinePlan plan,
@@ -25,7 +36,7 @@ public sealed partial class ModulePublisher
         var hasRuntimeCredentialProvider = repoConfig?.CredentialProvider is { Kind: not RepositoryCredentialProviderKind.None };
 
         if (isPsGallery && string.IsNullOrWhiteSpace(publish.ApiKey))
-            throw new InvalidOperationException("Publish API key is required for repository publishing to PSGallery.");
+            throw MissingGalleryPublishKey();
 
         var useManagedModule = publish.Tool == PublishTool.ManagedModule ||
                                publish.Tool == PublishTool.Auto && ShouldUseManagedModuleForAuto(publish, plan.ProjectRoot);
