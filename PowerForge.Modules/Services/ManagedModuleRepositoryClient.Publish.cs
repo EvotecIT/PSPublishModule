@@ -128,34 +128,60 @@ public sealed partial class ManagedModuleRepositoryClient
             throw new FileNotFoundException($"Package file was not found: {package}", package);
 
         var publishAddress = await ResolvePackagePublishAddressAsync(repository, credential, cancellationToken).ConfigureAwait(false);
+        var endpoint = publishAddress.EndsWith("/", StringComparison.Ordinal)
+            ? publishAddress.Substring(0, publishAddress.Length - 1)
+            : publishAddress;
+        if (string.Equals(endpoint, "https://www.powershellgallery.com/api/v2/package", StringComparison.OrdinalIgnoreCase))
+        {
+            return await PublishPowerShellGalleryPackageAsync(repository, package, publishAddress, credential, apiKey, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return await PublishPackageAttemptAsync(repository, package, package, publishAddress, credential, apiKey,
+            singleAttempt: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<ManagedModulePackagePublishResult> PublishPackageAttemptAsync(
+        ManagedModuleRepository repository,
+        string package,
+        string packageInput,
+        string publishAddress,
+        RepositoryCredential? credential,
+        string? apiKey,
+        bool singleAttempt,
+        CancellationToken cancellationToken)
+    {
         var uploadTarget = DescribeUploadTarget(publishAddress);
-        var uploadSize = OperationDisplay.FormatBytes(new FileInfo(package).Length);
+        var uploadSize = OperationDisplay.FormatBytes(new FileInfo(packageInput).Length);
         _logger.Info($"Uploading '{Path.GetFileName(package)}' ({uploadSize}) to {uploadTarget}.");
         var uploadTimer = System.Diagnostics.Stopwatch.StartNew();
         using var heartbeat = OperationHeartbeat.Start(_logger, $"Upload of '{Path.GetFileName(package)}' ({uploadSize}) to {uploadTarget}");
-        using var response = await SendWithPolicyAsync(
-            () =>
+        HttpRequestMessage CreateUploadRequest()
+        {
+            var request = CreateRequest(HttpMethod.Put, new Uri(publishAddress), credential, "application/json");
+            if (!string.IsNullOrWhiteSpace(apiKey))
             {
-                var request = CreateRequest(HttpMethod.Put, new Uri(publishAddress), credential, "application/json");
-                if (!string.IsNullOrWhiteSpace(apiKey))
-                {
-                    request.Headers.Remove("X-NuGet-ApiKey");
-                    request.Headers.Add("X-NuGet-ApiKey", apiKey);
-                }
-                // NuGet-compatible endpoints and intermediaries can reset HTTP/2 multipart uploads.
-                request.Version = HttpVersion.Version11;
+                request.Headers.Remove("X-NuGet-ApiKey");
+                request.Headers.Add("X-NuGet-ApiKey", apiKey);
+            }
+            // NuGet-compatible endpoints and intermediaries can reset HTTP/2 multipart uploads.
+            request.Version = HttpVersion.Version11;
 #if !NET472
-                request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
+            request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
 #endif
-                request.Headers.TryAddWithoutValidation(NuGetClientVersionHeader, NuGetPublishProtocolClientVersion);
-                var packageContent = new StreamContent(File.OpenRead(package));
-                packageContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-                var multipart = new MultipartFormDataContent();
-                multipart.Add(packageContent, "package", Path.GetFileName(package));
-                request.Content = multipart;
-                return request;
-            },
-            cancellationToken).ConfigureAwait(false);
+            request.Headers.TryAddWithoutValidation(NuGetClientVersionHeader, NuGetPublishProtocolClientVersion);
+            var packageContent = new StreamContent(File.OpenRead(packageInput));
+            packageContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            var multipart = new MultipartFormDataContent();
+            multipart.Add(packageContent, "package", Path.GetFileName(package));
+            request.Content = multipart;
+            return request;
+        }
+
+        using var singleRequest = singleAttempt ? CreateUploadRequest() : null;
+        using var response = singleRequest is null
+            ? await SendWithPolicyAsync(CreateUploadRequest, cancellationToken).ConfigureAwait(false)
+            : await SendAttemptAsync(singleRequest, cancellationToken).ConfigureAwait(false);
         heartbeat.Dispose();
         _logger.Info($"Upload to {uploadTarget} finished with HTTP {(int)response.StatusCode} in {OperationDisplay.FormatDuration(uploadTimer.Elapsed)}.");
         if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
