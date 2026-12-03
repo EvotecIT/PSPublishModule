@@ -9,6 +9,17 @@ internal sealed partial class PowerForgeReleaseService
     private const string GuardedGallerySource = "https://www.powershellgallery.com/api/v2";
     private const string GuardedNuGetSource = "https://api.nuget.org/v3/index.json";
 
+    internal void ApplyGuardedNuGetReadback(
+        PowerForgeReleaseRequest request, GuardedReleaseRecovery recovery, string[] packageIds)
+    {
+        if (packageIds.Length == 0 ||
+            !new HashSet<string>(recovery.PublishedPackages, StringComparer.OrdinalIgnoreCase).SetEquals(packageIds))
+            return;
+
+        request.PublishNuget = false;
+        _logger.Info("All selected NuGet packages already match this release. Skipping NuGet uploads and restoring the published bytes for GitHub.");
+    }
+
     private GuardedReleaseRecovery PrepareGuardedRecovery(
         PowerForgeReleaseSpec spec, string source, ModulePipelineConfigurationContext module,
         string moduleName, string version, string revision,

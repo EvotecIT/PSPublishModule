@@ -31,6 +31,22 @@ public sealed class GuardedPublicReleaseTests
         Assert.Equal(123, published.ReleaseId);
     }
 
+    [Theory]
+    [InlineData(true, "sample.core", "Sample.Cli")]
+    [InlineData(false, "sample.core")]
+    [InlineData(false, "sample.core", "Other.Cli")]
+    public void RecoveryUploadsNuGetOnlyWhenTheExactPackageSetIsIncomplete(
+        bool complete, params string[] published)
+    {
+        var request = new PowerForgeReleaseRequest { PublishNuget = true };
+        var recovery = new GuardedReleaseRecovery { PublishedPackages = published };
+
+        new PowerForgeReleaseService(new NullLogger()).ApplyGuardedNuGetReadback(
+            request, recovery, ["Sample.Core", "Sample.Cli"]);
+
+        Assert.Equal(!complete, request.PublishNuget);
+    }
+
     [Fact]
     public void PlanPinsVersionsFromACommittedConsumerConfigurationAndWritesAuthorization()
     {

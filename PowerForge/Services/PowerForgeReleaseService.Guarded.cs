@@ -110,8 +110,10 @@ internal sealed partial class PowerForgeReleaseService
                 inputs.AddRange(releaseInputs);
                 CheckGuardedSource(root, summary.ReceiptPath, inputs, revision);
                 AssertCommittedGuardedVersion(manifest, packages, version);
+                var packageIds = packages.Select(project => project.PackageId).ToArray();
                 summary.GitHubRecovery = PrepareGuardedRecovery(spec, source, moduleConfig, moduleName, version, revision,
-                    packages.Select(project => project.PackageId).ToArray(), evidence, operation.CancellationToken);
+                    packageIds, evidence, operation.CancellationToken);
+                ApplyGuardedNuGetReadback(request, summary.GitHubRecovery, packageIds);
                 WriteGuardedProvenance(manifest, moduleName, version, spec.GitHub!, revision, created);
             }
 
