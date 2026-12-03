@@ -47,13 +47,13 @@ manifests keep their one-day lifetime. Release approval evidence and release
 assets keep their established retention. The cache policy is checked out from
 the workflow revision separately, so an older explicit engine pin still works.
 
-## Clean up after a closed PR
+## Delete closed-PR caches
 
 Add this small caller in a repository's next ordinary PR, using the same reviewed
 workflow SHA as its other PowerForge workflows:
 
 ```yaml
-name: Closed PR cleanup
+name: Closed PR caches
 on:
   pull_request_target:
     types: [closed]
@@ -65,9 +65,8 @@ jobs:
     uses: EvotecIT/PSPublishModule/.github/workflows/powerforge-pr-cache-cleanup.yml@REVIEWED_SHA
 ```
 
-The shared workflow cancels the closed PR's queued and running `pull_request`
-runs, matched by head branch and head repository, and deletes only the
-`refs/pull/N/merge` caches. It checks out no source and executes no PR code. The base-context close event permits cleanup of
+The shared workflow deletes only `refs/pull/N/merge` caches. It checks out no
+source and executes no PR code. The base-context close event permits cleanup of
 fork PRs without giving their build jobs write permissions. No cron is needed.
 
 Existing cache entries remain until normal eviction or scoped cleanup. A merge

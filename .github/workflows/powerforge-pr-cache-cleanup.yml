@@ -1,4 +1,4 @@
-name: PowerForge closed PR cleanup
+name: PowerForge PR cache cleanup
 
 on:
   pull_request_target:
@@ -16,30 +16,6 @@ jobs:
       actions: write
     steps:
       # Never check out or execute pull-request code in this privileged job.
-      - name: Cancel the closed PR's unfinished runs
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-        run: |
-          # A merged or closed PR's queued and running checks no longer gate anything, and on
-          # self-hosted runners they hold machines that other PRs are waiting for.
-          # Match the head repository as well as the branch, so a fork branch with the same
-          # name never cancels another PR's runs.
-          set -euo pipefail
-          for status in queued in_progress waiting requested pending; do
-            gh api --paginate "repos/$GH_REPO/actions/runs?event=pull_request&status=$status&per_page=100" \
-              --jq ".workflow_runs[] | select(.head_branch == env.HEAD_REF and .head_repository.full_name == env.HEAD_REPO) | .id"
-          done | sort -u | while read -r run_id; do
-            if gh run cancel "$run_id" >/dev/null 2>&1; then
-              echo "Cancelled run $run_id"
-            else
-              echo "Run $run_id finished before it could be cancelled"
-            fi
-          done
-
       - name: Delete only the closed PR merge-ref caches
         shell: bash
         env:
