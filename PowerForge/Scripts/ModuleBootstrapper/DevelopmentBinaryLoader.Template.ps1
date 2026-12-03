@@ -43,7 +43,13 @@ if ($PowerForgeDevelopmentEnabled) {
 
     if ($PowerForgeDevelopmentBinaryPath) {
         try {
+            # A plain dotnet build only puts the loader here when the project references the PowerForge.ModuleLoader package.
+            $PowerForgeDevelopmentLoaderPath = [IO.Path]::Combine($PowerForgeDevelopmentBinaryRoot, '{{LoaderFolderName}}', $(if ($PSEdition -eq 'Core') { 'Core' } else { 'Desktop' }), '{{LoaderFileName}}')
+            if (-not ('{{LoaderProbeType}}' -as [type]) -and -not [IO.File]::Exists($PowerForgeDevelopmentLoaderPath)) {
+                throw "The PowerForge module loader is missing: $PowerForgeDevelopmentLoaderPath. Reference the PowerForge.ModuleLoader package from the module project (the same version as the PSPublishModule that generated this file) so dotnet build copies it there, or run the module build once."
+            }
 {{ModuleLoaderImportBlock}}
+{{DependencyCheckBlock}}
 {{SharedAssembliesBlock}}
             $ImportModule = Get-Command -Name Import-Module -Module Microsoft.PowerShell.Core
 {{RuntimeHandlerBlock}}
