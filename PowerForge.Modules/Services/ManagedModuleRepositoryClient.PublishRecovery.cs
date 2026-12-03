@@ -24,7 +24,8 @@ public sealed partial class ManagedModuleRepositoryClient
         using var initial = File.OpenRead(package);
         var metadata = _packageReader.ReadMetadata(initial, Path.GetFileName(package));
         var id = ManagedModulePackageIdentity.RequireSafeId(metadata.Id, nameof(metadata.Id));
-        var version = ManagedModulePackageIdentity.RequireSafeVersion(metadata.Version, nameof(metadata.Version));
+        if (!PackageVersionUtility.TryNormalizeExact(metadata.Version, out var version))
+            throw new InvalidOperationException($"Package '{id}' has an invalid version for PowerShell Gallery.");
         var expectedHash = ReadUploadHash(initial);
         var identity = $"'{id}' version '{version}'";
         var endpoint = DescribeUploadTarget(publishAddress);
@@ -82,6 +83,16 @@ public sealed partial class ManagedModuleRepositoryClient
         string failure,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        // HttpClient copies default headers to requests on other origins too.
+        if (_httpClient.DefaultRequestHeaders.Any(header =>
+                !header.Key.Equals("Accept", StringComparison.OrdinalIgnoreCase) &&
+                !header.Key.Equals("User-Agent", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw CreateGalleryUploadFailure(repository, failure,
+                "Exact Gallery readback was skipped because this HTTP client has additional default headers that could be forwarded to the CDN.");
+        }
+
         var directory = Path.Combine(Path.GetTempPath(), "PowerForge", "gallery-upload-readback", Guid.NewGuid().ToString("N"));
         var uri = BuildPowerShellGalleryCdnPackageUri(id, version);
         using var readback = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

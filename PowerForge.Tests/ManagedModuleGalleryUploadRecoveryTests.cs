@@ -9,12 +9,13 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
     private static readonly ManagedModuleRepository Gallery = new("PSGallery", ManagedModuleCatalogDefaults.PowerShellGalleryV2);
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Publish_confirms_an_accepted_upload_without_repeating_it(bool serverError)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Publish_confirms_an_accepted_upload_without_repeating_it(bool serverError, bool directEndpoint)
     {
         using var temp = new TemporaryDirectory();
-        var (path, bytes) = CreatePackage(temp);
+        var (path, bytes) = CreatePackage(temp, directEndpoint ? "1.0.0.0" : "1.0.0");
         var logger = new BufferedLogger();
         const string secret = "sentinel-upload-api-key";
         using var handler = new GalleryHandler(bytes, serverError ? Respond(HttpStatusCode.ServiceUnavailable) : ResetConnection,
@@ -22,7 +23,10 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
         using var http = new HttpClient(handler);
         var client = CreateClient(http, logger);
 
-        var result = await client.PublishPackageAsync(Gallery, path, credential: null, apiKey: secret, force: false, CancellationToken.None);
+        var repository = directEndpoint
+            ? new ManagedModuleRepository("Public", "https://www.powershellgallery.com/api/v2/package")
+            : Gallery;
+        var result = await client.PublishPackageAsync(repository, path, credential: null, apiKey: secret, force: false, CancellationToken.None);
 
         Assert.True(result.Published);
         Assert.Equal(new[] { HttpMethod.Put, HttpMethod.Get }, handler.Methods);
@@ -98,13 +102,33 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
         Assert.Equal(new[] { HttpMethod.Put }, handler.Methods);
     }
 
+    [Fact]
+    public async Task Publish_does_not_forward_default_client_credentials_to_gallery_cdn()
+    {
+        using var temp = new TemporaryDirectory();
+        var (path, bytes) = CreatePackage(temp);
+        var logger = new BufferedLogger();
+        const string secret = "sentinel-default-api-key";
+        using var handler = new GalleryHandler(bytes, ResetConnection);
+        using var http = new HttpClient(handler);
+        http.DefaultRequestHeaders.Add("X-NuGet-ApiKey", secret);
+        var client = CreateClient(http, logger);
+
+        var error = await Assert.ThrowsAsync<ManagedModuleRepositoryException>(() => client.PublishPackageAsync(Gallery, path));
+
+        Assert.Equal(new[] { HttpMethod.Put }, handler.Methods);
+        Assert.Contains("default headers", error.Message);
+        Assert.DoesNotContain(secret, error.ToString());
+        Assert.DoesNotContain(logger.Entries, entry => entry.Message.Contains(secret, StringComparison.Ordinal));
+    }
+
     private static ManagedModuleRepositoryClient CreateClient(HttpClient http, ILogger logger)
         => new(logger, http, options: new ManagedModuleRepositoryClientOptions { MaxRetries = 1, RetryDelay = TimeSpan.Zero });
 
-    private static (string Path, byte[] Bytes) CreatePackage(TemporaryDirectory temp)
+    private static (string Path, byte[] Bytes) CreatePackage(TemporaryDirectory temp, string version = "1.0.0")
     {
         var path = Path.Combine(temp.Path, "upload.nupkg");
-        var bytes = TestPackageFactory.CreateBytes("Company.Tools", "1.0.0");
+        var bytes = TestPackageFactory.CreateBytes("Company.Tools", version);
         File.WriteAllBytes(path, bytes);
         return (path, bytes);
     }
