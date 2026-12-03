@@ -129,6 +129,7 @@ jobs:
 
           readonly -a website_workflows=(
             '.github/workflows/powerforge-pr-cache-cleanup.yml'
+            '.github/workflows/powerforge-cancel-closed-pr-runs.yml'
             '.github/workflows/powerforge-website-ci.yml'
             '.github/workflows/powerforge-website-deploy.yml'
             '.github/workflows/powerforge-website-maintenance.yml'
