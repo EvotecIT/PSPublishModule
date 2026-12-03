@@ -31,7 +31,6 @@ jobs:
           set -euo pipefail
           open_heads="$(gh api --paginate "repos/$GH_REPO/pulls?state=open&per_page=100" \
             --jq '.[] | "\(.head.repo.full_name // "")|\(.head.ref)"' | sort -u)"
-          cancelled=0
           for status in queued in_progress waiting requested pending; do
             gh api --paginate "repos/$GH_REPO/actions/runs?event=pull_request&status=$status&per_page=100" \
               --jq '.workflow_runs[] | "\(.id) \(.head_repository.full_name // "")|\(.head_branch)"'
