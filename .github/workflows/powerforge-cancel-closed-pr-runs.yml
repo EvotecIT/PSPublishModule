@@ -29,18 +29,22 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          # Runs created after this point may belong to a PR opened during the scan; leave them alone.
+          snapshot="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           open_heads="$(gh api --paginate "repos/$GH_REPO/pulls?state=open&per_page=100" \
             --jq '.[] | "\(.head.repo.full_name // "")|\(.head.ref)"' | sort -u)"
           for status in queued in_progress waiting requested pending; do
             gh api --paginate "repos/$GH_REPO/actions/runs?event=pull_request&status=$status&per_page=100" \
-              --jq '.workflow_runs[] | "\(.id) \(.head_repository.full_name // "")|\(.head_branch)"'
-          done | sort -u | while read -r run_id head; do
-            if grep -qxF -- "$head" <<<"$open_heads"; then
+              --jq '.workflow_runs[] | "\(.id) \(.created_at) \(.head_repository.full_name // "")|\(.head_branch)"'
+          done | sort -u | while read -r run_id created head; do
+            if [[ "$created" > "$snapshot" ]] || grep -qxF -- "$head" <<<"$open_heads"; then
               continue
             fi
-            if gh run cancel "$run_id" >/dev/null 2>&1; then
+            if output="$(gh run cancel "$run_id" 2>&1)"; then
               echo "Cancelled run $run_id ($head)"
-            else
+            elif [[ "$(gh api "repos/$GH_REPO/actions/runs/$run_id" --jq .status)" == "completed" ]]; then
               echo "Run $run_id ($head) finished before it could be cancelled"
+            else
+              echo "::warning::Could not cancel run $run_id ($head): $output"
             fi
           done
