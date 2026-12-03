@@ -40,14 +40,17 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.Created)]
-    [InlineData(HttpStatusCode.Conflict)]
-    public async Task Publish_retries_the_same_bytes_only_after_gallery_reports_the_exact_version_missing(HttpStatusCode retryStatus)
+    [InlineData(HttpStatusCode.Created, false)]
+    [InlineData(HttpStatusCode.Conflict, false)]
+    [InlineData(HttpStatusCode.Created, true)]
+    public async Task Publish_retries_the_same_bytes_only_after_gallery_reports_the_exact_version_missing(
+        HttpStatusCode retryStatus, bool rateLimited)
     {
         using var temp = new TemporaryDirectory();
         var (path, bytes) = CreatePackage(temp);
         var missing = Respond(HttpStatusCode.NotFound);
-        var steps = new List<Func<HttpResponseMessage>> { ResetConnection, missing, missing, missing, missing, Respond(retryStatus) };
+        var firstUpload = rateLimited ? Respond(HttpStatusCode.TooManyRequests) : ResetConnection;
+        var steps = new List<Func<HttpResponseMessage>> { firstUpload, missing, missing, missing, missing, Respond(retryStatus) };
         if (retryStatus == HttpStatusCode.Conflict)
             steps.Add(Respond(HttpStatusCode.OK, bytes));
         using var handler = new GalleryHandler(bytes, steps.ToArray());

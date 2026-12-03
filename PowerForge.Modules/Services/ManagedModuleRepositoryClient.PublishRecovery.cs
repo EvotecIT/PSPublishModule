@@ -159,7 +159,8 @@ public sealed partial class ManagedModuleRepositoryClient
     private static bool IsAmbiguousGalleryUpload(Exception exception, CancellationToken cancellationToken)
         => !cancellationToken.IsCancellationRequested &&
            (exception is HttpRequestException or OperationCanceledException ||
-            exception is ManagedModuleRepositoryException { StatusCode: 408 or 500 or 502 or 503 or 504 });
+            exception is ManagedModuleRepositoryException { StatusCode: int statusCode } &&
+            RepositoryRetryTiming.IsTransientStatus((HttpStatusCode)statusCode, includeNotFound: false));
 
     private static string DescribeUploadFailure(Exception exception)
     {
