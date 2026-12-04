@@ -371,7 +371,14 @@ public sealed partial class DotNetPublishPipelineRunner
             (plan.Targets ?? Array.Empty<DotNetPublishTargetPlan>()).Select(target => target.ProjectPath),
             plan.Configuration,
             plan);
-        if (provenance.Dirty == true && !provenance.HasIntegrityFailure)
+        if (provenance.HasIntegrityFailure && (provenance.Revision is not null || provenance.IntegrityReasons.Length > 0))
+        {
+            string reasons = provenance.IntegrityReasons.Length == 0
+                ? "Git could not report the working-tree state"
+                : string.Join("; ", provenance.IntegrityReasons);
+            logger?.Warn($"The publish source could not be fully verified ({reasons}).");
+        }
+        else if (provenance.Dirty == true)
         {
             logger?.Warn(provenance.DirtyPaths.Length > 0
                 ? SourceTreeLocalChanges.FormatWarning("The publish source checkout", provenance.DirtyPaths)

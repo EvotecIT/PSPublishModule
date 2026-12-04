@@ -97,6 +97,93 @@ public sealed class GuardedPublicReleaseTests
     }
 
     [Theory]
+    [InlineData("<VersionPrefix>1.2.3</VersionPrefix>", true)]
+    [InlineData("<PackageVersion>1.2.3</PackageVersion>", true)]
+    [InlineData("<VersionPrefix>1.2.3</VersionPrefix><PackageVersion>1.2.3</PackageVersion>", true)]
+    [InlineData("<VersionPrefix>1.2.3</VersionPrefix><PackageVersion>1.2.2</PackageVersion>", false)]
+    [InlineData("", false)]
+    public void PlanChecksCommittedPackageVersionBeforeBuild(string versions, bool valid)
+    {
+        using var fixture = new Fixture();
+        var path = Path.Combine(fixture.Source.FullName, "packages", "nested", "Fixture.Package.csproj");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("<VersionPrefix>1.2.3</VersionPrefix>", versions) + "\n");
+        fixture.Git("add", "--", ".");
+        fixture.Commit();
+        fixture.Request.ExpectedSourceRevision = fixture.Git("rev-parse", "HEAD");
+
+        var result = fixture.Execute();
+        Assert.Equal(valid, result.Success);
+        if (!valid)
+            Assert.Contains("committed project version", result.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData(PowerForgeGuardedReleaseOperation.Prepare)]
+    [InlineData(PowerForgeGuardedReleaseOperation.Publish)]
+    public void PrepareAndPublishRejectConflictingVersionsBeforeSigning(PowerForgeGuardedReleaseOperation operation)
+    {
+        using var fixture = new Fixture();
+        var path = Path.Combine(fixture.Source.FullName, "packages", "nested", "Fixture.Package.csproj");
+        File.WriteAllText(path, File.ReadAllText(path).Replace("<VersionPrefix>1.2.3</VersionPrefix>",
+            "<VersionPrefix>1.2.3</VersionPrefix><PackageVersion>1.2.2</PackageVersion>"));
+        fixture.Git("add", "--", ".");
+        fixture.Commit();
+        fixture.Request.ExpectedSourceRevision = fixture.Git("rev-parse", "HEAD");
+        fixture.Request.Operation = operation;
+        fixture.Request.PublicationConfirmation = $"publish:1.2.3:{fixture.Request.ExpectedSourceRevision}";
+
+        var result = fixture.Execute();
+        Assert.False(result.Success);
+        Assert.Contains("committed project version", result.ErrorMessage);
+        using var receipt = JsonDocument.Parse(File.ReadAllText(result.ReceiptPath!));
+        Assert.Equal("Preflight", receipt.RootElement.GetProperty("Stage").GetString());
+    }
+
+    [Theory]
+    [InlineData(PowerForgeGuardedReleaseOperation.Plan)]
+    [InlineData(PowerForgeGuardedReleaseOperation.Prepare)]
+    public void PlanAndPrepareRejectNonPublicNugetConfigurationBeforeBuild(PowerForgeGuardedReleaseOperation operation)
+    {
+        using var fixture = new Fixture();
+        var config = JsonNode.Parse(File.ReadAllText(fixture.Request.ConfigPath))!;
+        config["Packages"]!["PublishSource"] = "https://example.invalid/v3/index.json";
+        File.WriteAllText(fixture.Request.ConfigPath, config.ToJsonString());
+        fixture.Git("add", "--", ".");
+        fixture.Commit();
+        fixture.Request.ExpectedSourceRevision = fixture.Git("rev-parse", "HEAD");
+        fixture.Request.Operation = operation;
+
+        var result = fixture.Execute();
+        Assert.False(result.Success);
+        Assert.Contains("public NuGet.org feed", result.ErrorMessage);
+        using var receipt = JsonDocument.Parse(File.ReadAllText(result.ReceiptPath!));
+        Assert.Equal("Preflight", receipt.RootElement.GetProperty("Stage").GetString());
+    }
+
+    [Theory]
+    [InlineData(PowerForgeGuardedReleaseOperation.Plan, "PowerShellGet")]
+    [InlineData(PowerForgeGuardedReleaseOperation.Prepare, "Auto")]
+    [InlineData(PowerForgeGuardedReleaseOperation.Plan, "99")]
+    public void PlanAndPrepareRequireAnExplicitVerifiedGalleryTool(PowerForgeGuardedReleaseOperation operation, string tool)
+    {
+        using var fixture = new Fixture();
+        var path = Path.Combine(fixture.Source.FullName, "recipes", "powershell.json");
+        var config = JsonNode.Parse(File.ReadAllText(path))!;
+        config["Segments"]![0]!["Configuration"]!["Tool"] = tool == "99" ? JsonValue.Create(99) : JsonValue.Create(tool);
+        File.WriteAllText(path, config.ToJsonString());
+        fixture.Git("add", "--", ".");
+        fixture.Commit();
+        fixture.Request.ExpectedSourceRevision = fixture.Git("rev-parse", "HEAD");
+        fixture.Request.Operation = operation;
+
+        var result = fixture.Execute();
+        Assert.False(result.Success);
+        Assert.Contains("requires an explicit ManagedModule or PSResourceGet", result.ErrorMessage);
+        using var receipt = JsonDocument.Parse(File.ReadAllText(result.ReceiptPath!));
+        Assert.Equal("Preflight", receipt.RootElement.GetProperty("Stage").GetString());
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ProcessCredentialIsValidatedAndEvidenceRecordsOnlyItsVariableName(bool configured)
@@ -208,7 +295,7 @@ public sealed class GuardedPublicReleaseTests
         File.WriteAllText(configPath, release.ToJsonString());
         var defaultConfig = Path.Combine(fixture.Source.FullName, "powerforge.json");
         File.WriteAllText(defaultConfig, """
-            {"Build":{"Name":"Fixture","SourcePath":"recipes/Payload","Version":"1.2.X"},"Install":{"Enabled":false}}
+            {"Build":{"Name":"Fixture","SourcePath":"recipes/Payload","Version":"1.2.X"},"Install":{"Enabled":false},"Segments":[{"Type":"GalleryNuget","Configuration":{"Destination":"PowerShellGallery","Tool":"ManagedModule","Enabled":true}}]}
             """);
         if (ignoreConfig)
             File.WriteAllText(Path.Combine(fixture.Source.FullName, ".gitignore"), "powerforge.json\n");
@@ -246,8 +333,23 @@ public sealed class GuardedPublicReleaseTests
     public void TerminalPackageLaneFailureRetainsItsResultInTheAuthorizedReceipt()
     {
         using var fixture = new Fixture();
+        var calls = 0;
         var service = new PowerForgeReleaseService(new NullLogger(),
-            (_, _, _) => new ProjectBuildHostExecutionResult
+            (_, _, _) => calls++ == 0 ? new ProjectBuildHostExecutionResult
+            {
+                Success = true,
+                Result = new ProjectBuildResult
+                {
+                    Release = new DotNetRepositoryReleaseResult
+                    {
+                        Projects = { new DotNetRepositoryProjectResult
+                        {
+                            CsprojPath = Path.Combine(fixture.Source.FullName, "packages", "nested", "Fixture.Package.csproj"),
+                            PackageId = "Fixture.Package", IsPackable = true
+                        } }
+                    }
+                }
+            } : new ProjectBuildHostExecutionResult
             {
                 ErrorMessage = "synthetic package lane failure",
                 Result = new ProjectBuildResult
@@ -296,6 +398,11 @@ public sealed class GuardedPublicReleaseTests
         fixture.Request.Operation = PowerForgeGuardedReleaseOperation.PrepareMetadata;
         var project = Path.Combine(fixture.Source.FullName, "packages", "nested", "Fixture.Package.csproj");
         var manifest = Path.Combine(fixture.Source.FullName, "recipes", "Payload", "Fixture.psd1");
+        File.WriteAllText(project, File.ReadAllText(project).Replace("1.2.3", "1.2.2"));
+        File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("1.2.3", "1.2.2"));
+        fixture.Git("add", "--", ".");
+        fixture.Commit();
+        fixture.Request.ExpectedSourceRevision = fixture.Git("rev-parse", "HEAD");
         var oldProject = File.ReadAllText(project);
         var editedManifest = File.ReadAllText(manifest) + Environment.NewLine + "# Concurrent edit";
         var result = new PowerForgeReleaseService(new NullLogger()).ExecuteGuarded(fixture.Request, preparation =>
@@ -396,19 +503,19 @@ public sealed class GuardedPublicReleaseTests
             File.WriteAllText(Path.Combine(payload.FullName, "Fixture.psd1"), """
                 @{
                     RootModule = 'Fixture.psm1'
-                    ModuleVersion = '1.2.2'
+                    ModuleVersion = '1.2.3'
                     GUID = '36bdcc15-a382-4cca-9fa3-e2f039d34ab5'
                 }
                 """);
             File.WriteAllText(Path.Combine(payload.FullName, "Fixture.psm1"), "function Get-Fixture { 'fixture' }");
             File.WriteAllText(Path.Combine(recipes.FullName, "powershell.json"), """
-                {"Build":{"Name":"Fixture","SourcePath":"Payload","Version":"1.2.X"},"Install":{"Enabled":false}}
+                {"Build":{"Name":"Fixture","SourcePath":"Payload","Version":"1.2.X"},"Install":{"Enabled":false},"Segments":[{"Type":"GalleryNuget","Configuration":{"Destination":"PowerShellGallery","Tool":"ManagedModule","Enabled":true}}]}
                 """);
             File.WriteAllText(Path.Combine(projects.FullName, "Fixture.Package.csproj"), """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
                     <TargetFramework>net8.0</TargetFramework>
-                    <VersionPrefix>1.2.2</VersionPrefix>
+                    <VersionPrefix>1.2.3</VersionPrefix>
                     <PackageId>Fixture.Package</PackageId>
                   </PropertyGroup>
                 </Project>
@@ -420,7 +527,7 @@ public sealed class GuardedPublicReleaseTests
                               "ManifestPath": "Payload/Fixture.psd1", "ModuleName": "Fixture" },
                   "Packages": { "RootPath": "../packages", "ExpectedVersionMapAsInclude": true,
                     "VersionTracks": { "Current": { "AnchorProject": "Fixture.Package", "ExpectedVersion": "1.2.X" } } },
-                  "GitHub": { "Publish": false, "TokenFilePath": "../synthetic-token.txt" }
+                  "GitHub": { "Publish": true, "Owner": "fixture-owner", "Repository": "fixture-repository", "TokenFilePath": "../synthetic-token.txt" }
                 }
                 """);
             Git("init", "--quiet");

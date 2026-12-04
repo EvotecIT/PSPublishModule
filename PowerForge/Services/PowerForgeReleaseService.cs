@@ -484,16 +484,27 @@ internal sealed partial class PowerForgeReleaseService
         result.PublishesFromSelectedLanes = PublishesFromSelectedLanes(
             spec, request, runModule, runPackages, willRunTools, publishUnifiedGitHub);
 
-        // Resolve and validate HEAD before any version reservation or other remote side effect.
+        // Resolve the release commit and capture local edits before any remote side effect.
         // Planning below verifies that the selected DotNet project belongs to this same checkout.
         ValidateHeadSourceSelection(
             spec, willRunTools, publishUnifiedGitHub, dotNetSpecForTools, dotNetSourcePathForTools);
-        if (spec.GitHub is { Commitish: "HEAD" } && (willRunTools || publishUnifiedGitHub))
+        if (willRunTools && dotNetSpecForTools is not null && dotNetSourcePathForTools is not null &&
+            spec.GitHub?.Commitish is { } configuredCommit &&
+            (configuredCommit == "HEAD" || GitObjectId.IsFull(configuredCommit.Trim())))
         {
+            string dotNetSourceRoot = ResolveDotNetSourceRootForPreflight(dotNetSpecForTools, dotNetSourcePathForTools);
             result.DotNetSourceCommitSha = VerifySharedReleaseSourceCommit(
-                ResolveDotNetSourceRootForPreflight(dotNetSpecForTools!, dotNetSourcePathForTools!),
-                "HEAD", expectedLoadedConfigurationPath, publicReleaseModuleDirectory, request.GuardedReceiptPath,
+                dotNetSourceRoot, configuredCommit, expectedLoadedConfigurationPath, publicReleaseModuleDirectory, request.GuardedReceiptPath,
                 _logger);
+            if (!HasPostBuildSourceStateGuard(request) && result.DotNetSourceCommitSha is { } commit)
+            {
+                var localChanges = SourceTreeLocalChanges.TryCaptureCheckout(
+                        dotNetSourceRoot, request.GeneratedProvenancePaths, request.CancellationToken)
+                    ?? throw new InvalidOperationException("Unable to read the Git status of the DotNet publish checkout before the build.");
+                request.SourceRepositoryRoot = localChanges.GitRoot;
+                request.ExpectedSourceRevision = commit;
+                request.SourceLocalChangesAtStart = localChanges;
+            }
         }
 
         if (runWorkspaceValidation)

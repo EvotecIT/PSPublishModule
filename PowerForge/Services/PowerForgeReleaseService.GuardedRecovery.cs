@@ -9,6 +9,40 @@ internal sealed partial class PowerForgeReleaseService
     private const string GuardedGallerySource = "https://www.powershellgallery.com/api/v2";
     private const string GuardedNuGetSource = "https://api.nuget.org/v3/index.json";
 
+    private static void ValidateGuardedRecoveryConfiguration(
+        PowerForgeReleaseSpec spec, ModulePipelineConfigurationContext module, string version)
+    {
+        var github = spec.GitHub ?? throw new InvalidOperationException("Guarded publication requires a GitHub section.");
+        if (!github.Publish || github.IsPreRelease || github.IsDraft || !string.IsNullOrWhiteSpace(spec.Module?.PreReleaseTag))
+            throw new InvalidOperationException("Guarded publication requires a stable unified GitHub release.");
+        var source = spec.Packages!.PublishSource ?? GuardedNuGetSource;
+        if (!string.Equals(source.TrimEnd('/'), GuardedNuGetSource, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Guarded recovery currently supports the public NuGet.org feed.");
+        var galleries = module.Spec.Segments.OfType<ConfigurationPublishSegment>().Select(segment => segment.Configuration)
+            .Where(configuration => configuration.Enabled && configuration.Destination == PublishDestination.PowerShellGallery).ToArray();
+        if (galleries.Length != 1 || !IsGuardedPublicGallery(galleries[0]))
+            throw new InvalidOperationException("Guarded publication requires one enabled public PSGallery destination.");
+        if (galleries[0].Tool != PublishTool.ManagedModule && galleries[0].Tool != PublishTool.PSResourceGet)
+            throw new InvalidOperationException("Guarded PSGallery publication requires an explicit ManagedModule or PSResourceGet tool so the verified endpoint cannot change.");
+        var owner = FirstNonEmpty(github.Owner, spec.Packages.GitHubUsername)?.Trim();
+        var repository = FirstNonEmpty(github.Repository, spec.Packages.GitHubRepositoryName)?.Trim();
+        if (string.IsNullOrWhiteSpace(owner) || string.IsNullOrWhiteSpace(repository) ||
+            !IsGuardedPublicIdentifier(owner!) || !IsGuardedPublicIdentifier(repository!))
+            throw new InvalidOperationException("GitHub release owner or repository contains unsupported characters or is missing.");
+        var tag = ApplyUnifiedGitHubTemplate(FirstNonEmpty(github.TagTemplate, "v{Version}")!, repository!, version);
+        if (string.IsNullOrWhiteSpace(tag) || tag.IndexOfAny(new[] { '{', '}' }) >= 0)
+            throw new InvalidOperationException("The GitHub release tag template did not resolve to an exact tag.");
+    }
+
+    private static void ValidateGuardedRegistryIdentifiers(string moduleName, IEnumerable<string> packages)
+    {
+        foreach (var package in packages)
+            if (!IsGuardedPublicIdentifier(package))
+                throw new InvalidOperationException($"Invalid public NuGet package id '{package}'.");
+        if (!IsGuardedPublicIdentifier(moduleName))
+            throw new InvalidOperationException($"Invalid public PowerShell module name '{moduleName}'.");
+    }
+
     internal void ApplyGuardedNuGetReadback(
         ProjectBuildConfiguration packages, PowerForgeReleaseRequest request,
         GuardedReleaseRecovery recovery, string[] packageIds)
@@ -31,17 +65,10 @@ internal sealed partial class PowerForgeReleaseService
         string[] packages, string evidence, CancellationToken cancellationToken)
     {
         var github = spec.GitHub!;
-        if (!github.Publish || github.IsPreRelease || github.IsDraft || !string.IsNullOrWhiteSpace(spec.Module?.PreReleaseTag))
-            throw new InvalidOperationException("Guarded publication requires a stable unified GitHub release.");
-        var nugetSource = spec.Packages!.PublishSource ?? GuardedNuGetSource;
-        if (!string.Equals(nugetSource.TrimEnd('/'), GuardedNuGetSource, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Guarded recovery currently supports the public NuGet.org feed.");
-        spec.Packages.PublishSource = GuardedNuGetSource;
+        spec.Packages!.PublishSource = GuardedNuGetSource;
         var galleries = module.Spec.Segments.OfType<ConfigurationPublishSegment>().Select(segment => segment.Configuration)
             .Where(configuration => configuration.Enabled && configuration.Destination == PublishDestination.PowerShellGallery)
             .ToArray();
-        if (galleries.Length != 1 || !IsGuardedPublicGallery(galleries[0]))
-            throw new InvalidOperationException("Guarded publication requires one enabled public PSGallery destination.");
         ValidateGuardedGalleryEndpoint(galleries[0], module.ProjectRoot, cancellationToken);
         var configDirectory = Path.GetDirectoryName(source)!;
         var destination = ResolveUnifiedGitHubConfiguration(spec, github, configDirectory);
@@ -49,12 +76,7 @@ internal sealed partial class PowerForgeReleaseService
             throw new InvalidOperationException(destination.Error.ErrorMessage);
         var owner = destination.Owner!;
         var repository = destination.Repository!;
-        if (!IsGuardedPublicIdentifier(owner) || !IsGuardedPublicIdentifier(repository))
-            throw new InvalidOperationException("GitHub release owner or repository contains unsupported characters.");
-
         var tag = ApplyUnifiedGitHubTemplate(FirstNonEmpty(github.TagTemplate, "v{Version}")!, repository, version);
-        if (string.IsNullOrWhiteSpace(tag) || tag.IndexOfAny(new[] { '{', '}' }) >= 0)
-            throw new InvalidOperationException("The GitHub release tag template did not resolve to an exact tag.");
         github.TagTemplate = tag;
         var state = new GitHubReleasePublisher(_logger)
             .InspectGuardedRecovery(owner, repository, destination.Token!, tag, revision, cancellationToken);
@@ -95,8 +117,6 @@ internal sealed partial class PowerForgeReleaseService
             return;
 
         var tool = publish.Tool == PublishTool.Auto ? PublishTool.PSResourceGet : publish.Tool;
-        if (tool == PublishTool.PowerShellGet)
-            throw new InvalidOperationException("Guarded PSGallery publication requires ManagedModule or PSResourceGet so the upload endpoint can be verified.");
         var diagnostic = new RepositoryDiagnosticService();
         var registration = diagnostic.Inspect(new RepositoryDiagnosticRequest
         {
@@ -119,16 +139,12 @@ internal sealed partial class PowerForgeReleaseService
         var published = new List<string>();
         foreach (var package in packages.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (!IsGuardedPublicIdentifier(package))
-                throw new InvalidOperationException($"Invalid public NuGet package id '{package}'.");
             var id = package.ToLowerInvariant();
             var url = $"https://api.nuget.org/v3-flatcontainer/{id}/{version}/{id}.{version}.nupkg";
             if (VerifyGuardedRegistryPackage(client, url, evidence, cancellationToken,
                     path => PublishedRegistryProvenanceValidator.ValidateNuGetPackages(new[] { path }, version, repositoryUrl, revision)))
                 published.Add(package);
         }
-        if (!IsGuardedPublicIdentifier(moduleName))
-            throw new InvalidOperationException($"Invalid public PowerShell module name '{moduleName}'.");
         var galleryUrl = $"https://cdn.powershellgallery.com/packages/{moduleName.ToLowerInvariant()}.{version}.nupkg";
         state.ModulePublished = VerifyGuardedRegistryPackage(client, galleryUrl, evidence, cancellationToken,
             path => PublishedRegistryProvenanceValidator.ValidateModuleArchives(new[] { path }, moduleName, version, repositoryUrl, revision));

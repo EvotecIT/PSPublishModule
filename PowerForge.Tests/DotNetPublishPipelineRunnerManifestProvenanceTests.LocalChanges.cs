@@ -3,9 +3,12 @@ namespace PowerForge.Tests;
 public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ValidateCurrentSource_AllowsLocalChangesPresentWhenProvenanceWasRead(bool editAfterRead)
+    [InlineData("Source.cs", "LocalEdit", false)]
+    [InlineData("Source.cs", "EditedDuringTheRun", true)]
+    [InlineData("Source.cs", "Source", true)]
+    [InlineData(" local.cs", "LocalEdit", false)]
+    [InlineData(" local.cs", "EditedDuringTheRun", true)]
+    public void ValidateCurrentSource_AllowsUnchangedLocalEditsOnly(string localFile, string finalClassName, bool shouldBlock)
     {
         var root = Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -18,6 +21,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(source, "internal sealed class Source { }");
             RunGit(root, "add Source.cs");
             RunGit(root, "commit -m \"test source\"");
+            source = Path.Combine(root, localFile);
             File.WriteAllText(source, "internal sealed class LocalEdit { }");
 
             DotNetPublishPipelineRunner.SourceProvenance provenance =
@@ -25,16 +29,16 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             Assert.True(provenance.Dirty);
             Assert.False(provenance.HasIntegrityFailure);
-            Assert.Contains("Source.cs", provenance.DirtyPaths);
-            if (!editAfterRead)
+            Assert.Contains(localFile, provenance.DirtyPaths);
+            File.WriteAllText(source, $"internal sealed class {finalClassName} {{ }}");
+            if (!shouldBlock)
             {
                 provenance.ValidateCurrentSource();
                 return;
             }
 
-            File.WriteAllText(source, "internal sealed class EditedDuringTheRun { }");
             var exception = Assert.Throws<InvalidOperationException>(() => provenance.ValidateCurrentSource());
-            Assert.Contains("Source.cs", exception.Message, StringComparison.Ordinal);
+            Assert.Contains(localFile, exception.Message, StringComparison.Ordinal);
         }
         finally
         {

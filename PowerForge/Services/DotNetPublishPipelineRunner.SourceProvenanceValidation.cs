@@ -18,14 +18,14 @@ public sealed partial class DotNetPublishPipelineRunner
             "for-each-ref --format=\"%(refname)\" refs/replace");
         string? initialTrackedStatus = ReadGitRawText(
             gitRoot,
-            "status --porcelain=v1 -z --untracked-files=no");
-        string? initialUntrackedOutput = ReadGitText(
+            "status --porcelain=v1 -z --untracked-files=no --ignore-submodules=none");
+        string? initialUntrackedOutput = ReadGitRawText(
             gitRoot,
             "ls-files --others --exclude-standard -z");
         string? finalTrackedStatus = ReadGitRawText(
             gitRoot,
-            "status --porcelain=v1 -z --untracked-files=no");
-        string? finalUntrackedOutput = ReadGitText(
+            "status --porcelain=v1 -z --untracked-files=no --ignore-submodules=none");
+        string? finalUntrackedOutput = ReadGitRawText(
             gitRoot,
             "ls-files --others --exclude-standard -z");
         string? finalReplacementRefs = ReadGitRawText(
@@ -94,7 +94,7 @@ public sealed partial class DotNetPublishPipelineRunner
         // Local changes that were already present when provenance was read are recorded, not
         // rejected. Only paths that changed afterwards block final manifest generation.
         string[] changedDuringRun = localChangesAtStart
-            .FindChangedSince(trackedSourceChanges.Concat(untrackedSourceFiles))
+            .FindChangedSince(trackedSourceChanges.Concat(untrackedSourceFiles), trackedGeneratedPaths)
             .Concat(newUntrackedProjectFiles)
             .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
@@ -122,12 +122,12 @@ public sealed partial class DotNetPublishPipelineRunner
             : StringComparison.Ordinal;
         var verifiedPaths = new HashSet<string>(
             verifiedUntrackedOutput.Split(new[] { '\0' }, StringSplitOptions.RemoveEmptyEntries)
-                .Select(static path => path.Replace('\\', '/').TrimStart('/')),
+                .Select(SourceTreeLocalChanges.NormalizeGitPath),
             comparer);
         string[] exclusions = BuildGeneratedPathExclusions(projectRoot, gitRoot, generatedPaths);
         return currentUntrackedOutput
             .Split(new[] { '\0' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(static path => path.Replace('\\', '/').TrimStart('/'))
+            .Select(SourceTreeLocalChanges.NormalizeGitPath)
             .Where(path => !verifiedPaths.Contains(path))
             .Where(path => !IsGeneratedPath(path, exclusions, comparison))
             .Where(path => dirtyScope.IsWithinProjectDirectory(path, comparison))

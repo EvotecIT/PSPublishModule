@@ -664,7 +664,9 @@ public sealed partial class DotNetPublishPipelineRunner
                 foreach (SourceProvenance provenance in provenances)
                     provenance.ValidateCurrentSource(additionalTrackedGeneratedPaths);
             },
-            integrityReasons: provenances.SelectMany(static provenance => provenance.IntegrityReasons)
+            integrityReasons: provenances.SelectMany(static provenance => provenance.HasIntegrityFailure && provenance.IntegrityReasons.Length == 0
+                    ? new[] { "Git could not report a contributing checkout's working-tree state" }
+                    : provenance.IntegrityReasons)
                 .Distinct(StringComparer.Ordinal)
                 .ToArray());
     }

@@ -73,7 +73,7 @@ internal sealed partial class PowerForgeReleaseService
             request.GeneratedProvenancePaths,
             request.CancellationToken);
         if (localChanges is null)
-            return;
+            throw new InvalidOperationException("Unable to read the Git status of the release checkout before the build.");
         request.SourceLocalChangesAtStart = localChanges;
         if (!localChanges.IsEmpty)
             _logger.Warn(SourceTreeLocalChanges.FormatWarning("The release checkout", localChanges.Paths));

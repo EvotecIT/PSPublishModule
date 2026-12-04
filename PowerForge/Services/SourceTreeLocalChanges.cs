@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 
 namespace PowerForge;
 
@@ -6,7 +7,7 @@ namespace PowerForge;
 /// Local (uncommitted or untracked) changes in a Git checkout, captured when a build or release starts.
 /// </summary>
 /// <remarks>
-/// Local changes never block a build or release. They are reported as a warning and recorded in the
+/// Local changes present at startup are reported as a warning and recorded in the
 /// run's evidence. The captured content lets later checks tell changes that were already present
 /// apart from changes made while the run was in progress.
 /// </remarks>
@@ -16,7 +17,6 @@ internal sealed class SourceTreeLocalChanges
 
     private const string MissingFingerprint = "missing";
     private const string DirectoryFingerprint = "directory";
-    private const string VolatileFingerprint = "volatile";
 
     private readonly Dictionary<string, string> _fingerprints;
 
@@ -44,25 +44,18 @@ internal sealed class SourceTreeLocalChanges
     /// </summary>
     /// <param name="gitRoot">Git top-level directory.</param>
     /// <param name="relativePaths">Changed paths relative to <paramref name="gitRoot"/>.</param>
-    /// <param name="volatileFullPaths">Paths the run itself is expected to rewrite; only their presence is compared.</param>
     internal static SourceTreeLocalChanges Capture(
         string gitRoot,
-        IEnumerable<string>? relativePaths,
-        IEnumerable<string>? volatileFullPaths = null)
+        IEnumerable<string>? relativePaths)
     {
         string root = Path.GetFullPath(gitRoot);
-        var volatilePaths = new HashSet<string>(
-            (volatileFullPaths ?? Array.Empty<string>())
-                .Where(static path => !string.IsNullOrWhiteSpace(path))
-                .Select(Path.GetFullPath),
-            PathComparer);
         var fingerprints = new Dictionary<string, string>(PathComparer);
-        foreach (string path in (relativePaths ?? Array.Empty<string>()).Select(Normalize))
+        foreach (string path in (relativePaths ?? Array.Empty<string>()).Select(NormalizeGitPath))
         {
             if (path.Length == 0 || fingerprints.ContainsKey(path))
                 continue;
             string fullPath = Path.GetFullPath(Path.Combine(root, path));
-            fingerprints[path] = volatilePaths.Contains(fullPath) ? VolatileFingerprint : Fingerprint(fullPath);
+            fingerprints[path] = Fingerprint(fullPath);
         }
         return new SourceTreeLocalChanges(root, fingerprints);
     }
@@ -87,7 +80,7 @@ internal sealed class SourceTreeLocalChanges
         string root = Path.GetFullPath(topLevel.StdOut.Trim());
         ProcessRunResult status = git.RunRawAsync(
                 root,
-                new[] { "status", "--porcelain=v1", "-z", "--untracked-files=all" },
+                new[] { "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none" },
                 TimeSpan.FromMinutes(2),
                 cancellationToken)
             .GetAwaiter()
@@ -109,21 +102,23 @@ internal sealed class SourceTreeLocalChanges
     /// Returns the current changed paths that were not changed when this snapshot was captured,
     /// or whose content differs from the captured content.
     /// </summary>
-    internal string[] FindChangedSince(IEnumerable<string>? currentRelativePaths)
+    internal string[] FindChangedSince(IEnumerable<string>? currentRelativePaths, IEnumerable<string>? verifiedOutputPaths = null)
     {
         var changed = new List<string>();
-        foreach (string path in (currentRelativePaths ?? Array.Empty<string>()).Select(Normalize).Distinct(PathComparer))
+        var verifiedOutputs = new HashSet<string>((verifiedOutputPaths ?? Array.Empty<string>()).Select(Path.GetFullPath), PathComparer);
+        foreach (string path in _fingerprints.Keys.Union((currentRelativePaths ?? Array.Empty<string>()).Select(NormalizeGitPath), PathComparer))
         {
             if (path.Length == 0)
+                continue;
+            string fullPath = Path.GetFullPath(Path.Combine(GitRoot, path));
+            if (verifiedOutputs.Contains(fullPath))
                 continue;
             if (!_fingerprints.TryGetValue(path, out string? captured))
             {
                 changed.Add(path);
                 continue;
             }
-            if (captured == VolatileFingerprint)
-                continue;
-            if (!string.Equals(captured, Fingerprint(Path.GetFullPath(Path.Combine(GitRoot, path))), StringComparison.Ordinal))
+            if (!string.Equals(captured, Fingerprint(fullPath), StringComparison.Ordinal))
                 changed.Add(path);
         }
         return changed.OrderBy(static path => path, PathComparer).ToArray();
@@ -157,38 +152,67 @@ internal sealed class SourceTreeLocalChanges
             if (record.Length < 4)
                 continue;
             string code = record.Substring(0, 2);
-            paths.Add(Normalize(record.Substring(3)));
+            paths.Add(NormalizeGitPath(record.Substring(3)));
             if (code.IndexOf('R') >= 0 || code.IndexOf('C') >= 0)
             {
                 if (++index < records.Length)
-                    paths.Add(Normalize(records[index]));
+                    paths.Add(NormalizeGitPath(records[index]));
             }
         }
         return paths.Where(static path => path.Length > 0).Distinct(PathComparer).ToArray();
     }
 
-    private static string Normalize(string path)
-        => (path ?? string.Empty).Replace('\\', '/').Trim().TrimStart('/');
+    internal static string NormalizeGitPath(string path)
+        => DotNetPublishPipelineRunner.IsWindows() ? path.Replace('\\', '/') : path;
 
     private static string Fingerprint(string fullPath)
     {
         try
         {
-            if (Directory.Exists(fullPath))
-                return DirectoryFingerprint;
-            if (!File.Exists(fullPath))
-                return MissingFingerprint;
+            FileAttributes attributes = File.GetAttributes(fullPath);
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidOperationException($"Unable to fingerprint linked release source path '{fullPath}'.");
+            if ((attributes & FileAttributes.Directory) != 0)
+                return FingerprintDirectory(fullPath);
             using Stream stream = File.OpenRead(fullPath);
             using SHA256 sha256 = SHA256.Create();
-            return BitConverter.ToString(sha256.ComputeHash(stream)).Replace("-", string.Empty);
+            string hash = BitConverter.ToString(sha256.ComputeHash(stream)).Replace("-", string.Empty);
+#if NET8_0_OR_GREATER
+            if (!OperatingSystem.IsWindows())
+                return $"{File.GetUnixFileMode(fullPath)}:{hash}";
+#endif
+            return hash;
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
-            return "unreadable";
+            return MissingFingerprint;
         }
-        catch (UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return "unreadable";
+            throw new InvalidOperationException($"Unable to fingerprint release source path '{fullPath}'.", exception);
         }
+    }
+
+    private static string FingerprintDirectory(string path)
+    {
+        string metadata = Path.Combine(path, ".git");
+        if (!File.Exists(metadata) && !Directory.Exists(metadata))
+            return DirectoryFingerprint;
+        ProcessRunResult head = GitClient.CreateTrustedSystemClient().RunRawAsync(
+            path, new[] { "rev-parse", "HEAD" }, TimeSpan.FromMinutes(2), CancellationToken.None)
+            .GetAwaiter().GetResult();
+        SourceTreeLocalChanges? snapshot = TryCaptureCheckout(path);
+        if (!head.Succeeded || snapshot is null || !PathComparer.Equals(path, snapshot.GitRoot))
+            throw new InvalidOperationException($"Unable to verify the nested Git checkout '{path}'.");
+
+        var fingerprint = new StringBuilder(head.StdOut.Trim());
+        foreach (string changed in snapshot.Paths)
+        {
+            string content = snapshot._fingerprints[changed];
+            fingerprint.Append('|').Append(changed.Length).Append(':').Append(changed)
+                .Append(':').Append(content.Length).Append(':').Append(content);
+        }
+        using SHA256 sha256 = SHA256.Create();
+        return BitConverter.ToString(sha256.ComputeHash(Encoding.UTF8.GetBytes(fingerprint.ToString()))).Replace("-", string.Empty);
     }
 }

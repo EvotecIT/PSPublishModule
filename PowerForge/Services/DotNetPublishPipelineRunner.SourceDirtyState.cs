@@ -175,7 +175,7 @@ public sealed partial class DotNetPublishPipelineRunner
             : StringComparison.Ordinal;
         string[] exclusions = BuildGeneratedPathExclusions(projectRoot, gitRoot, generatedPaths);
         return paths
-            .Select(path => path.Replace('\\', '/').TrimStart('/'))
+            .Select(SourceTreeLocalChanges.NormalizeGitPath)
             .Where(path => !IsGeneratedPath(path, exclusions, comparison))
             .Where(path => !scope.IsScoped || scope.Contains(path, gitRoot, comparison))
             .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
@@ -244,7 +244,7 @@ public sealed partial class DotNetPublishPipelineRunner
             string fileName = Path.GetFileName(path);
             if (!IsRepositoryBuildControlFile(fileName))
                 return false;
-            string directoryPath = Path.GetDirectoryName(path)?.Replace('\\', '/').Trim('/') ?? string.Empty;
+            string directoryPath = SourceTreeLocalChanges.NormalizeGitPath(Path.GetDirectoryName(path) ?? string.Empty);
             return ProjectDirectoryPaths.Any(projectDirectory =>
                 directoryPath.Length == 0 ||
                 string.Equals(projectDirectory, directoryPath, comparison) ||

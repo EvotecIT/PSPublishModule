@@ -1281,6 +1281,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 Id = action.Id,
                 FileRef = action.FileRef,
                 Arguments = action.Arguments,
+                Execution = action.Execution,
                 Condition = action.Condition,
                 Before = action.Before,
                 After = action.After,
