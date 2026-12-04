@@ -107,7 +107,8 @@ property access all edit one object.
 - Unmarked nested types and generic types that can be derived from get no methods; sealed generic types do, with their
   constraints.
 - Generated code also compiles as C# 7.3 (the default for netstandard2.0 and .NET Framework projects); nullable
-  annotations and `??=` are only emitted for C# 8 and later.
+  annotations and `??=` are only emitted for C# 8 and later. It uses only APIs in the netstandard2.0 reference
+  assembly, so a netstandard2.0 library gets the same methods as one targeting a newer runtime.
 
 MSBuild settings:
 
