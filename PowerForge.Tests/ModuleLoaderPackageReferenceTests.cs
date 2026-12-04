@@ -43,6 +43,40 @@ public sealed class ModuleLoaderPackageReferenceTests
     }
 
     [Fact]
+    public void Apply_IgnoresACommentedOutReference()
+    {
+        const string project = "<Project>\n  <!-- <PackageReference Include=\"PowerForge.ModuleLoader\" Version=\"1.0.0\" /> -->\n</Project>\n";
+
+        var updated = ModuleLoaderPackageReference.Apply(project, "3.0.199", centralPackageVersions: false, out var message);
+
+        Assert.Contains("Version=\"1.0.0\" /> -->", updated);
+        Assert.Contains("<PackageReference Include=\"PowerForge.ModuleLoader\" Version=\"3.0.199\" PrivateAssets=\"all\" />", updated);
+        Assert.StartsWith("Added", message);
+    }
+
+    [Fact]
+    public void Ensure_TreatsConditionalCentralManagementAsEnabled()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "pf-loader-central-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "Directory.Packages.props"),
+                "<Project><PropertyGroup><ManagePackageVersionsCentrally Condition=\"'$(CI)' != ''\">true</ManagePackageVersionsCentrally></PropertyGroup></Project>");
+            var path = Path.Combine(root, "Module.csproj");
+            const string project = "<Project>\n</Project>\n";
+            File.WriteAllText(path, project);
+
+            ModuleLoaderPackageReference.Ensure(path, "3.0.199");
+
+            Assert.Equal(project, File.ReadAllText(path));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Ensure_PreservesTheByteOrderMark()
     {
         var path = Path.Combine(Path.GetTempPath(), "pf-loader-reference-" + Guid.NewGuid().ToString("N") + ".csproj");

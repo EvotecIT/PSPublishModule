@@ -17,6 +17,8 @@ internal static class ModuleLoaderPackageReference
         "<PackageReference\\b[^>]*\\bInclude\\s*=\\s*\"" + Regex.Escape(PackageId) + "\"[^>]*>",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static readonly Regex Comment = new("<!--.*?-->", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+
     private static readonly Regex VersionAttribute = new(
         "\\bVersion\\s*=\\s*\"(?<version>[^\"]*)\"",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -61,10 +63,13 @@ internal static class ModuleLoaderPackageReference
 
     internal static string Apply(string content, string version, bool centralPackageVersions, out string message)
     {
-        var existing = Reference.Match(content);
+        // Match against the project with XML comments blanked out, so a commented-out reference is never edited.
+        // Blanking keeps every index, so positions found here apply to the original text.
+        var active = Comment.Replace(content, comment => new string(' ', comment.Length));
+        var existing = Reference.Match(active);
         if (existing.Success)
         {
-            var versionMatch = VersionAttribute.Match(existing.Value);
+            var versionMatch = VersionAttribute.Match(content.Substring(existing.Index, existing.Length));
             if (!versionMatch.Success)
             {
                 message = $"{PackageId} is referenced by {{project}} without an inline version; keep it at {version} to match the source bootstrapper.";
@@ -96,7 +101,7 @@ internal static class ModuleLoaderPackageReference
             return content;
         }
 
-        var close = content.LastIndexOf("</Project>", StringComparison.OrdinalIgnoreCase);
+        var close = active.LastIndexOf("</Project>", StringComparison.OrdinalIgnoreCase);
         if (close < 0)
         {
             message = $"Could not add {PackageId} to {{project}}: the project has no closing </Project> element.";
@@ -120,9 +125,11 @@ internal static class ModuleLoaderPackageReference
         for (var directory = Path.GetDirectoryName(Path.GetFullPath(csprojPath)); directory is not null; directory = Path.GetDirectoryName(directory))
         {
             var props = Path.Combine(directory, "Directory.Packages.props");
-            // The nearest Directory.Packages.props is the one MSBuild imports.
+            // The nearest Directory.Packages.props is the one MSBuild imports. A conditional setting counts as enabled:
+            // leaving the project to its owner is safe, while a versioned reference breaks a centrally managed restore.
             if (File.Exists(props))
-                return Regex.IsMatch(File.ReadAllText(props), "<ManagePackageVersionsCentrally>\\s*true\\s*<", RegexOptions.IgnoreCase);
+                return Regex.IsMatch(Comment.Replace(File.ReadAllText(props), string.Empty),
+                    "<ManagePackageVersionsCentrally\\b[^>]*>\\s*true\\s*<", RegexOptions.IgnoreCase);
         }
 
         return false;

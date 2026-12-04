@@ -48,6 +48,7 @@ function Get-PrimaryAssembly([string] $PackageId) {
     switch ($PackageId) {
         'PowerForge.Build' { return 'PowerForge.Cli' }
         'PowerForge.Web.Build' { return 'PowerForge.Web.Cli' }
+        'PowerForge.ModuleLoader' { return 'PowerForge.ModuleLoader.V4' }
     }
     return $PackageId -replace '\.Runtime$', ''
 }
@@ -89,6 +90,8 @@ function Assert-SignedPackages($Packages) {
     foreach ($asset in $Packages) {
         $firstParty[(Get-PrimaryAssembly $asset.PackageId)] = $assemblyVersion
     }
+    # The loader keeps its contract identity whatever package version carries it.
+    if ($firstParty.ContainsKey('PowerForge.ModuleLoader.V4')) { $firstParty['PowerForge.ModuleLoader.V4'] = [version]'4.0.0.0' }
     foreach ($asset in $Packages) {
         $archive = [IO.Compression.ZipFile]::OpenRead($asset.StagedPath)
         try {

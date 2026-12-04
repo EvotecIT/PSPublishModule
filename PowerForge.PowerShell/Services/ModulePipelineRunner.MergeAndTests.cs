@@ -450,7 +450,7 @@ public sealed partial class ModulePipelineRunner
         var version = ModuleLoaderPackageReference.CurrentVersion;
         if (!string.IsNullOrWhiteSpace(spec.DevelopmentBinariesPath))
         {
-            _logger.Info($"Development binaries come from '{spec.DevelopmentBinariesPath}'. Reference {ModuleLoaderPackageReference.PackageId} {version} from the project that builds them and set PowerForgeModuleLoaderDirectory to that folder, so dotnet build puts the module loader there.");
+            _logger.Info($"Development binaries come from '{spec.DevelopmentBinariesPath}'. Reference {ModuleLoaderPackageReference.PackageId} {version} from the project that builds them and set PowerForgeModuleLoaderDirectory to '{Path.Combine(spec.DevelopmentBinariesPath!, ModuleLoaderAssets.DevelopmentFolderName)}', so dotnet build puts the module loader where the source bootstrapper looks for it.");
             return;
         }
 

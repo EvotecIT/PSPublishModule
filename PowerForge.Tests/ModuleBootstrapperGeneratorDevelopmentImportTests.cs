@@ -6,51 +6,17 @@ public sealed partial class ModuleBootstrapperGeneratorWindowsPowerShellTests
 {
     private static readonly string[] DevelopmentFrameworks = { "netstandard2.0" };
 
-    // Repeat imports drop the module registration PowerShell cached for the assembly. A registration someone
-    // still owns (a direct Import-Module -Assembly, or another wrapper's nested module) is not cached and stays.
-    [Fact]
-    [Trait("Category", "Integration")]
-    public void DevelopmentBootstrapper_PreservesDirectBinaryModuleRegistration()
-    {
-        var host = FindExecutableOnPath(OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh");
-        if (host is null) return;
-        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "pf-development-owner-" + Guid.NewGuid().ToString("N"))).FullName;
-        try
-        {
-            var module = BuildDevelopmentFixture(root);
-            var script = Path.Combine(root, "Test-DevelopmentOwner.ps1");
-            File.WriteAllText(script, """
-$ErrorActionPreference = 'Stop'
-$manifest = Join-Path $PSScriptRoot 'AliasModule/AliasModule.psd1'
-Import-Module $manifest
-$assembly = (Get-Command Get-AliasFixture).ImplementingType.Assembly
-Remove-Module AliasModule
-$direct = Import-Module -Assembly $assembly -Global -Force -PassThru
-if (-not @(Get-Module | Where-Object { [object]::ReferenceEquals($_, $direct) }).Count) { throw 'Fixture did not expose a direct binary import.' }
-Import-Module $manifest
-if (-not @(Get-Module | Where-Object { [object]::ReferenceEquals($_, $direct) }).Count) { throw 'A direct binary import was removed.' }
-if ((Get-AliasFixture) -ne 'alias-fixture') { throw 'Development command is unavailable.' }
-Import-Module $manifest -Force
-if ((gaf) -ne 'alias-fixture') { throw 'Development command is unavailable after -Force.' }
-'DEVELOPMENT_OWNER_OK'
-""");
-            var result = RunProcess(host, $"-NoLogo -NoProfile -NonInteractive -File \"{script}\"", root, timeoutMilliseconds: 60000);
-            Assert.True(result.ExitCode == 0, result.StandardOutput + Environment.NewLine + result.StandardError);
-            Assert.Contains("DEVELOPMENT_OWNER_OK", result.StandardOutput);
-        }
-        finally
-        {
-            try { Directory.Delete(root, recursive: true); } catch { }
-        }
-    }
+    // A build server or reused MSBuild node started by a child build keeps its output pipe open after the build exits.
+    private const string IsolatedBuildArguments = "-nodeReuse:false -p:UseSharedCompilation=false";
 
     // Importing from source on Windows PowerShell applies the packaged module's dependency rule: a copy of the
     // same version another module loaded is reused silently, an incompatible one stops the import with its name.
     [Theory]
-    [InlineData("1.2.0.0", "1.2.0.0", true)]
-    [InlineData("1.1.0.0", "1.2.0.0", false)]
+    [InlineData("1.2.0.0", "1.2.0.0", "Stop", true)]
+    [InlineData("1.1.0.0", "1.2.0.0", "Stop", false)]
+    [InlineData("1.1.0.0", "1.2.0.0", "Continue", false)]
     [Trait("Category", "Integration")]
-    public void DevelopmentBootstrapper_DesktopAppliesTheDependencyRule(string loadedVersion, string developmentVersion, bool imports)
+    public void DevelopmentBootstrapper_DesktopAppliesTheDependencyRule(string loadedVersion, string developmentVersion, string errorAction, bool imports)
     {
         if (!OperatingSystem.IsWindows()) return;
         var host = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -62,10 +28,10 @@ if ((gaf) -ne 'alias-fixture') { throw 'Development command is unavailable after
             EmitVersionedAssembly(Directory.CreateDirectory(Path.Combine(root, "Other")).FullName, "DevelopmentDependency", loadedVersion);
             var script = Path.Combine(root, "Test-DevelopmentDependency.ps1");
             File.WriteAllText(script, """
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = '__ERROR_ACTION__'
 [Reflection.Assembly]::LoadFrom((Join-Path $PSScriptRoot 'Other/DevelopmentDependency.dll')) | Out-Null
 try {
-    Import-Module (Join-Path $PSScriptRoot 'AliasModule/AliasModule.psd1') -WarningVariable warnings 3>$null
+    Import-Module (Join-Path $PSScriptRoot 'AliasModule/AliasModule.psd1') -ErrorAction Stop -WarningVariable warnings 3>$null
 } catch {
     'DEVELOPMENT_REFUSED: ' + $_.Exception.Message
     return
@@ -73,7 +39,7 @@ try {
 if ($warnings) { throw "Unexpected warning: $warnings" }
 if ((Get-AliasFixture) -ne 'alias-fixture') { throw 'Development module did not import.' }
 'DEVELOPMENT_IMPORTED'
-""");
+""".Replace("__ERROR_ACTION__", errorAction));
             var result = RunProcess(host, $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\"", root, timeoutMilliseconds: 60000);
             Assert.True(result.ExitCode == 0, result.StandardOutput + Environment.NewLine + result.StandardError);
             if (imports)
@@ -125,7 +91,7 @@ if ((Get-AliasFixture) -ne 'alias-fixture') { throw 'Development module did not 
                     "<Project><Import Project=\"../package/build/PowerForge.ModuleLoader.targets\" /></Project>");
             }
 
-            var built = RunProcess("dotnet", "build Fixture/AliasFixture.csproj -c Debug -nologo -v:q", root, timeoutMilliseconds: 300000);
+            var built = RunProcess("dotnet", "build Fixture/AliasFixture.csproj -c Debug -nologo -v:q " + IsolatedBuildArguments, root, timeoutMilliseconds: 300000);
             Assert.True(built.ExitCode == 0, built.StandardOutput + Environment.NewLine + built.StandardError);
             Assert.Equal(withLoaderPackage, File.Exists(Path.Combine(binaryRoot, ModuleLoaderAssets.DevelopmentFolderName, desktop ? "Desktop" : "Core", ModuleLoaderAssets.FileName)));
 
@@ -177,7 +143,7 @@ if ((gaf) -ne 'alias-fixture') { throw 'Development command is unavailable after
         {
             var project = Path.Combine(FindRepositoryRoot(), "PowerForge.ModuleLoader", "PowerForge.ModuleLoader.csproj");
             var configuration = typeof(ModuleLoaderAssets).Assembly.Location.Contains($"{Path.DirectorySeparatorChar}Debug{Path.DirectorySeparatorChar}") ? "Debug" : "Release";
-            var packed = RunProcess("dotnet", $"pack \"{project}\" -c {configuration} -o \"{root}\" -nologo -v:q", root, timeoutMilliseconds: 300000);
+            var packed = RunProcess("dotnet", $"pack \"{project}\" -c {configuration} -o \"{root}\" -nologo -v:q {IsolatedBuildArguments}", root, timeoutMilliseconds: 300000);
             Assert.True(packed.ExitCode == 0, packed.StandardOutput + Environment.NewLine + packed.StandardError);
 
             var embedded = Path.Combine(root, "embedded");

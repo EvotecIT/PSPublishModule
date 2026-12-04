@@ -21,8 +21,6 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Deterministic>true</Deterministic>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <AssemblyVersion>4.0.0.0</AssemblyVersion>
-    <FileVersion>4.0.0.0</FileVersion>
     <Product>PowerForge module loader</Product>
     <Description>Loads PowerForge-built PowerShell module binaries with AssemblyLoadContext isolation on PowerShell 7 and a scoped AssemblyResolve handler on Windows PowerShell 5.1.</Description>
     <!-- netcoreapp3.1 is the PowerShell 7.0 runtime floor; the loader must run in every later host. -->
@@ -37,6 +35,10 @@
     <RuntimeIdentifier></RuntimeIdentifier>
     <GenerateDependencyFile>false</GenerateDependencyFile>
   </PropertyGroup>
+
+  <!-- The V4 identity lives outside this file: release version alignment rewrites versions here, and the
+       loader keeps 4.0.0.0 whatever package version it ships in. -->
+  <Import Project="PowerForge.ModuleLoader.Identity.props" />
 
   <ItemGroup Condition=" '$(TargetFramework)' == 'net472' ">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />

@@ -57,7 +57,9 @@ if ($PowerForgeDevelopmentEnabled) {
 {{DesktopTypeAcceleratorBlock}}
             $PowerForgeDevelopmentBinaryLoaded = $true
         } catch {
-            if ($ErrorActionPreference -eq 'Stop') {
+            # A dependency the packaged module would refuse stops the import here as well; falling back would only
+            # leave the module without its commands.
+            if ($ErrorActionPreference -eq 'Stop' -or ($null -ne $script:PowerForgeDependencyCheck -and $null -ne $script:PowerForgeDependencyCheck.Error)) {
                 throw
             } else {
                 Write-Warning -Message "Importing development binary $PowerForgeDevelopmentBinaryPath failed. Falling back to packaged loader when available. Error: $($_.Exception.Message)"

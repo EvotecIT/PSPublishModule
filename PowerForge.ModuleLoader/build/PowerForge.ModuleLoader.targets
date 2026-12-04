@@ -8,6 +8,7 @@
   -->
   <PropertyGroup>
     <PowerForgeModuleLoaderDirectory Condition=" '$(PowerForgeModuleLoaderDirectory)' == '' ">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseOutputPath)', 'PowerForge.ModuleLoader'))</PowerForgeModuleLoaderDirectory>
+    <PowerForgeModuleLoaderDirectory>$([MSBuild]::EnsureTrailingSlash('$(PowerForgeModuleLoaderDirectory)'))</PowerForgeModuleLoaderDirectory>
     <PowerForgeModuleLoaderSource>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'tools', 'loader'))</PowerForgeModuleLoaderSource>
   </PropertyGroup>
 
