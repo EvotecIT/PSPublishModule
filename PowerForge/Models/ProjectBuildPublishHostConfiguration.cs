@@ -43,6 +43,8 @@ public sealed class ProjectBuildPublishHostConfiguration
     /// <summary>Whether GitHub should generate release notes.</summary>
     public bool GitHubGenerateReleaseNotes { get; set; }
 
+    internal string? ReleaseNotes { get; set; }
+
     /// <summary>Configured GitHub release name override or template.</summary>
     public string? GitHubReleaseName { get; set; }
 

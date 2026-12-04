@@ -134,7 +134,15 @@ internal static partial class Program
             return 1;
         }
 
-        if (policyFailure is not null)
+        if (ex is ReleasePreflightException preflight)
+        {
+            preflight.Report(logger);
+        }
+        else if (ex is RepositoryPublishDiagnosticException upload)
+        {
+            upload.WriteStatus(logger);
+        }
+        else if (policyFailure is not null)
         {
             WritePipelineSummary(policyFailure.Result, cli, logger);
             logger.Error(policyFailure.Message);

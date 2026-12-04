@@ -77,10 +77,10 @@ public sealed partial class RepositoryDiagnosticService
     /// Builds the failure text for a child repository script: the protocol error plus any additional
     /// standard-error detail that the protocol error does not already contain.
     /// </summary>
-    internal static string DescribeChildFailure(string operation, PowerShellRunResult result, string? protocolError)
+    internal static string DescribeChildFailure(string operation, PowerShellRunResult result, string? protocolError, RepositoryDiagnosticRedactor? redactor = null)
     {
-        var message = (protocolError ?? string.Empty).Trim();
-        var stderr = AnsiEscape.Replace(result.StdErr ?? string.Empty, string.Empty).Trim();
+        var message = (redactor?.Text(protocolError) ?? protocolError ?? string.Empty).Trim();
+        var stderr = AnsiEscape.Replace(redactor?.Text(result.StdErr) ?? result.StdErr ?? string.Empty, string.Empty).Trim();
         if (stderr.Length > 0 && message.IndexOf(stderr, StringComparison.Ordinal) < 0)
         {
             if (stderr.Length > MaxFailureDetailCharacters)

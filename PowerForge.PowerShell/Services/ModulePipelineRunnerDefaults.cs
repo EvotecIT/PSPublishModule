@@ -79,7 +79,8 @@ internal static class ModulePipelineRunnerDefaults
                     : publish.RepositoryName!.Trim();
                 var token = ModulePublisher.ResolvePublishApiKey(publish, projectRoot);
                 if (string.IsNullOrWhiteSpace(token))
-                    throw new InvalidOperationException("API key (token) is required for GitHub release version planning.");
+                    throw new ReleasePreflightException("GitHub release planning needs a token.",
+                        "Set the GitHub publishing key or key file and run Publish again.");
 
                 return new GitHubReleaseVersionAvailabilityService(logger).EnsureAvailable(
                     expectedVersion,

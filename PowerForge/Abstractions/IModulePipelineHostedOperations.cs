@@ -38,7 +38,9 @@ internal interface IModulePipelineHostedOperations
         Action? remotePublishAttempted,
         Action? remoteSideEffectObserved,
         Action<string, string>? finalizeRepositoryModule,
-        IGitHubReleaseProgressReporter? gitHubProgress);
+        IGitHubReleaseProgressReporter? gitHubProgress,
+        Action<RepositoryPublishDiagnosticException>? uploadFailed = null,
+        Action<string?>? galleryPayloadPrepared = null);
 
     ModulePipelineActionResult RunAction(
         ModulePipelineActionConfiguration action,
@@ -81,5 +83,7 @@ internal interface IModulePipelineSigningPreflightOperations
 internal enum ModulePublishVersionPreflightResult
 {
     Available,
-    AlreadyPublished
+    AlreadyPublished,
+    AlreadyPublishedInPublicGallery,
+    AlreadyPublishedWithoutVerifiedEndpoint
 }

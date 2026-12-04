@@ -710,7 +710,7 @@ public sealed partial class ModulePipelineScriptExecutionSeamTests
                 Path.Combine(root.FullName, "Artefacts", "Packed"));
             EnableGitHubPublish(spec, moduleName);
 
-            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
+            InvalidOperationException exception = Assert.Throws<ReleasePreflightException>(() =>
                 CreateRunner(new FakeHostedOperations()).Plan(spec));
 
             Assert.Contains("clean release inputs", exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -778,7 +778,7 @@ public sealed partial class ModulePipelineScriptExecutionSeamTests
                 Path.Combine(root.FullName, "Artefacts", "Packed"));
             EnableGitHubPublish(spec, moduleName);
 
-            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
+            InvalidOperationException exception = Assert.Throws<ReleasePreflightException>(() =>
                 CreateRunner(new FakeHostedOperations()).Plan(spec));
 
             Assert.Contains("clean release inputs", exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -831,7 +831,7 @@ public sealed partial class ModulePipelineScriptExecutionSeamTests
 
             if (enabled)
             {
-                InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
+                InvalidOperationException exception = Assert.Throws<ReleasePreflightException>(() =>
                     CreateRunner(new FakeHostedOperations()).Plan(spec));
                 Assert.Contains("clean release inputs", exception.Message, StringComparison.OrdinalIgnoreCase);
             }
@@ -883,7 +883,7 @@ public sealed partial class ModulePipelineScriptExecutionSeamTests
             else
                 artefact.Configuration.FilesOutput = new[] { mapping };
 
-            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
+            InvalidOperationException exception = Assert.Throws<ReleasePreflightException>(() =>
                 CreateRunner(new FakeHostedOperations()).Plan(spec));
 
             Assert.Contains("clean release inputs", exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -928,7 +928,7 @@ public sealed partial class ModulePipelineScriptExecutionSeamTests
             spec.Build.Frameworks = new[] { "net10.0" };
             EnableGitHubPublish(spec, moduleName);
 
-            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
+            InvalidOperationException exception = Assert.Throws<ReleasePreflightException>(() =>
                 CreateRunner(new FakeHostedOperations()).Plan(spec));
 
             Assert.Contains("clean release inputs", exception.Message, StringComparison.OrdinalIgnoreCase);

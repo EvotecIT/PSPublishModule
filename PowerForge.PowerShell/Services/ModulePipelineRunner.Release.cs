@@ -408,9 +408,7 @@ public sealed partial class ModulePipelineRunner
             throw new ArgumentNullException(nameof(publish));
         if (string.IsNullOrWhiteSpace(publish.UserName))
             throw new InvalidOperationException("UserName is required for unified GitHub publishing.");
-        var apiKey = ModulePublisher.ResolvePublishApiKey(publish, plan.ProjectRoot);
-        if (string.IsNullOrWhiteSpace(apiKey))
-            throw new InvalidOperationException("API key (token) is required for unified GitHub publishing.");
+        var apiKey = ResolveUnifiedGitHubPublishKey(plan, publish);
 
         state.ReleaseCoordinationResult = PrepareUnifiedReleaseAssets(plan, state, publish.ID);
         var release = state.ReleaseCoordinationResult
@@ -446,7 +444,10 @@ public sealed partial class ModulePipelineRunner
             Commitish = plan.SourceCommitSha,
             ExpectedTagCommitSha = plan.SourceCommitSha,
             ReleaseName = tag,
-            GenerateReleaseNotes = publish.GenerateReleaseNotes,
+            // The package publisher may already have appended GitHub-generated notes to this shared release.
+            GenerateReleaseNotes = publish.GenerateReleaseNotes || coordinatedReleaseId.HasValue,
+            ReleaseNotes = state.ReleaseChangelog?.Notes,
+            RequireReleaseNotesMatchOnReuse = true,
             IsDraft = false,
             IsPreRelease = isPreRelease,
             ReuseExistingReleaseOnConflict = publish.ReuseExistingRelease || coordinatedReleaseId.HasValue,
@@ -516,6 +517,14 @@ public sealed partial class ModulePipelineRunner
             _ => throw new InvalidOperationException(
                 $"Coordinated release {owner}/{repository} tag '{tag}' is bound to multiple GitHub release identifiers. Preserve the checkpoint and inspect the incomplete release before retrying.")
         };
+    }
+
+    private static string ResolveUnifiedGitHubPublishKey(ModulePipelinePlan plan, PublishConfiguration publish)
+    {
+        var key = ModulePublisher.ResolvePublishApiKey(publish, plan.ProjectRoot);
+        return !string.IsNullOrWhiteSpace(key) ? key :
+            throw new ReleasePreflightException("GitHub publishing needs a token.",
+                "Set the GitHub publishing key or key file and run Publish again.");
     }
 
     private static bool ShouldPublishUnifiedGitHubRelease(ModulePipelinePlan plan, PublishConfiguration publish)

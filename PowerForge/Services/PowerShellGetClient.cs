@@ -260,7 +260,8 @@ public sealed class PowerShellGetClient
             redactor: RepositoryDiagnosticService.CreateRedactor(options.ApiKey, options.Credential));
         if (result.ExitCode != 0)
         {
-            var message = RepositoryDiagnosticService.DescribeChildFailure("Publish-Module", result, TryExtractError(result.StdOut));
+            var message = RepositoryDiagnosticService.DescribeChildFailure("Publish-Module", result, TryExtractError(result.StdOut),
+                RepositoryDiagnosticService.CreateRedactor(options.ApiKey, options.Credential));
             var failure = RepositoryDiagnosticService.PublishFailure(PublishTool.PowerShellGet, result.ExitCode,
                 message, result.StdOut, options.Repository, options.Path, options.ApiKey, options.Credential, options.ApiKeySource);
             var full = failure.Message;
@@ -380,6 +381,25 @@ public sealed class PowerShellGetClient
                 throw new PowerShellToolNotAvailableException("PowerShellGet", full);
             throw new InvalidOperationException(full);
         }
+    }
+
+    internal string? GetPublishLocation(string repository, CancellationToken cancellationToken)
+    {
+        const string marker = "PFPWSGET::PUBLISHLOCATION::";
+        const string script = """
+            param([string] $Name)
+            $ErrorActionPreference = 'Stop'
+            Import-Module PowerShellGet -ErrorAction Stop
+            $registered = Get-PSRepository -Name $Name -ErrorAction Stop
+            $uri = [Uri] $registered.PublishLocation
+            if ($uri.IsAbsoluteUri -and $uri.Host) {
+                $location = [UriBuilder]::new($uri.Scheme, $uri.Host, $uri.Port, $uri.AbsolutePath).Uri.AbsoluteUri
+                Write-Output "PFPWSGET::PUBLISHLOCATION::$location"
+            }
+            """;
+        var result = RunScript(script, new[] { repository }, TimeSpan.FromSeconds(30), cancellationToken);
+        return result.ExitCode == 0 ? result.StdOut.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(line => line.StartsWith(marker, StringComparison.Ordinal))?.Substring(marker.Length) : null;
     }
 
     private PowerShellRunResult RunScript(

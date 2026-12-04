@@ -49,7 +49,7 @@ public sealed partial class ModulePipelineScriptExecutionSeamTests
             artefact.Configuration.FilesOutput = artefact.Configuration.FilesOutput
                 .Append(new ArtefactCopyMapping { Source = unselected, Destination = "backup/selected.xml" })
                 .ToArray();
-            var error = Assert.Throws<InvalidOperationException>(() => CreateRunner(new FakeHostedOperations()).Plan(spec));
+            var error = Assert.Throws<ReleasePreflightException>(() => CreateRunner(new FakeHostedOperations()).Plan(spec));
             Assert.Contains("clean release inputs", error.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally

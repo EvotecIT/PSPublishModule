@@ -52,6 +52,7 @@ if (-not [string]::IsNullOrWhiteSpace($CredentialUser) -and -not [string]::IsNul
 
 try {
   Write-PFRepositoryDiagnostic -Repository $Repository -Tool PowerShellGet
+  Write-Output 'PFPWSGET::PUBLISH::START'
   Publish-Module @params | Out-Null
   Write-Output 'PFPWSGET::PUBLISH::OK'
   exit 0

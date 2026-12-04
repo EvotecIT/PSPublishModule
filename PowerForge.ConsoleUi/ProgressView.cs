@@ -44,7 +44,7 @@ internal sealed partial class ProgressView
     private readonly List<Row> _steps = new();
     private readonly Phases _ledger = new(LedgerId) { StepCounter = true };
     private readonly LogRegion _log = new(LogId) { Wrap = true, MaxLinesPerEntry = 50, PreferredHeight = 6, ShowElapsed = false, Capacity = 10000, FitToEntries = true };
-    private readonly List<(string Level, string Text)> _messages = new();
+    private readonly List<(string Level, string Text, string? Destination)> _messages = new();
     private readonly Func<TimeSpan> _clock;
     private LiveSession? _session;
     private TimeSpan _idleSince;
@@ -220,16 +220,20 @@ internal sealed partial class ProgressView
     }
 
     /// <summary>Adds a message to the live log; it is printed in full when the view ends.</summary>
-    internal bool TryMessage(string level, string text)
+    internal bool TryMessage(string level, string text, string? destination = null)
     {
         LiveSession? session;
         lock (_gate)
         {
             if (_finished) return false;
-            _messages.Add((level, text ?? string.Empty));
+            _messages.Add((level, text ?? string.Empty, destination));
             session = _session;
         }
-        session?.Post(new LiveEvent(LogId, "write", text: text ?? string.Empty, status: level));
+        if (session is not null)
+        {
+            var liveText = MessageLine.FormatText(text ?? string.Empty, destination, ConsoleOutput.CurrentProfile().Glyphs);
+            session.Post(new LiveEvent(LogId, "write", text: liveText, status: level));
+        }
         return true;
     }
 
@@ -327,11 +331,11 @@ internal sealed partial class ProgressView
 
     private void WriteMessages()
     {
-        (string Level, string Text)[] messages;
+        (string Level, string Text, string? Destination)[] messages;
         lock (_gate) messages = _messages.ToArray();
         if (messages.Length == 0) return;
         var lines = new List<IWidget> { new Rule($"[muted]Messages ({messages.Length})[/]") };
-        lines.AddRange(messages.Select(message => (IWidget)new MessageLine(message.Level, message.Text)));
+        lines.AddRange(messages.Select(message => (IWidget)new MessageLine(message.Level, message.Text, message.Destination)));
         var block = new Rows(lines.ToArray());
         ConsoleOutput.Write(block);
     }

@@ -602,7 +602,9 @@ public sealed partial class ModulePipelineInstallSigningTests
             Action? remotePublishAttempted,
             Action? remoteSideEffectObserved,
             Action<string, string>? finalizeRepositoryModule,
-            IGitHubReleaseProgressReporter? gitHubProgress)
+            IGitHubReleaseProgressReporter? gitHubProgress,
+            Action<RepositoryPublishDiagnosticException>? uploadFailed,
+            Action<string?>? galleryPayloadPrepared)
             => throw new InvalidOperationException("Not used in this test.");
 
         public ModulePipelineActionResult RunAction(

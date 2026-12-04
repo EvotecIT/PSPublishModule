@@ -1165,6 +1165,17 @@
         "PrimaryProject": { "type": ["string", "null"] },
         "SynchronizeModuleVersion": { "type": "boolean" },
         "ResumeIncompleteRelease": { "type": "boolean" },
+        "RestartRelease": { "type": "boolean" },
+        "Changelog": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "Path": { "type": "string" },
+            "UnreleasedHeading": { "type": "string" },
+            "SectionFormat": { "type": "string" },
+            "RequireEntries": { "type": "boolean" }
+          }
+        },
         "ReusePreparedPackages": { "type": "boolean" },
         "VerifyPublished": {
           "type": "boolean",

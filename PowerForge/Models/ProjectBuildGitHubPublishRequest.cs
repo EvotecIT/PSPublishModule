@@ -6,6 +6,7 @@ namespace PowerForge;
 public sealed class ProjectBuildGitHubPublishRequest
 {
     internal IProjectBuildProgressReporterV2? Progress { get; set; }
+    internal bool AcceptGeneratedNotesOnReuse { get; set; }
 
     /// <summary>Repository owner.</summary>
     public string Owner { get; set; } = string.Empty;
@@ -36,6 +37,9 @@ public sealed class ProjectBuildGitHubPublishRequest
 
     /// <summary>Whether GitHub should auto-generate release notes.</summary>
     public bool GenerateReleaseNotes { get; set; }
+
+    /// <summary>Prepared release notes to use as the GitHub release body.</summary>
+    public string? ReleaseNotes { get; set; }
 
     /// <summary>Whether publishing failures should stop on first error.</summary>
     public bool PublishFailFast { get; set; } = true;

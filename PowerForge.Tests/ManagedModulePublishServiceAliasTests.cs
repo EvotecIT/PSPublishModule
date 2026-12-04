@@ -4,6 +4,42 @@ namespace PowerForge.Tests;
 
 public sealed class ManagedModulePublishServiceAliasTests
 {
+    [Fact]
+    public async Task Publish_records_hash_of_the_packed_payload_before_the_upload()
+    {
+        using var root = new TemporaryDirectory();
+        string payload = Directory.CreateDirectory(Path.Combine(root.Path, "Module")).FullName;
+        var manifest = Path.Combine(payload, "TestModule.psd1");
+        File.WriteAllText(manifest, "@{ ModuleVersion = '1.0.0'; Author = 'Tests'; Description = 'Test module'; RootModule = 'TestModule.psm1' }");
+        File.WriteAllText(Path.Combine(payload, "TestModule.psm1"), "function Get-Example { 42 }");
+        string obj = Directory.CreateDirectory(Path.Combine(payload, "obj")).FullName;
+        File.WriteAllText(Path.Combine(obj, "not-shipped.txt"), "intermediate output");
+        var requests = new List<ManagedModuleRepositoryClientTests.RecordedRequest>();
+        using var client = new HttpClient(new ManagedModuleRepositoryClientTests.ManagedModuleHandler(requests));
+        var publisher = new ManagedModulePublishService(new NullLogger(), new ManagedModuleRepositoryClient(new NullLogger(), client));
+        string? recordedHash = null;
+
+        var result = await publisher.PublishAsync(new ManagedModulePublishRequest
+        {
+            ModulePath = payload,
+            Name = "TestModule",
+            ManifestPath = manifest,
+            Repository = new ManagedModuleRepository("Remote", "https://example.test/v3/index.json"),
+            OutputDirectory = Path.Combine(root.Path, "packages"),
+            SkipDependenciesCheck = true,
+            PackagePreparedForPublish = (path, address) =>
+            {
+                Assert.Equal("https://example.test/publish/", address);
+                recordedHash = PublishedModuleAssetRecoveryService.ReadPackagePayloadHash(path, "TestModule");
+            },
+            RemotePublishAttempted = () => Assert.NotNull(recordedHash)
+        });
+
+        Assert.True(result.Published);
+        Assert.NotEqual(PowerForgePayloadInventoryHash.ComputeDirectory(payload), recordedHash);
+        Assert.True(PublishedModuleAssetRecoveryService.MatchesPackagePayload(result.PackagePath, "TestModule", recordedHash!));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

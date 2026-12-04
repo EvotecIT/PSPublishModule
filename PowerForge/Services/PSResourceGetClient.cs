@@ -401,7 +401,8 @@ public sealed partial class PSResourceGetClient
             redactor: RepositoryDiagnosticService.CreateRedactor(options.ApiKey, options.Credential));
         if (result.ExitCode != 0)
         {
-            var message = RepositoryDiagnosticService.DescribeChildFailure("Publish-PSResource", result, TryExtractError(result.StdOut));
+            var message = RepositoryDiagnosticService.DescribeChildFailure("Publish-PSResource", result, TryExtractError(result.StdOut),
+                RepositoryDiagnosticService.CreateRedactor(options.ApiKey, options.Credential));
             var failure = RepositoryDiagnosticService.PublishFailure(PublishTool.PSResourceGet, result.ExitCode,
                 message, result.StdOut, options.Repository, options.Path, options.ApiKey, options.Credential, options.ApiKeySource);
             var full = failure.Message;

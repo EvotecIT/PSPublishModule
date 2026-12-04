@@ -139,7 +139,7 @@ public sealed partial class ModulePipelineRunner
         internal List<ConfigurationActionSegment> Actions { get; set; } = new();
     }
 
-    private static void ApplyReleaseSourceProtection(
+    private void ApplyReleaseSourceProtection(
         ModulePipelineSpec spec,
         ModulePipelinePlan plan,
         bool localVersioning,
@@ -200,20 +200,33 @@ public sealed partial class ModulePipelineRunner
                 .Concat(lifecycleActionInputs)
                 .Concat(artefactMappingInputs),
             generatedProvenancePaths);
-        var provenance = DotNetPublishPipelineRunner.ReadSourceProvenance(
-            plan.ProjectRoot,
-            generatedPaths: generatedProvenancePaths,
-            explicitInputPaths: plan.SourceInputPaths,
-            buildProjectPaths: string.IsNullOrWhiteSpace(plan.BuildSpec.CsprojPath)
-                ? Array.Empty<string>()
-                : new[] { plan.BuildSpec.CsprojPath! },
-            buildConfiguration: plan.BuildSpec.Configuration,
-            sourceRootPaths: plan.SourceRootPaths);
+        DotNetPublishPipelineRunner.SourceProvenance ReadProvenance(string[] recoveryPaths)
+            => DotNetPublishPipelineRunner.ReadSourceProvenance(
+                plan.ProjectRoot,
+                generatedPaths: generatedProvenancePaths.Concat(recoveryPaths),
+                explicitInputPaths: ExcludeChangelogRecoveryPaths(plan.SourceInputPaths, recoveryPaths),
+                trackedGeneratedPaths: recoveryPaths,
+                buildProjectPaths: string.IsNullOrWhiteSpace(plan.BuildSpec.CsprojPath)
+                    ? Array.Empty<string>()
+                    : new[] { plan.BuildSpec.CsprojPath! },
+                buildConfiguration: plan.BuildSpec.Configuration,
+                sourceRootPaths: plan.SourceRootPaths);
+        var provenance = ReadProvenance(Array.Empty<string>());
+        if (provenance.Dirty == true && plan.Changelog is not null)
+        {
+            plan.ChangelogRecoveryPaths = FindChangelogRecoveryPaths(plan, provenance.Revision);
+            if (plan.ChangelogRecoveryPaths.Length > 0)
+            {
+                plan.SourceInputPaths = ExcludeChangelogRecoveryPaths(plan.SourceInputPaths, plan.ChangelogRecoveryPaths).ToArray();
+                provenance = ReadProvenance(plan.ChangelogRecoveryPaths);
+            }
+        }
         if (string.IsNullOrWhiteSpace(provenance.Revision) || provenance.Dirty is not false)
         {
-            throw new InvalidOperationException(
+            throw new ReleasePreflightException(
                 "Release source protection requires a resolved Git revision with clean release inputs before packaging." +
-                FormatDirtySourcePaths(provenance));
+                FormatDirtySourcePaths(provenance),
+                "Commit or restore the changed release inputs, then run Publish again.");
         }
 
         plan.SourceRevision = DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(
@@ -471,6 +484,10 @@ public sealed partial class ModulePipelineRunner
         return Path.GetFullPath(Path.IsPathRooted(raw) ? raw : Path.Combine(projectRoot, raw));
     }
 
+    private static IEnumerable<string> ExcludeChangelogRecoveryPaths(IEnumerable<string> inputs, string[] paths)
+        => paths.Length == 0 ? inputs : inputs.Except(paths, Path.DirectorySeparatorChar == '\\'
+            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
     private static void ValidateReleaseSourceUnchanged(
         ModulePipelinePlan plan,
         IEnumerable<string>? generatedOutputPaths,
@@ -478,6 +495,7 @@ public sealed partial class ModulePipelineRunner
     {
         string[] generatedPaths = GetGeneratedReleaseProvenancePaths(plan.ProjectRoot)
             .Concat(generatedOutputPaths ?? Array.Empty<string>())
+            .Concat(plan.ChangelogRecoveryPaths)
             .Distinct(Path.DirectorySeparatorChar == '\\'
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal)
@@ -495,8 +513,8 @@ public sealed partial class ModulePipelineRunner
             DotNetPublishPipelineRunner.ReadSourceProvenance(
                 plan.ProjectRoot,
                 generatedPaths: generatedPaths,
-                explicitInputPaths: currentInputs,
-                trackedGeneratedPaths: trackedGeneratedOutputPaths,
+                explicitInputPaths: ExcludeChangelogRecoveryPaths(currentInputs, plan.ChangelogRecoveryPaths),
+                trackedGeneratedPaths: (trackedGeneratedOutputPaths ?? Array.Empty<string>()).Concat(plan.ChangelogRecoveryPaths),
                 buildProjectPaths: string.IsNullOrWhiteSpace(plan.BuildSpec.CsprojPath)
                     ? Array.Empty<string>()
                     : new[] { plan.BuildSpec.CsprojPath! },
@@ -518,6 +536,7 @@ public sealed partial class ModulePipelineRunner
         string[] projectPaths = DotNetRepositoryReleaseService.ResolveSelectedProjectPaths(spec);
         string[] generatedPaths = GetGeneratedReleaseProvenancePaths(plan.ProjectRoot)
             .Concat(new[] { spec.OutputPath, spec.ReleaseZipOutputPath })
+            .Concat(plan.ChangelogRecoveryPaths)
             .Where(static path => !string.IsNullOrWhiteSpace(path))
             .Select(static path => Path.GetFullPath(path!))
             .Distinct(Path.DirectorySeparatorChar == '\\'
@@ -534,9 +553,9 @@ public sealed partial class ModulePipelineRunner
             DotNetPublishPipelineRunner.ReadSourceProvenance(
                 plan.ProjectRoot,
                 generatedPaths: generatedPaths,
-                explicitInputPaths: (plan.SourceInputPaths ?? Array.Empty<string>())
-                    .Concat(currentArtefactInputs)
-                    .Concat(projectPaths),
+                explicitInputPaths: ExcludeChangelogRecoveryPaths(
+                    plan.SourceInputPaths.Concat(currentArtefactInputs).Concat(projectPaths), plan.ChangelogRecoveryPaths),
+                trackedGeneratedPaths: plan.ChangelogRecoveryPaths,
                 buildProjectPaths: projectPaths,
                 buildConfiguration: spec.Configuration,
                 sourceRootPaths: plan.SourceRootPaths);

@@ -300,6 +300,9 @@ Tells the module to create an artefact of a specified type.
 ### [New-ConfigurationBuild](New-ConfigurationBuild.md)
 Allows configuring the build process for a module.
 
+### [New-ConfigurationChangelog](New-ConfigurationChangelog.md)
+Configures a Markdown changelog for a coordinated release.
+
 ### [New-ConfigurationCommand](New-ConfigurationCommand.md)
 Defines a command import configuration for the build pipeline.
 

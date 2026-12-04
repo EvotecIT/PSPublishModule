@@ -77,8 +77,15 @@ public sealed partial class RepositoryDiagnosticService
         var safeMessage = redactor.Text(message);
         var summary = ClassifyPublishFailure(safeMessage);
         var findings = string.Join(" ", report.Findings.Select(f => f.Message));
+        string marker = tool == PublishTool.PowerShellGet ? "PFPWSGET::PUBLISH::START" : "PFPSRG::PUBLISH::START";
+        bool uploadFailed = exitCode is 1 or 124 &&
+            stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Contains(marker, StringComparer.Ordinal);
         return new RepositoryPublishDiagnosticException(
-            $"{summary} {tool} exited with code {exitCode}. {safeMessage} {findings} Inspect local settings with Get-ModuleRepositoryDiagnostic -RepositoryName '<repository>' -Tool {tool}.", report);
+            $"{summary} {tool} exited with code {exitCode}. {safeMessage} {findings} Inspect local settings with Get-ModuleRepositoryDiagnostic -RepositoryName '<repository>' -Tool {tool}.", report)
+        {
+            PublishDetail = safeMessage,
+            IsTransientUpload = uploadFailed && RepositoryUploadRetry.IsTransient(safeMessage)
+        };
     }
 
     /// <summary>Explains a publish failure from the publisher's error text in one sentence.</summary>

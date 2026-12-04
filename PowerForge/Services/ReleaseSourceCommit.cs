@@ -3,15 +3,20 @@ namespace PowerForge;
 /// <summary>Reads build source context without imposing clean-source attestation.</summary>
 internal static class ReleaseSourceCommit
 {
-    /// <summary>Captures an immutable HEAD for a checkout, or null for non-Git input.</summary>
-    internal static string? Capture(string root, CancellationToken cancellationToken = default)
+    internal static string? FindRepositoryRoot(string root)
     {
         var directory = new DirectoryInfo(Path.GetFullPath(root));
         while (directory is not null &&
                !File.Exists(Path.Combine(directory.FullName, ".git")) &&
                !Directory.Exists(Path.Combine(directory.FullName, ".git")))
             directory = directory.Parent;
-        if (directory is null)
+        return directory?.FullName;
+    }
+
+    /// <summary>Captures an immutable HEAD for a checkout, or null for non-Git input.</summary>
+    internal static string? Capture(string root, CancellationToken cancellationToken = default)
+    {
+        if (FindRepositoryRoot(root) is null)
             return null;
 
         // Read the selected checkout, independent of inherited GIT_DIR/configuration.

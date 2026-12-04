@@ -194,6 +194,9 @@ public sealed class ModulePipelinePlan
     /// </summary>
     public ConfigurationReleaseSegment? Release { get; }
 
+    internal ReleaseChangelogConfiguration? Changelog { get; set; }
+    internal string[] ChangelogRecoveryPaths { get; set; } = Array.Empty<string>();
+
     /// <summary>
     /// When true, module sources should be merged into a single PSM1 (legacy: BuildModule.Merge).
     /// </summary>

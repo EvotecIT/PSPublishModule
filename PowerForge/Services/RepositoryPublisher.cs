@@ -133,7 +133,7 @@ public sealed class RepositoryPublisher
             if (!string.IsNullOrWhiteSpace(request.DestinationPath))
                 _logger.Info($"Publishing {fullPath} to destination '{request.DestinationPath}' using {tool}");
             else if (!string.IsNullOrWhiteSpace(repositoryParameter))
-                _logger.Info($"Publishing {fullPath} to repository '{repositoryName}' using {tool}");
+                _logger.Verbose($"Publishing {fullPath} to repository '{repositoryName}' using {tool}");
             else
                 _logger.Info($"Publishing {fullPath} using {tool}");
 

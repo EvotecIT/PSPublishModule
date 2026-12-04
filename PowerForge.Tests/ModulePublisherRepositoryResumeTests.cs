@@ -40,15 +40,28 @@ public sealed partial class ModulePublisherRepositoryVersionTests
         Assert.Equal(ModulePublishVersionPreflightResult.AlreadyPublished, result);
     }
 
-    [Fact]
-    public void ValidateVersionForPublish_AutoResumeFallsBackWhenPsResourceGetIsUnavailable()
+    [Theory]
+    [InlineData("https://packages.example.invalid/api/v2/package", nameof(ModulePublishVersionPreflightResult.AlreadyPublished))]
+    [InlineData("https://www.powershellgallery.com/api/v2/package", nameof(ModulePublishVersionPreflightResult.AlreadyPublishedInPublicGallery))]
+    [InlineData(null, nameof(ModulePublishVersionPreflightResult.AlreadyPublishedWithoutVerifiedEndpoint))]
+    public void ValidateVersionForPublish_AutoResumeChecksFallbackUploadEndpoint(
+        string? uploadEndpoint,
+        string expected)
     {
         var tools = new List<string>();
+        using var client = new HttpClient(new FakePowerShellGalleryFeedHandler());
         var publisher = new ModulePublisher(
             new NullLogger(),
             new StubPowerShellRunner(request =>
             {
                 var script = File.ReadAllText(request.ScriptPath!);
+                if (script.Contains("PFPWSGET::PUBLISHLOCATION::", StringComparison.Ordinal))
+                {
+                    tools.Add("PowerShellGet endpoint");
+                    return new PowerShellRunResult(
+                        0, "PFPWSGET::PUBLISHLOCATION::" + uploadEndpoint, string.Empty, "powershell.exe");
+                }
+
                 if (script.Contains("Find-PSResource", StringComparison.Ordinal))
                 {
                     tools.Add("PSResourceGet");
@@ -66,7 +79,8 @@ public sealed partial class ModulePublisherRepositoryVersionTests
                 }
 
                 throw new InvalidOperationException("Unexpected repository query.");
-            }));
+            }),
+            client);
         var publish = new PublishConfiguration
         {
             Enabled = true,
@@ -81,8 +95,11 @@ public sealed partial class ModulePublisherRepositoryVersionTests
             CreatePlan(resolvedVersion: "3.0.0"),
             allowExistingExactVersion: true);
 
-        Assert.Equal(ModulePublishVersionPreflightResult.AlreadyPublished, result);
-        Assert.Equal(new[] { "PSResourceGet", "PowerShellGet" }, tools);
+        Assert.Equal(expected, result.ToString());
+        string[] expectedTools = expected == nameof(ModulePublishVersionPreflightResult.AlreadyPublishedInPublicGallery)
+            ? ["PSResourceGet", "PowerShellGet endpoint"]
+            : ["PSResourceGet", "PowerShellGet endpoint", "PowerShellGet"];
+        Assert.Equal(expectedTools, tools);
     }
 
     [Fact]

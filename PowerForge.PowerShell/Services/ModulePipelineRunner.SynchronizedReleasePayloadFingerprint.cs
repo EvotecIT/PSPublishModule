@@ -39,7 +39,7 @@ public sealed partial class ModulePipelineRunner
             checkpoint.PayloadFingerprint = CreateSynchronizedReleaseFingerprint(payloadComponents);
             checkpoint.PayloadComponents = payloadComponents;
             SaveSynchronizedReleaseCheckpoint(state);
-            _logger.Info($"Exact coordinated release payload cached at '{cachePath}'.");
+            _logger.Verbose($"Exact coordinated release payload cached at '{cachePath}'.");
             return buildResult;
         }
 
@@ -69,7 +69,7 @@ public sealed partial class ModulePipelineRunner
         RestoreSynchronizedReleaseSourceCommits(plan, state, checkpoint);
         RestoreCachedSynchronizedReleasePayloadPaths(cachePath, buildResult, state);
         RefreshFinalizedReleasePayloadIntegrity(plan, state);
-        _logger.Info($"Using exact cached payload for the resumed coordinated release from '{cachePath}'.");
+        _logger.Verbose($"Using the cached payload at '{cachePath}'.");
         return buildResult;
     }
 
@@ -113,6 +113,8 @@ public sealed partial class ModulePipelineRunner
         var projectRoot = Path.GetFullPath(plan.ProjectRoot);
         var exclusions = ResolveSynchronizedReleaseSourceExclusions(plan, state);
         var components = new List<string>();
+        if (state.ReleaseChangelog is not null)
+            components.Add($"changelog|{state.SynchronizedReleaseCheckpoint!.ChangelogOriginalHash}");
         foreach (var entry in Directory.EnumerateFileSystemEntries(projectRoot)
                      .OrderBy(static entry => entry, StringComparer.Ordinal))
         {
@@ -138,6 +140,9 @@ public sealed partial class ModulePipelineRunner
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal);
         AddSynchronizedReleaseSourceExclusion(exclusions, plan.BuildSpec.StagingPath);
+        AddSynchronizedReleaseSourceExclusion(exclusions, state.ReleaseChangelog?.Path);
+        AddSynchronizedReleaseSourceExclusion(exclusions, state.ReleaseChangelog?.BackupPath);
+        AddSynchronizedReleaseSourceExclusion(exclusions, state.ReleaseChangelog?.TemporaryPath);
         if (plan.Release?.Configuration is not null)
         {
             AddSynchronizedReleaseSourceExclusion(

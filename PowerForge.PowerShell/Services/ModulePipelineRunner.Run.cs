@@ -36,9 +36,10 @@ public sealed partial class ModulePipelineRunner
             plan.Release?.Configuration?.CommitVersionChanges ?? ReleaseVersionCommitMode.Off,
             PublishesFromThisRun(plan));
         ModulePipelineResult result;
+        bool coordinatedReleaseFinalized;
         try
         {
-            result = RunPipeline(spec, plan, progress, preflightPrecomputedPlan);
+            result = RunPipeline(spec, plan, progress, preflightPrecomputedPlan, out coordinatedReleaseFinalized);
         }
         catch
         {
@@ -48,7 +49,7 @@ public sealed partial class ModulePipelineRunner
 
         var finalPlan = result.Plan ?? plan;
         versionCommit.Complete(
-            releaseSucceeded: true,
+            releaseSucceeded: coordinatedReleaseFinalized,
             plan.ModuleName,
             FormatReleaseVersion(finalPlan),
             CollectReleaseVersions(finalPlan, result));
@@ -127,8 +128,10 @@ public sealed partial class ModulePipelineRunner
         ModulePipelineSpec spec,
         ModulePipelinePlan plan,
         IModulePipelineProgressReporter? progress,
-        bool preflightPrecomputedPlan)
+        bool preflightPrecomputedPlan,
+        out bool coordinatedReleaseFinalized)
     {
+        coordinatedReleaseFinalized = true;
         if (plan.GateMode == ConfigurationGateMode.Documentation)
             EnsureDocumentationGateConfigured(plan);
 
@@ -165,7 +168,7 @@ public sealed partial class ModulePipelineRunner
             plan.SourceCommitSha = plan.BuildSpec.ReuseStaging
                 ? null
                 : ReleaseSourceCommit.Capture(plan.ProjectRoot);
-            if (plan.RequireReleaseSourceUnchanged)
+            if (plan.RequireReleaseSourceUnchanged && plan.ChangelogRecoveryPaths.Length == 0)
                 ValidateReleaseSourceUnchanged(plan, generatedOutputPaths: null, trackedGeneratedOutputPaths: null);
             if (publishFinalizedCheckpoint)
                 return PublishFinalizedCheckpoint(spec, plan, session, pipeline, state);
@@ -228,7 +231,14 @@ public sealed partial class ModulePipelineRunner
             var result = BuildPipelineResult(spec, plan, state);
             // Save the retry input before retiring the durable publication evidence.
             if (TrySavePublishedVerificationReport(plan, result, state))
+            {
+                CompleteCoordinatedChangelog(state);
                 CompleteSynchronizedReleaseCheckpoint(state);
+            }
+            else if (state.SynchronizedReleaseCheckpoint is not null)
+            {
+                coordinatedReleaseFinalized = false;
+            }
             if (plan.ReleaseCheckpoint && !plan.DeleteGeneratedStagingAfterRun)
                 SavePublicationCheckpoint(plan, state);
             return result;
@@ -236,6 +246,15 @@ public sealed partial class ModulePipelineRunner
         catch (Exception ex)
         {
             state.PipelineFailure = ex;
+            if (state.CoordinatedReleaseLogPath is not null)
+            {
+                if (ex is ReleasePreflightException preflight)
+                    AppendCoordinatedReleaseLog(state, $"Run blocked · {preflight.Message}");
+                else if (ReferenceEquals(state.RecordedOperationFailure, ex))
+                    AppendCoordinatedReleaseLog(state, "Run stopped · see the failed operation above.");
+                else
+                    AppendCoordinatedReleaseLog(state, $"Run stopped during {ex.GetType().Name}.");
+            }
             throw;
         }
         finally

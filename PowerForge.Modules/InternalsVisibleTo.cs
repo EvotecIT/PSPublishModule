@@ -9,3 +9,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("PowerForge.PowerShell")]
 [assembly: InternalsVisibleTo("PSPublishModule")]
 [assembly: InternalsVisibleTo("PowerForge.Web")]
+[assembly: InternalsVisibleTo("PowerForge.ConsoleUi.Terminal")]

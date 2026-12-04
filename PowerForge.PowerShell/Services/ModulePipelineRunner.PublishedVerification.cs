@@ -22,11 +22,16 @@ public sealed partial class ModulePipelineRunner
         ModulePipelinePlan plan, ModulePipelineRunState state, object segment,
         PackageBuildPublishDestination destination, string operationKey)
     {
+        if (destination != PackageBuildPublishDestination.NuGet ||
+            !state.NuGetPublishResults.TryGetValue(segment, out var result))
+            state.PackageBuildResultsBySegment.TryGetValue(segment, out result);
+
+        if (destination == PackageBuildPublishDestination.NuGet &&
+            state.SynchronizedReleaseCheckpoint is { } checkpoint)
+            checkpoint.NuGetPackageCounts[operationKey] = GetPublishedNuGetPackages(result?.Result.Release).Count();
+
         if (plan.Release?.Configuration?.VerifyPublished == true)
         {
-            if (destination != PackageBuildPublishDestination.NuGet ||
-                !state.NuGetPublishResults.TryGetValue(segment, out var result))
-                state.PackageBuildResultsBySegment.TryGetValue(segment, out result);
             var targets = destination == PackageBuildPublishDestination.NuGet
                 ? NuGetVerificationTargets(result?.Result.Release)
                 : (result?.Result.GitHub.Where(static release => release.Success)
@@ -36,7 +41,8 @@ public sealed partial class ModulePipelineRunner
         }
 
         MarkSynchronizedReleaseOperationCompleted(state, operationKey,
-            ResolveSynchronizedGitHubReleaseCheckpoints(state, segment, destination, operationKey));
+            ResolveSynchronizedGitHubReleaseCheckpoints(state, segment, destination, operationKey),
+            destination == PackageBuildPublishDestination.NuGet ? "NuGet" : "GitHub");
     }
 
     private static PublishVerificationRequest[] NuGetVerificationTargets(DotNetRepositoryReleaseResult? release)
@@ -49,12 +55,19 @@ public sealed partial class ModulePipelineRunner
             (source.Host.Equals("nuget.org", StringComparison.OrdinalIgnoreCase) ||
              source.Host.EndsWith(".nuget.org", StringComparison.OrdinalIgnoreCase));
 
+        return GetPublishedNuGetPackages(release)
+            .Select(path => NuGetVerificationTarget(path, isNuGetOrg))
+            .ToArray();
+    }
+
+    private static IEnumerable<string> GetPublishedNuGetPackages(DotNetRepositoryReleaseResult? release)
+    {
+        if (release is null)
+            return Array.Empty<string>();
         return release.PublishedPackages.Concat(release.SkippedDuplicatePackages)
             .Where(static path => path.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase) &&
                                   !path.EndsWith(".symbols.nupkg", StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(path => NuGetVerificationTarget(path, isNuGetOrg))
-            .ToArray();
+            .Distinct(StringComparer.OrdinalIgnoreCase);
     }
 
     private static PublishVerificationRequest NuGetVerificationTarget(string path, bool isNuGetOrg)
@@ -133,7 +146,7 @@ public sealed partial class ModulePipelineRunner
         var recorded = state.SynchronizedReleaseCheckpoint?.VerificationTargets ?? state.VerificationTargets;
         IEnumerable<PublishVerificationRequest> targets = recorded.Values.SelectMany(static entries => entries);
         if (state.SynchronizedReleaseCheckpoint is { } checkpoint &&
-            checkpoint.CompletedOperations.Any(operation => !recorded.ContainsKey(operation)))
+            checkpoint.CompletedOperations.Any(operation => operation != ChangelogOperationKey && !recorded.ContainsKey(operation)))
             targets = targets.Append(UnrecordedVerificationTarget());
 
         var checks = targets.GroupBy(static target => (target.TargetKind, target.Destination, target.TargetName))
@@ -174,9 +187,17 @@ public sealed partial class ModulePipelineRunner
         }
         catch (Exception ex)
         {
-            string recovery = state.SynchronizedReleaseCheckpoint is null
-                ? string.Empty : " Use ResumeIncompleteRelease to recover the completed operations after fixing report storage.";
-            WarnPublishedVerification($"Publication finished, but the verification report could not be saved: {ex.Message}{recovery}");
+            if (state.SynchronizedReleaseCheckpoint is not null)
+            {
+                AppendCoordinatedReleaseLog(state, $"Release verification · {ex.Message}");
+                ReportCoordinatedReleaseStatus(state, ReleaseStatusKind.Warning, "Release verification",
+                    "Could not save the verification report · fix the report directory and run Publish again.");
+                _logger.Verbose(ex.Message);
+            }
+            else
+            {
+                WarnPublishedVerification($"Publication finished, but the verification report could not be saved: {ex.Message}");
+            }
             return false;
         }
     }

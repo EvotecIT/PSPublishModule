@@ -105,6 +105,11 @@ public sealed partial class ModulePipelineRunner
                 $"Another coordinated release is already active for module '{plan.ModuleName}' and project '{plan.ProjectRoot}'.",
                 ex);
         }
+        if (state.PlannedSynchronizedOperationCount > 0)
+        {
+            state.CoordinatedReleaseLogPath = Path.ChangeExtension(checkpointPath, ".log");
+            AppendCoordinatedReleaseLog(state, $"Run started for {plan.ModuleName}.");
+        }
     }
 
     private static void ExitSynchronizedReleaseCheckpointScope(ModulePipelineRunState state)
@@ -204,11 +209,17 @@ public sealed partial class ModulePipelineRunner
                            previous.ReleaseSource == candidate.ReleaseSource &&
                            string.Equals(previous.PrimaryProject, candidate.PrimaryProject, StringComparison.OrdinalIgnoreCase) &&
                            previous.CreatedUtc == candidate.CreatedUtc &&
+                           (previous.PrimaryVersionProjectName is null ||
+                            (previous.PrimaryVersionProjectName == candidate.PrimaryVersionProjectName &&
+                             previous.RequestedVersion == candidate.RequestedVersion)) &&
                            SetsEqual(previous.PlannedOperations, candidate.PlannedOperations) &&
                            SetsEqual(previous.OperationFingerprints, candidate.OperationFingerprints) &&
                            SetsEqual(previous.PlannedLanes, candidate.PlannedLanes);
         if (!sameIdentity ||
             !CanAdvanceSynchronizedReleaseSourceCommits(previous, candidate) ||
+            (previous.ChangelogOriginalHash is not null &&
+             (previous.ChangelogOriginalHash != candidate.ChangelogOriginalHash ||
+              previous.ChangelogUpdatedHash != candidate.ChangelogUpdatedHash)) ||
             !CanAdvanceSynchronizedReleaseVersion(previous.Version, candidate.Version) ||
             !CanAdvanceSynchronizedReleaseFingerprint(
                 previous.SourceFingerprint,
@@ -233,6 +244,10 @@ public sealed partial class ModulePipelineRunner
             !IsValidSynchronizedGitHubReleaseCheckpoints(previous) ||
             !IsValidSynchronizedGitHubReleaseCheckpoints(candidate) ||
             !IsSynchronizedGitHubReleaseCheckpointSubset(previous.GitHubReleases, candidate.GitHubReleases) ||
+            !CanAdvanceOperationDiagnostics(previous, candidate) ||
+            previous.NuGetPackageCounts is null || candidate.NuGetPackageCounts is null ||
+            !previous.NuGetPackageCounts.All(entry =>
+                candidate.NuGetPackageCounts.TryGetValue(entry.Key, out int count) && count == entry.Value) ||
             (previous.AuxiliaryRemoteSideEffectsObserved && !candidate.AuxiliaryRemoteSideEffectsObserved))
         {
             return false;
@@ -435,6 +450,15 @@ public sealed partial class ModulePipelineRunner
         public string[] CompletedOperations { get; set; } = Array.Empty<string>();
         public bool AuxiliaryRemoteSideEffectsObserved { get; set; }
         public string[] OperationFingerprints { get; set; } = Array.Empty<string>();
+        public Dictionary<string, int> OperationAttempts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, CoordinatedOperationFailure> OperationFailures { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        // A null digest records a verified non-public upload destination.
+        public Dictionary<string, string?> RepositoryUploadPayloads { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, int> NuGetPackageCounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public string? PrimaryVersionProjectName { get; set; }
+        public string? RequestedVersion { get; set; }
+        public string? ChangelogOriginalHash { get; set; }
+        public string? ChangelogUpdatedHash { get; set; }
         public string SourceFingerprint { get; set; } = string.Empty;
         public string[] SourceComponents { get; set; } = Array.Empty<string>();
         public string PayloadFingerprint { get; set; } = string.Empty;

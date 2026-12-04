@@ -616,6 +616,7 @@ public sealed partial class ModulePipelineRunner
         plan.ReleaseCheckpoint = spec.ReleaseCheckpoint;
         plan.ApprovedModuleResolutions = approvedModuleResolutions;
         plan.DependencySourceResolutions = dependencySourceResolutions;
+        plan.Changelog = ResolveCoordinatedChangelog(plan);
         ApplyReleaseSourceProtection(spec, plan, localVersioning, releaseProtection, gateMode);
         return plan;
     }

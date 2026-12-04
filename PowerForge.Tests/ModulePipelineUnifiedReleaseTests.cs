@@ -1680,7 +1680,9 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             Action? remotePublishAttempted,
             Action? remoteSideEffectObserved,
             Action<string, string>? finalizeRepositoryModule,
-            IGitHubReleaseProgressReporter? gitHubProgress)
+            IGitHubReleaseProgressReporter? gitHubProgress,
+            Action<RepositoryPublishDiagnosticException>? uploadFailed,
+            Action<string?>? galleryPayloadPrepared)
         {
             ModulePublishPreflightAction?.Invoke(publish, plan);
             if (RepositoryPublisher is not null)

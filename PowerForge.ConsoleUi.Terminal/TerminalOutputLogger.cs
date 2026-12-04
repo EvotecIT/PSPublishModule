@@ -2,7 +2,7 @@ using PowerForge;
 
 namespace PowerForge.ConsoleUi;
 
-internal class TerminalOutputLogger : ILogger
+internal class TerminalOutputLogger : ILogger, IReleaseStatusLogger
 {
     public bool IsVerbose { get; set; }
 
@@ -16,6 +16,18 @@ internal class TerminalOutputLogger : ILogger
         if (IsVerbose) Write("verbose", message);
     }
 
-    protected virtual void Write(string level, string message)
-        => ConsoleOutput.Write(new MessageLine(level, message ?? string.Empty));
+    public void WriteReleaseStatus(ReleaseStatusKind kind, string destination, string detail)
+    {
+        string level = kind switch
+        {
+            ReleaseStatusKind.Success => "pass",
+            ReleaseStatusKind.Warning => "warn",
+            ReleaseStatusKind.Failure => "err",
+            _ => "info"
+        };
+        Write(level, detail, destination);
+    }
+
+    protected virtual void Write(string level, string message, string? destination = null)
+        => ConsoleOutput.Write(new MessageLine(level, message ?? string.Empty, destination));
 }

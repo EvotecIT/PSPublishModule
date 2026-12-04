@@ -47,6 +47,8 @@ public sealed class ManagedModulePublishRequest
     /// </summary>
     public string? OutputDirectory { get; set; }
 
+    internal Action<string, string?>? PackagePreparedForPublish { get; set; }
+
     /// <summary>
     /// Repository credential used for repository reads and dependency checks.
     /// </summary>

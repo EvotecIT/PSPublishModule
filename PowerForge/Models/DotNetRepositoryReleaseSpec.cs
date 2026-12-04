@@ -7,6 +7,7 @@ public sealed class DotNetRepositoryReleaseSpec
 {
     internal bool HasPendingVersionBindingChanges { get; set; }
     internal Action? RemotePublishAttempted { get; set; }
+    internal Action<DotNetRepositoryReleaseResult>? VerifyReleaseVersionBeforePublishing { get; set; }
     internal string? ReleaseVersionFloor { get; set; }
     internal string? ReleaseVersionFloorProject { get; set; }
     internal string? ResolvedReleaseVersionFloorProject { get; set; }
