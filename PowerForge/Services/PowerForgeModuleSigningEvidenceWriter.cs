@@ -33,8 +33,6 @@ public static class PowerForgeModuleSigningEvidenceWriter
         string name = RequireText(moduleName, nameof(moduleName));
         string normalizedVersion = RequireVersion(version);
         string revision = DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(sourceRevision, nameof(sourceRevision));
-        if (sourceDirty)
-            throw new InvalidOperationException("Release signing evidence cannot be created from a dirty source checkout.");
         if (signingResult is null)
             throw new ArgumentNullException(nameof(signingResult));
         if (!signingResult.Success || signingResult.TotalAfterExclude < 1)
@@ -93,7 +91,8 @@ public static class PowerForgeModuleSigningEvidenceWriter
             PowerForgeModuleSourceAttestationWriter.Read(File.ReadAllBytes(sourceAttestationPath));
         if (!string.Equals(sourceAttestation.ModuleName, name, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(sourceAttestation.Version, normalizedVersion, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(sourceAttestation.SourceRevision, revision, StringComparison.OrdinalIgnoreCase))
+            !string.Equals(sourceAttestation.SourceRevision, revision, StringComparison.OrdinalIgnoreCase) ||
+            sourceAttestation.SourceDirty != sourceDirty)
             throw new InvalidOperationException("Signed module source attestation does not match the signing evidence identity.");
         string[] signableFiles = verifiedFiles.Select(path => NormalizeRelativePath(root, path)).ToArray();
         string signingInventorySha256 = ComputeSigningInventorySha256(signableFiles, preservedThirdPartySignatures);
@@ -107,7 +106,7 @@ public static class PowerForgeModuleSigningEvidenceWriter
             ModuleName = name,
             Version = normalizedVersion,
             SourceRevision = revision.ToLowerInvariant(),
-            SourceDirty = false,
+            SourceDirty = sourceDirty,
             ManifestPath = NormalizeRelativePath(root, manifest),
             SignableFiles = signableFiles,
             SigningInventorySha256 = signingInventorySha256,
@@ -182,7 +181,7 @@ public static class PowerForgeModuleSigningEvidenceWriter
             moduleName,
             version,
             attestation.SourceRevision,
-            sourceDirty: false,
+            attestation.SourceDirty,
             manifest,
             signingResult);
     }

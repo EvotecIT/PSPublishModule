@@ -229,23 +229,26 @@ public sealed partial class DotNetPublishPipelineRunner
             allGeneratedPaths,
             dirtyScope);
         bool untrustedIgnoredBuildInput = untrustedBuildInputs.Length > 0;
-        var dirtyReasons = new List<string>();
+        // Integrity reasons describe Git failures, replacement refs or changes made while the
+        // source was being read. They are never caused by ordinary local edits.
+        var integrityReasons = new List<string>();
         if (trackedStatus is null || postEvaluationTrackedStatus is null)
-            dirtyReasons.Add("tracked Git status query failed");
+            integrityReasons.Add("tracked Git status query failed");
         if (replacementRefQueryFailed)
-            dirtyReasons.Add("Git replacement-ref query failed");
+            integrityReasons.Add("Git replacement-ref query failed");
         if (hasReplacementRefs)
-            dirtyReasons.Add("Git replacement refs are active");
+            integrityReasons.Add("Git replacement refs are active");
         if (untrackedOutput is null || postEvaluationUntrackedOutput is null)
-            dirtyReasons.Add("untracked Git status query failed");
+            integrityReasons.Add("untracked Git status query failed");
         if (statusChangedDuringVerification)
-            dirtyReasons.Add("Git status changed during provenance verification");
+            integrityReasons.Add("Git status changed during provenance verification");
         if (revisionChangedDuringVerification)
-            dirtyReasons.Add("Git HEAD changed during provenance verification");
+            integrityReasons.Add("Git HEAD changed during provenance verification");
         if (generatedOutputOverlapsInput)
-            dirtyReasons.Add("a generated output overlaps a release input");
+            integrityReasons.Add("a generated output overlaps a release input");
         if (trackedSourceChanges is null)
-            dirtyReasons.Add("tracked Git status could not be parsed");
+            integrityReasons.Add("tracked Git status could not be parsed");
+        var dirtyReasons = new List<string>(integrityReasons);
         if (untrustedExplicitInput)
             dirtyReasons.Add("an explicit release input is untracked, ignored, external, or traverses a reparse point");
         if (untrustedIgnoredBuildInput)
@@ -280,14 +283,20 @@ public sealed partial class DotNetPublishPipelineRunner
             .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
+        string[] dirtyPaths = (trackedSourceChanges ?? Array.Empty<string>())
+            .Concat(untrackedSourceFiles)
+            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .ToArray();
+        // Local changes present now are allowed; later checks reject only changes made after this point.
+        SourceTreeLocalChanges localChanges = SourceTreeLocalChanges.Capture(
+            gitRoot!,
+            dirtyPaths,
+            buildPlan is null ? null : EnumeratePlannedMsiVersionStatePaths(buildPlan));
         return new SourceProvenance(
             string.IsNullOrWhiteSpace(revision) ? null : revision,
             dirty,
-            (trackedSourceChanges ?? Array.Empty<string>())
-                .Concat(untrackedSourceFiles)
-                .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-                .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-                .ToArray(),
+            dirtyPaths,
             dirtyReasons.ToArray(),
             dirtyScope.NoBuildPublishInputs,
             publishInputFiles,
@@ -302,7 +311,9 @@ public sealed partial class DotNetPublishPipelineRunner
                     allGeneratedPaths,
                     trackedGeneratedPathArray.Concat(
                         additionalTrackedGeneratedPaths ?? Array.Empty<string>()),
-                    dirtyScope));
+                    dirtyScope,
+                    localChanges),
+            integrityReasons: integrityReasons.ToArray());
     }
 
     private static bool HasGeneratedOutputInputOverlap(
@@ -1004,12 +1015,14 @@ public sealed partial class DotNetPublishPipelineRunner
             NoBuildPublishInput[]? noBuildPublishInputs = null,
             string[]? publishInputFiles = null,
             Action? validateCurrentSource = null,
-            Action<IEnumerable<string>?>? validateCurrentSourceWithTrackedGeneratedPaths = null)
+            Action<IEnumerable<string>?>? validateCurrentSourceWithTrackedGeneratedPaths = null,
+            string[]? integrityReasons = null)
         {
             Revision = revision;
             Dirty = dirty;
             DirtyPaths = dirtyPaths ?? Array.Empty<string>();
             DirtyReasons = dirtyReasons ?? Array.Empty<string>();
+            IntegrityReasons = integrityReasons ?? Array.Empty<string>();
             NoBuildPublishInputs = noBuildPublishInputs ?? Array.Empty<NoBuildPublishInput>();
             PublishInputFiles = publishInputFiles ?? Array.Empty<string>();
             _validateCurrentSource = validateCurrentSource;
@@ -1024,6 +1037,17 @@ public sealed partial class DotNetPublishPipelineRunner
         public string[] DirtyPaths { get; }
 
         public string[] DirtyReasons { get; }
+
+        /// <summary>
+        /// Dirty reasons that are not ordinary local changes: Git failures, replacement refs, or
+        /// source changes observed while provenance was being read. These still block a release.
+        /// </summary>
+        public string[] IntegrityReasons { get; }
+
+        /// <summary>
+        /// True when the source state cannot be trusted for reasons other than local changes.
+        /// </summary>
+        public bool HasIntegrityFailure => Dirty is null || IntegrityReasons.Length > 0;
 
         internal NoBuildPublishInput[] NoBuildPublishInputs { get; }
 

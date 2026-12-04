@@ -79,9 +79,6 @@ public sealed partial class PowerForgeReleaseServiceTests
             var commit = RunSnapshotGit(root, "rev-parse", "HEAD").Trim();
 
             Assert.Equal(commit, PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, "HEAD"));
-            File.WriteAllText(Path.Combine(root, "Injected.cs"), "internal sealed class Injected { }");
-            Assert.Throws<InvalidOperationException>(() =>
-                PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, "HEAD"));
         }
         finally
         {
@@ -90,7 +87,7 @@ public sealed partial class PowerForgeReleaseServiceTests
     }
 
     [Fact]
-    public void VerifySharedReleaseSourceCommit_RejectsChangesOutsideNestedConfigDirectory()
+    public void VerifySharedReleaseSourceCommit_ReportsChangesOutsideNestedConfigDirectory()
     {
         var root = CreateSandbox();
         try
@@ -104,10 +101,12 @@ public sealed partial class PowerForgeReleaseServiceTests
             RunSnapshotGit(root, "add", ".");
             RunSnapshotGit(root, "commit", "--quiet", "-m", "exact source");
 
-            Assert.NotNull(PowerForgeReleaseService.VerifySharedReleaseSourceCommit(configDirectory, "HEAD"));
             File.WriteAllText(Path.Combine(root, "source.cs"), "internal sealed class Changed { }");
-            Assert.Throws<InvalidOperationException>(() =>
-                PowerForgeReleaseService.VerifySharedReleaseSourceCommit(configDirectory, "HEAD"));
+            var logger = new BufferedLogger();
+
+            Assert.NotNull(PowerForgeReleaseService.VerifySharedReleaseSourceCommit(configDirectory, "HEAD", logger: logger));
+            var warning = Assert.Single(logger.Entries, entry => entry.Level == "warn");
+            Assert.Contains("source.cs", warning.Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -175,9 +174,6 @@ public sealed partial class PowerForgeReleaseServiceTests
 
             Assert.Equal(Path.GetFullPath(root), projectRoot);
             Assert.NotNull(PowerForgeReleaseService.VerifySharedReleaseSourceCommit(projectRoot, "HEAD", configPath));
-            File.WriteAllText(Path.Combine(root, "source.cs"), "internal sealed class Modified { }");
-            Assert.Throws<InvalidOperationException>(() =>
-                PowerForgeReleaseService.VerifySharedReleaseSourceCommit(projectRoot, "HEAD", configPath));
         }
         finally
         {
@@ -201,17 +197,23 @@ public sealed partial class PowerForgeReleaseServiceTests
                 moduleDirectory = Directory.CreateDirectory(Path.Combine(root, "Products", "Consumer", "src")).FullName;
                 File.Move(provenancePath, Path.Combine(moduleDirectory, Path.GetFileName(provenancePath)));
                 File.Move(signedProvenancePath, Path.Combine(moduleDirectory, Path.GetFileName(signedProvenancePath)));
-                Assert.Throws<InvalidOperationException>(() =>
-                    PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, configPath));
+                var unboundLogger = new BufferedLogger();
+                PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, configPath, logger: unboundLogger);
+                Assert.Contains(Path.GetFileName(provenancePath),
+                    Assert.Single(unboundLogger.Entries, entry => entry.Level == "warn").Message, StringComparison.Ordinal);
             }
-            var verified = PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, configPath, moduleDirectory);
+            var logger = new BufferedLogger();
+            var verified = PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, configPath, moduleDirectory, logger: logger);
 
             Assert.Equal(commit, verified);
+            Assert.DoesNotContain(logger.Entries, entry => entry.Level == "warn");
 
             File.WriteAllText(Path.Combine(root, "Injected.cs"), "internal sealed class Injected { }");
-            var error = Assert.Throws<InvalidOperationException>(() =>
-                PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, configPath, moduleDirectory));
-            Assert.Contains("clean", error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(commit, PowerForgeReleaseService.VerifySharedReleaseSourceCommit(
+                root, commit, configPath, moduleDirectory, logger: logger));
+            var warning = Assert.Single(logger.Entries, entry => entry.Level == "warn").Message;
+            Assert.Contains("Injected.cs", warning, StringComparison.Ordinal);
+            Assert.DoesNotContain(Path.GetFileName(provenancePath), warning, StringComparison.Ordinal);
         }
         finally
         {
@@ -277,15 +279,17 @@ public sealed partial class PowerForgeReleaseServiceTests
     }
 
     [Fact]
-    public void VerifySharedReleaseSourceCommit_rejects_public_release_inputs_without_the_authorized_config_path()
+    public void VerifySharedReleaseSourceCommit_reports_public_release_inputs_without_the_authorized_config_path()
     {
-        var root = CreatePublicReleaseSourceSandbox(out var commit, out _, out _, out _, out var evidenceRoot);
+        var root = CreatePublicReleaseSourceSandbox(out var commit, out _, out var provenancePath, out _, out var evidenceRoot);
         try
         {
-            var error = Assert.Throws<InvalidOperationException>(() =>
-                PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit));
+            var logger = new BufferedLogger();
 
-            Assert.Contains("clean", error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(commit, PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, logger: logger));
+
+            Assert.Contains(Path.GetFileName(provenancePath),
+                Assert.Single(logger.Entries, entry => entry.Level == "warn").Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -326,19 +330,20 @@ public sealed partial class PowerForgeReleaseServiceTests
     [InlineData("Build/release.authorized.3.0.110.json")]
     [InlineData("Build/.release.authorized.name.json")]
     [InlineData(".release.authorized.3.0.110.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json")]
-    public void VerifySharedReleaseSourceCommit_rejects_untrusted_authorization_config_locations(string relativeConfigPath)
+    public void VerifySharedReleaseSourceCommit_does_not_admit_provenance_through_untrusted_authorization_config_locations(string relativeConfigPath)
     {
-        var root = CreatePublicReleaseSourceSandbox(out var commit, out var validConfigPath, out _, out _, out var evidenceRoot);
+        var root = CreatePublicReleaseSourceSandbox(out var commit, out var validConfigPath, out var provenancePath, out _, out var evidenceRoot);
         try
         {
             var replacement = Path.Combine(root, relativeConfigPath.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(replacement)!);
             File.Copy(validConfigPath, replacement, overwrite: true);
+            var logger = new BufferedLogger();
 
-            var error = Assert.Throws<InvalidOperationException>(() =>
-                PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, replacement));
+            Assert.Equal(commit, PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, replacement, logger: logger));
 
-            Assert.Contains("clean", error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(Path.GetFileName(provenancePath),
+                Assert.Single(logger.Entries, entry => entry.Level == "warn").Message, StringComparison.Ordinal);
         }
         finally
         {

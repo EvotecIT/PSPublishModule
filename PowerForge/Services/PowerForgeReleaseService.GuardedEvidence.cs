@@ -51,10 +51,11 @@ internal sealed partial class PowerForgeReleaseService
             throw new InvalidOperationException("ReceiptPath must identify a file.");
     }
 
-    private static void CheckGuardedSource(string root, string? receipt, IEnumerable<string> inputs, string revision)
+    private static void CheckGuardedSource(
+        string root, string? receipt, IEnumerable<string> inputs, string revision, SourceTreeLocalChanges localChangesAtStart)
         => ValidateExpectedSourceSnapshot(DotNetPublishPipelineRunner.ReadSourceProvenance(
             root, generatedPaths: receipt is null ? null : new[] { receipt },
-            explicitInputPaths: inputs, sourceRootPaths: new[] { root }), revision);
+            explicitInputPaths: inputs, sourceRootPaths: new[] { root }), revision, localChangesAtStart);
 
     private static string ReadCommittedGuardedInput(string root, string revision, string input, CancellationToken token)
     {
@@ -111,6 +112,13 @@ internal sealed partial class PowerForgeReleaseService
                 ["EffectiveConfigSha256"] = summary.EffectiveConfigSha256
             };
         }
+        if (summary.SourceDirty is { } sourceDirty)
+        {
+            result["SourceDirty"] = sourceDirty;
+            result["SourceDirtyPaths"] = new JsonArray(summary.SourceDirtyPaths
+                .Select(static path => (JsonNode?)JsonValue.Create(path))
+                .ToArray());
+        }
         var candidate = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
@@ -128,10 +136,11 @@ internal sealed partial class PowerForgeReleaseService
     }
 
     private static void WriteGuardedProvenance(
-        string manifest, string name, string version, PowerForgeReleaseGitHubOptions gitHub, string revision, List<string> created)
+        string manifest, string name, string version, PowerForgeReleaseGitHubOptions gitHub, string revision,
+        bool sourceDirty, List<string> created)
     {
         var paths = PowerForgeModuleSourceAttestationWriter.WriteReleaseProvenance(
-            manifest, name, version, $"https://github.com/{gitHub.Owner}/{gitHub.Repository}", revision, sourceDirty: false);
+            manifest, name, version, $"https://github.com/{gitHub.Owner}/{gitHub.Repository}", revision, sourceDirty);
         created.Add(paths.RegistryProvenancePath);
         created.Add(paths.SourceAttestationPath);
     }

@@ -492,7 +492,8 @@ internal sealed partial class PowerForgeReleaseService
         {
             result.DotNetSourceCommitSha = VerifySharedReleaseSourceCommit(
                 ResolveDotNetSourceRootForPreflight(dotNetSpecForTools!, dotNetSourcePathForTools!),
-                "HEAD", expectedLoadedConfigurationPath, publicReleaseModuleDirectory, request.GuardedReceiptPath);
+                "HEAD", expectedLoadedConfigurationPath, publicReleaseModuleDirectory, request.GuardedReceiptPath,
+                _logger);
         }
 
         if (runWorkspaceValidation)
@@ -821,7 +822,9 @@ internal sealed partial class PowerForgeReleaseService
                         spec.GitHub?.Commitish,
                         request.EffectiveConfigurationPath ?? configPath,
                         publicReleaseModuleDirectory,
-                        request.GuardedReceiptPath);
+                        request.GuardedReceiptPath,
+                        // The preflight check has already reported local changes when it ran.
+                        result.DotNetSourceCommitSha is null ? _logger : null);
                     if (result.DotNetSourceCommitSha is not null &&
                         !string.Equals(result.DotNetSourceCommitSha, verifiedSourceCommit, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException("The DotNet source checkout changed between preflight and planning.");
@@ -874,7 +877,8 @@ internal sealed partial class PowerForgeReleaseService
                             spec.GitHub?.Commitish,
                             request.EffectiveConfigurationPath ?? configPath,
                             publicReleaseModuleDirectory,
-                            request.GuardedReceiptPath);
+                            request.GuardedReceiptPath,
+                            result.DotNetSourceCommitSha is null ? _logger : null);
                     }
                     if (nativeArchives.Length > 0)
                         SkipManagedBuildsCoveredByNativeArchives(toolPlan, nativeArchives);

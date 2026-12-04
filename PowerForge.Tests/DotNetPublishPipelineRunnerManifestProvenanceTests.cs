@@ -434,6 +434,9 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             using var document = JsonDocument.Parse(File.ReadAllText(manifestPath));
             var entry = Assert.Single(document.RootElement.EnumerateArray());
             Assert.True(entry.GetProperty("SourceDirty").GetBoolean());
+            Assert.Contains(
+                "Build/versioning/app.msi.state.json",
+                entry.GetProperty("SourceDirtyPaths").EnumerateArray().Select(static path => path.GetString()));
         }
         finally
         {

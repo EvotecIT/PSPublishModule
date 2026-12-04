@@ -98,8 +98,14 @@ try {
         throw "Expected PowerForge tool commit '$expectedTool', received '$toolCommit'."
     }
     if ($separateSource) {
-        $toolStatus = & git --no-replace-objects -C $toolRoot status --porcelain=v1 --untracked-files=all
-        if ($LASTEXITCODE -ne 0 -or $toolStatus) { throw 'The PowerForge tool checkout must start clean.' }
+        $toolStatus = @(& git --no-replace-objects -C $toolRoot status --porcelain=v1 --untracked-files=all)
+        if ($LASTEXITCODE -ne 0) { throw 'Unable to read the Git status of the PowerForge tool checkout.' }
+        if ($toolStatus.Count -gt 0) {
+            # The tool is built from a snapshot of the expected commit, so local changes are not part of it.
+            $listed = @($toolStatus | Select-Object -First 20 | ForEach-Object { $_.Substring(3) }) -join ', '
+            $more = if ($toolStatus.Count -gt 20) { " (+$($toolStatus.Count - 20) more)" } else { '' }
+            Write-Warning "The PowerForge tool checkout has $($toolStatus.Count) uncommitted or untracked change(s); the tool is built from commit $toolCommit without them. Changed paths: $listed$more."
+        }
         $sourceCommit = & git --no-replace-objects -C $sourceRoot rev-parse HEAD
         if ($LASTEXITCODE -ne 0 -or $sourceCommit -ine $ExpectedCommit) {
             throw "Expected release commit '$ExpectedCommit', received '$sourceCommit'."

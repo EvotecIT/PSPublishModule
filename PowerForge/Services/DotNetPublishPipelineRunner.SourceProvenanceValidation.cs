@@ -9,7 +9,8 @@ public sealed partial class DotNetPublishPipelineRunner
         string verifiedUntrackedOutput,
         IEnumerable<string> generatedPaths,
         IEnumerable<string> trackedGeneratedPaths,
-        SourceDirtyScope dirtyScope)
+        SourceDirtyScope dirtyScope,
+        SourceTreeLocalChanges localChangesAtStart)
     {
         string? initialRevision = ReadGitText(projectRoot, "rev-parse HEAD");
         string? initialReplacementRefs = ReadGitRawText(
@@ -90,21 +91,19 @@ public sealed partial class DotNetPublishPipelineRunner
             throw new InvalidOperationException(
                 "Release source could not be revalidated because tracked Git status could not be parsed.");
         }
-        if (trackedSourceChanges.Length == 0 &&
-            untrackedSourceFiles.Length == 0 &&
-            newUntrackedProjectFiles.Length == 0)
+        // Local changes that were already present when provenance was read are recorded, not
+        // rejected. Only paths that changed afterwards block final manifest generation.
+        string[] changedDuringRun = localChangesAtStart
+            .FindChangedSince(trackedSourceChanges.Concat(untrackedSourceFiles))
+            .Concat(newUntrackedProjectFiles)
+            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .ToArray();
+        if (changedDuringRun.Length == 0)
             return;
 
-        string details = string.Join(
-            ", ",
-            trackedSourceChanges
-                .Concat(untrackedSourceFiles)
-                .Concat(newUntrackedProjectFiles)
-                .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-                .Take(10));
         throw new InvalidOperationException(
             "Release source changed after publish provenance was confirmed; final manifest generation is blocked." +
-            (details.Length == 0 ? string.Empty : " Paths: " + details));
+            " Paths: " + SourceTreeLocalChanges.Describe(changedDuringRun));
     }
 
     private static string[] FindNewUntrackedProjectFiles(

@@ -41,7 +41,14 @@ internal sealed partial class PowerForgeReleaseService
         object outcome;
         try
         {
-            CheckGuardedSource(root, summary.ReceiptPath, new[] { source }, revision);
+            var localChanges = SourceTreeLocalChanges.TryCaptureCheckout(
+                    root, new[] { summary.ReceiptPath! }, operation.CancellationToken)
+                ?? throw new InvalidOperationException("Unable to read the Git status of the release checkout.");
+            summary.SourceDirty = !localChanges.IsEmpty;
+            summary.SourceDirtyPaths = localChanges.Paths;
+            if (!localChanges.IsEmpty)
+                _logger.Warn(SourceTreeLocalChanges.FormatWarning("The release checkout", localChanges.Paths));
+            CheckGuardedSource(root, summary.ReceiptPath, new[] { source }, revision, localChanges);
             var raw = ReadCommittedGuardedInput(root, revision, source, operation.CancellationToken);
             var spec = LoadConfigurationContent(raw, source);
             var inputs = new List<string> { source };
@@ -66,7 +73,7 @@ internal sealed partial class PowerForgeReleaseService
             inputs.AddRange(new[] { moduleConfig.ConfigPath, manifest });
             if (metadata && ResolveGuardedReadme(moduleConfig) is { } readme)
                 inputs.Add(readme);
-            CheckGuardedSource(root, summary.ReceiptPath, inputs, revision);
+            CheckGuardedSource(root, summary.ReceiptPath, inputs, revision, localChanges);
             started = true;
             summary.Commit = revision;
             if (!string.IsNullOrWhiteSpace(operation.ExpectedToolRevision) &&
@@ -89,6 +96,7 @@ internal sealed partial class PowerForgeReleaseService
                 ModuleSignModule = operation.Operation == PowerForgeGuardedReleaseOperation.Plan ? null : !metadata,
                 SourceRepositoryRoot = publish ? root : null,
                 ExpectedSourceRevision = publish ? revision : null,
+                SourceLocalChangesAtStart = localChanges,
                 GuardedReceiptPath = PathIsWithin(summary.ReceiptPath!, root) ? summary.ReceiptPath : null,
                 GuardedModuleConfigurationHash = moduleConfigurationHash,
                 GuardedDotNetConfigurationSourcePath = dotNetConfigurationSource
@@ -108,14 +116,14 @@ internal sealed partial class PowerForgeReleaseService
                 var packages = PlanGuardedPackages(packageConfig, request, evidence);
                 var releaseInputs = packages.Select(project => project.CsprojPath).ToArray();
                 inputs.AddRange(releaseInputs);
-                CheckGuardedSource(root, summary.ReceiptPath, inputs, revision);
+                CheckGuardedSource(root, summary.ReceiptPath, inputs, revision, localChanges);
                 AssertCommittedGuardedVersion(manifest, packages, version);
                 var packageIds = packages.SelectMany(project =>
                     DotNetRepositoryReleaseService.GetToolRuntimePackageIds(project).Append(project.PackageId)).ToArray();
                 summary.GitHubRecovery = PrepareGuardedRecovery(spec, source, moduleConfig, moduleName, version, revision,
                     packageIds, evidence, operation.CancellationToken);
                 ApplyGuardedNuGetReadback(packageConfig, request, summary.GitHubRecovery, packageIds);
-                WriteGuardedProvenance(manifest, moduleName, version, spec.GitHub!, revision, created);
+                WriteGuardedProvenance(manifest, moduleName, version, spec.GitHub!, revision, !localChanges.IsEmpty, created);
             }
 
             request.SourceInputPaths = inputs.ToArray();
@@ -129,7 +137,7 @@ internal sealed partial class PowerForgeReleaseService
             {
                 outcome = PrepareGuardedMetadata(spec, request, moduleConfig, evidence,
                     prepareManifest ?? throw new InvalidOperationException("PrepareMetadata requires a module manifest host."),
-                    paths => CheckGuardedSource(root, summary.ReceiptPath, inputs.Concat(paths), revision));
+                    paths => CheckGuardedSource(root, summary.ReceiptPath, inputs.Concat(paths), revision, localChanges));
                 summary.Success = true;
             }
             else

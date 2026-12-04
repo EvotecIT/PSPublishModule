@@ -16,6 +16,7 @@ internal sealed partial class PowerForgeReleaseService
         if (request is null)
             throw new ArgumentNullException(nameof(request));
 
+        CaptureReleaseSourceLocalChanges(request);
         using var versionCommit = ReleaseVersionCommitSession.Begin(
             _logger,
             ResolveVersionCommitDirectories(spec, request),
@@ -61,6 +62,7 @@ internal sealed partial class PowerForgeReleaseService
         if (builtResult is null)
             throw new ArgumentNullException(nameof(builtResult));
 
+        CaptureReleaseSourceLocalChanges(request);
         // Nothing is stamped while publishing; only stamps the build half recorded for this
         // release can be committed here.
         using var versionCommit = ReleaseVersionCommitSession.Begin(

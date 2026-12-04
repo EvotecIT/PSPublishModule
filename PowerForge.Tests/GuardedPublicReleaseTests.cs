@@ -78,6 +78,24 @@ public sealed class GuardedPublicReleaseTests
         Assert.Empty(fixture.Git("status", "--porcelain"));
     }
 
+    [Fact]
+    public void PlanFromACheckoutWithLocalChangesWarnsAndRecordsThemInTheReceipt()
+    {
+        using var fixture = new Fixture();
+        File.WriteAllText(Path.Combine(fixture.Source.FullName, "notes.txt"), "local notes");
+        var logger = new BufferedLogger();
+
+        var result = fixture.Execute(new PowerForgeReleaseService(logger));
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.True(result.SourceDirty);
+        Assert.Equal(new[] { "notes.txt" }, result.SourceDirtyPaths);
+        Assert.Contains(logger.Entries, entry => entry.Level == "warn" && entry.Message.Contains("notes.txt", StringComparison.Ordinal));
+        using var receipt = JsonDocument.Parse(File.ReadAllText(result.ReceiptPath!));
+        Assert.True(receipt.RootElement.GetProperty("SourceDirty").GetBoolean());
+        Assert.Equal("notes.txt", Assert.Single(receipt.RootElement.GetProperty("SourceDirtyPaths").EnumerateArray()).GetString());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -125,22 +143,17 @@ public sealed class GuardedPublicReleaseTests
         Assert.Empty(fixture.Git("status", "--porcelain"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void DirtyCheckoutOrWrongRevisionCannotOverwriteExistingReceipt(bool editSource)
+    [Fact]
+    public void WrongRevisionCannotOverwriteExistingReceipt()
     {
         using var fixture = new Fixture();
         const string prior = "previous terminal receipt";
         File.WriteAllText(fixture.Request.ReceiptPath!, prior);
-        if (editSource)
-            File.AppendAllText(fixture.Request.ConfigPath, " ");
-        else
-            fixture.Request.ExpectedSourceRevision = new string('0', 40);
+        fixture.Request.ExpectedSourceRevision = new string('0', 40);
         var exception = Assert.Throws<InvalidOperationException>(() =>
             new PowerForgeReleaseService(new NullLogger()).ExecuteGuarded(fixture.Request));
 
-        Assert.Contains(editSource ? "changed" : "revision", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("revision", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(prior, File.ReadAllText(fixture.Request.ReceiptPath!));
     }
 
@@ -324,8 +337,12 @@ public sealed class GuardedPublicReleaseTests
         Assert.Equal(fixture.Revision, PowerForgeReleaseService.VerifySharedReleaseSourceCommit(
             fixture.Source.FullName, fixture.Revision, guardedReceiptPath: receipt));
         File.WriteAllText(Path.Combine(directory.FullName, "unrelated.json"), "unrelated");
-        Assert.Throws<InvalidOperationException>(() => PowerForgeReleaseService.VerifySharedReleaseSourceCommit(
-            fixture.Source.FullName, fixture.Revision, guardedReceiptPath: receipt));
+        var logger = new BufferedLogger();
+        Assert.Equal(fixture.Revision, PowerForgeReleaseService.VerifySharedReleaseSourceCommit(
+            fixture.Source.FullName, fixture.Revision, guardedReceiptPath: receipt, logger: logger));
+        var warning = Assert.Single(logger.Entries, entry => entry.Level == "warn").Message;
+        Assert.Contains("unrelated.json", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain("receipt.json", warning, StringComparison.Ordinal);
     }
 
     [Theory]
