@@ -215,6 +215,45 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
         }
     }
 
+    [Fact]
+    public void Restore_MapsCustomToolsLayoutByRebuiltContent()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string packageId = "PowerForge.ModuleLoader";
+            const string version = "3.0.81";
+            var packagePath = Path.Combine(root.FullName, $"{packageId}.{version}.nupkg");
+            var releaseZipPath = Path.Combine(root.FullName, $"{packageId}.{version}.zip");
+            File.WriteAllBytes(packagePath, CreateLoaderPackage(packageId, version, "rebuilt"));
+            var publishedBytes = CreateLoaderPackage(packageId, version, "published");
+            using (var release = ZipFile.Open(releaseZipPath, ZipArchiveMode.Create))
+            {
+                WriteTextEntry(release, "net472/PowerForge.ModuleLoader.V4.dll", "rebuilt-desktop");
+                WriteTextEntry(release, "netcoreapp3.1/PowerForge.ModuleLoader.V4.dll", "rebuilt-core");
+            }
+
+            var service = new PublishedNuGetAssetRecoveryService(
+                new NullLogger(),
+                new NuGetV3PackageDownloader(new NuGetRecoveryHandler(publishedBytes)));
+
+            var restored = service.Restore(
+                "https://packages.example/v3/index.json",
+                version,
+                [packagePath, releaseZipPath],
+                CancellationToken.None);
+
+            Assert.Equal([packagePath, releaseZipPath], restored);
+            using var recovered = ZipFile.OpenRead(releaseZipPath);
+            Assert.Equal("published-desktop", ReadText(Assert.Single(recovered.Entries, entry => entry.FullName == "net472/PowerForge.ModuleLoader.V4.dll")));
+            Assert.Equal("published-core", ReadText(Assert.Single(recovered.Entries, entry => entry.FullName == "netcoreapp3.1/PowerForge.ModuleLoader.V4.dll")));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -732,6 +771,22 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             WriteTextEntry(archive, "tools/net10.0/any/DotnetToolSettings.xml", "package-only metadata");
             WriteTextEntry(archive, "tools/net10.0/any/PowerForge.Cli.dll", payload);
             WriteTextEntry(archive, "tools/net10.0/any/PowerForge.dll", payload);
+        }
+        return memory.ToArray();
+    }
+
+    private static byte[] CreateLoaderPackage(string packageId, string version, string marker)
+    {
+        using var memory = new MemoryStream();
+        using (var archive = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            WriteTextEntry(
+                archive,
+                $"{packageId}.nuspec",
+                $"<package><metadata><id>{packageId}</id><version>{version}</version></metadata></package>");
+            WriteTextEntry(archive, $"build/{packageId}.targets", "<Project />");
+            WriteTextEntry(archive, "tools/loader/Core/PowerForge.ModuleLoader.V4.dll", $"{marker}-core");
+            WriteTextEntry(archive, "tools/loader/Desktop/PowerForge.ModuleLoader.V4.dll", $"{marker}-desktop");
         }
         return memory.ToArray();
     }
