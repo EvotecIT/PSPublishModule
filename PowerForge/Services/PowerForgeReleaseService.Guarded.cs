@@ -232,7 +232,7 @@ internal sealed partial class PowerForgeReleaseService
         foreach (var project in projects)
         {
             var versions = XDocument.Load(project.CsprojPath).Descendants()
-                .Where(element => element.Name.LocalName == "VersionPrefix")
+                .Where(element => element.Name.LocalName == "VersionPrefix" || element.Name.LocalName == "PackageVersion")
                 .Select(element => element.Value.Trim()).Where(value => value.Length > 0).Distinct().ToArray();
             if (versions.Length != 1 || !string.Equals(versions[0], version, StringComparison.Ordinal))
                 throw new InvalidOperationException($"Publish requires committed project version '{version}' in '{project.CsprojPath}'.");
