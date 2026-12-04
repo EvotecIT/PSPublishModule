@@ -497,6 +497,50 @@ public sealed class FluentGeneratorReferenceTests {
         Assert.Equal(new object[] { "standard" }, ExecuteWith(compilation, image.ToArray()));
     }
 
+    [Fact]
+    public void DerivableTypesReuseAReferencedBaseWithOnlyGenericMutators() {
+        const string baseLibrary = """
+            using PowerForge.Fluent;
+
+            namespace Sample.Charts {
+                [Fluent]
+                public class Series {
+                    public string Log = "";
+                    [FluentMutator]
+                    public void SetValue<T>(T value) { Log += value + ";"; }
+                }
+            }
+            """;
+        (Compilation baseCompilation, ImmutableArray<Diagnostic> baseDiagnostics) = Run(baseLibrary);
+        Assert.Empty(baseDiagnostics);
+        using MemoryStream image = new MemoryStream();
+        Assert.True(baseCompilation.Emit(image).Success);
+
+        // Line is generated in the same namespace; a second Value<TSelf, T> there would make the call ambiguous.
+        const string consumer = """
+            namespace Sample.Charts {
+                public class Line : Series {
+                    public int Width { get; set; }
+                }
+            }
+
+            namespace Sample {
+                using Sample.Charts;
+
+                public static class Usage {
+                    public static object[] Run() {
+                        Line line = new Line().Value(1).Width(2).Value("a");
+                        return new object[] { line.Log, line.Width };
+                    }
+                }
+            }
+            """;
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = TestCompiler.Run(consumer, LanguageVersion.Latest, null,
+            new[] { MetadataReference.CreateFromImage(image.ToArray()) }, new FluentGenerator());
+        Assert.Empty(diagnostics);
+        Assert.Equal(new object[] { "1;a;", 2 }, ExecuteWith(compilation, image.ToArray()));
+    }
+
     private static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics) Run(string source, LanguageVersion version = LanguageVersion.Latest, bool prefixed = false) =>
         TestCompiler.Run(source, version, prefixed ? new Dictionary<string, string> { ["PowerForgeFluentNaming"] = "Prefixed" } : null, new FluentGenerator());
 

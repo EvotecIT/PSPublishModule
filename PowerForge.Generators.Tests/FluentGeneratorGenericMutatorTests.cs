@@ -178,6 +178,74 @@ public sealed class FluentGeneratorGenericMutatorTests {
     }
 
     [Fact]
+    public void GenericMutatorsInferTypeParametersThroughANestedTypesOwner() {
+        const string library = """
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                public class Outer<T> {
+                    public sealed class Inner { public string Name = "inner"; }
+                }
+
+                [Fluent]
+                public sealed class Model {
+                    public string Log = "";
+
+                    [FluentMutator]
+                    internal void SetValue<T>(Outer<T>.Inner value) { Log += value.Name + ":" + typeof(T).Name + ";"; }
+                }
+
+                public static class Usage {
+                    public static object[] Run() => new object[] { new Model().Value(new Outer<int>.Inner()).Log };
+                }
+            }
+            """;
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library);
+        Assert.Empty(diagnostics);
+        Assert.Equal(new object[] { "inner:Int32;" }, Execute(compilation));
+    }
+
+    [Fact]
+    public void GenericMutatorDocsNameEveryTypeParameterOfTheGeneratedMethod() {
+        const string library = """
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                /// <summary>A shape.</summary>
+                [Fluent]
+                public class Shape {
+                    /// <summary>Sets a section.</summary>
+                    /// <typeparam name="T">The section type.</typeparam>
+                    /// <param name="section">The section.</param>
+                    [FluentMutator]
+                    public void SetSection<T>(T section) where T : class { }
+                }
+
+                /// <summary>A holder.</summary>
+                /// <typeparam name="TItem">The item type.</typeparam>
+                [Fluent]
+                public sealed class Holder<TItem> {
+                    /// <summary>Sets a pair.</summary>
+                    /// <typeparam name="T">The extra type.</typeparam>
+                    /// <param name="item">The item.</param>
+                    /// <param name="extra">The extra value.</param>
+                    [FluentMutator]
+                    public void SetPair<T>(TItem item, T extra) { }
+                }
+            }
+            """;
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library);
+        Assert.Empty(diagnostics);
+        // A project with GenerateDocumentationFile parses with documentation diagnostics on.
+        CSharpParseOptions documented = ((CSharpParseOptions)compilation.SyntaxTrees.First().Options).WithDocumentationMode(DocumentationMode.Diagnose);
+        Compilation reparsed = compilation.RemoveAllSyntaxTrees()
+            .AddSyntaxTrees(compilation.SyntaxTrees.Select(tree => CSharpSyntaxTree.ParseText(tree.ToString(), documented, tree.FilePath)));
+        Assert.Empty(reparsed.GetDiagnostics().Where(d => d.Id.StartsWith("CS15", StringComparison.Ordinal) || d.Id.StartsWith("CS17", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void GenericMutatorsTheGeneratedMethodCannotRepeatAreReported() {
         const string library = """
             using PowerForge.Fluent;
