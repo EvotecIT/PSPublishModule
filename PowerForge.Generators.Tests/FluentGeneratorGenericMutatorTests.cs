@@ -252,6 +252,11 @@ public sealed class FluentGeneratorGenericMutatorTests {
 
             namespace Sample {
                 internal interface IHidden { }
+                internal sealed class Hidden { }
+                public sealed class Shown { }
+                public class Outer<TFirst, TSecond> {
+                    public sealed class Inner { }
+                }
 
                 [Fluent]
                 public class Model {
@@ -262,6 +267,14 @@ public sealed class FluentGeneratorGenericMutatorTests {
                     // The public generated method can't name an internal constraint.
                     [FluentMutator]
                     internal void SetHidden<T>(T value) where T : IHidden { }
+
+                    // Nor a nested type whose containing type takes an internal type argument.
+                    [FluentMutator]
+                    internal void SetWrapped<T>(Outer<Hidden, T>.Inner value) { }
+
+                    // A public argument there is fine.
+                    [FluentMutator]
+                    internal void SetShown<T>(Outer<Shown, T>.Inner value) { }
                 }
 
                 // The generated methods of a sealed generic type declare T already.
@@ -275,7 +288,8 @@ public sealed class FluentGeneratorGenericMutatorTests {
 
         (_, ImmutableArray<Diagnostic> diagnostics) = Run(library);
 
-        Assert.Equal(new[] { "PFF013", "PFF013", "PFF013" }, diagnostics.Select(d => d.Id));
+        Assert.Equal(new[] { "PFF013", "PFF013", "PFF013", "PFF013" }, diagnostics.Select(d => d.Id));
+        Assert.Contains(diagnostics, d => d.GetMessage().Contains("'value' is a 'Sample.Outer<Sample.Hidden, T>.Inner'"));
         Assert.Contains(diagnostics, d => d.GetMessage().Contains("type parameter 'T' isn't used by any parameter"));
         Assert.Contains(diagnostics, d => d.GetMessage().Contains("constrained to 'Sample.IHidden'"));
         Assert.Contains(diagnostics, d => d.GetMessage().Contains("type parameter 'T' is also a type parameter of 'Holder'"));
