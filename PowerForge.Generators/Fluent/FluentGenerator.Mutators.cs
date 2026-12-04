@@ -134,10 +134,11 @@ namespace PowerForge.Generators.Fluent {
                     case IArrayTypeSymbol array:
                         return IsPublicType(array.ElementType);
                     case INamedTypeSymbol named:
+                        // Outer<Hidden, T>.Inner exposes Hidden through its containing type's arguments.
                         for (INamedTypeSymbol? current = named; current != null; current = current.ContainingType) {
-                            if (current.DeclaredAccessibility != Accessibility.Public) { return false; }
+                            if (current.DeclaredAccessibility != Accessibility.Public || !current.TypeArguments.All(IsPublicType)) { return false; }
                         }
-                        return named.TypeArguments.All(IsPublicType);
+                        return true;
                     default:
                         return true;
                 }

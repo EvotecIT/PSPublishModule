@@ -101,7 +101,8 @@ namespace PowerForge.Generators.Fluent {
                     List<IParameterSymbol> values = method.Parameters.Skip(1).ToList();
                     result ??= new HashSet<string>(StringComparer.Ordinal);
                     result.Add(SignatureKey(method.Name, values.Select(parameter => parameter.Type)));
-                    if (values.Count > 0 && values.All(parameter => parameter.IsOptional)) {
+                    // A generic mutator's extension (<TSelf, T>) can't infer T from name(), so it doesn't answer it.
+                    if (method.TypeParameters.Length == 1 && values.Count > 0 && values.All(parameter => parameter.IsOptional)) {
                         result.Add(method.Name + "()");
                     }
                 }
