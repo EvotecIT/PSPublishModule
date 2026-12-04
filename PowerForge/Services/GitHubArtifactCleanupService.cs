@@ -242,21 +242,26 @@ public sealed class GitHubArtifactCleanupService
         {
             try
             {
-                var artifacts = ListArtifactsAttempt(apiBaseUri, repository, token, pageSize, exactIncludeNames, out var shortTerminalPage);
-                if (!shortTerminalPage)
+                var artifacts = ListArtifactsAttempt(apiBaseUri, repository, token, pageSize, exactIncludeNames, out var firstShortPage);
+                if (firstShortPage is null)
                     return artifacts;
 
                 var verificationPageSize = pageSize == 100 ? 50 : 100;
-                var verified = ListArtifactsAttempt(apiBaseUri, repository, token, verificationPageSize, exactIncludeNames, out shortTerminalPage);
-                if (!shortTerminalPage)
+                var verified = ListArtifactsAttempt(apiBaseUri, repository, token, verificationPageSize, exactIncludeNames,
+                    out var verificationShortPage);
+                if (verificationShortPage is null)
                     return verified;
 
+                var terminalPages = $"The initial scan returned a short result at {firstShortPage}. " +
+                                    $"The verification scan returned a short result at {verificationShortPage}.";
                 if (!artifacts.OrderBy(a => a.Id).SequenceEqual(verified.OrderBy(a => a.Id)))
-                    throw new ArtifactListingChangedException("GitHub artifact records changed when verifying the terminal page; no deletions were attempted.");
+                    throw new ArtifactListingChangedException(
+                        $"GitHub artifact records changed when verifying the terminal page. {terminalPages} No deletions were attempted.");
 
                 // Only records with enough newer copies in this inventory qualify for pruning.
                 // Omitting records can retain more artifacts, but cannot make another artifact qualify.
-                _logger.Warn($"GitHub reported more artifacts than it returned. Two scans with different page sizes confirmed the same {verified.Length} artifact records.");
+                _logger.Warn($"GitHub reported more artifacts than it returned. " +
+                             $"Two scans with different page sizes confirmed the same {verified.Length} artifact records. {terminalPages}");
                 return verified;
             }
             catch (ArtifactListingChangedException exception)
@@ -266,7 +271,8 @@ public sealed class GitHubArtifactCleanupService
 
                 // Offset pages can shift while another workflow uploads or removes artifacts.
                 // Discard the entire inventory, including earlier exact-name queries, before retrying.
-                _logger.Warn($"GitHub artifact inventory changed during listing (attempt {attempt}/{maxAttempts}); restarting from the first page. No deletions were attempted.");
+                _logger.Warn($"GitHub artifact inventory changed during listing (attempt {attempt}/{maxAttempts}). " +
+                             $"{exception.Message} Restarting from the first page.");
             }
         }
     }
@@ -277,9 +283,9 @@ public sealed class GitHubArtifactCleanupService
     }
 
     private GitHubArtifactRecord[] ListArtifactsAttempt(Uri apiBaseUri, string repository, string token, int pageSize,
-        string[] exactIncludeNames, out bool shortTerminalPage)
+        string[] exactIncludeNames, out string? firstShortPage)
     {
-        shortTerminalPage = false;
+        firstShortPage = null;
         var records = new List<GitHubArtifactRecord>();
         var seenIds = new HashSet<long>();
         var names = exactIncludeNames.Length == 0 ? new string?[] { null } : exactIncludeNames;
@@ -311,7 +317,9 @@ public sealed class GitHubArtifactCleanupService
                     throw new InvalidOperationException("GitHub artifact listing did not contain a valid total_count.");
                 totalCount ??= currentTotal;
                 if (currentTotal != totalCount.Value)
-                    throw new ArtifactListingChangedException("GitHub artifact total_count changed during listing; no deletions were attempted.");
+                    throw new ArtifactListingChangedException(
+                        $"GitHub artifact total_count changed from {totalCount.Value} during listing at " +
+                        $"{DescribeListingProgress(page, pageSize, currentTotal, listedForName)}. No deletions were attempted.");
 
                 if (!root.TryGetProperty("artifacts", out var artifactsElement) || artifactsElement.ValueKind != JsonValueKind.Array)
                     throw new InvalidOperationException("GitHub artifact listing did not contain an artifacts array.");
@@ -327,23 +335,29 @@ public sealed class GitHubArtifactCleanupService
                     if (name is not null && !string.Equals(artifact.Name, name, StringComparison.Ordinal))
                         throw new InvalidOperationException($"GitHub artifact name filter returned an unexpected name for '{name}'.");
                     if (!seenIds.Add(artifact.Id))
-                        throw new ArtifactListingChangedException($"GitHub artifact listing repeated artifact #{artifact.Id}; no deletions were attempted.");
+                        throw new ArtifactListingChangedException(
+                            $"GitHub artifact listing repeated artifact #{artifact.Id} at " +
+                            $"{DescribeListingProgress(page, pageSize, currentTotal, listedForName + pageCount)}. No deletions were attempted.");
                     records.Add(artifact);
                     pageCount++;
                 }
 
                 listedForName += pageCount;
                 if (listedForName > totalCount.Value)
-                    throw new ArtifactListingChangedException("GitHub artifact listing exceeded total_count; no deletions were attempted.");
+                    throw new ArtifactListingChangedException(
+                        $"GitHub artifact listing exceeded total_count at " +
+                        $"{DescribeListingProgress(page, pageSize, currentTotal, listedForName)}. No deletions were attempted.");
                 if (listedForName == totalCount.Value)
                     break;
                 var advertisesNext = HasNextPage(response);
                 if (pageCount < pageSize)
                 {
+                    var progress = DescribeListingProgress(page, pageSize, currentTotal, listedForName);
                     if (advertisesNext || (pageCount == 0 && previousPageAdvertisedNext))
-                        throw new ArtifactListingChangedException("GitHub artifact listing ended before total_count was reached; no deletions were attempted.");
+                        throw new ArtifactListingChangedException(
+                            $"GitHub artifact listing ended before total_count was reached at {progress}. No deletions were attempted.");
 
-                    shortTerminalPage = true;
+                    firstShortPage ??= progress;
                     break;
                 }
 
@@ -354,6 +368,9 @@ public sealed class GitHubArtifactCleanupService
 
         return records.ToArray();
     }
+
+    private static string DescribeListingProgress(int page, int pageSize, int totalCount, int collected)
+        => $"page {page} (page size {pageSize}, total_count={totalCount}, {collected} unique artifacts collected)";
 
     private static bool HasNextPage(HttpResponseMessage response)
         => response.Headers.TryGetValues("Link", out var links) &&
