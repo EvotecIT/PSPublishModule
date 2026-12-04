@@ -330,7 +330,8 @@ public sealed partial class DotNetPublishPipelineRunner
         IEnumerable<string>? cleanTrackedGeneratedPaths = null,
         IReadOnlyDictionary<string, string>? cleanTrackedGeneratedProvenanceState = null,
         string? msiReservationOwner = null,
-        SourceProvenance? verifiedSourceProvenance = null)
+        SourceProvenance? verifiedSourceProvenance = null,
+        ILogger? logger = null)
     {
         ValidateGeneratedConfigurationInputs(plan);
         var orderedArtefacts = (artefacts ?? new List<DotNetPublishArtefactResult>())
@@ -370,6 +371,20 @@ public sealed partial class DotNetPublishPipelineRunner
             (plan.Targets ?? Array.Empty<DotNetPublishTargetPlan>()).Select(target => target.ProjectPath),
             plan.Configuration,
             plan);
+        if (provenance.HasIntegrityFailure && (provenance.Revision is not null || provenance.IntegrityReasons.Length > 0))
+        {
+            string reasons = provenance.IntegrityReasons.Length == 0
+                ? "Git could not report the working-tree state"
+                : string.Join("; ", provenance.IntegrityReasons);
+            logger?.Warn($"The publish source could not be fully verified ({reasons}).");
+        }
+        else if (provenance.Dirty == true)
+        {
+            logger?.Warn(provenance.DirtyPaths.Length > 0
+                ? SourceTreeLocalChanges.FormatWarning("The publish source checkout", provenance.DirtyPaths)
+                : "The publish source checkout is not clean (" + string.Join("; ", provenance.DirtyReasons) +
+                  "); the manifest records that its source was not clean.");
+        }
         var manifestEntries = BuildManifestEntries(
             plan.ProjectRoot,
             orderedArtefacts,
@@ -573,7 +588,8 @@ public sealed partial class DotNetPublishPipelineRunner
                 SignedFilePaths = ToManifestOutputFiles(projectRoot, a.SignedFilePaths),
                 EvidencePaths = ToManifestOutputFiles(projectRoot, a.EvidencePaths),
                 SourceRevision = provenance.Revision,
-                SourceDirty = provenance.Dirty
+                SourceDirty = provenance.Dirty,
+                SourceDirtyPaths = ToManifestDirtyPaths(provenance)
             })
             .ToList();
 
@@ -594,7 +610,8 @@ public sealed partial class DotNetPublishPipelineRunner
                 Files = files.Length,
                 TotalBytes = SumFileBytes(files),
                 SourceRevision = provenance.Revision,
-                SourceDirty = provenance.Dirty
+                SourceDirty = provenance.Dirty,
+                SourceDirtyPaths = ToManifestDirtyPaths(provenance)
             });
         }
 
@@ -618,7 +635,8 @@ public sealed partial class DotNetPublishPipelineRunner
                 SignedFiles = build.SignedFiles is { Length: > 0 } ? build.SignedFiles.Length : null,
                 PackageMetadata = ToManifestPackageMetadata(projectRoot, build.PackageMetadata),
                 SourceRevision = provenance.Revision,
-                SourceDirty = provenance.Dirty
+                SourceDirty = provenance.Dirty,
+                SourceDirtyPaths = ToManifestDirtyPaths(provenance)
             });
         }
 
@@ -654,7 +672,13 @@ public sealed partial class DotNetPublishPipelineRunner
         public DotNetPublishMsiPackageMetadata[]? PackageMetadata { get; set; }
         public string? SourceRevision { get; set; }
         public bool? SourceDirty { get; set; }
+        public string[]? SourceDirtyPaths { get; set; }
     }
+
+    private static string[]? ToManifestDirtyPaths(SourceProvenance provenance)
+        => provenance.Dirty == true && provenance.DirtyPaths.Length > 0
+            ? provenance.DirtyPaths
+            : null;
 
     private static bool HasCleanup(DotNetPublishCleanupResult? cleanup)
     {

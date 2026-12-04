@@ -61,6 +61,10 @@ internal sealed class PowerForgeGuardedReleaseResult
     public string? EffectiveConfigPath { get; set; }
     public string? EffectiveConfigSha256 { get; set; }
     public string? ReceiptPath { get; set; }
+    /// <summary>Whether the release checkout had uncommitted or untracked changes when the release started.</summary>
+    public bool? SourceDirty { get; set; }
+    /// <summary>Changed paths, relative to the release checkout, observed when the release started.</summary>
+    public string[] SourceDirtyPaths { get; set; } = Array.Empty<string>();
     public string? ErrorMessage { get; set; }
     public string? ReceiptError { get; set; }
 }

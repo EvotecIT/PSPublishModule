@@ -311,7 +311,8 @@ public sealed partial class DotNetPublishPipelineRunner
                                 msiReservationOwner:
                                     msiReservationOwner,
                                 verifiedSourceProvenance:
-                                    TryBuildManifestProvenance(artefacts, publishProvenanceByArtifact));
+                                    TryBuildManifestProvenance(artefacts, publishProvenanceByArtifact),
+                                logger: _logger);
                             IReadOnlyDictionary<string, string> trackedManifestOutputState =
                                 CaptureTrackedManifestOutputState(
                                     plan.ProjectRoot,
@@ -662,7 +663,12 @@ public sealed partial class DotNetPublishPipelineRunner
             {
                 foreach (SourceProvenance provenance in provenances)
                     provenance.ValidateCurrentSource(additionalTrackedGeneratedPaths);
-            });
+            },
+            integrityReasons: provenances.SelectMany(static provenance => provenance.HasIntegrityFailure && provenance.IntegrityReasons.Length == 0
+                    ? new[] { "Git could not report a contributing checkout's working-tree state" }
+                    : provenance.IntegrityReasons)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray());
     }
 
     internal static void ValidatePublishProvenanceEntries(

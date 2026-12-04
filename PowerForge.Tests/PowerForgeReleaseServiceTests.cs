@@ -5064,7 +5064,7 @@ public sealed partial class PowerForgeReleaseServiceTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void VerifySharedReleaseSourceCommit_rejects_dirty_tracked_and_untracked_source(bool modifyTrackedSource)
+    public void VerifySharedReleaseSourceCommit_warns_about_dirty_tracked_and_untracked_source(bool modifyTrackedSource)
     {
         var root = CreateSandbox();
         try
@@ -5081,11 +5081,13 @@ public sealed partial class PowerForgeReleaseServiceTests : IDisposable
                 File.AppendAllText(trackedSource, "\n// modified");
             else
                 File.WriteAllText(Path.Combine(root, "Injected.cs"), "internal sealed class Injected { }");
+            var logger = new BufferedLogger();
 
-            var error = Assert.Throws<InvalidOperationException>(() =>
-                PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit));
+            var verified = PowerForgeReleaseService.VerifySharedReleaseSourceCommit(root, commit, logger: logger);
 
-            Assert.Contains("clean", error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(commit, verified);
+            var warning = Assert.Single(logger.Entries, entry => entry.Level == "warn");
+            Assert.Contains(modifyTrackedSource ? "source.cs" : "Injected.cs", warning.Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -5204,7 +5206,7 @@ public sealed partial class PowerForgeReleaseServiceTests : IDisposable
     }
 
     [Fact]
-    public void Execute_LegacyToolPlan_rejects_dirty_source_before_stamping_exact_commit()
+    public void Execute_LegacyToolPlan_warns_about_dirty_source_and_keeps_the_exact_commit()
     {
         var root = CreateSandbox();
         try
@@ -5217,9 +5219,10 @@ public sealed partial class PowerForgeReleaseServiceTests : IDisposable
             RunSnapshotGit(root, "commit", "--quiet", "-m", "exact source");
             var commit = RunSnapshotGit(root, "rev-parse", "HEAD").Trim();
             File.WriteAllText(Path.Combine(root, "Injected.cs"), "internal sealed class Injected { }");
+            var logger = new BufferedLogger();
 
             var service = new PowerForgeReleaseService(
-                new NullLogger(),
+                logger,
                 executePackages: (_, _, _) => throw new InvalidOperationException("Packages should not run."),
                 planTools: (_, _, _) => new PowerForgeToolReleasePlan
                 {
@@ -5248,7 +5251,8 @@ public sealed partial class PowerForgeReleaseServiceTests : IDisposable
                 runDotNetTools: _ => throw new InvalidOperationException("DotNet tools should not run."),
                 publishGitHubRelease: _ => throw new InvalidOperationException("GitHub should not run."));
 
-            var error = Assert.Throws<InvalidOperationException>(() => service.Execute(
+            var github = new PowerForgeReleaseGitHubOptions { Commitish = commit };
+            var result = service.Execute(
                 new PowerForgeReleaseSpec
                 {
                     Outputs = new PowerForgeReleaseOutputsOptions
@@ -5256,7 +5260,7 @@ public sealed partial class PowerForgeReleaseServiceTests : IDisposable
                         PowerForgeToolManifestPath = "PowerForge-tool-manifest.json"
                     },
                     Tools = new PowerForgeToolReleaseSpec(),
-                    GitHub = new PowerForgeReleaseGitHubOptions { Commitish = commit }
+                    GitHub = github
                 },
                 new PowerForgeReleaseRequest
                 {
@@ -5264,9 +5268,11 @@ public sealed partial class PowerForgeReleaseServiceTests : IDisposable
                     ToolsOnly = true,
                     PlanOnly = true,
                     ReleaseVersion = "3.0.110"
-                }));
+                });
 
-            Assert.Contains("clean", error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(commit, github.Commitish);
+            Assert.Contains(logger.Entries, entry => entry.Level == "warn" && entry.Message.Contains("Injected.cs", StringComparison.Ordinal));
         }
         finally
         {

@@ -152,6 +152,8 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
         byte[] signedProvenanceBytes = ReadBoundedEntryBytes(signedProvenanceEntry, "Signed module source attestation");
         PowerForgeModuleSourceAttestation signedProvenance =
             PowerForgeModuleSourceAttestationWriter.Read(signedProvenanceBytes);
+        if (signedProvenance.SourceDirty)
+            throw Invalid("Signed module source attestation must bind a clean source checkout.");
         if (!string.Equals(signedProvenance.ModuleName, moduleName, StringComparison.OrdinalIgnoreCase))
             throw Invalid("Signed module source attestation does not identify the primary module.");
         if (!string.Equals(NormalizeModuleVersionText(signedProvenance.Version), version, StringComparison.OrdinalIgnoreCase))

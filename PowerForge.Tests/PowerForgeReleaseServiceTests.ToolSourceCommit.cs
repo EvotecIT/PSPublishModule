@@ -5,6 +5,79 @@ namespace PowerForge.Tests;
 public sealed partial class PowerForgeReleaseServiceTests
 {
     [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    public void Execute_ExactToolReleaseDistinguishesGeneratedOutputsFromSourceChanges(
+        bool trackedOutput, bool paddedHead, bool editExistingSourceInsideOutput)
+    {
+        var root = CreateSandbox();
+        try
+        {
+            var archive = Path.Combine(root, "tool.zip");
+            var outputDirectory = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var localSource = Path.Combine(outputDirectory, "Local.cs");
+            File.WriteAllText(Path.Combine(root, "source.txt"), "source");
+            RunSnapshotGit(root, "init", "--quiet");
+            RunSnapshotGit(root, "config", "user.name", "PowerForge Tests");
+            RunSnapshotGit(root, "config", "user.email", "powerforge-tests@example.invalid");
+            RunSnapshotGit(root, "add", "source.txt");
+            if (trackedOutput)
+            {
+                File.WriteAllText(archive, "prior output");
+                RunSnapshotGit(root, "add", "tool.zip");
+            }
+            RunSnapshotGit(root, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "source");
+            string commit = RunSnapshotGit(root, "rev-parse", "HEAD").Trim();
+            if (!trackedOutput)
+                File.WriteAllText(archive, "prior untracked archive");
+            if (editExistingSourceInsideOutput)
+                File.WriteAllText(localSource, "class Local {}");
+            int publications = 0;
+            var service = new PowerForgeReleaseService(
+                new NullLogger(),
+                executePackages: (_, _, _) => throw new InvalidOperationException("Packages must not run."),
+                planTools: (_, _, _) => throw new InvalidOperationException("Legacy tool planning must not run."),
+                runTools: _ => throw new InvalidOperationException("Legacy tool build must not run."),
+                loadDotNetToolsSpec: (_, path) => (new DotNetPublishSpec(), path),
+                planDotNetTools: (_, _, _, _) => ToolSourceDotNetPlan(root),
+                runDotNetTools: _ =>
+                {
+                    File.WriteAllText(archive, "built tool");
+                    if (editExistingSourceInsideOutput)
+                        File.WriteAllText(localSource, "class ChangedDuringBuild {}");
+                    var result = ToolSourceDotNetResult(archive);
+                    result.Artefacts[0].OutputDir = outputDirectory;
+                    return result;
+                },
+                publishGitHubRelease: _ =>
+                {
+                    publications++;
+                    return new GitHubReleasePublishResult { Succeeded = true };
+                });
+            var spec = ToolSourceSpec(dotNetTools: true);
+            spec.GitHub = new PowerForgeReleaseGitHubOptions { Commitish = paddedHead ? " HEAD " : commit };
+            var request = new PowerForgeReleaseRequest { ConfigPath = Path.Combine(root, "release.json"), ToolsOnly = true };
+
+            if (trackedOutput || editExistingSourceInsideOutput)
+            {
+                var error = Assert.Throws<InvalidOperationException>(() => service.Execute(spec, request));
+                Assert.Contains(trackedOutput ? "tool.zip" : "Local.cs", error.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.Equal(0, publications);
+            }
+            else
+            {
+                var result = service.Execute(spec, request);
+                Assert.True(result.Success, result.ErrorMessage);
+                Assert.Equal(1, publications);
+            }
+        }
+        finally { DeleteToolSourceSandbox(root); }
+    }
+
+    [Theory]
     [Trait("Category", "DotNetPublishPrGate")]
     [InlineData(false)]
     [InlineData(true)]

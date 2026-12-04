@@ -213,7 +213,7 @@ internal sealed partial class PowerForgeReleaseService
                 result.DotNetTools,
                 resolvedVersion,
                 ResolveBuiltToolSourceCommit(result),
-                request.CancellationToken);
+                request);
         }
         else if (result.Tools is not null)
         {

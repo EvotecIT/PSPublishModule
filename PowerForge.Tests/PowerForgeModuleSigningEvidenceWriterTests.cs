@@ -238,10 +238,12 @@ public sealed class PowerForgeModuleSigningEvidenceWriterTests
         Assert.Contains("manifest-loaded content", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public void Create_DirtySourceFailsClosed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Create_RecordsTheSourceStateBoundByTheSignedAttestation(bool sourceDirty)
     {
-        using var fixture = new SigningFixture();
+        using var fixture = new SigningFixture(sourceDirty: sourceDirty);
         var signingResult = new ModuleSigningResult
         {
             TotalMatched = 3,
@@ -251,17 +253,25 @@ public sealed class PowerForgeModuleSigningEvidenceWriterTests
         };
         fixture.BindSigningInventory(signingResult);
 
-        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
+        PowerForgeModuleSigningEvidence evidence = PowerForgeModuleSigningEvidenceWriter.Create(
+            fixture.Root,
+            "Sample",
+            "2.3.4",
+            SourceRevision,
+            sourceDirty,
+            fixture.ManifestPath,
+            signingResult);
+
+        Assert.Equal(sourceDirty, evidence.SourceDirty);
+        Assert.Throws<InvalidOperationException>(() =>
             PowerForgeModuleSigningEvidenceWriter.Create(
                 fixture.Root,
                 "Sample",
                 "2.3.4",
                 SourceRevision,
-                sourceDirty: true,
+                !sourceDirty,
                 fixture.ManifestPath,
                 signingResult));
-
-        Assert.Contains("dirty source", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -380,7 +390,7 @@ public sealed class PowerForgeModuleSigningEvidenceWriterTests
 
     private sealed class SigningFixture : IDisposable
     {
-        public SigningFixture(bool includeVendorDependency = false)
+        public SigningFixture(bool includeVendorDependency = false, bool sourceDirty = false)
         {
             Root = Path.Combine(Path.GetTempPath(), "PowerForgeSigningEvidence-" + Guid.NewGuid().ToString("N"));
             string moduleRoot = Path.Combine(Root, "Sample");
@@ -395,7 +405,7 @@ public sealed class PowerForgeModuleSigningEvidenceWriterTests
                 "Sample",
                 "2.3.4",
                 SourceRevision,
-                sourceDirty: false);
+                sourceDirty);
             if (VendorPath is not null)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(VendorPath)!);

@@ -55,12 +55,13 @@ internal sealed partial class PowerForgeReleaseService
         string? sourceCommit,
         string? releaseConfigPath,
         string? moduleDirectory,
-        string? guardedReceiptPath)
+        string? guardedReceiptPath,
+        ILogger? logger = null)
     {
         if (plan is null)
             throw new ArgumentNullException(nameof(plan));
         var verifiedSourceCommit = VerifySharedReleaseSourceCommit(
-            plan.ProjectRoot, sourceCommit, releaseConfigPath, moduleDirectory, guardedReceiptPath);
+            plan.ProjectRoot, sourceCommit, releaseConfigPath, moduleDirectory, guardedReceiptPath, logger);
         ValidateNativeInstallerReleaseVersions(plan, sharedReleaseVersion);
         if (string.IsNullOrWhiteSpace(sharedReleaseVersion))
             return verifiedSourceCommit;
@@ -136,15 +137,16 @@ internal sealed partial class PowerForgeReleaseService
     }
 
     /// <summary>
-    /// Binds an exact release commit to a clean checkout while admitting only the public-release wrapper's
-    /// validated, non-code authorization config and module provenance inputs.
+    /// Binds an exact release commit to the checkout HEAD. Local changes do not block the release: they are
+    /// reported through <paramref name="logger"/> and the publish manifests record that the source was not clean.
     /// </summary>
     internal static string? VerifySharedReleaseSourceCommit(
         string projectRoot,
         string? configuredCommit,
         string? releaseConfigPath = null,
         string? moduleDirectory = null,
-        string? guardedReceiptPath = null)
+        string? guardedReceiptPath = null,
+        ILogger? logger = null)
     {
         var expectedCommit = configuredCommit?.Trim();
         bool resolveHead = string.Equals(expectedCommit, "HEAD", StringComparison.Ordinal);
@@ -197,7 +199,7 @@ internal sealed partial class PowerForgeReleaseService
         if (!status.Succeeded)
         {
             throw new InvalidOperationException(
-                "Unable to verify that the DotNet publish checkout is clean. " +
+                "Unable to read the DotNet publish checkout status. " +
                 (string.IsNullOrWhiteSpace(status.StdErr) ? "git status failed." : status.StdErr.Trim()));
         }
 
@@ -212,14 +214,13 @@ internal sealed partial class PowerForgeReleaseService
             AssertGuardedReceiptPathIsOrdinary(guardedReceiptPath);
             allowedGeneratedPaths.Add(ToGitPath(root, guardedReceiptPath));
         }
-        var unexpectedChanges = ParseGitStatusPaths(status.StdOut)
+        var localChanges = ParseGitStatusPaths(status.StdOut)
             .Where(entry => !entry.IsUntracked || !allowedGeneratedPaths.Contains(entry.Path))
+            .Select(entry => entry.Path)
+            .Distinct(StringComparer.Ordinal)
             .ToArray();
-        if (unexpectedChanges.Length > 0)
-        {
-            throw new InvalidOperationException(
-                "An exact GitHub.Commitish requires a clean DotNet publish checkout with no tracked or untracked changes.");
-        }
+        if (localChanges.Length > 0)
+            logger?.Warn(SourceTreeLocalChanges.FormatWarning("The DotNet publish checkout", localChanges));
 
         return observedCommit.ToLowerInvariant();
     }
@@ -276,7 +277,7 @@ internal sealed partial class PowerForgeReleaseService
                 schemaVersion.ValueKind != JsonValueKind.Number ||
                 schemaVersion.GetInt32() != 1 ||
                 !provenanceRoot.TryGetProperty("sourceDirty", out var sourceDirty) ||
-                sourceDirty.ValueKind != JsonValueKind.False)
+                sourceDirty.ValueKind is not (JsonValueKind.False or JsonValueKind.True))
             {
                 throw new InvalidOperationException("The public release module provenance schema or source state is invalid.");
             }

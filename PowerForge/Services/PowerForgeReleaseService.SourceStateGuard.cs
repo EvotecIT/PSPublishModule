@@ -11,6 +11,40 @@ internal sealed partial class PowerForgeReleaseService
     private static bool HasPostBuildSourceStateGuard(PowerForgeReleaseRequest request)
         => !string.IsNullOrWhiteSpace(request.ExpectedSourceRevision);
 
+    private static void IncludeReleaseOutputsInSourceGuard(
+        PowerForgeReleaseRequest request, string projectRoot, IEnumerable<string> generatedPaths,
+        IEnumerable<string?>? replacedFiles = null)
+    {
+        if (request.SourceLocalChangesAtStart is not { } openingChanges)
+            return;
+
+        string[] outputs = generatedPaths.Where(static path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => Path.GetFullPath(Path.Combine(projectRoot, path)))
+            .Distinct(SourceTreeLocalChanges.PathComparer)
+            .ToArray();
+        request.GeneratedProvenancePaths = request.GeneratedProvenancePaths.Concat(outputs)
+            .Distinct(SourceTreeLocalChanges.PathComparer).ToArray();
+        if (replacedFiles is not null)
+        {
+            var writtenPaths = replacedFiles.Where(static path => !string.IsNullOrWhiteSpace(path))
+                .Select(path => Path.GetFullPath(Path.Combine(projectRoot, path!)));
+            request.SourceLocalChangesAtStart = openingChanges.WithoutReplacedUntrackedFiles(writtenPaths);
+        }
+    }
+
+    private static void BindToolReleaseSourceGuard(PowerForgeReleaseRequest request, string sourceRoot, string? revision)
+    {
+        if (HasPostBuildSourceStateGuard(request) || revision is null)
+            return;
+
+        var localChanges = SourceTreeLocalChanges.TryCaptureCheckout(
+                sourceRoot, request.GeneratedProvenancePaths, request.CancellationToken)
+            ?? throw new InvalidOperationException("Unable to read the Git status of the tool checkout before the build.");
+        request.SourceRepositoryRoot = localChanges.GitRoot;
+        request.ExpectedSourceRevision = revision;
+        request.SourceLocalChangesAtStart = localChanges;
+    }
+
     private static void ValidatePostBuildSourceState(PowerForgeReleaseRequest request)
     {
         DotNetPublishPipelineRunner.ValidateGeneratedConfigurationInputs(request.DotNetPublishPlan);
@@ -54,12 +88,35 @@ internal sealed partial class PowerForgeReleaseService
                 generatedPaths: request.GeneratedProvenancePaths,
                 explicitInputPaths: request.SourceInputPaths,
                 sourceRootPaths: new[] { repositoryRoot });
-        ValidateExpectedSourceSnapshot(source, expectedRevision);
+        ValidateExpectedSourceSnapshot(source, expectedRevision, request.SourceLocalChangesAtStart);
+    }
+
+    /// <summary>
+    /// Records the local changes present when a release with a post-build source-state guard starts, so
+    /// the guard can reject only changes made during the run.
+    /// </summary>
+    private void CaptureReleaseSourceLocalChanges(PowerForgeReleaseRequest request)
+    {
+        if (!HasPostBuildSourceStateGuard(request) ||
+            request.SourceLocalChangesAtStart is not null ||
+            string.IsNullOrWhiteSpace(request.SourceRepositoryRoot))
+            return;
+
+        SourceTreeLocalChanges? localChanges = SourceTreeLocalChanges.TryCaptureCheckout(
+            Path.GetFullPath(request.SourceRepositoryRoot!.Trim().Trim('"')),
+            request.GeneratedProvenancePaths,
+            request.CancellationToken);
+        if (localChanges is null)
+            throw new InvalidOperationException("Unable to read the Git status of the release checkout before the build.");
+        request.SourceLocalChangesAtStart = localChanges;
+        if (!localChanges.IsEmpty)
+            _logger.Warn(SourceTreeLocalChanges.FormatWarning("The release checkout", localChanges.Paths));
     }
 
     private static void ValidateExpectedSourceSnapshot(
         DotNetPublishPipelineRunner.SourceProvenance source,
-        string expectedRevision)
+        string expectedRevision,
+        SourceTreeLocalChanges? localChangesAtStart)
     {
         if (string.IsNullOrWhiteSpace(source.Revision) ||
             !string.Equals(source.Revision, expectedRevision, StringComparison.OrdinalIgnoreCase))
@@ -68,18 +125,24 @@ internal sealed partial class PowerForgeReleaseService
                 $"Release source revision changed after the release build; expected '{expectedRevision}', " +
                 $"received '{source.Revision ?? "unknown"}'.");
         }
-        if (source.Dirty is not false)
+        if (source.HasIntegrityFailure)
         {
-            string paths = source.DirtyPaths.Length == 0
-                ? "none reported"
-                : string.Join(", ", source.DirtyPaths.Take(10)) +
-                  (source.DirtyPaths.Length > 10 ? $" (+{source.DirtyPaths.Length - 10} more)" : string.Empty);
-            string reasons = source.DirtyReasons.Length == 0
-                ? "working-tree state is not clean"
-                : string.Join("; ", source.DirtyReasons);
+            string reasons = source.IntegrityReasons.Length == 0
+                ? "Git could not report the working-tree state"
+                : string.Join("; ", source.IntegrityReasons);
             throw new InvalidOperationException(
-                "Release source changed after the release build. The next publication operation is blocked; earlier lanes may already have published. " +
-                $"Changed paths: {paths}. Reason: {reasons}.");
+                "Release source could not be verified. The next publication operation is blocked; earlier lanes may already have published. " +
+                $"Reason: {reasons}.");
+        }
+
+        // Local changes that were present when the release started are reported and recorded, not
+        // rejected. Paths that appeared or changed afterwards mean the source moved during the run.
+        string[] changedDuringRun = localChangesAtStart?.FindChangedSince(source.DirtyPaths) ?? Array.Empty<string>();
+        if (changedDuringRun.Length > 0)
+        {
+            throw new InvalidOperationException(
+                "Release source changed after the release build started. The next publication operation is blocked; earlier lanes may already have published. " +
+                $"Changed paths: {SourceTreeLocalChanges.Describe(changedDuringRun)}.");
         }
     }
 }

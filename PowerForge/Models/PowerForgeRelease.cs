@@ -68,6 +68,9 @@ internal sealed class PowerForgeReleaseRequest
 
     internal string? ExpectedSourceRevision { get; set; }
 
+    /// <summary>Local changes present in <see cref="SourceRepositoryRoot"/> when the release started.</summary>
+    internal SourceTreeLocalChanges? SourceLocalChangesAtStart { get; set; }
+
     internal string[] SourceInputPaths { get; set; } = Array.Empty<string>();
 
     internal string[] SourceRootPaths { get; set; } = Array.Empty<string>();

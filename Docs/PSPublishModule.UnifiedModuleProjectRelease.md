@@ -151,6 +151,18 @@ its snapshot when it exits. With a separate `-ReleaseSourceRoot`, supply
 `publish:<version>:<source-commit>:tool:<tool-commit>`. The receipt records the
 source and tool commits separately.
 
+Local changes don't stop a guarded release. When the release checkout has
+uncommitted or untracked files, the run lists them in a warning (the first 20
+paths and a count of the rest), records `SourceDirty` and `SourceDirtyPaths` in
+the receipt, and the generated `PowerForge.ReleaseProvenance` files state that
+the source was not clean. Local changes in a separate tool checkout only produce
+a warning, because the launcher builds the tool from `-ExpectedToolCommit`.
+The release still stops when HEAD isn't the expected commit, Git replacement
+refs are active, Git can't report the checkout state, or a file changes while
+the release is running. The module and DotNet publish configurations must also
+match the expected commit, because the publish confirmation authorizes that
+commit's configuration.
+
 ### Public release credentials
 
 This repository's `Build/Invoke-PowerForgePublicRelease.ps1` keeps its configured

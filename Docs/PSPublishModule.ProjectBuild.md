@@ -458,6 +458,10 @@ registry recovery. The build still generates the current loader in staging. Ordi
 builds continue to refresh the source loader according to their development settings.
 Deferred publication carries the same preservation context into its second module pass.
 
+With `ExpectedSourceRevision`, local changes that exist when the release starts are reported
+as a warning and do not stop it. A file that appears or changes after that point is a
+source-integrity failure.
+
 Publication is ordered across destinations, rather than transactional. A source-integrity
 failure blocks the next operation; an earlier NuGet or Gallery lane may already have
 completed. Check those destinations before retrying, preserve the source of any immutable

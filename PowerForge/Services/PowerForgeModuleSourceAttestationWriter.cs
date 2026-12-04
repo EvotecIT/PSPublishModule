@@ -26,8 +26,6 @@ public static class PowerForgeModuleSourceAttestationWriter
         string manifest = Path.GetFullPath(RequireText(manifestPath, nameof(manifestPath)));
         if (!File.Exists(manifest))
             throw new FileNotFoundException("Primary module manifest was not found.", manifest);
-        if (sourceDirty)
-            throw new InvalidOperationException("A signed module source attestation cannot claim a dirty checkout.");
 
         string name = RequireSafeValue(moduleName, nameof(moduleName));
         string normalizedVersion = RequireSafeValue(version, nameof(version));
@@ -35,11 +33,13 @@ public static class PowerForgeModuleSourceAttestationWriter
             sourceRevision,
             nameof(sourceRevision)).ToLowerInvariant();
         string destination = Path.Combine(Path.GetDirectoryName(manifest)!, FileName);
-        File.WriteAllText(destination, FormatSourceAttestation(name, normalizedVersion, revision), new UTF8Encoding(false));
+        File.WriteAllText(destination, FormatSourceAttestation(name, normalizedVersion, revision, sourceDirty), new UTF8Encoding(false));
         return destination;
     }
 
-    private static string FormatSourceAttestation(string name, string normalizedVersion, string revision)
+    private static string FormatSourceDirty(bool sourceDirty) => sourceDirty ? "true" : "false";
+
+    private static string FormatSourceAttestation(string name, string normalizedVersion, string revision, bool sourceDirty)
         => string.Join(Environment.NewLine, new[]
         {
             "@{",
@@ -47,7 +47,7 @@ public static class PowerForgeModuleSourceAttestationWriter
             $"    ModuleName = '{name}'",
             $"    Version = '{normalizedVersion}'",
             $"    SourceRevision = '{revision}'",
-            "    SourceDirty = 'false'",
+            $"    SourceDirty = '{FormatSourceDirty(sourceDirty)}'",
             "}",
             string.Empty
         });
@@ -63,8 +63,6 @@ public static class PowerForgeModuleSourceAttestationWriter
         string manifest = Path.GetFullPath(RequireText(manifestPath, nameof(manifestPath)));
         if (!File.Exists(manifest))
             throw new FileNotFoundException("Primary module manifest was not found.", manifest);
-        if (sourceDirty)
-            throw new InvalidOperationException("Module release provenance cannot claim a dirty checkout.");
 
         string name = RequireSafeValue(moduleName, nameof(moduleName));
         string normalizedVersion = RequireSafeValue(version, nameof(version));
@@ -83,7 +81,7 @@ public static class PowerForgeModuleSourceAttestationWriter
             version = normalizedVersion,
             repository,
             commit = revision,
-            sourceDirty = false
+            sourceDirty
         }, new JsonSerializerOptions { WriteIndented = true });
         var registryCreated = false;
         var attestationCreated = false;
@@ -98,7 +96,7 @@ public static class PowerForgeModuleSourceAttestationWriter
             {
                 attestationCreated = true;
                 using var writer = new StreamWriter(stream, new UTF8Encoding(false));
-                writer.Write(FormatSourceAttestation(name, normalizedVersion, revision));
+                writer.Write(FormatSourceAttestation(name, normalizedVersion, revision, sourceDirty));
             }
         }
         catch
@@ -142,6 +140,7 @@ public static class PowerForgeModuleSourceAttestationWriter
             existing.ModuleName,
             existing.Version,
             existing.SourceRevision,
+            existing.SourceDirty,
             inventorySha256,
             payloadInventorySha256);
         return destination;
@@ -165,8 +164,9 @@ public static class PowerForgeModuleSourceAttestationWriter
             !string.Equals(schema, "3", StringComparison.Ordinal))
             throw new InvalidDataException("Signed module source attestation schema version is not supported.");
         string dirty = ReadRequired(text, "SourceDirty");
-        if (!string.Equals(dirty, "false", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Signed module source attestation must bind a clean source checkout.");
+        bool sourceDirty = string.Equals(dirty, "true", StringComparison.OrdinalIgnoreCase);
+        if (!sourceDirty && !string.Equals(dirty, "false", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Signed module source attestation has an invalid SourceDirty value.");
         string? signingInventorySha256 = !string.Equals(schema, "1", StringComparison.Ordinal)
             ? RequireSha256(ReadRequired(text, "SigningInventorySha256"))
             : null;
@@ -179,6 +179,7 @@ public static class PowerForgeModuleSourceAttestationWriter
             DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(
                 ReadRequired(text, "SourceRevision"),
                 "signed module source revision"),
+            sourceDirty,
             signingInventorySha256,
             payloadInventorySha256);
     }
@@ -188,6 +189,7 @@ public static class PowerForgeModuleSourceAttestationWriter
         string moduleName,
         string version,
         string sourceRevision,
+        bool sourceDirty,
         string signingInventorySha256,
         string payloadInventorySha256)
     {
@@ -198,7 +200,7 @@ public static class PowerForgeModuleSourceAttestationWriter
             $"    ModuleName = '{RequireSafeValue(moduleName, nameof(moduleName))}'",
             $"    Version = '{RequireSafeValue(version, nameof(version))}'",
             $"    SourceRevision = '{DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(sourceRevision, nameof(sourceRevision)).ToLowerInvariant()}'",
-            "    SourceDirty = 'false'",
+            $"    SourceDirty = '{FormatSourceDirty(sourceDirty)}'",
             $"    SigningInventorySha256 = '{RequireSha256(signingInventorySha256)}'",
             $"    PayloadInventorySha256 = '{RequireSha256(payloadInventorySha256)}'",
             "}",
@@ -247,12 +249,14 @@ internal sealed class PowerForgeModuleSourceAttestation
         string moduleName,
         string version,
         string sourceRevision,
+        bool sourceDirty,
         string? signingInventorySha256,
         string? payloadInventorySha256)
     {
         ModuleName = moduleName;
         Version = version;
         SourceRevision = sourceRevision;
+        SourceDirty = sourceDirty;
         SigningInventorySha256 = signingInventorySha256;
         PayloadInventorySha256 = payloadInventorySha256;
     }
@@ -260,6 +264,7 @@ internal sealed class PowerForgeModuleSourceAttestation
     internal string ModuleName { get; }
     internal string Version { get; }
     internal string SourceRevision { get; }
+    internal bool SourceDirty { get; }
     internal string? SigningInventorySha256 { get; }
     internal string? PayloadInventorySha256 { get; }
 }

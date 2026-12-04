@@ -137,7 +137,7 @@ public sealed partial class DotNetPublishPipelineRunner
         bool replacementRefQueryFailed = replacementRefs is null;
         bool hasReplacementRefs = !string.IsNullOrWhiteSpace(replacementRefs);
 
-        var trackedStatus = ReadGitRawText(gitRoot!, "status --porcelain=v1 -z --untracked-files=no");
+        var trackedStatus = ReadGitRawText(gitRoot!, "status --porcelain=v1 -z --untracked-files=no --ignore-submodules=none");
         var hasWriterContext = cleanTrackedGeneratedProvenanceState is not null
             && !string.IsNullOrWhiteSpace(msiReservationOwner);
         if (hasWriterContext && trackedStatus is not null)
@@ -150,9 +150,9 @@ public sealed partial class DotNetPublishPipelineRunner
         }
 
         var finalTrackedStatus = hasWriterContext
-            ? ReadGitRawText(gitRoot!, "status --porcelain=v1 -z --untracked-files=no")
+            ? ReadGitRawText(gitRoot!, "status --porcelain=v1 -z --untracked-files=no --ignore-submodules=none")
             : trackedStatus;
-        var untrackedOutput = ReadGitText(gitRoot!, "ls-files --others --exclude-standard -z");
+        var untrackedOutput = ReadGitRawText(gitRoot!, "ls-files --others --exclude-standard -z");
         var statusChangedDuringVerification = hasWriterContext
             && !string.Equals(trackedStatus, finalTrackedStatus, StringComparison.Ordinal);
         string[] bundleSourceInputs = EnumerateBundleSourceInputs(buildPlan);
@@ -185,8 +185,8 @@ public sealed partial class DotNetPublishPipelineRunner
             buildStep);
         var postEvaluationTrackedStatus = ReadGitRawText(
             gitRoot!,
-            "status --porcelain=v1 -z --untracked-files=no");
-        var postEvaluationUntrackedOutput = ReadGitText(
+            "status --porcelain=v1 -z --untracked-files=no --ignore-submodules=none");
+        var postEvaluationUntrackedOutput = ReadGitRawText(
             gitRoot!,
             "ls-files --others --exclude-standard -z");
         var postEvaluationRevision = ReadGitText(projectRoot, "rev-parse HEAD");
@@ -218,43 +218,45 @@ public sealed partial class DotNetPublishPipelineRunner
             projectRoot,
             allGeneratedPaths,
             allExplicitInputPaths);
-        bool untrustedExplicitInput = HasUntrackedOrIgnoredExplicitInputs(
+        bool untrustedExplicitInput = HasUntrustedExplicitInputs(
             projectRoot,
             gitRoot!,
             allExplicitInputPaths,
-            trustedExternalInputPaths);
+            trustedExternalInputPaths,
+            new HashSet<string>(untrackedSourceFiles, SourceTreeLocalChanges.PathComparer));
         string[] untrustedBuildInputs = FindUntrustedBuildInputs(
             projectRoot,
             gitRoot!,
             allGeneratedPaths,
             dirtyScope);
         bool untrustedIgnoredBuildInput = untrustedBuildInputs.Length > 0;
-        var dirtyReasons = new List<string>();
+        // Integrity failures include inputs the source snapshot cannot safely account for.
+        var integrityReasons = new List<string>();
         if (trackedStatus is null || postEvaluationTrackedStatus is null)
-            dirtyReasons.Add("tracked Git status query failed");
+            integrityReasons.Add("tracked Git status query failed");
         if (replacementRefQueryFailed)
-            dirtyReasons.Add("Git replacement-ref query failed");
+            integrityReasons.Add("Git replacement-ref query failed");
         if (hasReplacementRefs)
-            dirtyReasons.Add("Git replacement refs are active");
+            integrityReasons.Add("Git replacement refs are active");
         if (untrackedOutput is null || postEvaluationUntrackedOutput is null)
-            dirtyReasons.Add("untracked Git status query failed");
+            integrityReasons.Add("untracked Git status query failed");
         if (statusChangedDuringVerification)
-            dirtyReasons.Add("Git status changed during provenance verification");
+            integrityReasons.Add("Git status changed during provenance verification");
         if (revisionChangedDuringVerification)
-            dirtyReasons.Add("Git HEAD changed during provenance verification");
+            integrityReasons.Add("Git HEAD changed during provenance verification");
         if (generatedOutputOverlapsInput)
-            dirtyReasons.Add("a generated output overlaps a release input");
+            integrityReasons.Add("a generated output overlaps a release input");
         if (trackedSourceChanges is null)
-            dirtyReasons.Add("tracked Git status could not be parsed");
+            integrityReasons.Add("tracked Git status could not be parsed");
         if (untrustedExplicitInput)
-            dirtyReasons.Add("an explicit release input is untracked, ignored, external, or traverses a reparse point");
+            integrityReasons.Add("an explicit release input is ignored, external, linked, or could not be verified");
         if (untrustedIgnoredBuildInput)
         {
             const int maximumReportedBuildInputs = 10;
             string summary = string.Join(", ", untrustedBuildInputs.Take(maximumReportedBuildInputs));
             if (untrustedBuildInputs.Length > maximumReportedBuildInputs)
                 summary += $" (+{untrustedBuildInputs.Length - maximumReportedBuildInputs} more)";
-            dirtyReasons.Add("untrusted evaluated build input(s): " + summary);
+            integrityReasons.Add("untrusted evaluated build input(s): " + summary);
         }
         bool? dirty = trackedStatus is null || untrackedOutput is null ||
                       replacementRefQueryFailed ||
@@ -280,18 +282,23 @@ public sealed partial class DotNetPublishPipelineRunner
             .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
+        string[] dirtyPaths = (trackedSourceChanges ?? Array.Empty<string>())
+            .Concat(untrackedSourceFiles)
+            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .ToArray();
+        // Local changes present now are allowed; later checks reject only changes made after this point.
+        var localChanges = buildPlan is { UseControlledSourceProvenance: false }
+            ? null
+            : SourceTreeLocalChanges.Capture(gitRoot!, dirtyPaths);
         return new SourceProvenance(
             string.IsNullOrWhiteSpace(revision) ? null : revision,
             dirty,
-            (trackedSourceChanges ?? Array.Empty<string>())
-                .Concat(untrackedSourceFiles)
-                .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-                .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-                .ToArray(),
-            dirtyReasons.ToArray(),
+            dirtyPaths,
+            integrityReasons.ToArray(),
             dirtyScope.NoBuildPublishInputs,
             publishInputFiles,
-            validateCurrentSourceWithTrackedGeneratedPaths: buildPlan is { UseControlledSourceProvenance: false }
+            validateCurrentSourceWithTrackedGeneratedPaths: localChanges is null
                 ? null
                 : additionalTrackedGeneratedPaths =>
                 ValidateCurrentSourceProvenance(
@@ -302,7 +309,9 @@ public sealed partial class DotNetPublishPipelineRunner
                     allGeneratedPaths,
                     trackedGeneratedPathArray.Concat(
                         additionalTrackedGeneratedPaths ?? Array.Empty<string>()),
-                    dirtyScope));
+                    dirtyScope,
+                    localChanges),
+            integrityReasons: integrityReasons.ToArray());
     }
 
     private static bool HasGeneratedOutputInputOverlap(
@@ -338,11 +347,12 @@ public sealed partial class DotNetPublishPipelineRunner
         return false;
     }
 
-    private static bool HasUntrackedOrIgnoredExplicitInputs(
+    private static bool HasUntrustedExplicitInputs(
         string projectRoot,
         string gitRoot,
         IEnumerable<string>? explicitInputPaths,
-        IEnumerable<string>? trustedExternalInputPaths)
+        IEnumerable<string>? trustedExternalInputPaths,
+        HashSet<string> capturedUntrackedPaths)
     {
         var trustedExternalInputs = new HashSet<string>(
             (trustedExternalInputPaths ?? Array.Empty<string>())
@@ -365,7 +375,8 @@ public sealed partial class DotNetPublishPipelineRunner
             }
             if (HasReparsePointBelowRoot(fullPath, gitRoot))
                 return true;
-            if (ReadGitRawText(gitRoot, $"ls-files --error-unmatch -- {QuoteLiteralGitPath(relative!)}") is null)
+            if (!capturedUntrackedPaths.Contains(relative!) &&
+                ReadGitRawText(gitRoot, $"ls-files --error-unmatch -- {QuoteLiteralGitPath(relative!)}") is null)
                 return true;
         }
         return false;
@@ -523,7 +534,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return false;
     }
 
-    private static IEnumerable<string> EnumerateGeneratedProvenancePaths(
+    internal static IEnumerable<string> EnumerateGeneratedProvenancePaths(
         DotNetPublishPlan plan,
         IEnumerable<DotNetPublishArtefactResult> artefacts,
         IEnumerable<DotNetPublishStorePackageResult> storePackages,
@@ -676,7 +687,7 @@ public sealed partial class DotNetPublishPipelineRunner
             return Array.Empty<string>();
         trackedStatus ??= ReadGitRawText(
             gitRoot!,
-            "status --porcelain=v1 -z --untracked-files=no");
+            "status --porcelain=v1 -z --untracked-files=no --ignore-submodules=none");
         if (trackedStatus is null)
             return Array.Empty<string>();
 
@@ -733,7 +744,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 return false;
 
             var status = record.Substring(0, 2);
-            var path = record.Substring(3).Replace('\\', '/').TrimStart('/');
+            var path = SourceTreeLocalChanges.NormalizeGitPath(record.Substring(3));
             if (string.Equals(path, gitRelativePath, comparison))
                 return string.Equals(status, expectedStatus, StringComparison.Ordinal);
 
@@ -807,7 +818,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (string.IsNullOrWhiteSpace(gitRoot))
             return Array.Empty<string>();
 
-        var trackedOutput = ReadGitRawText(gitRoot!, "status --porcelain=v1 -z --untracked-files=no");
+        var trackedOutput = ReadGitRawText(gitRoot!, "status --porcelain=v1 -z --untracked-files=no --ignore-submodules=none");
         if (trackedOutput is null || !TryParseTrackedStatusPaths(trackedOutput, out var changedPaths))
             return Array.Empty<string>();
 
@@ -848,7 +859,7 @@ public sealed partial class DotNetPublishPipelineRunner
             }
 
             var status = record.Substring(0, 2);
-            parsed.Add(record.Substring(3).Replace('\\', '/').TrimStart('/'));
+            parsed.Add(SourceTreeLocalChanges.NormalizeGitPath(record.Substring(3)));
             bool renameOrCopy = status.IndexOf('R') >= 0 || status.IndexOf('C') >= 0;
             if (!renameOrCopy)
                 continue;
@@ -859,7 +870,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 return false;
             }
 
-            parsed.Add(records[index].Replace('\\', '/').TrimStart('/'));
+            parsed.Add(SourceTreeLocalChanges.NormalizeGitPath(records[index]));
         }
 
         paths = parsed.ToArray();
@@ -1004,12 +1015,14 @@ public sealed partial class DotNetPublishPipelineRunner
             NoBuildPublishInput[]? noBuildPublishInputs = null,
             string[]? publishInputFiles = null,
             Action? validateCurrentSource = null,
-            Action<IEnumerable<string>?>? validateCurrentSourceWithTrackedGeneratedPaths = null)
+            Action<IEnumerable<string>?>? validateCurrentSourceWithTrackedGeneratedPaths = null,
+            string[]? integrityReasons = null)
         {
             Revision = revision;
             Dirty = dirty;
             DirtyPaths = dirtyPaths ?? Array.Empty<string>();
             DirtyReasons = dirtyReasons ?? Array.Empty<string>();
+            IntegrityReasons = integrityReasons ?? Array.Empty<string>();
             NoBuildPublishInputs = noBuildPublishInputs ?? Array.Empty<NoBuildPublishInput>();
             PublishInputFiles = publishInputFiles ?? Array.Empty<string>();
             _validateCurrentSource = validateCurrentSource;
@@ -1024,6 +1037,17 @@ public sealed partial class DotNetPublishPipelineRunner
         public string[] DirtyPaths { get; }
 
         public string[] DirtyReasons { get; }
+
+        /// <summary>
+        /// Dirty reasons that are not ordinary local changes: Git failures, replacement refs, or
+        /// source changes observed while provenance was being read. These still block a release.
+        /// </summary>
+        public string[] IntegrityReasons { get; }
+
+        /// <summary>
+        /// True when the source state cannot be trusted for reasons other than local changes.
+        /// </summary>
+        public bool HasIntegrityFailure => Dirty is null || IntegrityReasons.Length > 0;
 
         internal NoBuildPublishInput[] NoBuildPublishInputs { get; }
 
