@@ -65,7 +65,7 @@ public sealed partial class DotNetNuGetClient
         try
         {
             pushContext = PreparePushExecutionContext(request);
-            var pushTimeout = ResolvePushTimeout(request.Timeout, _defaultTimeout, PushPayloadBytes(pushContext.Value.PackagePath));
+            var pushTimeout = ResolvePushTimeout(request.Timeout, _defaultTimeout, PushPayloadBytes(pushContext.Value.PackagePath, request.SuppressCompanionSymbols));
             File.WriteAllText(
                 responseFilePath,
                 BuildPushResponseFileContent(
@@ -260,12 +260,12 @@ public sealed partial class DotNetNuGetClient
         return sizeBased > defaultTimeout ? sizeBased : defaultTimeout;
     }
 
-    // A staged push sends the package and its companion symbols in one command.
-    private static long PushPayloadBytes(string packagePath)
+    // A staged push sends the package and its companion symbols in one command, unless symbols are suppressed.
+    private static long PushPayloadBytes(string packagePath, bool suppressCompanionSymbols)
     {
         long total = 0;
         var symbolsPath = Path.ChangeExtension(packagePath, ".snupkg");
-        var paths = string.Equals(symbolsPath, packagePath, StringComparison.OrdinalIgnoreCase)
+        var paths = suppressCompanionSymbols || string.Equals(symbolsPath, packagePath, StringComparison.OrdinalIgnoreCase)
             ? new[] { packagePath }
             : new[] { packagePath, symbolsPath };
         foreach (var path in paths)
