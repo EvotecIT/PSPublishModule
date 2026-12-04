@@ -79,9 +79,6 @@ namespace PowerForge.Generators.Fluent {
                 if (method.MethodKind != MethodKind.Ordinary || method.IsStatic) {
                     return "it must be an ordinary instance method";
                 }
-                if (method.IsGenericMethod) {
-                    return "it must not be generic";
-                }
                 if (method.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal)) {
                     return "it must be public or internal";
                 }
@@ -90,6 +87,16 @@ namespace PowerForge.Generators.Fluent {
                 }
                 if (!SyntaxFacts.IsValidIdentifier(name)) {
                     return "'" + name + "' is not a valid C# method name";
+                }
+                // The generated method repeats the type parameters and their constraints, and callers write the call without type
+                // arguments (the receiver's own type parameter comes first), so each must be inferred from a value parameter.
+                foreach (ITypeParameterSymbol typeParameter in method.TypeParameters) {
+                    if (!method.Parameters.Any(parameter => Mentions(parameter.Type, typeParameter))) {
+                        return "type parameter '" + typeParameter.Name + "' isn't used by any parameter, so a call can't infer it; take a value of that type";
+                    }
+                    if (typeParameter.ConstraintTypes.FirstOrDefault(constraint => !IsPublicType(constraint)) is ITypeSymbol hidden) {
+                        return "type parameter '" + typeParameter.Name + "' is constrained to '" + hidden.ToDisplayString() + "', which the public fluent method can't expose; make that type public";
+                    }
                 }
                 foreach (IParameterSymbol parameter in method.Parameters) {
                     if (parameter.Type is IPointerTypeSymbol or IFunctionPointerTypeSymbol) {
@@ -109,6 +116,13 @@ namespace PowerForge.Generators.Fluent {
                 }
                 return null;
             }
+
+            internal static bool Mentions(ITypeSymbol type, ITypeParameterSymbol parameter) => type switch {
+                ITypeParameterSymbol candidate => SymbolEqualityComparer.Default.Equals(candidate, parameter),
+                IArrayTypeSymbol array => Mentions(array.ElementType, parameter),
+                INamedTypeSymbol named => named.TypeArguments.Any(argument => Mentions(argument, parameter)),
+                _ => false
+            };
 
             // Whether a type can appear in a public signature: public all the way out, with public type arguments.
             private static bool IsPublicType(ITypeSymbol type) {
@@ -219,6 +233,13 @@ namespace PowerForge.Generators.Fluent {
                         }
                         return;
                     }
+                    if (method.TypeParameters.FirstOrDefault(t => _type.IsSealed && _type.TypeParameters.Any(own => own.Name == t.Name)) is ITypeParameterSymbol shadow) {
+                        if (_emitter._reportedMutators.Add(method.OriginalDefinition)) {
+                            _emitter._output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.InvalidMutator, location ?? Location.None, method.ContainingType.Name, method.Name,
+                                "type parameter '" + shadow.Name + "' is also a type parameter of '" + _type.Name + "', which the generated method declares; rename it"));
+                        }
+                        return;
+                    }
                     if (name == _fluentClass) {
                         if (_emitter._reportedMutators.Add(method.OriginalDefinition)) {
                             _emitter._output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.InvalidMutator, location ?? Location.None, method.ContainingType.Name, method.Name,
@@ -236,7 +257,8 @@ namespace PowerForge.Generators.Fluent {
                     bool ambiguous = conflict == DefaultConflict.Receiver;
                     bool argless = !ambiguous && !Taken(name);
                     bool boolSwitch = method.Parameters.Length == 1 && IsBool(method.Parameters[0].Type) && !method.Parameters[0].IsOptional;
-                    bool hasShortForm = method.Parameters.Length > 0 && (boolSwitch || method.Parameters.All(p => p.IsOptional || p.IsParams));
+                    // A generic method can't infer its type arguments from name(), so it never answers it.
+                    bool hasShortForm = !method.IsGenericMethod && method.Parameters.Length > 0 && (boolSwitch || method.Parameters.All(p => p.IsOptional || p.IsParams));
                     bool switchLike = argless && boolSwitch;
                     bool shortForm = argless && hasShortForm;
                     if (shortForm && !_generated.Add(name + "()")) {
@@ -255,6 +277,10 @@ namespace PowerForge.Generators.Fluent {
                         string text = DocText(method, "param", parameter.Name) ?? "The value.";
                         doc.Append("        /// <param name=\"").Append(parameter.Name).Append("\">").Append(text).Append(switchLike ? " True when omitted." : string.Empty).Append("</param>\n");
                     }
+                    foreach (ITypeParameterSymbol typeParameter in method.TypeParameters) {
+                        doc.Append("        /// <typeparam name=\"").Append(typeParameter.Name).Append("\">")
+                            .Append(DocText(method, "typeparam", typeParameter.Name) ?? "The type of the value.").Append("</typeparam>\n");
+                    }
                     doc.Append("        /// <returns>The same instance.</returns>\n");
                     string target = _via == null ? _receiver : InlineTarget(_via);
                     // Through the declaring type, so a method of the same name a derived type declares with new can't take the call.
@@ -265,14 +291,20 @@ namespace PowerForge.Generators.Fluent {
                     // A dynamic argument would bind at run time, possibly to another overload; as object it binds to this method.
                     string arguments = string.Join(", ", method.Parameters.Select(p => (p.Type.TypeKind != TypeKind.Dynamic ? string.Empty
                         : _emitter.Nullable && p.Type.NullableAnnotation != NullableAnnotation.NotAnnotated ? "(object?)" : "(object)") + Escape(p.Name)));
-                    string statements = "            " + target + "." + Escape(method.Name) + "(" + arguments + ");\n";
+                    // The type arguments are passed on explicitly, so the call binds to this method and not to an overload they'd also fit.
+                    string typeArguments = TypeParameterList(method);
+                    string constraints = Constraints(method.TypeParameters);
+                    string call = target + "." + Escape(method.Name) + typeArguments;
+                    string statements = "            " + call + "(" + arguments + ");\n";
                     string documentation = doc.ToString();
                     AppendMethod(documentation, name, string.Concat(method.Parameters.Select(p =>
-                        MutatorParameter(p, switchLike, requireValue && p.Ordinal == 0, splitParams))), statements, declaringReceiver: inheritedDefault);
+                        MutatorParameter(p, switchLike, requireValue && p.Ordinal == 0, splitParams))), statements, declaringReceiver: inheritedDefault,
+                        typeParameters: typeArguments, constraints: constraints);
                     if (inheritedDefault) { return; }
                     if (declaringDefault) {
                         AppendMethod(documentation, name, string.Concat(method.Parameters.Select(p =>
-                            MutatorParameter(p, switchLike, required: false, splitParams: false))), statements, declaringReceiver: true);
+                            MutatorParameter(p, switchLike, required: false, splitParams: false))), statements, declaringReceiver: true,
+                            typeParameters: typeArguments, constraints: constraints);
                     }
                     if (!_type.IsSealed && conflict != DefaultConflict.None && hasShortForm) { ConditionalDefaults.Add(signature, (method, _via)); }
                     EmittedMutators.Add(signature, (method, _via));
@@ -297,7 +329,7 @@ namespace PowerForge.Generators.Fluent {
                             + "        /// <param name=\"items\">The other items.</param>\n"
                             + "        /// <returns>The same instance.</returns>\n";
                         AppendMethod(itemsDoc, name, ", " + element + " item, params " + arrayType + " items",
-                            items + "            " + target + "." + Escape(method.Name) + "(value);\n");
+                            items + "            " + call + "(value);\n", typeParameters: typeArguments, constraints: constraints);
                     } else if (splitParams && CollectionElement(method.Parameters[0].Type) is ITypeSymbol item
                         && Claim(location, member, name, item, Compilation.CreateArrayTypeSymbol(item))) {
                         // A params collection (List<T>, IEnumerable<T>, a span) gets the same at-least-one-item overload, built with
@@ -311,9 +343,12 @@ namespace PowerForge.Generators.Fluent {
                         AppendMethod(itemsDoc, name, ", " + element + " item, params " + element + "[] items",
                             // Typed first, so overload resolution picks the marked method, not another overload the expression converts to.
                             "            " + method.Parameters[0].Type.ToDisplayString(TypeFormat) + " value = [item, .. (items ?? global::System.Array.Empty<" + element + ">())];\n"
-                            + "            " + target + "." + Escape(method.Name) + "(value);\n");
+                            + "            " + call + "(value);\n", typeParameters: typeArguments, constraints: constraints);
                     }
                 }
+
+                private static string TypeParameterList(IMethodSymbol method) =>
+                    method.TypeParameters.Length == 0 ? string.Empty : "<" + string.Join(", ", method.TypeParameters.Select(t => Escape(t.Name))) + ">";
 
                 private string MutatorParameter(IParameterSymbol parameter, bool switchLike, bool required, bool splitParams) {
                     string? fallback = required ? null : switchLike ? "true" : Emitter.DefaultLiteral(parameter);

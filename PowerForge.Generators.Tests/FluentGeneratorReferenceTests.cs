@@ -412,6 +412,10 @@ public sealed class FluentGeneratorReferenceTests {
                     public string? Title { get; set; }
                     [FluentInline]
                     public ChartOptions Options { get; } = new ChartOptions();
+                    public string Series = "";
+                    // A generic mutator's extension declares <TSelf, T>; derived types still reuse it.
+                    [FluentMutator]
+                    public void SetSeries<T>(T series) where T : class { Series += series + ";"; }
                 }
             }
             """;
@@ -436,9 +440,9 @@ public sealed class FluentGeneratorReferenceTests {
 
                 public static class Usage {
                     public static object[] Run() {
-                        Pie pie = new Pie().Title("Share").Theme("dark").Slices(3);
-                        Donut donut = new Donut().Theme("muted").Hole(2).Title("Ring").Slices(4);
-                        return new object[] { pie.Title!, pie.Options.Theme, pie.Slices, donut.Title!, donut.Options.Theme, donut.Hole, donut.Slices };
+                        Pie pie = new Pie().Title("Share").Theme("dark").Series("a").Slices(3);
+                        Donut donut = new Donut().Theme("muted").Hole(2).Series("b").Title("Ring").Slices(4);
+                        return new object[] { pie.Title!, pie.Options.Theme, pie.Slices, donut.Title!, donut.Options.Theme, donut.Hole, donut.Slices, pie.Series + donut.Series };
                     }
                 }
             }
@@ -446,7 +450,7 @@ public sealed class FluentGeneratorReferenceTests {
         (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = TestCompiler.Run(consumer, LanguageVersion.Latest, null,
             new[] { MetadataReference.CreateFromImage(image.ToArray()) }, new FluentGenerator());
         Assert.Empty(diagnostics);
-        Assert.Equal(new object[] { "Share", "dark", 3, "Ring", "muted", 2, 4 }, ExecuteWith(compilation, image.ToArray()));
+        Assert.Equal(new object[] { "Share", "dark", 3, "Ring", "muted", 2, 4, "a;b;" }, ExecuteWith(compilation, image.ToArray()));
     }
 
     [Fact]

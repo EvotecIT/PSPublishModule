@@ -367,7 +367,8 @@ namespace PowerForge.Generators.Fluent {
                     parameters.UnionWith(emitter._settings.Prefixed ? Enumerable.Empty<string>() : new[] { type }.Concat(Properties(type)
                         .Select(p => CoveredByBase(p, includeHiddenInline: true) ? OriginalProperty(p) : p)
                         .Where(p => Attribute(p, FluentAttributes.Inline) != null).Select(p => p.Type).OfType<INamedTypeSymbol>())
-                        .SelectMany(t => emitter.Mutators(t)).SelectMany(mutator => mutator.Method.Parameters).Select(parameter => parameter.Name));
+                        .SelectMany(t => emitter.Mutators(t)).SelectMany(mutator => mutator.Method.Parameters.Select(parameter => parameter.Name)
+                            .Concat(mutator.Method.TypeParameters.Select(typeParameter => typeParameter.Name))));
                     if (!emitter._settings.Prefixed) {
                         parameters.UnionWith(InheritedDefaultParameterNames());
                     }
@@ -605,12 +606,17 @@ namespace PowerForge.Generators.Fluent {
                         name, ", global::System.Action<" + optionType + "> configure", statements);
                 }
 
-                private void AppendMethod(string doc, string name, string parameters, string statements, bool declaringReceiver = false) {
+                // typeParameters ("<T, U>") and constraints are a generic mutator's own, declared after the receiver's.
+                private void AppendMethod(string doc, string name, string parameters, string statements, bool declaringReceiver = false, string typeParameters = "", string constraints = "") {
                     string self = declaringReceiver ? _type.ToDisplayString(TypeFormat) : _self;
                     bool omitReceiverParameter = declaringReceiver && !_type.IsSealed;
+                    string generic = omitReceiverParameter ? string.Empty : _generic;
+                    if (typeParameters.Length > 0) {
+                        generic = generic.Length == 0 ? typeParameters : generic.Substring(0, generic.Length - 1) + ", " + typeParameters.Substring(1);
+                    }
                     _body.Append(doc).Append("        public static ").Append(self).Append(' ').Append(Escape(name))
-                        .Append(omitReceiverParameter ? string.Empty : _generic).Append("(this ").Append(self).Append(' ').Append(_receiver)
-                        .Append(parameters).Append(')').Append(omitReceiverParameter ? string.Empty : _constraint).Append(" {\n")
+                        .Append(generic).Append("(this ").Append(self).Append(' ').Append(_receiver)
+                        .Append(parameters).Append(')').Append(omitReceiverParameter ? string.Empty : _constraint).Append(constraints).Append(" {\n")
                         .Append(statements)
                         .Append("            return ").Append(_receiver).Append(";\n        }\n\n");
                     _methods++;
@@ -692,13 +698,6 @@ namespace PowerForge.Generators.Fluent {
                         && parameters.Select((parameter, index) => SymbolEqualityComparer.Default.Equals(parameter, m.Parameters[index + offset].Type)).All(equal => equal);
                 });
 
-                private static bool Mentions(ITypeSymbol type, ITypeParameterSymbol parameter) => type switch {
-                    ITypeParameterSymbol candidate => SymbolEqualityComparer.Default.Equals(candidate, parameter),
-                    IArrayTypeSymbol array => Mentions(array.ElementType, parameter),
-                    INamedTypeSymbol named => named.TypeArguments.Any(argument => Mentions(argument, parameter)),
-                    _ => false
-                };
-
                 private INamedTypeSymbol Action(ITypeSymbol argument) => Compilation.GetTypeByMetadataName("System.Action`1")!.Construct(argument);
 
                 private string Member(IPropertySymbol property) =>
@@ -740,10 +739,12 @@ namespace PowerForge.Generators.Fluent {
                     return "            if (" + Member(property) + " == null) { throw new global::System.InvalidOperationException(\"" + property.Name + " is not set.\"); }\n";
                 }
 
-                // The type's own constraints, repeated on methods of a sealed generic model.
-                private string Constraints(INamedTypeSymbol type) {
+                private string Constraints(INamedTypeSymbol type) => Constraints(type.TypeParameters);
+
+                // The where clauses as declared: a sealed generic model's own, repeated on its methods, or a generic mutator's.
+                private string Constraints(IEnumerable<ITypeParameterSymbol> typeParameters) {
                     StringBuilder text = new StringBuilder();
-                    foreach (ITypeParameterSymbol parameter in type.TypeParameters) {
+                    foreach (ITypeParameterSymbol parameter in typeParameters) {
                         List<string> parts = new List<string>();
                         if (parameter.HasReferenceTypeConstraint) { parts.Add(_emitter.Nullable && parameter.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.Annotated ? "class?" : "class"); }
                         if (parameter.HasUnmanagedTypeConstraint) { parts.Add("unmanaged"); } else if (parameter.HasValueTypeConstraint) { parts.Add("struct"); }
