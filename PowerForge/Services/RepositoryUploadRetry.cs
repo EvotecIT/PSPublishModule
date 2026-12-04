@@ -34,8 +34,7 @@ internal static class RepositoryUploadRetry
            (uri.Host.Equals("www.powershellgallery.com", StringComparison.OrdinalIgnoreCase) ||
             uri.Host.Equals("powershellgallery.com", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>A null result means the exact package was observed after an ambiguous upload.</summary>
-    internal static RepositoryPublishResult? Execute(
+    internal static RepositoryPublishResult Execute(
         Func<RepositoryPublishResult> upload,
         Func<bool> exactVersionExists,
         Action<RepositoryPublishDiagnosticException>? attemptFailed,
@@ -104,20 +103,17 @@ internal static class RepositoryUploadRetry
                         "The Gallery upload outcome could not be verified.", "Run Publish again to verify the exact version.", error);
                 }
                 if (published)
-                {
-                    if (!initiallyAbsent)
-                        throw new ReleasePreflightException("The exact Gallery version exists, but this upload could not be confirmed.",
-                            "Check the published package before choosing a new version or restarting the release.", error);
-                    logger.ReleaseStatus(ReleaseStatusKind.Success, "PowerShell Gallery",
-                        "Exact version is already published · continuing the release.");
-                    return null;
-                }
-                initiallyAbsent = true;
+                    throw UnverifiedPublishedVersion(error);
+
                 logger.ReleaseStatus(ReleaseStatusKind.Info, "PowerShell Gallery",
                     $"Exact version is absent · retrying upload ({attempt + 2}/{Backoff.Length + 1}).");
             }
         }
     }
+
+    internal static ReleasePreflightException UnverifiedPublishedVersion(Exception? cause = null)
+        => new("The exact Gallery version exists, but this release's package could not be confirmed.",
+            "Compare the published package with the intended payload before restarting the release. Use a new version if the payload differs.", cause);
 
     private static bool IsLookupFailure(Exception error)
         => error is HttpRequestException or OperationCanceledException or System.IO.IOException or

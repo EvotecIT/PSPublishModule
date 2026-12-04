@@ -8,8 +8,10 @@ namespace PowerForge.Tests;
 
 public sealed partial class ModulePipelineUnifiedReleaseTests
 {
-    [Fact]
-    public void Run_DoesNotTrustUnattemptedExistingModuleVersionOnResume()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Run_DoesNotTrustUnverifiedGalleryVersionOnResume(bool attemptedUpload)
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
         var firstStagingPath = Path.Combine(Path.GetTempPath(), "PowerForge.Tests.Staging", Guid.NewGuid().ToString("N"));
@@ -24,9 +26,12 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             var existingPolicies = new List<bool>();
             var hosted = new FakeHostedOperations(new List<string>())
             {
+                ModulePublishAction = (_, _) => throw new InvalidOperationException("Gallery upload timed out."),
                 ModulePublishVersionPreflightWithExistingPolicy = (_, _, allowExistingExactVersion) =>
                 {
                     existingPolicies.Add(allowExistingExactVersion);
+                    if (attemptedUpload && existingPolicies.Count == 1)
+                        return ModulePublishVersionPreflightResult.Available;
                     if (!allowExistingExactVersion)
                     {
                         throw new InvalidOperationException("The synchronized module version already exists.");
@@ -49,17 +54,26 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                     configPath,
                     includePackage: false);
 
+            ModulePipelineSpec CreateSpec(string stagingPath)
+            {
+                var spec = CreateGalleryReleaseSpec(root.FullName, stagingPath, moduleName);
+                var publish = spec.Segments.OfType<ConfigurationPublishSegment>().Single().Configuration;
+                publish.RepositoryName = "PSGallery";
+                publish.ApiKey = "test-gallery-key";
+                return spec;
+            }
+
             var firstRunner = CreateRunner(hosted, ExecutePackageBuild);
             var firstException = Assert.Throws<InvalidOperationException>(() => firstRunner.Run(
-                CreateGalleryReleaseSpec(root.FullName, firstStagingPath, moduleName)));
-            Assert.Contains("already exists", firstException.Message, StringComparison.OrdinalIgnoreCase);
+                CreateSpec(firstStagingPath)));
+            Assert.Contains(attemptedUpload ? "timed out" : "already exists", firstException.Message, StringComparison.OrdinalIgnoreCase);
 
             var secondRunner = CreateRunner(hosted, ExecutePackageBuild);
-            var secondException = Assert.Throws<InvalidOperationException>(() => secondRunner.Run(
-                CreateGalleryReleaseSpec(root.FullName, secondStagingPath, moduleName)));
+            var secondException = Assert.ThrowsAny<InvalidOperationException>(() => secondRunner.Run(
+                CreateSpec(secondStagingPath)));
 
-            Assert.Contains("already exists", secondException.Message, StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(new[] { false, false }, existingPolicies);
+            Assert.Contains(attemptedUpload ? "package could not be confirmed" : "already exists", secondException.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(new[] { false, attemptedUpload }, existingPolicies);
             Assert.Empty(hosted.PublishedModuleVersions);
         }
         finally

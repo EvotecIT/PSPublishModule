@@ -1,0 +1,27 @@
+<Project>
+  <!--
+    Puts the PowerForge module loader where a generated source bootstrapper looks for it:
+    <development binary root>/PowerForge.ModuleLoader/{Core,Desktop}/PowerForge.ModuleLoader.V4.dll.
+    The development binary root defaults to the project's bin folder. Set PowerForgeModuleLoaderDirectory
+    when the module build points its development binaries somewhere else, or PowerForgeCopyModuleLoader
+    to false to skip the copy.
+  -->
+  <PropertyGroup>
+    <PowerForgeModuleLoaderDirectory Condition=" '$(PowerForgeModuleLoaderDirectory)' == '' ">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseOutputPath)', 'PowerForge.ModuleLoader'))</PowerForgeModuleLoaderDirectory>
+    <PowerForgeModuleLoaderDirectory>$([MSBuild]::EnsureTrailingSlash('$(PowerForgeModuleLoaderDirectory)'))</PowerForgeModuleLoaderDirectory>
+    <PowerForgeModuleLoaderSource>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'tools', 'loader'))</PowerForgeModuleLoaderSource>
+  </PropertyGroup>
+
+  <!-- Every target framework of a module copies the same files; unchanged files are skipped. -->
+  <Target Name="CopyPowerForgeModuleLoader" AfterTargets="Build" Condition=" '$(PowerForgeCopyModuleLoader)' != 'false' ">
+    <ItemGroup>
+      <PowerForgeModuleLoaderFile Include="$(PowerForgeModuleLoaderSource)**\*.dll" />
+    </ItemGroup>
+    <Error Condition=" '@(PowerForgeModuleLoaderFile)' == '' " Text="The PowerForge.ModuleLoader package has no loader files under $(PowerForgeModuleLoaderSource)." />
+    <Copy SourceFiles="@(PowerForgeModuleLoaderFile)"
+          DestinationFiles="@(PowerForgeModuleLoaderFile->'$(PowerForgeModuleLoaderDirectory)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Retries="10"
+          RetryDelayMilliseconds="200" />
+  </Target>
+</Project>

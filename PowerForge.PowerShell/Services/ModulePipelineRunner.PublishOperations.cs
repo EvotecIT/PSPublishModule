@@ -297,7 +297,7 @@ public sealed partial class ModulePipelineRunner
         }
 
         var modulePublishes = (plan.Publishes ?? Array.Empty<ConfigurationPublishSegment>())
-            .Where(static publish => publish?.Configuration?.Destination == PublishDestination.PowerShellGallery)
+            .Where(static publish => publish?.Configuration is { Enabled: true, Destination: PublishDestination.PowerShellGallery })
             .ToArray();
         if (modulePublishes.Length == 0)
         {
@@ -331,6 +331,9 @@ public sealed partial class ModulePipelineRunner
                     throw new InvalidOperationException(
                         "The synchronized module version already exists, but the coordinated release checkpoint does not record an earlier attempt for this publish operation.");
                 }
+
+                if (ModulePublisher.IsPublicGalleryPublish(publish.Configuration))
+                    throw RepositoryUploadRetry.UnverifiedPublishedVersion();
 
                 completed.Add(publish);
                 MarkSynchronizedReleaseOperationCompleted(state, operationKey, destination: "PowerShell Gallery");
@@ -428,7 +431,8 @@ public sealed partial class ModulePipelineRunner
                             plan, state, root, moduleName, finalizeSignatures: true),
                     gitHubProgress: gitHubProgress,
                     uploadFailed: state.SynchronizedReleaseCheckpoint is not null
-                        ? error => RecordCoordinatedOperationFailure(state, operationKey, destination, error)
+                        ? error => RecordCoordinatedOperationFailure(
+                            state, operationKey, destination, error, ModuleDiagnosticSecrets(plan, publish.Configuration))
                         : null);
             if (state.SynchronizedReleaseCheckpoint is not null && !result.Succeeded)
                 throw new InvalidOperationException($"{publish.Configuration.Destination} publishing did not succeed. Run Publish again to continue the release.");

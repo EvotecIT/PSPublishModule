@@ -11,7 +11,7 @@ using System.Xml.Linq;
 namespace PowerForge;
 
 public sealed partial class DotNetRepositoryReleaseService {
-    private static Dictionary<string, string> BuildExpectedVersionMap(Dictionary<string, string>? map) {
+    internal static Dictionary<string, string> BuildExpectedVersionMap(Dictionary<string, string>? map) {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (map is null) return result;
 

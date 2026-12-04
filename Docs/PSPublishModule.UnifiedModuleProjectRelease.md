@@ -103,6 +103,13 @@ guard checks the endpoint before publication and binds the GitHub tag resolved
 during preflight. If writing the receipt fails, the command reports that
 separately from the release outcome.
 
+If a managed public Gallery upload ends without confirmation, PowerForge checks
+the exact version on Gallery's CDN and compares the published package to the
+bytes it sent. A verified match completes publication. If the CDN still returns
+404 after a short indexing wait, PowerForge retries once with the same bytes
+when retries are enabled. A different package or an inconclusive readback stops
+the upload and reports the reason.
+
 In your release JSON, set `Module.RepositoryRoot` and `Packages.RootPath` relative
 to the release JSON directory. Set `Module.ConfigPath` and `Module.ManifestPath`
 relative to the module repository root. Set each version track's `AnchorProject`

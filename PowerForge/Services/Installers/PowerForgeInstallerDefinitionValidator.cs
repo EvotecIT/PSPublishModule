@@ -215,6 +215,11 @@ internal static class PowerForgeInstallerDefinitionValidator
             Require(action.Condition, $"executable action '{action.Id}' Condition");
             Require(action.Return, $"executable action '{action.Id}' Return");
             ValidateExecutableActionReturn(action);
+            if (!Enum.IsDefined(typeof(PowerForgeInstallerExecutableActionExecution), action.Execution))
+                throw new InvalidOperationException($"Executable action '{action.Id}' has an invalid Execution phase.");
+            if (action.Execution != PowerForgeInstallerExecutableActionExecution.Deferred &&
+                action.Return.Trim() is "asyncWait" or "asyncNoWait")
+                throw new InvalidOperationException($"Executable action '{action.Id}' must run synchronously during {action.Execution}.");
             if (!string.IsNullOrWhiteSpace(action.Before) && !string.IsNullOrWhiteSpace(action.After))
             {
                 throw new InvalidOperationException(

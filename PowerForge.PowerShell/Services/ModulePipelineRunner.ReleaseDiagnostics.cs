@@ -58,7 +58,14 @@ public sealed partial class ModulePipelineRunner
             FailedUtc = DateTimeOffset.UtcNow,
             Message = message
         };
-        SaveSynchronizedReleaseCheckpoint(state);
+        try
+        {
+            SaveSynchronizedReleaseCheckpoint(state);
+        }
+        catch (Exception persistenceError) when (persistenceError is IOException or UnauthorizedAccessException)
+        {
+            AppendCoordinatedReleaseLog(state, "The release checkpoint could not save the latest publication failure.");
+        }
         AppendCoordinatedReleaseLog(state, $"{destination} · attempt {attempt} failed · {message}");
         state.RecordedOperationFailure = error;
         return message;

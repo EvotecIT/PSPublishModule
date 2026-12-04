@@ -16,7 +16,7 @@ public sealed class RepositoryUploadRetryTests
         int uploads = 0;
         int reads = 0;
 
-        var actual = RepositoryUploadRetry.Execute(
+        RepositoryPublishResult Execute() => RepositoryUploadRetry.Execute(
             () =>
             {
                 events.Add("upload");
@@ -35,13 +35,15 @@ public sealed class RepositoryUploadRetryTests
         var expected = new[] { "exact version", "upload", "save failure", "wait 30", "exact version" };
         if (alreadyPublished)
         {
-            Assert.Null(actual);
+            var error = Assert.Throws<ReleasePreflightException>(() => Execute());
+            Assert.Same(failure, error.InnerException);
+            Assert.Contains("package could not be confirmed", error.Status);
             Assert.Equal(expected, events);
-            Assert.Contains(logger.Entries, entry => entry.Message.Contains("Exact version is already published"));
+            Assert.DoesNotContain(logger.Entries, entry => entry.Message.Contains("continuing the release"));
         }
         else
         {
-            Assert.Same(result, actual);
+            Assert.Same(result, Execute());
             Assert.Equal(expected.Append("upload"), events);
             Assert.Contains(logger.Entries, entry => entry.Message.Contains("retrying upload (2/3)"));
         }

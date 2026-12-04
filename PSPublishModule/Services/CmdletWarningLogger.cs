@@ -22,7 +22,9 @@ internal sealed class CmdletWarningLogger(PSCmdlet cmdlet, ILogger output, Termi
     public void Verbose(string message) => output.Verbose(message);
     public void WriteReleaseStatus(ReleaseStatusKind kind, string destination, string detail)
     {
-        if (quietReleaseOutput is not null && kind is ReleaseStatusKind.Warning or ReleaseStatusKind.Failure)
+        if (kind == ReleaseStatusKind.Warning && (cmdlet is AsyncPSCmdlet || Thread.CurrentThread.ManagedThreadId == _pipelineThread))
+            Warn($"{destination}: {detail}");
+        else if (quietReleaseOutput is not null && kind is ReleaseStatusKind.Warning or ReleaseStatusKind.Failure)
             quietReleaseOutput.WriteReleaseStatus(kind, destination, detail);
         else
             output.ReleaseStatus(kind, destination, detail);

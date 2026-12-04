@@ -479,7 +479,7 @@ public sealed class PowerForgeInstallerDialogAction
 }
 
 /// <summary>
-/// Deferred executable custom action invoked from an installed file.
+/// Transactional executable custom action invoked from an installed file.
 /// </summary>
 public sealed class PowerForgeInstallerExecutableAction
 {
@@ -491,6 +491,9 @@ public sealed class PowerForgeInstallerExecutableAction
 
     /// <summary>Formatted command-line arguments passed to the executable.</summary>
     public string Arguments { get; set; } = string.Empty;
+
+    /// <summary>Installer transaction phase in which the executable runs.</summary>
+    public PowerForgeInstallerExecutableActionExecution Execution { get; set; }
 
     /// <summary>Condition controlling both the set-data and executable custom action rows.</summary>
     public string Condition { get; set; } = "NOT REMOVE=\"ALL\"";
@@ -509,6 +512,17 @@ public sealed class PowerForgeInstallerExecutableAction
 
     /// <summary>WiX return behavior, for example check, ignore, or asyncNoWait.</summary>
     public string Return { get; set; } = "check";
+}
+
+/// <summary>Transaction phases for executable custom actions.</summary>
+public enum PowerForgeInstallerExecutableActionExecution
+{
+    /// <summary>Run in the forward install script.</summary>
+    Deferred,
+    /// <summary>Register work to run if Windows Installer rolls back the transaction.</summary>
+    Rollback,
+    /// <summary>Register work to run when Windows Installer commits the transaction.</summary>
+    Commit
 }
 
 /// <summary>

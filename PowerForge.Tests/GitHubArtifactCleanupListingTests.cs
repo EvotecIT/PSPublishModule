@@ -30,11 +30,12 @@ public sealed class GitHubArtifactCleanupListingTests
     }
 
     [Theory]
-    [InlineData("count-change")]
-    [InlineData("duplicate")]
-    [InlineData("short-page")]
-    [InlineData("excess-count")]
-    public void Prune_PersistentListingInstability_StopsAfterBoundedAttemptsWithoutDeleting(string change)
+    [InlineData("count-change", 2, 2)]
+    [InlineData("duplicate", 3, 2)]
+    [InlineData("short-page", 3, 2)]
+    [InlineData("excess-count", 3, 4)]
+    public void Prune_PersistentListingInstability_ReportsPaginationAndStopsWithoutDeleting(
+        string change, int reportedTotal, int collected)
     {
         using var handler = new ListingHandler();
         for (var attempt = 0; attempt < 3; attempt++)
@@ -44,7 +45,10 @@ public sealed class GitHubArtifactCleanupListingTests
         var failure = Assert.Throws<InvalidOperationException>(() =>
             new GitHubArtifactCleanupService(new NullLogger(), client).Prune(Spec()));
 
-        Assert.Contains("no deletions were attempted", failure.Message);
+        Assert.Contains("no deletions were attempted", failure.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("page 2", failure.Message);
+        Assert.Contains($"total_count={reportedTotal}", failure.Message);
+        Assert.Contains($"{collected} unique artifacts collected", failure.Message);
         Assert.Equal(new[] { 1, 2, 1, 2, 1, 2 }, handler.Pages);
         Assert.Empty(handler.Responses);
         Assert.Empty(handler.DeletedIds);
@@ -93,7 +97,7 @@ public sealed class GitHubArtifactCleanupListingTests
         for (var attempt = 0; attempt < 3; attempt++)
         {
             handler.Add(1, Page(3, newest, oldest), pageSize: 3);
-            handler.Add(1, Page(3, newest, replacement), pageSize: 100);
+            handler.Add(1, Page(4, newest, replacement), pageSize: 100);
         }
         using var client = new HttpClient(handler);
         var spec = Spec();
@@ -103,6 +107,8 @@ public sealed class GitHubArtifactCleanupListingTests
             new GitHubArtifactCleanupService(new NullLogger(), client).Prune(spec));
 
         Assert.Contains("artifact records changed", failure.Message);
+        Assert.Contains("page 1 (page size 3, total_count=3, 2 unique artifacts collected)", failure.Message);
+        Assert.Contains("page 1 (page size 100, total_count=4, 2 unique artifacts collected)", failure.Message);
         Assert.Empty(handler.Responses);
         Assert.Empty(handler.DeletedIds);
     }

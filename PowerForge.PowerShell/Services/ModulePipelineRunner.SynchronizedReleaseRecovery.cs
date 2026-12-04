@@ -92,7 +92,7 @@ public sealed partial class ModulePipelineRunner
         // A version pattern may advance after a partial publish.
         string? requested = DotNetRepositoryReleaseService.ResolveExpectedVersion(
             projectName!, configuration.ExpectedVersion,
-            configuration.ExpectedVersionMap ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            DotNetRepositoryReleaseService.BuildExpectedVersionMap(configuration.ExpectedVersionMap),
             configuration.ExpectedVersionMapUseWildcards, out _);
         return PackageVersionUtility.TryNormalizeExact(requested, out var normalized) ? normalized : null;
     }

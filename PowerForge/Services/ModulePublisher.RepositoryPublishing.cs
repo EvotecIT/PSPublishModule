@@ -3,6 +3,13 @@ namespace PowerForge;
 /// <content>Repository publishing workflow and dependency validation.</content>
 public sealed partial class ModulePublisher
 {
+    internal static bool IsPublicGalleryPublish(PublishConfiguration publish)
+    {
+        var (repositoryName, repository) = ResolveRepository(publish);
+        return string.Equals(repositoryName, "PSGallery", StringComparison.OrdinalIgnoreCase) &&
+            new[] { repository?.Uri, repository?.SourceUri, repository?.PublishUri }.All(RepositoryUploadRetry.IsPublicGalleryEndpoint);
+    }
+
     internal static void ValidateCoordinatedGalleryPublishKey(PublishConfiguration publish, string projectRoot)
     {
         if (publish.Enabled &&
@@ -248,15 +255,14 @@ public sealed partial class ModulePublisher
                     CancellationToken = cancellationToken
                 };
 
-            if (string.Equals(repositoryName, "PSGallery", StringComparison.OrdinalIgnoreCase) &&
-                new[] { repoConfig?.Uri, repoConfig?.SourceUri, repoConfig?.PublishUri }.All(RepositoryUploadRetry.IsPublicGalleryEndpoint))
+            if (IsPublicGalleryPublish(publish))
             {
                 var repositoryPublishResult = RepositoryUploadRetry.Execute(
                     () => _repositoryPublisher.Publish(request),
                     () => _powerShellGalleryFeed.VersionExists(plan.ModuleName, versionText, TimeSpan.FromSeconds(30)),
                     uploadFailed, _logger, cancellationToken, _repositoryRetryDelay,
                     requireInitialAbsence: uploadFailed is not null);
-                diagnosticReport = repositoryPublishResult?.DiagnosticReport;
+                diagnosticReport = repositoryPublishResult.DiagnosticReport;
             }
             else
             {
