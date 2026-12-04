@@ -439,6 +439,7 @@
     {
       "Configuration": {
         "Destination": "PowerShellGallery",
+        "Tool": "ManagedModule",
         "ApiKeyFilePath": "C:/Support/Important/PowerShellGalleryAPI.txt",
         "Enabled": true
       },

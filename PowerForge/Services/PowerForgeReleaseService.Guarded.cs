@@ -38,6 +38,7 @@ internal sealed partial class PowerForgeReleaseService
         var started = false;
         var stage = "Preflight";
         var created = new List<string>();
+        string? evidence = null;
         object outcome;
         try
         {
@@ -94,16 +95,15 @@ internal sealed partial class PowerForgeReleaseService
                 GuardedDotNetConfigurationSourcePath = dotNetConfigurationSource
             };
             var packageConfig = spec.Packages ?? throw new InvalidOperationException("Guarded release requires a packages section.");
+            if (!metadata)
+                ValidateGuardedRecoveryConfiguration(spec, moduleConfig, version);
             ApplyGuardedReleaseConfiguration(spec, operation, revision);
             var moduleName = module.ModuleName!;
             if (publish)
                 RequireGuardedConfirmation(operation);
-            if (!metadata)
-                ValidateGuardedSigning(spec, moduleConfig, summary, request.PlanOnly, Path.GetDirectoryName(source)!);
-
-            var evidence = Path.Combine(Path.GetTempPath(), "PowerForge", "ReleaseEvidence", Guid.NewGuid().ToString("N"));
+            evidence = Path.Combine(Path.GetTempPath(), "PowerForge", "ReleaseEvidence", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(evidence);
-            if (publish)
+            if (!metadata)
             {
                 var packages = PlanGuardedPackages(packageConfig, request, evidence);
                 var releaseInputs = packages.Select(project => project.CsprojPath).ToArray();
@@ -112,10 +112,15 @@ internal sealed partial class PowerForgeReleaseService
                 AssertCommittedGuardedVersion(manifest, packages, version);
                 var packageIds = packages.SelectMany(project =>
                     DotNetRepositoryReleaseService.GetToolRuntimePackageIds(project).Append(project.PackageId)).ToArray();
-                summary.GitHubRecovery = PrepareGuardedRecovery(spec, source, moduleConfig, moduleName, version, revision,
-                    packageIds, evidence, operation.CancellationToken);
-                ApplyGuardedNuGetReadback(packageConfig, request, summary.GitHubRecovery, packageIds);
-                WriteGuardedProvenance(manifest, moduleName, version, spec.GitHub!, revision, created);
+                ValidateGuardedRegistryIdentifiers(moduleName, packageIds);
+                ValidateGuardedSigning(spec, moduleConfig, summary, request.PlanOnly, Path.GetDirectoryName(source)!);
+                if (publish)
+                {
+                    summary.GitHubRecovery = PrepareGuardedRecovery(spec, source, moduleConfig, moduleName, version, revision,
+                        packageIds, evidence, operation.CancellationToken);
+                    ApplyGuardedNuGetReadback(packageConfig, request, summary.GitHubRecovery, packageIds);
+                    WriteGuardedProvenance(manifest, moduleName, version, spec.GitHub!, revision, created);
+                }
             }
 
             request.SourceInputPaths = inputs.ToArray();
@@ -163,6 +168,12 @@ internal sealed partial class PowerForgeReleaseService
                 try { File.Delete(path); }
                 catch (IOException exception) { _logger.Warn($"Could not remove release provenance '{path}': {exception.Message}"); }
                 catch (UnauthorizedAccessException exception) { _logger.Warn($"Could not remove release provenance '{path}': {exception.Message}"); }
+            }
+            if (evidence is not null && summary.EffectiveConfigPath is null)
+            {
+                try { Directory.Delete(evidence, recursive: true); }
+                catch (IOException exception) { _logger.Warn($"Could not remove release evidence '{evidence}': {exception.Message}"); }
+                catch (UnauthorizedAccessException exception) { _logger.Warn($"Could not remove release evidence '{evidence}': {exception.Message}"); }
             }
         }
 
