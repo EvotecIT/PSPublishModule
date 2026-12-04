@@ -120,7 +120,9 @@ namespace PowerForge.Generators.Fluent {
             internal static bool Mentions(ITypeSymbol type, ITypeParameterSymbol parameter) => type switch {
                 ITypeParameterSymbol candidate => SymbolEqualityComparer.Default.Equals(candidate, parameter),
                 IArrayTypeSymbol array => Mentions(array.ElementType, parameter),
-                INamedTypeSymbol named => named.TypeArguments.Any(argument => Mentions(argument, parameter)),
+                // Outer<T>.Inner names T through its containing type.
+                INamedTypeSymbol named => named.TypeArguments.Any(argument => Mentions(argument, parameter))
+                    || named.ContainingType != null && Mentions(named.ContainingType, parameter),
                 _ => false
             };
 
@@ -276,6 +278,13 @@ namespace PowerForge.Generators.Fluent {
                     foreach (IParameterSymbol parameter in method.Parameters) {
                         string text = DocText(method, "param", parameter.Name) ?? "The value.";
                         doc.Append("        /// <param name=\"").Append(parameter.Name).Append("\">").Append(text).Append(switchLike ? " True when omitted." : string.Empty).Append("</param>\n");
+                    }
+                    // Once one type parameter has a tag, documentation builds want all of them, the receiver's first.
+                    if (method.IsGenericMethod && _generic.Length > 0) {
+                        foreach (string receiverParameter in _generic.Substring(1, _generic.Length - 2).Split(new[] { ", " }, StringSplitOptions.None)) {
+                            doc.Append("        /// <typeparam name=\"").Append(receiverParameter).Append("\">")
+                                .Append(_type.IsSealed ? DocText(_type, "typeparam", receiverParameter) ?? "A type argument of the instance." : "The type of the instance.").Append("</typeparam>\n");
+                        }
                     }
                     foreach (ITypeParameterSymbol typeParameter in method.TypeParameters) {
                         doc.Append("        /// <typeparam name=\"").Append(typeParameter.Name).Append("\">")

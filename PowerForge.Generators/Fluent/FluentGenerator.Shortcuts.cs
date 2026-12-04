@@ -94,7 +94,7 @@ namespace PowerForge.Generators.Fluent {
                 }
                 HashSet<string>? result = null;
                 IEnumerable<IMethodSymbol> methods = FluentClasses(new[] { type }).SelectMany(t => t.GetMembers()).OfType<IMethodSymbol>()
-                    .Where(m => m.IsExtensionMethod && m.DeclaredAccessibility == Accessibility.Public && m.TypeParameters.Length == 1
+                    .Where(m => m.IsExtensionMethod && m.DeclaredAccessibility == Accessibility.Public && m.TypeParameters.Length >= 1
                         && m.Parameters[0].Type is ITypeParameterSymbol self && SymbolEqualityComparer.Default.Equals(self, m.TypeParameters[0])
                         && self.ConstraintTypes.Any(constraint => SymbolEqualityComparer.Default.Equals(constraint.OriginalDefinition, type)));
                 foreach (IMethodSymbol method in methods) {
