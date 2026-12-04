@@ -18,9 +18,10 @@ public sealed class ModuleLoaderPackageReferenceTests
     [Theory]
     [InlineData("3.0.198", "3.0.199", "Updated")]
     [InlineData("3.0.199", "3.0.199", "PowerForge.ModuleLoader 3.0.199 is already")]
-    public void Apply_KeepsAnInlineVersionInStep(string current, string version, string expectedMessage)
+    [InlineData("3.0.198", "3.0.199", "Updated", '\'')]
+    public void Apply_KeepsAnInlineVersionInStep(string current, string version, string expectedMessage, char quote = '"')
     {
-        var project = $"<Project>\n  <ItemGroup>\n    <PackageReference Include=\"PowerForge.ModuleLoader\" Version=\"{current}\" PrivateAssets=\"all\" />\n  </ItemGroup>\n</Project>\n";
+        var project = $"<Project>\n  <ItemGroup>\n    <PackageReference Include={quote}PowerForge.ModuleLoader{quote} Version={quote}{current}{quote} PrivateAssets=\"all\" />\n  </ItemGroup>\n</Project>\n";
 
         var updated = ModuleLoaderPackageReference.Apply(project, version, centralPackageVersions: false, out var message);
 
@@ -54,14 +55,15 @@ public sealed class ModuleLoaderPackageReferenceTests
         Assert.StartsWith("Added", message);
     }
 
-    [Fact]
-    public void Ensure_TreatsConditionalCentralManagementAsEnabled()
+    [Theory]
+    [InlineData("<Project><PropertyGroup><ManagePackageVersionsCentrally Condition=\"'$(CI)' != ''\">true</ManagePackageVersionsCentrally></PropertyGroup></Project>")]
+    [InlineData("<Project><Import Project=\"$([MSBuild]::GetPathOfFileAbove(Directory.Packages.props, $(MSBuildThisFileDirectory)..))\" /></Project>")]
+    public void Ensure_LeavesPossiblyCentralProjectsAlone(string packagesProps)
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "pf-loader-central-" + Guid.NewGuid().ToString("N"))).FullName;
         try
         {
-            File.WriteAllText(Path.Combine(root, "Directory.Packages.props"),
-                "<Project><PropertyGroup><ManagePackageVersionsCentrally Condition=\"'$(CI)' != ''\">true</ManagePackageVersionsCentrally></PropertyGroup></Project>");
+            File.WriteAllText(Path.Combine(root, "Directory.Packages.props"), packagesProps);
             var path = Path.Combine(root, "Module.csproj");
             const string project = "<Project>\n</Project>\n";
             File.WriteAllText(path, project);

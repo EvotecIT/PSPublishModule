@@ -14,13 +14,13 @@ internal static class ModuleLoaderPackageReference
     internal const string PackageId = "PowerForge.ModuleLoader";
 
     private static readonly Regex Reference = new(
-        "<PackageReference\\b[^>]*\\bInclude\\s*=\\s*\"" + Regex.Escape(PackageId) + "\"[^>]*>",
+        "<PackageReference\\b[^>]*\\bInclude\\s*=\\s*(?<quote>[\"'])" + Regex.Escape(PackageId) + "\\k<quote>[^>]*>",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex Comment = new("<!--.*?-->", RegexOptions.Singleline | RegexOptions.CultureInvariant);
 
     private static readonly Regex VersionAttribute = new(
-        "\\bVersion\\s*=\\s*\"(?<version>[^\"]*)\"",
+        "\\bVersion\\s*=\\s*(?<quote>[\"'])(?<version>(?:(?!\\k<quote>).)*)\\k<quote>",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>The package version that carries the loader this PowerForge build embeds.</summary>
@@ -125,11 +125,15 @@ internal static class ModuleLoaderPackageReference
         for (var directory = Path.GetDirectoryName(Path.GetFullPath(csprojPath)); directory is not null; directory = Path.GetDirectoryName(directory))
         {
             var props = Path.Combine(directory, "Directory.Packages.props");
-            // The nearest Directory.Packages.props is the one MSBuild imports. A conditional setting counts as enabled:
-            // leaving the project to its owner is safe, while a versioned reference breaks a centrally managed restore.
+            // The nearest Directory.Packages.props is the one MSBuild imports. A conditional setting, or an import
+            // that may enable it further up, counts as enabled: leaving the project to its owner is safe, while a
+            // versioned reference breaks a centrally managed restore.
             if (File.Exists(props))
-                return Regex.IsMatch(Comment.Replace(File.ReadAllText(props), string.Empty),
-                    "<ManagePackageVersionsCentrally\\b[^>]*>\\s*true\\s*<", RegexOptions.IgnoreCase);
+            {
+                var text = Comment.Replace(File.ReadAllText(props), string.Empty);
+                return Regex.IsMatch(text, "<ManagePackageVersionsCentrally\\b[^>]*>\\s*true\\s*<", RegexOptions.IgnoreCase)
+                    || Regex.IsMatch(text, "<Import\\b", RegexOptions.IgnoreCase);
+            }
         }
 
         return false;
