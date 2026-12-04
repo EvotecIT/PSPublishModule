@@ -32,7 +32,7 @@ internal static class PowerForgeWixInstallerExecutableActionEmitter
                 // Installed-file EXE arguments are formatted while the action is
                 // scheduled, before its deferred CustomActionData session exists.
                 new XAttribute("ExeCommand", "[" + action.Id + "]"),
-                new XAttribute("Execute", "deferred"),
+                new XAttribute("Execute", action.Execution.ToString().ToLowerInvariant()),
                 new XAttribute("Return", action.Return));
             if (action.ImpersonateNo)
                 customAction.Add(new XAttribute("Impersonate", "no"));
