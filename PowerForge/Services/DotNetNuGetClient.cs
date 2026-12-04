@@ -264,7 +264,11 @@ public sealed partial class DotNetNuGetClient
     private static long PushPayloadBytes(string packagePath)
     {
         long total = 0;
-        foreach (var path in new[] { packagePath, Path.ChangeExtension(packagePath, ".snupkg") })
+        var symbolsPath = Path.ChangeExtension(packagePath, ".snupkg");
+        var paths = string.Equals(symbolsPath, packagePath, StringComparison.OrdinalIgnoreCase)
+            ? new[] { packagePath }
+            : new[] { packagePath, symbolsPath };
+        foreach (var path in paths)
         {
             try
             {
