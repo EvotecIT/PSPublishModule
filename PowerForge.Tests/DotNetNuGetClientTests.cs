@@ -5,6 +5,21 @@ namespace PowerForge.Tests;
 
 public sealed partial class DotNetNuGetClientTests
 {
+    // dotnet nuget push stops at 300 seconds by default; the client always passes its own budget, scaled to
+    // the payload when the caller sets none, so a large package is not cut off mid-upload.
+    [Theory]
+    [InlineData(null, 0L, 600)]
+    [InlineData(null, 228L * 1024 * 1024, 1944)]
+    [InlineData(90, 228L * 1024 * 1024, 90)]
+    public void ResolvePushTimeout_ScalesWithThePayloadUnlessSet(int? requestedSeconds, long payloadBytes, int expectedSeconds)
+    {
+        var requested = requestedSeconds is int seconds ? TimeSpan.FromSeconds(seconds) : (TimeSpan?)null;
+
+        var timeout = DotNetNuGetClient.ResolvePushTimeout(requested, TimeSpan.FromMinutes(10), payloadBytes);
+
+        Assert.Equal(expectedSeconds, (int)Math.Ceiling(timeout.TotalSeconds));
+    }
+
     [Fact]
     public async Task PushPackageAsync_UsesResponseFileAndCleansItUp()
     {
@@ -47,9 +62,12 @@ public sealed partial class DotNetNuGetClientTests
                     "secret",
                     "--source",
                     "https://api.nuget.org/v3/index.json",
+                    "--timeout",
+                    "600",
                     "--no-symbols"
                 ]),
                 responseFileContent);
+            Assert.Equal(TimeSpan.FromMinutes(11), captured.Timeout);
             Assert.True(result.Succeeded);
             Assert.NotNull(responseFilePath);
             Assert.False(File.Exists(responseFilePath!));
@@ -236,7 +254,9 @@ public sealed partial class DotNetNuGetClientTests
                     "--api-key",
                     "secret value",
                     "--source",
-                    source
+                    source,
+                    "--timeout",
+                    "600"
                 ]),
                 responseFileContent);
             Assert.True(result.Succeeded);

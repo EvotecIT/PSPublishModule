@@ -65,12 +65,14 @@ public sealed partial class DotNetNuGetClient
         try
         {
             pushContext = PreparePushExecutionContext(request);
+            var pushTimeout = ResolvePushTimeout(request.Timeout, _defaultTimeout, PushPayloadBytes(pushContext.Value.PackagePath));
             File.WriteAllText(
                 responseFilePath,
                 BuildPushResponseFileContent(
                     request,
                     pushContext.Value.PackagePath,
-                    pushContext.Value.Source));
+                    pushContext.Value.Source,
+                    pushTimeout));
 
             ProcessRunResult processResult;
             using (StartHeartbeat($"dotnet nuget push {Path.GetFileName(pushContext.Value.PackagePath)}"))
@@ -80,7 +82,8 @@ public sealed partial class DotNetNuGetClient
                         _dotNetExecutable,
                         pushContext.Value.WorkingDirectory,
                         [$"@{responseFilePath}"],
-                        request.Timeout ?? _defaultTimeout),
+                        // dotnet enforces the push timeout itself; the extra minute lets it report its own error.
+                        pushTimeout + TimeSpan.FromMinutes(1)),
                     cancellationToken).ConfigureAwait(false);
             }
 
@@ -246,10 +249,39 @@ public sealed partial class DotNetNuGetClient
         }
     }
 
+    // dotnet nuget push gives up after 300 seconds unless told otherwise, which a large package on an ordinary
+    // uplink cannot meet. Without an explicit timeout, allow two minutes plus the time to send the payload at
+    // 128 KB/s, and never less than the client default.
+    internal static TimeSpan ResolvePushTimeout(TimeSpan? requested, TimeSpan defaultTimeout, long payloadBytes)
+    {
+        if (requested is TimeSpan explicitTimeout && explicitTimeout > TimeSpan.Zero)
+            return explicitTimeout;
+        var sizeBased = TimeSpan.FromSeconds(120 + Math.Max(0, payloadBytes) / (128d * 1024));
+        return sizeBased > defaultTimeout ? sizeBased : defaultTimeout;
+    }
+
+    // A staged push sends the package and its companion symbols in one command.
+    private static long PushPayloadBytes(string packagePath)
+    {
+        long total = 0;
+        foreach (var path in new[] { packagePath, Path.ChangeExtension(packagePath, ".snupkg") })
+        {
+            try
+            {
+                if (File.Exists(path))
+                    total += new FileInfo(path).Length;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        return total;
+    }
+
     private static string BuildPushResponseFileContent(
         DotNetNuGetPushRequest request,
         string packagePath,
-        string source)
+        string source,
+        TimeSpan timeout)
     {
         // The .NET CLI keeps quotes as literal characters when one response-file token is written per line.
         // Keep whitespace-bearing values raw so paths and keys remain single tokens without embedded quotes.
@@ -260,7 +292,9 @@ public sealed partial class DotNetNuGetClient
             "--api-key",
             request.ApiKey,
             "--source",
-            source
+            source,
+            "--timeout",
+            ((long)Math.Ceiling(timeout.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
 
         // The CLI's --skip-duplicate masks every HTTP 409, including reserved namespaces.
