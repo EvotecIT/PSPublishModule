@@ -323,6 +323,7 @@
         "Id": { "type": "string", "minLength": 1 },
         "FileRef": { "type": "string", "minLength": 1 },
         "Arguments": { "type": "string", "minLength": 1 },
+        "Execution": { "enum": ["Deferred", "Rollback", "Commit"] },
         "Condition": { "type": "string", "minLength": 1 },
         "Before": { "type": ["string", "null"] },
         "After": { "type": ["string", "null"] },

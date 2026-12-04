@@ -402,8 +402,11 @@ public sealed class PowerForgeInstallerAuthoringTests
             (string?)element.Attribute("Value") == "https://example.test/?instance=[INSTANCE]");
     }
 
-    [Fact]
-    public void EmitSource_ModelsDeferredExecutableActions()
+    [Theory]
+    [InlineData(PowerForgeInstallerExecutableActionExecution.Deferred, "deferred")]
+    [InlineData(PowerForgeInstallerExecutableActionExecution.Rollback, "rollback")]
+    [InlineData(PowerForgeInstallerExecutableActionExecution.Commit, "commit")]
+    public void EmitSource_ModelsExecutableActionTransactionPhase(PowerForgeInstallerExecutableActionExecution execution, string expectedExecution)
     {
         var definition = CreateMonitoringInstaller();
         definition.ExecutableActions.Add(new PowerForgeInstallerExecutableAction
@@ -411,6 +414,7 @@ public sealed class PowerForgeInstallerAuthoringTests
             Id = "InitMonitoringConfig",
             FileRef = "MonitoringExe",
             Arguments = "--init-config --force --config \"[ProgramDataMonitoring]TestimoX.Monitoring.json\" --init-preset [INIT_PRESET] --no-console",
+            Execution = execution,
             Condition = "INIT_CONFIG=1 AND NOT REMOVE=\"ALL\"",
             After = "InstallFiles"
         });
@@ -435,7 +439,7 @@ public sealed class PowerForgeInstallerAuthoringTests
             (string?)e.Attribute("Id") == "InitMonitoringConfig" &&
             (string?)e.Attribute("FileRef") == "MonitoringExe" &&
             (string?)e.Attribute("ExeCommand") == "[InitMonitoringConfig]" &&
-            (string?)e.Attribute("Execute") == "deferred" &&
+            (string?)e.Attribute("Execute") == expectedExecution &&
             (string?)e.Attribute("Impersonate") == "no" &&
             (string?)e.Attribute("HideTarget") == "yes"));
         Assert.NotNull(doc.Descendants(Wix + "CustomAction").SingleOrDefault(e =>
