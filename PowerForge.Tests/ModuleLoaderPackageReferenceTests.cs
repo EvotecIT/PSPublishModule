@@ -58,6 +58,7 @@ public sealed class ModuleLoaderPackageReferenceTests
     [Theory]
     [InlineData("<Project><PropertyGroup><ManagePackageVersionsCentrally Condition=\"'$(CI)' != ''\">true</ManagePackageVersionsCentrally></PropertyGroup></Project>")]
     [InlineData("<Project><Import Project=\"$([MSBuild]::GetPathOfFileAbove(Directory.Packages.props, $(MSBuildThisFileDirectory)..))\" /></Project>")]
+    [InlineData("<Project><ItemGroup><PackageVersion Include=\"Other\" Version=\"1.0.0\" /></ItemGroup></Project>")]
     public void Ensure_LeavesPossiblyCentralProjectsAlone(string packagesProps)
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "pf-loader-central-" + Guid.NewGuid().ToString("N"))).FullName;

@@ -122,18 +122,18 @@ internal static class ModuleLoaderPackageReference
 
     private static bool UsesCentralPackageVersions(string csprojPath)
     {
+        // Central management can be switched on in the project, Directory.Build.props, Directory.Packages.props or a
+        // file any of them imports. Rather than evaluate MSBuild, treat a project with a Directory.Packages.props above
+        // it, or the setting in the project itself, as centrally managed: leaving the reference to its owner only costs
+        // a log line, while a versioned reference breaks a centrally managed restore (NU1008).
+        if (Regex.IsMatch(Comment.Replace(File.ReadAllText(csprojPath), string.Empty),
+                @"<ManagePackageVersionsCentrally\b[^>]*>\s*true\s*<", RegexOptions.IgnoreCase))
+            return true;
+
         for (var directory = Path.GetDirectoryName(Path.GetFullPath(csprojPath)); directory is not null; directory = Path.GetDirectoryName(directory))
         {
-            var props = Path.Combine(directory, "Directory.Packages.props");
-            // The nearest Directory.Packages.props is the one MSBuild imports. A conditional setting, or an import
-            // that may enable it further up, counts as enabled: leaving the project to its owner is safe, while a
-            // versioned reference breaks a centrally managed restore.
-            if (File.Exists(props))
-            {
-                var text = Comment.Replace(File.ReadAllText(props), string.Empty);
-                return Regex.IsMatch(text, "<ManagePackageVersionsCentrally\\b[^>]*>\\s*true\\s*<", RegexOptions.IgnoreCase)
-                    || Regex.IsMatch(text, "<Import\\b", RegexOptions.IgnoreCase);
-            }
+            if (File.Exists(Path.Combine(directory, "Directory.Packages.props")))
+                return true;
         }
 
         return false;
