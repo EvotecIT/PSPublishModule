@@ -383,6 +383,25 @@ public sealed class PowerShellGetClient
         }
     }
 
+    internal string? GetPublishLocation(string repository, CancellationToken cancellationToken)
+    {
+        const string marker = "PFPWSGET::PUBLISHLOCATION::";
+        const string script = """
+            param([string] $Name)
+            $ErrorActionPreference = 'Stop'
+            Import-Module PowerShellGet -ErrorAction Stop
+            $registered = Get-PSRepository -Name $Name -ErrorAction Stop
+            $uri = [Uri] $registered.PublishLocation
+            if ($uri.IsAbsoluteUri -and $uri.Host) {
+                $location = [UriBuilder]::new($uri.Scheme, $uri.Host, $uri.Port, $uri.AbsolutePath).Uri.AbsoluteUri
+                Write-Output "PFPWSGET::PUBLISHLOCATION::$location"
+            }
+            """;
+        var result = RunScript(script, new[] { repository }, TimeSpan.FromSeconds(30), cancellationToken);
+        return result.ExitCode == 0 ? result.StdOut.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(line => line.StartsWith(marker, StringComparison.Ordinal))?.Substring(marker.Length) : null;
+    }
+
     private PowerShellRunResult RunScript(
         string scriptText,
         IReadOnlyList<string> args,

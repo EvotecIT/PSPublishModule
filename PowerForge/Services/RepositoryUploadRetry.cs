@@ -30,18 +30,22 @@ internal static class RepositoryUploadRetry
 
     internal static bool IsPublicGalleryEndpoint(string? endpoint)
         => string.IsNullOrWhiteSpace(endpoint) ||
-           Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) && uri.Scheme == "https" &&
+           Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) && uri.Scheme == "https" && uri.IsDefaultPort &&
            (uri.Host.Equals("www.powershellgallery.com", StringComparison.OrdinalIgnoreCase) ||
-            uri.Host.Equals("powershellgallery.com", StringComparison.OrdinalIgnoreCase));
+            uri.Host.Equals("powershellgallery.com", StringComparison.OrdinalIgnoreCase)) &&
+           new[] { "/api/v2", "/api/v2/package", "/api/v3/index.json" }.Contains(
+               uri.AbsolutePath.TrimEnd('/'), StringComparer.OrdinalIgnoreCase);
 
-    internal static RepositoryPublishResult Execute(
+    /// <summary>A null result means the package was verified after an ambiguous upload.</summary>
+    internal static RepositoryPublishResult? Execute(
         Func<RepositoryPublishResult> upload,
         Func<bool> exactVersionExists,
         Action<RepositoryPublishDiagnosticException>? attemptFailed,
         ILogger logger,
         CancellationToken cancellationToken,
         Action<TimeSpan, CancellationToken>? delay = null,
-        bool requireInitialAbsence = false)
+        bool requireInitialAbsence = false,
+        Func<bool>? verifyPublishedPackage = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         bool initiallyAbsent = false;
@@ -60,6 +64,7 @@ internal static class RepositoryUploadRetry
             throw new ReleasePreflightException("This version already exists on the PowerShell Gallery.",
                 "Choose a new version for this release. A completed upload can be resumed from its checkpoint.");
 
+        bool uploadWasAmbiguous = false;
         for (int attempt = 0; ; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -74,19 +79,25 @@ internal static class RepositoryUploadRetry
             catch (RepositoryPublishDiagnosticException error)
             {
                 attemptFailed?.Invoke(error);
-                if (!error.IsTransientUpload || !IsPublicGalleryEndpoint(error.Report.RegisteredUri))
+                bool conflictAfterAmbiguity = uploadWasAmbiguous &&
+                    HttpStatus.Matches(error.PublishDetail ?? error.Message).Cast<Match>()
+                        .Any(static match => match.Groups["code"].Value == "409");
+                if (!(error.IsTransientUpload || conflictAfterAmbiguity) || !IsPublicGalleryEndpoint(error.Report.RegisteredUri))
                     throw;
+                uploadWasAmbiguous = true;
                 error.VerifyGalleryVersionOnRetry = true;
-                if (attempt == Backoff.Length)
-                    throw;
+                bool terminalAttempt = attempt == Backoff.Length || conflictAfterAmbiguity;
 
-                var wait = Backoff[attempt];
-                logger.ReleaseStatus(ReleaseStatusKind.Warning, "PowerShell Gallery",
-                    $"{error.ShortPublishDetail()} · checking the exact version in {wait.TotalSeconds:0}s (attempt {attempt + 2}/{Backoff.Length + 1}).");
-                if (delay is null)
-                    Task.Delay(wait, cancellationToken).GetAwaiter().GetResult();
-                else
-                    delay(wait, cancellationToken);
+                if (!terminalAttempt)
+                {
+                    var wait = Backoff[attempt];
+                    logger.ReleaseStatus(ReleaseStatusKind.Warning, "PowerShell Gallery",
+                        $"{error.ShortPublishDetail()} · checking the exact version in {wait.TotalSeconds:0}s (attempt {attempt + 2}/{Backoff.Length + 1}).");
+                    if (delay is null)
+                        Task.Delay(wait, cancellationToken).GetAwaiter().GetResult();
+                    else
+                        delay(wait, cancellationToken);
+                }
                 cancellationToken.ThrowIfCancellationRequested();
 
                 bool published;
@@ -103,7 +114,16 @@ internal static class RepositoryUploadRetry
                         "The Gallery upload outcome could not be verified.", "Run Publish again to verify the exact version.", error);
                 }
                 if (published)
-                    throw UnverifiedPublishedVersion(error);
+                {
+                    if (verifyPublishedPackage?.Invoke() != true)
+                        throw UnverifiedPublishedVersion(error);
+
+                    logger.ReleaseStatus(ReleaseStatusKind.Success, "PowerShell Gallery",
+                        "Published package matches the prepared payload · continuing the release.");
+                    return null;
+                }
+                if (terminalAttempt)
+                    throw;
 
                 logger.ReleaseStatus(ReleaseStatusKind.Info, "PowerShell Gallery",
                     $"Exact version is absent · retrying upload ({attempt + 2}/{Backoff.Length + 1}).");
@@ -112,7 +132,7 @@ internal static class RepositoryUploadRetry
     }
 
     internal static ReleasePreflightException UnverifiedPublishedVersion(Exception? cause = null)
-        => new("The exact Gallery version exists, but this release's package could not be confirmed.",
+        => new("The Gallery version's package could not be confirmed.",
             "Verify the published package separately. Use a new version for any further publication from this release.", cause);
 
     private static bool IsLookupFailure(Exception error)

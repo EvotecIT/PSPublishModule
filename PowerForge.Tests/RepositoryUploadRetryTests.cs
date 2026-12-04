@@ -7,7 +7,8 @@ public sealed class RepositoryUploadRetryTests
     [Theory]
     [InlineData("PSGallery", null, null, true)]
     [InlineData("PublicGallery", null, "https://www.powershellgallery.com/api/v2", true)]
-    [InlineData("PublicGallery", "https://www.powershellgallery.com/api/v2", null, false)]
+    [InlineData("PublicGallery", "https://www.powershellgallery.com/api/v2", null, true)]
+    [InlineData("PublicGallery", "https://packages.example.invalid/api/v2", "https://www.powershellgallery.com/api/v2", true)]
     [InlineData("PublicGallery", null, null, false)]
     [InlineData("PublicGallery", "https://www.powershellgallery.com/api/v2", "https://packages.example.invalid/api/v2", false)]
     public void IsPublicGalleryPublish_RecognizesExplicitGalleryEndpoints(string name, string? sourceUri, string? publishUri, bool expected)
@@ -24,6 +25,40 @@ public sealed class RepositoryUploadRetryTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Execute_RecoversOnlyWhenPublicPackageMatchesPreparedPayload(bool publishTheSamePayload)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N"));
+        string payload = Directory.CreateDirectory(Path.Combine(root, "payload")).FullName;
+        try
+        {
+            const string moduleName = "TestModule";
+            File.WriteAllText(Path.Combine(payload, moduleName + ".psd1"), "@{ ModuleVersion = '1.0.0' }");
+            string expectedHash = PowerForgePayloadInventoryHash.ComputeDirectory(payload);
+            if (!publishTheSamePayload)
+                File.WriteAllText(Path.Combine(payload, moduleName + ".psd1"), "@{ ModuleVersion = '1.0.0'; Author = 'different' }");
+            string packagePath = Path.Combine(root, "TestModule.1.0.0.nupkg");
+            System.IO.Compression.ZipFile.CreateFromDirectory(payload, packagePath);
+            var failure = Failure(StreamFailure);
+            int checks = 0;
+            int uploads = 0;
+
+            RepositoryPublishResult? Execute() => RepositoryUploadRetry.Execute(
+                () => { uploads++; throw failure; }, () => ++checks > 1, null, new NullLogger(),
+                CancellationToken.None, (_, _) => { }, requireInitialAbsence: true,
+                verifyPublishedPackage: () => PublishedModuleAssetRecoveryService.MatchesPackagePayload(packagePath, moduleName, expectedHash));
+
+            if (publishTheSamePayload)
+                Assert.Null(Execute());
+            else
+                Assert.Same(failure, Assert.Throws<ReleasePreflightException>(() => Execute()).InnerException);
+            Assert.Equal(1, uploads);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Execute_ChecksExactVersionBeforeRetrying(bool alreadyPublished)
     {
         var events = new List<string>();
@@ -33,7 +68,7 @@ public sealed class RepositoryUploadRetryTests
         int uploads = 0;
         int reads = 0;
 
-        RepositoryPublishResult Execute() => RepositoryUploadRetry.Execute(
+        RepositoryPublishResult? Execute() => RepositoryUploadRetry.Execute(
             () =>
             {
                 events.Add("upload");
@@ -81,8 +116,25 @@ public sealed class RepositoryUploadRetryTests
         Assert.Same(error, final);
         Assert.Equal(3, uploads);
         Assert.Equal(3, failures);
-        Assert.Equal(3, checks);
+        Assert.Equal(4, checks);
         Assert.Equal(new[] { TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(90) }, delays);
+    }
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 3)]
+    public void Execute_VerifiesThePackageAfterAConflictOrTheFinalAmbiguousAttempt(bool conflict, int expectedUploads)
+    {
+        int uploads = 0;
+        int checks = 0;
+        var outcome = RepositoryUploadRetry.Execute(
+            () => throw Failure(++uploads > 1 && conflict ? "HTTP 409 Conflict" : StreamFailure),
+            () => ++checks > expectedUploads, null, new NullLogger(), CancellationToken.None,
+            (_, _) => { }, requireInitialAbsence: true, verifyPublishedPackage: () => true);
+
+        Assert.Null(outcome);
+        Assert.Equal(expectedUploads, uploads);
+        Assert.Equal(expectedUploads + 1, checks);
     }
 
     [Theory]

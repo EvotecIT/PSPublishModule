@@ -452,6 +452,8 @@ public sealed partial class ModulePipelineRunner
         public string[] OperationFingerprints { get; set; } = Array.Empty<string>();
         public Dictionary<string, int> OperationAttempts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, CoordinatedOperationFailure> OperationFailures { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        // A null digest records a verified non-public upload destination.
+        public Dictionary<string, string?> RepositoryUploadPayloads { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, int> NuGetPackageCounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public string? PrimaryVersionProjectName { get; set; }
         public string? RequestedVersion { get; set; }

@@ -772,7 +772,8 @@ public sealed partial class ModulePipelineScriptExecutionSeamTests
             Action? remoteSideEffectObserved,
             Action<string, string>? finalizeRepositoryModule,
             IGitHubReleaseProgressReporter? gitHubProgress,
-            Action<RepositoryPublishDiagnosticException>? uploadFailed)
+            Action<RepositoryPublishDiagnosticException>? uploadFailed,
+            Action<string?>? galleryPayloadPrepared)
         {
             PublishCalls++;
             if (RepositoryPublisher is not null)

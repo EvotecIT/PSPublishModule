@@ -23,6 +23,7 @@ public sealed partial class ModulePublisher
     private readonly RequiredModuleRepositoryValidator _requiredModuleRepositoryValidator;
     private readonly ManagedRequiredModuleRepositoryValidator _managedRequiredModuleRepositoryValidator;
     private readonly ManagedModuleRepositoryClient _managedRepositoryClient;
+    private readonly RepositoryDiagnosticService _repositoryDiagnostics;
 
     /// <summary>
     /// Creates a new publisher using the provided logger and the default out-of-process PowerShell runner.
@@ -50,6 +51,7 @@ public sealed partial class ModulePublisher
         _repositoryPublisher = processRunner is null
             ? new RepositoryPublisher(_logger, runner)
             : new RepositoryPublisher(_logger, runner, processRunner);
+        _repositoryDiagnostics = new RepositoryDiagnosticService(runner);
         _psResourceGet = new PSResourceGetClient(runner, _logger);
         _requiredModuleRepositoryPublisher = new RequiredModuleRepositoryPublisher(_logger, _psResourceGet, _repositoryPublisher);
         _requiredModuleRepositoryValidator = new RequiredModuleRepositoryValidator(_logger, _psResourceGet, _requiredModuleRepositoryPublisher);
@@ -93,7 +95,8 @@ public sealed partial class ModulePublisher
         CancellationToken cancellationToken = default,
         Action<string, string>? finalizeRepositoryModule = null,
         IGitHubReleaseProgressReporter? gitHubProgress = null,
-        Action<RepositoryPublishDiagnosticException>? uploadFailed = null)
+        Action<RepositoryPublishDiagnosticException>? uploadFailed = null,
+        Action<string?>? galleryPayloadPrepared = null)
     {
         if (publish is null) throw new ArgumentNullException(nameof(publish));
         if (plan is null) throw new ArgumentNullException(nameof(plan));
@@ -128,7 +131,8 @@ public sealed partial class ModulePublisher
                 remoteSideEffectObserved,
                 cancellationToken,
                 finalizeRepositoryModule,
-                uploadFailed),
+                uploadFailed,
+                galleryPayloadPrepared),
             PublishDestination.GitHub => PublishToGitHub(
                 publish,
                 plan,
@@ -159,13 +163,28 @@ public sealed partial class ModulePublisher
         }
 
         ModulePublishDependencyPolicy.Validate(publish, publish.Tool);
+        var (repositoryName, repoConfig) = ResolveRepository(publish);
+        repoConfig = NormalizeRepositoryPaths(repoConfig, plan.ProjectRoot);
+        bool useManagedModule = publish.Tool == PublishTool.ManagedModule ||
+            publish.Tool == PublishTool.Auto && ShouldUseManagedModuleForAuto(publish, plan.ProjectRoot);
+        bool configuredPublicGallery = IsPublicGalleryPublish(publish) &&
+            (useManagedModule || repoConfig is { EnsureRegistered: true } &&
+                HasRepositoryUris(repoConfig) && publish.Tool != PublishTool.PowerShellGet);
+        bool publicGallery = configuredPublicGallery || allowExistingExactVersion &&
+            !useManagedModule &&
+            ObserveRegisteredPublicGallery(publish.Tool == PublishTool.PowerShellGet ? PublishTool.PowerShellGet : PublishTool.PSResourceGet,
+                repositoryName, plan.ProjectRoot, CancellationToken.None) == true;
+        if (allowExistingExactVersion && publicGallery)
+        {
+            string version = ModulePathTokenFormatter.FormatVersionWithPreRelease(plan.ResolvedVersion, plan.PreRelease);
+            if (_powerShellGalleryFeed.VersionExists(plan.ModuleName, version, TimeSpan.FromSeconds(30)))
+                return configuredPublicGallery ? ModulePublishVersionPreflightResult.AlreadyPublished :
+                    ModulePublishVersionPreflightResult.AlreadyPublishedInPublicGallery;
+            allowExistingExactVersion = false;
+        }
         if (publish.Force && !allowExistingExactVersion)
             return ModulePublishVersionPreflightResult.Available;
 
-        var (repositoryName, repoConfig) = ResolveRepository(publish);
-        repoConfig = NormalizeRepositoryPaths(repoConfig, plan.ProjectRoot);
-        var useManagedModule = publish.Tool == PublishTool.ManagedModule ||
-                               publish.Tool == PublishTool.Auto && ShouldUseManagedModuleForAuto(publish, plan.ProjectRoot);
         if (useManagedModule)
         {
             var alreadyPublished = EnsureManagedVersionIsGreaterThanRepository(

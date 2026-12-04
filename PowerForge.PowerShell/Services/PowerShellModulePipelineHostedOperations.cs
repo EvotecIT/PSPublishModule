@@ -108,7 +108,8 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         Action? remoteSideEffectObserved,
         Action<string, string>? finalizeRepositoryModule,
         IGitHubReleaseProgressReporter? gitHubProgress,
-        Action<RepositoryPublishDiagnosticException>? uploadFailed)
+        Action<RepositoryPublishDiagnosticException>? uploadFailed,
+        Action<string?>? galleryPayloadPrepared)
         => new ModulePublisher(_logger, _runner).Publish(
             publish,
             plan,
@@ -119,7 +120,8 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
             remoteSideEffectObserved,
             finalizeRepositoryModule: finalizeRepositoryModule,
             gitHubProgress: gitHubProgress,
-            uploadFailed: uploadFailed);
+            uploadFailed: uploadFailed,
+            galleryPayloadPrepared: galleryPayloadPrepared);
 
     public ModulePublishVersionPreflightResult ValidateModulePublishVersion(
         PublishConfiguration publish,

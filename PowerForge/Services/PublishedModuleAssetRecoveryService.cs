@@ -8,6 +8,7 @@ namespace PowerForge;
 /// </summary>
 internal sealed class PublishedModuleAssetRecoveryService
 {
+    internal const string PublicGallerySource = "https://www.powershellgallery.com/api/v2";
     private readonly ILogger _logger;
     private readonly ManagedModuleRepositoryClient _repositoryClient;
     private readonly TimeSpan _indexingTimeout;
@@ -155,6 +156,53 @@ internal sealed class PublishedModuleAssetRecoveryService
                 _delay(_retryDelay, cancellationToken);
             }
         }
+    }
+
+    internal bool MatchesPublicGalleryPayload(string moduleName, string version, string expectedHash, CancellationToken cancellationToken)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "PowerForge", "gallery-readback", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string? packagePath = null;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(45));
+        try
+        {
+            var repository = new ManagedModuleRepository("PSGallery", PublicGallerySource);
+            var download = _repositoryClient.DownloadPackageAsync(
+                    repository, moduleName, version, directory, credential: null, timeout.Token)
+                .ConfigureAwait(false).GetAwaiter().GetResult();
+            packagePath = download.PackagePath;
+            return MatchesPackagePayload(packagePath, moduleName, expectedHash);
+        }
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
+                                      (error is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or
+                                          OperationCanceledException or System.Net.Http.HttpRequestException))
+        {
+            _logger.Verbose($"Could not verify the public Gallery package for '{moduleName}' version '{version}'.");
+            return false;
+        }
+        finally
+        {
+            TryDelete(packagePath);
+            TryDeleteDirectory(directory);
+        }
+    }
+
+    internal static bool MatchesPackagePayload(string packagePath, string moduleName, string expectedHash)
+        => string.Equals(ReadPackagePayloadHash(packagePath, moduleName), expectedHash, StringComparison.OrdinalIgnoreCase);
+
+    internal static string ReadPackagePayloadHash(string packagePath, string moduleName)
+    {
+        using var input = new ArchiveMetadataReadStream(File.OpenRead(packagePath));
+        using var archive = new ZipArchive(input, ZipArchiveMode.Read);
+        var archiveEntries = PowerForgeReleaseArtifactVerifier.ValidateArchiveEntries(archive);
+        input.CompleteMetadataInspection();
+        PowerForgeReleaseArtifactVerifier.ValidateModuleArchiveBounds(archiveEntries);
+        var entries = archiveEntries.Where(static pair => !IsPackageMetadata(pair.Value))
+            .ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+        if (!entries.ContainsKey(moduleName + ".psd1"))
+            throw new InvalidDataException($"The Gallery package does not contain '{moduleName}.psd1'.");
+        return PowerForgePayloadInventoryHash.ComputeArchive(entries);
     }
 
     private static bool IsRetryableIndexingStatus(int? statusCode)

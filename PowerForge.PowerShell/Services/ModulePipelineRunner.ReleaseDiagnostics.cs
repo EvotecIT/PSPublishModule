@@ -23,6 +23,9 @@ public sealed partial class ModulePipelineRunner
 
     private static bool HasValidOperationDiagnostics(SynchronizedReleaseCheckpoint checkpoint)
         => checkpoint.OperationAttempts is not null && checkpoint.OperationFailures is not null &&
+           checkpoint.RepositoryUploadPayloads is not null && checkpoint.RepositoryUploadPayloads.All(entry =>
+               (entry.Value is null || entry.Value is { Length: 64 } && entry.Value.All(Uri.IsHexDigit)) &&
+               checkpoint.AttemptedOperations.Contains(entry.Key, StringComparer.OrdinalIgnoreCase)) &&
            checkpoint.OperationAttempts.All(entry => entry.Value > 0 &&
                checkpoint.AttemptedOperations.Contains(entry.Key, StringComparer.OrdinalIgnoreCase)) &&
            checkpoint.OperationFailures.All(entry => entry.Value is { AttemptCount: > 0 } failure &&
@@ -32,6 +35,9 @@ public sealed partial class ModulePipelineRunner
 
     private static bool CanAdvanceOperationDiagnostics(SynchronizedReleaseCheckpoint previous, SynchronizedReleaseCheckpoint candidate)
         => HasValidOperationDiagnostics(previous) && HasValidOperationDiagnostics(candidate) &&
+           previous.RepositoryUploadPayloads.All(entry =>
+               candidate.RepositoryUploadPayloads.TryGetValue(entry.Key, out string? hash) &&
+               string.Equals(entry.Value, hash, StringComparison.OrdinalIgnoreCase)) &&
            previous.OperationAttempts.All(entry =>
                candidate.OperationAttempts.TryGetValue(entry.Key, out int count) && count >= entry.Value) &&
            previous.OperationFailures.All(entry => candidate.OperationFailures.TryGetValue(entry.Key, out var failure) &&

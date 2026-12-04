@@ -44,7 +44,8 @@ public sealed partial class ModulePublisher
         string versionText,
         string temporaryPackagePath,
         bool skipDependenciesCheck,
-        Action? remotePublishAttempted)
+        Action? remotePublishAttempted,
+        Action<string?>? galleryPayloadPrepared)
     {
         var publishRepository = CreateManagedPublishRepository(repositoryName, repoConfig, plan.ProjectRoot);
         var managedResult = new ManagedModulePublishService(_logger, _managedRepositoryClient).PublishAsync(
@@ -62,6 +63,12 @@ public sealed partial class ModulePublisher
                     SkipDependenciesCheck = skipDependenciesCheck,
                     SkipModuleManifestValidate = false,
                     Force = publish.Force,
+                    PackagePreparedForPublish = galleryPayloadPrepared is not null
+                        ? (path, uploadAddress) => galleryPayloadPrepared(uploadAddress is not null &&
+                            RepositoryUploadRetry.IsPublicGalleryEndpoint(uploadAddress)
+                            ? PublishedModuleAssetRecoveryService.ReadPackagePayloadHash(path, plan.ModuleName)
+                            : null)
+                        : null,
                     RemotePublishAttempted = remotePublishAttempted
                 })
             .GetAwaiter()

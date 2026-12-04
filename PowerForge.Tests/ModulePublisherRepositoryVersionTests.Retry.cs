@@ -1,4 +1,5 @@
 using System.Net;
+using System.IO.Compression;
 using System.Text.Json;
 
 namespace PowerForge.Tests;
@@ -20,6 +21,18 @@ public sealed partial class ModulePublisherRepositoryVersionTests
             string manifest = Path.Combine(root.FullName, "PSPublishModule.psd1");
             File.WriteAllText(manifest, "@{ ModuleVersion = '3.0.13'; RootModule = 'PSPublishModule.psm1' }");
             File.WriteAllText(Path.Combine(root.FullName, "PSPublishModule.psm1"), "");
+            byte[] packageBytes;
+            using (var buffer = new MemoryStream())
+            {
+                using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    archive.CreateEntryFromFile(manifest, "PSPublishModule.psd1");
+                    archive.CreateEntryFromFile(Path.Combine(root.FullName, "PSPublishModule.psm1"), "PSPublishModule.psm1");
+                    using var nuspec = new StreamWriter(archive.CreateEntry("PSPublishModule.nuspec").Open());
+                    nuspec.Write("<package><metadata><id>PSPublishModule</id><version>3.0.13</version><authors>Test</authors><description>Gallery retry fixture</description></metadata></package>");
+                }
+                packageBytes = buffer.ToArray();
+            }
             var result = new ModuleBuildResult(root.FullName, manifest, new ExportSet([], [], []));
             var events = new List<string>();
             var failures = new List<RepositoryPublishDiagnosticException>();
@@ -29,6 +42,7 @@ public sealed partial class ModulePublisherRepositoryVersionTests
             var report = new RepositoryDiagnosticReport
             {
                 RegisteredUri = "https://www.powershellgallery.com/api/v2",
+                RepositoryFound = true,
                 Runtime = new RepositoryDiagnosticRuntime { ModuleAvailable = true, SettingsInspection = "Complete" }
             };
             string diagnostic = RepositoryDiagnosticService.Marker + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(report));
@@ -36,8 +50,10 @@ public sealed partial class ModulePublisherRepositoryVersionTests
             int reads = 0;
             var runner = new StubPowerShellRunner(request =>
             {
-                if (!File.ReadAllText(request.ScriptPath!).Contains(marker))
-                    return new PowerShellRunResult(0, protocol + "::AVAILABLE::1", "", "pwsh.exe");
+                string script = File.ReadAllText(request.ScriptPath!);
+                if (!script.Contains(marker, StringComparison.Ordinal) || script.Contains("PFPWSGET::PUBLISHLOCATION::", StringComparison.Ordinal))
+                    return new PowerShellRunResult(0, protocol + "::AVAILABLE::1" + Environment.NewLine + diagnostic +
+                        Environment.NewLine + "PFPWSGET::PUBLISHLOCATION::https://www.powershellgallery.com/api/v2/package", "", "pwsh.exe");
                 events.Add("child upload");
                 return ++uploads == 1
                     ? new PowerShellRunResult(1, diagnostic + Environment.NewLine + marker + "::START",
@@ -46,8 +62,14 @@ public sealed partial class ModulePublisherRepositoryVersionTests
             });
             using var http = new HttpClient(new RetryGalleryFeedHandler(uri =>
             {
-                Assert.Contains("PSPublishModule", uri.AbsoluteUri);
+                Assert.Contains("PSPublishModule", uri.AbsoluteUri, StringComparison.OrdinalIgnoreCase);
                 Assert.Contains("3.0.13", uri.AbsoluteUri);
+                if (uri.AbsolutePath.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase) ||
+                    uri.AbsolutePath.Contains("/package/", StringComparison.OrdinalIgnoreCase))
+                {
+                    events.Add("read published package");
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(packageBytes) };
+                }
                 events.Add("exact Gallery read");
                 bool exists = ++reads == 2 && committedOnFailure;
                 return new HttpResponseMessage(exists ? HttpStatusCode.OK : HttpStatusCode.NotFound)
@@ -71,7 +93,7 @@ public sealed partial class ModulePublisherRepositoryVersionTests
             Assert.Equal("3.0.13", publish.VersionText);
             Assert.DoesNotContain(key, Assert.Single(failures).Message);
             string[] ordered = ["exact Gallery read", "record attempt", "child upload", "record failure", "backoff 30s", "exact Gallery read"];
-            Assert.Equal(committedOnFailure ? ordered : ordered.Concat(["record attempt", "child upload"]), events);
+            Assert.Equal(committedOnFailure ? ordered.Append("read published package") : ordered.Concat(["record attempt", "child upload"]), events);
         }
         finally
         {

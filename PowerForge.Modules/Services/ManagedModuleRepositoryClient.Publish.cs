@@ -64,7 +64,7 @@ public sealed partial class ManagedModuleRepositoryClient
         CancellationToken cancellationToken)
         => PublishPackageAsync(repository, packagePath, credential, force: false, cancellationToken);
 
-    private async Task<string> ResolvePackagePublishAddressAsync(
+    internal async Task<string> ResolvePackagePublishAddressAsync(
         ManagedModuleRepository repository,
         RepositoryCredential? credential,
         CancellationToken cancellationToken)

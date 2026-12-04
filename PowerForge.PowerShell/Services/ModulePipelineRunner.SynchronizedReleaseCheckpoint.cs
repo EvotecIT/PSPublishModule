@@ -420,13 +420,22 @@ public sealed partial class ModulePipelineRunner
     private void MarkSynchronizedReleaseOperationAttempted(
         ModulePipelineRunState state,
         string operationKey,
-        string destination)
+        string destination,
+        string? galleryPayloadHash = null,
+        bool uploadDestinationVerified = false)
     {
         var checkpoint = state.SynchronizedReleaseCheckpoint;
         if (checkpoint is null)
             return;
 
         EnsureSynchronizedReleaseOperationIsPlanned(checkpoint, operationKey);
+        if (checkpoint.RepositoryUploadPayloads.TryGetValue(operationKey, out string? previousHash) &&
+            (!uploadDestinationVerified || !string.Equals(previousHash, galleryPayloadHash, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException("The prepared package or its publication destination differs from the earlier upload attempt.");
+        }
+        if (uploadDestinationVerified)
+            checkpoint.RepositoryUploadPayloads[operationKey] = galleryPayloadHash;
         if (!checkpoint.AttemptedOperations.Contains(operationKey, StringComparer.OrdinalIgnoreCase))
         {
             checkpoint.AttemptedOperations = checkpoint.AttemptedOperations

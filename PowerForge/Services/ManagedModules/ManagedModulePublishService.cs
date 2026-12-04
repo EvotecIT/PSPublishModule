@@ -47,6 +47,15 @@ public sealed class ManagedModulePublishService
         await VerifyDependenciesAsync(request, metadata, cancellationToken).ConfigureAwait(false);
         var publishRepository = request.PublishRepository ?? request.Repository;
 
+        if (request.PackagePreparedForPublish is { } packagePrepared)
+        {
+            string? uploadAddress = publishRepository.Kind == ManagedModuleRepositoryKind.LocalFolder
+                ? null
+                : await _repositoryClient.ResolvePackagePublishAddressAsync(
+                        publishRepository, request.PublishCredential ?? request.Credential, cancellationToken)
+                    .ConfigureAwait(false);
+            packagePrepared(package.PackagePath, uploadAddress);
+        }
         request.RemotePublishAttempted?.Invoke();
         var publish = await _repositoryClient.PublishPackageAsync(
             publishRepository,
