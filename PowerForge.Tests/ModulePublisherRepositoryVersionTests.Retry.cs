@@ -13,7 +13,13 @@ public sealed partial class ModulePublisherRepositoryVersionTests
     public void Publish_GalleryChildRetriesOnlyAfterAnExactVersionRead(PublishTool tool, bool committedOnFailure)
         => VerifyNativeGalleryRetry(new NullLogger(), tool, committedOnFailure);
 
-    private static void VerifyNativeGalleryRetry(ILogger logger, PublishTool tool, bool committedOnFailure)
+    [Theory]
+    [InlineData(PublishTool.PSResourceGet)]
+    [InlineData(PublishTool.PowerShellGet)]
+    public void Publish_CoordinatedUploadStopsBeforeSendingToAnUnknownEndpoint(PublishTool tool)
+        => VerifyNativeGalleryRetry(new NullLogger(), tool, committedOnFailure: false, endpointKnown: false);
+
+    private static void VerifyNativeGalleryRetry(ILogger logger, PublishTool tool, bool committedOnFailure, bool endpointKnown = true)
     {
         var root = Directory.CreateTempSubdirectory("powerforge-gallery-retry-");
         try
@@ -42,18 +48,19 @@ public sealed partial class ModulePublisherRepositoryVersionTests
             var report = new RepositoryDiagnosticReport
             {
                 RegisteredUri = "https://www.powershellgallery.com/api/v2",
-                RepositoryFound = true,
+                RepositoryFound = endpointKnown ? true : null,
                 Runtime = new RepositoryDiagnosticRuntime { ModuleAvailable = true, SettingsInspection = "Complete" }
             };
             string diagnostic = RepositoryDiagnosticService.Marker + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(report));
             int uploads = 0;
             int reads = 0;
+            string publishLocation = endpointKnown ? "https://www.powershellgallery.com/api/v2/package" : "";
             var runner = new StubPowerShellRunner(request =>
             {
                 string script = File.ReadAllText(request.ScriptPath!);
                 if (!script.Contains(marker, StringComparison.Ordinal) || script.Contains("PFPWSGET::PUBLISHLOCATION::", StringComparison.Ordinal))
                     return new PowerShellRunResult(0, protocol + "::AVAILABLE::1" + Environment.NewLine + diagnostic +
-                        Environment.NewLine + "PFPWSGET::PUBLISHLOCATION::https://www.powershellgallery.com/api/v2/package", "", "pwsh.exe");
+                        Environment.NewLine + "PFPWSGET::PUBLISHLOCATION::" + publishLocation, "", "pwsh.exe");
                 events.Add("child upload");
                 return ++uploads == 1
                     ? new PowerShellRunResult(1, diagnostic + Environment.NewLine + marker + "::START",
@@ -79,7 +86,7 @@ public sealed partial class ModulePublisherRepositoryVersionTests
             }));
             var publisher = new ModulePublisher(logger, runner, http, repositoryRetryDelay: (delay, _) =>
                 events.Add($"backoff {delay.TotalSeconds:0}s"));
-            var publish = publisher.Publish(
+            ModulePublishResult Publish() => publisher.Publish(
                 new PublishConfiguration
                 {
                     Enabled = true, Destination = PublishDestination.PowerShellGallery,
@@ -89,6 +96,15 @@ public sealed partial class ModulePublisherRepositoryVersionTests
                 remotePublishAttempted: () => events.Add("record attempt"), remoteSideEffectObserved: null,
                 uploadFailed: failure => { failures.Add(failure); events.Add("record failure"); });
 
+            if (!endpointKnown)
+            {
+                var exception = Assert.Throws<ReleasePreflightException>(() => Publish());
+                Assert.Contains("upload endpoint", exception.Message, StringComparison.Ordinal);
+                Assert.Empty(events);
+                return;
+            }
+
+            var publish = Publish();
             Assert.True(publish.Succeeded);
             Assert.Equal("3.0.13", publish.VersionText);
             Assert.DoesNotContain(key, Assert.Single(failures).Message);

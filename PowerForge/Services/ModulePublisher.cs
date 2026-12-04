@@ -251,6 +251,21 @@ public sealed partial class ModulePublisher
                 repositoryCreated = EnsureRepositoryRegistered(tool, repositoryName, repoConfig);
             }
 
+            bool? verifiedGallery = null;
+            if (allowExistingExactVersion)
+            {
+                verifiedGallery = ObserveRegisteredPublicGallery(tool, repositoryName, plan.ProjectRoot, CancellationToken.None);
+                if (verifiedGallery == true)
+                {
+                    string version = ModulePathTokenFormatter.FormatVersionWithPreRelease(plan.ResolvedVersion, plan.PreRelease);
+                    if (_powerShellGalleryFeed.VersionExists(plan.ModuleName, version, TimeSpan.FromSeconds(30)))
+                        return ModulePublishVersionPreflightResult.AlreadyPublishedInPublicGallery;
+                    if (publish.Force)
+                        return ModulePublishVersionPreflightResult.Available;
+                    allowExistingExactVersion = false;
+                }
+            }
+
             var alreadyPublished = ModulePublishDependencyPolicy.HasSeparateEndpoints(repoConfig)
                 ? EnsureManagedVersionIsGreaterThanRepository(
                     CreateManagedReadRepository(repositoryName, repoConfig, plan.ProjectRoot),
@@ -267,9 +282,11 @@ public sealed partial class ModulePublisher
                     repositoryName,
                     readCredential,
                     allowExistingExactVersion);
-            return alreadyPublished
-                ? ModulePublishVersionPreflightResult.AlreadyPublished
-                : ModulePublishVersionPreflightResult.Available;
+            if (!alreadyPublished)
+                return ModulePublishVersionPreflightResult.Available;
+            return verifiedGallery is null && !string.Equals(repositoryName, "PSGallery", StringComparison.OrdinalIgnoreCase)
+                ? ModulePublishVersionPreflightResult.AlreadyPublishedWithoutVerifiedEndpoint
+                : ModulePublishVersionPreflightResult.AlreadyPublished;
         }
         finally
         {

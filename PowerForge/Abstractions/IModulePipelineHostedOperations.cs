@@ -84,5 +84,6 @@ internal enum ModulePublishVersionPreflightResult
 {
     Available,
     AlreadyPublished,
-    AlreadyPublishedInPublicGallery
+    AlreadyPublishedInPublicGallery,
+    AlreadyPublishedWithoutVerifiedEndpoint
 }

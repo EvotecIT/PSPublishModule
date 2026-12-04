@@ -350,6 +350,9 @@ public sealed partial class ModulePipelineRunner
                     !earlierUploadVerified && ModulePublisher.IsPublicGalleryPublish(publish.Configuration) ||
                     availability == ModulePublishVersionPreflightResult.AlreadyPublishedInPublicGallery)
                     throw RepositoryUploadRetry.UnverifiedPublishedVersion();
+                if (!earlierUploadVerified && availability == ModulePublishVersionPreflightResult.AlreadyPublishedWithoutVerifiedEndpoint)
+                    throw new ReleasePreflightException("The previous upload could not be tied to a verified repository endpoint.",
+                        "Check the repository registration before resuming the release.");
 
                 completed.Add(publish);
                 MarkSynchronizedReleaseOperationCompleted(state, operationKey, destination: "PowerShell Gallery");

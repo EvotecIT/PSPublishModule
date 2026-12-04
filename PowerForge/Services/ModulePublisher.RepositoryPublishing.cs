@@ -292,6 +292,13 @@ public sealed partial class ModulePublisher
             bool? verifiedGallery = uploadFailed is not null || IsPublicGalleryPublish(publish)
                 ? ObserveRegisteredPublicGallery(tool, uploadRepositoryName, plan.ProjectRoot, cancellationToken)
                 : null;
+            if (verifiedGallery is null && uploadFailed is not null)
+            {
+                if (tool == PublishTool.PSResourceGet && !_psResourceGet.IsAvailable(out var availabilityMessage))
+                    throw new PowerShellToolNotAvailableException("PSResourceGet", availabilityMessage ?? "PSResourceGet is not available.");
+                throw new ReleasePreflightException($"The upload endpoint for repository '{repositoryName}' could not be verified.",
+                    $"Check the repository registration used by {tool}, then run Publish again.");
+            }
             publicGalleryUpload = verifiedGallery == true;
             if (publicGalleryUpload)
             {
