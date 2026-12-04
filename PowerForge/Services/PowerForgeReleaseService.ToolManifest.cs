@@ -190,6 +190,7 @@ internal sealed partial class PowerForgeReleaseService
 
     private static string[] ResolveAdditionalReleaseAssetPaths(
         PowerForgeReleaseSpec spec,
+        PowerForgeReleaseRequest request,
         string configDirectory,
         PowerForgeReleaseResult result,
         string? sharedReleaseVersion,
@@ -211,6 +212,7 @@ internal sealed partial class PowerForgeReleaseService
             ValidatePowerForgeToolManifestStaging(spec);
             var manifestPath = ResolveOutputPath(configDirectory, toolManifestPath!);
             WritePowerForgeToolLockManifest(spec, producedAssets, sharedReleaseVersion, manifestPath);
+            IncludeReleaseOutputsInSourceGuard(request, configDirectory, [manifestPath], [manifestPath]);
             paths.Add(manifestPath);
         }
         return paths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

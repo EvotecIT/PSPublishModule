@@ -31,6 +31,8 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
             RunSnapshotGit(root, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "source");
             string commit = RunSnapshotGit(root, "rev-parse", "HEAD").Trim();
+            if (!trackedOutput)
+                File.WriteAllText(archive, "prior untracked archive");
             if (editExistingSourceInsideOutput)
                 File.WriteAllText(localSource, "class Local {}");
             int publications = 0;

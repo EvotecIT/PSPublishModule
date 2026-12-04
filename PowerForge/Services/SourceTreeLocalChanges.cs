@@ -19,11 +19,13 @@ internal sealed class SourceTreeLocalChanges
     private const string DirectoryFingerprint = "directory";
 
     private readonly Dictionary<string, string> _fingerprints;
+    private readonly HashSet<string>? _untrackedPaths;
 
-    private SourceTreeLocalChanges(string gitRoot, Dictionary<string, string> fingerprints)
+    private SourceTreeLocalChanges(string gitRoot, Dictionary<string, string> fingerprints, HashSet<string>? untrackedPaths)
     {
         GitRoot = gitRoot;
         _fingerprints = fingerprints;
+        _untrackedPaths = untrackedPaths;
         Paths = fingerprints.Keys.OrderBy(static path => path, PathComparer).ToArray();
     }
 
@@ -44,9 +46,11 @@ internal sealed class SourceTreeLocalChanges
     /// </summary>
     /// <param name="gitRoot">Git top-level directory.</param>
     /// <param name="relativePaths">Changed paths relative to <paramref name="gitRoot"/>.</param>
+    /// <param name="untrackedPaths">Paths reported only as untracked in the same Git snapshot.</param>
     internal static SourceTreeLocalChanges Capture(
         string gitRoot,
-        IEnumerable<string>? relativePaths)
+        IEnumerable<string>? relativePaths,
+        HashSet<string>? untrackedPaths = null)
     {
         string root = Path.GetFullPath(gitRoot);
         var fingerprints = new Dictionary<string, string>(PathComparer);
@@ -57,7 +61,7 @@ internal sealed class SourceTreeLocalChanges
             string fullPath = Path.GetFullPath(Path.Combine(root, path));
             fingerprints[path] = Fingerprint(fullPath);
         }
-        return new SourceTreeLocalChanges(root, fingerprints);
+        return new SourceTreeLocalChanges(root, fingerprints, untrackedPaths);
     }
 
     /// <summary>
@@ -92,10 +96,26 @@ internal sealed class SourceTreeLocalChanges
                 .Where(static excludedPath => !string.IsNullOrWhiteSpace(excludedPath))
                 .Select(Path.GetFullPath),
             PathComparer);
-        string[] changed = ParseStatusPaths(status.StdOut)
+        var untrackedPaths = new HashSet<string>(PathComparer);
+        string[] changed = ParseStatusPaths(status.StdOut, untrackedPaths)
             .Where(relative => !excluded.Contains(Path.GetFullPath(Path.Combine(root, relative))))
             .ToArray();
-        return Capture(root, changed);
+        return Capture(root, changed, untrackedPaths);
+    }
+
+    internal SourceTreeLocalChanges WithoutReplacedUntrackedFiles(IEnumerable<string> outputFiles)
+    {
+        if (_untrackedPaths is not { Count: > 0 })
+            return this;
+
+        var outputs = new HashSet<string>(outputFiles, PathComparer);
+        var fingerprints = new Dictionary<string, string>(_fingerprints, PathComparer);
+        foreach (string path in _untrackedPaths)
+        {
+            if (outputs.Contains(Path.GetFullPath(Path.Combine(GitRoot, path))))
+                fingerprints.Remove(path);
+        }
+        return new SourceTreeLocalChanges(GitRoot, fingerprints, _untrackedPaths);
     }
 
     /// <summary>
@@ -140,11 +160,12 @@ internal sealed class SourceTreeLocalChanges
         => $"{subject} has {paths.Count} uncommitted or untracked change(s); the run continues and records " +
            $"that its source was not clean. Changed paths: {Describe(paths)}.";
 
-    internal static string[] ParseStatusPaths(string? status)
+    internal static string[] ParseStatusPaths(string? status, HashSet<string>? untrackedPaths = null)
     {
         if (string.IsNullOrEmpty(status))
             return Array.Empty<string>();
         var paths = new List<string>();
+        var trackedPaths = untrackedPaths is null ? null : new HashSet<string>(PathComparer);
         string[] records = status!.Split(new[] { '\0' }, StringSplitOptions.RemoveEmptyEntries);
         for (int index = 0; index < records.Length; index++)
         {
@@ -152,13 +173,24 @@ internal sealed class SourceTreeLocalChanges
             if (record.Length < 4)
                 continue;
             string code = record.Substring(0, 2);
-            paths.Add(NormalizeGitPath(record.Substring(3)));
+            string path = NormalizeGitPath(record.Substring(3));
+            paths.Add(path);
+            if (code == "??")
+                untrackedPaths?.Add(path);
+            else
+                trackedPaths?.Add(path);
             if (code.IndexOf('R') >= 0 || code.IndexOf('C') >= 0)
             {
                 if (++index < records.Length)
-                    paths.Add(NormalizeGitPath(records[index]));
+                {
+                    string original = NormalizeGitPath(records[index]);
+                    paths.Add(original);
+                    trackedPaths?.Add(original);
+                }
             }
         }
+        if (trackedPaths is not null)
+            untrackedPaths!.ExceptWith(trackedPaths);
         return paths.Where(static path => path.Length > 0).Distinct(PathComparer).ToArray();
     }
 

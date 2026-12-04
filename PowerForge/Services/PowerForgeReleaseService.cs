@@ -877,7 +877,10 @@ internal sealed partial class PowerForgeReleaseService
 
                         IncludeReleaseOutputsInSourceGuard(request, dotNetPlan.ProjectRoot,
                             DotNetPublishPipelineRunner.EnumerateGeneratedProvenancePaths(
-                                dotNetPlan, dotNetTools.Artefacts, dotNetTools.StorePackages, dotNetTools.MsiBuilds));
+                                dotNetPlan, dotNetTools.Artefacts, dotNetTools.StorePackages, dotNetTools.MsiBuilds),
+                            dotNetTools.Artefacts.Select(static artefact => artefact.ZipPath)
+                                .Concat(new[] { dotNetTools.ManifestJsonPath, dotNetTools.ManifestTextPath, dotNetTools.ChecksumsPath,
+                                    dotNetTools.RunReportPath, dotNetTools.RunReportMarkdownPath }));
 
                     }
                 }
@@ -928,7 +931,8 @@ internal sealed partial class PowerForgeReleaseService
 
                         IncludeReleaseOutputsInSourceGuard(request, toolPlan.ProjectRoot,
                             tools.Artefacts.SelectMany(static artefact => new[] { artefact.OutputPath, artefact.ZipPath ?? string.Empty })
-                                .Concat(tools.ManifestPaths));
+                                .Concat(tools.ManifestPaths),
+                            tools.Artefacts.Select(static artefact => artefact.ZipPath).Concat(tools.ManifestPaths));
 
                     }
                 }
@@ -3692,6 +3696,7 @@ internal sealed partial class PowerForgeReleaseService
             .ToArray();
         var additionalAssetPaths = ResolveAdditionalReleaseAssetPaths(
             spec,
+            request,
             configDirectory,
             result,
             sharedReleaseVersion,
@@ -3788,9 +3793,9 @@ internal sealed partial class PowerForgeReleaseService
             result.ReleaseChecksumsPath = checksumsPath!;
             WriteReleaseChecksums(result, checksumsPath!);
         }
-        IncludeReleaseOutputsInSourceGuard(request, configDirectory,
-            assetEntries.Where(static entry => entry.StagedPath is not null).Select(static entry => entry.StagedPath!)
-                .Concat(new[] { result.ReleaseManifestPath ?? string.Empty, result.ReleaseChecksumsPath ?? string.Empty }));
+        string[] writtenFiles = assetEntries.Where(static entry => entry.StagedPath is not null).Select(static entry => entry.StagedPath!)
+            .Concat(new[] { result.ReleaseManifestPath ?? string.Empty, result.ReleaseChecksumsPath ?? string.Empty }).ToArray();
+        IncludeReleaseOutputsInSourceGuard(request, configDirectory, writtenFiles, writtenFiles);
     }
 
     internal static bool ShouldPublishUnifiedGitHub(
@@ -4440,7 +4445,8 @@ internal sealed partial class PowerForgeReleaseService
             string[] releaseAssets = uniqueAssets
                 .Concat(new[] { releaseChecksumsPath })
                 .ToArray();
-            IncludeReleaseOutputsInSourceGuard(request, plan.ProjectRoot, configurationAssets.Append(releaseChecksumsPath));
+            IncludeReleaseOutputsInSourceGuard(request, plan.ProjectRoot,
+                configurationAssets.Append(releaseChecksumsPath), configurationAssets.Append(releaseChecksumsPath));
             ValidatePostBuildSourceState(request);
 
             releases.Add(PublishGitHubRelease(

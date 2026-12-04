@@ -3,6 +3,32 @@ namespace PowerForge.Tests;
 public sealed partial class PowerForgeReleaseServiceTests
 {
     [Fact]
+    public void LocalChangesSnapshot_RetainsATrackedDeletionWithAnUntrackedReplacement()
+    {
+        string root = CreateSandbox();
+        try
+        {
+            string archive = Path.Combine(root, "tool.zip");
+            File.WriteAllText(archive, "committed archive");
+            RunSnapshotGit(root, "init", "--quiet");
+            RunSnapshotGit(root, "config", "user.name", "PowerForge Tests");
+            RunSnapshotGit(root, "config", "user.email", "powerforge-tests@example.invalid");
+            RunSnapshotGit(root, "add", "tool.zip");
+            RunSnapshotGit(root, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "test source");
+            RunSnapshotGit(root, "rm", "--cached", "tool.zip");
+            File.WriteAllText(archive, "untracked replacement");
+
+            var opening = Assert.IsType<SourceTreeLocalChanges>(SourceTreeLocalChanges.TryCaptureCheckout(root));
+            var guarded = opening.WithoutReplacedUntrackedFiles([archive]);
+            RunSnapshotGit(root, "restore", "--source=HEAD", "--staged", "--worktree", "--", "tool.zip");
+            var current = Assert.IsType<SourceTreeLocalChanges>(SourceTreeLocalChanges.TryCaptureCheckout(root));
+            Assert.Empty(current.Paths);
+            Assert.Equal("tool.zip", Assert.Single(guarded.FindChangedSince(current.Paths)));
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
     public void LocalChangesSnapshot_DetectsEditsInAnUntrackedNestedCheckout()
     {
         string root = CreateSandbox();

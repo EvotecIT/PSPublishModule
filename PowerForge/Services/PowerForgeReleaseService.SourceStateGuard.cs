@@ -12,9 +12,10 @@ internal sealed partial class PowerForgeReleaseService
         => !string.IsNullOrWhiteSpace(request.ExpectedSourceRevision);
 
     private static void IncludeReleaseOutputsInSourceGuard(
-        PowerForgeReleaseRequest request, string projectRoot, IEnumerable<string> generatedPaths)
+        PowerForgeReleaseRequest request, string projectRoot, IEnumerable<string> generatedPaths,
+        IEnumerable<string?>? replacedFiles = null)
     {
-        if (request.SourceLocalChangesAtStart is null)
+        if (request.SourceLocalChangesAtStart is not { } openingChanges)
             return;
 
         string[] outputs = generatedPaths.Where(static path => !string.IsNullOrWhiteSpace(path))
@@ -23,6 +24,12 @@ internal sealed partial class PowerForgeReleaseService
             .ToArray();
         request.GeneratedProvenancePaths = request.GeneratedProvenancePaths.Concat(outputs)
             .Distinct(SourceTreeLocalChanges.PathComparer).ToArray();
+        if (replacedFiles is not null)
+        {
+            var writtenPaths = replacedFiles.Where(static path => !string.IsNullOrWhiteSpace(path))
+                .Select(path => Path.GetFullPath(Path.Combine(projectRoot, path!)));
+            request.SourceLocalChangesAtStart = openingChanges.WithoutReplacedUntrackedFiles(writtenPaths);
+        }
     }
 
     private static void BindToolReleaseSourceGuard(PowerForgeReleaseRequest request, string sourceRoot, string? revision)
