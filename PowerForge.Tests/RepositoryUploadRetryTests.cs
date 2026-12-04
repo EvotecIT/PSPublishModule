@@ -5,6 +5,23 @@ public sealed class RepositoryUploadRetryTests
     private const string StreamFailure = "Error while copying content to a stream.";
 
     [Theory]
+    [InlineData("PSGallery", null, null, true)]
+    [InlineData("PublicGallery", null, "https://www.powershellgallery.com/api/v2", true)]
+    [InlineData("PublicGallery", "https://www.powershellgallery.com/api/v2", null, false)]
+    [InlineData("PublicGallery", null, null, false)]
+    [InlineData("PublicGallery", "https://www.powershellgallery.com/api/v2", "https://packages.example.invalid/api/v2", false)]
+    public void IsPublicGalleryPublish_RecognizesExplicitGalleryEndpoints(string name, string? sourceUri, string? publishUri, bool expected)
+    {
+        var publish = new PublishConfiguration
+        {
+            RepositoryName = name,
+            Repository = new PublishRepositoryConfiguration { SourceUri = sourceUri, PublishUri = publishUri }
+        };
+
+        Assert.Equal(expected, ModulePublisher.IsPublicGalleryPublish(publish));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Execute_ChecksExactVersionBeforeRetrying(bool alreadyPublished)

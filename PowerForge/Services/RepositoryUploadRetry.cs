@@ -58,7 +58,7 @@ internal static class RepositoryUploadRetry
         }
         if (requireInitialAbsence && !initiallyAbsent)
             throw new ReleasePreflightException("This version already exists on the PowerShell Gallery.",
-                "Choose a new version, or resume a checkpoint that already attempted this upload.");
+                "Choose a new version for this release. A completed upload can be resumed from its checkpoint.");
 
         for (int attempt = 0; ; attempt++)
         {
@@ -113,7 +113,7 @@ internal static class RepositoryUploadRetry
 
     internal static ReleasePreflightException UnverifiedPublishedVersion(Exception? cause = null)
         => new("The exact Gallery version exists, but this release's package could not be confirmed.",
-            "Compare the published package with the intended payload before restarting the release. Use a new version if the payload differs.", cause);
+            "Verify the published package separately. Use a new version for any further publication from this release.", cause);
 
     private static bool IsLookupFailure(Exception error)
         => error is HttpRequestException or OperationCanceledException or System.IO.IOException or

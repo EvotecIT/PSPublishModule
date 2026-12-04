@@ -6,14 +6,17 @@ public sealed partial class ModulePublisher
     internal static bool IsPublicGalleryPublish(PublishConfiguration publish)
     {
         var (repositoryName, repository) = ResolveRepository(publish);
-        return string.Equals(repositoryName, "PSGallery", StringComparison.OrdinalIgnoreCase) &&
-            new[] { repository?.Uri, repository?.SourceUri, repository?.PublishUri }.All(RepositoryUploadRetry.IsPublicGalleryEndpoint);
+        string?[] endpoints = { repository?.Uri, repository?.SourceUri, repository?.PublishUri };
+        return (string.Equals(repositoryName, "PSGallery", StringComparison.OrdinalIgnoreCase) ||
+                !string.IsNullOrWhiteSpace(repository?.PublishUri ?? repository?.Uri)) &&
+               endpoints.All(RepositoryUploadRetry.IsPublicGalleryEndpoint);
     }
 
     internal static void ValidateCoordinatedGalleryPublishKey(PublishConfiguration publish, string projectRoot)
     {
         if (publish.Enabled &&
-            string.Equals(ResolveRepository(publish).RepositoryName, "PSGallery", StringComparison.OrdinalIgnoreCase) &&
+            (IsPublicGalleryPublish(publish) ||
+             string.Equals(ResolveRepository(publish).RepositoryName, "PSGallery", StringComparison.OrdinalIgnoreCase)) &&
             string.IsNullOrWhiteSpace(ResolvePublishApiKey(publish, projectRoot)))
             throw MissingGalleryPublishKey();
     }
