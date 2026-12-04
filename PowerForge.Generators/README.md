@@ -44,7 +44,11 @@ property access all edit one object.
   the mutator, including one an inlined property brings, whatever order they're declared in. Mutators of a base type
   come through to derived types like its properties do; an override with its own `[FluentMutator("Name")]` also gets
   that name. `[FluentInline]` brings the inlined type's mutators to the owner when this assembly can call them; the
-  internal mutators of a referenced library aren't visible to it. A static, generic, private or by-reference method,
+  internal mutators of a referenced library aren't visible to it. A generic mutator such as
+  `SetSection<T>(T section) where T : class` keeps its type parameters and constraints (`class`, `struct`, `new()`, a
+  base type or interface, `notnull`, `unmanaged`) after the receiver's: `shape.Section(geometry)`. Each type parameter must
+  appear in a parameter so the call can infer it. A static, private or by-reference method, a generic one whose type
+  parameter no parameter uses or whose constraint isn't public,
   a pointer parameter, a parameter type that isn't public (the generated method is), an `[Optional]` COM interface
   parameter, or a default value that can't be repeated in code, is PFF013.
 - A project using the convention also gets `[assembly: AssemblyMetadata("PowerForge.Generators.FluentNaming", "Convention")]`,

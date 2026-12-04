@@ -338,7 +338,7 @@ public sealed class FluentGeneratorMutatorTests {
                     [FluentMutator]
                     internal static void SetStatic(Model model) { }
                     [FluentMutator]
-                    internal void SetGeneric<T>(T value) { }
+                    internal void SetGeneric<T>(int value) { }
                     [FluentMutator]
                     internal void SetByRef(ref int value) { }
                     [FluentMutator]
