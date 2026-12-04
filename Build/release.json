@@ -41,7 +41,8 @@
           "PowerForge.Web",
           "PowerForge.Web.Protocols",
           "PowerForge.Web.Cli",
-          "PowerForge.Generators"
+          "PowerForge.Generators",
+          "PowerForge.ModuleLoader"
         ]
       }
     },

@@ -430,12 +430,37 @@ public sealed partial class ModulePipelineRunner
 
             sourceBinaryPayloadCleanup?.Complete(_logger);
             _logger.Info($"Updated source development bootstrapper: {Path.Combine(plan.BuildSpec.SourcePath, plan.ModuleName + ".psm1")}");
+            EnsureModuleLoaderPackageReference(plan.BuildSpec);
         }
         catch (Exception ex)
         {
             sourceBinaryPayloadCleanup?.Rollback(_logger);
             _logger.Warn($"Failed to update source development bootstrapper for '{plan.ModuleName}'. Error: {ex.Message}");
             if (_logger.IsVerbose) _logger.Verbose(ex.ToString());
+        }
+    }
+
+    // The source bootstrapper loads the module loader from the development binary root. The PowerForge.ModuleLoader
+    // package copies it into the project's bin folder on every build, so the reference follows this release.
+    private void EnsureModuleLoaderPackageReference(ModuleBuildSpec spec)
+    {
+        if (string.IsNullOrWhiteSpace(spec.CsprojPath) || !File.Exists(spec.CsprojPath))
+            return;
+
+        var version = ModuleLoaderPackageReference.CurrentVersion;
+        if (!string.IsNullOrWhiteSpace(spec.DevelopmentBinariesPath))
+        {
+            _logger.Info($"Development binaries come from '{spec.DevelopmentBinariesPath}'. Reference {ModuleLoaderPackageReference.PackageId} {version} from the project that builds them and set PowerForgeModuleLoaderDirectory to '{Path.Combine(spec.DevelopmentBinariesPath!, ModuleLoaderAssets.DevelopmentFolderName)}', so dotnet build puts the module loader where the source bootstrapper looks for it.");
+            return;
+        }
+
+        try
+        {
+            _logger.Info(ModuleLoaderPackageReference.Ensure(Path.GetFullPath(spec.CsprojPath), version));
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"Could not update the {ModuleLoaderPackageReference.PackageId} reference in '{spec.CsprojPath}'. Error: {ex.Message}");
         }
     }
 

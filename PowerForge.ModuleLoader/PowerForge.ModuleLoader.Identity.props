@@ -1,0 +1,7 @@
+<Project>
+  <!-- Assembly identity of the loader contract. Bump together with AssemblyName (V4) when the contract changes. -->
+  <PropertyGroup>
+    <AssemblyVersion>4.0.0.0</AssemblyVersion>
+    <FileVersion>4.0.0.0</FileVersion>
+  </PropertyGroup>
+</Project>

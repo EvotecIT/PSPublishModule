@@ -24,8 +24,19 @@ internal static partial class ModuleBootstrapperGenerator
             "Scripts/ModuleBootstrapper/DevelopmentBinaryLoader.Template.ps1",
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
+                ["LoaderFolderName"] = ModuleLoaderAssets.DevelopmentFolderName,
+                ["LoaderFileName"] = ModuleLoaderAssets.FileName,
+                ["LoaderProbeType"] = ModuleLoaderAssets.ProbeTypeName,
                 ["ModuleLoaderImportBlock"] = IndentPowerShell(BuildModuleLoaderImportBlock(
                     "$PowerForgeDevelopmentBinaryRoot, '" + ModuleLoaderAssets.DevelopmentFolderName + "'").TrimEnd(), 12),
+                ["DependencyCheckBlock"] = IndentPowerShell(RenderModuleBootstrapperTemplate(
+                    "DevelopmentDependencyCheck",
+                    "Scripts/ModuleBootstrapper/DevelopmentDependencyCheck.Template.ps1",
+                    new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["IgnoredLibraryFileNames"] = BuildPowerShellArrayLiteral(NormalizeFileNameSet(ignoreLibrariesOnLoad)
+                            .OrderBy(static value => value, StringComparer.OrdinalIgnoreCase).ToArray())
+                    }).TrimEnd(), 12),
                 ["SharedAssembliesBlock"] = BuildSharedAssembliesBlock(sharedAssemblies, preloadSharedAssemblies,
                     "@([IO.Path]::GetDirectoryName($PowerForgeDevelopmentBinaryPath))"),
                 ["BinaryRootExpression"] = binaryRootExpression,
