@@ -486,24 +486,33 @@ internal sealed partial class PowerForgeReleaseService
 
         // Resolve the release commit and capture local edits before any remote side effect.
         // Planning below verifies that the selected DotNet project belongs to this same checkout.
+        string? configuredCommit = spec.GitHub?.Commitish?.Trim();
+        if (configuredCommit == "HEAD" && spec.GitHub is not null)
+            spec.GitHub.Commitish = configuredCommit;
         ValidateHeadSourceSelection(
             spec, willRunTools, publishUnifiedGitHub, dotNetSpecForTools, dotNetSourcePathForTools);
         if (willRunTools && dotNetSpecForTools is not null && dotNetSourcePathForTools is not null &&
-            spec.GitHub?.Commitish is { } configuredCommit &&
-            (configuredCommit == "HEAD" || GitObjectId.IsFull(configuredCommit.Trim())))
+            (configuredCommit == "HEAD" || GitObjectId.IsFull(configuredCommit)))
         {
             string dotNetSourceRoot = ResolveDotNetSourceRootForPreflight(dotNetSpecForTools, dotNetSourcePathForTools);
             result.DotNetSourceCommitSha = VerifySharedReleaseSourceCommit(
                 dotNetSourceRoot, configuredCommit, expectedLoadedConfigurationPath, publicReleaseModuleDirectory, request.GuardedReceiptPath,
                 _logger);
-            if (!HasPostBuildSourceStateGuard(request) && result.DotNetSourceCommitSha is { } commit)
+            BindToolReleaseSourceGuard(request, dotNetSourceRoot, result.DotNetSourceCommitSha);
+        }
+        else if (willRunTools && !UsesDotNetToolWorkflow(spec.Tools!) && GitObjectId.IsFull(configuredCommit) &&
+                 !HasPostBuildSourceStateGuard(request) &&
+                 !string.IsNullOrWhiteSpace(spec.Outputs?.PowerForgeToolManifestPath) &&
+                 selectedToolOutputs.Contains(PowerForgeReleaseToolOutputKind.Tool) &&
+                 (selectedTargets.Length == 0 || toolTargetMatches.Contains("PowerForge", StringComparer.OrdinalIgnoreCase)))
+        {
+            var targets = GetSectionSelectedTargets(selectedTargets, toolTargetMatches, runAppleApps, appleTargetMatches);
+            var toolPlan = WithRequestTargets(request, targets, () => _planTools(spec.Tools!, configPath, request));
+            if (IsStandalonePowerForgeToolSelected(toolPlan))
             {
-                var localChanges = SourceTreeLocalChanges.TryCaptureCheckout(
-                        dotNetSourceRoot, request.GeneratedProvenancePaths, request.CancellationToken)
-                    ?? throw new InvalidOperationException("Unable to read the Git status of the DotNet publish checkout before the build.");
-                request.SourceRepositoryRoot = localChanges.GitRoot;
-                request.ExpectedSourceRevision = commit;
-                request.SourceLocalChangesAtStart = localChanges;
+                string? verified = VerifySharedReleaseSourceCommit(toolPlan.ProjectRoot, configuredCommit,
+                    expectedLoadedConfigurationPath, publicReleaseModuleDirectory, request.GuardedReceiptPath, _logger);
+                BindToolReleaseSourceGuard(request, toolPlan.ProjectRoot, verified);
             }
         }
 
@@ -866,6 +875,10 @@ internal sealed partial class PowerForgeReleaseService
                             return result;
                         }
 
+                        IncludeReleaseOutputsInSourceGuard(request, dotNetPlan.ProjectRoot,
+                            DotNetPublishPipelineRunner.EnumerateGeneratedProvenancePaths(
+                                dotNetPlan, dotNetTools.Artefacts, dotNetTools.StorePackages, dotNetTools.MsiBuilds));
+
                     }
                 }
             }
@@ -889,7 +902,7 @@ internal sealed partial class PowerForgeReleaseService
                             request.EffectiveConfigurationPath ?? configPath,
                             publicReleaseModuleDirectory,
                             request.GuardedReceiptPath,
-                            result.DotNetSourceCommitSha is null ? _logger : null);
+                            HasPostBuildSourceStateGuard(request) ? null : _logger);
                     }
                     if (nativeArchives.Length > 0)
                         SkipManagedBuildsCoveredByNativeArchives(toolPlan, nativeArchives);
@@ -897,6 +910,7 @@ internal sealed partial class PowerForgeReleaseService
                     if (!request.PlanOnly && !request.ValidateOnly)
                     {
                         request.CancellationToken.ThrowIfCancellationRequested();
+                        ValidatePostBuildSourceState(request);
                         result.ToolSourceCommitSha = CaptureToolSourceCommit(toolPlan.ProjectRoot, request.CancellationToken);
                         var tools = _runTools(
                             toolPlan,
@@ -911,6 +925,10 @@ internal sealed partial class PowerForgeReleaseService
                             result.ErrorMessage = tools.ErrorMessage ?? "Tool release workflow failed.";
                             return result;
                         }
+
+                        IncludeReleaseOutputsInSourceGuard(request, toolPlan.ProjectRoot,
+                            tools.Artefacts.SelectMany(static artefact => new[] { artefact.OutputPath, artefact.ZipPath ?? string.Empty })
+                                .Concat(tools.ManifestPaths));
 
                     }
                 }
@@ -1426,7 +1444,7 @@ internal sealed partial class PowerForgeReleaseService
                     builtResult.DotNetTools,
                     sharedReleaseVersion,
                     ResolveBuiltToolSourceCommit(builtResult),
-                    request.CancellationToken);
+                    request);
             }
             else if (builtResult.Tools is not null)
             {
@@ -3770,6 +3788,9 @@ internal sealed partial class PowerForgeReleaseService
             result.ReleaseChecksumsPath = checksumsPath!;
             WriteReleaseChecksums(result, checksumsPath!);
         }
+        IncludeReleaseOutputsInSourceGuard(request, configDirectory,
+            assetEntries.Where(static entry => entry.StagedPath is not null).Select(static entry => entry.StagedPath!)
+                .Concat(new[] { result.ReleaseManifestPath ?? string.Empty, result.ReleaseChecksumsPath ?? string.Empty }));
     }
 
     internal static bool ShouldPublishUnifiedGitHub(
@@ -4336,8 +4357,9 @@ internal sealed partial class PowerForgeReleaseService
         DotNetPublishResult result,
         string? sharedReleaseVersion,
         string? sourceCommit,
-        CancellationToken cancellationToken)
+        PowerForgeReleaseRequest request)
     {
+        CancellationToken cancellationToken = request.CancellationToken;
         var gitHub = spec.Tools?.GitHub ?? new PowerForgeToolReleaseGitHubOptions();
         var resolved = ResolveGitHubConfiguration(spec, gitHub, configDirectory);
         if (resolved.Error is not null)
@@ -4392,10 +4414,9 @@ internal sealed partial class PowerForgeReleaseService
                 .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
                 .Select(path => path!));
 
-            assets.AddRange(
-                GetDotNetGitHubConfigurationAssets(
-                    plan,
-                    Path.Combine(checksumDirectory, safeTarget + ".configuration-assets")));
+            string[] configurationAssets = GetDotNetGitHubConfigurationAssets(
+                plan, Path.Combine(checksumDirectory, safeTarget + ".configuration-assets")).ToArray();
+            assets.AddRange(configurationAssets);
 
             var uniqueAssets = assets
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -4419,6 +4440,8 @@ internal sealed partial class PowerForgeReleaseService
             string[] releaseAssets = uniqueAssets
                 .Concat(new[] { releaseChecksumsPath })
                 .ToArray();
+            IncludeReleaseOutputsInSourceGuard(request, plan.ProjectRoot, configurationAssets.Append(releaseChecksumsPath));
+            ValidatePostBuildSourceState(request);
 
             releases.Add(PublishGitHubRelease(
                 resolved.Owner!,

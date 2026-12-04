@@ -11,6 +11,33 @@ internal sealed partial class PowerForgeReleaseService
     private static bool HasPostBuildSourceStateGuard(PowerForgeReleaseRequest request)
         => !string.IsNullOrWhiteSpace(request.ExpectedSourceRevision);
 
+    private static void IncludeReleaseOutputsInSourceGuard(
+        PowerForgeReleaseRequest request, string projectRoot, IEnumerable<string> generatedPaths)
+    {
+        if (request.SourceLocalChangesAtStart is null)
+            return;
+
+        string[] outputs = generatedPaths.Where(static path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => Path.GetFullPath(Path.Combine(projectRoot, path)))
+            .Distinct(SourceTreeLocalChanges.PathComparer)
+            .ToArray();
+        request.GeneratedProvenancePaths = request.GeneratedProvenancePaths.Concat(outputs)
+            .Distinct(SourceTreeLocalChanges.PathComparer).ToArray();
+    }
+
+    private static void BindToolReleaseSourceGuard(PowerForgeReleaseRequest request, string sourceRoot, string? revision)
+    {
+        if (HasPostBuildSourceStateGuard(request) || revision is null)
+            return;
+
+        var localChanges = SourceTreeLocalChanges.TryCaptureCheckout(
+                sourceRoot, request.GeneratedProvenancePaths, request.CancellationToken)
+            ?? throw new InvalidOperationException("Unable to read the Git status of the tool checkout before the build.");
+        request.SourceRepositoryRoot = localChanges.GitRoot;
+        request.ExpectedSourceRevision = revision;
+        request.SourceLocalChangesAtStart = localChanges;
+    }
+
     private static void ValidatePostBuildSourceState(PowerForgeReleaseRequest request)
     {
         DotNetPublishPipelineRunner.ValidateGeneratedConfigurationInputs(request.DotNetPublishPlan);

@@ -195,6 +195,7 @@ internal sealed class SourceTreeLocalChanges
 
     private static string FingerprintDirectory(string path)
     {
+        path = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         string metadata = Path.Combine(path, ".git");
         if (!File.Exists(metadata) && !Directory.Exists(metadata))
             return DirectoryFingerprint;

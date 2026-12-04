@@ -227,19 +227,22 @@ internal sealed partial class PowerForgeReleaseService
     }
 
     private static bool IsStandalonePowerForgeToolSelected(PowerForgeReleaseResult result)
-        => (result.ToolPlan?.Targets ?? Array.Empty<PowerForgeToolReleaseTargetPlan>())
-               .Any(static target =>
-                   target.Name.Equals("PowerForge", StringComparison.OrdinalIgnoreCase) &&
-                   (target.Combinations ?? Array.Empty<PowerForgeToolReleaseCombinationPlan>())
-                       .Any(static combination =>
-                           combination.Flavor is PowerForgeToolReleaseFlavor.SingleContained or
-                               PowerForgeToolReleaseFlavor.Portable)) ||
+        => IsStandalonePowerForgeToolSelected(result.ToolPlan) ||
            (result.DotNetToolPlan?.Targets ?? Array.Empty<DotNetPublishTargetPlan>())
                .Any(static target =>
                    target.Name.Equals("PowerForge", StringComparison.OrdinalIgnoreCase) &&
                    (target.Combinations ?? Array.Empty<DotNetPublishTargetCombination>())
                        .Any(static combination =>
                            IsStandalonePowerForgeArtifactStyle(combination.Style.ToString())));
+
+    private static bool IsStandalonePowerForgeToolSelected(PowerForgeToolReleasePlan? plan)
+        => (plan?.Targets ?? Array.Empty<PowerForgeToolReleaseTargetPlan>())
+               .Any(static target =>
+                   target.Name.Equals("PowerForge", StringComparison.OrdinalIgnoreCase) &&
+                   (target.Combinations ?? Array.Empty<PowerForgeToolReleaseCombinationPlan>())
+                       .Any(static combination =>
+                           combination.Flavor is PowerForgeToolReleaseFlavor.SingleContained or
+                               PowerForgeToolReleaseFlavor.Portable));
 
     private static void WritePowerForgeToolLockManifest(
         PowerForgeReleaseSpec spec,

@@ -2,6 +2,33 @@ namespace PowerForge.Tests;
 
 public sealed partial class PowerForgeReleaseServiceTests
 {
+    [Fact]
+    public void LocalChangesSnapshot_DetectsEditsInAnUntrackedNestedCheckout()
+    {
+        string root = CreateSandbox();
+        try
+        {
+            string nested = Directory.CreateDirectory(Path.Combine(root, "nested")).FullName;
+            RunSnapshotGit(root, "init", "--quiet");
+            RunSnapshotGit(nested, "init", "--quiet");
+            RunSnapshotGit(nested, "config", "user.name", "PowerForge Tests");
+            RunSnapshotGit(nested, "config", "user.email", "powerforge-tests@example.invalid");
+            string source = Path.Combine(nested, "source.txt");
+            File.WriteAllText(source, "before");
+            RunSnapshotGit(nested, "add", "source.txt");
+            RunSnapshotGit(nested, "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "test source");
+
+            var opening = Assert.IsType<SourceTreeLocalChanges>(SourceTreeLocalChanges.TryCaptureCheckout(root));
+            Assert.StartsWith("nested", Assert.Single(opening.Paths));
+            Assert.Empty(opening.FindChangedSince(opening.Paths));
+
+            File.WriteAllText(source, "after");
+            var current = Assert.IsType<SourceTreeLocalChanges>(SourceTreeLocalChanges.TryCaptureCheckout(root));
+            Assert.Equal(Assert.Single(opening.Paths), Assert.Single(opening.FindChangedSince(current.Paths)));
+        }
+        finally { TryDelete(root); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

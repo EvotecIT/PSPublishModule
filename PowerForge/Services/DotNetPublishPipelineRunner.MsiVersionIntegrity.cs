@@ -288,7 +288,9 @@ public sealed partial class DotNetPublishPipelineRunner
             .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
         // Local changes present now are allowed; later checks reject only changes made after this point.
-        SourceTreeLocalChanges localChanges = SourceTreeLocalChanges.Capture(gitRoot!, dirtyPaths);
+        var localChanges = buildPlan is { UseControlledSourceProvenance: false }
+            ? null
+            : SourceTreeLocalChanges.Capture(gitRoot!, dirtyPaths);
         return new SourceProvenance(
             string.IsNullOrWhiteSpace(revision) ? null : revision,
             dirty,
@@ -296,7 +298,7 @@ public sealed partial class DotNetPublishPipelineRunner
             integrityReasons.ToArray(),
             dirtyScope.NoBuildPublishInputs,
             publishInputFiles,
-            validateCurrentSourceWithTrackedGeneratedPaths: buildPlan is { UseControlledSourceProvenance: false }
+            validateCurrentSourceWithTrackedGeneratedPaths: localChanges is null
                 ? null
                 : additionalTrackedGeneratedPaths =>
                 ValidateCurrentSourceProvenance(
@@ -532,7 +534,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return false;
     }
 
-    private static IEnumerable<string> EnumerateGeneratedProvenancePaths(
+    internal static IEnumerable<string> EnumerateGeneratedProvenancePaths(
         DotNetPublishPlan plan,
         IEnumerable<DotNetPublishArtefactResult> artefacts,
         IEnumerable<DotNetPublishStorePackageResult> storePackages,
