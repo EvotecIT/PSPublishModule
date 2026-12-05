@@ -107,14 +107,18 @@ namespace PowerForge.Generators.Fluent {
                 }
                 // Bases first, so each derived type can check the signatures its bases generated.
                 bool generated = false;
+                List<string> sources = new List<string>();
                 foreach (INamedTypeSymbol type in types.OrderBy(type => BaseTypes(type).Count())) {
                     string? source = Generate(type, types);
                     if (source != null) {
                         string hint = type.ToDisplayString().Replace('<', '_').Replace('>', '_').Replace(',', '_').Replace(' ', '_');
                         _output.AddSource(hint + ".Fluent.g.cs", source);
+                        sources.Add(source);
                         generated = true;
                     }
                 }
+                // [FluentScope] types wrap the methods just generated, so they are read back from that output.
+                new ScopeEmitter(this, types, sources).Run();
                 // Tells an assembly deriving from these types that their <Type>Fluent classes follow the convention, where a
                 // method matching a mutator's signature is that mutator's.
                 if (generated && !_settings.Prefixed) {
