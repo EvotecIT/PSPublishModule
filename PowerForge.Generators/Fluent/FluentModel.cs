@@ -207,7 +207,7 @@ namespace PowerForge.Generators.Fluent {
             genericsOptions: SymbolDisplayGenericsOptions.None,
             miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes | SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
 
-        private static string TypeKey(ITypeSymbol type) {
+        internal static string TypeKey(ITypeSymbol type) {
             switch (type) {
                 case IArrayTypeSymbol array:
                     return TypeKey(array.ElementType) + "[" + new string(',', array.Rank - 1) + "]";

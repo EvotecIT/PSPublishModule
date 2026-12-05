@@ -168,6 +168,55 @@ namespace PowerForge.Generators.Fluent {
                 return value is decimal amount ? amount.ToString(CultureInfo.InvariantCulture) + "M" : Builder.LiteralOf(value);
             }
 
+            // A parameter as generated code repeats it: its default (true for a switch, none when required), [Optional] without a
+            // default, caller-info attributes and params, with the leading ", ".
+            internal string ParameterText(IParameterSymbol parameter, bool switchLike, bool required, bool splitParams) {
+                string? fallback = required ? null : switchLike ? "true" : DefaultLiteral(parameter);
+                // string label = null! keeps its non-nullable type, so the call to the method doesn't warn.
+                if (fallback is "null" or "default" && Nullable && parameter.Type.IsReferenceType && parameter.Type.NullableAnnotation == NullableAnnotation.NotAnnotated) {
+                    fallback = "null!";
+                }
+                string optional = (!required && BareOptional(parameter) ? "[global::System.Runtime.InteropServices.Optional] " : string.Empty)
+                    + (required ? string.Empty : CallerInfo(parameter));
+                return ", " + optional + (parameter.IsParams && !splitParams ? "params " : string.Empty)
+                    + ParameterType(parameter, fallback) + " " + Escape(parameter.Name)
+                    + (fallback == null || parameter.IsParams ? string.Empty : " = " + fallback);
+            }
+
+            // [CallerMemberName] and the other caller-info attributes, so the compiler fills them in for the wrapper's caller as it
+            // would for a direct call.
+            private static string CallerInfo(IParameterSymbol parameter) => string.Concat(parameter.GetAttributes()
+                .Where(a => a.AttributeClass is { ContainingNamespace: { } ns } type && ns.ToDisplayString() == "System.Runtime.CompilerServices"
+                    && type.Name is "CallerMemberNameAttribute" or "CallerFilePathAttribute" or "CallerLineNumberAttribute" or "CallerArgumentExpressionAttribute")
+                .Select(a => "[" + a.AttributeClass!.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+                    + (a.ConstructorArguments.Length == 1 && a.ConstructorArguments[0].Value is string target ? "(" + Builder.LiteralOf(target) + ")" : string.Empty) + "] "));
+
+            // A reference type defaulting to null is annotated nullable where the generated file enables nullable context, so
+            // a project with nullable warnings off (or a method declared with a plain `string s = null`) still compiles cleanly.
+            private string ParameterType(IParameterSymbol parameter, string? fallback) {
+                ITypeSymbol type = parameter.Type;
+                bool nullDefault = fallback == "null" || fallback == "default" && (type.IsReferenceType || type is ITypeParameterSymbol { HasReferenceTypeConstraint: true });
+                if (Nullable && nullDefault && type.IsReferenceType) {
+                    type = type.WithNullableAnnotation(NullableAnnotation.Annotated);
+                }
+                return type.ToDisplayString(Format);
+            }
+
+            // The where clauses as declared: a sealed generic model's own, repeated on its methods, or a generic method's.
+            internal string Constraints(IEnumerable<ITypeParameterSymbol> typeParameters) {
+                System.Text.StringBuilder text = new System.Text.StringBuilder();
+                foreach (ITypeParameterSymbol parameter in typeParameters) {
+                    List<string> parts = new List<string>();
+                    if (parameter.HasReferenceTypeConstraint) { parts.Add(Nullable && parameter.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.Annotated ? "class?" : "class"); }
+                    if (parameter.HasUnmanagedTypeConstraint) { parts.Add("unmanaged"); } else if (parameter.HasValueTypeConstraint) { parts.Add("struct"); }
+                    if (parameter.HasNotNullConstraint) { parts.Add("notnull"); }
+                    parts.AddRange(parameter.ConstraintTypes.Select(constraint => constraint.ToDisplayString(Format)));
+                    if (parameter.HasConstructorConstraint) { parts.Add("new()"); }
+                    if (parts.Count > 0) { text.Append(" where ").Append(parameter.Name).Append(" : ").Append(string.Join(", ", parts)); }
+                }
+                return text.ToString();
+            }
+
             private sealed partial class Builder {
                 // Value-parameter signatures [FluentMutator] methods generated; a property method with the same one gives way.
                 private readonly HashSet<string> _mutated = new HashSet<string>(StringComparer.Ordinal);
@@ -360,18 +409,8 @@ namespace PowerForge.Generators.Fluent {
                 private static string TypeParameterList(IMethodSymbol method) =>
                     method.TypeParameters.Length == 0 ? string.Empty : "<" + string.Join(", ", method.TypeParameters.Select(t => Escape(t.Name))) + ">";
 
-                private string MutatorParameter(IParameterSymbol parameter, bool switchLike, bool required, bool splitParams) {
-                    string? fallback = required ? null : switchLike ? "true" : Emitter.DefaultLiteral(parameter);
-                    // string label = null! keeps its non-nullable type, so the call to the method doesn't warn.
-                    if (fallback is "null" or "default" && _emitter.Nullable && parameter.Type.IsReferenceType && parameter.Type.NullableAnnotation == NullableAnnotation.NotAnnotated) {
-                        fallback = "null!";
-                    }
-                    string optional = (!required && BareOptional(parameter) ? "[global::System.Runtime.InteropServices.Optional] " : string.Empty)
-                        + (required ? string.Empty : CallerInfo(parameter));
-                    return ", " + optional + (parameter.IsParams && !splitParams ? "params " : string.Empty)
-                        + ParameterType(parameter, fallback) + " " + Escape(parameter.Name)
-                        + (fallback == null || parameter.IsParams ? string.Empty : " = " + fallback);
-                }
+                private string MutatorParameter(IParameterSymbol parameter, bool switchLike, bool required, bool splitParams) =>
+                    _emitter.ParameterText(parameter, switchLike, required, splitParams);
 
 
                 // The item type of a params collection: the type argument of a span, or of the IEnumerable<T> it implements.
@@ -382,25 +421,6 @@ namespace PowerForge.Generators.Fluent {
                     }
                     return new[] { type }.Concat(type.AllInterfaces).OfType<INamedTypeSymbol>()
                         .FirstOrDefault(t => t.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)?.TypeArguments[0];
-                }
-
-                // [CallerMemberName] and the other caller-info attributes, so the compiler fills them in for the wrapper's caller as it
-                // would for a direct call.
-                private static string CallerInfo(IParameterSymbol parameter) => string.Concat(parameter.GetAttributes()
-                    .Where(a => a.AttributeClass is { ContainingNamespace: { } ns } type && ns.ToDisplayString() == "System.Runtime.CompilerServices"
-                        && type.Name is "CallerMemberNameAttribute" or "CallerFilePathAttribute" or "CallerLineNumberAttribute" or "CallerArgumentExpressionAttribute")
-                    .Select(a => "[" + a.AttributeClass!.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
-                        + (a.ConstructorArguments.Length == 1 && a.ConstructorArguments[0].Value is string target ? "(" + Builder.LiteralOf(target) + ")" : string.Empty) + "] "));
-
-                // A reference type defaulting to null is annotated nullable where the generated file enables nullable context, so
-                // a project with nullable warnings off (or a method declared with a plain `string s = null`) still compiles cleanly.
-                private string ParameterType(IParameterSymbol parameter, string? fallback) {
-                    ITypeSymbol type = parameter.Type;
-                    bool nullDefault = fallback == "null" || fallback == "default" && (type.IsReferenceType || type is ITypeParameterSymbol { HasReferenceTypeConstraint: true });
-                    if (_emitter.Nullable && nullDefault && type.IsReferenceType) {
-                        type = type.WithNullableAnnotation(NullableAnnotation.Annotated);
-                    }
-                    return type.ToDisplayString(TypeFormat);
                 }
 
                 // Whether a [FluentMutator] already generated name(type), so the property's own setter method steps aside.

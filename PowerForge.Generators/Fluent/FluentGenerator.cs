@@ -741,20 +741,7 @@ namespace PowerForge.Generators.Fluent {
 
                 private string Constraints(INamedTypeSymbol type) => Constraints(type.TypeParameters);
 
-                // The where clauses as declared: a sealed generic model's own, repeated on its methods, or a generic mutator's.
-                private string Constraints(IEnumerable<ITypeParameterSymbol> typeParameters) {
-                    StringBuilder text = new StringBuilder();
-                    foreach (ITypeParameterSymbol parameter in typeParameters) {
-                        List<string> parts = new List<string>();
-                        if (parameter.HasReferenceTypeConstraint) { parts.Add(_emitter.Nullable && parameter.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.Annotated ? "class?" : "class"); }
-                        if (parameter.HasUnmanagedTypeConstraint) { parts.Add("unmanaged"); } else if (parameter.HasValueTypeConstraint) { parts.Add("struct"); }
-                        if (parameter.HasNotNullConstraint) { parts.Add("notnull"); }
-                        parts.AddRange(parameter.ConstraintTypes.Select(constraint => constraint.ToDisplayString(TypeFormat)));
-                        if (parameter.HasConstructorConstraint) { parts.Add("new()"); }
-                        if (parts.Count > 0) { text.Append(" where ").Append(parameter.Name).Append(" : ").Append(string.Join(", ", parts)); }
-                    }
-                    return text.ToString();
-                }
+                private string Constraints(IEnumerable<ITypeParameterSymbol> typeParameters) => _emitter.Constraints(typeParameters);
 
                 private string Doc(string summary, string parameter, string parameterName) =>
                     "        /// <summary>" + summary + "</summary>\n"
