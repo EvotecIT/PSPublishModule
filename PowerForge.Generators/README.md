@@ -122,6 +122,65 @@ MSBuild settings:
 | `PowerForgeFluentNaming=Prefixed` | ConsoleMonster's earlier names (`AddX`, `AddXs`, one `Configure`, `X()` for a bool) in one `<Namespace>Fluent` class; an existing method silently wins. `[FluentInline]`, `[FluentPreset]`, `[FluentMutator]` and the PFF015 checks apply only to the convention. For ConsoleMonster until it adopts the convention. |
 | `PowerForgeFluentFactory=Namespace.Type` | Static factory classes (separate several with `;` or `,`) whose parameterless methods are used in the generated documentation examples. |
 
+### Scopes
+
+`[FluentScope]` builds a nested, keyword-style API on top of the fluent methods without adding it to the models. A
+model keeps its `Add...` methods and its generated verbs; its scope wraps one instance, forwards those verbs and adds
+keywords that create and configure children through their own scopes.
+
+```csharp
+[Fluent, FluentScope]                                  // generates SectionScope
+public sealed class Section {
+    public string Title { get; set; } = "";
+
+    [FluentScope]                                      // Paragraph(text, p => ...) on SectionScope
+    public Paragraph AddParagraph(string text = "") { ... }
+
+    [FluentScope("Header")]                            // Header(h => ...) for a child the section already owns
+    public Header DefaultHeader { get; }
+
+    [FluentScope(Builder = typeof(TableBuilder))]      // Table(t => t.Cell("A").Cell("B"))
+    public Table AddTable(int columns) { ... }
+}
+
+// document is a DocumentScope; Section(...) is a keyword from [FluentScope] on Document.AddSection
+document.Section("intro", section => section
+    .Title("Intro")
+    .Paragraph("Hello", p => p.Bold())
+    .Header(h => h.Text("Top"))
+    .Table(t => t.Cell("A").Cell("B")));
+```
+
+- `[FluentScope]` on a `[Fluent]` class or struct generates `public sealed partial class <Type>Scope` (or the name given
+  to the attribute) in the same namespace, with an internal constructor taking the model and `public <Type> Model { get; }`
+  for plain C# inside a lambda. A struct handle is kept by value. The class is partial, so a hand-written member with the
+  same signature replaces the generated one.
+- Every fluent method generated for the model in this assembly (property verbs, presets, mutators, forwards, inlined
+  settings, add-item and `Configure` methods, base types included) is forwarded with the same name, type parameters,
+  parameters, defaults, `[Optional]`, `params` and documentation, returning the scope. The generic receiver of an open
+  type's methods is bound to the model's type. Settings lambdas still hand out the settings object. Extensions another
+  assembly adds aren't forwarded.
+- On an instance method returning a model (`Add...`, `Insert...`, or any method with parameters), `[FluentScope]`
+  generates the keyword `X(args..., Action<ChildScope>? configure = null)` on the scope of the declaring type and of every
+  scoped type deriving from it. `X` is the method's name without `Add`, or the attribute's name. It calls the method,
+  hands the child's scope (the child type's own, or the nearest scoped base type's) to `configure` and returns the parent
+  scope, so siblings chain. Every marked overload gets its own keyword. A method whose last parameter is already
+  `Action<TChild>` keeps it and gets no second callback; a method ending in a `params` array gets `X(params ...)` and
+  `X(array, Action<ChildScope> configure)`.
+- On a readable property or a parameterless method that doesn't start with `Add` or `Insert`, it generates
+  `X(Action<ChildScope> configure)`, which configures the existing child.
+- `[FluentScope(Builder = typeof(B))]` on a factory method generates `X(Action<B> compose)`: it creates `B` with its
+  parameterless constructor (public or internal), runs `compose`, then calls `B`'s internal instance method
+  `Build(parent)` with the scope's model. `Build` must return the factory method's type.
+- When a keyword and a forwarded method would take the same call (`Text(string)` from a `Text` property and the keyword
+  from `AddText(string)`, compared without the keyword's trailing callback, or with the method's own trailing delegate),
+  the keyword wins and the method isn't forwarded (PFF023, info).
+- A keyword whose child type has no scope (PFF020), `[FluentScope]` on a member of a type that neither has a scope nor
+  is a base of one (PFF021), two members with one signature on a scope, or a member named `Model`, like the scope or
+  like a `System.Object` method (PFF022), a builder without the parameterless constructor or the `Build(parent)` method
+  (PFF024), a scope name that another type already uses, unless it is a partial class (PFF025), and `[FluentScope]` on a
+  type that isn't `[Fluent]`, a generic type, or a member of the wrong shape (PFF026) are build errors.
+
 ## Cmdlet parameters
 
 A PowerShell module marks a partial cmdlet with the model it builds:
