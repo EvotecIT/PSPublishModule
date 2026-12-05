@@ -214,7 +214,7 @@ namespace PowerForge.Generators.Fluent {
                             : !_fluentTypes.Contains(Id(type)) ? "it isn't a [Fluent] type, so it has no fluent methods to forward; mark it [Fluent]"
                             : ReferencedFluentBase(type) is INamedTypeSymbol referencedBase
                                 ? "its base type '" + referencedBase.ToDisplayString() + "' gets its fluent methods in the assembly '" + referencedBase.ContainingAssembly.Name
-                                    + "', and a scope only forwards the ones generated in this assembly; put the scope in that assembly or give the base type a scope there"
+                                    + "', and a scope only forwards the ones generated in this assembly; remove [FluentScope] from this type, or declare a scope on the base type in its own assembly and use that one"
                             : null;
                         string name = ScopeName(type);
                         if (problem == null && !SyntaxFacts.IsValidIdentifier(name)) {
@@ -768,7 +768,7 @@ namespace PowerForge.Generators.Fluent {
                         .Append(NullCheck("compose"))
                         .Append("            ").Append(builderType).Append(" builder = new ").Append(builderType).Append("();\n")
                         .Append("            compose(builder);\n")
-                        .Append("            builder.Build((").Append(parentType).Append(")this.Model);\n")
+                        .Append("            ").Append(SymbolEqualityComparer.Default.Equals(build!.ContainingType, builder) ? "builder" : "((" + build!.ContainingType.ToDisplayString(_emitter.Format) + ")builder)").Append(".Build((").Append(parentType).Append(")this.Model);\n")
                         .Append("            return this;\n        }\n");
                     INamedTypeSymbol action = _compilation.GetTypeByMetadataName("System.Action`1")!.Construct(builder);
                     yield return new Member(name, 0, new[] { TypeKey(action) }, 1, null, Key(name, 0, Array.Empty<string>()), code.ToString(), location, method, method.ReturnType);
