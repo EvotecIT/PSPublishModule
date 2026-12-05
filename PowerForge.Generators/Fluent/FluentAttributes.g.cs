@@ -143,6 +143,36 @@ namespace PowerForge.Fluent {
     }
 
     /// <summary>
+    /// On a <see cref="FluentAttribute"/> class or struct: generates a sealed <c>&lt;Type&gt;Scope</c> class (or <c>name</c>) in
+    /// the same namespace that wraps one model, exposes it as <c>Model</c> and forwards every fluent method generated for it,
+    /// returning the scope.
+    /// On an instance method of a scoped type that returns a model: generates a keyword on the scope, named after the method
+    /// without its <c>Add</c> prefix (or <c>name</c>), which calls the method and hands the child's scope to an optional
+    /// callback. With <see cref="Builder"/>, the keyword takes a callback composing a builder instead.
+    /// On a readable property or parameterless method of a scoped type that returns a model: generates
+    /// <c>name(Action&lt;ChildScope&gt; configure)</c>, which configures that existing child.
+    /// </summary>
+    [global::Microsoft.CodeAnalysis.Embedded]
+    [global::System.AttributeUsage(global::System.AttributeTargets.Class | global::System.AttributeTargets.Struct | global::System.AttributeTargets.Method | global::System.AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
+    internal sealed class FluentScopeAttribute : global::System.Attribute {
+        public FluentScopeAttribute() {
+        }
+
+        public FluentScopeAttribute(string name) {
+            Name = name;
+        }
+
+        public string Name { get; }
+
+        /// <summary>
+        /// On a factory method: a builder type with a parameterless constructor and an internal instance method
+        /// <c>Build(parent)</c> returning the method's type. The keyword takes <c>Action&lt;Builder&gt;</c>, composes a new
+        /// builder with it and calls <c>Build</c> with the scope's model.
+        /// </summary>
+        public global::System.Type Builder { get; set; }
+    }
+
+    /// <summary>
     /// On a partial PowerShell cmdlet: generates one parameter per public property of <c>model</c> (switches for bools,
     /// hashtables for settings objects, arrays for collections) and an <c>ApplyParameters(model)</c> method that copies the
     /// parameters the caller bound. A parameter the cmdlet declares itself replaces the generated one and, when its type

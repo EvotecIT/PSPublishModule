@@ -74,5 +74,40 @@ namespace PowerForge.Generators.Fluent {
             "PFF015", "Property is not edited in place",
             "'{0}.{1}' gets no {2} because {3}; mark the property [Fluent] if changes to that object do reach '{0}'",
             Category, DiagnosticSeverity.Info, isEnabledByDefault: true);
+
+        internal static readonly DiagnosticDescriptor ScopeChildMissing = new DiagnosticDescriptor(
+            "PFF020", "Scope keyword child has no scope",
+            "'{0}.{1}' is marked [FluentScope] and returns '{2}', which has no scope; mark '{2}' or one of its base types [FluentScope]",
+            Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+        internal static readonly DiagnosticDescriptor ScopeOwnerMissing = new DiagnosticDescriptor(
+            "PFF021", "Scope keyword on a type without a scope",
+            "'{0}.{1}' is marked [FluentScope], but neither '{0}' nor a type deriving from it is marked [FluentScope], so no scope can carry the keyword",
+            Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+        internal static readonly DiagnosticDescriptor ScopeDuplicate = new DiagnosticDescriptor(
+            "PFF022", "Duplicate signature on a scope",
+            "'{0}' on '{1}' {2}; rename it with [FluentScope(\"Name\")] or [Fluent(\"Name\")]",
+            Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+        internal static readonly DiagnosticDescriptor ScopeReplacesVerb = new DiagnosticDescriptor(
+            "PFF023", "Scope keyword replaces a forwarded method",
+            "The keyword '{0}' from '{1}.{2}' replaces the forwarded method '{3}' on '{4}', since both would take the same call",
+            Category, DiagnosticSeverity.Info, isEnabledByDefault: true);
+
+        internal static readonly DiagnosticDescriptor ScopeBuilderInvalid = new DiagnosticDescriptor(
+            "PFF024", "Scope builder has the wrong shape",
+            "[FluentScope(Builder = typeof({0}))] on '{1}.{2}' needs {3}",
+            Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+        internal static readonly DiagnosticDescriptor ScopeNameTaken = new DiagnosticDescriptor(
+            "PFF025", "Scope type name is already used",
+            "'{0}' would get the scope '{1}', but {2}; declare it as a partial class, or name the scope with [FluentScope(\"Name\")]",
+            Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+        internal static readonly DiagnosticDescriptor ScopeInvalid = new DiagnosticDescriptor(
+            "PFF026", "[FluentScope] cannot be generated",
+            "[FluentScope] on '{0}' cannot be generated: {1}",
+            Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
     }
 }

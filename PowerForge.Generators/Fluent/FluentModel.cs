@@ -201,13 +201,13 @@ namespace PowerForge.Generators.Fluent {
         internal static string SignatureKey(string name, IEnumerable<ITypeSymbol> parameters) =>
             name + "(" + string.Join(", ", parameters.Select(TypeKey)) + ")";
 
-        private static readonly SymbolDisplayFormat QualifiedName = new SymbolDisplayFormat(
+        internal static readonly SymbolDisplayFormat QualifiedName = new SymbolDisplayFormat(
             globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Included,
             typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
             genericsOptions: SymbolDisplayGenericsOptions.None,
             miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes | SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
 
-        private static string TypeKey(ITypeSymbol type) {
+        internal static string TypeKey(ITypeSymbol type) {
             switch (type) {
                 case IArrayTypeSymbol array:
                     return TypeKey(array.ElementType) + "[" + new string(',', array.Rank - 1) + "]";

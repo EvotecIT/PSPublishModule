@@ -107,14 +107,18 @@ namespace PowerForge.Generators.Fluent {
                 }
                 // Bases first, so each derived type can check the signatures its bases generated.
                 bool generated = false;
+                List<string> sources = new List<string>();
                 foreach (INamedTypeSymbol type in types.OrderBy(type => BaseTypes(type).Count())) {
                     string? source = Generate(type, types);
                     if (source != null) {
                         string hint = type.ToDisplayString().Replace('<', '_').Replace('>', '_').Replace(',', '_').Replace(' ', '_');
                         _output.AddSource(hint + ".Fluent.g.cs", source);
+                        sources.Add(source);
                         generated = true;
                     }
                 }
+                // [FluentScope] types wrap the methods just generated, so they are read back from that output.
+                new ScopeEmitter(this, types, sources).Run();
                 // Tells an assembly deriving from these types that their <Type>Fluent classes follow the convention, where a
                 // method matching a mutator's signature is that mutator's.
                 if (generated && !_settings.Prefixed) {
@@ -741,20 +745,7 @@ namespace PowerForge.Generators.Fluent {
 
                 private string Constraints(INamedTypeSymbol type) => Constraints(type.TypeParameters);
 
-                // The where clauses as declared: a sealed generic model's own, repeated on its methods, or a generic mutator's.
-                private string Constraints(IEnumerable<ITypeParameterSymbol> typeParameters) {
-                    StringBuilder text = new StringBuilder();
-                    foreach (ITypeParameterSymbol parameter in typeParameters) {
-                        List<string> parts = new List<string>();
-                        if (parameter.HasReferenceTypeConstraint) { parts.Add(_emitter.Nullable && parameter.ReferenceTypeConstraintNullableAnnotation == NullableAnnotation.Annotated ? "class?" : "class"); }
-                        if (parameter.HasUnmanagedTypeConstraint) { parts.Add("unmanaged"); } else if (parameter.HasValueTypeConstraint) { parts.Add("struct"); }
-                        if (parameter.HasNotNullConstraint) { parts.Add("notnull"); }
-                        parts.AddRange(parameter.ConstraintTypes.Select(constraint => constraint.ToDisplayString(TypeFormat)));
-                        if (parameter.HasConstructorConstraint) { parts.Add("new()"); }
-                        if (parts.Count > 0) { text.Append(" where ").Append(parameter.Name).Append(" : ").Append(string.Join(", ", parts)); }
-                    }
-                    return text.ToString();
-                }
+                private string Constraints(IEnumerable<ITypeParameterSymbol> typeParameters) => _emitter.Constraints(typeParameters);
 
                 private string Doc(string summary, string parameter, string parameterName) =>
                     "        /// <summary>" + summary + "</summary>\n"

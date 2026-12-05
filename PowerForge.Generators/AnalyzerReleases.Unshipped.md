@@ -19,3 +19,10 @@ PFF012 | PowerForge.Fluent | Error | [FluentInline] needs a settings-type proper
 PFF013 | PowerForge.Fluent | Error | [FluentMutator] method has the wrong shape
 PFF014 | PowerForge.Fluent | Error | Fluent type cannot get methods
 PFF015 | PowerForge.Fluent | Info | Property is not edited in place
+PFF020 | PowerForge.Fluent | Error | Scope keyword child has no scope
+PFF021 | PowerForge.Fluent | Error | Scope keyword on a type without a scope
+PFF022 | PowerForge.Fluent | Error | Duplicate signature on a scope
+PFF023 | PowerForge.Fluent | Info | Scope keyword replaces a forwarded method
+PFF024 | PowerForge.Fluent | Error | Scope builder has the wrong shape
+PFF025 | PowerForge.Fluent | Error | Scope type name is already used
+PFF026 | PowerForge.Fluent | Error | [FluentScope] cannot be generated
