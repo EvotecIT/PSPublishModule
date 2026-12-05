@@ -155,8 +155,9 @@ document.Section("intro", section => section
   to the attribute) in the same namespace, with an internal constructor taking the model and `public <Type> Model { get; }`
   for plain C# inside a lambda. A struct handle is kept by value; a ref struct can't have a scope. The class is partial,
   so a hand-written member with the same signature replaces the generated one (type parameters compared by position,
-  `ref`, `out` and `in` parameters apart from by-value ones), and a hand-written constructor taking the model replaces
-  the generated constructor.
+  `ref`, `out` and `in` parameters apart from by-value ones; a hand-written member may name generated scopes), and a
+  hand-written constructor taking the model replaces the generated constructor. That constructor must be internal or
+  public, since other scopes create the scope through it (PFF026).
 - Every fluent method generated for the model in this assembly (property verbs, presets, mutators, forwards, inlined
   settings, add-item and `Configure` methods, base types included) is forwarded with the same name, type parameters,
   parameters, defaults, `[Optional]`, `params` and documentation, returning the scope. The generic receiver of an open
@@ -170,18 +171,25 @@ document.Section("intro", section => section
   `Action<TChild>` keeps it and gets no second callback; a method ending in a `params` array gets `X(params ...)` and
   `X(array, Action<ChildScope> configure)`. When the call with only the required arguments would be ambiguous between a
   keyword and another overload of the same name, the keyword is split the same way into `X(args...)` and
-  `X(args..., Action<ChildScope> configure)`. A factory that returns null leaves the callback out in every form.
+  `X(args..., Action<ChildScope> configure)`; that callback overload takes every argument of the factory, defaults
+  included. A `params` keyword and an overload that omits a default instead don't clash: C# gives that call to the
+  normal form. Handwritten overloads count too. A factory that returns null, or may return null because it was compiled
+  without nullable annotations, leaves the callback out in every form.
 - On a readable property or a parameterless method that doesn't start with `Add` or `Insert`, it generates
   `X(Action<ChildScope> configure)`, which configures the existing child.
 - `[FluentScope(Builder = typeof(B))]` on a factory method generates `X(Action<B> compose)`: it creates `B` with its
-  parameterless constructor (public or internal), runs `compose`, then calls `B`'s internal instance method
+  parameterless constructor (public, or internal and visible to the scope's assembly), runs `compose`, then calls `B`'s internal instance method
   `Build(parent)` with the scope's model, cast to that method's parameter type so no other `Build` overload takes the
   call. `Build` must return the factory method's type. A builder with required members needs its constructor marked
   `[SetsRequiredMembers]`.
-- When a keyword takes every call a forwarded method takes, the keyword wins and the method isn't forwarded (PFF023,
+- When a keyword takes the calls a forwarded method takes, the keyword wins and the method isn't forwarded (PFF023,
   info): `Text(string)` from a `Text` property gives way to the keyword from `AddText(string)`, whose callback is
-  optional, and `Legend(Action<Legend>)` gives way to `Legend(Action<LegendScope>)`, since the child's scope stands in for
-  the child. A method whose trailing delegate takes something else, or a keyword whose callback is required, keeps both.
+  optional. `Legend(Action<Legend>)` gives way to `Legend(Action<LegendScope>)`: a lambda written against the model's
+  verbs compiles unchanged, since the scope forwards them, but an existing `Action<Legend>` variable or a lambda that
+  sets properties needs `Model`: `scope.Legend(l => configure(l.Model))`. A method whose trailing delegate takes
+  something else, or a keyword whose callback is required, keeps both. A keyword that requires an argument the method
+  lets callers leave out (`AddItem(bool)` beside a `bool Item` property's `Item(bool value = true)`) can't keep both,
+  since the method would take the keyword's own calls, so that is PFF022.
 - A keyword whose child type has no scope (PFF020), `[FluentScope]` on a member of a type that neither has a scope nor
   is a base of one (PFF021), two members with one signature on a scope, or a member named `Model`, like the scope or
   like a `System.Object` method (PFF022), a builder without the parameterless constructor or the `Build(parent)` method

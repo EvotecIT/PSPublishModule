@@ -20,6 +20,7 @@ namespace PowerForge.Generators.Fluent {
                 private readonly HashSet<string> _reported = new HashSet<string>(StringComparer.Ordinal);
                 private readonly Dictionary<INamedTypeSymbol, Scope> _scopes = new Dictionary<INamedTypeSymbol, Scope>(SymbolEqualityComparer.Default);
                 private readonly List<(IMethodSymbol Method, MethodDeclarationSyntax Syntax)> _verbs = new List<(IMethodSymbol, MethodDeclarationSyntax)>();
+                private readonly HashSet<string> _stubs = new HashSet<string>(StringComparer.Ordinal);
 
                 // The consumer's compilation with the generated fluent classes added, so the forwarded methods are exactly the
                 // ones generated, read back as symbols.
@@ -58,7 +59,7 @@ namespace PowerForge.Generators.Fluent {
                 // overload plus one taking the callback carries that pair in Split, for when its short call would be ambiguous.
                 private sealed class Member {
                     internal Member(string name, int arity, IReadOnlyList<string> parameters, int required, string? shortKey, string? bare,
-                        string code, Location location, ISymbol? source, ITypeSymbol? child = null) {
+                        string code, Location location, ISymbol? source, ITypeSymbol? child = null, bool expands = false) {
                         Name = name;
                         Arity = arity;
                         Parameters = parameters;
@@ -70,6 +71,7 @@ namespace PowerForge.Generators.Fluent {
                         Location = location;
                         Source = source;
                         Child = child;
+                        Expands = expands;
                     }
 
                     internal string Name { get; }
@@ -96,13 +98,17 @@ namespace PowerForge.Generators.Fluent {
 
                     internal bool IsKeyword => Child != null;
 
+                    // Ends in a params array, so a call leaving arguments out takes it only in its expanded form.
+                    internal bool Expands { get; }
+
                     internal IReadOnlyList<Member>? Split { get; set; }
                 }
 
                 // Two overloads of one name are ambiguous for the shortest call either takes when, up to the arguments that
-                // call passes, their parameters are the same and both still need a default for the rest.
+                // call passes, their parameters are the same and both still need a default for the rest. Where only one of them
+                // ends in a params array, the other takes that call in its normal form and wins it.
                 private static bool Ambiguous(Member first, Member second) {
-                    if (first.Name != second.Name || first.Arity != second.Arity) { return false; }
+                    if (first.Name != second.Name || first.Arity != second.Arity || first.Expands != second.Expands) { return false; }
                     int common = 0;
                     while (common < first.Parameters.Count && common < second.Parameters.Count && first.Parameters[common] == second.Parameters[common]) { common++; }
                     int passed = Math.Max(first.Required, second.Required);
@@ -159,6 +165,20 @@ namespace PowerForge.Generators.Fluent {
                     CSharpParseOptions? options = _compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions;
                     List<SyntaxTree> trees = _sources.Select(source => CSharpSyntaxTree.ParseText(source, options)).ToList();
                     _compilation = _compilation.AddSyntaxTrees(trees);
+                    // An empty part for each scope nobody has declared yet, so a handwritten part that names a generated scope
+                    // binds to it, and its members are matched by the same keys the generated ones get.
+                    StringBuilder stubs = new StringBuilder();
+                    foreach (INamedTypeSymbol type in declared.Where(Marked)) {
+                        string name = ScopeName(type);
+                        INamespaceSymbol ns = type.ContainingNamespace;
+                        string full = ns.IsGlobalNamespace ? name : ns.ToDisplayString() + "." + name;
+                        if (SyntaxFacts.IsValidIdentifier(name) && _compilation.GetTypeByMetadataName(full) == null && _stubs.Add(full)) {
+                            stubs.Append(ns.IsGlobalNamespace ? "partial class " + name + " { }\n" : "namespace " + ns.ToDisplayString() + " { partial class " + name + " { } }\n");
+                        }
+                    }
+                    if (stubs.Length > 0) {
+                        _compilation = _compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(stubs.ToString(), options));
+                    }
                     foreach (SyntaxTree tree in trees) {
                         SemanticModel model = _compilation.GetSemanticModel(tree);
                         foreach (MethodDeclarationSyntax syntax in tree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>()) {
@@ -193,7 +213,7 @@ namespace PowerForge.Generators.Fluent {
                             : HasBuilder(attribute) ? "Builder applies to a factory method, not to a type"
                             : !_fluentTypes.Contains(Id(type)) ? "it isn't a [Fluent] type, so it has no fluent methods to forward; mark it [Fluent]"
                             : null;
-                        string name = NamedArgument(attribute) ?? FluentStem(type) + "Scope";
+                        string name = ScopeName(type);
                         if (problem == null && !SyntaxFacts.IsValidIdentifier(name)) {
                             problem = "'" + name + "' is not a valid type name";
                         }
@@ -203,7 +223,7 @@ namespace PowerForge.Generators.Fluent {
                         }
                         INamespaceSymbol ns = type.ContainingNamespace;
                         string full = ns.IsGlobalNamespace ? name : ns.ToDisplayString() + "." + name;
-                        INamedTypeSymbol? existing = types.FirstOrDefault(other => other.ContainingType == null && other.Arity == 0 && other.Name == name
+                        INamedTypeSymbol? existing = _stubs.Contains(full) ? null : types.FirstOrDefault(other => other.ContainingType == null && other.Arity == 0 && other.Name == name
                             && SymbolEqualityComparer.Default.Equals(other.ContainingNamespace, ns));
                         string? taken = !names.Add(full) ? "another scope already uses that name"
                             : existing != null && existing.IsStatic ? "'" + full + "' already exists and is static"
@@ -222,6 +242,8 @@ namespace PowerForge.Generators.Fluent {
                     }
                 }
 
+                private static string ScopeName(INamedTypeSymbol type) => NamedArgument(Attribute(type, FluentAttributes.Scope)) ?? FluentStem(type) + "Scope";
+
                 // The scope that wraps a child: the child type's own, otherwise the nearest base type's.
                 private Scope? ScopeOf(ITypeSymbol type) =>
                     type is INamedTypeSymbol named ? BaseTypes(named).Select(candidate => _scopes.TryGetValue(candidate, out Scope? scope) ? scope : null).FirstOrDefault(scope => scope != null) : null;
@@ -232,13 +254,23 @@ namespace PowerForge.Generators.Fluent {
                     string modelType = model.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(format);
                     HashSet<string> handwritten = new HashSet<string>(StringComparer.Ordinal);
                     HashSet<string> handwrittenNames = new HashSet<string>(StringComparer.Ordinal);
+                    List<Member> handwrittenMethods = new List<Member>();
                     bool handwrittenConstructor = false;
                     foreach (ISymbol member in scope.Existing?.GetMembers() ?? ImmutableArrayEmpty) {
                         if (member is IMethodSymbol { MethodKind: MethodKind.Ordinary } method) {
-                            handwritten.Add(Key(method.Name, method.Arity, ParameterKeys(method.Parameters, TypeParameterMap(method))));
-                        } else if (member is IMethodSymbol { MethodKind: MethodKind.Constructor, IsStatic: false, IsImplicitlyDeclared: false } constructor) {
-                            handwrittenConstructor |= constructor.Parameters.Length == 1 && constructor.Parameters[0].RefKind == RefKind.None
-                                && SymbolEqualityComparer.Default.Equals(constructor.Parameters[0].Type, model);
+                            Member written = new Member(method.Name, method.Arity, ParameterKeys(method.Parameters, TypeParameterMap(method)), RequiredCount(method.Parameters),
+                                null, null, string.Empty, scope.Location, method, expands: method.Parameters.LastOrDefault()?.IsParams == true);
+                            handwritten.Add(written.Key);
+                            handwrittenMethods.Add(written);
+                        } else if (member is IMethodSymbol { MethodKind: MethodKind.Constructor, IsStatic: false, IsImplicitlyDeclared: false } constructor
+                            && constructor.Parameters.Length == 1 && constructor.Parameters[0].RefKind == RefKind.None
+                            && SymbolEqualityComparer.Default.Equals(constructor.Parameters[0].Type, model)) {
+                            // It replaces the generated one, and other scopes create this one through it, so they must be able to call it.
+                            handwrittenConstructor = true;
+                            if (constructor.DeclaredAccessibility is not (Accessibility.Internal or Accessibility.Public or Accessibility.ProtectedOrInternal)) {
+                                Report(FluentDiagnostics.ScopeInvalid, constructor.Locations.FirstOrDefault() ?? scope.Location, scope.Name + "(" + model.Name + ")",
+                                    "other scopes create this scope through it, so it must be internal or public");
+                            }
                         } else if (!member.IsImplicitlyDeclared && member is not IMethodSymbol) {
                             handwrittenNames.Add(member.Name);
                         }
@@ -248,6 +280,8 @@ namespace PowerForge.Generators.Fluent {
                         .Where(method => method.MethodKind == MethodKind.Ordinary).Select(method => Key(method.Name, method.Arity, ParameterKeys(method.Parameters, none))), StringComparer.Ordinal);
 
                     List<Member> placed = new List<Member>();
+                    // Keywords a handwritten member replaced: they still take over the forwarded methods they would have.
+                    List<Member> replacedKeywords = new List<Member>();
                     bool Handwritten(Member member) => handwritten.Contains(member.Key) || handwrittenNames.Contains(member.Name);
                     string? Clash(Member member) => member.Name == "Model" ? "would hide the Model property"
                         : member.Name == scope.Name ? "can't share the name of its class"
@@ -263,9 +297,12 @@ namespace PowerForge.Generators.Fluent {
                     // Adds a member unless it repeats a signature. Where a keyword's short call would be ambiguous with another
                     // overload, the keyword becomes a plain overload plus one taking the callback; if that doesn't settle it,
                     // the later member is reported. Forwarded methods are only checked against keywords: among themselves they
-                    // are the model's own overloads.
+                    // are the model's own overloads. A keyword is also checked against the handwritten overloads, which stay.
                     void Place(Member member) {
-                        if (Handwritten(member)) { return; }
+                        if (Handwritten(member)) {
+                            if (member.IsKeyword) { replacedKeywords.Add(member); }
+                            return;
+                        }
                         if (Clash(member) is string clash) {
                             Drop(member, clash);
                             return;
@@ -274,7 +311,8 @@ namespace PowerForge.Generators.Fluent {
                             Drop(member, same.IsKeyword ? "has the same signature as another keyword" : "has the same signature as a forwarded method");
                             return;
                         }
-                        Member? ambiguous = placed.FirstOrDefault(other => (other.IsKeyword || member.IsKeyword) && Ambiguous(other, member));
+                        Member? ambiguous = placed.FirstOrDefault(other => (other.IsKeyword || member.IsKeyword) && Ambiguous(other, member))
+                            ?? (member.IsKeyword ? handwrittenMethods.FirstOrDefault(other => Ambiguous(other, member)) : null);
                         if (ambiguous == null) {
                             placed.Add(member);
                         } else if (member.Split != null) {
@@ -303,8 +341,14 @@ namespace PowerForge.Generators.Fluent {
                         ITypeSymbol? lastAction = parameters.Count > 0 && parameters[parameters.Count - 1] is { RefKind: RefKind.None, Type: INamedTypeSymbol { TypeArguments.Length: 1 } action }
                             && action.OriginalDefinition.ToDisplayString() == "System.Action<T>" ? action.TypeArguments[0] : null;
                         string? withoutLast = lastAction == null ? null : Key(verb.Name, verb.Arity, verb.Parameters.Take(verb.Parameters.Count - 1));
-                        Member? keyword = placed.FirstOrDefault(k => k.IsKeyword && k.Name == verb.Name && (k.Key == verb.Key || k.Short == verb.Key
+                        Member? keyword = placed.Concat(replacedKeywords).FirstOrDefault(k => k.IsKeyword && k.Name == verb.Name && (k.Key == verb.Key || k.Short == verb.Key
                             || withoutLast != null && k.Bare == withoutLast && Derives(k.Child!, lastAction!)));
+                        if (keyword != null && keyword.Required > verb.Required) {
+                            // The keyword takes the verb's arguments but not its shorter calls, and keeping both would hand the
+                            // keyword's own calls to the verb.
+                            Drop(verb, "can't stay beside the keyword with the same arguments, which requires some that this method lets callers leave out");
+                            continue;
+                        }
                         if (keyword != null) {
                             ISymbol source = keyword.Source!;
                             Report(FluentDiagnostics.ScopeReplacesVerb, keyword.Location, keyword.Name, source.ContainingType.Name, source.Name,
@@ -404,8 +448,16 @@ namespace PowerForge.Generators.Fluent {
                         _model = SyntaxFactory.ParseTypeName(model);
                     }
 
+                    // A type parameter is never the right-hand side of a qualified name or member access, so Other.TSelf stays.
                     public override SyntaxNode? VisitIdentifierName(IdentifierNameSyntax node) =>
-                        node.Identifier.ValueText == _name ? _model.WithTriviaFrom(node) : base.VisitIdentifierName(node);
+                        node.Identifier.ValueText == _name && !IsQualified(node) ? _model.WithTriviaFrom(node) : base.VisitIdentifierName(node);
+
+                    private static bool IsQualified(IdentifierNameSyntax node) => node.Parent switch {
+                        QualifiedNameSyntax qualified => qualified.Right == node,
+                        AliasQualifiedNameSyntax alias => alias.Name == node,
+                        MemberAccessExpressionSyntax access => access.Name == node,
+                        _ => false
+                    };
                 }
 
                 private Member Forwarder(Scope scope, string modelType, IMethodSymbol method, MethodDeclarationSyntax syntax) {
@@ -434,7 +486,7 @@ namespace PowerForge.Generators.Fluent {
                         .Append("            return this;\n        }\n");
                     List<IParameterSymbol> symbols = method.Parameters.Skip(1).ToList();
                     return new Member(method.Name, Arity(method), ParameterKeys(symbols, VerbMap(method, scope.Model)), RequiredCount(symbols), null, null,
-                        code.ToString(), scope.Location, method);
+                        code.ToString(), scope.Location, method, expands: symbols.LastOrDefault()?.IsParams == true);
                 }
 
                 // The generated method's documentation without its receiver and examples, returning the scope.
@@ -623,19 +675,20 @@ namespace PowerForge.Generators.Fluent {
                     string configure = Unique("configure", names);
                     string local = Unique("child", names.Concat(new[] { configure }));
                     string childType = method.ReturnType.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(_emitter.Format);
-                    bool nullable = method.ReturnType.IsReferenceType && method.ReturnType.NullableAnnotation == NullableAnnotation.Annotated;
+                    // Oblivious results too: a factory compiled without nullable annotations may still return null.
+                    bool nullable = method.ReturnType.IsReferenceType && method.ReturnType.NullableAnnotation != NullableAnnotation.NotAnnotated;
                     string scopeKey = ActionOf(child.Qualified);
                     string plainKey = Key(name, arity, keys);
                     List<string> withCallbackKeys = keys.Concat(new[] { scopeKey }).ToList();
                     // A factory that may return null leaves the callback out, as every form of the keyword does.
-                    string body = "            " + childType + (nullable ? "?" : string.Empty) + " " + local + " = " + call + ";\n";
+                    string body = "            " + childType + (nullable && _emitter.Nullable ? "?" : string.Empty) + " " + local + " = " + call + ";\n";
                     string invoke = nullable ? "            if (" + local + " != null) { " + configure + "(new " + child.Qualified + "(" + local + ")); }\n"
                         : "            " + configure + "(new " + child.Qualified + "(" + local + "));\n";
                     // The plain overload and the one requiring the callback; a params array must come last, so a params method
                     // always gets these two.
                     Member plain = new Member(name, arity, keys, required, null, plainKey,
                         KeywordDocumentation(method, null, null) + Signature(scope, name, typeParameters, ParametersText(method, required: false, keepParams: true), constraints)
-                            + "            " + call + ";\n            return this;\n        }\n", location, method, method.ReturnType);
+                            + "            " + call + ";\n            return this;\n        }\n", location, method, method.ReturnType, expands: last != null && last.IsParams);
                     Member withCallback = new Member(name, arity, withCallbackKeys, withCallbackKeys.Count, null, plainKey,
                         KeywordDocumentation(method, configure, "Configures the new item through its scope.")
                             + Signature(scope, name, typeParameters, (method.Parameters.Length == 0 ? string.Empty : ParametersText(method, required: true, keepParams: false) + ", ")
@@ -662,11 +715,12 @@ namespace PowerForge.Generators.Fluent {
                     IMethodSymbol? build = null;
                     INamedTypeSymbol? builder = type as INamedTypeSymbol;
                     IMethodSymbol? constructor = builder?.InstanceConstructors.FirstOrDefault(candidate => candidate.Parameters.Length == 0
-                        && candidate.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal);
+                        && candidate.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal
+                        && _compilation.IsSymbolAccessibleWithin(candidate, _compilation.Assembly));
                     if (builder == null || builder.TypeKind != TypeKind.Class || builder.IsAbstract || builder.IsStatic || builder.IsGenericType || !IsPublic(builder)) {
                         problem = "a public, non-abstract, non-generic class";
                     } else if (constructor == null) {
-                        problem = "a parameterless constructor, public or internal";
+                        problem = "a parameterless constructor this assembly can call";
                     } else if (BaseTypes(builder).SelectMany(candidate => candidate.GetMembers()).Any(member => member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true })
                         && !constructor.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute")) {
                         problem = "no required members, or a parameterless constructor marked [SetsRequiredMembers]";

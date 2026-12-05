@@ -335,6 +335,7 @@ public sealed class FluentScopeGeneratorTests {
     [Fact]
     public void HandwrittenPartialScopeMembersReplaceGeneratedOnes() {
         const string library = """
+            using System;
             using PowerForge.Fluent;
 
             namespace Sample {
@@ -346,9 +347,17 @@ public sealed class FluentScopeGeneratorTests {
 
                     [FluentMutator]
                     internal void SetData<T>(T value) where T : class { Payload = value; }
+
+                    [FluentScope] public Line Line { get; } = new Line();
+                    [FluentScope] public Line AddTag(string value) { Text += "#" + value; return Line; }
                 }
 
+                [Fluent, FluentScope]
+                public sealed class Line { public int Width { get; set; } }
+
                 public sealed partial class NoteScope {
+                    public NoteScope Line(Action<LineScope> configure) { configure(new LineScope(Model.Line).Width(7)); return this; }
+                    public NoteScope Tag(string value, bool upper = true) { Model.Text += "#" + (upper ? value.ToUpperInvariant() : value); return this; }
                     internal NoteScope(Note model) { Model = model; Created = true; }
                     internal bool Created { get; }
                     public NoteScope Text(string value) { Model.Text = value.ToUpperInvariant(); return this; }
@@ -361,8 +370,8 @@ public sealed class FluentScopeGeneratorTests {
                     public static object[] Run() {
                         Note note = new Note();
                         int doubled = 1;
-                        NoteScope scope = new NoteScope(note).Shout("hi").Size(3).Size(ref doubled).Data("x");
-                        return new object[] { note.Text, note.Size, doubled, note.Payload, scope.Created };
+                        NoteScope scope = new NoteScope(note).Shout("hi").Size(3).Size(ref doubled).Data("x").Line(line => { }).Tag("t").Tag("u", false);
+                        return new object[] { note.Text, note.Size, doubled, note.Payload, scope.Created, note.Line.Width };
                     }
                 }
             }
@@ -370,10 +379,10 @@ public sealed class FluentScopeGeneratorTests {
 
         (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = TestCompiler.Run(library, LanguageVersion.Latest, null, new FluentGenerator());
 
-        Assert.Empty(diagnostics);
+        Assert.Equal("PFF023", Assert.Single(diagnostics).Id);
         AssertCompilesCleanly(compilation);
         object[] result = (object[])TestCompiler.Load(compilation).GetType("Sample.Usage")!.GetMethod("Run")!.Invoke(null, null)!;
-        Assert.Equal(new object[] { "HI!", 3, 2, "custom:x", true }, result);
+        Assert.Equal(new object[] { "HI!#t#u", 3, 2, "custom:x", true, 7 }, result);
     }
 
     [Fact]
@@ -395,6 +404,8 @@ public sealed class FluentScopeGeneratorTests {
 
                     [FluentMutator] internal void SetItem(string name, Action<int> progress) { Item = name; progress(Log.Count); }
                     [FluentMutator] internal void SetTag(string value, bool upper = true) { Tag = upper ? value.ToUpperInvariant() : value; }
+                    [FluentMutator] internal void SetRow(string name, bool enabled = true) { Log.Add("row:" + name); }
+                    [FluentScope] public Child AddRow(string name, params int[] cells) { Log.Add("cells:" + name + "/" + cells.Length); return new Child(); }
 
                     [FluentScope("Item")] public Child AddItem(string name) { Log.Add("item:" + name); return new Child(); }
                     [FluentScope] public Child AddPart(string value) { Log.Add("part:" + value); return new Child(); }
@@ -442,7 +453,9 @@ public sealed class FluentScopeGeneratorTests {
                             .Entry("e")
                             .Value(5)
                             .Maybe(new string[0], child => named++)
-                            .Grid(grid => { });
+                            .Grid(grid => { })
+                            .Row("r")
+                            .Row("s", 1, 2);
                         section.OnSave("done");
                         return new object[] { string.Join(",", section.Log), section.Item, progress, section.Tag, saved, named };
                     }
@@ -456,7 +469,7 @@ public sealed class FluentScopeGeneratorTests {
         AssertCompilesCleanly(compilation);
         object[] result = (object[])TestCompiler.Load(compilation).GetType("Sample.Usage")!.GetMethod("Run")!.Invoke(null, null)!;
         Assert.Equal(new object[] {
-            "item:a,part:p,part:q@2,part:r,tag:t,note:set,part:z@1,entry:e,value:5,maybe:0,grid:parent",
+            "item:a,part:p,part:q@2,part:r,tag:t,note:set,part:z@1,entry:e,value:5,maybe:0,grid:parent,row:r,cells:s/2",
             "b", 1, "u", "done", 2
         }, result);
     }
@@ -479,6 +492,13 @@ public sealed class FluentScopeGeneratorTests {
         """)]
     [InlineData("PFF022", """
         [Fluent, FluentScope] public sealed class Parent { public string Model { get; set; } = ""; }
+        """)]
+    [InlineData("PFF022", """
+        [Fluent, FluentScope] public sealed class Parent {
+            public bool Item { get; set; }
+            [FluentScope] public Child AddItem(bool value) => new Child();
+        }
+        [Fluent, FluentScope] public sealed class Child { public string Name { get; set; } = ""; }
         """)]
     [InlineData("PFF023", """
         [Fluent, FluentScope] public sealed class Parent {
@@ -507,6 +527,10 @@ public sealed class FluentScopeGeneratorTests {
         """)]
     [InlineData("PFF025", """
         [Fluent, FluentScope("ParentFluent")] public sealed class Parent { public string Name { get; set; } = ""; }
+        """)]
+    [InlineData("PFF026", """
+        [Fluent, FluentScope] public sealed class Parent { public string Name { get; set; } = ""; }
+        public sealed partial class ParentScope { private ParentScope(Parent model) { Model = model; } }
         """)]
     [InlineData("PFF026", """
         [Fluent, FluentScope] public ref struct Parent { public string Name { get; set; } }
