@@ -51,30 +51,101 @@ namespace PowerForge.Generators.Fluent {
                     internal string Qualified => Model.ContainingNamespace.IsGlobalNamespace ? "global::" + Name : "global::" + Model.ContainingNamespace.ToDisplayString() + "." + Name;
                 }
 
-                // One generated member of a scope. Stripped is the signature without the trailing callback, which decides whether a
-                // keyword takes the call of a forwarded method.
+                // One generated member of a scope. Parameters are the signature keys (method type parameters by position, a
+                // by-reference parameter marked), and Required how many of them a call must pass. Short is the call the member
+                // also takes without its callback, and Bare its signature without the callback whatever the callback's default;
+                // they decide whether a keyword takes over a forwarded method. A keyword that can also be emitted as a plain
+                // overload plus one taking the callback carries that pair in Split, for when its short call would be ambiguous.
                 private sealed class Member {
-                    internal Member(string name, string key, string stripped, string code, Location location, ISymbol? source) {
+                    internal Member(string name, int arity, IReadOnlyList<string> parameters, int required, string? shortKey, string? bare,
+                        string code, Location location, ISymbol? source, ITypeSymbol? child = null) {
                         Name = name;
-                        Key = key;
-                        Stripped = stripped;
+                        Arity = arity;
+                        Parameters = parameters;
+                        Required = required;
+                        Key = ScopeEmitter.Key(name, arity, parameters);
+                        Short = shortKey ?? Key;
+                        Bare = bare;
                         Code = code;
                         Location = location;
                         Source = source;
+                        Child = child;
                     }
 
                     internal string Name { get; }
 
+                    internal int Arity { get; }
+
+                    internal IReadOnlyList<string> Parameters { get; }
+
+                    internal int Required { get; }
+
                     internal string Key { get; }
 
-                    internal string Stripped { get; }
+                    internal string Short { get; }
+
+                    internal string? Bare { get; }
 
                     internal string Code { get; }
 
                     internal Location Location { get; }
 
                     internal ISymbol? Source { get; }
+
+                    internal ITypeSymbol? Child { get; }
+
+                    internal bool IsKeyword => Child != null;
+
+                    internal IReadOnlyList<Member>? Split { get; set; }
                 }
+
+                // Two overloads of one name are ambiguous for the shortest call either takes when, up to the arguments that
+                // call passes, their parameters are the same and both still need a default for the rest.
+                private static bool Ambiguous(Member first, Member second) {
+                    if (first.Name != second.Name || first.Arity != second.Arity) { return false; }
+                    int common = 0;
+                    while (common < first.Parameters.Count && common < second.Parameters.Count && first.Parameters[common] == second.Parameters[common]) { common++; }
+                    int passed = Math.Max(first.Required, second.Required);
+                    return passed <= common && passed < first.Parameters.Count && passed < second.Parameters.Count;
+                }
+
+                private static int RequiredCount(IEnumerable<IParameterSymbol> parameters) =>
+                    parameters.Count(parameter => !parameter.IsOptional && !parameter.HasExplicitDefaultValue && !parameter.IsParams);
+
+                // Signature keys for parameters: a method type parameter by its position among the ones the emitted member
+                // declares (or as given in the map), and ref, out and in alike, since overloads can't differ by those alone.
+                private static List<string> ParameterKeys(IEnumerable<IParameterSymbol> parameters, IReadOnlyDictionary<ITypeParameterSymbol, string> map) =>
+                    parameters.Select(parameter => (parameter.RefKind == RefKind.None ? string.Empty : "ref ") + TypeKeyOf(parameter.Type, map)).ToList();
+
+                private static string TypeKeyOf(ITypeSymbol type, IReadOnlyDictionary<ITypeParameterSymbol, string> map) {
+                    switch (type) {
+                        case ITypeParameterSymbol parameter when map.TryGetValue(parameter, out string? key):
+                            return key;
+                        case IArrayTypeSymbol array:
+                            return TypeKeyOf(array.ElementType, map) + "[" + new string(',', array.Rank - 1) + "]";
+                        case INamedTypeSymbol { IsTupleType: true } tuple:
+                            return "(" + string.Join(", ", tuple.TupleElements.Select(element => TypeKeyOf(element.Type, map))) + ")";
+                        case INamedTypeSymbol named when named.TypeArguments.Length > 0 || named.ContainingType != null:
+                            string qualified = named.ContainingType != null ? TypeKeyOf(named.ContainingType, map) + "." + Escape(named.Name) : named.ToDisplayString(QualifiedName);
+                            return named.TypeArguments.Length == 0 ? qualified : qualified + "<" + string.Join(", ", named.TypeArguments.Select(argument => TypeKeyOf(argument, map))) + ">";
+                        default:
+                            return TypeKey(type);
+                    }
+                }
+
+                // Method type parameters keyed by position; the receiver's own TSelf, which the scope binds, by the model's key.
+                private static Dictionary<ITypeParameterSymbol, string> TypeParameterMap(IMethodSymbol method, ITypeParameterSymbol? receiver, string? receiverKey) {
+                    Dictionary<ITypeParameterSymbol, string> map = new Dictionary<ITypeParameterSymbol, string>(SymbolEqualityComparer.Default);
+                    int index = 0;
+                    foreach (ITypeParameterSymbol parameter in method.TypeParameters) {
+                        map[parameter] = receiver != null && SymbolEqualityComparer.Default.Equals(parameter, receiver)
+                            ? receiverKey!
+                            : "!!" + (index++).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    }
+                    return map;
+                }
+
+                private static Dictionary<ITypeParameterSymbol, string> TypeParameterMap(IMethodSymbol method) => TypeParameterMap(method, null, null);
 
                 private static string Id(ISymbol symbol) => symbol.GetDocumentationCommentId() ?? symbol.ToDisplayString();
 
@@ -117,8 +188,9 @@ namespace PowerForge.Generators.Fluent {
                         AttributeData attribute = Attribute(type, FluentAttributes.Scope)!;
                         Location location = AttributeLocation(type);
                         string? problem = type.TypeKind is not (TypeKind.Class or TypeKind.Struct) ? "only a class or struct gets a scope"
+                            : type.IsRefLikeType ? "a ref struct can't be kept by a scope class"
                             : type.IsGenericType ? "a generic type can't have a scope"
-                            : BuilderArgument(attribute) != null ? "Builder applies to a factory method, not to a type"
+                            : HasBuilder(attribute) ? "Builder applies to a factory method, not to a type"
                             : !_fluentTypes.Contains(Id(type)) ? "it isn't a [Fluent] type, so it has no fluent methods to forward; mark it [Fluent]"
                             : null;
                         string name = NamedArgument(attribute) ?? FluentStem(type) + "Scope";
@@ -134,6 +206,7 @@ namespace PowerForge.Generators.Fluent {
                         INamedTypeSymbol? existing = types.FirstOrDefault(other => other.ContainingType == null && other.Arity == 0 && other.Name == name
                             && SymbolEqualityComparer.Default.Equals(other.ContainingNamespace, ns));
                         string? taken = !names.Add(full) ? "another scope already uses that name"
+                            : existing != null && existing.IsStatic ? "'" + full + "' already exists and is static"
                             : existing != null && !(existing.TypeKind == TypeKind.Class && existing.DeclaringSyntaxReferences.All(reference =>
                                 reference.GetSyntax() is ClassDeclarationSyntax declaration && declaration.Modifiers.Any(SyntaxKind.PartialKeyword)))
                                 ? "'" + full + "' already exists and isn't a partial class"
@@ -159,57 +232,89 @@ namespace PowerForge.Generators.Fluent {
                     string modelType = model.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(format);
                     HashSet<string> handwritten = new HashSet<string>(StringComparer.Ordinal);
                     HashSet<string> handwrittenNames = new HashSet<string>(StringComparer.Ordinal);
+                    bool handwrittenConstructor = false;
                     foreach (ISymbol member in scope.Existing?.GetMembers() ?? ImmutableArrayEmpty) {
                         if (member is IMethodSymbol { MethodKind: MethodKind.Ordinary } method) {
-                            handwritten.Add(Key(method.Name, method.Arity, method.Parameters.Select(parameter => TypeKey(parameter.Type))));
+                            handwritten.Add(Key(method.Name, method.Arity, ParameterKeys(method.Parameters, TypeParameterMap(method))));
+                        } else if (member is IMethodSymbol { MethodKind: MethodKind.Constructor, IsStatic: false, IsImplicitlyDeclared: false } constructor) {
+                            handwrittenConstructor |= constructor.Parameters.Length == 1 && constructor.Parameters[0].RefKind == RefKind.None
+                                && SymbolEqualityComparer.Default.Equals(constructor.Parameters[0].Type, model);
                         } else if (!member.IsImplicitlyDeclared && member is not IMethodSymbol) {
                             handwrittenNames.Add(member.Name);
                         }
                     }
+                    Dictionary<ITypeParameterSymbol, string> none = new Dictionary<ITypeParameterSymbol, string>(SymbolEqualityComparer.Default);
                     HashSet<string> reserved = new HashSet<string>(_compilation.GetSpecialType(SpecialType.System_Object).GetMembers().OfType<IMethodSymbol>()
-                        .Where(method => method.MethodKind == MethodKind.Ordinary).Select(method => Key(method.Name, method.Arity, method.Parameters.Select(parameter => TypeKey(parameter.Type)))), StringComparer.Ordinal);
+                        .Where(method => method.MethodKind == MethodKind.Ordinary).Select(method => Key(method.Name, method.Arity, ParameterKeys(method.Parameters, none))), StringComparer.Ordinal);
 
-                    List<Member> keywords = new List<Member>();
-                    HashSet<string> keys = new HashSet<string>(StringComparer.Ordinal);
-                    foreach ((ISymbol member, AttributeData attribute) in KeywordMembers(model)) {
-                        foreach (Member keyword in Keywords(scope, member, attribute)) {
-                            if (handwritten.Contains(keyword.Key) || handwrittenNames.Contains(keyword.Name)) { continue; }
-                            string? clash = keyword.Name == "Model" ? "would hide the Model property"
-                                : keyword.Name == scope.Name ? "can't share the name of its class"
-                                : reserved.Contains(keyword.Key) ? "would hide the System.Object method of that name"
-                                : !keys.Add(keyword.Key) ? "has the same signature as another keyword" : null;
-                            if (clash != null) {
-                                Report(FluentDiagnostics.ScopeDuplicate, keyword.Location, keyword.Name, scope.Name, clash);
-                                continue;
-                            }
-                            keywords.Add(keyword);
+                    List<Member> placed = new List<Member>();
+                    bool Handwritten(Member member) => handwritten.Contains(member.Key) || handwrittenNames.Contains(member.Name);
+                    string? Clash(Member member) => member.Name == "Model" ? "would hide the Model property"
+                        : member.Name == scope.Name ? "can't share the name of its class"
+                        : reserved.Contains(member.Key) ? "would hide the System.Object method of that name"
+                        : null;
+                    void Drop(Member member, string problem) {
+                        if (member.IsKeyword) {
+                            Report(FluentDiagnostics.ScopeDuplicate, member.Location, member.Name, scope.Name, problem);
+                        } else {
+                            Report(FluentDiagnostics.ScopeDuplicate, scope.Location, member.Name, scope.Name, "(forwarded from " + member.Source!.ContainingType.Name + ") " + problem);
+                        }
+                    }
+                    // Adds a member unless it repeats a signature. Where a keyword's short call would be ambiguous with another
+                    // overload, the keyword becomes a plain overload plus one taking the callback; if that doesn't settle it,
+                    // the later member is reported. Forwarded methods are only checked against keywords: among themselves they
+                    // are the model's own overloads.
+                    void Place(Member member) {
+                        if (Handwritten(member)) { return; }
+                        if (Clash(member) is string clash) {
+                            Drop(member, clash);
+                            return;
+                        }
+                        if (placed.FirstOrDefault(other => other.Key == member.Key) is Member same) {
+                            Drop(member, same.IsKeyword ? "has the same signature as another keyword" : "has the same signature as a forwarded method");
+                            return;
+                        }
+                        Member? ambiguous = placed.FirstOrDefault(other => (other.IsKeyword || member.IsKeyword) && Ambiguous(other, member));
+                        if (ambiguous == null) {
+                            placed.Add(member);
+                        } else if (member.Split != null) {
+                            foreach (Member part in member.Split) { Place(part); }
+                        } else if (ambiguous.Split != null) {
+                            placed.Remove(ambiguous);
+                            foreach (Member part in ambiguous.Split) { Place(part); }
+                            Place(member);
+                        } else {
+                            Drop(member, "makes a call with only its required arguments ambiguous with another overload");
                         }
                     }
 
-                    List<Member> verbs = new List<Member>();
+                    foreach ((ISymbol member, AttributeData attribute) in KeywordMembers(model)) {
+                        foreach (Member keyword in Keywords(scope, member, attribute)) {
+                            Place(keyword);
+                        }
+                    }
+
                     foreach (Member verb in Verbs(scope, modelType)) {
-                        if (handwritten.Contains(verb.Key) || handwrittenNames.Contains(verb.Name)) { continue; }
+                        if (Handwritten(verb)) { continue; }
                         IMethodSymbol method = (IMethodSymbol)verb.Source!;
-                        List<ITypeSymbol> parameters = method.Parameters.Skip(1).Select(parameter => parameter.Type).ToList();
-                        string withoutLast = parameters.Count > 0 && parameters[parameters.Count - 1].TypeKind == TypeKind.Delegate
-                            ? Key(verb.Name, Arity(method), parameters.Take(parameters.Count - 1).Select(TypeKey)) : string.Empty;
-                        Member? keyword = keywords.FirstOrDefault(k => k.Stripped == verb.Key || k.Stripped == withoutLast);
+                        List<IParameterSymbol> parameters = method.Parameters.Skip(1).ToList();
+                        // A trailing Action<T> the keyword's own child scope can stand in for: the keyword hands out the child,
+                        // and its Model, where the verb handed out a T.
+                        ITypeSymbol? lastAction = parameters.Count > 0 && parameters[parameters.Count - 1] is { RefKind: RefKind.None, Type: INamedTypeSymbol { TypeArguments.Length: 1 } action }
+                            && action.OriginalDefinition.ToDisplayString() == "System.Action<T>" ? action.TypeArguments[0] : null;
+                        string? withoutLast = lastAction == null ? null : Key(verb.Name, verb.Arity, verb.Parameters.Take(verb.Parameters.Count - 1));
+                        Member? keyword = placed.FirstOrDefault(k => k.IsKeyword && k.Name == verb.Name && (k.Key == verb.Key || k.Short == verb.Key
+                            || withoutLast != null && k.Bare == withoutLast && Derives(k.Child!, lastAction!)));
                         if (keyword != null) {
                             ISymbol source = keyword.Source!;
                             Report(FluentDiagnostics.ScopeReplacesVerb, keyword.Location, keyword.Name, source.ContainingType.Name, source.Name,
-                                verb.Name + "(" + string.Join(", ", parameters.Select(type => type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat))) + ")", scope.Name);
+                                verb.Name + "(" + string.Join(", ", parameters.Select(parameter => parameter.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat))) + ")", scope.Name);
                             continue;
                         }
-                        string? clash = verb.Name == "Model" ? "would hide the Model property"
-                            : verb.Name == scope.Name ? "can't share the name of its class"
-                            : reserved.Contains(verb.Key) ? "would hide the System.Object method of that name"
-                            : !keys.Add(verb.Key) ? "has the same signature as a keyword" : null;
-                        if (clash != null) {
-                            Report(FluentDiagnostics.ScopeDuplicate, scope.Location, verb.Name, scope.Name, "(forwarded from " + method.ContainingType.Name + ") " + clash);
-                            continue;
-                        }
-                        verbs.Add(verb);
+                        Place(verb);
                     }
+                    List<Member> verbs = placed.Where(member => !member.IsKeyword).ToList();
+                    List<Member> keywords = placed.Where(member => member.IsKeyword).ToList();
 
                     string docId = model.GetDocumentationCommentId() ?? model.Name;
                     bool global = model.ContainingNamespace.IsGlobalNamespace;
@@ -221,15 +326,17 @@ namespace PowerForge.Generators.Fluent {
                         text.Append("namespace ").Append(model.ContainingNamespace.ToDisplayString()).Append(" {\n");
                     }
                     text.Append("    /// <summary>Edits one <see cref=\"").Append(docId).Append("\"/>: its fluent methods and keywords, each returning this scope.</summary>\n")
-                        .Append("    public sealed partial class ").Append(scope.Name).Append(" {\n")
-                        .Append("        /// <summary>Creates a scope over <paramref name=\"model\"/>.</summary>\n")
-                        .Append("        /// <param name=\"model\">The model the scope edits.</param>\n")
-                        .Append("        internal ").Append(scope.Name).Append('(').Append(modelType).Append(" model) {\n");
-                    if (!model.IsValueType) {
-                        text.Append("            if (model == null) { throw new global::System.ArgumentNullException(nameof(model)); }\n");
+                        .Append("    public sealed partial class ").Append(scope.Name).Append(" {\n");
+                    if (!handwrittenConstructor) {
+                        text.Append("        /// <summary>Creates a scope over <paramref name=\"model\"/>.</summary>\n")
+                            .Append("        /// <param name=\"model\">The model the scope edits.</param>\n")
+                            .Append("        internal ").Append(scope.Name).Append('(').Append(modelType).Append(" model) {\n");
+                        if (!model.IsValueType) {
+                            text.Append("            if (model == null) { throw new global::System.ArgumentNullException(nameof(model)); }\n");
+                        }
+                        text.Append("            Model = model;\n        }\n\n");
                     }
-                    text.Append("            Model = model;\n        }\n\n")
-                        .Append("        /// <summary>The <see cref=\"").Append(docId).Append("\"/> this scope edits, for plain C# inside a lambda.</summary>\n")
+                    text.Append("        /// <summary>The <see cref=\"").Append(docId).Append("\"/> this scope edits, for plain C# inside a lambda.</summary>\n")
                         .Append("        public ").Append(modelType).Append(" Model { get; }\n");
                     foreach (Member member in verbs.Concat(keywords)) {
                         text.Append('\n').Append(member.Code);
@@ -273,24 +380,43 @@ namespace PowerForge.Generators.Fluent {
                     foreach ((IMethodSymbol method, MethodDeclarationSyntax syntax) in _verbs) {
                         order++;
                         if (method.Parameters.Length == 0 || !Receives(method.Parameters[0].Type, model)) { continue; }
-                        string key = Key(method.Name, Arity(method), method.Parameters.Skip(1).Select(parameter => TypeKey(parameter.Type)));
+                        string key = Key(method.Name, Arity(method), ParameterKeys(method.Parameters.Skip(1), VerbMap(method, model)));
                         int rank = Rank(method);
                         if (!chosen.TryGetValue(key, out var current) || rank < current.Rank) {
                             chosen[key] = (method, syntax, rank, current.Order == 0 ? order : current.Order);
                         }
                     }
                     foreach (KeyValuePair<string, (IMethodSymbol Method, MethodDeclarationSyntax Syntax, int Rank, int Order)> pair in chosen.OrderBy(pair => pair.Value.Order)) {
-                        yield return Forwarder(scope, modelType, pair.Key, pair.Value.Method, pair.Value.Syntax);
+                        yield return Forwarder(scope, modelType, pair.Value.Method, pair.Value.Syntax);
                     }
                 }
 
-                private Member Forwarder(Scope scope, string modelType, string key, IMethodSymbol method, MethodDeclarationSyntax syntax) {
+                private static Dictionary<ITypeParameterSymbol, string> VerbMap(IMethodSymbol method, INamedTypeSymbol model) =>
+                    TypeParameterMap(method, method.TypeParameters.FirstOrDefault(parameter => IsReceiverParameter(method, parameter)), TypeKey(model));
+
+                // Replaces the receiver's type parameter with the model type wherever the forwarded signature uses it.
+                private sealed class ReceiverRewriter : CSharpSyntaxRewriter {
+                    private readonly string _name;
+                    private readonly TypeSyntax _model;
+
+                    internal ReceiverRewriter(string name, string model) {
+                        _name = name;
+                        _model = SyntaxFactory.ParseTypeName(model);
+                    }
+
+                    public override SyntaxNode? VisitIdentifierName(IdentifierNameSyntax node) =>
+                        node.Identifier.ValueText == _name ? _model.WithTriviaFrom(node) : base.VisitIdentifierName(node);
+                }
+
+                private Member Forwarder(Scope scope, string modelType, IMethodSymbol method, MethodDeclarationSyntax syntax) {
                     ITypeParameterSymbol? receiver = method.TypeParameters.FirstOrDefault(parameter => IsReceiverParameter(method, parameter));
                     string name = syntax.Identifier.Text;
+                    ReceiverRewriter? rewriter = receiver == null ? null : new ReceiverRewriter(receiver.Name, modelType);
+                    string Bound(SyntaxNode node) => rewriter == null ? node.ToString() : rewriter.Visit(node).ToString();
                     List<string> typeParameters = (syntax.TypeParameterList?.Parameters ?? default)
                         .Where(parameter => receiver == null || parameter.Identifier.ValueText != receiver.Name).Select(parameter => parameter.ToString()).ToList();
                     string constraints = string.Concat(syntax.ConstraintClauses
-                        .Where(clause => receiver == null || clause.Name.Identifier.ValueText != receiver.Name).Select(clause => " " + clause.ToString()));
+                        .Where(clause => receiver == null || clause.Name.Identifier.ValueText != receiver.Name).Select(clause => " " + Bound(clause)));
                     List<ParameterSyntax> parameters = syntax.ParameterList.Parameters.Skip(1).ToList();
                     string arguments = string.Concat(parameters.Select((parameter, index) => ", " + (method.Parameters[index + 1].Type.TypeKind != TypeKind.Dynamic ? string.Empty
                         : _emitter.Nullable ? "(object?)" : "(object)") + parameter.Identifier.Text));
@@ -302,11 +428,13 @@ namespace PowerForge.Generators.Fluent {
                     StringBuilder code = new StringBuilder(VerbDocumentation(syntax, method.Parameters[0].Name, receiver?.Name));
                     code.Append("        public ").Append(scope.Name).Append(' ').Append(name)
                         .Append(typeParameters.Count == 0 ? string.Empty : "<" + string.Join(", ", typeParameters) + ">")
-                        .Append('(').Append(string.Join(", ", parameters.Select(parameter => parameter.ToString()))).Append(')').Append(constraints).Append(" {\n")
+                        .Append('(').Append(string.Join(", ", parameters.Select(Bound))).Append(')').Append(constraints).Append(" {\n")
                         .Append("            ").Append(method.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)).Append('.').Append(name).Append(typeArguments)
                         .Append("(this.Model").Append(arguments).Append(");\n")
                         .Append("            return this;\n        }\n");
-                    return new Member(method.Name, key, key, code.ToString(), scope.Location, method);
+                    List<IParameterSymbol> symbols = method.Parameters.Skip(1).ToList();
+                    return new Member(method.Name, Arity(method), ParameterKeys(symbols, VerbMap(method, scope.Model)), RequiredCount(symbols), null, null,
+                        code.ToString(), scope.Location, method);
                 }
 
                 // The generated method's documentation without its receiver and examples, returning the scope.
@@ -361,8 +489,11 @@ namespace PowerForge.Generators.Fluent {
                     _ => null
                 };
 
-                private static INamedTypeSymbol? BuilderArgument(AttributeData attribute) =>
-                    attribute.NamedArguments.FirstOrDefault(argument => argument.Key == "Builder").Value.Value as INamedTypeSymbol;
+                private static bool HasBuilder(AttributeData attribute) => attribute.NamedArguments.Any(argument => argument.Key == "Builder" && !argument.Value.IsNull);
+
+                // Any type given as Builder, so one of the wrong kind (an array, a pointer) is reported rather than ignored.
+                private static ITypeSymbol? BuilderArgument(AttributeData attribute) =>
+                    attribute.NamedArguments.FirstOrDefault(argument => argument.Key == "Builder").Value.Value as ITypeSymbol;
 
                 private static bool IsCreator(string name) =>
                     StartsWithWord(name, "Add") || StartsWithWord(name, "Insert");
@@ -377,7 +508,7 @@ namespace PowerForge.Generators.Fluent {
                     Location location = attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation() ?? member.Locations.FirstOrDefault() ?? Location.None;
                     string owner = member.ContainingType.Name;
                     string? named = NamedArgument(attribute);
-                    INamedTypeSymbol? builder = BuilderArgument(attribute);
+                    ITypeSymbol? builder = BuilderArgument(attribute);
                     if (member is IPropertySymbol property) {
                         if (builder != null) {
                             return Invalid(location, owner, property.Name, "Builder applies to a factory method, not to a property");
@@ -457,8 +588,8 @@ namespace PowerForge.Generators.Fluent {
                         .Append(NullCheck("configure"))
                         .Append("            configure(new ").Append(child.Qualified).Append('(').Append(expression).Append("));\n")
                         .Append("            return this;\n        }\n");
-                    yield return new Member(name, Key(name, 0, new[] { ActionOf(child.Qualified) }), Key(name, 0, Array.Empty<string>()),
-                        code.ToString(), location, member);
+                    yield return new Member(name, 0, new[] { ActionOf(child.Qualified) }, 1, null, Key(name, 0, Array.Empty<string>()),
+                        code.ToString(), location, member, childType);
                 }
 
                 // Name(args..., Action<ChildScope>? configure = null) for a method that adds a child; a method already taking an
@@ -468,16 +599,19 @@ namespace PowerForge.Generators.Fluent {
                     string constraints = _emitter.Constraints(method.TypeParameters);
                     string call = Target(scope, method) + "." + Escape(method.Name) + typeParameters + "(" + string.Join(", ", method.Parameters.Select(parameter =>
                         (parameter.Type.TypeKind != TypeKind.Dynamic ? string.Empty : _emitter.Nullable ? "(object?)" : "(object)") + Escape(parameter.Name))) + ")";
-                    List<string> keys = method.Parameters.Select(parameter => TypeKey(parameter.Type)).ToList();
+                    List<string> keys = ParameterKeys(method.Parameters, TypeParameterMap(method));
                     int arity = method.Arity;
+                    int required = RequiredCount(method.Parameters);
                     IParameterSymbol? last = method.Parameters.LastOrDefault();
-                    bool keepsCallback = last != null && last.Type is INamedTypeSymbol { TypeArguments.Length: 1 } action
+                    bool keepsCallback = last != null && last.RefKind == RefKind.None && last.Type is INamedTypeSymbol { TypeArguments.Length: 1 } action
                         && action.OriginalDefinition.ToDisplayString() == "System.Action<T>" && SymbolEqualityComparer.Default.Equals(action.TypeArguments[0], method.ReturnType);
                     if (keepsCallback) {
+                        // The kept callback only lets a call leave it out when it has a default.
+                        string bare = Key(name, arity, keys.Take(keys.Count - 1));
                         string doc = KeywordDocumentation(method, null, null);
                         string code = doc + Signature(scope, name, typeParameters, ParametersText(method, required: false, keepParams: true), constraints)
                             + "            " + call + ";\n            return this;\n        }\n";
-                        yield return new Member(name, Key(name, arity, keys), Key(name, arity, keys.Take(keys.Count - 1)), code, location, method);
+                        yield return new Member(name, arity, keys, required, last!.HasExplicitDefaultValue || last.IsOptional ? bare : null, bare, code, location, method, method.ReturnType);
                         yield break;
                     }
                     Scope? child = ScopeOf(method.ReturnType);
@@ -485,58 +619,77 @@ namespace PowerForge.Generators.Fluent {
                         Report(FluentDiagnostics.ScopeChildMissing, location, method.ContainingType.Name, method.Name, method.ReturnType.ToDisplayString());
                         yield break;
                     }
-                    List<string> names = method.Parameters.Select(parameter => parameter.Name).ToList();
+                    List<string> names = method.Parameters.Select(parameter => parameter.Name).Concat(method.TypeParameters.Select(parameter => parameter.Name)).ToList();
                     string configure = Unique("configure", names);
                     string local = Unique("child", names.Concat(new[] { configure }));
                     string childType = method.ReturnType.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(_emitter.Format);
                     bool nullable = method.ReturnType.IsReferenceType && method.ReturnType.NullableAnnotation == NullableAnnotation.Annotated;
                     string scopeKey = ActionOf(child.Qualified);
-                    string callbackDoc = "Configures the new item through its scope.";
+                    string plainKey = Key(name, arity, keys);
+                    List<string> withCallbackKeys = keys.Concat(new[] { scopeKey }).ToList();
+                    // A factory that may return null leaves the callback out, as every form of the keyword does.
+                    string body = "            " + childType + (nullable ? "?" : string.Empty) + " " + local + " = " + call + ";\n";
+                    string invoke = nullable ? "            if (" + local + " != null) { " + configure + "(new " + child.Qualified + "(" + local + ")); }\n"
+                        : "            " + configure + "(new " + child.Qualified + "(" + local + "));\n";
+                    // The plain overload and the one requiring the callback; a params array must come last, so a params method
+                    // always gets these two.
+                    Member plain = new Member(name, arity, keys, required, null, plainKey,
+                        KeywordDocumentation(method, null, null) + Signature(scope, name, typeParameters, ParametersText(method, required: false, keepParams: true), constraints)
+                            + "            " + call + ";\n            return this;\n        }\n", location, method, method.ReturnType);
+                    Member withCallback = new Member(name, arity, withCallbackKeys, withCallbackKeys.Count, null, plainKey,
+                        KeywordDocumentation(method, configure, "Configures the new item through its scope.")
+                            + Signature(scope, name, typeParameters, (method.Parameters.Length == 0 ? string.Empty : ParametersText(method, required: true, keepParams: false) + ", ")
+                                + ActionOf(child.Qualified) + " " + configure, constraints)
+                            + NullCheck(configure) + body + invoke + "            return this;\n        }\n", location, method, method.ReturnType);
                     if (last != null && last.IsParams) {
-                        // A params array must come last, so the callback gets its own overload taking the array.
-                        string plain = KeywordDocumentation(method, null, null);
-                        yield return new Member(name, Key(name, arity, keys), Key(name, arity, keys),
-                            plain + Signature(scope, name, typeParameters, ParametersText(method, required: false, keepParams: true), constraints)
-                                + "            " + call + ";\n            return this;\n        }\n", location, method);
-                        string withCallback = KeywordDocumentation(method, configure, callbackDoc);
-                        yield return new Member(name, Key(name, arity, keys.Concat(new[] { scopeKey })), Key(name, arity, keys),
-                            withCallback + Signature(scope, name, typeParameters, ParametersText(method, required: true, keepParams: false) + ", " + ActionOf(child.Qualified) + " " + configure, constraints)
-                                + NullCheck(configure)
-                                + "            " + childType + " " + local + " = " + call + (nullable ? " ?? throw new global::System.InvalidOperationException(\"" + method.Name + " returned null.\")" : string.Empty) + ";\n"
-                                + "            " + configure + "(new " + child.Qualified + "(" + local + "));\n"
-                                + "            return this;\n        }\n", location, method);
+                        yield return plain;
+                        yield return withCallback;
                         yield break;
                     }
                     string optionalCallback = ActionOf(child.Qualified) + (_emitter.Nullable ? "?" : string.Empty) + " " + configure + " = null";
                     string text = ParametersText(method, required: false, keepParams: true);
-                    yield return new Member(name, Key(name, arity, keys.Concat(new[] { scopeKey })), Key(name, arity, keys),
-                        KeywordDocumentation(method, configure, callbackDoc)
+                    yield return new Member(name, arity, withCallbackKeys, required, plainKey, plainKey,
+                        KeywordDocumentation(method, configure, "Configures the new item through its scope.")
                             + Signature(scope, name, typeParameters, (text.Length == 0 ? string.Empty : text + ", ") + optionalCallback, constraints)
-                            + "            " + childType + (nullable ? "?" : string.Empty) + " " + local + " = " + call + ";\n"
+                            + body
                             + "            if (" + configure + " != null" + (nullable ? " && " + local + " != null" : string.Empty) + ") { " + configure + "(new " + child.Qualified + "(" + local + ")); }\n"
-                            + "            return this;\n        }\n", location, method);
+                            + "            return this;\n        }\n", location, method, method.ReturnType) { Split = new[] { plain, withCallback } };
                 }
 
                 // Name(Action<Builder> compose): composes a new builder and has it build the child from the scope's model.
-                private IEnumerable<Member> BuilderKeyword(Scope scope, IMethodSymbol method, INamedTypeSymbol builder, string name, Location location) {
+                private IEnumerable<Member> BuilderKeyword(Scope scope, IMethodSymbol method, ITypeSymbol type, string name, Location location) {
                     string? problem = null;
-                    if (builder.TypeKind != TypeKind.Class || builder.IsAbstract || builder.IsStatic || builder.IsGenericType || !IsPublic(builder)) {
+                    IMethodSymbol? build = null;
+                    INamedTypeSymbol? builder = type as INamedTypeSymbol;
+                    IMethodSymbol? constructor = builder?.InstanceConstructors.FirstOrDefault(candidate => candidate.Parameters.Length == 0
+                        && candidate.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal);
+                    if (builder == null || builder.TypeKind != TypeKind.Class || builder.IsAbstract || builder.IsStatic || builder.IsGenericType || !IsPublic(builder)) {
                         problem = "a public, non-abstract, non-generic class";
-                    } else if (!builder.InstanceConstructors.Any(constructor => constructor.Parameters.Length == 0
-                        && constructor.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal)) {
+                    } else if (constructor == null) {
                         problem = "a parameterless constructor, public or internal";
-                    } else if (!BaseTypes(builder).SelectMany(type => type.GetMembers("Build")).OfType<IMethodSymbol>().Any(build => !build.IsStatic && !build.IsGenericMethod
-                        && build.Parameters.Length == 1 && build.Parameters[0].RefKind == RefKind.None && Derives(scope.Model, build.Parameters[0].Type)
-                        && SymbolEqualityComparer.Default.Equals(build.ReturnType, method.ReturnType)
-                        && build.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal or Accessibility.Public
-                        && _compilation.IsSymbolAccessibleWithin(build, _compilation.Assembly))) {
-                        problem = "an internal instance method 'Build(" + scope.Model.Name + ")' returning '" + method.ReturnType.ToDisplayString() + "'";
+                    } else if (BaseTypes(builder).SelectMany(candidate => candidate.GetMembers()).Any(member => member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true })
+                        && !constructor.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute")) {
+                        problem = "no required members, or a parameterless constructor marked [SetsRequiredMembers]";
+                    } else {
+                        // The Build closest to the model, called with its own parameter type so no other overload takes the call.
+                        List<ITypeSymbol> order = BaseTypes(scope.Model).Cast<ITypeSymbol>().Concat(scope.Model.AllInterfaces).ToList();
+                        build = BaseTypes(builder).SelectMany(candidate => candidate.GetMembers("Build")).OfType<IMethodSymbol>().Where(candidate => !candidate.IsStatic && !candidate.IsGenericMethod
+                            && candidate.Parameters.Length == 1 && candidate.Parameters[0].RefKind == RefKind.None && Derives(scope.Model, candidate.Parameters[0].Type)
+                            && SymbolEqualityComparer.Default.Equals(candidate.ReturnType, method.ReturnType)
+                            && candidate.DeclaredAccessibility is Accessibility.Internal or Accessibility.ProtectedOrInternal or Accessibility.Public
+                            && _compilation.IsSymbolAccessibleWithin(candidate, _compilation.Assembly))
+                            .OrderBy(candidate => order.FindIndex(target => SymbolEqualityComparer.Default.Equals(target, candidate.Parameters[0].Type)) is int index && index >= 0 ? index : int.MaxValue)
+                            .FirstOrDefault();
+                        if (build == null) {
+                            problem = "an internal instance method 'Build(" + scope.Model.Name + ")' returning '" + method.ReturnType.ToDisplayString() + "'";
+                        }
                     }
                     if (problem != null) {
-                        Report(FluentDiagnostics.ScopeBuilderInvalid, location, builder.ToDisplayString(), method.ContainingType.Name, method.Name, problem);
+                        Report(FluentDiagnostics.ScopeBuilderInvalid, location, type.ToDisplayString(), method.ContainingType.Name, method.Name, problem);
                         yield break;
                     }
-                    string builderType = builder.ToDisplayString(_emitter.Format);
+                    string builderType = builder!.ToDisplayString(_emitter.Format);
+                    string parentType = build!.Parameters[0].Type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(_emitter.Format);
                     StringBuilder code = new StringBuilder();
                     code.Append("        /// <summary>").Append(DocText(method, "summary", null) ?? "Adds " + new XText(method.ReturnType.Name) + " composed with a builder.").Append("</summary>\n")
                         .Append("        /// <param name=\"compose\">Composes the builder, which then builds the item.</param>\n")
@@ -545,10 +698,10 @@ namespace PowerForge.Generators.Fluent {
                         .Append(NullCheck("compose"))
                         .Append("            ").Append(builderType).Append(" builder = new ").Append(builderType).Append("();\n")
                         .Append("            compose(builder);\n")
-                        .Append("            builder.Build(this.Model);\n")
+                        .Append("            builder.Build((").Append(parentType).Append(")this.Model);\n")
                         .Append("            return this;\n        }\n");
                     INamedTypeSymbol action = _compilation.GetTypeByMetadataName("System.Action`1")!.Construct(builder);
-                    yield return new Member(name, Key(name, 0, new[] { TypeKey(action) }), Key(name, 0, Array.Empty<string>()), code.ToString(), location, method);
+                    yield return new Member(name, 0, new[] { TypeKey(action) }, 1, null, Key(name, 0, Array.Empty<string>()), code.ToString(), location, method, method.ReturnType);
                 }
 
                 private static bool IsPublic(INamedTypeSymbol type) {

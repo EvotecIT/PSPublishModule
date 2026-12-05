@@ -201,7 +201,7 @@ namespace PowerForge.Generators.Fluent {
         internal static string SignatureKey(string name, IEnumerable<ITypeSymbol> parameters) =>
             name + "(" + string.Join(", ", parameters.Select(TypeKey)) + ")";
 
-        private static readonly SymbolDisplayFormat QualifiedName = new SymbolDisplayFormat(
+        internal static readonly SymbolDisplayFormat QualifiedName = new SymbolDisplayFormat(
             globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Included,
             typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
             genericsOptions: SymbolDisplayGenericsOptions.None,

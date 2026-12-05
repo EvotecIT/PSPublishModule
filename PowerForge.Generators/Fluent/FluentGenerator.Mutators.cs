@@ -212,7 +212,7 @@ namespace PowerForge.Generators.Fluent {
                     if (parameter.HasNotNullConstraint) { parts.Add("notnull"); }
                     parts.AddRange(parameter.ConstraintTypes.Select(constraint => constraint.ToDisplayString(Format)));
                     if (parameter.HasConstructorConstraint) { parts.Add("new()"); }
-                    if (parts.Count > 0) { text.Append(" where ").Append(parameter.Name).Append(" : ").Append(string.Join(", ", parts)); }
+                    if (parts.Count > 0) { text.Append(" where ").Append(Escape(parameter.Name)).Append(" : ").Append(string.Join(", ", parts)); }
                 }
                 return text.ToString();
             }

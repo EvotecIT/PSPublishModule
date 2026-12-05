@@ -342,18 +342,27 @@ public sealed class FluentScopeGeneratorTests {
                 public sealed class Note {
                     public string Text { get; set; } = "";
                     public int Size { get; set; }
+                    internal object Payload { get; private set; }
+
+                    [FluentMutator]
+                    internal void SetData<T>(T value) where T : class { Payload = value; }
                 }
 
                 public sealed partial class NoteScope {
+                    internal NoteScope(Note model) { Model = model; Created = true; }
+                    internal bool Created { get; }
                     public NoteScope Text(string value) { Model.Text = value.ToUpperInvariant(); return this; }
                     public NoteScope Shout(string value) => Text(value + "!");
+                    public NoteScope Data<U>(U value) where U : class { Model.SetData("custom:" + value); return this; }
+                    public NoteScope Size(ref int value) { value++; return this; }
                 }
 
                 public static class Usage {
                     public static object[] Run() {
                         Note note = new Note();
-                        new NoteScope(note).Shout("hi").Size(3);
-                        return new object[] { note.Text, note.Size };
+                        int doubled = 1;
+                        NoteScope scope = new NoteScope(note).Shout("hi").Size(3).Size(ref doubled).Data("x");
+                        return new object[] { note.Text, note.Size, doubled, note.Payload, scope.Created };
                     }
                 }
             }
@@ -364,7 +373,92 @@ public sealed class FluentScopeGeneratorTests {
         Assert.Empty(diagnostics);
         AssertCompilesCleanly(compilation);
         object[] result = (object[])TestCompiler.Load(compilation).GetType("Sample.Usage")!.GetMethod("Run")!.Invoke(null, null)!;
-        Assert.Equal(new object[] { "HI!", 3 }, result);
+        Assert.Equal(new object[] { "HI!", 3, 2, "custom:x", true }, result);
+    }
+
+    [Fact]
+    public void KeywordsKeepEveryCallTheModelAndItsVerbsTake() {
+        const string library = """
+            using System;
+            using System.Collections.Generic;
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                [Fluent, FluentScope]
+                public class Parent {
+                    internal readonly List<string> Log = new List<string>();
+
+                    public Action<string> OnSave { get; set; }
+                    public string Item { get; set; } = "";
+                    public string Part { get; set; } = "";
+                    public string Tag { get; set; } = "";
+
+                    [FluentMutator] internal void SetItem(string name, Action<int> progress) { Item = name; progress(Log.Count); }
+                    [FluentMutator] internal void SetTag(string value, bool upper = true) { Tag = upper ? value.ToUpperInvariant() : value; }
+
+                    [FluentScope("Item")] public Child AddItem(string name) { Log.Add("item:" + name); return new Child(); }
+                    [FluentScope] public Child AddPart(string value) { Log.Add("part:" + value); return new Child(); }
+                    [FluentScope] public Child AddPart(string value, int order = 0) { Log.Add("part:" + value + "@" + order); return new Child(); }
+                    [FluentScope] public Child AddTag(string value) { Log.Add("tag:" + value); return new Child(); }
+                    [FluentScope] public Child AddNote(string text, Action<Child> configure) { Child child = new Child(); configure(child); Log.Add("note:" + child.Name); return child; }
+                    [FluentScope] public Child AddEntry<@class>(@class value) where @class : class { Log.Add("entry:" + value); return new Child(); }
+                    [FluentScope] public Child AddValue<configure>(configure value) { Log.Add("value:" + value); return new Child(); }
+            #nullable enable
+                    [FluentScope] public Child? AddMaybe(params string[] names) { Log.Add("maybe:" + names.Length); return names.Length == 0 ? null : new Child(); }
+            #nullable restore
+                    [FluentScope(Builder = typeof(GridBuilder))] public Grid AddGrid() => new Grid();
+                }
+
+                [FluentScope]
+                public sealed class Section : Parent { }
+
+                [Fluent, FluentScope]
+                public sealed class Child { public string Name { get; set; } = ""; }
+
+                public sealed class Grid { internal string From = ""; }
+
+                public sealed class GridBuilder {
+                    internal Grid Build(Parent parent) { parent.Log.Add("grid:parent"); return new Grid(); }
+                    internal void Build(Section section) { section.Log.Add("grid:section"); }
+                }
+
+                public static class Usage {
+                    public static object[] Run() {
+                        Section section = new Section();
+                        string saved = "";
+                        int progress = -1;
+                        int named = 0;
+                        new SectionScope(section)
+                            .Configure(model => model.OnSave = text => saved = text)
+                            .Item("a")
+                            .Item("b", (Action<int>)(count => progress = count))
+                            .Part("p")
+                            .Part("q", 2)
+                            .Part("r", child => named++)
+                            .Tag("t")
+                            .Tag("u", false)
+                            .Note("n", child => child.Name = "set")
+                            .Part("z", 1, child => named++)
+                            .Entry("e")
+                            .Value(5)
+                            .Maybe(new string[0], child => named++)
+                            .Grid(grid => { });
+                        section.OnSave("done");
+                        return new object[] { string.Join(",", section.Log), section.Item, progress, section.Tag, saved, named };
+                    }
+                }
+            }
+            """;
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = TestCompiler.Run(library, LanguageVersion.Latest, null, new FluentGenerator());
+
+        Assert.All(diagnostics, diagnostic => Assert.Equal(DiagnosticSeverity.Info, diagnostic.Severity));
+        AssertCompilesCleanly(compilation);
+        object[] result = (object[])TestCompiler.Load(compilation).GetType("Sample.Usage")!.GetMethod("Run")!.Invoke(null, null)!;
+        Assert.Equal(new object[] {
+            "item:a,part:p,part:q@2,part:r,tag:t,note:set,part:z@1,entry:e,value:5,maybe:0,grid:parent",
+            "b", 1, "u", "done", 2
+        }, result);
     }
 
     [Theory]
@@ -398,9 +492,24 @@ public sealed class FluentScopeGeneratorTests {
         public sealed class Child { }
         public sealed class ChildBuilder { internal Child Build(string parent) => new Child(); }
         """)]
+    [InlineData("PFF024", """
+        [Fluent, FluentScope] public sealed class Parent { [FluentScope(Builder = typeof(int[]))] public Child AddChild() => new Child(); }
+        [Fluent, FluentScope] public sealed class Child { public string Name { get; set; } = ""; }
+        """)]
+    [InlineData("PFF024", """
+        [Fluent, FluentScope] public sealed class Parent { [FluentScope(Builder = typeof(ChildBuilder))] public Child AddChild() => new Child(); }
+        public sealed class Child { }
+        public sealed class ChildBuilder { public required string Name { get; set; } internal Child Build(Parent parent) => new Child(); }
+        """)]
     [InlineData("PFF025", """
         [Fluent, FluentScope] public sealed class Parent { public string Name { get; set; } = ""; }
         public sealed class ParentScope { }
+        """)]
+    [InlineData("PFF025", """
+        [Fluent, FluentScope("ParentFluent")] public sealed class Parent { public string Name { get; set; } = ""; }
+        """)]
+    [InlineData("PFF026", """
+        [Fluent, FluentScope] public ref struct Parent { public string Name { get; set; } }
         """)]
     [InlineData("PFF026", """
         [FluentScope] public sealed class Parent { public string Name { get; set; } = ""; }

@@ -153,8 +153,10 @@ document.Section("intro", section => section
 
 - `[FluentScope]` on a `[Fluent]` class or struct generates `public sealed partial class <Type>Scope` (or the name given
   to the attribute) in the same namespace, with an internal constructor taking the model and `public <Type> Model { get; }`
-  for plain C# inside a lambda. A struct handle is kept by value. The class is partial, so a hand-written member with the
-  same signature replaces the generated one.
+  for plain C# inside a lambda. A struct handle is kept by value; a ref struct can't have a scope. The class is partial,
+  so a hand-written member with the same signature replaces the generated one (type parameters compared by position,
+  `ref`, `out` and `in` parameters apart from by-value ones), and a hand-written constructor taking the model replaces
+  the generated constructor.
 - Every fluent method generated for the model in this assembly (property verbs, presets, mutators, forwards, inlined
   settings, add-item and `Configure` methods, base types included) is forwarded with the same name, type parameters,
   parameters, defaults, `[Optional]`, `params` and documentation, returning the scope. The generic receiver of an open
@@ -166,19 +168,24 @@ document.Section("intro", section => section
   hands the child's scope (the child type's own, or the nearest scoped base type's) to `configure` and returns the parent
   scope, so siblings chain. Every marked overload gets its own keyword. A method whose last parameter is already
   `Action<TChild>` keeps it and gets no second callback; a method ending in a `params` array gets `X(params ...)` and
-  `X(array, Action<ChildScope> configure)`.
+  `X(array, Action<ChildScope> configure)`. When the call with only the required arguments would be ambiguous between a
+  keyword and another overload of the same name, the keyword is split the same way into `X(args...)` and
+  `X(args..., Action<ChildScope> configure)`. A factory that returns null leaves the callback out in every form.
 - On a readable property or a parameterless method that doesn't start with `Add` or `Insert`, it generates
   `X(Action<ChildScope> configure)`, which configures the existing child.
 - `[FluentScope(Builder = typeof(B))]` on a factory method generates `X(Action<B> compose)`: it creates `B` with its
   parameterless constructor (public or internal), runs `compose`, then calls `B`'s internal instance method
-  `Build(parent)` with the scope's model. `Build` must return the factory method's type.
-- When a keyword and a forwarded method would take the same call (`Text(string)` from a `Text` property and the keyword
-  from `AddText(string)`, compared without the keyword's trailing callback, or with the method's own trailing delegate),
-  the keyword wins and the method isn't forwarded (PFF023, info).
+  `Build(parent)` with the scope's model, cast to that method's parameter type so no other `Build` overload takes the
+  call. `Build` must return the factory method's type. A builder with required members needs its constructor marked
+  `[SetsRequiredMembers]`.
+- When a keyword takes every call a forwarded method takes, the keyword wins and the method isn't forwarded (PFF023,
+  info): `Text(string)` from a `Text` property gives way to the keyword from `AddText(string)`, whose callback is
+  optional, and `Legend(Action<Legend>)` gives way to `Legend(Action<LegendScope>)`, since the child's scope stands in for
+  the child. A method whose trailing delegate takes something else, or a keyword whose callback is required, keeps both.
 - A keyword whose child type has no scope (PFF020), `[FluentScope]` on a member of a type that neither has a scope nor
   is a base of one (PFF021), two members with one signature on a scope, or a member named `Model`, like the scope or
   like a `System.Object` method (PFF022), a builder without the parameterless constructor or the `Build(parent)` method
-  (PFF024), a scope name that another type already uses, unless it is a partial class (PFF025), and `[FluentScope]` on a
+  (PFF024), a scope name that another type already uses, unless it is a non-static partial class (PFF025), and `[FluentScope]` on a
   type that isn't `[Fluent]`, a generic type, or a member of the wrong shape (PFF026) are build errors.
 
 ## Cmdlet parameters
