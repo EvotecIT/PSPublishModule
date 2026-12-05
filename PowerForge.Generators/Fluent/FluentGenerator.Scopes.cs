@@ -212,6 +212,9 @@ namespace PowerForge.Generators.Fluent {
                             : type.IsGenericType ? "a generic type can't have a scope"
                             : HasBuilder(attribute) ? "Builder applies to a factory method, not to a type"
                             : !_fluentTypes.Contains(Id(type)) ? "it isn't a [Fluent] type, so it has no fluent methods to forward; mark it [Fluent]"
+                            : ReferencedFluentBase(type) is INamedTypeSymbol referencedBase
+                                ? "its base type '" + referencedBase.ToDisplayString() + "' gets its fluent methods in the assembly '" + referencedBase.ContainingAssembly.Name
+                                    + "', and a scope only forwards the ones generated in this assembly; put the scope in that assembly or give the base type a scope there"
                             : null;
                         string name = ScopeName(type);
                         if (problem == null && !SyntaxFacts.IsValidIdentifier(name)) {
@@ -241,6 +244,11 @@ namespace PowerForge.Generators.Fluent {
                         _scopes[type] = new Scope(type, name, location, existing);
                     }
                 }
+
+                // A [Fluent] base type from another assembly: its methods are generated there, so a scope here would miss them.
+                private INamedTypeSymbol? ReferencedFluentBase(INamedTypeSymbol type) =>
+                    BaseTypes(type).Skip(1).FirstOrDefault(candidate => !SymbolEqualityComparer.Default.Equals(candidate.ContainingAssembly, _compilation.Assembly)
+                        && Attribute(candidate, FluentAttributes.Fluent) != null);
 
                 private static string ScopeName(INamedTypeSymbol type) => NamedArgument(Attribute(type, FluentAttributes.Scope)) ?? FluentStem(type) + "Scope";
 
@@ -300,7 +308,15 @@ namespace PowerForge.Generators.Fluent {
                     // are the model's own overloads. A keyword is also checked against the handwritten overloads, which stay.
                     void Place(Member member) {
                         if (Handwritten(member)) {
-                            if (member.IsKeyword) { replacedKeywords.Add(member); }
+                            // The handwritten method that replaced a keyword takes over verbs by its own requirements: a required
+                            // callback keeps the verb, an optional one replaces it.
+                            if (member.IsKeyword && handwrittenMethods.FirstOrDefault(written => written.Key == member.Key) is Member written) {
+                                IMethodSymbol method = (IMethodSymbol)written.Source!;
+                                IParameterSymbol? last = method.Parameters.LastOrDefault();
+                                bool optionalCallback = member.Bare != null && last != null && (last.IsOptional || last.HasExplicitDefaultValue);
+                                replacedKeywords.Add(new Member(written.Name, written.Arity, written.Parameters, written.Required,
+                                    optionalCallback ? member.Bare : null, member.Bare, string.Empty, member.Location, member.Source, member.Child));
+                            }
                             return;
                         }
                         if (Clash(member) is string clash) {

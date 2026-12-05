@@ -153,10 +153,10 @@ document.Section("intro", section => section
 
 - `[FluentScope]` on a `[Fluent]` class or struct generates `public sealed partial class <Type>Scope` (or the name given
   to the attribute) in the same namespace, with an internal constructor taking the model and `public <Type> Model { get; }`
-  for plain C# inside a lambda. A struct handle is kept by value; a ref struct can't have a scope. The class is partial,
+  for plain C# inside a lambda. A struct handle is kept by value; a ref struct can't have a scope, and neither can a type whose `[Fluent]` base type is in another assembly, since a scope only forwards the methods generated in its own assembly (PFF026). The class is partial,
   so a hand-written member with the same signature replaces the generated one (type parameters compared by position,
   `ref`, `out` and `in` parameters apart from by-value ones; a hand-written member may name generated scopes), and a
-  hand-written constructor taking the model replaces the generated constructor. That constructor must be internal or
+  hand-written constructor taking the model replaces the generated constructor. A hand-written replacement for a keyword decides which forwarded method it takes over by its own parameters: with a required callback the forwarded method stays. That constructor must be internal or
   public, since other scopes create the scope through it (PFF026).
 - Every fluent method generated for the model in this assembly (property verbs, presets, mutators, forwards, inlined
   settings, add-item and `Configure` methods, base types included) is forwarded with the same name, type parameters,

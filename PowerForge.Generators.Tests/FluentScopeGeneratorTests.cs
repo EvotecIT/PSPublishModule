@@ -350,6 +350,8 @@ public sealed class FluentScopeGeneratorTests {
 
                     [FluentScope] public Line Line { get; } = new Line();
                     [FluentScope] public Line AddTag(string value) { Text += "#" + value; return Line; }
+                    public string Label { get; set; } = "";
+                    [FluentScope] public Line AddLabel(string value) { Label = "added:" + value; return Line; }
                 }
 
                 [Fluent, FluentScope]
@@ -357,6 +359,7 @@ public sealed class FluentScopeGeneratorTests {
 
                 public sealed partial class NoteScope {
                     public NoteScope Line(Action<LineScope> configure) { configure(new LineScope(Model.Line).Width(7)); return this; }
+                    public NoteScope Label(string value, Action<LineScope> configure) { Model.AddLabel(value); configure(new LineScope(Model.Line)); return this; }
                     public NoteScope Tag(string value, bool upper = true) { Model.Text += "#" + (upper ? value.ToUpperInvariant() : value); return this; }
                     internal NoteScope(Note model) { Model = model; Created = true; }
                     internal bool Created { get; }
@@ -370,8 +373,8 @@ public sealed class FluentScopeGeneratorTests {
                     public static object[] Run() {
                         Note note = new Note();
                         int doubled = 1;
-                        NoteScope scope = new NoteScope(note).Shout("hi").Size(3).Size(ref doubled).Data("x").Line(line => { }).Tag("t").Tag("u", false);
-                        return new object[] { note.Text, note.Size, doubled, note.Payload, scope.Created, note.Line.Width };
+                        NoteScope scope = new NoteScope(note).Shout("hi").Size(3).Size(ref doubled).Data("x").Line(line => { }).Tag("t").Tag("u", false).Label("plain");
+                        return new object[] { note.Text, note.Size, doubled, note.Payload, scope.Created, note.Line.Width, note.Label };
                     }
                 }
             }
@@ -382,7 +385,33 @@ public sealed class FluentScopeGeneratorTests {
         Assert.Equal("PFF023", Assert.Single(diagnostics).Id);
         AssertCompilesCleanly(compilation);
         object[] result = (object[])TestCompiler.Load(compilation).GetType("Sample.Usage")!.GetMethod("Run")!.Invoke(null, null)!;
-        Assert.Equal(new object[] { "HI!#t#u", 3, 2, "custom:x", true, 7 }, result);
+        Assert.Equal(new object[] { "HI!#t#u", 3, 2, "custom:x", true, 7, "plain" }, result);
+    }
+
+    [Fact]
+    public void ScopeOverAFluentBaseFromAnotherAssemblyIsReported() {
+        (Compilation reference, ImmutableArray<Diagnostic> referenceDiagnostics) = TestCompiler.Run("""
+            using PowerForge.Fluent;
+
+            namespace Shared {
+                [Fluent] public class Board { public string Title { get; set; } = ""; }
+            }
+            """, LanguageVersion.Latest, null, new FluentGenerator());
+        Assert.Empty(referenceDiagnostics);
+        using MemoryStream image = new MemoryStream();
+        Assert.True(reference.Emit(image).Success);
+
+        (_, ImmutableArray<Diagnostic> diagnostics) = TestCompiler.Run("""
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                [Fluent, FluentScope] public sealed class Panel : Shared.Board { public int Depth { get; set; } }
+            }
+            """, LanguageVersion.Latest, null, new[] { MetadataReference.CreateFromImage(image.ToArray()) }, new FluentGenerator());
+
+        Diagnostic diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("PFF026", diagnostic.Id);
+        Assert.Contains("Shared.Board", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]
