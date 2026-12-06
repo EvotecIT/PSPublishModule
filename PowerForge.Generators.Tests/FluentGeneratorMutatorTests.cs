@@ -1116,6 +1116,93 @@ public sealed class FluentGeneratorMutatorTests {
     }
 
     [Fact]
+    public void ABoolOverloadAmongOtherValueTypesGetsNoArgumentlessForm() {
+        const string library = """
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                [Fluent]
+                public sealed class Scalar {
+                    public string Text { get; private set; } = "";
+
+                    [FluentMutator]
+                    internal void SetValue(string value) { Text = value; }
+
+                    [FluentMutator]
+                    internal void SetValue(bool value) { Text = value ? "yes" : "no"; }
+
+                    [FluentMutator]
+                    internal void SetEnabled(bool enabled) { Text = enabled ? "on" : "off"; }
+
+                    [FluentMutator]
+                    internal void SetUnderline(bool underline) { Text = underline ? "single" : "none"; }
+
+                    [FluentMutator]
+                    internal void SetUnderline(Line line) { Text = line.ToString(); }
+                }
+
+                public enum Line { Single, Double }
+
+                public static class Usage {
+                    public static object[] Run() => new object[] {
+                        new Scalar().Value(false).Text, new Scalar().Value("a").Text, new Scalar().Enabled().Text,
+                        new Scalar().Underline().Text, new Scalar().Underline(Line.Double).Text };
+                }
+            }
+            """;
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library);
+        Assert.Empty(diagnostics);
+
+        // Value() among Value(string) would read as "set it to true"; a bool-only verb, or one beside an enum, keeps its switch form.
+        System.Reflection.MethodInfo[] value = TestCompiler.Load(compilation).GetType("Sample.ScalarFluent")!.GetMethods().Where(m => m.Name == "Value").ToArray();
+        Assert.All(value, m => Assert.False(m.GetParameters()[1].IsOptional));
+        Assert.Equal(new object[] { "no", "a", "on", "single", "Double" }, Execute(compilation));
+    }
+
+    [Fact]
+    public void ASealedTypeReusesTheMethodsOfAnAbstractBaseInItsNamespace() {
+        const string library = """
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                [Fluent]
+                public abstract class Shape {
+                    public string? Fill { get; set; }
+                }
+
+                public sealed class Box : Shape {
+                    public int Depth { get; set; }
+                }
+
+                public static class Usage {
+                    public static object[] Run() {
+                        Box box = new Box().Fill("red").Depth(2);
+                        Sample.Remote.Ring ring = Sample.Remote.RingFluent.Fill(new Sample.Remote.Ring(), "blue");
+                        return new object[] { box.Fill!, box.Depth, ring.Fill! };
+                    }
+                }
+            }
+
+            namespace Sample.Remote {
+                public sealed class Ring : Sample.Shape {
+                    public int Radius { get; set; }
+                }
+            }
+            """;
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library);
+        Assert.Empty(diagnostics);
+
+        // Box's callers see ShapeFluent.Fill<TSelf> through the same namespace, so a copy would only repeat it. Ring's callers
+        // may import only Sample.Remote, so Ring keeps its own Fill.
+        System.Reflection.Assembly assembly = TestCompiler.Load(compilation);
+        Assert.DoesNotContain(assembly.GetType("Sample.BoxFluent")!.GetMethods(), m => m.Name == "Fill");
+        Assert.Contains(assembly.GetType("Sample.Remote.RingFluent")!.GetMethods(), m => m.Name == "Fill");
+        Assert.Equal(new object[] { "red", 2, "blue" }, Execute(compilation));
+    }
+
+    [Fact]
     public void NullDefaultsCompileWithoutWarningsWhenTheProjectDisablesNullable() {
         const string library = """
             using System.Runtime.InteropServices;

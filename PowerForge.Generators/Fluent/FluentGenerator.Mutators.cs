@@ -264,7 +264,7 @@ namespace PowerForge.Generators.Fluent {
                 private bool IsGeneratingMutatorBase(INamedTypeSymbol owner) =>
                     !owner.IsSealed && owner.TypeKind == TypeKind.Class
                     && (_types.Contains(owner.OriginalDefinition, SymbolEqualityComparer.Default) || _emitter.GeneratedSignatures(owner.OriginalDefinition) != null)
-                    && (IsCandidate(owner) || IsNestedFluent(owner) || !_type.IsSealed);
+                    && (IsCandidate(owner) || IsNestedFluent(owner) || !_type.IsSealed || SameNamespace(owner));
 
                 private void AppendInheritedMutatorDefault(IMethodSymbol method, string name) {
                     ITypeSymbol[] parameters = method.Parameters.Select(p => p.Type).ToArray();
@@ -308,7 +308,10 @@ namespace PowerForge.Generators.Fluent {
                     DefaultConflict conflict = inheritedDefault ? DefaultConflict.None : DefaultsConflict(name);
                     bool ambiguous = conflict == DefaultConflict.Receiver;
                     bool argless = !ambiguous && !Taken(name);
-                    bool boolSwitch = method.Parameters.Length == 1 && IsBool(method.Parameters[0].Type) && !method.Parameters[0].IsOptional;
+                    // Value(true) among Value(string) and Value(long) sets a value, so a bare Value() would read as setting it to true.
+                    // Beside an enum overload such as Underline(style) the bool is still an on/off switch, and Underline() stays.
+                    bool boolSwitch = method.Parameters.Length == 1 && IsBool(method.Parameters[0].Type) && !method.Parameters[0].IsOptional
+                        && !_emitter.Mutators(_type).Any(m => m.Name == name && m.Method.Parameters.Any(p => !IsBool(p.Type) && !IsEnum(p.Type)));
                     // A generic method can't infer its type arguments from name(), so it never answers it.
                     bool hasShortForm = !method.IsGenericMethod && method.Parameters.Length > 0 && (boolSwitch || method.Parameters.All(p => p.IsOptional || p.IsParams));
                     bool switchLike = argless && boolSwitch;
@@ -432,6 +435,9 @@ namespace PowerForge.Generators.Fluent {
                         _mutated.Add(SignatureKey(name, new[] { method.Parameters[0].Type }));
                     }
                 }
+
+                private static bool IsEnum(ITypeSymbol type) =>
+                    (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0] : type).TypeKind == TypeKind.Enum;
 
                 // Whether a [FluentMutator] already generated name(type), so the property's own setter method steps aside.
                 private bool Mutated(string name, ITypeSymbol type) => _mutated.Contains(SignatureKey(name, new[] { type }));

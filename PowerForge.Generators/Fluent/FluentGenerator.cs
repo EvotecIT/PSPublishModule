@@ -409,8 +409,8 @@ namespace PowerForge.Generators.Fluent {
 
                 // A property first declared by a generated base that can be derived from (overrides included) is covered by the
                 // base's generic methods; generating it again would make calls ambiguous. That base may be in a referenced library
-                // that generated its own methods. An abstract base's methods still get non-generic copies on sealed types, which
-                // win overload resolution.
+                // that generated its own methods. A sealed type gets non-generic copies of an abstract base's methods only when the
+                // base is in another namespace, where a caller importing the sealed type's namespace would not see them.
                 private bool CoveredByBase(IPropertySymbol property, bool includeHiddenInline = false) {
                     IPropertySymbol origin = OriginalProperty(property);
                     INamedTypeSymbol owner = origin.ContainingType;
@@ -423,8 +423,11 @@ namespace PowerForge.Generators.Fluent {
                     }
                     return !SymbolEqualityComparer.Default.Equals(owner, _type) && !owner.IsSealed
                         && (_types.Contains(owner.OriginalDefinition, SymbolEqualityComparer.Default) || _emitter.GeneratedSignatures(owner.OriginalDefinition) != null)
-                        && (IsCandidate(owner) || IsNestedFluent(owner) || !_type.IsSealed);
+                        && (IsCandidate(owner) || IsNestedFluent(owner) || !_type.IsSealed || SameNamespace(owner));
                 }
+
+                private bool SameNamespace(INamedTypeSymbol owner) =>
+                    SymbolEqualityComparer.Default.Equals(owner.ContainingNamespace, _type.ContainingNamespace);
 
                 internal HashSet<string> Generated => _generated;
 
