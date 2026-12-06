@@ -229,7 +229,7 @@ namespace PowerForge.Generators.Fluent {
                     foreach ((IMethodSymbol method, string name) in _emitter.Mutators(_type)) {
                         if (CoveredByBase(method, name)) {
                             // The base's method is the write path here too, so this type's own setter must not take it.
-                            _mutated.Add(SignatureKey(name, method.Parameters.Select(p => p.Type)));
+                            MarkMutated(name, method);
                             AppendInheritedMutatorDefault(method, name);
                             continue;
                         }
@@ -367,7 +367,7 @@ namespace PowerForge.Generators.Fluent {
                     }
                     if (!_type.IsSealed && conflict != DefaultConflict.None && hasShortForm) { ConditionalDefaults.Add(signature, (method, _via)); }
                     EmittedMutators.Add(signature, (method, _via));
-                    _mutated.Add(signature);
+                    MarkMutated(name, method);
                     if (splitParams && method.Parameters[0].Type is IArrayTypeSymbol array && Claim(location, member, name, array.ElementType, array)) {
                         string element = array.ElementType.ToDisplayString(TypeFormat);
                         // The array type as Roslyn writes it: element + "[]" would turn int[][,] into int[,][].
@@ -421,6 +421,16 @@ namespace PowerForge.Generators.Fluent {
                     }
                     return new[] { type }.Concat(type.AllInterfaces).OfType<INamedTypeSymbol>()
                         .FirstOrDefault(t => t.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)?.TypeArguments[0];
+                }
+
+                // Records the call shapes a mutator answers: name(all its parameters) and, when every parameter after the first is
+                // optional, name(first). A property method name(first) would take that one-argument call from the mutator, since
+                // overload resolution prefers a method without omitted defaults, and skip what the mutator does to the others.
+                private void MarkMutated(string name, IMethodSymbol method) {
+                    _mutated.Add(SignatureKey(name, method.Parameters.Select(p => p.Type)));
+                    if (method.Parameters.Length > 1 && method.Parameters.Skip(1).All(p => p.IsOptional || p.IsParams)) {
+                        _mutated.Add(SignatureKey(name, new[] { method.Parameters[0].Type }));
+                    }
                 }
 
                 // Whether a [FluentMutator] already generated name(type), so the property's own setter method steps aside.

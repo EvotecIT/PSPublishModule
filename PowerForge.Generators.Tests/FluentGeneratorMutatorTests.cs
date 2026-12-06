@@ -1083,6 +1083,39 @@ public sealed class FluentGeneratorMutatorTests {
     }
 
     [Fact]
+    public void AMutatorWithOptionalTrailingParametersKeepsTheOneArgumentCallFromThePropertyMethod() {
+        const string library = """
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                public enum Unit { Twips, Percent }
+
+                [Fluent]
+                public sealed class Cell {
+                    public int? Width { get; set; }
+                    public Unit? WidthUnit { get; set; }
+
+                    [FluentMutator]
+                    internal void SetWidth(int? width, Unit? unit = null) { Width = width; WidthUnit = unit; }
+                }
+
+                public static class Usage {
+                    public static object[] Run() {
+                        Cell cell = new Cell().Width(50, Unit.Percent).Width(2400);
+                        return new object[] { cell.Width!, cell.WidthUnit ?? (object)"none" };
+                    }
+                }
+            }
+            """;
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library);
+        Assert.Empty(diagnostics);
+
+        // Width(2400) goes through SetWidth, which clears the unit; a property method Width(int?) would keep Percent.
+        Assert.Equal(new object[] { 2400, "none" }, Execute(compilation));
+    }
+
+    [Fact]
     public void NullDefaultsCompileWithoutWarningsWhenTheProjectDisablesNullable() {
         const string library = """
             using System.Runtime.InteropServices;

@@ -2,6 +2,7 @@
 
 ## Unreleased
 ### What's Changed
+- Let a `[FluentMutator]` method take a one-argument call from a property's generated method when every parameter after its first is optional. `Width(2400)` now calls `SetWidth(int? width, Unit? unit = null)`, which clears the unit, instead of a generated `Width(int?)` that only set the property.
 - Explain delivery collisions, missing staged delivery folders, and invalid module locations with the affected paths and settings. Report the effective signing filters when they leave no files to sign, and list the artefacts the build produced when a GitHub release needs a ZIP.
 - Allow delivery files such as `Modules/Setup.ps1` to sit alongside bundled modules in ZIP and unpacked artefacts. Preserve authored files when staging embedded dependencies.
 - Check the configured code-signing certificate before a signed module build stages files, including when delivery signing enables signing. Invalid or unavailable certificates stop the build early. Plan-only and unsigned builds leave signing credentials untouched.
