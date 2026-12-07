@@ -311,6 +311,17 @@ public sealed partial class DotNetPublishPipelineRunner
             comparison);
     }
 
+    private static (string? ManifestJson, string? ManifestText, string? ChecksumsPath) WriteManifests(
+        DotNetPublishPlan plan,
+        List<DotNetPublishArtefactResult> artefacts,
+        List<DotNetPublishStorePackageResult>? storePackages = null,
+        List<DotNetPublishMsiBuildResult>? msiBuilds = null) =>
+        WriteManifestsWithProvenance(
+            plan,
+            artefacts,
+            storePackages,
+            msiBuilds);
+
     internal static (string? ManifestJson, string? ManifestText, string? ChecksumsPath) WriteManifestsWithProvenance(
         DotNetPublishPlan plan,
         List<DotNetPublishArtefactResult> artefacts,

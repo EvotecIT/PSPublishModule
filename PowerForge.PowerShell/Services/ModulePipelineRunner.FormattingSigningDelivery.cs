@@ -105,6 +105,22 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
+    private ModuleSigningResult SignBuiltModuleOutput(
+        string moduleName,
+        string rootPath,
+        SigningOptionsConfiguration? signing,
+        InformationConfiguration? information,
+        DeliveryOptionsConfiguration? delivery,
+        bool includeScriptFolders)
+        => SignFinalizedModuleOutput(
+            moduleName,
+            rootPath,
+            signing,
+            information,
+            delivery,
+            includeScriptFolders,
+            finalizedPayloadFiles: null);
+
     private ModuleSigningResult SignFinalizedModuleOutput(
         string moduleName,
         string rootPath,

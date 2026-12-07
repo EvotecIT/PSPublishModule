@@ -635,6 +635,8 @@ public sealed partial class ModuleBuilder
     }
 
     // Kept as a compatibility seam for callers and tests that historically inspected the module builder's TFM classifier.
+    private static bool IsCore(string? tfm)
+        => ModuleBinaryPayloadLayout.IsCoreFramework(tfm);
 
     private sealed class PublishCopyPlan
     {
