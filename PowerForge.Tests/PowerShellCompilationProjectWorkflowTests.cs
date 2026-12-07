@@ -325,6 +325,50 @@ public sealed class PowerShellCompilationProjectWorkflowTests
     }
 
     [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void ProjectRecommend_KeepsThePowerShellHostOfAQualifiedStrictModule()
+    {
+        using var fixture = ProjectFixture.Create(advancedFunction: true);
+        var service = new PowerShellCompilationProjectManifestService();
+        var target = PowerShellCompilationTargetContractService.Create(
+            PowerShellCompilationArtifactKind.BinaryModule, PowerShellCompilationMode.Strict,
+            "net10.0", null, false, false, PowerShellCompilationExecutableOptimization.None, explicitContract: true);
+        var manifest = service.Create(fixture.ProjectPath, fixture.ManifestPath, "StrictModule", target);
+        service.Save(fixture.ProjectPath, manifest);
+        var workflow = new PowerShellCompilationProjectWorkflowService();
+        foreach (var step in new Func<PowerShellCompilationProjectResult>[]
+                 {
+                     () => workflow.Lock(fixture.ProjectPath), () => workflow.Restore(fixture.ProjectPath),
+                     () => workflow.Build(fixture.ProjectPath), () => workflow.Test(fixture.ProjectPath)
+                 })
+        {
+            var result = step();
+            Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Targets.Select(static item => item.Message)));
+        }
+        var artifact = Assert.Single(manifest.Artifacts);
+        using var proof = JsonDocument.Parse(File.ReadAllText(Path.Combine(fixture.Root, ".powerforge", "test", artifact.Name + ".json")));
+        var profilePath = Path.Combine(fixture.Root, ".powerforge", "workload.json");
+        File.WriteAllText(profilePath, JsonSerializer.Serialize(new PowerShellCompilationWorkloadProfile
+        {
+            Workload = "strict-module-command",
+            RuntimeIdentifier = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64",
+            TargetContractSha256 = proof.RootElement.GetProperty("targetContractSha256").GetString()!,
+            ArtifactSetSha256 = proof.RootElement.GetProperty("artifactSetSha256").GetString()!,
+            TestEvidenceSha256 = proof.RootElement.GetProperty("evidenceSha256").GetString()!,
+            ReferenceHostVersions = new[] { "7.6.6" },
+            MatchedCases = 1,
+            EmittedCases = 1
+        }, PowerShellCompilationProjectManifestService.JsonOptions));
+
+        var recommended = workflow.Recommend(fixture.ProjectPath, null, new[] { artifact.Name }, profilePath);
+
+        var advice = Assert.Single(recommended.Targets);
+        Assert.True(recommended.Succeeded, advice.Message);
+        using var output = JsonDocument.Parse(File.ReadAllText(advice.Path!));
+        Assert.True(output.RootElement.GetProperty("action").GetString() == "UseStrictModule", output.RootElement.GetRawText());
+    }
+
+    [Fact]
     public void ProjectManifestRejectsLinkedGeneratedStateRoot()
     {
         if (!OperatingSystem.IsWindows()) return;

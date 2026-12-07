@@ -96,8 +96,12 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
             return ("UseHybrid", "The compiled path matched the declared behavior and met the measured warm throughput, startup, and allocation budgets.");
         }
 
-        if (manifest.RequiresPowerShellRuntime)
+        // PowerShell always hosts a binary module's cmdlets. The dependency is a diagnostic
+        // only for a target, such as a Strict executable, that declares no PowerShell runtime.
+        if (manifest.RequiresPowerShellRuntime && target.RuntimeRequirement != PowerShellCompilationRuntimeRequirement.PowerShell)
             return ("ResolveDiagnostics", "The verified artifact declares a PowerShell runtime dependency.");
+        if (target.ArtifactKind == PowerShellCompilationArtifactKind.BinaryModule)
+            return ("UseStrictModule", "The Strict binary module matched the declared behavior. Import it in the PowerShell version its target declares.");
         if (target.Deployment != PowerShellCompilationDeploymentModel.NativeAot)
             return ("UseStrictManaged", "The Strict managed artifact matched the declared behavior. Deploy it with its declared .NET runtime requirements.");
         if (profile.RuntimeFreeCases != profile.MatchedCases)
