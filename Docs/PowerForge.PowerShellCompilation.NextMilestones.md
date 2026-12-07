@@ -70,6 +70,19 @@ declared import or startup and allocation budgets. On two, require at least
 failure cases with the pinned hosts and record the measured dispatch,
 conversion, and record-handling costs.
 
+Budgets are relative to the source workload measured in the same run, so
+machine load and hardware cancel out. Each comparison alternates source and
+artifact processes on the same CPU group and host:
+
+- First import or startup: artifact p95 at most 1.10× the source p95 from
+  the same pairs.
+- Warm allocations: at most 1.10× source.
+- Warm throughput: a 95% lower bound of at least 0.90× source.
+
+Each run reports the source p95 next to the derived millisecond budget. The
+ratios are fixed before optimizing and change only in a commit that explains
+why.
+
 Qualify three complete Strict NativeAOT applications, including a multi-file
 application, on Windows x64 and Linux x64. Use realistic inputs, verify
 failure cases and repeatable builds, and run the installed artifacts on
@@ -442,7 +455,9 @@ on each CPU group. The host reported 32–100% processor load across the run.
 
 All three workloads fell below the 0.90× warm-throughput floor. PSSharedGoods
 met the allocation budget. Its first import measured 2,044 and 3,028 ms p95
-against budgets of 991 and 1,209 ms respectively. The Hybrid performance
+against budgets of 991 and 1,209 ms respectively. Those absolute budgets, and
+the earlier 608–643 ms, were supplied per run without a recorded source
+baseline. Later runs use the source-relative import budget above. The Hybrid performance
 gate remains open.
 
 Warm stack samples on build `07765903e` and PowerShell 7.6.6 locate different
