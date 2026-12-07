@@ -56,8 +56,8 @@ node ./Build/linecount.js . 800                               # file length chec
 - `TreatWarningsAsErrors` is on for every project.
 - Release only: `./Build/Build-Project.ps1 -Publish` (or `-RunMode Publish`)
   signs and publishes the module, NuGet packages and tools.
-  `Build-PowerForge.ps1`, `Build-PowerForgeWeb.ps1`, `Build-AllPackages.ps1` and
-  `Publish-AllPackagesNuget.ps1` are release/packaging helpers.
+  `Build-PowerForge.ps1` and `Build-PowerForgeWeb.ps1` are release/packaging
+  helpers; `Build/release.json` lists every package a release builds.
 
 ## Generated files
 
