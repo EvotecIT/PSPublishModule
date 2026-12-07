@@ -333,6 +333,128 @@ public sealed class FluentGeneratorMutatorCallShapeTests {
         Assert.Equal(new object[] { 2400, 0 }, Execute(compilation));
     }
 
+    [Fact]
+    public void ASealedOverrideKeepsItsOwnPresetsAndCallerInfo() {
+        const string library = """
+            using System.Runtime.CompilerServices;
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                [Fluent]
+                public abstract class Shape {
+                    public virtual int Width { get; set; }
+                    public string Origin { get; protected set; } = "";
+
+                    [FluentMutator]
+                    public virtual void SetOrigin(string origin = "") { Origin = origin; }
+                }
+
+                public sealed class Box : Shape {
+                    [FluentPreset("FullWidth", 100)]
+                    public override int Width { get; set; }
+
+                    public override void SetOrigin([CallerMemberName] string origin = "") { Origin = origin; }
+                }
+
+                public static class Usage {
+                    public static object[] Run() {
+                        Box box = new Box().FullWidth().Origin();
+                        return new object[] { box.Width, box.Origin, new Box().Width(5).Width };
+                    }
+                }
+            }
+            """;
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library);
+        Assert.Empty(diagnostics);
+
+        // Shape generates neither FullWidth() nor an Origin() that fills in the caller's name, so Box keeps its own.
+        Assert.Equal(new object[] { 100, "Run", 5 }, Execute(compilation));
+    }
+
+    [Fact]
+    public void ABaseMutatorInAnotherNamespaceLeavesTheOneArgumentCallToTheDerivedPropertyMethod() {
+        const string library = """
+            using PowerForge.Fluent;
+
+            namespace Sample.Shapes {
+                public enum Unit { Twips, Percent }
+
+                public class Layout {
+                    public int Width { get; private set; }
+
+                    [FluentMutator]
+                    public void SetWidth(int width, Unit unit = Unit.Twips) { Width = width; }
+                }
+
+                [Fluent]
+                public abstract class Shape {
+                    [FluentInline] public Layout Layout { get; } = new Layout();
+                    public int Measured { get; private set; }
+
+                    [FluentMutator]
+                    public void SetHeight(int height, Unit unit = Unit.Twips) { Measured = height; }
+                }
+            }
+
+            namespace Sample {
+                public class Box : Sample.Shapes.Shape {
+                    public int Width { get; set; }
+                    public int Height { get; set; }
+                }
+
+                public static class Usage {
+                    public static object[] Run() {
+                        Box box = new Box().Width(4).Height(7);
+                        return new object[] { box.Width, box.Height };
+                    }
+                }
+            }
+            """;
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library);
+        Assert.Empty(diagnostics);
+
+        // Usage imports only Sample, where the base's Width and Height methods aren't visible, so Box's own stay.
+        Assert.Equal(new object[] { 4, 7 }, Execute(compilation));
+    }
+
+    [Fact]
+    public void AGenericMutatorTakesTheOneArgumentCallForTypesItsParameterAccepts() {
+        const string library = """
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                [Fluent]
+                public sealed class Cell {
+                    public int Width { get; set; }
+                    public int Height { get; set; }
+                    public int Unit { get; private set; }
+
+                    [FluentMutator]
+                    internal void SetWidth<T>(T value, int unit = 1) { Width = System.Convert.ToInt32((object?)value); Unit = unit; }
+
+                    [FluentMutator]
+                    internal void SetHeight<T>(T value, int unit = 1) where T : class { Unit = unit; }
+                }
+
+                public static class Usage {
+                    public static object[] Run() {
+                        Cell width = new Cell().Width(2400);
+                        Cell height = new Cell().Height(30);
+                        return new object[] { width.Width, width.Unit, height.Height, height.Unit };
+                    }
+                }
+            }
+            """;
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library);
+        Assert.Empty(diagnostics);
+
+        // Width(2400) infers T as int and goes through SetWidth; Height<T> needs a reference type, so Height(30) stays the property's.
+        Assert.Equal(new object[] { 2400, 1, 30, 0 }, Execute(compilation));
+    }
+
     private static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics) Run(string source) =>
         TestCompiler.Run(source, LanguageVersion.Latest, null, new FluentGenerator());
 

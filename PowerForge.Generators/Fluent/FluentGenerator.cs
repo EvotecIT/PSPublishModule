@@ -411,7 +411,8 @@ namespace PowerForge.Generators.Fluent {
                 // base's generic methods; generating it again would make calls ambiguous. That base may be in a referenced library
                 // that generated its own methods. A sealed type gets non-generic copies of an abstract base's methods only when the
                 // base is in another namespace, where a caller importing the sealed type's namespace would not see them, or when
-                // the base generated nothing for the property or a method for another type (an override returning a derived type).
+                // the base generated nothing for the property, a method for another type (an override returning a derived type), or
+                // not the presets an override adds.
                 private bool CoveredByBase(IPropertySymbol property, bool includeHiddenInline = false) {
                     IPropertySymbol origin = OriginalProperty(property);
                     INamedTypeSymbol owner = origin.ContainingType;
@@ -425,11 +426,21 @@ namespace PowerForge.Generators.Fluent {
                     return !SymbolEqualityComparer.Default.Equals(owner, _type) && !owner.IsSealed
                         && (_types.Contains(owner.OriginalDefinition, SymbolEqualityComparer.Default) || _emitter.GeneratedSignatures(owner.OriginalDefinition) != null)
                         && (!ReusedOnlyInNamespace(owner) || SameNamespace(owner) && !HasNoFluent(origin)
-                            && SymbolEqualityComparer.Default.Equals(property.Type, origin.Type));
+                            && SymbolEqualityComparer.Default.Equals(property.Type, origin.Type) && !OverrideAddsFluentAttributes(property));
                 }
 
                 private bool SameNamespace(INamedTypeSymbol owner) =>
                     SymbolEqualityComparer.Default.Equals(owner.ContainingNamespace, _type.ContainingNamespace);
+
+                // An override's own [FluentPreset] or other fluent attribute asks for methods the base never generated.
+                private static bool OverrideAddsFluentAttributes(IPropertySymbol property) {
+                    for (IPropertySymbol current = property; current.OverriddenProperty != null; current = current.OverriddenProperty) {
+                        if (current.GetAttributes().Any(a => a.AttributeClass?.ContainingNamespace?.ToDisplayString() == FluentAttributes.Namespace)) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
 
                 // A sealed type that would otherwise repeat an abstract base's methods, and reuses them because both share a namespace.
                 private bool ReusedOnlyInNamespace(INamedTypeSymbol owner) => _type.IsSealed && !IsCandidate(owner) && !IsNestedFluent(owner);
