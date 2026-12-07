@@ -222,9 +222,6 @@ namespace PowerForge.Generators.Fluent {
                 private readonly HashSet<string> _mutated = new HashSet<string>(StringComparer.Ordinal);
                 // name(first) for each mutator whose other parameters are optional, with the full signatures that answer it.
                 private readonly Dictionary<string, HashSet<string>> _shortCalls = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-                // The same for a generic mutator whose first parameter is its only type parameter: name(T) answers name(int) too.
-                private readonly List<(string Name, ITypeParameterSymbol Parameter, string Signature)> _genericShortCalls =
-                    new List<(string, ITypeParameterSymbol, string)>();
                 internal Dictionary<string, (IMethodSymbol Method, IPropertySymbol? InlineProperty)> EmittedMutators { get; } =
                     new Dictionary<string, (IMethodSymbol, IPropertySymbol?)>(StringComparer.Ordinal);
 
@@ -335,12 +332,13 @@ namespace PowerForge.Generators.Fluent {
                     bool argless = !ambiguous && !Taken(name);
                     // Value(true) among Value(string) and Value(long) sets a value, so a bare Value() would read as setting it to true.
                     // Beside an enum overload such as Underline(style) the bool is still an on/off switch, and Underline() stays.
-                    // Enabled(bool enabled, string reason = null) is a switch too when it is the only Enabled: it replaces the
-                    // property's Enabled(), so the bool defaults to true.
+                    // Enabled(bool enabled, string reason = null) is a switch too: it replaces the property's Enabled(), so the bool
+                    // defaults to true. Not beside another bool overload, which would answer Enabled() as well.
                     bool boolSwitch = method.Parameters.Length > 0 && IsBool(method.Parameters[0].Type) && !method.Parameters[0].IsOptional
                         && method.Parameters.Skip(1).All(p => p.IsOptional || p.IsParams)
                         && !_emitter.Mutators(_type).Any(m => m.Name == name && !SymbolEqualityComparer.Default.Equals(m.Method, method)
-                            && (method.Parameters.Length > 1 || m.Method.Parameters.Any(p => !IsBool(p.Type) && !IsEnum(p.Type))));
+                            && (m.Method.Parameters.Any(p => !IsBool(p.Type) && !IsEnum(p.Type))
+                                || method.Parameters.Length > 1 && m.Method.Parameters.Length > 0 && IsBool(m.Method.Parameters[0].Type)));
                     // A generic method can't infer its type arguments from name(), so it never answers it.
                     bool hasShortForm = !method.IsGenericMethod && method.Parameters.Length > 0 && (boolSwitch || method.Parameters.All(p => p.IsOptional || p.IsParams));
                     bool switchLike = argless && boolSwitch;
@@ -458,15 +456,13 @@ namespace PowerForge.Generators.Fluent {
                 // Records the call shapes a mutator answers: name(all its parameters) and, when every parameter after the first is
                 // optional, name(first). A property method name(first) would take that one-argument call from the mutator, since
                 // overload resolution prefers a method without omitted defaults, and skip what the mutator does to the others.
-                // A generic mutator answers name(first) only when that argument alone gives all its type arguments; one whose first
-                // parameter is its type parameter answers it for every type the parameter accepts.
+                // A generic mutator answers name(first) only when that argument alone gives all its type arguments. The key keeps the
+                // type parameter, so a property method name(int) stays beside name<T>(T value, ...): it also answers name(null).
                 private void MarkMutated(string name, IMethodSymbol method, bool shortCall = true) {
                     string signature = SignatureKey(name, method.Parameters.Select(p => p.Type));
                     _mutated.Add(signature);
                     if (!shortCall || method.Parameters.Length < 2 || !method.Parameters.Skip(1).All(p => p.IsOptional || p.IsParams)) { return; }
-                    if (method.TypeParameters.Length == 1 && SymbolEqualityComparer.Default.Equals(method.Parameters[0].Type, method.TypeParameters[0])) {
-                        _genericShortCalls.Add((name, method.TypeParameters[0], signature));
-                    } else if (method.TypeParameters.All(t => Mentions(method.Parameters[0].Type, t))) {
+                    if (method.TypeParameters.All(t => Mentions(method.Parameters[0].Type, t))) {
                         string shortSignature = SignatureKey(name, new[] { method.Parameters[0].Type });
                         if (!_shortCalls.TryGetValue(shortSignature, out HashSet<string>? answering)) {
                             _shortCalls.Add(shortSignature, answering = new HashSet<string>(StringComparer.Ordinal));
@@ -489,37 +485,7 @@ namespace PowerForge.Generators.Fluent {
                 // mutators that both answer name(type) through their defaults would make that call ambiguous, so it stays then.
                 private bool Mutated(string name, ITypeSymbol type) {
                     string signature = SignatureKey(name, new[] { type });
-                    if (_mutated.Contains(signature)) { return true; }
-                    HashSet<string> answering = _shortCalls.TryGetValue(signature, out HashSet<string>? exact) ? new HashSet<string>(exact, StringComparer.Ordinal)
-                        : new HashSet<string>(StringComparer.Ordinal);
-                    foreach ((string shortName, ITypeParameterSymbol parameter, string shortSignature) in _genericShortCalls) {
-                        if (shortName == name && Satisfies(type, parameter)) { answering.Add(shortSignature); }
-                    }
-                    return answering.Count == 1;
-                }
-
-                // Whether the compiler would infer the type parameter as this type and accept it.
-                private bool Satisfies(ITypeSymbol type, ITypeParameterSymbol parameter) {
-                    bool nullableValue = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
-                    if (parameter.HasReferenceTypeConstraint && !type.IsReferenceType
-                        || parameter.HasValueTypeConstraint && (!type.IsValueType || nullableValue)
-                        || parameter.HasUnmanagedTypeConstraint && (!type.IsUnmanagedType || nullableValue)
-                        || parameter.HasConstructorConstraint && !type.IsValueType
-                            && (type is not INamedTypeSymbol { IsAbstract: false } named || !named.InstanceConstructors.Any(c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public))) {
-                        return false;
-                    }
-                    return parameter.ConstraintTypes.All(constraint => !constraint.Accept(new TypeParameterFinder())
-                        && Compilation.ClassifyConversion(type, constraint) is { IsImplicit: true } conversion
-                        && (conversion.IsIdentity || conversion.IsReference || conversion.IsBoxing));
-                }
-
-                // A constraint naming a type parameter (T : IComparable<T>) needs the inferred type substituted; such a mutator keeps
-                // the property method.
-                private sealed class TypeParameterFinder : SymbolVisitor<bool> {
-                    public override bool DefaultVisit(ISymbol symbol) => false;
-                    public override bool VisitTypeParameter(ITypeParameterSymbol symbol) => true;
-                    public override bool VisitArrayType(IArrayTypeSymbol symbol) => symbol.ElementType.Accept(this);
-                    public override bool VisitNamedType(INamedTypeSymbol symbol) => symbol.TypeArguments.Any(argument => argument.Accept(this));
+                    return _mutated.Contains(signature) || _shortCalls.TryGetValue(signature, out HashSet<string>? answering) && answering.Count == 1;
                 }
             }
         }

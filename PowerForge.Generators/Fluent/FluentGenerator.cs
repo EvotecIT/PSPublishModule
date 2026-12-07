@@ -419,6 +419,7 @@ namespace PowerForge.Generators.Fluent {
                     // Finding the original inline write path and finding an extension callers can use are separate checks.
                     if (!Prefixed && Attribute(origin, FluentAttributes.Inline) != null
                         && BaseTypes(_type).Skip(1).Any(parent => IsGeneratingMutatorBase(parent)
+                            && (!ReusedOnlyInNamespace(parent) || !OverrideAddsFluentAttributes(property))
                             && (includeHiddenInline || CanInheritMutatorFrom(parent))
                             && _emitter.GeneratedInlineMutators(parent, origin))) {
                         return true;
@@ -429,8 +430,9 @@ namespace PowerForge.Generators.Fluent {
                             && SymbolEqualityComparer.Default.Equals(property.Type, origin.Type) && !OverrideAddsFluentAttributes(property));
                 }
 
+                // By name: a namespace a referenced assembly declares is another symbol than the same namespace in this one.
                 private bool SameNamespace(INamedTypeSymbol owner) =>
-                    SymbolEqualityComparer.Default.Equals(owner.ContainingNamespace, _type.ContainingNamespace);
+                    owner.ContainingNamespace.ToDisplayString() == _type.ContainingNamespace.ToDisplayString();
 
                 // An override's own [FluentPreset] or other fluent attribute asks for methods the base never generated.
                 private static bool OverrideAddsFluentAttributes(IPropertySymbol property) {

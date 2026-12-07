@@ -187,13 +187,25 @@ public sealed class FluentGeneratorMutatorCallShapeTests {
 
                     [FluentMutator]
                     internal void SetEnabled(bool enabled, string? reason = null) { Enabled = enabled; Reason = reason ?? "mutator"; }
+
+                    public bool Underline { get; set; }
+                    public string Style { get; private set; } = "";
+
+                    [FluentMutator]
+                    internal void SetUnderline(bool underline, string? reason = null) { Underline = underline; Style = underline ? "single" : "none"; }
+
+                    [FluentMutator]
+                    internal void SetUnderline(Line line) { Underline = true; Style = line.ToString(); }
                 }
+
+                public enum Line { Single, Double }
 
                 public static class Usage {
                     public static object[] Run() {
                         Item on = new Item().Enabled();
                         Item off = new Item().Enabled().Enabled(false);
-                        return new object[] { on.Enabled, on.Reason, off.Enabled, off.Reason, new Item().Enabled(true, "why").Reason };
+                        return new object[] { on.Enabled, on.Reason, off.Enabled, off.Reason, new Item().Enabled(true, "why").Reason,
+                            new Item().Underline().Style, new Item().Underline(false).Style, new Item().Underline(Line.Double).Style };
                     }
                 }
             }
@@ -203,7 +215,8 @@ public sealed class FluentGeneratorMutatorCallShapeTests {
         Assert.Empty(diagnostics);
 
         // Enabled() and Enabled(false) both go through SetEnabled, which records the reason the property method would skip.
-        Assert.Equal(new object[] { true, "mutator", false, "mutator", "why" }, Execute(compilation));
+        // Beside an enum overload, Underline() is still the switch.
+        Assert.Equal(new object[] { true, "mutator", false, "mutator", "why", "single", "none", "Double" }, Execute(compilation));
     }
 
     [Fact]
@@ -420,29 +433,28 @@ public sealed class FluentGeneratorMutatorCallShapeTests {
     }
 
     [Fact]
-    public void AGenericMutatorTakesTheOneArgumentCallForTypesItsParameterAccepts() {
+    public void AGenericMutatorLeavesThePropertyMethodForNullAndArgumentlessCalls() {
         const string library = """
             using PowerForge.Fluent;
 
             namespace Sample {
                 [Fluent]
                 public sealed class Cell {
-                    public int Width { get; set; }
-                    public int Height { get; set; }
+                    public int? Width { get; set; }
+                    public bool Enabled { get; set; }
                     public int Unit { get; private set; }
 
                     [FluentMutator]
-                    internal void SetWidth<T>(T value, int unit = 1) { Width = System.Convert.ToInt32((object?)value); Unit = unit; }
+                    internal void SetWidth<T>(T value, int unit = 1) { Unit = unit; }
 
                     [FluentMutator]
-                    internal void SetHeight<T>(T value, int unit = 1) where T : class { Unit = unit; }
+                    internal void SetEnabled<T>(T value, int marker = 1) { Unit = marker; }
                 }
 
                 public static class Usage {
                     public static object[] Run() {
-                        Cell width = new Cell().Width(2400);
-                        Cell height = new Cell().Height(30);
-                        return new object[] { width.Width, width.Unit, height.Height, height.Unit };
+                        Cell cell = new Cell().Width(5).Width(null).Enabled();
+                        return new object[] { cell.Width ?? (object)"none", cell.Enabled, new Cell().Width(5, 2).Unit };
                     }
                 }
             }
@@ -451,8 +463,94 @@ public sealed class FluentGeneratorMutatorCallShapeTests {
         (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library);
         Assert.Empty(diagnostics);
 
-        // Width(2400) infers T as int and goes through SetWidth; Height<T> needs a reference type, so Height(30) stays the property's.
-        Assert.Equal(new object[] { 2400, 1, 30, 0 }, Execute(compilation));
+        // Width(null) can't infer T and Enabled() has no argument to infer it from, so the property methods stay for them.
+        Assert.Equal(new object[] { "none", true, 2 }, Execute(compilation));
+    }
+
+    [Fact]
+    public void ASealedOverrideOfAnInlinePropertyKeepsItsOwnPreset() {
+        const string library = """
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                public class Layout {
+                    public int Width { get; private set; }
+
+                    [FluentMutator]
+                    public void SetWidth(int width) { Width = width; }
+                }
+
+                public static class Layouts {
+                    public static Layout Compact { get { Layout layout = new Layout(); layout.SetWidth(10); return layout; } }
+                }
+
+                [Fluent]
+                public abstract class Shape {
+                    [FluentInline] public virtual Layout Layout { get; set; } = new Layout();
+                }
+
+                public sealed class Box : Shape {
+                    [FluentPreset("Compact", typeof(Layouts), nameof(Layouts.Compact))]
+                    public override Layout Layout { get; set; } = new Layout();
+                }
+
+                public static class Usage {
+                    public static object[] Run() => new object[] { new Box().Compact().Layout.Width };
+                }
+            }
+            """;
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library);
+        Assert.Empty(diagnostics);
+
+        // Shape generates the inline Width but not Box's Compact().
+        Assert.Equal(new object[] { 10 }, Execute(compilation));
+    }
+
+    [Fact]
+    public void ABaseMutatorFromAReferencedAssemblyInTheSameNamespaceTakesTheOneArgumentCall() {
+        const string baseLibrary = """
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                [Fluent]
+                public abstract class Shape {
+                    public bool Flagged { get; private set; }
+
+                    [FluentMutator]
+                    public void SetWidth(int width, bool flag = true) { Flagged = flag; }
+                }
+            }
+            """;
+        (Compilation baseCompilation, ImmutableArray<Diagnostic> baseDiagnostics) = Run(baseLibrary);
+        Assert.Empty(baseDiagnostics);
+        using MemoryStream image = new MemoryStream();
+        Assert.True(baseCompilation.Emit(image).Success);
+
+        const string library = """
+            namespace Sample {
+                public class Box : Shape {
+                    public int Width { get; set; }
+                }
+
+                public static class Usage {
+                    public static object[] Run() => new object[] { new Box().Width(4).Flagged };
+                }
+            }
+            """;
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = TestCompiler.Run(library, LanguageVersion.Latest, null,
+            new[] { MetadataReference.CreateFromImage(image.ToArray()) }, new FluentGenerator());
+        Assert.Empty(diagnostics);
+
+        // Sample in the referenced assembly is the namespace Usage is in, so Width(4) goes to the base's mutator.
+        System.Reflection.Assembly referenced = System.Reflection.Assembly.Load(image.ToArray());
+        ResolveEventHandler resolve = (_, args) => args.Name == referenced.FullName ? referenced : null;
+        AppDomain.CurrentDomain.AssemblyResolve += resolve;
+        try {
+            Assert.Equal(new object[] { true }, Execute(compilation));
+        } finally {
+            AppDomain.CurrentDomain.AssemblyResolve -= resolve;
+        }
     }
 
     private static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics) Run(string source) =>
