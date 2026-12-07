@@ -333,12 +333,15 @@ namespace PowerForge.Generators.Fluent {
                     // Value(true) among Value(string) and Value(long) sets a value, so a bare Value() would read as setting it to true.
                     // Beside an enum overload such as Underline(style) the bool is still an on/off switch, and Underline() stays.
                     // Enabled(bool enabled, string reason = null) is a switch too: it replaces the property's Enabled(), so the bool
-                    // defaults to true. Not beside another bool overload, which would answer Enabled() as well.
-                    bool boolSwitch = method.Parameters.Length > 0 && IsBool(method.Parameters[0].Type) && !method.Parameters[0].IsOptional
-                        && method.Parameters.Skip(1).All(p => p.IsOptional || p.IsParams)
-                        && !_emitter.Mutators(_type).Any(m => m.Name == name && !SymbolEqualityComparer.Default.Equals(m.Method, method)
+                    // defaults to true. It yields when another overload also answers Enabled(): one whose parameters are all optional,
+                    // or a bool switch with no more parameters than this one (a tie leaves Enabled() to the property method).
+                    // The overloads are those of the type the method is declared on: the inline settings type for an inline mutator.
+                    INamedTypeSymbol overloadOwner = _via != null && InlineType(_via) is INamedTypeSymbol inlined ? inlined : _type;
+                    bool boolSwitch = BoolSwitchShape(method)
+                        && !_emitter.Mutators(overloadOwner).Any(m => m.Name == name && !SymbolEqualityComparer.Default.Equals(m.Method, method)
                             && (m.Method.Parameters.Any(p => !IsBool(p.Type) && !IsEnum(p.Type))
-                                || method.Parameters.Length > 1 && m.Method.Parameters.Length > 0 && IsBool(m.Method.Parameters[0].Type)));
+                                || !m.Method.IsGenericMethod && m.Method.Parameters.Length > 0 && m.Method.Parameters.All(p => p.IsOptional || p.IsParams)
+                                || BoolSwitchShape(m.Method) && m.Method.Parameters.Length <= method.Parameters.Length));
                     // A generic method can't infer its type arguments from name(), so it never answers it.
                     bool hasShortForm = !method.IsGenericMethod && method.Parameters.Length > 0 && (boolSwitch || method.Parameters.All(p => p.IsOptional || p.IsParams));
                     bool switchLike = argless && boolSwitch;
@@ -477,6 +480,10 @@ namespace PowerForge.Generators.Fluent {
                     INamedTypeSymbol named => named.TypeArguments.Any(argument => Mentions(argument, parameter)),
                     _ => false
                 };
+
+                private static bool BoolSwitchShape(IMethodSymbol method) =>
+                    method.Parameters.Length > 0 && IsBool(method.Parameters[0].Type) && !method.Parameters[0].IsOptional
+                    && method.Parameters.Skip(1).All(p => p.IsOptional || p.IsParams);
 
                 private static bool IsEnum(ITypeSymbol type) =>
                     (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0] : type).TypeKind == TypeKind.Enum;

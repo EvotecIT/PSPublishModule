@@ -220,6 +220,61 @@ public sealed class FluentGeneratorMutatorCallShapeTests {
     }
 
     [Fact]
+    public void ExactlyOneOverloadAnswersTheArgumentlessBoolCall() {
+        const string library = """
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                public enum Mode { Normal, Wavy }
+
+                public class Layout {
+                    public string Text { get; private set; } = "";
+
+                    [FluentMutator]
+                    public void SetWrap(bool wrap, Mode mode = Mode.Normal) { Text = wrap + "/" + mode; }
+
+                    [FluentMutator]
+                    public void SetWrap(bool wrap, bool force = false) { Text = wrap + "/force"; }
+                }
+
+                [Fluent]
+                public sealed class Item {
+                    [FluentInline] public Layout Layout { get; } = new Layout();
+
+                    public string Text { get; private set; } = "";
+                    public bool Enabled { get; set; }
+
+                    [FluentMutator]
+                    internal void SetUnderline(bool value, Mode mode = Mode.Normal) { Text = "bool " + value + "/" + mode; }
+
+                    [FluentMutator]
+                    internal void SetUnderline(Mode mode = Mode.Normal) { Text = "mode " + mode; }
+
+                    [FluentMutator]
+                    internal void SetEnabled(bool enabled, Mode mode = Mode.Normal) { Enabled = enabled; Text = "enabled " + mode; }
+
+                    [FluentMutator]
+                    internal void SetEnabled(bool enabled, bool force) { Enabled = enabled; Text = "forced"; }
+                }
+
+                public static class Usage {
+                    public static object[] Run() => new object[] {
+                        new Item().Wrap(true, Mode.Wavy).Layout.Text, new Item().Wrap(true, true).Layout.Text,
+                        new Item().Underline().Text, new Item().Underline(false).Text, new Item().Underline(Mode.Wavy).Text,
+                        new Item().Enabled().Text, new Item().Enabled(false, true).Text };
+                }
+            }
+            """;
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(library);
+        Assert.Empty(diagnostics);
+
+        // The two inline Wrap overloads tie on Wrap(), so neither claims it; SetUnderline(Mode) answers Underline() through its
+        // default; SetEnabled(bool, bool) needs force, so SetEnabled(bool, Mode) keeps Enabled().
+        Assert.Equal(new object[] { "True/Wavy", "True/force", "mode Normal", "bool False/Normal", "mode Wavy", "enabled Normal", "forced" }, Execute(compilation));
+    }
+
+    [Fact]
     public void AnOverrideThatAddsOrChangesDefaultsKeepsItsOwnShortCall() {
         const string library = """
             using PowerForge.Fluent;
