@@ -11,8 +11,6 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         string framework,
         string host)
     {
-        // An authored type keeps terminal functions hosted, so this exercises their detached
-        // return contracts even as native whole-function admission expands.
         using var fixture = ArtifactFixture.Create("""
             . "$PSScriptRoot/TerminalCardinality.ps1"
             function Get-ConditionalNoValue {
@@ -55,7 +53,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 
         var typed = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(
             new[] { fixture.ScriptPath, terminalPath }, "PowerForge.Compiled", "ValueCardinalityRegions", framework,
-            PowerShellCompilationCapabilities.HybridModule);
+            PowerShellCompilationCapabilities.HybridModule & ~PowerShellCompilationCapability.NativeFunctionBinding);
         var regions = typed.PromotedRegions
             .Where(static region =>
                 region.TerminalTransferContract?.Shape is PowerShellRegionTransferShape.NoValue or PowerShellRegionTransferShape.NullValue ||
@@ -88,8 +86,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         foreach (var name in new[] { "Get-ConditionalNoValue", "Get-ConditionalNull", "Get-TerminalNoValue", "Get-TerminalNull" })
         {
             var unit = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, candidate => candidate.Name == name);
-            Assert.True(unit.RetainedHostedSource, name);
-            Assert.Single(unit.GeneratedRegionMemberNames);
+            Assert.True(unit.EmittedClrMethod);
+            Assert.True(unit.UsesNativeFunctionBinding);
+            Assert.False(unit.RetainedHostedSource);
         }
 
         const string probe = """

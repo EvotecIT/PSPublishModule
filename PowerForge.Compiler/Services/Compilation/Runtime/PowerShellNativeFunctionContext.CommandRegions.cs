@@ -22,6 +22,14 @@ namespace PowerForge.Generated.Runtime
                 guardedPathOperands: guardedPathOperands)
                 .Invoke(FunctionContext, completedPosition: completedPosition);
 
+        /// <summary>Executes a hosted pipeline using the authored local input read when the native frame supports direct storage.</summary>
+        internal void InvokeCommandRegionWithLocalInput(string source, string file, int line, int column,
+            string sourceDocument, int startOffset, int endOffset, Action<IScriptExtent>? completedPosition,
+            int[]? guardedPathOperands = null)
+            => GetCommandRegion(source, file, line, column, false, false, sourceDocument, startOffset, endOffset,
+                guardedPathOperands: guardedPathOperands, useLocalInput: true)
+                .Invoke(FunctionContext, completedPosition: completedPosition);
+
         /// <summary>Loads one planned dependency in the active scope after validating its actual operand and staged bytes.</summary>
         public void InvokeGuardedSourceLoad(string expectedRelativePath, string source, string file, int line, int column,
             string sourceDocument, int startOffset, int endOffset, Action<IScriptExtent>? completedPosition,
@@ -39,9 +47,26 @@ namespace PowerForge.Generated.Runtime
         public void InvokeCommandRegion(string source, string file, int line, int column, Action<object?> output,
             string? sourceDocument, int startOffset, int endOffset, Action<IScriptExtent>? completedPosition,
             int[]? guardedPathOperands = null)
+            => InvokeCommandRegionRecords(source, file, line, column, output, sourceDocument, startOffset, endOffset,
+                completedPosition, guardedPathOperands, useLocalInput: false);
+
+        /// <summary>Streams the hosted pipeline's records while retaining its authored local input read.</summary>
+        internal void InvokeCommandRegionWithLocalInput(string source, string file, int line, int column, Action<object?> output,
+            string sourceDocument, int startOffset, int endOffset, Action<IScriptExtent>? completedPosition,
+            int[]? guardedPathOperands = null)
+            => InvokeCommandRegionRecords(source, file, line, column, output, sourceDocument, startOffset, endOffset,
+                completedPosition, guardedPathOperands, useLocalInput: true);
+
+        private void InvokeCommandRegionRecords(string source, string file, int line, int column, Action<object?> output,
+            string? sourceDocument, int startOffset, int endOffset, Action<IScriptExtent>? completedPosition,
+            int[]? guardedPathOperands, bool useLocalInput)
         {
-            using (RedirectOutput(output))
-                InvokeCommandRegion(source, file, line, column, sourceDocument, startOffset, endOffset, completedPosition, guardedPathOperands);
+            EnsureActive();
+            using var redirect = IsNativeSuccessSink(output) && ReferenceEquals(_pipe, _contract.OutputPipe.GetValue(FunctionContext))
+                ? null : RedirectOutput(output);
+            GetCommandRegion(source, file, line, column, false, false, sourceDocument, startOffset, endOffset,
+                guardedPathOperands: guardedPathOperands, useLocalInput: useLocalInput)
+                .Invoke(FunctionContext, completedPosition: completedPosition);
         }
 
         /// <summary>Captures an authored pipeline value with its explicit partial-output-on-error contract.</summary>
@@ -61,30 +86,60 @@ namespace PowerForge.Generated.Runtime
                 return region.Invoke(FunctionContext);
         }
 
+        /// <summary>Captures the hosted pipeline without changing where its local input or partial records are read.</summary>
+        internal object? CaptureCommandRegionWithLocalInput(string source, string file, int line, int column,
+            bool preservePartialOutput, Action<object?>? partialOutput,
+            string sourceDocument, int startOffset, int endOffset, int[]? guardedPathOperands = null)
+        {
+            var region = GetCommandRegion(source, file, line, column, true, preservePartialOutput, sourceDocument, startOffset, endOffset,
+                guardedPathOperands: guardedPathOperands, useLocalInput: true);
+            using var redirect = partialOutput is null ? null : RedirectOutput(partialOutput);
+            return region.Invoke(FunctionContext);
+        }
+
         private NativeAstOperation GetCommandRegion(string source, string file, int line, int column,
             bool capture, bool preservePartialOutput, string? sourceDocument, int startOffset, int endOffset,
-            string? guardedDotSourceRelativePath = null, int[]? guardedPathOperands = null)
+            string? guardedDotSourceRelativePath = null, int[]? guardedPathOperands = null, bool useLocalInput = false)
         {
             EnsureActive();
             file = ModuleOperationFile(file);
-            var key = file + "\0" + line + "\0" + column + "\0" + capture + "\0" + preservePartialOutput + "\0" +
-                startOffset + "\0" + endOffset + "\0" + source + "\0" + GetCommandRegionSourceId(sourceDocument) + "\0" + guardedDotSourceRelativePath + "\0" +
-                string.Join(",", guardedPathOperands ?? Array.Empty<int>());
-            var regions = GetCommandRegionPlans();
+            var key = new CommandRegionKey(file, line, column, startOffset, endOffset, source,
+                GetCommandRegionSourceId(sourceDocument), capture, preservePartialOutput, guardedDotSourceRelativePath, guardedPathOperands);
+            useLocalInput = useLocalInput && _optimized && !_isModuleInitializer;
+            // A direct read refers to a named slot. Keep those plans with the actual layout,
+            // since two frames can use the same tuple type with different names at each index.
+            var regions = useLocalInput ? GetStoragePlans().LocalInputCommandRegions : GetCommandRegionPlans();
             if (!regions.TryGetValue(key, out var region))
             {
                 var compiled = NativeCommandRegion.Create(this, source, file, line, column,
-                    capture, preservePartialOutput, sourceDocument, startOffset, endOffset, guardedDotSourceRelativePath, guardedPathOperands);
+                    capture, preservePartialOutput, sourceDocument, startOffset, endOffset, guardedDotSourceRelativePath,
+                    guardedPathOperands, useLocalInput);
                 region = regions.GetOrAdd(key, compiled);
             }
             return region;
+        }
+
+        /// <summary>Finds the ordinary read at the root of a variable or literal-member pipeline input.</summary>
+        internal static VariableExpressionAst? FindLocalPipelineInput(PipelineAst pipeline)
+        {
+            if (pipeline.PipelineElements.Count < 2 ||
+                pipeline.PipelineElements[0] is not CommandExpressionAst { Redirections.Count: 0 } input)
+                return null;
+            var expression = input.Expression;
+            while (expression is MemberExpressionAst { Static: false, Member: StringConstantExpressionAst } member &&
+                   member is not InvokeMemberExpressionAst)
+                expression = member.Expression;
+            return expression is VariableExpressionAst variable &&
+                (variable.VariablePath.IsUnqualified || variable.VariablePath.IsLocal) && !variable.Splatted
+                ? variable : null;
         }
 
         private sealed class NativeCommandRegion
         {
             internal static NativeAstOperation Create(PowerShellNativeFunctionContext owner,
                 string source, string file, int line, int column, bool capture, bool preservePartialOutput,
-                string? sourceDocument, int startOffset, int endOffset, string? guardedDotSourceRelativePath, int[]? guardedPathOperands)
+                string? sourceDocument, int startOffset, int endOffset, string? guardedDotSourceRelativePath,
+                int[]? guardedPathOperands, bool useLocalInput)
             {
                 if (line < 1 || column < 1) throw new ArgumentOutOfRangeException(nameof(line));
                 var parseText = sourceDocument ?? new string('\n', line - 1) + new string(' ', column - 1) + source;
@@ -123,7 +178,10 @@ namespace PowerForge.Generated.Runtime
 
                 // Statement regions advance the surrounding source position.
                 // Expression captures keep their caller's existing boundary.
-                var native = new NativeAstCompiler(owner, ast, preserveSelectedSequencePoints: !capture);
+                var inputLocal = useLocalInput && ast.EndBlock.Statements[0] is PipelineAst inputPipeline
+                    ? FindLocalPipelineInput(inputPipeline) : null;
+                var native = new NativeAstCompiler(owner, ast, preserveSelectedSequencePoints: !capture,
+                    directLocalRead: inputLocal);
                 var expressions = native.Expressions;
                 var temporaries = native.Temporaries;
                 var compilerType = native.CompilerType;

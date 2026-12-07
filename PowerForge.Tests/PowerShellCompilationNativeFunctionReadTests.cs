@@ -38,9 +38,16 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             fixture.ScriptPath, fixture.OutputPath, "Generated.NativeStrictReads", PowerShellCompilationArtifactKind.BinaryModule,
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(3, result.Manifest!.CompiledMethods);
+        var entries = result.Manifest!.UnitDispositionLedger!.Entries;
+        foreach (var command in new[] { "Read-NativeInterpolated", "Read-NativeDirect", "Read-NativePrior" })
+        {
+            var unit = Assert.Single(entries, entry => entry.Name == command);
+            Assert.True(unit.EmittedClrMethod, command);
+            Assert.False(unit.RetainedHostedSource);
+        }
         const string probe = """
-            foreach($command in 'Read-NativeInterpolated','Read-NativeDirect','Read-NativePrior') {
+            foreach($command in 'Read-NativeInterpolated','Read-NativeDirect','Read-NativePrior',
+                                  'Read-NativeInterpolated','Read-NativeDirect','Read-NativePrior') {
                 'command:'+$command
                 $records=@(& $command -ErrorAction Continue 2>&1)
                 foreach($record in $records) {

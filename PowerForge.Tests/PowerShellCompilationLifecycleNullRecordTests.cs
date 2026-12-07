@@ -43,12 +43,29 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 [pscustomobject]@{index=$index;values=$records;failure=$failure} | ConvertTo-Json -Compress
             }
             """;
-        var original = RunStatementErrorProbe("pwsh", "$null=. '" + EscapeStatementErrorPath(fixture.ScriptPath) +
+        var host = Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh";
+        var original = RunStatementErrorProbe(host, "$null=. '" + EscapeStatementErrorPath(fixture.ScriptPath) +
             "'; function Invoke-Case($values){Invoke-Records -Values $values}; " + probe, fixture.RootPath, "original-null-string-records");
-        var compiled = RunStatementErrorProbe("pwsh", "$assembly=[Reflection.Assembly]::LoadFrom('" + EscapeStatementErrorPath(assemblyPath) +
-            "');$method=($assembly.GetTypes() | Where-Object {$null -ne $_.GetMethod('Invoke_Records')}).GetMethod('Invoke_Records');" +
-            "function Invoke-Case($values){$arguments=[object[]]::new(1);$arguments[0]=$values;$method.Invoke($null,$arguments)}; " + probe,
-            fixture.RootPath, "compiled-null-string-records");
+        const string projection = """
+            $method = ($assembly.GetTypes() | Where-Object { $null -ne $_.GetMethod('Invoke_Records') }).GetMethod('Invoke_Records')
+            if ($null -eq $method) { throw 'Invoke-Records was not emitted.' }
+            function Invoke-Case($values) {
+                $arguments = [object[]]::new($method.GetParameters().Count)
+                $arguments[0] = $values
+                $records = [Collections.Generic.List[object]]::new()
+                foreach ($parameter in $method.GetParameters() | Select-Object -Skip 1) {
+                    if ($parameter.Name -eq '__writeOutput') {
+                        $arguments[$parameter.Position] = [Action[object]]{ param($record) $records.Add($record) }
+                    } else {
+                        $arguments[$parameter.Position] = [Action[string]]{ param($message) throw $message }
+                    }
+                }
+                [void]$method.Invoke($null, $arguments)
+                foreach ($record in $records) { ,$record }
+            }
+            """;
+        var compiled = RunStatementErrorProbe(host, "$assembly=[Reflection.Assembly]::LoadFrom('" + EscapeStatementErrorPath(assemblyPath) +
+            "'); " + projection + Environment.NewLine + probe, fixture.RootPath, "compiled-null-string-records");
         Assert.True(original.ExitCode == 0, original.StandardOutput + original.StandardError);
         Assert.Equal(original.ExitCode, compiled.ExitCode);
         Assert.Empty(original.StandardError);

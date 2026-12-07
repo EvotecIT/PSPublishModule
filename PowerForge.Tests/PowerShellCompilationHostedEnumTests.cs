@@ -17,7 +17,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             fixture.ScriptPath, fixture.OutputPath, "Generated.NativeEnumValues", PowerShellCompilationArtifactKind.BinaryModule,
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(built.Succeeded, built.Error + Environment.NewLine + built.BuildOutput);
-        Assert.Equal(2, built.Manifest!.CompiledMethods);
+        var emitted = built.Manifest!.UnitDispositionLedger!.Entries;
+        foreach (var name in new[] { "Read-Choice", "Read-Flag" })
+        {
+            var unit = Assert.Single(emitted, unit => unit.Name == name);
+            Assert.True(unit.EmittedClrMethod);
+            Assert.True(unit.UsesNativeFunctionBinding);
+            Assert.False(unit.RetainedHostedSource);
+        }
         const string probe = """
             foreach($round in 1,2,3) {
                 Import-Module $modulePath -Force
@@ -57,7 +64,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             fixture.ScriptPath, fixture.OutputPath, "Generated.NativeEnumMetadata", PowerShellCompilationArtifactKind.BinaryModule,
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(built.Succeeded, built.Error + Environment.NewLine + built.BuildOutput);
-        Assert.Equal(2, built.Manifest!.CompiledMethods);
+        var functions = built.Manifest!.UnitDispositionLedger!.Entries.Where(static unit => unit.Kind == PowerShellCompilationUnitKind.Function).ToArray();
+        Assert.Equal(new[] { "Read-Choice", "Read-Choices" }, functions.Select(static unit => unit.Name));
+        Assert.All(functions, unit => Assert.True(unit.EmittedClrMethod && unit.UsesNativeFunctionBinding && !unit.RetainedHostedSource, unit.Name));
         const string probe = """
             foreach($round in 1,2,3) {
                 Import-Module $modulePath -Force

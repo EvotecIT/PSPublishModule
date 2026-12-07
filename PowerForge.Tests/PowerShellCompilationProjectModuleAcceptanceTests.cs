@@ -30,11 +30,8 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 Parameters = new Dictionary<string, string> { ["Receipt"] = receipt }
             };
             service.Save(project, manifest);
-            var captured = PowerShellCompilationProjectWorkflowService.CaptureModuleAcceptance(
+            var invocation = PowerShellCompilationProjectWorkflowService.CaptureModuleAcceptance(
                 PowerShellCompilationProjectManifestService.Open(project), artifact, fixture.ScriptPath);
-            var invocation = new PowerShellCompilationProjectWorkflowService.ModuleAcceptanceInvocation(
-                framework == "net472" ? captured.Host : Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? captured.Host,
-                captured.WorkingDirectory, captured.Payload, captured.Timeout);
             Assert.Equal(TimeSpan.FromMinutes(2), invocation.Timeout);
             var native = await new ProcessRunner().RunAsync(new ProcessRunRequest(invocation.Host, fixture.RootPath,
                 new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
@@ -60,7 +57,8 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             param([string] $ArtifactPath, [string] $Receipt)
             $ErrorActionPreference = 'Stop'
             if ($env:PSModulePath -cne [IO.Path]::Combine($PSHOME, 'Modules')) { throw 'Acceptance module path is not isolated to this host.' }
-            [ordered]@{ source='reviewed'; script=$PSCommandPath; root=$PSScriptRoot; artifact=$ArtifactPath } |
+            [ordered]@{ source='reviewed'; script=$PSCommandPath; root=$PSScriptRoot; artifact=$ArtifactPath
+                hostVersion=$PSVersionTable.PSVersion.ToString() } |
                 ConvertTo-Json | Set-Content -LiteralPath $Receipt -Encoding UTF8
             """;
         File.WriteAllText(scriptPath, source);
@@ -87,6 +85,12 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Equal(scriptPath, result["script"]!.GetValue<string>());
         Assert.Equal(fixture.RootPath, result["root"]!.GetValue<string>());
         Assert.Equal(fixture.ScriptPath, result["artifact"]!.GetValue<string>());
+        var hostVersion = result["hostVersion"]!.GetValue<string>();
+        if (framework == "net472")
+            Assert.StartsWith("5.1.", hostVersion, StringComparison.Ordinal);
+        else if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH")))
+            Assert.Equal(PowerShellCompilationSemanticHostArtifactPinCatalog
+                .Get(PowerShellCompilationSemanticOracleCatalog.PowerShell76ProfileId).GetHostArtifact().HostVersion, hostVersion);
     }
 
     public static IEnumerable<object[]> ModuleAcceptanceTargets()
@@ -214,7 +218,25 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         AssertProjectSuccess(workflow.Test(project));
         AssertProjectSuccess(workflow.Pack(project));
         AssertProjectSuccess(workflow.Install(project));
+        var profilePath = Path.Combine(fixture.RootPath, ".powerforge", "acceptance-workload.json");
+        var currentTest = JsonNode.Parse(File.ReadAllText(evidencePath))!;
+        var profile = new JsonObject
+        {
+            ["workload"] = "module-acceptance",
+            ["runtimeIdentifier"] = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64",
+            ["targetContractSha256"] = currentTest["targetContractSha256"]!.GetValue<string>(),
+            ["artifactSetSha256"] = currentTest["artifactSetSha256"]!.GetValue<string>(),
+            ["testEvidenceSha256"] = currentTest["evidenceSha256"]!.GetValue<string>(),
+            ["referenceHostVersions"] = new JsonArray(framework == "net472" ? "5.1.26100.9818" : "7.6.6"),
+            ["matchedCases"] = 1
+        };
+        File.WriteAllText(profilePath, profile.ToJsonString());
+        AssertProjectSuccess(workflow.Recommend(project, null, new[] { artifact.Name }, profilePath));
         File.AppendAllText(scriptPath, "\nthrow 'Changed acceptance must not execute'\n");
+        var stale = workflow.Recommend(project, null, new[] { artifact.Name }, profilePath);
+        Assert.False(stale.Succeeded);
+        Assert.Contains("acceptance script differs", Assert.Single(stale.Targets).Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(File.Exists(evidencePath));
         var changed = workflow.Test(project);
         Assert.False(changed.Succeeded);
         Assert.Contains("acceptance script", Assert.Single(changed.Targets).Message, StringComparison.OrdinalIgnoreCase);

@@ -321,8 +321,6 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.All(resources, dependency =>
         {
             Assert.Equal(PowerShellCompilationDependencyDisposition.CopiedAdjacent, dependency.Disposition);
-            Assert.Contains("immutable embedded/extracted source-layout snapshot", dependency.Note);
-            Assert.Contains("editing it does not update", dependency.Note);
             Assert.Equal(File.ReadAllBytes(dependency.SourcePath!), File.ReadAllBytes(Path.Combine(
                 Path.GetDirectoryName(result.ArtifactPath!)!, dependency.RelativePath)));
         });

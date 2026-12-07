@@ -1,16 +1,20 @@
 namespace PowerForge.Generated.Runtime
 {
     using System;
+    using System.Collections.Concurrent;
     using System.Collections.Generic;
     using System.Linq;
     using System.Linq.Expressions;
     using System.Management.Automation;
     using System.Management.Automation.Language;
     using System.Reflection;
+    using System.Runtime.CompilerServices;
 
     /// <summary>Installs compiler-selected regions while preserving the retained statements' original AST extents.</summary>
     public static class PowerShellHybridRegionHost
     {
+        private static readonly ConditionalWeakTable<PSModuleInfo,
+            ConditionalWeakTable<string, ConcurrentDictionary<string, GuardedSourceDocument>>> GuardedDocuments = new();
         /// <summary>Installs a prepared retained-region function without synthetic control-flow locals.</summary>
         public static bool TryInstallDeclaredFunction(PSModuleInfo module, string name, string source, string sourcePath,
             int functionStart, int functionEnd, int[] starts, int[] ends, string[] replacements, bool[] guarded,
@@ -78,11 +82,7 @@ namespace PowerForge.Generated.Runtime
                 throw new ArgumentException("The retained region host requires one guarded initialization prefix.", nameof(guarded));
             if (flowLocalNames.Intersect(localNames, StringComparer.OrdinalIgnoreCase).Any())
                 throw new ArgumentException("Control-flow temporaries cannot overlap guarded transfer locals.", nameof(flowLocalNames));
-            var document = PowerShellNativeFunctionHost.ParseSelectedDocument(source, sourcePath, functionStart, functionEnd);
-            var function = document.FindAll(node => node is FunctionDefinitionAst &&
-                node.Extent.StartOffset == functionStart && node.Extent.EndOffset == functionEnd, true)
-                .Cast<FunctionDefinitionAst>().SingleOrDefault()
-                ?? throw new ArgumentException("The retained function does not match its authored source identity.", nameof(source));
+            var (document, function) = GetGuardedFunction(module, source, sourcePath, functionStart, functionEnd);
             var authoredVariableNames = function.FindAll(static node => node is VariableExpressionAst, true)
                 .OfType<VariableExpressionAst>()
                 .Select(static variable => variable.VariablePath.UserPath)
@@ -193,6 +193,46 @@ namespace PowerForge.Generated.Runtime
             return originalScript;
         }
 
+        private static (ScriptBlockAst Document, FunctionDefinitionAst Function) GetGuardedFunction(
+            PSModuleInfo module, string source, string? sourcePath, int start, int end)
+        {
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            if (sourcePath != null)
+            {
+                var documents = GuardedDocuments.GetValue(module, static _ => new());
+                var files = documents.GetValue(source, static _ => new(StringComparer.Ordinal));
+                if (!files.TryGetValue(sourcePath, out var parsed))
+                    parsed = files.GetOrAdd(sourcePath, path => new GuardedSourceDocument(source, path));
+                // Native compilation may annotate the selected AST. Give each span from
+                // this tree to one registration, even when a host calls Create directly.
+                if (parsed.Functions is { } functions && functions.TryRemove((start, end), out var function))
+                    return (parsed.Document, function);
+            }
+            // A legacy host can reject other functions' syntax. Keep the existing
+            // range-isolated parse for that case and for repeated or pathless registrations.
+            var selected = PowerShellNativeFunctionHost.ParseSelectedDocument(source, sourcePath, start, end);
+            var selectedFunction = selected.FindAll(node => node is FunctionDefinitionAst &&
+                node.Extent.StartOffset == start && node.Extent.EndOffset == end, true)
+                .OfType<FunctionDefinitionAst>().SingleOrDefault()
+                ?? throw new ArgumentException("The retained function does not match its authored source identity.", nameof(source));
+            return (selected, selectedFunction);
+        }
+
+        private sealed class GuardedSourceDocument
+        {
+            internal GuardedSourceDocument(string source, string path)
+            {
+                Document = PowerShellNativeFunctionHost.ParseCore(source, path, out var errors);
+                if (errors.Length == 0)
+                    Functions = new ConcurrentDictionary<(int, int), FunctionDefinitionAst>(
+                        Document.FindAll(static node => node is FunctionDefinitionAst, true).OfType<FunctionDefinitionAst>()
+                            .ToDictionary(static node => (node.Extent.StartOffset, node.Extent.EndOffset)));
+            }
+
+            internal ScriptBlockAst Document { get; }
+            internal ConcurrentDictionary<(int, int), FunctionDefinitionAst>? Functions { get; }
+        }
+
         /// <summary>Checks a detached region's transferred locals at the region's live execution boundary.</summary>
         public static bool CanUpdateLocals(SessionState session, string[] names, string[] typeNames)
             => PowerShellRegionLocalOwnership.CanUpdateLocals(session, names, typeNames);
@@ -205,8 +245,15 @@ namespace PowerForge.Generated.Runtime
                 "$ExecutionContext.SessionState, [string[]]@(" + string.Join(", ", names.Select(Quote)) +
                 "), [string[]]@(" + string.Join(", ", typeNames.Select(Quote)) + "))) { }";
             var condition = (IfStatementAst)PowerShellNativeFunctionHost.Parse(conditionSource, sourcePath).EndBlock.Statements[0];
+            var pipeline = (PipelineAst)condition.Clauses[0].Item1;
+            var call = (InvokeMemberExpressionAst)((CommandExpressionAst)pipeline.PipelineElements[0]).Expression;
+            // This synthesized guard must stay with the artifact that installed it.
+            var host = new TypeExpressionAst(call.Expression.Extent, new ReflectionTypeName(typeof(PowerShellHybridRegionHost)));
+            var boundCall = new InvokeMemberExpressionAst(call.Extent, host, (ExpressionAst)call.Member.Copy(),
+                call.Arguments.Select(static argument => (ExpressionAst)argument.Copy()), @static: true);
+            var guard = new PipelineAst(pipeline.Extent, new[] { new CommandExpressionAst(call.Extent, boundCall, null) });
             return new IfStatementAst(extent,
-                new[] { Tuple.Create((PipelineBaseAst)condition.Clauses[0].Item1.Copy(),
+                new[] { Tuple.Create((PipelineBaseAst)guard,
                     new StatementBlockAst(extent, new[] { (StatementAst)replacement.Copy() }, null)) },
                 new StatementBlockAst(extent, original.Select(static item => (StatementAst)item.Copy()), null));
         }

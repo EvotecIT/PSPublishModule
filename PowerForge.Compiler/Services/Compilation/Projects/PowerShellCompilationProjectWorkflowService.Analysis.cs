@@ -19,20 +19,36 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
         string projectPath,
         string? boundaryProfilePath = null,
         IEnumerable<string>? targetNames = null)
+        => Recommend(projectPath, boundaryProfilePath, targetNames, workloadProfilePath: null);
+
+    /// <summary>Uses an exact project test receipt and caller-supplied workload observations for advisory mode selection.</summary>
+    public PowerShellCompilationProjectResult Recommend(
+        string projectPath,
+        string? boundaryProfilePath,
+        IEnumerable<string>? targetNames,
+        string? workloadProfilePath)
     {
         var context = PowerShellCompilationProjectManifestService.Open(projectPath);
+        var workload = string.IsNullOrWhiteSpace(workloadProfilePath)
+            ? null
+            : ReadJson<PowerShellCompilationWorkloadProfile>(Path.GetFullPath(workloadProfilePath!.Trim().Trim('"')));
         var profile = string.IsNullOrWhiteSpace(boundaryProfilePath)
             ? null
             : ReadJson<PowerShellCompilationBoundaryRuntimeProfile>(Path.GetFullPath(boundaryProfilePath!.Trim().Trim('"')));
+        var artifacts = SelectArtifacts(context, targetNames);
+        if (workload is not null && artifacts.Length != 1)
+            throw new ArgumentException("Select the exact target measured by the workload profile.", nameof(targetNames));
         var results = new List<PowerShellCompilationProjectTargetResult>();
-        foreach (var artifact in SelectArtifacts(context, targetNames))
+        foreach (var artifact in artifacts)
         {
             try
             {
-                var providers = ResolveProviders(context, artifact);
-                var input = ResolveInput(context, artifact);
-                var plan = CreatePlan(context, artifact, input, providers.Providers);
+                var verified = workload is null ? null : ValidateBuildReceipt(context, artifact);
+                var plan = verified?.Plan ?? CreatePlan(context, artifact, ResolveInput(context, artifact),
+                    ResolveProviders(context, artifact).Providers);
                 var recommendation = new PowerShellCompilationProfileRecommendationService().Create(plan, artifact.Target, profile);
+                if (workload is not null)
+                    ApplyWorkloadProfile(context, artifact, verified!, workload, recommendation);
                 var evidencePath = context.Resolve($".powerforge/recommend/{artifact.Name}.json");
                 WriteJson(evidencePath, recommendation);
                 results.Add(Pass(artifact, $"Opt-in profile advice: {recommendation.Action}. The project was not modified.", evidencePath, plan.DependencyGraph?.LockSha256));

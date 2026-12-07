@@ -94,6 +94,7 @@ internal sealed class PowerShellBoundCommandRegionStatement : PowerShellBoundSta
     internal PowerShellCommandRegionSourceSelection? SourceSelection { get; }
     internal string? GuardedDotSourceRelativePath { get; }
     internal PowerShellImmutableArray<int> GuardedPathOperands { get; }
+    internal bool UsesNativeLocalPipelineInput { get; init; }
 }
 
 internal sealed class PowerShellBoundCommandCaptureStatement : PowerShellBoundStatement

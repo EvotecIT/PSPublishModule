@@ -1,6 +1,7 @@
 namespace PowerForge.Generated.Runtime
 {
     using System;
+    using System.Collections.Generic;
     using System.Linq.Expressions;
     using System.Management.Automation;
     using System.Management.Automation.Language;
@@ -63,10 +64,16 @@ namespace PowerForge.Generated.Runtime
             Action<PowerShellNativeFunctionContext>? process,
             Action<PowerShellNativeFunctionContext>? end,
             Action<PowerShellNativeFunctionContext>? clean = null, string[]? localTypeDeclarations = null)
+            => Create(module, parameterDeclaration, sourcePath, localNames, begin, process, end, clean, localTypeDeclarations, false);
+
+        internal static ScriptBlock Create(PSModuleInfo module, string parameterDeclaration, string sourcePath, string[] localNames,
+            Action<PowerShellNativeFunctionContext>? begin, Action<PowerShellNativeFunctionContext>? process,
+            Action<PowerShellNativeFunctionContext>? end, Action<PowerShellNativeFunctionContext>? clean,
+            string[]? localTypeDeclarations, bool requiresUnoptimizedStorage)
         {
             if (module == null) throw new ArgumentNullException(nameof(module));
             if (localNames == null) throw new ArgumentNullException(nameof(localNames));
-            return module.NewBoundScriptBlock(CreateCore(parameterDeclaration, sourcePath, localNames, begin, process, end, clean, localTypeDeclarations));
+            return module.NewBoundScriptBlock(CreateCore(parameterDeclaration, sourcePath, localNames, begin, process, end, clean, localTypeDeclarations, requiresUnoptimizedStorage));
         }
 
         /// <summary>Creates a compiled function body for the executable's current PowerShell session.</summary>
@@ -75,9 +82,15 @@ namespace PowerForge.Generated.Runtime
             Action<PowerShellNativeFunctionContext>? process,
             Action<PowerShellNativeFunctionContext>? end,
             Action<PowerShellNativeFunctionContext>? clean = null, string[]? localTypeDeclarations = null)
+            => Create(parameterDeclaration, sourcePath, localNames, begin, process, end, clean, localTypeDeclarations, false);
+
+        internal static ScriptBlock Create(string parameterDeclaration, string sourcePath, string[] localNames,
+            Action<PowerShellNativeFunctionContext>? begin, Action<PowerShellNativeFunctionContext>? process,
+            Action<PowerShellNativeFunctionContext>? end, Action<PowerShellNativeFunctionContext>? clean,
+            string[]? localTypeDeclarations, bool requiresUnoptimizedStorage)
         {
             if (localNames == null) throw new ArgumentNullException(nameof(localNames));
-            return CreateCore(parameterDeclaration, sourcePath, localNames, begin, process, end, clean, localTypeDeclarations);
+            return CreateCore(parameterDeclaration, sourcePath, localNames, begin, process, end, clean, localTypeDeclarations, requiresUnoptimizedStorage);
         }
 
         /// <summary>Creates a fresh function block containing parameter metadata and compiled callbacks.</summary>
@@ -93,7 +106,8 @@ namespace PowerForge.Generated.Runtime
             Action<PowerShellNativeFunctionContext>? begin,
             Action<PowerShellNativeFunctionContext>? process,
             Action<PowerShellNativeFunctionContext>? end,
-            Action<PowerShellNativeFunctionContext>? clean, string[]? localTypeDeclarations = null)
+            Action<PowerShellNativeFunctionContext>? clean, string[]? localTypeDeclarations = null,
+            bool requiresUnoptimizedStorage = false)
         {
             if (parameterDeclaration == null) throw new ArgumentNullException(nameof(parameterDeclaration));
             if (clean != null && typeof(ScriptBlockAst).GetProperty("CleanBlock") == null)
@@ -103,7 +117,7 @@ namespace PowerForge.Generated.Runtime
                     _ => throw new NotSupportedException("This command requires PowerShell 7.3 or newer because it has a clean block."),
                     null, null, null);
             var source = CreateDeclarationSource(parameterDeclaration, sourcePath, localNames,
-                begin != null, process != null, end != null, clean != null, localTypeDeclarations);
+                begin != null, process != null, end != null, clean != null, localTypeDeclarations, null, null, requiresUnoptimizedStorage);
             return InstallCompiledClauses(Parse(source, sourcePath).GetScriptBlock(), begin, process, end, clean);
         }
 
@@ -176,6 +190,13 @@ namespace PowerForge.Generated.Runtime
             int startOffset, int endOffset, Action<PowerShellNativeFunctionContext>? begin,
             Action<PowerShellNativeFunctionContext>? process, Action<PowerShellNativeFunctionContext>? end,
             Action<PowerShellNativeFunctionContext>? clean)
+            => CreateCompiledScriptBlock(module, sourceDocument, sourcePath, startOffset, endOffset,
+                begin, process, end, clean, checkTemplate: false, out _);
+
+        internal static ScriptBlock CreateCompiledScriptBlock(PSModuleInfo module, string sourceDocument, string sourcePath,
+            int startOffset, int endOffset, Action<PowerShellNativeFunctionContext>? begin,
+            Action<PowerShellNativeFunctionContext>? process, Action<PowerShellNativeFunctionContext>? end,
+            Action<PowerShellNativeFunctionContext>? clean, bool checkTemplate, out bool reusableTemplate)
         {
             var document = ParseSelectedDocument(sourceDocument, sourcePath, startOffset, endOffset);
             var expression = document.Find(node => node is ScriptBlockExpressionAst &&
@@ -189,6 +210,8 @@ namespace PowerForge.Generated.Runtime
                 (body.EndBlock != null) != (end != null) ||
                 (cleanBlock != null) != (clean != null))
                 throw new ArgumentException("Every executable script-block clause requires its compiled callback.", nameof(sourceDocument));
+            reusableTemplate = checkTemplate && body.Find(static node => node is TypeExpressionAst or TypeConstraintAst or
+                AttributeAst or TypeDefinitionAst or UsingExpressionAst, searchNestedScriptBlocks: true) is null;
             return module.NewBoundScriptBlock(InstallCompiledClauses(body.GetScriptBlock(), begin, process, end, clean));
         }
 
@@ -232,7 +255,7 @@ namespace PowerForge.Generated.Runtime
             return declaration;
         }
 
-        internal static ScriptBlockAst ParseSelectedDocument(string source, string sourcePath, int startOffset, int endOffset)
+        internal static ScriptBlockAst ParseSelectedDocument(string source, string? sourcePath, int startOffset, int endOffset)
         {
             var document = ParseCore(source, sourcePath, out var errors);
             if (errors.Length == 0) return document;
@@ -264,7 +287,7 @@ namespace PowerForge.Generated.Runtime
         internal static ScriptBlock CreateFunctionScriptBlock(FunctionDefinitionAst function)
             => (ScriptBlock)NativeContract.Shared.FunctionScriptBlockConstructor.Invoke(new object[] { function, function.IsFilter });
 
-        private static ScriptBlockAst ParseCore(string source, string? sourcePath, out ParseError[] errors)
+        internal static ScriptBlockAst ParseCore(string source, string? sourcePath, out ParseError[] errors)
         {
             // The installed 5.1 engine exposes this overload even though its reference assembly omits it.
             var arguments = new object[] { source, sourcePath!, null!, null! };
@@ -296,6 +319,10 @@ namespace PowerForge.Generated.Runtime
             using (var context = new PowerShellNativeFunctionContext(nativeContext, optimized)) callback(context);
         }
 
+        private static Delegate CreateClauseAdapter<TContext>(Action<PowerShellNativeFunctionContext> callback, bool optimized)
+            where TContext : class
+            => new Action<TContext>(context => Run(callback, context, optimized));
+
         internal sealed class NativeContract
         {
             private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -304,19 +331,24 @@ namespace PowerForge.Generated.Runtime
             internal readonly MethodInfo Compile;
             internal readonly FieldInfo Data;
             internal readonly FieldInfo ExecutionContext, OutputPipe, LocalsTuple, DefiningFile;
-            internal readonly FieldInfo SequencePoints, SequenceIndex;
+            internal readonly FieldInfo SequencePoints, SequenceIndex, LocalNames;
             internal readonly PropertyInfo SessionState;
             internal readonly PropertyInfo CurrentCommandProcessor, ProcessorRuntime;
-            internal readonly PropertyInfo ExecutionStatus;
-            internal readonly MethodInfo AddOutput, Stringify;
-            internal readonly MethodInfo GetVariableValue;
+            internal readonly Action<object, bool> WriteExecutionStatus;
+            internal readonly Lazy<Func<object, object?, string>> Stringify;
+            internal readonly Func<VariablePath, object, VariableExpressionAst, object?> GetVariableValue;
             internal readonly MethodInfo ParseInputWithFile;
-            internal readonly MethodInfo TryGetLocalVariable;
+            internal readonly ReadLocalVariable TryReadLocalVariable;
             internal readonly ConstructorInfo InterpolationContext;
             internal readonly ConstructorInfo FunctionScriptBlockConstructor;
             internal readonly MethodInfo GetFunction, UpdateFunction;
             internal readonly PropertyInfo NativeSessionState;
+            internal delegate bool ReadLocalVariable(object context, string name, out object? value);
+            internal readonly Func<object, (object ExecutionContext, SessionState? Session, object? Pipe,
+                ICommandRuntime2? Runtime, ScriptBlock Script)> ReadFrame;
+
             private readonly Type _functionContext;
+            private readonly Func<Action<PowerShellNativeFunctionContext>, bool, Delegate> _createClauseAdapter;
             internal Type FunctionContextType => _functionContext;
 
             private NativeContract()
@@ -339,6 +371,10 @@ namespace PowerForge.Generated.Runtime
                     new[] { typeof(ScriptBlock), typeof(bool), typeof(ScopedItemOptions) }, null)
                     ?? throw new NotSupportedException("PowerShell's prepared function installation is unavailable.");
                 _functionContext = typeof(PSObject).Assembly.GetType("System.Management.Automation.Language.FunctionContext", true)!;
+                var adapterType = typeof(Func<Action<PowerShellNativeFunctionContext>, bool, Delegate>);
+                _createClauseAdapter = (Func<Action<PowerShellNativeFunctionContext>, bool, Delegate>)
+                    typeof(PowerShellNativeFunctionHost).GetMethod(nameof(CreateClauseAdapter), BindingFlags.Static | BindingFlags.NonPublic)!
+                        .MakeGenericMethod(_functionContext).CreateDelegate(adapterType);
                 ExecutionContext = _functionContext.GetField("_executionContext", Flags)
                     ?? throw new NotSupportedException("PowerShell's function execution context is unavailable.");
                 OutputPipe = _functionContext.GetField("_outputPipe", Flags)
@@ -351,44 +387,107 @@ namespace PowerForge.Generated.Runtime
                     ?? throw new NotSupportedException("PowerShell's function sequence points are unavailable.");
                 SequenceIndex = _functionContext.GetField("_currentSequencePointIndex", Flags)
                     ?? throw new NotSupportedException("PowerShell's function sequence index is unavailable.");
-                TryGetLocalVariable = LocalsTuple.FieldType.GetMethod("TryGetLocalVariable", Flags, null,
-                    new[] { typeof(string), typeof(bool), typeof(PSVariable).MakeByRefType() }, null)
-                    ?? throw new NotSupportedException("PowerShell's native local-variable operation is unavailable.");
+                LocalNames = LocalsTuple.FieldType.GetField("_nameToIndexMap", Flags)
+                    ?? throw new NotSupportedException("PowerShell's native local-variable names are unavailable.");
+                TryReadLocalVariable = CreateLocalRead();
                 SessionState = ExecutionContext.FieldType.GetProperty("SessionState", Flags)
                     ?? throw new NotSupportedException("PowerShell's native session is unavailable.");
-                ExecutionStatus = ExecutionContext.FieldType.GetProperty("QuestionMarkVariableValue", Flags)
+                var executionStatus = ExecutionContext.FieldType.GetProperty("QuestionMarkVariableValue", Flags)?.GetSetMethod(true)
                     ?? throw new NotSupportedException("PowerShell's native execution status is unavailable.");
+                var statusContext = Expression.Parameter(typeof(object), "executionContext");
+                var status = Expression.Parameter(typeof(bool), "succeeded");
+                WriteExecutionStatus = Expression.Lambda<Action<object, bool>>(
+                    Expression.Call(Expression.Convert(statusContext, ExecutionContext.FieldType), executionStatus, status),
+                    statusContext, status).Compile();
                 CurrentCommandProcessor = ExecutionContext.FieldType.GetProperty("CurrentCommandProcessor", Flags)
                     ?? throw new NotSupportedException("PowerShell's native command processor is unavailable.");
                 ProcessorRuntime = CurrentCommandProcessor.PropertyType.GetProperty("CommandRuntime", Flags)
                     ?? throw new NotSupportedException("PowerShell's native command runtime is unavailable.");
-                AddOutput = OutputPipe.FieldType.GetMethod("Add", Flags, null, new[] { typeof(object) }, null)
-                    ?? throw new NotSupportedException("PowerShell's function output operation is unavailable.");
-                Stringify = typeof(PSObject).GetMethod("ToStringParser", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+                ReadFrame = CreateFrameRead();
+                var stringify = typeof(PSObject).GetMethod("ToStringParser", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
                     null, new[] { ExecutionContext.FieldType, typeof(object) }, null)
                     ?? throw new NotSupportedException("PowerShell's native stringification operation is unavailable.");
-                GetVariableValue = typeof(PSObject).Assembly.GetType("System.Management.Automation.VariableOps", true)!
+                Stringify = new(() => CreateStringify(stringify));
+                var getVariableValue = typeof(PSObject).Assembly.GetType("System.Management.Automation.VariableOps", true)!
                     .GetMethod("GetVariableValue", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
                         null, new[] { typeof(VariablePath), ExecutionContext.FieldType, typeof(VariableExpressionAst) }, null)
                     ?? throw new NotSupportedException("PowerShell's native variable-read operation is unavailable.");
+                var variablePath = Expression.Parameter(typeof(VariablePath), "path");
+                var executionContext = Expression.Parameter(typeof(object), "executionContext");
+                var nativeExecutionContext = Expression.Convert(executionContext, ExecutionContext.FieldType);
+                var variableAst = Expression.Parameter(typeof(VariableExpressionAst), "variable");
+                GetVariableValue = Expression.Lambda<Func<VariablePath, object, VariableExpressionAst, object?>>(
+                    Expression.Call(getVariableValue, variablePath, nativeExecutionContext, variableAst),
+                    variablePath, executionContext, variableAst).Compile();
                 InterpolationContext = typeof(ExpandableStringExpressionAst).GetConstructor(Flags, null,
                     new[] { typeof(IScriptExtent), typeof(string), typeof(string), typeof(StringConstantType),
                         typeof(System.Collections.Generic.IEnumerable<ExpressionAst>) }, null)
                     ?? throw new NotSupportedException("PowerShell's native interpolation context is unavailable.");
             }
 
+            private Func<object, object?, string> CreateStringify(MethodInfo method)
+            {
+                var context = Expression.Parameter(typeof(object), "context");
+                var value = Expression.Parameter(typeof(object), "value");
+                return Expression.Lambda<Func<object, object?, string>>(
+                    Expression.Call(method, Expression.Convert(context, ExecutionContext.FieldType), value),
+                    context, value).Compile();
+            }
+
+            private Func<object, (object, SessionState?, object?, ICommandRuntime2?, ScriptBlock)> CreateFrameRead()
+            {
+                var script = _functionContext.GetField("_scriptBlock", Flags)
+                    ?? throw new NotSupportedException("PowerShell's active function block is unavailable.");
+                var input = Expression.Parameter(typeof(object), "input");
+                var frame = Expression.Variable(_functionContext, "frame");
+                var execution = Expression.Variable(ExecutionContext.FieldType, "execution");
+                var processor = Expression.Variable(CurrentCommandProcessor.PropertyType, "processor");
+                var runtime = Expression.Condition(Expression.ReferenceEqual(processor, Expression.Constant(null, processor.Type)),
+                    Expression.Constant(null, typeof(ICommandRuntime2)), Expression.TypeAs(Expression.Property(processor, ProcessorRuntime), typeof(ICommandRuntime2)));
+                var result = typeof((object, SessionState, object, ICommandRuntime2, ScriptBlock)).GetConstructor(
+                    new[] { typeof(object), typeof(SessionState), typeof(object), typeof(ICommandRuntime2), typeof(ScriptBlock) })!;
+                return Expression.Lambda<Func<object, (object, SessionState?, object?, ICommandRuntime2?, ScriptBlock)>>(
+                    Expression.Block(new[] { frame, execution, processor },
+                        Expression.Assign(frame, Expression.Convert(input, frame.Type)),
+                        Expression.Assign(execution, Expression.Field(frame, ExecutionContext)),
+                        Expression.Assign(processor, Expression.Property(execution, CurrentCommandProcessor)),
+                        Expression.New(result, execution, Expression.Property(execution, SessionState),
+                            Expression.Field(frame, OutputPipe), runtime, Expression.Field(frame, script))), input).Compile();
+            }
+
+            private ReadLocalVariable CreateLocalRead()
+            {
+                const BindingFlags statics = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+                var assembly = typeof(PSObject).Assembly;
+                var tupleType = LocalsTuple.FieldType;
+                var readSlot = tupleType.GetMethod("GetValue", Flags, null, new[] { typeof(int) }, null)!;
+                var unalias = assembly.GetType("System.Management.Automation.Language.VariableAnalysis", true)!
+                    .GetMethod("GetUnaliasedVariableName", statics, null, new[] { typeof(string) }, null)!;
+                var tryGetIndex = typeof(Dictionary<string, int>).GetMethod(nameof(Dictionary<string, int>.TryGetValue))!;
+
+                var function = Expression.Parameter(typeof(object), "function");
+                var name = Expression.Parameter(typeof(string), "name");
+                var value = Expression.Parameter(typeof(object).MakeByRefType(), "value");
+                var tuple = Expression.Field(Expression.Convert(function, _functionContext), LocalsTuple);
+                var index = Expression.Variable(typeof(int), "index");
+                var missing = Expression.Block(Expression.Assign(value, Expression.Constant(null, typeof(object))), Expression.Constant(false));
+                var found = Expression.Block(Expression.Assign(value, Expression.Call(tuple, readSlot, index)), Expression.Constant(true));
+                // PowerShell chooses the optimized or debugger-aware clause before entry.
+                // An optimized local read remains a tuple access when a breakpoint is armed mid-clause.
+                var read = Expression.Condition(
+                    Expression.Call(Expression.Field(tuple, LocalNames), tryGetIndex, Expression.Call(unalias, name), index),
+                    found, missing);
+                return Expression.Lambda<ReadLocalVariable>(
+                    Expression.Block(new[] { index }, read), function, name, value).Compile();
+            }
+
             internal void Install(object data, string clause, Action<PowerShellNativeFunctionContext> callback)
             {
-                var parameter = Expression.Parameter(_functionContext, "context");
-                var run = typeof(PowerShellNativeFunctionHost).GetMethod(nameof(Run), BindingFlags.Static | BindingFlags.NonPublic)!;
                 foreach (var name in new[] { clause, "Unoptimized" + clause })
                 {
-                    var call = Expression.Call(run, Expression.Constant(callback), Expression.Convert(parameter, typeof(object)),
-                        Expression.Constant(name == clause));
-                    var body = Expression.Lambda(typeof(Action<>).MakeGenericType(_functionContext), call, parameter).Compile();
                     var property = data.GetType().GetProperty(name, Flags)
                         ?? throw new NotSupportedException("PowerShell's compiled clause contract is unavailable: " + name);
-                    property.SetValue(data, body, null);
+                    property.SetValue(data, _createClauseAdapter(callback, name == clause), null);
                 }
             }
         }

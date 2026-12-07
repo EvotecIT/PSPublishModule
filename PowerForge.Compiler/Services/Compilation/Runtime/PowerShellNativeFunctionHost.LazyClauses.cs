@@ -9,7 +9,7 @@ namespace PowerForge.Generated.Runtime
         /// <summary>Installs callbacks without constructing parameter attributes before native invocation.</summary>
         internal static ScriptBlock InstallLazyCompiledClauses(ScriptBlock script,
             Action<PowerShellNativeFunctionContext>? begin, Action<PowerShellNativeFunctionContext>? process,
-            Action<PowerShellNativeFunctionContext>? end, string[] functionTypeDeclarations)
+            Action<PowerShellNativeFunctionContext>? end, bool hasFunctionTypes)
         {
             var contract = NativeContract.Shared;
             var data = contract.Data.GetValue(script)!;
@@ -24,7 +24,7 @@ namespace PowerForge.Generated.Runtime
             {
                 Invoke(unoptimized, data, Array.Empty<object>());
                 Invoke(optimized, data, Array.Empty<object>());
-                if (functionTypeDeclarations.Length != 0) RegisterFunctionTypeScope(script, data);
+                if (hasFunctionTypes) RegisterFunctionTypeScope(script, data);
                 if (begin != null) contract.Install(data, "BeginBlock", begin);
                 if (process != null) contract.Install(data, "ProcessBlock", process);
                 if (end != null || begin == null && process == null)

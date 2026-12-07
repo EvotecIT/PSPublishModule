@@ -108,7 +108,7 @@ namespace PowerForge.Generated.Runtime
             var mode = modeProperty.GetValue(script, null);
             if (mode != null && (PSLanguageMode)mode != PSLanguageMode.FullLanguage)
                 throw new NotSupportedException("Compiled script callbacks do not qualify a restricted file language mode.");
-            InstallLazyCompiledClauses(script, begin, process, end, Array.Empty<string>());
+            InstallLazyCompiledClauses(script, begin, process, end, hasFunctionTypes: false);
             return info;
         }
     }

@@ -507,6 +507,7 @@ public sealed partial class PowerShellTypedCompilationTranspiler
         method.NestedBodies = emitted.NestedBodies;
         method.ConditionalDeclarationOffset = source.ConditionalDeclarationOffset;
         method.NativeFunctionBinding = emitted.NativeFunctionBinding;
+        method.UsesMessageWriters = emitted.UsesMessageWriters;
         if (emitted.NativeFunctionBinding is { } native && (native.HasBegin || native.HasProcess || native.HasClean))
         {
             method.Lifecycle = PowerShellNativeLifecycleContract.Create(native, source.Unit.Parameters, emitted.CommandBinding);
@@ -591,8 +592,18 @@ public sealed partial class PowerShellTypedCompilationTranspiler
         string? guardedExecutableEntryPath = null,
         IEnumerable<IReadOnlyDictionary<string, string>>? nativeSourceDocuments = null)
     {
-        if (nativeSourceDocuments is not null)
-            methodSources = PowerShellCSharpSourceDocumentPool.Declarations(methodSources, nativeSourceDocuments)
+        var pooledDocuments = nativeSourceDocuments is null ? Array.Empty<KeyValuePair<string, string>>() :
+            PowerShellCSharpSourceDocumentPool.SelectDocuments(methodSources, nativeSourceDocuments);
+        var guardedDocumentFields = (promotedRegions ?? Array.Empty<PowerShellCompiledRegion>())
+            .Where(static region => region.RequiresLocalOwnershipGuard)
+            .Select(static region => PowerShellCSharpSourceDocumentPool.FieldName(region.SourceDocumentSha256))
+            .ToHashSet(StringComparer.Ordinal);
+        var guardedSources = pooledDocuments.Select(static document => document.Key)
+            .Where(guardedDocumentFields.Contains).ToArray();
+        if (pooledDocuments.Length > 0)
+            methodSources = PowerShellCSharpSourceDocumentPool.Declarations(pooledDocuments)
+                .Concat(guardedSources.Select(static field => "    public static string " +
+                    PowerShellCSharpSourceDocumentPool.PropertyName(field) + " => " + field + ";"))
                 .Concat(methodSources).ToArray();
         var template = ReadTemplate();
         var source = template
@@ -620,6 +631,7 @@ public sealed partial class PowerShellTypedCompilationTranspiler
             irSnapshots);
         result.NativeDeclarationTimingSourcePaths = parsedFiles.Where(static file => file.Document.PreserveFunctionDeclarationTiming)
             .Select(static file => file.Path).ToArray();
+        result.GuardedSourceDocumentFields = guardedSources;
         result.GuardedExecutableEntryPath = guardedExecutableEntryPath;
         // C# identifier escapes are source syntax and do not appear in CLR stack frames.
         var declaringTypeName = (result.NamespaceName + "." + result.TypeName).Replace("@", string.Empty);
@@ -794,6 +806,7 @@ internal sealed class PowerShellCSharpMethodEmission
     internal string Source { get; set; }
     internal SourceSpan SourceSpan { get; set; }
     internal bool RequiresPowerShellStreams { get; }
+    internal bool UsesMessageWriters { get; set; } = true;
     internal bool RequiresProviderCancellation { get; }
     internal bool RequiresPowerShellCommandRegions { get; }
     internal bool RequiresPowerShellBoundParameters { get; }

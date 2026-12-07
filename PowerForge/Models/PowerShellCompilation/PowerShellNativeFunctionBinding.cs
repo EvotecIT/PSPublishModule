@@ -7,6 +7,8 @@ public sealed class PowerShellNativeFunctionBinding
     /// <summary>Defers native storage compilation until invocation when runtime type aliases can affect binding.</summary>
     public bool UsesDeferredTypeBinding { get; }
 
+    internal bool RequiresUnoptimizedStorage { get; set; }
+
     /// <summary>Creates the immutable parameter declaration consumed by the native function host.</summary>
     public PowerShellNativeFunctionBinding(string parameterDeclaration)
         : this(parameterDeclaration, System.Array.Empty<string>()) { }

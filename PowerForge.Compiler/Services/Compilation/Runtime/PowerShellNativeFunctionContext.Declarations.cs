@@ -61,7 +61,7 @@ namespace PowerForge.Generated.Runtime
             if (!IsNativeAssignmentAccess(variable) &&
                 !(token == TokenKind.Equals && IsNativeVariableTuple(variable)))
                 throw new ArgumentException("The native assignment requires a qualified variable, member, or index target.", nameof(target));
-            reusable = CanReuseAssignmentPlan(targetAst);
+            reusable = CanReuseNativeSyntaxPlan(targetAst);
 
             // Only the target reaches native compilation. The authored RHS remains compiled IR;
             // a harmless placeholder supplies the analysis container and is never emitted.
@@ -81,7 +81,7 @@ namespace PowerForge.Generated.Runtime
             }
             var result = (Expression)native.Invoke("ReduceAssignment", detached.Left, token, right)!;
             native.Expressions.Add(Expression.Convert(result, typeof(object)));
-            return native.Compile();
+            return native.Compile(preferInterpretation: !reusable);
         }
 
         private static bool IsNativeAssignmentAccess(ExpressionAst expression)

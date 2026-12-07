@@ -1,6 +1,7 @@
 namespace PowerForge.Generated.Runtime
 {
     using System;
+    using System.Collections.Concurrent;
     using System.Collections.Generic;
     using System.Linq;
     using System.Management.Automation.Language;
@@ -11,8 +12,9 @@ namespace PowerForge.Generated.Runtime
         // PowerShell type-name metadata belongs to an execution context. Never
         // share its parsed trees across runspaces, even for identical source.
         // Weak context and source keys allow both owners to release their trees.
-        private static readonly ConditionalWeakTable<object, ConditionalWeakTable<string, AssignmentDocument>> AssignmentDocuments = new();
-        private readonly ConditionalWeakTable<string, AssignmentDocument> _moduleDocuments = new();
+        private static readonly ConditionalWeakTable<object,
+            ConditionalWeakTable<string, ConcurrentDictionary<string, AssignmentDocument>>> AssignmentDocuments = new();
+        private ConditionalWeakTable<string, AssignmentDocument>? _moduleDocuments;
 
         private string ModuleOperationFile(string authoredFile)
             => _isModuleInitializer && _contract.DefiningFile.GetValue(FunctionContext) is string { Length: > 0 } deployedFile
@@ -20,7 +22,8 @@ namespace PowerForge.Generated.Runtime
 
         private AssignmentDocument GetModuleDocument(string source, string file)
         {
-            var document = _moduleDocuments.GetValue(source, text => ReadOwnedModuleDocument(text, file));
+            var documents = _moduleDocuments ??= new();
+            var document = documents.GetValue(source, text => ReadOwnedModuleDocument(text, file));
             return string.Equals(document.File, file, StringComparison.Ordinal) ? document : ReadOwnedModuleDocument(source, file);
         }
 
@@ -48,13 +51,12 @@ namespace PowerForge.Generated.Runtime
                 errors = owned.Errors;
                 return owned.Ast;
             }
-            var documents = AssignmentDocuments.GetValue(_executionContext,
-                static _ => new ConditionalWeakTable<string, AssignmentDocument>());
-            var parsed = documents.GetValue(source, text => ReadAssignmentDocument(text, file));
-            // The same source text can legitimately belong to another file. Keep
-            // its extents independent instead of returning the first file's AST.
-            if (!string.Equals(parsed.File, file, StringComparison.Ordinal))
-                parsed = ReadAssignmentDocument(source, file);
+            var documents = AssignmentDocuments.GetValue(_executionContext, static _ => new());
+            // The same text can belong to more than one file. Each site keeps
+            // its authored positions and native type metadata in the same parse.
+            var files = documents.GetValue(source, static _ => new(StringComparer.Ordinal));
+            if (!files.TryGetValue(file, out var parsed))
+                parsed = files.GetOrAdd(file, ReadAssignmentDocument(source, file));
             errors = parsed.Errors;
             return parsed.Ast;
         }

@@ -13,16 +13,31 @@ internal sealed partial class PowerShellBoundCSharpBackend
               EmitExpression(member.NameExpression) + ", " + (member.IsStatic ? "true" : "false") + ")";
 
     private string EmitNativeIndex(PowerShellLoweredNativeIndexExpression index)
-        => "__nativeFunction.ReadIndex(" + EmitExpression(index.Receiver) + ", new object[] { " +
-           string.Join(", ", index.Arguments.Select(EmitExpression)) + " }, " +
-           EmitNativeTypeConstraint(index.TargetConstraint) + ", " + EmitNativeTypeConstraint(index.IndexConstraint) + ")";
+    {
+        var receiver = EmitExpression(index.Receiver);
+        var constraints = EmitNativeTypeConstraint(index.TargetConstraint) + ", " + EmitNativeTypeConstraint(index.IndexConstraint);
+        if (index.Arguments.Count == 1)
+            return $"__nativeFunction.ReadSingleIndex({receiver}, {EmitExpression(index.Arguments[0])}, {constraints})";
+        var arguments = string.Join(", ", index.Arguments.Select(EmitExpression));
+        return $"__nativeFunction.ReadIndex({receiver}, new object[] {{ {arguments} }}, {constraints})";
+    }
 
     private string EmitNativeInvocation(PowerShellLoweredNativeInvocationExpression invocation)
     {
         if (invocation.AuthoredInvocation is { } authored)
             return $"__nativeFunction.InvokeAuthoredMember({QuotePortableSourcePath(authored.Path)}, " +
                    $"{_nativeSourceDocuments.Reference(authored.Document)}, {invocation.Span.StartOffset}, " +
-                   $"{invocation.Span.EndOffset}, __statementErrors.AdoptNativeSequencePoint)";
+                   $"{invocation.Span.EndOffset}, __statementErrors.NativePositionSink)";
+        if (!invocation.IsStatic && invocation.Receiver is not null &&
+            invocation.TargetConstraint is null && invocation.References.Count == 0 &&
+            invocation.Arguments.Count <= 1 && invocation.ArgumentConstraints.All(static constraint => constraint is null))
+        {
+            var receiver = EmitExpression(invocation.Receiver);
+            var name = PowerShellCSharpLiteral.QuoteString(invocation.Name);
+            return invocation.Arguments.Count == 0
+                ? $"__nativeFunction.InvokeMember({receiver}, {name})"
+                : $"__nativeFunction.InvokeMember({receiver}, {name}, {EmitExpression(invocation.Arguments[0])})";
+        }
         var arguments = "new object[] { " + string.Join(", ", invocation.Arguments.Select(EmitExpression)) + " }";
         var hasReferences = invocation.References.Count > 0;
         if (hasReferences)

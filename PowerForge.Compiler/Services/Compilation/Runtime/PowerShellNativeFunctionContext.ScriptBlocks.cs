@@ -10,10 +10,18 @@ namespace PowerForge.Generated.Runtime
     public sealed partial class PowerShellNativeFunctionContext
     {
         private static readonly ConditionalWeakTable<PSModuleInfo, NativePredicateCache> PredicateCaches = new();
+        private static readonly ConditionalWeakTable<PSModuleInfo, NativeScriptBlockTemplates> ScriptBlockTemplates = new();
 
         private sealed class NativePredicateCache
         {
             internal readonly Dictionary<Tuple<string, int, int, MethodInfo?, MethodInfo?, MethodInfo?, MethodInfo?>, ScriptBlock> Bodies = new();
+        }
+
+        private sealed class NativeScriptBlockTemplates
+        {
+            internal readonly Dictionary<(string File, long Source, int StartOffset, int EndOffset, PSLanguageMode LanguageMode,
+                Action<PowerShellNativeFunctionContext>? Begin, Action<PowerShellNativeFunctionContext>? Process,
+                Action<PowerShellNativeFunctionContext>? End, Action<PowerShellNativeFunctionContext>? Clean), ScriptBlock> Bodies = new();
         }
 
         /// <summary>Retains a switch predicate's constant compiled body within its defining module.</summary>
@@ -46,14 +54,32 @@ namespace PowerForge.Generated.Runtime
             Action<PowerShellNativeFunctionContext>? begin,
             Action<PowerShellNativeFunctionContext>? process,
             Action<PowerShellNativeFunctionContext>? end,
-            Action<PowerShellNativeFunctionContext>? clean = null)
+            Action<PowerShellNativeFunctionContext>? clean = null,
+            bool reuseCompiledTemplate = false)
         {
             EnsureActive();
             var module = _session.Module
                 ?? throw new NotSupportedException("Compiled script blocks require a defining PowerShell module.");
             var file = _contract.DefiningFile.GetValue(FunctionContext) as string ?? string.Empty;
-            return PowerShellNativeFunctionHost.CreateCompiledScriptBlock(module, sourceDocument, file, startOffset, endOffset,
-                begin, process, end, clean);
+            if (!reuseCompiledTemplate)
+                return PowerShellNativeFunctionHost.CreateCompiledScriptBlock(module, sourceDocument, file, startOffset, endOffset,
+                    begin, process, end, clean);
+
+            var key = (file, GetCommandRegionSourceId(sourceDocument), startOffset, endOffset, _session.LanguageMode, begin, process, end, clean);
+            var templates = ScriptBlockTemplates.GetValue(module, static _ => new NativeScriptBlockTemplates());
+            ScriptBlock template;
+            lock (templates.Bodies)
+            {
+                if (!templates.Bodies.TryGetValue(key, out template!))
+                {
+                    template = PowerShellNativeFunctionHost.CreateCompiledScriptBlock(module, sourceDocument, file, startOffset, endOffset,
+                        begin, process, end, clean, checkTemplate: true, out var reusable);
+                    if (!reusable) return template;
+                    templates.Bodies.Add(key, template);
+                }
+            }
+            // Use the engine's fresh clone and native binding for each literal evaluation.
+            return module.NewBoundScriptBlock(template);
         }
 
         /// <summary>Creates a callback value for invocation by the receiving PowerShell host.</summary>

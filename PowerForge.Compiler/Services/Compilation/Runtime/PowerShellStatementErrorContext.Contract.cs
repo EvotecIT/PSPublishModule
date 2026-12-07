@@ -2,6 +2,7 @@ namespace PowerForge.Generated.Runtime
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq.Expressions;
     using System.Reflection;
     using System.Management.Automation;
     using System.Management.Automation.Language;
@@ -17,21 +18,22 @@ namespace PowerForge.Generated.Runtime
             internal static NativeContract Shared => Cached.Value;
 
             internal readonly Type CommandRuntimeType;
-            internal readonly PropertyInfo CmdletContext, OutputPipe, ErrorOutputPipe, ErrorMergeTo, IsRedirected;
+            internal readonly PropertyInfo CmdletContext, OutputPipe;
+            internal readonly Func<object, (object? Pipe, bool Merge, bool Redirect)> ReadErrorRouting;
             internal readonly PropertyInfo EngineSessionState, CurrentScope, ShellErrorPipe, PropagateExceptions, InvocationScriptPosition;
             internal readonly PropertyInfo ScopeLocalsTuple;
             internal readonly PropertyInfo SessionExecutionContext, CurrentCommandProcessor, ProcessorCommand, ScopeVariables;
-            internal readonly PropertyInfo ProcessorRuntime;
             internal readonly PropertyInfo ContextSessionState;
             internal readonly ConstructorInfo ArgumentConverterConstructor;
-            internal readonly MethodInfo NewScope, RemoveScope, CheckActionPreference;
+            internal readonly MethodInfo NewScope, RemoveScope;
+            internal readonly Action<object, Exception> CheckActionPreference;
             internal readonly MethodInfo MakeTuple, MakeTupleType, SetTupleValue, GetTupleValue, FindMatchingHandler, ConvertToRuntimeException, ConvertToThrownException;
             internal readonly ConstructorInfo FunctionContextConstructor, FunctionInfoConstructor, InvocationInfoConstructor, CommandExceptionConstructor;
             internal readonly MethodInfo ConvertToMethodInvocationException, ConvertToArgumentConversionException;
             internal readonly MethodInfo NewInterpreterException;
             internal readonly MethodInfo FormatOperator;
             internal readonly MethodInfo UnwrapObjectArgument;
-            internal readonly MethodInfo CheckEnumerationInterrupts;
+            internal readonly Action<object> CheckEnumerationInterrupts;
             internal readonly MethodInfo SuspendStoppingPipeline, RestoreStoppingPipeline;
             internal readonly MethodInfo AppendErrorToVariables;
             internal readonly PropertyInfo NullInvocationResource;
@@ -39,7 +41,6 @@ namespace PowerForge.Generated.Runtime
             internal readonly FieldInfo CmdletSessionState;
             internal readonly PropertyInfo NativeSessionState;
             internal readonly PropertyInfo ScriptBlockSessionState;
-            internal readonly object MergeToOutput;
             internal readonly Type ObjectTupleType, CatchAllType;
             internal readonly bool ThrowConversionTakesRethrow;
             internal readonly bool AdvancesPostTestConditionSequencePoint;
@@ -54,8 +55,11 @@ namespace PowerForge.Generated.Runtime
                     throw new NotSupportedException("The loaded PowerShell version is outside the statement-error host profiles.");
                 AdvancesPostTestConditionSequencePoint = major >= 7;
                 var context = RequireType(assembly, "System.Management.Automation.ExecutionContext");
-                CheckEnumerationInterrupts = Method(RequireType(assembly, "System.Management.Automation.PipelineOps"),
+                var checkEnumerationInterrupts = Method(RequireType(assembly, "System.Management.Automation.PipelineOps"),
                     "CheckForInterrupts", true, typeof(void), context);
+                var executionContext = Expression.Parameter(typeof(object), "executionContext");
+                CheckEnumerationInterrupts = Expression.Lambda<Action<object>>(
+                    Expression.Call(checkEnumerationInterrupts, Expression.Convert(executionContext, context)), executionContext).Compile();
                 var function = RequireType(assembly, "System.Management.Automation.Language.FunctionContext");
                 var pipe = RequireType(assembly, "System.Management.Automation.Internal.Pipe");
                 var state = RequireType(assembly, "System.Management.Automation.SessionStateInternal");
@@ -72,10 +76,7 @@ namespace PowerForge.Generated.Runtime
                 CommandRuntimeType = RequireType(assembly, "System.Management.Automation.MshCommandRuntime");
                 CmdletContext = Property(typeof(Cmdlet), "Context", context);
                 OutputPipe = Property(CommandRuntimeType, "OutputPipe", pipe);
-                ErrorOutputPipe = Property(CommandRuntimeType, "ErrorOutputPipe", pipe);
-                ErrorMergeTo = Property(CommandRuntimeType, "ErrorMergeTo", null);
-                MergeToOutput = Enum.Parse(ErrorMergeTo.PropertyType, "Output");
-                IsRedirected = Property(pipe, "IsRedirected", typeof(bool));
+                ReadErrorRouting = CreateErrorRoutingRead(CommandRuntimeType, pipe);
                 EngineSessionState = Property(context, "EngineSessionState", state, writable: true);
                 ContextSessionState = Property(context, "SessionState", typeof(SessionState));
                 NativeSessionState = Property(typeof(SessionState), "Internal", state);
@@ -87,7 +88,6 @@ namespace PowerForge.Generated.Runtime
                 SessionExecutionContext = Property(state, "ExecutionContext", context);
                 var processor = RequireType(assembly, "System.Management.Automation.CommandProcessorBase");
                 CurrentCommandProcessor = Property(context, "CurrentCommandProcessor", processor);
-                ProcessorRuntime = Property(processor, "CommandRuntime", CommandRuntimeType);
                 ProcessorCommand = Property(processor, "Command", RequireType(assembly, "System.Management.Automation.Internal.InternalCommand"));
                 ScopeVariables = Property(scope, "Variables", typeof(IDictionary<string, PSVariable>));
                 ArgumentConverterConstructor = Constructor(RequireType(assembly, "System.Management.Automation.ArgumentTypeConverterAttribute"), typeof(Type[]));
@@ -97,7 +97,12 @@ namespace PowerForge.Generated.Runtime
                 NewScope = Method(state, "NewScope", false, scope, typeof(bool));
                 RemoveScope = Method(state, "RemoveScope", false, typeof(void), scope);
                 AppendErrorToVariables = Method(CommandRuntimeType, "AppendErrorToVariables", false, typeof(void), typeof(object));
-                CheckActionPreference = Method(errors, "CheckActionPreference", true, typeof(void), function, typeof(Exception));
+                var checkActionPreference = Method(errors, "CheckActionPreference", true, typeof(void), function, typeof(Exception));
+                var functionParameter = Expression.Parameter(typeof(object), "context");
+                var errorParameter = Expression.Parameter(typeof(Exception), "error");
+                CheckActionPreference = Expression.Lambda<Action<object, Exception>>(
+                    Expression.Call(checkActionPreference, Expression.Convert(functionParameter, function), errorParameter),
+                    functionParameter, errorParameter).Compile();
                 ConvertToRuntimeException = Method(errors, "ConvertToRuntimeException", true, typeof(RuntimeException), typeof(Exception), typeof(IScriptExtent));
                 ThrowConversionTakesRethrow = major == 7;
                 ConvertToThrownException = ThrowConversionTakesRethrow
@@ -125,6 +130,25 @@ namespace PowerForge.Generated.Runtime
                 FunctionOutputPipe = Field(function, "_outputPipe", pipe);
                 FunctionSequencePoints = Field(function, "_sequencePoints", typeof(IScriptExtent[]));
                 FunctionCurrentSequencePointIndex = Field(function, "_currentSequencePointIndex", typeof(int));
+            }
+
+            private static Func<object, (object? Pipe, bool Merge, bool Redirect)> CreateErrorRoutingRead(Type runtimeType, Type pipeType)
+            {
+                var errorPipe = Property(runtimeType, "ErrorOutputPipe", pipeType);
+                var errorMergeTo = Property(runtimeType, "ErrorMergeTo", null);
+                var isRedirected = Property(pipeType, "IsRedirected", typeof(bool));
+                var runtime = Expression.Parameter(typeof(object), "runtime");
+                var nativeRuntime = Expression.Convert(runtime, runtimeType);
+                var pipe = Expression.Variable(pipeType, "pipe");
+                var mergeToOutput = Expression.Constant(Enum.Parse(errorMergeTo.PropertyType, "Output"), errorMergeTo.PropertyType);
+                var result = typeof(ValueTuple<object, bool, bool>).GetConstructor(new[] { typeof(object), typeof(bool), typeof(bool) })!;
+                var readRouting = Expression.Block(new[] { pipe },
+                    Expression.Assign(pipe, Expression.Property(nativeRuntime, errorPipe)),
+                    Expression.New(result, Expression.Convert(pipe, typeof(object)),
+                        Expression.Equal(Expression.Property(nativeRuntime, errorMergeTo), mergeToOutput),
+                        Expression.AndAlso(Expression.ReferenceNotEqual(pipe, Expression.Constant(null, pipeType)),
+                            Expression.Property(pipe, isRedirected))));
+                return Expression.Lambda<Func<object, (object? Pipe, bool Merge, bool Redirect)>>(readRouting, runtime).Compile();
             }
 
             internal object GetRequired(PropertyInfo property, object? instance)

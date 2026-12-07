@@ -28,5 +28,6 @@ internal sealed class PowerShellBoundNativeCommandExpression : PowerShellBoundEx
     /// <summary>A direct return pipeline transfers records without expression scalarization or a second enumeration.</summary>
     internal bool PreserveReturnRecords { get; }
     internal PowerShellImmutableArray<int> GuardedPathOperands { get; }
+    internal bool UsesNativeLocalPipelineInput { get; init; }
     internal PowerShellImmutableArray<PowerShellBoundCommandStage> Stages { get; }
 }

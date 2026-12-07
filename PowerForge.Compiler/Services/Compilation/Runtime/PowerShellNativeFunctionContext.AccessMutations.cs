@@ -41,7 +41,7 @@ namespace PowerForge.Generated.Runtime
             if (authored is null || authored.Child is not MemberExpressionAst and not IndexExpressionAst ||
                 FindNativeAccessMutationReceiver(authored.Child) is null)
                 throw new ArgumentException("The native mutation does not match its qualified authored access target.", nameof(target));
-            reusable = CanReuseAssignmentPlan(authored.Child);
+            reusable = CanReuseNativeSyntaxPlan(authored.Child);
             var selected = (UnaryExpressionAst)authored.Copy();
             var statement = new CommandExpressionAst(selected.Extent, selected, null);
             var ast = new ScriptBlockAst(selected.Extent, null,
@@ -51,7 +51,7 @@ namespace PowerForge.Generated.Runtime
                     searchNestedScriptBlocks: false) is not null);
             var result = (Expression)native.Invoke("VisitUnaryExpression", selected)!;
             native.Expressions.Add(Expression.Convert(result, typeof(object)));
-            return native.Compile();
+            return native.Compile(preferInterpretation: !reusable);
         }
 
         internal static VariableExpressionAst? FindNativeAccessMutationReceiver(ExpressionAst target)

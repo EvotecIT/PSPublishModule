@@ -10,7 +10,7 @@ public sealed partial class PowerShellTypedCompilationTranspiler
         string semanticProfileId, PowerShellNativeDependencyTypes? nativeDependencyTypes)
     {
         var original = sources.Count == 1 ? sources[0] : null;
-        if (PrepareNativeModuleInitializer(sources, capabilities) is { } candidate)
+        if (PrepareNativeModuleInitializer(sources, targetFramework, capabilities) is { } candidate)
         {
             var initializerDiagnostics = new List<PowerShellCompilationDiagnostic>();
             var bound = CreateBoundEmissionIndex(sources, targetFramework, capabilities, initializerDiagnostics,
@@ -28,14 +28,14 @@ public sealed partial class PowerShellTypedCompilationTranspiler
             semanticProfileId, nativeDependencyTypes), null, null);
     }
 
-    private static FunctionSource? PrepareNativeModuleInitializer(List<ParsedSource> sources,
+    private static FunctionSource? PrepareNativeModuleInitializer(List<ParsedSource> sources, string? targetFramework,
         PowerShellCompilationCapability capabilities)
     {
         if (capabilities != PowerShellCompilationCapabilities.HybridModule || sources.Count != 1)
             return null;
         var source = sources[0];
         var unit = source.Plan.Units.SingleOrDefault(static unit => unit.Kind == PowerShellCompilationUnitKind.Script);
-        if (unit is null || PowerShellNativeModuleInitializerPolicy.TryCreate(source.Document) is not { } initializer)
+        if (unit is null || PowerShellNativeModuleInitializerPolicy.TryCreate(source.Document, targetFramework, capabilities) is not { } initializer)
             return null;
         var parsed = new ParsedSource(source.Path, source.Ast, source.Plan, initializer);
         sources[0] = parsed;

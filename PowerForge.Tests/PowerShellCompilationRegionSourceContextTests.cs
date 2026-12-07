@@ -9,8 +9,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [MemberData(nameof(StatementErrorHosts))]
     public void HybridGuardedRegions_PreserveAuthoredFunctionScopes(string framework, string host)
     {
-        var source = string.Join(Environment.NewLine, new[] { "local", "script", "private", "global" }.Select(scope =>
-            "function " + scope + ":Get-RegionScope" + scope + " { [Alias('RegionAlias" + scope + "')] param([bool] $Enabled); $number = 1; if ($Enabled) { $number = 2 }; data ScopeBarrier { 'retained' }; & { $number } }" + Environment.NewLine +
+        var source = "trap { break }" + Environment.NewLine +
+            string.Join(Environment.NewLine, new[] { "local", "script", "private", "global" }.Select(scope =>
+            "function " + scope + ":Get-RegionScope" + scope + " { [Alias('RegionAlias" + scope + "')] param([bool] $Enabled); $number = 1; if ($Enabled) { $number = 2 }; data ScopeBarrier { 'retained' }; & { [int](([System.Text.StringBuilder]::new().Append($number)).ToString()) } }" + Environment.NewLine +
             "function " + scope + ":Get-NativeScope" + scope + " { [Alias('NativeAlias" + scope + "')] param([ValidateRange(0, 10)][int] $Number); return $Number }")) +
             Environment.NewLine + "$script:DeclarationScopeValues = @(Get-RegionScopeprivate $true; Get-NativeScopeprivate 7)";
         using var fixture = ArtifactFixture.Create(source, ".psm1");

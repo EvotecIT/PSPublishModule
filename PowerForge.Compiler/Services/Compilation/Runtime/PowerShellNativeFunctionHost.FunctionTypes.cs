@@ -80,8 +80,10 @@ namespace PowerForge.Generated.Runtime
         {
             var root = declaration;
             while (root.Parent is { } parent) root = parent;
-            return root is ScriptBlockAst { EndBlock: { } body } && body.Statements.Any(static statement => statement is TypeDefinitionAst)
-                ? body : null;
+            if (root is not ScriptBlockAst { EndBlock: { } body }) return null;
+            // The top-level statement list is stable after parsing. Runtime type metadata stays live on the AST.
+            return ModuleTypeDeclarations.GetValue(body, static block => new ModuleTypeDeclarationOwner(
+                block.Statements.Any(static statement => statement is TypeDefinitionAst) ? block : null)).Body;
         }
 
         internal static Type? FindModuleDeclaredType(NamedBlockAst owner, string name)
@@ -97,6 +99,13 @@ namespace PowerForge.Generated.Runtime
         // compiler-owned frames with that data, without retaining unloaded functions globally.
         private static readonly ConditionalWeakTable<object, FunctionTypeScope> FunctionTypeScopes = new();
         private static readonly ConditionalWeakTable<object, NamedBlockAst> ModuleTypeOwners = new();
+        private static readonly ConditionalWeakTable<NamedBlockAst, ModuleTypeDeclarationOwner> ModuleTypeDeclarations = new();
+
+        private sealed class ModuleTypeDeclarationOwner
+        {
+            internal ModuleTypeDeclarationOwner(NamedBlockAst? body) => Body = body;
+            internal NamedBlockAst? Body { get; }
+        }
 
         internal static void RegisterModuleTypeOwner(ScriptBlock script, NamedBlockAst? owner)
         {

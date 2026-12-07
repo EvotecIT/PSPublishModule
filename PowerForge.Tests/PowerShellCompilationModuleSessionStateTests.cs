@@ -10,7 +10,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [Trait("Category", "PowerShellCompilerGate")]
     [MemberData(nameof(ModuleSessionStateHosts))]
-    public void ModuleSessionState_HybridFallbackPreservesSnapshotsAcrossCallersImportsAndRunspaces(string framework, string host)
+    public void ModuleSessionState_HybridPreservesSnapshotsAcrossCallersImportsAndRunspaces(string framework, string host)
     {
         const string functions = """
             function Read-OwnerState {
@@ -27,8 +27,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationMode.Hybrid,
             allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(0, result.Manifest!.CompiledMethods);
-        Assert.True(result.Manifest.RuntimeFallbackUnits > 0);
+        var emittedFunctions = result.Manifest!.UnitDispositionLedger!.Entries
+            .Where(static unit => unit.Kind == PowerShellCompilationUnitKind.Function).ToArray();
+        Assert.Equal(new[] { "Read-OwnerState", "Read-IndirectOwnerState", "Add-OwnerError" }, emittedFunctions.Select(static unit => unit.Name));
+        Assert.All(emittedFunctions, static unit =>
+        {
+            Assert.True(unit.EmittedClrMethod);
+            Assert.True(unit.UsesNativeFunctionBinding);
+        });
 
         const string probe = """
             foreach($cycle in 0,1) {

@@ -40,7 +40,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             "PowerForge.Compiled",
             "AdditionalRegionClosureMethods",
             "net10.0",
-            PowerShellCompilationCapabilities.HybridModule);
+            PowerShellCompilationCapabilities.HybridModule & ~PowerShellCompilationCapability.NativeFunctionBinding);
 
         var regions = typed.PromotedRegions
             .Where(static region => region.SourceName == "Invoke-AdditionalRegionClosure")
@@ -59,8 +59,8 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             .Where(static region => region.SourceName == "Get-AdditionalRegionCollection")
             .OrderBy(static region => region.StartOffset)
             .ToArray();
-        var collectionRegion = Assert.Single(collectionRegions);
-        var factory = Assert.Single(collectionRegion.LocalCalls);
+        Assert.Equal(2, collectionRegions.Length);
+        var factory = Assert.Single(collectionRegions.SelectMany(static region => region.LocalCalls));
         Assert.Equal("New-ClosedList", factory.SourceName);
         Assert.Equal(PowerShellRegionTransferShape.ListSequence, factory.ResultContract.Shape);
         Assert.Equal(PowerShellRegionTransferOwnership.CompiledCalleeFresh, factory.ResultContract.Ownership);
@@ -140,7 +140,11 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         var unit = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries,
             static item => item.Name == "Invoke-AdditionalRegionClosure");
         Assert.True(unit.RetainedHostedSource);
-        Assert.Equal(5, result.Manifest.PromotedTypedRegions);
+        Assert.Equal(4, unit.GeneratedRegionMemberNames.Count);
+        var collection = Assert.Single(result.Manifest.UnitDispositionLedger.Entries,
+            static item => item.Name == "Get-AdditionalRegionCollection");
+        Assert.True(collection.EmittedClrMethod);
+        Assert.False(collection.RetainedHostedSource);
 
         const string probe = """
             $first = Invoke-AdditionalRegionClosure -Seed 2

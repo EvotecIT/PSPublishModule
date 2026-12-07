@@ -554,7 +554,10 @@ internal sealed partial class PowerShellTypedLowerer
                 region.HostedFallbackSource,
                 region.Arguments.Select(static argument => new PowerShellLoweredCommandRegionArgument(argument.Symbol, argument.IsSwitch)).ToArray(),
                 LowerCommandStages(region.Stages), region.NativeSourcePath, region.NativeSourceDocument, region.SourceSelection,
-                region.GuardedDotSourceRelativePath, region.GuardedPathOperands.ToArray()),
+                region.GuardedDotSourceRelativePath, region.GuardedPathOperands.ToArray())
+            {
+                UsesNativeLocalPipelineInput = region.UsesNativeLocalPipelineInput
+            },
             PowerShellBoundCommandCaptureStatement capture => LowerCommandCapture(capture, localTypes, declared),
             PowerShellBoundIfStatement conditional => new PowerShellLoweredIfStatement(
                 conditional.Span,

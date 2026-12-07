@@ -23,8 +23,13 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             fixture.ScriptPath, fixture.OutputPath, "Generated.NativeMembers", PowerShellCompilationArtifactKind.BinaryModule,
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.True(result.Manifest!.CompiledMethods == 4, string.Join(Environment.NewLine,
-            result.Manifest.UnitDispositionLedger!.Entries.SelectMany(unit => unit.DiagnosticChain.Select(cause => unit.Name + ": " + cause.Message))));
+        var entries = result.Manifest!.UnitDispositionLedger!.Entries;
+        foreach (var name in new[] { "Read-NativeName", "Read-NativeLength", "Read-NativeCount", "Read-NativeNested" })
+        {
+            var unit = Assert.Single(entries, unit => unit.Name == name);
+            Assert.True(unit.EmittedClrMethod && unit.UsesNativeFunctionBinding && !unit.RetainedHostedSource,
+                string.Join(Environment.NewLine, unit.DiagnosticChain.Select(cause => unit.Name + ": " + cause.Message)));
+        }
         const string probe = """
             $thrower=[pscustomobject]@{}
             $thrower | Add-Member -MemberType ScriptProperty -Name Name -Value { throw 'getter failed' }

@@ -13,7 +13,7 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
             $script:Trace = [Collections.Generic.List[string]]::new()
             function New-ReturnedCallback {
                 [CmdletBinding()] param()
-                return { param([int] $Increment) $Value + $Increment }
+                return { param($Increment) $Value + $Increment }
             }
             function New-CallbackBundle {
                 [CmdletBinding()] param([int] $Value)
@@ -32,8 +32,10 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
         const string probe = """
             $bundle = New-CallbackBundle -Value 5
             $returned = New-ReturnedCallback
+            $returnedAgain = New-ReturnedCallback
             $module = (Get-Command New-CallbackBundle).Module
             $dynamic = & $module { param($Callback) $Value = 9; & $Callback 2 } $returned
+            $dynamicAgain = & $module { param($Callback) $Value = 20; & $Callback 3 } $returnedAgain
             $partial = [Collections.Generic.List[string]]::new()
             $failure = try { & $bundle.failure | ForEach-Object { $partial.Add($_) }; 'unexpected' }
                 catch { $_.Exception.Message }
@@ -41,6 +43,8 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
                 direct = (& $bundle.direct 'one')
                 captured = (& $bundle.closure 2)
                 dynamic = $dynamic
+                dynamicAgain = $dynamicAgain
+                sameObject = [object]::ReferenceEquals($returned, $returnedAgain)
                 pair = @(& $bundle.pair[0]; & $bundle.pair[1])
                 partial = @($partial.ToArray())
                 failure = $failure
@@ -54,6 +58,8 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
             {
                 Assert.Contains("\"captured\":7", value, StringComparison.Ordinal);
                 Assert.Contains("\"dynamic\":11", value, StringComparison.Ordinal);
+                Assert.Contains("\"dynamicAgain\":23", value, StringComparison.Ordinal);
+                Assert.Contains("\"sameObject\":false", value, StringComparison.Ordinal);
                 Assert.Contains("\"pair\":[\"left\",\"right\"]", value, StringComparison.Ordinal);
                 Assert.Contains("\"partial\":[\"partial\"]", value, StringComparison.Ordinal);
                 Assert.Contains("\"trace\":[\"finally\"]", value, StringComparison.Ordinal);

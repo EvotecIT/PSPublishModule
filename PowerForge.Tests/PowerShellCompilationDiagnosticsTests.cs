@@ -207,10 +207,11 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Trait("Category", "PowerShellCompilerGate")]
     public void HybridFailureMapPreservesSameLineDuplicateDefinitionExtents(string secondName, bool conditionalDeclaration)
     {
+        var retainedTrap = conditionalDeclaration ? "trap { break }; " : string.Empty;
         using var fixture = ArtifactFixture.Create(
-            "function Get-Duplicate { function Get-Duplicate { return 0 }; return 1 }; " +
+            "function Get-Duplicate { " + retainedTrap + "function Get-Duplicate { return 0 }; return 1 }; " +
             (conditionalDeclaration ? "if ($false) { function Get-Duplicate { return -1 } }; " : string.Empty) +
-            "function " + secondName + " {\n    throw 'second'\n}", ".psm1");
+            "function " + secondName + " {\n    " + retainedTrap + "throw 'second'\n}", ".psm1");
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
             fixture.ScriptPath, fixture.OutputPath, "Generic.DuplicateFailureMapProof",
             PowerShellCompilationArtifactKind.BinaryModule, PowerShellCompilationMode.Hybrid,
@@ -283,7 +284,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     public void HybridFailureMapAssignsEachSameLineConditionalMethodToItsOwnUnit()
     {
         using var fixture = ArtifactFixture.Create(
-            "if ($false) { function Get-Duplicate { return 1 } }; if ($true) { function Get-Duplicate { return 2 } }", ".psm1");
+            "trap { break }; if ($false) { function Get-Duplicate { return 1 } }; if ($true) { function Get-Duplicate { return 2 } }", ".psm1");
         var input = new PowerShellCompilationInputResolver().Resolve(new[] { fixture.ScriptPath },
             PowerShellCompilationArtifactKind.BinaryModule, PowerShellCompilationMode.Hybrid);
         var plan = new PowerShellCompilationAnalyzer().AnalyzeFiles(PowerShellCompilationMode.Hybrid,

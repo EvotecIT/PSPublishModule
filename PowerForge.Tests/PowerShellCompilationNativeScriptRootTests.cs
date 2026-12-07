@@ -39,7 +39,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             .AppendLine("var clause = 2;");
         PowerShellNativeCallbackSource.AppendBody(generated, "    ", method.GeneratedName, "<script>",
             method.RequiresPowerShellStatementErrors, method.RequiresPowerShellStopping,
-            method.RequiresPowerShellStreams, method.ReturnType == typeof(void), method.ReturnType.IsArray);
+            method.RequiresPowerShellStreams, method.ReturnType == typeof(void), method.ReturnType.IsArray, method.UsesMessageWriters);
         generated.AppendLine("});\n}\n}");
         var projectRoot = System.IO.Path.GetDirectoryName(fixture.ScriptPath)!;
         var repositoryRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(fixtureRoot, "..", "..", ".."));

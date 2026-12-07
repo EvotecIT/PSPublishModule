@@ -5,6 +5,7 @@ namespace PowerForge;
 
 internal sealed partial class PowerShellBoundCSharpBackend
 {
+    private bool _usesMessageWriters;
     private PowerShellCSharpMethodEmission EmitFunction(
         PowerShellLoweredFunction function,
         PowerShellCompilationCapability targetCapabilities)
@@ -189,7 +190,8 @@ internal sealed partial class PowerShellBoundCSharpBackend
             outputTypeDeclarations: function.OutputTypeDeclarations)
         {
             NestedBodies = nestedBodies.ToArray(),
-            NativeSourceDocuments = _nativeSourceDocuments.Documents
+            NativeSourceDocuments = _nativeSourceDocuments.Documents,
+            UsesMessageWriters = _usesMessageWriters
         };
     }
 

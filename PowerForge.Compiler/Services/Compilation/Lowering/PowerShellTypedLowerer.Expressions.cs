@@ -158,7 +158,10 @@ internal sealed partial class PowerShellTypedLowerer
                 memberRead.IsStatic),
             PowerShellBoundNativeCommandExpression nativeCommand => new PowerShellLoweredNativeCommandExpression(nativeCommand.Span,
                 nativeCommand.Source, nativeCommand.SourcePath, nativeCommand.SourceDocument, nativeCommand.PreservePartialOutput,
-                LowerCommandStages(nativeCommand.Stages), nativeCommand.PreserveReturnRecords, nativeCommand.GuardedPathOperands.ToArray()),
+                LowerCommandStages(nativeCommand.Stages), nativeCommand.PreserveReturnRecords, nativeCommand.GuardedPathOperands.ToArray())
+            {
+                UsesNativeLocalPipelineInput = nativeCommand.UsesNativeLocalPipelineInput
+            },
             PowerShellBoundNativeInvocationExpression nativeInvocation => new PowerShellLoweredNativeInvocationExpression(nativeInvocation.Span,
                 nativeInvocation.Receiver is null ? null : LowerExpression(nativeInvocation.Receiver, functions, names, targetCapabilities),
                 nativeInvocation.LiteralTargetType, nativeInvocation.Name, nativeInvocation.IsStatic,

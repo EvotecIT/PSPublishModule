@@ -38,14 +38,19 @@ internal static class PowerShellNativeFunctionSourceGenerator
         foreach (var method in functions)
         {
             Validate(method);
-            if (method.NativeFunctionBinding!.UsesDeferredTypeBinding)
+            var binding = method.NativeFunctionBinding!;
+            if (binding.UsesDeferredTypeBinding)
             {
                 AppendDeferredBridge(builder, typed, method);
                 continue;
             }
-            AppendFactory(builder, typed, method, executable: false);
+            var expectedBody = !binding.HasClean && !method.IsModuleInitializer
+                ? "{\n" + DeclarationBody(binding).Replace("\r\n", "\n") + "\n}" : null;
+            var unoptimizedSource = expectedBody is not null && binding.RequiresUnoptimizedStorage
+                ? DeclarationBody(binding, requiresUnoptimizedStorage: true) : null;
+            AppendFactory(builder, typed, method, expectedBody, unoptimizedSource, executable: false);
             if (!method.IsModuleInitializer)
-                AppendFactory(builder, typed, method, executable: true);
+                AppendFactory(builder, typed, method, expectedBody, unoptimizedSource, executable: true);
         }
         builder.AppendLine("}");
     }
@@ -65,12 +70,12 @@ internal static class PowerShellNativeFunctionSourceGenerator
         PowerShellNativeCallbackSource.AppendBody(builder, "            ",
             PowerShellCSharpSymbolRenderer.Identifier(typed.TypeName) + "." + method.GeneratedName, method.SourceName,
             method.RequiresPowerShellStatementErrors, method.RequiresPowerShellStopping, method.RequiresPowerShellStreams,
-            method.ReturnType == typeof(void).FullName, method.OutputScalarization == "EnumerateCollection");
+            method.ReturnType == typeof(void).FullName, method.OutputScalarization == "EnumerateCollection", method.UsesMessageWriters);
         builder.AppendLine("        });").AppendLine("    }");
     }
 
     private static void AppendFactory(StringBuilder builder, PowerShellTypedCompilationResult typed,
-        PowerShellCompiledMethod method, bool executable)
+        PowerShellCompiledMethod method, string? expectedBody, string? unoptimizedSource, bool executable)
     {
         builder.Append("    public static global::System.Management.Automation.ScriptBlock ")
             .Append(executable ? ExecutableFactoryMethod(method) : FactoryMethod(method))
@@ -78,19 +83,17 @@ internal static class PowerShellNativeFunctionSourceGenerator
             .AppendLine(method.IsModuleInitializer ? ", global::System.Management.Automation.InvocationInfo moduleInvocation, object boundParameters)" : ")")
             .AppendLine("    {");
         var binding = method.NativeFunctionBinding!;
-        if (!binding.HasClean && !method.IsModuleInitializer)
+        if (expectedBody is not null)
         {
-            builder.Append("        return global::PowerForge.Generated.Runtime.PowerShellNativeFunctionHost.CreateOwnedDeclaration(")
+            builder.Append("        return global::PowerForge.Generated.Runtime.PowerShellNativeFunctionHost.CreatePreparedDeclaration(")
                 .Append(executable ? "sessionState" : "module").Append(", ")
                 .Append(PowerShellCSharpLiteral.QuoteString(method.SourceName)).AppendLine(",")
-                .Append("            ").Append(PowerShellCSharpLiteral.QuoteString(binding.ParameterDeclaration)).AppendLine(",")
-                .Append("            new string[] { ").Append(string.Join(", ", binding.LocalNames.Select(PowerShellCSharpLiteral.QuoteString))).AppendLine(" },")
-                .Append("            new string[] { ").Append(string.Join(", ", binding.LocalTypeDeclarations.Select(PowerShellCSharpLiteral.QuoteString))).AppendLine(" },")
+                .Append("            ").Append(PowerShellCSharpLiteral.QuoteString(expectedBody)).AppendLine(",")
+                .Append("            ").Append(unoptimizedSource is null ? "null" : PowerShellCSharpLiteral.QuoteString(unoptimizedSource)).Append(", ")
+                .Append(binding.FunctionTypeDeclarations.Count > 0 ? "true" : "false").AppendLine(",")
                 .Append("            ").Append(Callback(binding.HasBegin, 0)).AppendLine(",")
                 .Append("            ").Append(Callback(binding.HasProcess, 1)).AppendLine(",")
-                .Append("            ").Append(Callback(binding.HasEnd, 2)).AppendLine(",")
-                .Append("            new string[] { ").Append(string.Join(", ", binding.FunctionTypeDeclarations.Select(PowerShellCSharpLiteral.QuoteString))).Append(" }, ")
-                .Append(binding.DynamicParameterDeclaration is null ? "null" : PowerShellCSharpLiteral.QuoteString(binding.DynamicParameterDeclaration)).AppendLine(");");
+                .Append("            ").Append(Callback(binding.HasEnd, 2)).AppendLine(");");
         }
         else
         {
@@ -109,7 +112,8 @@ internal static class PowerShellNativeFunctionSourceGenerator
                 .Append("            ").Append(Callback(binding.HasClean, 3)).AppendLine(",")
                 .Append("            localTypeDeclarations: new string[] { ")
                 .Append(string.Join(", ", binding.LocalTypeDeclarations.Select(PowerShellCSharpLiteral.QuoteString)))
-                .AppendLine(" });");
+                .Append(binding.RequiresUnoptimizedStorage ? " }, requiresUnoptimizedStorage: true" : " }")
+                .AppendLine(");");
         }
         builder
                 .AppendLine("            void Invoke(global::PowerForge.Generated.Runtime.PowerShellNativeFunctionContext context, int clause)")
@@ -120,21 +124,22 @@ internal static class PowerShellNativeFunctionSourceGenerator
             PowerShellNativeCallbackSource.AppendBody(builder, "                ",
                 PowerShellCSharpSymbolRenderer.Identifier(typed.TypeName) + "." + method.GeneratedName, method.SourceName,
                 method.RequiresPowerShellStatementErrors, method.RequiresPowerShellStopping, method.RequiresPowerShellStreams,
-                method.ReturnType == typeof(void).FullName, method.OutputScalarization == "EnumerateCollection");
+                method.ReturnType == typeof(void).FullName, method.OutputScalarization == "EnumerateCollection", method.UsesMessageWriters);
         builder.AppendLine("            }").AppendLine("    }");
     }
 
-    private static string DeclarationBody(PowerShellNativeFunctionBinding binding)
+    private static string DeclarationBody(PowerShellNativeFunctionBinding binding, bool requiresUnoptimizedStorage = false)
         => binding.HasClean
             ? binding.ParameterDeclaration + "\nthrow 'Compiled function body was not installed.'"
             : global::PowerForge.Generated.Runtime.PowerShellNativeFunctionHost.CreateDeclarationSource(
                 binding.ParameterDeclaration, null, binding.LocalNames.ToArray(),
                 binding.HasBegin, binding.HasProcess, binding.HasEnd, false, binding.LocalTypeDeclarations.ToArray(), binding.FunctionTypeDeclarations.ToArray(),
-                binding.DynamicParameterDeclaration);
+                binding.DynamicParameterDeclaration, requiresUnoptimizedStorage);
 
     private static string DeferredDeclarationBody(PowerShellTypedCompilationResult typed, PowerShellCompiledMethod method)
     {
-        var body = DeclarationBody(method.NativeFunctionBinding!);
+        var binding = method.NativeFunctionBinding!;
+        var body = DeclarationBody(binding, binding.RequiresUnoptimizedStorage);
         var factory = "[" + typed.NamespaceName + "." + FactoryType(typed) + "]";
         return global::PowerForge.Generated.Runtime.PowerShellNativeFunctionHost.BindDeferredClauses(body,
             factory + "::" + DeferredMethod(method), factory + "::TakeDeferredClauseError");

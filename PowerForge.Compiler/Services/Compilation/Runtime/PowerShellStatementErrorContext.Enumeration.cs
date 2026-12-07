@@ -50,7 +50,7 @@ namespace PowerForge.Generated.Runtime
         }
 
         private static Action CreateLoopInterrupt(NativeContract contract, object context)
-            => () => NativeContract.Invoke(contract.CheckEnumerationInterrupts, null, context);
+            => () => contract.CheckEnumerationInterrupts(context);
 
         /// <summary>Acquires the native enumerator, including scalar fallback and acquisition-error semantics.</summary>
         internal IEnumerator? GetEnumerator(object value)
@@ -74,7 +74,7 @@ namespace PowerForge.Generated.Runtime
         internal void CheckLoopInterrupts()
         {
             ThrowIfDisposed();
-            NativeContract.Invoke(_contract.CheckEnumerationInterrupts, null, _context);
+            _contract.CheckEnumerationInterrupts(_context);
         }
 
         /// <summary>Reads the stored record without performing CLR argument or output conversion.</summary>

@@ -21,7 +21,7 @@ namespace PowerForge.Generated.Runtime
             _invocationExtent = invocationExtent;
             _handlerDepth = parent._handlerDepth;
             _preferenceTuple = _contract.CreateTuple("ErrorActionPreference",
-                NativeContract.Invoke(_contract.GetTupleValue, parent._preferenceTuple, 0));
+                NativeContract.Invoke(_contract.GetTupleValue, parent.PreferenceTuple, 0));
         }
 
         /// <summary>Creates the nested command's preference and identity scope without changing its caller's stream registrations.</summary>

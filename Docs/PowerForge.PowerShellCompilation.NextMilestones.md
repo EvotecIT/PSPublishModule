@@ -77,6 +77,20 @@ clean targets without PowerShell or .NET installed. Use the resulting
 functional and performance evidence when recommending Strict, Hybrid,
 or Package.
 
+The three installed NativeAOT applications match 12 Windows reference
+observations and six Linux reference observations. New uncached projects
+reproduce all six executable hashes across the two targets. All six Linux
+cases run on an isolated filesystem without installed PowerShell or .NET.
+Clean Windows execution remains open. The exact application inputs and
+observations are recorded in the [installed application coverage](PowerForge.PowerShellCompilation.Coverage.md#installed-strict-nativeaot-applications).
+
+`project recommend --workload-profile` verifies the selected project and
+test receipt before it uses supplied observations. The tested Linux
+application profiles select `UseStrictNative`. Their Windows profiles
+select `VerifyRuntimeFreeDelivery` pending clean target evidence. The
+starting Hybrid benchmarks select `EvaluatePackage` for all three measured
+entry paths. The throughput and allocation targets remain open.
+
 ## Delivery order
 
 | Priority | Milestone | Current state | Required outcome |
@@ -380,16 +394,129 @@ Remaining work:
 
 ## Milestone 31 — Accelerate proven workflows
 
-**Status: deferred while complete-workflow correctness is active.** The historical Fibonacci observation remains a measured workload-specific investigation. Precision work and performance promotion are pending; resume controlled measurement against qualified behavior before changing eligibility or advertising a speedup.
+**Status: measured on three qualified Hybrid workflows.** Build `e2a7e7428`
+completed 20 alternating source and installed-artifact process pairs per CPU
+group on Windows x64 with PowerShell 7.6.6. Each warm process ran three
+warmups and ten samples. Each sample repeated both declared cases 20 times.
+Import validation compared exported command names. Warm validation compared
+both declared cases on every sample. The table gives the range across the
+two CPU groups. Sampled workstation CPU load ranged from 8% to 82% during
+this run. Higher throughput and lower allocations favor the artifact.
 
-- [ ] Select hot workflows from M24–M27 and M29 and retain startup, cheap-command, and error-path controls. Compare only modes implementing the same observable contract.
+| Installed Hybrid workload | Median warm throughput vs. source | 95% lower bound | Warm allocations vs. source | First import p95 budget |
+| --- | ---: | ---: | ---: | --- |
+| DSCParser `ConvertTo-DSCObject` | 0.724–0.754× | 0.700–0.736× | 1.459× | Passed on both groups |
+| MarkdownPS `New-MDTable` | 0.578–0.608× | 0.548–0.568× | 1.244× | Passed on both groups |
+| PSSharedGoods `Convert-CountryCodeToCountry` | 0.457–0.488× | 0.439–0.458× | 1.035× | Exceeded on both groups |
+
+The same DSCParser cases on the starting build `8c7066005` measured
+0.147–0.150× warm throughput and 4.208× warm allocations. The three workloads
+still fall below the 0.90× lower-bound requirement. DSCParser and MarkdownPS
+exceed the 1.10× warm allocation ceiling. PSSharedGoods imports measured
+1,687–1,928 ms p95 against budgets of 608–643 ms.
+
+On the same pinned PSSharedGoods source, build `c9a5edec0` delivered a
+413,485-byte module script. The earlier generated script was 6,264,077
+bytes. Guarded functions now read the authored document already embedded in
+the assembly. The installed artifact passed both declared cases. A separate
+five-pair comparison of builds `1314bf244` and `b40d6cf4b` on one CPU group
+measured median PSSharedGoods first import of 1,763 ms and 1,609 ms,
+respectively.
+
+Build `4f6612832` resolves guarded registration and its detached input checks
+through the artifact's own runtime. This avoids picking up a same-named helper
+from an already loaded module. All three installed workload comparisons passed.
+In five alternating pairs on one CPU group during compiler correctness checks,
+median PSSharedGoods first import was 1.62 s on `de2fc7e52` and 1.18 s on
+`4f6612832`.
+
+The source-relative rerun on `07765903e` completed all 240 processes on
+PowerShell 7.6.6, with 20 alternating source and artifact pairs per workload
+on each CPU group. The host reported 32–100% processor load across the run.
+
+| Workload | 95% lower warm throughput bound | Warm allocations relative to source | First import budget |
+| --- | ---: | ---: | --- |
+| DSCParser `ConvertTo-DSCObject` | 0.703–0.747× | 1.404–1.406× | Passed on one group |
+| MarkdownPS `New-MDTable` | 0.537–0.595× | 1.130× | Passed on one group |
+| PSSharedGoods `Convert-CountryCodeToCountry` | 0.609–0.848× | 1.019–1.020× | Exceeded on both groups |
+
+All three workloads fell below the 0.90× warm-throughput floor. PSSharedGoods
+met the allocation budget. Its first import measured 2,044 and 3,028 ms p95
+against budgets of 991 and 1,209 ms respectively. The Hybrid performance
+gate remains open.
+
+Warm stack samples on build `07765903e` and PowerShell 7.6.6 locate different
+costs in two of the fixed workflows. In DSCParser, converting script blocks
+to delegates appeared in 72% of sampled source execution and 66% of sampled
+Hybrid execution within the workload bodies. The pinned oracle observes a new CLR
+method for each delegate literal, so sharing a delegate would change
+behavior. In MarkdownPS, hosted command regions appeared in 48% of sampled
+Hybrid execution. Within the same samples, the native stringification and
+join calls appeared in 9% and 4%, respectively. These are inclusive
+stack samples and can overlap.
+
+Build `70a5b874e` calls the native string operations directly, shares the
+captured execution frame with statement error handling, and reads and writes
+synthetic iterator slots through the SDK's tuple properties. All three
+installed workloads matched the declared source cases. In five alternating
+build pairs per workload on one CPU group, MarkdownPS allocated 1.8% less
+than `07765903e`. The median warm-throughput ratios against the earlier
+build were 1.00× for MarkdownPS and DSCParser and 0.94× for PSSharedGoods.
+PSSharedGoods first-import time had a median ratio of 0.47×, with individual
+ratios from 0.37× to 1.46×. The source-relative performance gate still
+requires a qualifying run.
+
+Build `988cdfcc9` sends records to the existing PowerShell output pipe when
+the compiled body uses its invocation's own success sink. Captures and
+other sinks still use the pipe adapter. Installed parity held for all
+three workloads. Five alternating pairs on one CPU group gave PSSharedGoods
+a median warm-throughput ratio of 1.21× relative to `70a5b874e`, with
+individual ratios from 0.88× to 1.96×. In a separate five-pair comparison
+against source on the same group, median warm-throughput ratios were 0.73×
+for PSSharedGoods, 0.67× for MarkdownPS and 0.80× for DSCParser. Median
+allocations relative to source were 1.02×, 1.11× and 1.40×, respectively.
+
+Build `c60eded04` preserves the source compiler's optimized local reads at
+hosted pipeline inputs. The three installed workflows still match their
+declared source cases. Two exploratory comparisons with `988cdfcc9` each
+used five alternating process pairs per workload on one CPU group, reversing
+the starting build in the second run. Median warm-throughput ratios were
+0.97× and 0.99× for PSSharedGoods, 1.01× and 1.04× for MarkdownPS, and
+0.94× and 1.02× for DSCParser. These comparisons leave the source-relative
+performance gate open.
+
+Build `94549334c` reuses the declaration generated at build time when it
+installs Hybrid function callbacks. It compares the complete declaration
+loaded by PowerShell before attaching the callbacks. The native SDK still
+binds parameters and compiles the declaration. All three installed workflows
+matched their declared source cases. Two five-pair comparisons with
+`c60eded04` on one CPU group used opposite starting orders. Median
+first-import allocations fell 2.5% in both PSSharedGoods runs and 3.8–4.2%
+for MarkdownPS. DSCParser was within 0.1%. PSSharedGoods median first-import
+times were 0.95× and 0.94× the previous build, with individual ratios from
+0.74× to 1.17× across the two runs. MarkdownPS median warm throughput was
+1.02× and 0.84× the previous build. The source-relative gate remains open.
+
+Build `48516e8d8` allocates failure tracking only for assignments with
+an authored sequence point whose right-hand side runs before the target.
+Inspection of the installed MarkdownPS assembly confirms the allocation
+moved behind that check. Two five-pair comparisons with `94549334c` on one
+CPU group gave median warm allocation reductions of 1.1–1.2% for MarkdownPS
+and 0.2% for DSCParser. PSSharedGoods was within 0.5%. Median MarkdownPS
+warm throughput was 0.99× and 0.97× the previous build. All three installed
+workloads matched their declared source cases.
+
+- [x] Select three unrelated workflows with installed artifact parity, reproducible import probes and timed warm cases. Freeze inputs and budgets before optimizing.
 - [ ] Use canonical IR/lowering and the boundary profiler to reduce crossings and allocations. Keep support eligibility independent from a hoped-for speedup.
 - [ ] Investigate the qualified Fibonacci standalone workflow's recursive native-call boundary: the generated Hybrid executable returned the correct result in 26.956 seconds, while the measured original PowerShell 7 launch took 0.577 seconds. Preserve identical output/error/exit behavior before optimizing or advertising a speedup.
 - [ ] Record fresh-process startup, warm throughput, allocations, peak working set, build/import time, and artifact size with pinned source, toolchain, host, target, run ID, and validated output. Include large-function/many-region compile-time and memory budgets so safe-suffix exploration cannot grow without measurement.
 - [ ] Report wins, ties, and regressions against declared budgets. Prefer another execution mode when compilation overhead dominates.
 - [ ] Consider another backend only after a measured C#/Roslyn/MSBuild limitation blocks a required outcome and the alternative can consume the same lowered contracts.
 
-**Exit gate:** three unrelated qualified workflow families have repeatable measurements and declared budgets. No language-wide speedup claim follows from a selected workload.
+**Exit gate:** the three qualified workflows each meet the first-import and
+allocation budgets and a 95% lower throughput bound of at least 0.90× their
+source on both groups. Two also reach a lower bound of 1.50×. Claims apply to
+the measured workflows and targets.
 
 ## Deferred developer tooling — authored-source debugging
 

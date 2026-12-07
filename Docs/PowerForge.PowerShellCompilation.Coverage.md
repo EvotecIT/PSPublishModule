@@ -92,12 +92,14 @@ executable and executes the emitted `Test-LocalLink` function.
 | BuildScriptVersions | `BuildScriptVersions.ps1:11` reads its parent repository directory | Run from the authored repository layout |
 | DirectoryDistributionChecker | `Common.ps1:282` uses `ShouldProcess` and its confirmation-capable host contract | Run in a PowerShell host that provides confirmation |
 | Build-MainSummaryFromZip | `AllSubHtmlSummary.Functions.ps1:631` invokes a computed script inside a function | Run the source with its required report extension present |
-| Format-SourceHygiene | `Format-SourceHygiene.ps1:44` and `:85` scan the script directory and observe a different extracted tree | Run the source for its authored directory layout |
+| Format-SourceHygiene | `Format-SourceHygiene.ps1:44` and `:85` scan the script directory and observe a different extracted tree. The unknown-parameter error also differs | Run the source for its authored directory and native argument errors |
 | convert-zip2dir | The malformed archive case at `Expand-Archive` produces the same exit code and displays a different loaded `WindowsBase.dll` path | Use the original PowerShell host when its runtime diagnostic is part of the contract |
 
-Project explain reports the source location of the first four boundaries.
-The last two are observed runtime differences after a successful build and
-installation. They are outside the matched workflow count.
+`powerforge powershell project explain --project <manifest> --output json`
+reports the first four boundaries with relative paths, lines and columns in the
+target diagnostic report. The last two differences require the source and
+installed execution comparison in [the workflow corpus](../Benchmarks/PowerShellCompilation/Corpus/README.md).
+They are outside the matched workflow count.
 
 The `Format-SourceHygiene` unknown-switch case now returns the same message
 and exit code through the source, built, and installed entry points on
@@ -195,6 +197,41 @@ files, and exit status. The Windows run uses an empty .NET lookup directory.
 The Linux run uses an isolated filesystem with the executable and its
 native OS libraries.
 [Pinned oracle tests](../PowerForge.Tests/PowerShellCompilationSemanticComposedLifecycleOracleTests.cs).
+
+## Installed Strict NativeAOT applications
+
+Three independent projects complete `init`, `analyze`, `lock`, `restore`,
+`build`, `test`, `pack` and `install` on Windows x64 and Linux x64.
+The installed artifacts from compiler revision `8c7066005de5` pass 12/12
+comparisons on Windows with PowerShell 7.6.6 and Windows PowerShell
+5.1.26100.9818, and 6/6 on Linux with PowerShell 7.6.6. The comparisons
+include standard output, standard error and exit status. The reference
+launcher uses UTF-8 and prints the message of a terminating exception.
+The comparison normalizes the platform newline.
+
+| Application | Successful input and observed behavior | Failure case | Windows x64 bytes | Linux x64 bytes |
+| --- | --- | --- | ---: | ---: |
+| [File line summary](../Examples/PowerShellCompilation/Get-FileLineSummary.ps1) | Three inventory lines and a minimum length of 8 produce three lines, two matches and 45 characters | Missing text file | 3,010,560 | 3,120,080 |
+| [CSV to text](https://github.com/fleschutz/PowerShell/blob/50082bcec78864a42527a4291b34d4af7fdb8be9/scripts/convert-csv2txt.ps1) | Quoted comma and ordinary fields are rendered in order | Missing CSV file | 3,103,744 | 3,174,112 |
+| [Multi-file report](../Benchmarks/PowerShellCompilation/Corpus/StrictApplication/Main.ps1) | Four source files and a shipped label produce `NIGHTLY INVENTORY\|56\|20\|3\|high\|resource-ok` | Explicit failure switch | 3,021,312 | 3,128,288 |
+
+Fresh, uncached projects reproduce the executable SHA-256 on each platform
+for all three applications. The Linux repeat also preserves the report-label
+bytes. The six Linux scenarios pass in an isolated Ubuntu 24.04 filesystem
+with the installed executables, their declared data and native OS libraries.
+The filesystem contains neither PowerShell nor a shared .NET runtime. The
+Windows comparisons run on the reference workstation. A separate Windows
+image without either runtime remains to be verified for these applications.
+
+For reproduction, create a fresh project for each input with
+`powerforge powershell project init <entry> --kind exe --mode Strict --framework net10.0 --rid <rid> --optimization NativeAot`.
+Use the matching build host for each RID. In the report project, declare
+`Main.ps1`, `Model.ps1`, `Aggregation.ps1` and `Report.ps1` in `sources`,
+`Main.ps1` in `entryPoint` and `report-label.txt` in `resources.include`.
+Run the project operations above and execute the installed binary from the
+test data directory. Run the report from its installed artifact directory so
+the explicit resource path addresses the delivered file. Compare both cases
+with the same source, inputs and working-directory layout on each reference host.
 
 ## Additional published Gallery packages
 

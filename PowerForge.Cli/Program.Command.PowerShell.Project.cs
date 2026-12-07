@@ -5,7 +5,7 @@ using System.Text.Json;
 internal static partial class Program
 {
     private const string PowerShellProjectUsage =
-        "Usage: powerforge powershell project <init|analyze|explain|recommend|lock|restore|build|run|watch|test|pack|install|diagnose|debug-plan> <project-or-source> [--project <powerforge.psproject.json>] [--name <name>] [--kind <exe|dll|library>] [--mode <Package|Hybrid|Strict>] [--semantic-profile <id>] [--framework <tfm>] [--rid <rid>] [--self-contained] [--emit-source] [--optimization <None|Trimmed|NativeAot>] [--target <name> ...] [--boundary-profile <profile.json>] [--offline] [--output json]";
+        "Usage: powerforge powershell project <init|analyze|explain|recommend|lock|restore|build|run|watch|test|pack|install|diagnose|debug-plan> <project-or-source> [--project <powerforge.psproject.json>] [--name <name>] [--kind <exe|dll|library>] [--mode <Package|Hybrid|Strict>] [--semantic-profile <id>] [--framework <tfm>] [--rid <rid>] [--self-contained] [--emit-source] [--optimization <None|Trimmed|NativeAot>] [--target <name> ...] [--boundary-profile <profile.json>] [--workload-profile <profile.json>] [--offline] [--output json]";
 
     private static int CommandPowerShellProject(string[] args, bool outputJson, ILogger logger)
     {
@@ -28,7 +28,7 @@ internal static partial class Program
             return WritePowerShellError(outputJson, 2, $"Unknown PowerShell project operation '{operation}'.", logger, "powershell.project");
         if (!TryValidatePowerShellArguments(
                 operationArgs,
-                new[] { "--project", "--target", "--boundary-profile", "--output" },
+                new[] { "--project", "--target", "--boundary-profile", "--workload-profile", "--output" },
                 new[] { "--offline", "--json", "--output-json" },
                 out var positionalProject,
                 out var argumentError))
@@ -44,7 +44,8 @@ internal static partial class Program
             {
                 "analyze" => service.Analyze(projectPath, targets),
                 "explain" => service.Explain(projectPath, targets),
-                "recommend" => service.Recommend(projectPath, TryGetOptionValue(operationArgs, "--boundary-profile"), targets),
+                "recommend" => service.Recommend(projectPath, TryGetOptionValue(operationArgs, "--boundary-profile"), targets,
+                    TryGetOptionValue(operationArgs, "--workload-profile")),
                 "lock" => service.Lock(projectPath, targets),
                 "restore" => service.Restore(projectPath, operationArgs.Any(static value => value.Equals("--offline", StringComparison.OrdinalIgnoreCase)), targets),
                 "build" => service.Build(projectPath, targets),

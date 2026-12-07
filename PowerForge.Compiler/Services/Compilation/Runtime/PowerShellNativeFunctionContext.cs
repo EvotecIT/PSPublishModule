@@ -1,12 +1,16 @@
 namespace PowerForge.Generated.Runtime
 {
     using System;
+    using System.Collections.Concurrent;
     using System.Management.Automation;
     using System.Management.Automation.Language;
+    using System.Runtime.CompilerServices;
 
     /// <summary>Provides compiled clauses with the active native invocation's variable and output owners.</summary>
     public sealed partial class PowerShellNativeFunctionContext : IDisposable
     {
+        private static readonly ConditionalWeakTable<string,
+            ConcurrentDictionary<(string, bool, string, int, int, int, int), VariableExpressionAst>> VariableReadSyntax = new();
         private readonly SessionState _session;
         private readonly object _executionContext;
         private readonly PowerShellNativeFunctionHost.NativeContract _contract;
@@ -28,22 +32,20 @@ namespace PowerForge.Generated.Runtime
             FunctionContext = functionContext;
             _optimized = optimized;
             _contract = PowerShellNativeFunctionHost.NativeContract.Shared;
-            _executionContext = _contract.ExecutionContext.GetValue(functionContext)
-                ?? throw new NotSupportedException("PowerShell's function execution context is unavailable.");
-            _session = _contract.SessionState.GetValue(_executionContext, null) as SessionState
-                ?? throw new NotSupportedException("PowerShell's native session is unavailable.");
-            _pipe = _contract.OutputPipe.GetValue(functionContext)
-                ?? throw new NotSupportedException("PowerShell's function output pipe is unavailable.");
-            var processor = _contract.CurrentCommandProcessor.GetValue(_executionContext, null);
-            _runtime = (processor is null ? null : _contract.ProcessorRuntime.GetValue(processor, null)) as ICommandRuntime2
-                ?? throw new NotSupportedException("PowerShell's native command runtime is unavailable.");
-            var functionScript = (ScriptBlock)functionContext.GetType().GetField("_scriptBlock",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!
-                .GetValue(functionContext)!;
-            _functionTypes = PowerShellNativeFunctionHost.InitializeFunctionTypes(functionScript, _executionContext);
+            var frame = _contract.ReadFrame(functionContext);
+            _executionContext = frame.ExecutionContext;
+            _session = frame.Session ?? throw new NotSupportedException("PowerShell's native session is unavailable.");
+            _pipe = frame.Pipe ?? throw new NotSupportedException("PowerShell's function output pipe is unavailable.");
+            _runtime = frame.Runtime ?? throw new NotSupportedException("PowerShell's native command runtime is unavailable.");
+            _functionTypes = PowerShellNativeFunctionHost.InitializeFunctionTypes(frame.Script, _executionContext);
             if (_session.Module is not null)
-                _moduleTypesOwner = PowerShellNativeFunctionHost.FindModuleTypeOwner(functionScript);
+                _moduleTypesOwner = PowerShellNativeFunctionHost.FindModuleTypeOwner(frame.Script);
         }
+
+        // Both owners observe the same native clause entry. Keep the frame, command runtime and
+        // output pipe already captured above instead of reading them again through reflection.
+        internal PowerShellStatementErrorContext CreateStatementErrorContext(string sourceName)
+            => new(FunctionContext, _executionContext, _runtime, _pipe, sourceName);
 
         /// <summary>Reads the actual variable value, including changes made by binding callbacks.</summary>
         public object? GetVariable(string name)
@@ -60,14 +62,27 @@ namespace PowerForge.Generated.Runtime
         {
             EnsureActive();
             if (directLocal && TryReadLocalValue(name, out var localValue)) return localValue;
-            var extent = PowerShellSourceExtent.Create(file, line, column, endLine, endColumn, sourceText);
-            var variable = new VariableExpressionAst(extent, name, splatted: false);
-            if (inExpandableString)
+            // Only source metadata is reusable. PowerShell still reads the current
+            // variable, scope, debugger state, and strict mode on every invocation.
+            sourceText ??= string.Empty;
+            var sites = VariableReadSyntax.GetValue(sourceText, static _ => new());
+            var site = (name, inExpandableString, file, line, column, endLine, endColumn);
+            if (!sites.TryGetValue(site, out var variable))
+                variable = sites.GetOrAdd(site, CreateVariableReadSyntax(site, sourceText));
+            return _contract.GetVariableValue(variable.VariablePath, _executionContext, variable);
+        }
+
+        private static VariableExpressionAst CreateVariableReadSyntax(
+            (string Name, bool InExpandableString, string File, int Line, int Column, int EndLine, int EndColumn) site,
+            string sourceText)
+        {
+            var extent = PowerShellSourceExtent.Create(site.File, site.Line, site.Column, site.EndLine, site.EndColumn, sourceText);
+            var variable = new VariableExpressionAst(extent, site.Name, splatted: false);
+            if (site.InExpandableString)
                 // This metadata-only parent preserves StrictMode 1's interpolation exception. It is never evaluated.
-                _contract.InterpolationContext.Invoke(new object[] { extent, "$value", "{0}", StringConstantType.DoubleQuoted,
+                PowerShellNativeFunctionHost.NativeContract.Shared.InterpolationContext.Invoke(new object[] { extent, "$value", "{0}", StringConstantType.DoubleQuoted,
                     new ExpressionAst[] { variable } });
-            return PowerShellNativeFunctionHost.Invoke(_contract.GetVariableValue, null,
-                new object[] { variable.VariablePath, _executionContext, variable });
+            return variable;
         }
 
         private bool TryReadLocalValue(string name, out object? value)
@@ -75,12 +90,8 @@ namespace PowerForge.Generated.Runtime
             value = null;
             if (!_optimized) return false;
             var localName = name.StartsWith("local:", StringComparison.OrdinalIgnoreCase) ? name.Substring(6) : name;
-            var tuple = _contract.LocalsTuple.GetValue(FunctionContext);
-            var arguments = new object[] { localName, true, null! };
-            if (!(bool)PowerShellNativeFunctionHost.Invoke(_contract.TryGetLocalVariable, tuple, arguments)!) return false;
-            // The target tuple, including AllScope exceptions, takes precedence over build-host annotations.
-            value = ((PSVariable)arguments[2]).Value;
-            return true;
+            // The active tuple, including AllScope exceptions, takes precedence over build-host annotations.
+            return _contract.TryReadLocalVariable(FunctionContext, localName, out value);
         }
 
         /// <summary>Writes through the native variable owner and its current constraints.</summary>
@@ -106,14 +117,14 @@ namespace PowerForge.Generated.Runtime
         public void SetExecutionStatus(bool succeeded)
         {
             EnsureActive();
-            _contract.ExecutionStatus.SetValue(_executionContext, succeeded, null);
+            _contract.WriteExecutionStatus(_executionContext, succeeded);
         }
 
         /// <summary>Writes one value to the active native output pipe without adding enumeration.</summary>
         public void WriteValue(object? value)
         {
             EnsureActive();
-            PowerShellNativeFunctionHost.Invoke(_contract.AddOutput, _pipe, new object[] { value! });
+            PowerShellNativeOutput.Shared.Value.AddRecord(_pipe, value);
         }
 
         /// <summary>Writes a verbose record through the invocation's native command runtime.</summary>
@@ -153,7 +164,7 @@ namespace PowerForge.Generated.Runtime
         public string Stringify(object? value)
         {
             EnsureActive();
-            return (string)PowerShellNativeFunctionHost.Invoke(_contract.Stringify, null, new object[] { _executionContext, value! })!;
+            return _contract.Stringify.Value(_executionContext, value);
         }
 
         /// <summary>Formats an interpolated value using the host binder and this invocation's variables.</summary>

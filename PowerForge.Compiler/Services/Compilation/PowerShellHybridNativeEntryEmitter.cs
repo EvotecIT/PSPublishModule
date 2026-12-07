@@ -34,9 +34,9 @@ internal static class PowerShellHybridNativeEntryEmitter
             .Append("            ").Append(method.NativeFunctionBinding.HasEnd ? "context => InvokeClause(context, 2)" : "null").AppendLine(");")
             .AppendLine("        static void InvokeClause(global::PowerForge.Generated.Runtime.PowerShellNativeFunctionContext context, int clause)")
             .AppendLine("        {");
-        PowerShellNativeCallbackSource.AppendBody(builder, "            ", method.GeneratedName, "<script>",
-            method.RequiresPowerShellStatementErrors, method.RequiresPowerShellStopping,
-            method.RequiresPowerShellStreams, method.ReturnType == typeof(void), method.ReturnType.IsArray);
+            PowerShellNativeCallbackSource.AppendBody(builder, "            ", method.GeneratedName, "<script>",
+                method.RequiresPowerShellStatementErrors, method.RequiresPowerShellStopping,
+                method.RequiresPowerShellStreams, method.ReturnType == typeof(void), method.ReturnType.IsArray, method.UsesMessageWriters);
             builder.AppendLine("        }\n    }");
         }
         return builder.AppendLine("}").ToString();

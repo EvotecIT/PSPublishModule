@@ -75,7 +75,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             "PowerForge.Compiled",
             "ClosedLocalCollectionFactoryMethods",
             "net10.0",
-            PowerShellCompilationCapabilities.HybridModule);
+            PowerShellCompilationCapabilities.HybridModule & ~PowerShellCompilationCapability.NativeFunctionBinding);
 
         var callable = Assert.Single(typed.Methods, static method => method.SourceName == "New-ClosedList");
         Assert.NotEmpty(callable.ReturnType);
@@ -455,7 +455,10 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationMode.Hybrid,
             allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(1, result.Manifest!.PromotedTypedRegions);
+        var caller = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, static unit => unit.Name == "Get-ClosedList");
+        Assert.True(caller.EmittedClrMethod);
+        Assert.True(caller.UsesNativeFunctionBinding);
+        Assert.False(caller.RetainedHostedSource);
 
         const string probe = """
             $faults = @()

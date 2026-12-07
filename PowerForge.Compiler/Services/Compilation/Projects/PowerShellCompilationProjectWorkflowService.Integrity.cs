@@ -103,6 +103,7 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
         return new ValidatedProjectBuild(
             receipt,
             manifest,
+            currentPlan,
             outputRoot,
             artifactPath,
             actualFiles,
@@ -361,6 +362,7 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
         internal ValidatedProjectBuild(
             PowerShellCompilationBuildResult receipt,
             PowerShellCompilationArtifactManifest manifest,
+            PowerShellCompilationPlan plan,
             string outputRoot,
             string artifactPath,
             QualifiedProjectFile[] files,
@@ -368,6 +370,7 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
         {
             Receipt = receipt;
             Manifest = manifest;
+            Plan = plan;
             OutputRoot = outputRoot;
             ArtifactPath = artifactPath;
             Files = files;
@@ -376,6 +379,7 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
 
         internal PowerShellCompilationBuildResult Receipt { get; }
         internal PowerShellCompilationArtifactManifest Manifest { get; }
+        internal PowerShellCompilationPlan Plan { get; }
         internal string OutputRoot { get; }
         internal string ArtifactPath { get; }
         internal QualifiedProjectFile[] Files { get; }

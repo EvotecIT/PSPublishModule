@@ -44,18 +44,21 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationArtifactKind.BinaryModule, PowerShellCompilationMode.Hybrid);
         if (fullModule)
             Assert.Equal(284, resolved.SourceFiles.Length);
-        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
-            resolved.SourcePath, fixture.OutputPath, "Generated.CompleteRegistry", resolved.Kind,
-            resolved.Mode, allowUnreviewedDependencyResolution: true)
+        var spec = new PowerShellCompilationBuildSpec(resolved.SourcePath, fixture.OutputPath, "Generated.CompleteRegistry",
+            resolved.Kind, resolved.Mode, allowUnreviewedDependencyResolution: true)
         {
             TargetFramework = framework,
+            SemanticProfileId = framework == "net472" ? PowerShellCompilationSemanticOracleCatalog.WindowsPowerShell51ProfileId :
+                PowerShellCompilationSemanticOracleCatalog.PowerShell76ProfileId,
             CompilationSourcePaths = resolved.CompilationSourceFiles,
             RuntimeSourcePaths = resolved.SourceFiles,
             ModuleManifestPath = resolved.ModuleManifestPath
-        });
+        };
+        var result = new PowerShellCompilationArtifactBuilder().Build(spec);
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         var units = result.Manifest!.UnitDispositionLedger!.Entries;
-        var plan = new PowerShellCompilationAnalyzer().Analyze(resolved, resolved.Mode, framework);
+        var plan = new PowerShellCompilationAnalyzer(Array.Empty<PowerShellCompilationCommandProviderContract>(), spec.SemanticProfileId)
+            .Analyze(resolved, resolved.Mode, framework);
         var explanation = PowerShellCompilationExplainShaper.CreateFinalExplanation(resolved, plan, framework);
         foreach (var unit in units.Where(unit => unit.RegionGraph is not null))
         {

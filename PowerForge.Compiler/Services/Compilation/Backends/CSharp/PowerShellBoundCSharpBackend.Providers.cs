@@ -11,6 +11,7 @@ internal sealed partial class PowerShellBoundCSharpBackend
         Func<string, string> getTemporaryIdentifier,
         string? successOutputSink)
     {
+        if (stream.Kind != PowerShellStreamCommandKind.Success) _usesMessageWriters = true;
         var successSink = successOutputSink ?? "__writeOutput";
         if (stream.OutputBinding != PowerShellOutputBindingKind.Default)
         {

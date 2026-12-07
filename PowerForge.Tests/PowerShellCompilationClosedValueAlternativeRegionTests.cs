@@ -47,11 +47,23 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Export-ModuleMember -Function Test-ConditionalValue
         """;
 
+    private static readonly string GuardedClosedValueAlternativeModule = ClosedValueAlternativeModule.Replace(
+        "$beforeType = if ($null -eq $Value) { '<null>' } else { $Value.GetType().FullName }",
+        """
+        class ConditionalShapeObserver {
+            static [string] Read([object] $value) {
+                if ($null -eq $value) { return '<null>' }
+                return $value.GetType().FullName
+            }
+        }
+        $beforeType = [ConditionalShapeObserver]::Read($Value)
+        """, StringComparison.Ordinal);
+
     [Fact]
     [Trait("Category", "PowerShellCompilerGate")]
     public void Transpile_ClosedScalarVectorAlternativeCarriesExactBranchContracts()
     {
-        using var fixture = ArtifactFixture.Create(ClosedValueAlternativeModule, ".psm1");
+        using var fixture = ArtifactFixture.Create(GuardedClosedValueAlternativeModule, ".psm1");
         var typed = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(
             new[] { fixture.ScriptPath }, "PowerForge.Compiled", "ClosedValueAlternativeMethods", "net10.0",
             PowerShellCompilationCapabilities.HybridModule);
@@ -105,7 +117,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 
     private static void AssertClosedScalarVectorAlternative(string framework, string host, bool completeFunction)
     {
-        var source = completeFunction ? ClosedValueAlternativeModule.Replace("data RetainedBarrier { }", "", StringComparison.Ordinal) : ClosedValueAlternativeModule;
+        var source = completeFunction ? ClosedValueAlternativeModule.Replace("data RetainedBarrier { }", "", StringComparison.Ordinal) : GuardedClosedValueAlternativeModule;
         using var fixture = ArtifactFixture.Create(source, ".psm1");
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
             fixture.ScriptPath,
@@ -115,14 +127,19 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationMode.Hybrid,
             allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
+        var unit = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, entry => entry.Name == "Test-ConditionalValue");
         if (completeFunction)
         {
-            var unit = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, entry => entry.Name == "Test-ConditionalValue");
             Assert.True(unit.EmittedClrMethod);
             Assert.True(unit.UsesNativeFunctionBinding);
             Assert.False(unit.RetainedHostedSource);
         }
-        else Assert.Equal(1, result.Manifest!.PromotedTypedRegions);
+        else
+        {
+            Assert.True(unit.RetainedHostedSource);
+            Assert.False(unit.EmittedClrMethod);
+            Assert.Equal(1, result.Manifest!.PromotedTypedRegions);
+        }
 
         const string probe = """
             $cases = @(

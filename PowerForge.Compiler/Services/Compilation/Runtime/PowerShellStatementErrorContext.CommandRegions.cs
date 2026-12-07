@@ -46,7 +46,7 @@ namespace PowerForge.Generated.Runtime
                 if (_handlerDepth != 0) _contract.PropagateExceptions.SetValue(_context, true, null);
                 var variables = new List<PSVariable>
                 {
-                    new PSVariable("ErrorActionPreference", NativeContract.Invoke(_contract.GetTupleValue, _preferenceTuple, 0))
+                    new PSVariable("ErrorActionPreference", NativeContract.Invoke(_contract.GetTupleValue, PreferenceTuple, 0))
                 };
                 NativeContract.Invoke(region.InvokeWithPipe, script, true, region.CurrentErrorPipe,
                     null, null, null, outputPipe, null, false, variables, null, arguments);
