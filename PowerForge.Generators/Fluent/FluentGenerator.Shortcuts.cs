@@ -196,7 +196,7 @@ namespace PowerForge.Generators.Fluent {
                                 INamedTypeSymbol[] emitters = BaseTypes(_type).Skip(1).Where(owner => IsGeneratingMutatorBase(owner)
                                     && _emitter.MutatorGenerated(owner, signature, method, declaring)).ToArray();
                                 if (emitters.Any(CanInheritMutatorFrom)) {
-                                    _mutated.Add(signature);
+                                    MarkMutated(name, method);
                                     AppendInheritedMutatorDefault(method, name);
                                 } else if (!covered || emitters.Length > 0) {
                                     AppendMutator(method, name);

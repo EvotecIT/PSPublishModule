@@ -410,7 +410,8 @@ namespace PowerForge.Generators.Fluent {
                 // A property first declared by a generated base that can be derived from (overrides included) is covered by the
                 // base's generic methods; generating it again would make calls ambiguous. That base may be in a referenced library
                 // that generated its own methods. A sealed type gets non-generic copies of an abstract base's methods only when the
-                // base is in another namespace, where a caller importing the sealed type's namespace would not see them.
+                // base is in another namespace, where a caller importing the sealed type's namespace would not see them, or when
+                // the base generated nothing for the property or a method for another type (an override returning a derived type).
                 private bool CoveredByBase(IPropertySymbol property, bool includeHiddenInline = false) {
                     IPropertySymbol origin = OriginalProperty(property);
                     INamedTypeSymbol owner = origin.ContainingType;
@@ -423,11 +424,15 @@ namespace PowerForge.Generators.Fluent {
                     }
                     return !SymbolEqualityComparer.Default.Equals(owner, _type) && !owner.IsSealed
                         && (_types.Contains(owner.OriginalDefinition, SymbolEqualityComparer.Default) || _emitter.GeneratedSignatures(owner.OriginalDefinition) != null)
-                        && (IsCandidate(owner) || IsNestedFluent(owner) || !_type.IsSealed || SameNamespace(owner));
+                        && (!ReusedOnlyInNamespace(owner) || SameNamespace(owner) && !HasNoFluent(origin)
+                            && SymbolEqualityComparer.Default.Equals(property.Type, origin.Type));
                 }
 
                 private bool SameNamespace(INamedTypeSymbol owner) =>
                     SymbolEqualityComparer.Default.Equals(owner.ContainingNamespace, _type.ContainingNamespace);
+
+                // A sealed type that would otherwise repeat an abstract base's methods, and reuses them because both share a namespace.
+                private bool ReusedOnlyInNamespace(INamedTypeSymbol owner) => _type.IsSealed && !IsCandidate(owner) && !IsNestedFluent(owner);
 
                 internal HashSet<string> Generated => _generated;
 
