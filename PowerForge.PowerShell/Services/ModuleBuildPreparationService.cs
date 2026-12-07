@@ -1276,12 +1276,6 @@ internal sealed class ModuleBuildPreparationService
         }
     }
 
-    private static string? MakeRelativeForProjectRoot(string projectRoot, string? path)
-        => ModuleBuildPathPolicy.MakeRelativeForProjectRoot(projectRoot, path);
-
-    private static string? MakeRelativeForProjectRoot(string projectRoot, string? path, bool preserveExternalRooted)
-        => ModuleBuildPathPolicy.MakeRelativeForProjectRoot(projectRoot, path, preserveExternalRooted);
-
     private static string? MakeRelativeForProjectRoot(string projectRoot, string? path, bool preserveExternalRooted, string workspaceRoot)
         => ModuleBuildPathPolicy.MakeRelativeForProjectRoot(projectRoot, path, preserveExternalRooted, workspaceRoot);
 
@@ -1307,9 +1301,6 @@ internal sealed class ModuleBuildPreparationService
         => options.Keys
             .Where(key => PackageBuildOptionPathNames.Contains(key))
             .ToArray();
-
-    private static string[] MakePathsRelativeForProjectRoot(string projectRoot, string[]? paths, bool preserveExternalRooted = false)
-        => ModuleBuildPathPolicy.MakePathsRelativeForProjectRoot(projectRoot, paths, preserveExternalRooted);
 
     private static string[] MakePathsRelativeForProjectRoot(string projectRoot, string[]? paths, bool preserveExternalRooted, string workspaceRoot)
         => ModuleBuildPathPolicy.MakePathsRelativeForProjectRoot(projectRoot, paths, preserveExternalRooted, workspaceRoot);

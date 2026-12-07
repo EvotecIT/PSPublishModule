@@ -208,20 +208,6 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
         return candidate;
     }
 
-    private static void RequireManifestPathMatch(
-        string projectRoot,
-        string artifactPath,
-        string manifestArchive,
-        string manifestExecutable,
-        bool allowOutsideProjectRoot)
-    {
-        var candidates = new[] { manifestArchive, manifestExecutable }
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Select(value => ResolveManifestPath(projectRoot, value, allowOutsideProjectRoot));
-        if (!candidates.Any(candidate => PathsEqual(candidate, artifactPath)))
-            throw Invalid("Requested portable artifact is not the archive or executable recorded by the selected manifest entry.");
-    }
-
     private static void EnsurePathWithinDirectory(string directory, string path, string label)
     {
         string root = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -390,18 +376,6 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
 
     private static int ReadInt32(JsonElement element, string name) =>
         TryGet(element, name, out JsonElement value) && value.TryGetInt32(out int result) ? result : 0;
-
-    private static string[] ReadStringArray(JsonElement element, string name)
-    {
-        if (!TryGet(element, name, out JsonElement value))
-            return Array.Empty<string>();
-        if (value.ValueKind != JsonValueKind.Array)
-            throw Invalid($"PowerForge manifest property '{name}' must be an array.");
-        return value.EnumerateArray().Select(item =>
-            item.ValueKind == JsonValueKind.String
-                ? item.GetString() ?? string.Empty
-                : throw Invalid($"PowerForge manifest property '{name}' must contain only strings.")).ToArray();
-    }
 
     private static bool TryGet(JsonElement element, string name, out JsonElement value)
     {

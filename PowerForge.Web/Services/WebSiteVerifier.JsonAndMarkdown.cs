@@ -364,38 +364,6 @@ public static partial class WebSiteVerifier
         return parent + "/" + normalized;
     }
 
-    private static string? ResolveCollectionRootForFile(string rootPath, string input, string filePath)
-    {
-        if (string.IsNullOrWhiteSpace(input))
-            return null;
-
-        var full = Path.IsPathRooted(input) ? input : Path.Combine(rootPath, input);
-        if (!full.Contains('*'))
-            return Path.GetFullPath(full);
-
-        var normalized = full.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
-        var parts = normalized.Split('*');
-        if (parts.Length != 2)
-            return Path.GetFullPath(full);
-
-        var basePath = parts[0].TrimEnd(Path.DirectorySeparatorChar);
-        var tail = parts[1].TrimStart(Path.DirectorySeparatorChar);
-        if (string.IsNullOrWhiteSpace(basePath) || string.IsNullOrWhiteSpace(tail))
-            return Path.GetFullPath(full);
-
-        if (!filePath.StartsWith(basePath, FileSystemPathComparison))
-            return Path.GetFullPath(full);
-
-        var relative = Path.GetRelativePath(basePath, filePath);
-        var segments = relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Length == 0)
-            return Path.GetFullPath(full);
-
-        var wildcardSegment = segments[0];
-        var candidate = Path.Combine(basePath, wildcardSegment, tail);
-        return Path.GetFullPath(candidate);
-    }
-
     private static string ReplaceProjectPlaceholder(string output, string? projectSlug)
     {
         if (string.IsNullOrWhiteSpace(output))
@@ -417,30 +385,6 @@ public static partial class WebSiteVerifier
         }
 
         return null;
-    }
-
-    private static IEnumerable<string> EnumerateCollectionFilesWithWildcard(string path)
-    {
-        var normalized = path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
-        var parts = normalized.Split('*');
-        if (parts.Length != 2)
-            return Array.Empty<string>();
-
-        var basePath = parts[0].TrimEnd(Path.DirectorySeparatorChar);
-        var tail = parts[1].TrimStart(Path.DirectorySeparatorChar);
-        if (!Directory.Exists(basePath))
-            return Array.Empty<string>();
-
-        var results = new List<string>();
-        foreach (var dir in Directory.GetDirectories(basePath))
-        {
-            var candidate = string.IsNullOrEmpty(tail) ? dir : Path.Combine(dir, tail);
-            if (!Directory.Exists(candidate))
-                continue;
-            results.AddRange(Directory.EnumerateFiles(candidate, "*.md", SearchOption.AllDirectories));
-        }
-
-        return results;
     }
 
 }

@@ -485,12 +485,6 @@ public sealed class AuthenticodeSigningService
         }
     }
 
-    private PSObject? InvokeSingle(string commandName, Action<PowerShell> configure)
-    {
-        var result = InvokeMany(commandName, configure);
-        return result.FirstOrDefault();
-    }
-
     private IReadOnlyList<PSObject> InvokeMany(string commandName, Action<PowerShell> configure, Func<PowerShell>? createPowerShell = null)
     {
         using var ps = (createPowerShell ?? CreatePowerShell)();

@@ -639,18 +639,6 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
         }
     }
 
-    private static string[] EnumeratePortableSigningFiles(string outputDirectory, DotNetPublishSignOptions sign)
-    {
-        var paths = new List<string>();
-        paths.AddRange(Directory.EnumerateFiles(outputDirectory, "*.exe", SearchOption.AllDirectories));
-        if (sign.IncludeDlls)
-            paths.AddRange(Directory.EnumerateFiles(outputDirectory, "*.dll", SearchOption.AllDirectories));
-        return paths.Select(Path.GetFullPath)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-    }
-
     private static string[] ResolvePortableSignaturePaths(
         string projectRoot,
         IEnumerable<string>? values,
@@ -667,9 +655,6 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
             throw Invalid($"Portable {label}s must be unique.");
         return paths;
     }
-
-    private static bool SamePhysicalPathSet(IReadOnlyCollection<string> left, IReadOnlyCollection<string> right) =>
-        left.Count == right.Count && left.All(path => right.Any(candidate => PathsEqual(path, candidate)));
 
     private static void ValidateRequestedPortableSignaturePaths(
         IEnumerable<string>? requestedValues,

@@ -1012,15 +1012,6 @@ public sealed class ManagedScriptResourceService
         }
     }
 
-    private static bool RequiresExactVersionNormalization(string version)
-    {
-        var prereleaseIndex = version.IndexOf('-');
-        var core = prereleaseIndex >= 0
-            ? version.Substring(0, prereleaseIndex)
-            : version;
-        return core.Split(new[] { '.' }, StringSplitOptions.RemoveEmptyEntries).Length < 3;
-    }
-
     private static string NormalizePackagePath(string path)
         => path.Replace('\\', '/').Trim('/');
 

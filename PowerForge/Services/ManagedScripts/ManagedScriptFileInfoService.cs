@@ -686,18 +686,6 @@ public sealed class ManagedScriptFileInfoService
         return EnsureScriptHelpSeparator(helpBlock.Remove(group.Index, group.Length).Insert(group.Index, replacement));
     }
 
-    private static string RenderGeneratedDescription(string description)
-    {
-        var builder = new StringBuilder();
-        builder.AppendLine("<#");
-        builder.AppendLine();
-        builder.AppendLine(".DESCRIPTION");
-        builder.AppendLine(description);
-        builder.AppendLine();
-        builder.AppendLine("#>");
-        return EnsureScriptHelpSeparator(builder.ToString());
-    }
-
     private static string NormalizeHelpForParsing(string helpBlock)
     {
         if (!IsLineCommentHelpBlock(helpBlock))

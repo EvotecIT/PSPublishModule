@@ -5,10 +5,6 @@ using System.Text.Json;
 
 internal static partial class Program
 {
-    static void WriteLogTail(BufferedLogger buffer, ILogger logger, int maxEntries = 80)
-    {
-        new BufferedLogSupportService().WriteTail(buffer.Entries, logger, maxEntries);
-    }
 
     static void WriteDotNetPublishFailureDetails(DotNetPublishResult result, ILogger logger)
     {
@@ -566,94 +562,6 @@ internal static partial class Program
             .Select(s => s.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-    }
-
-    static void ApplyDotNetPublishPlanOverrides(
-        DotNetPublishPlan plan,
-        string[] overrideTargets,
-        string[] overrideRids,
-        string[] overrideFrameworks,
-        DotNetPublishStyle[] overrideStyles)
-    {
-        if (plan is null) throw new ArgumentNullException(nameof(plan));
-
-        var targets = (plan.Targets ?? Array.Empty<DotNetPublishTargetPlan>())
-            .Where(t => t is not null)
-            .ToArray();
-        var changed = false;
-
-        if (overrideTargets is { Length: > 0 })
-        {
-            var selected = new HashSet<string>(overrideTargets.Where(s => !string.IsNullOrWhiteSpace(s)), StringComparer.OrdinalIgnoreCase);
-            var missing = selected.Where(n => targets.All(t => !t.Name.Equals(n, StringComparison.OrdinalIgnoreCase))).ToArray();
-            if (missing.Length > 0)
-                throw new ArgumentException($"Unknown target(s): {string.Join(", ", missing)}", nameof(overrideTargets));
-
-            targets = targets.Where(t => selected.Contains(t.Name)).ToArray();
-            if (targets.Length == 0)
-                throw new ArgumentException("No targets selected.", nameof(overrideTargets));
-
-            plan.Targets = targets;
-            if (plan.Installers is { Length: > 0 })
-            {
-                plan.Installers = plan.Installers
-                    .Where(i =>
-                        i is not null
-                        && (string.IsNullOrWhiteSpace(i.PrepareFromTarget)
-                            || selected.Contains(i.PrepareFromTarget)))
-                    .ToArray();
-                foreach (var installer in plan.Installers)
-                    DotNetPublishPipelineRunner.RetainSelectedAdditionalPublishTargets(installer.Versioning, selected);
-            }
-            changed = true;
-        }
-
-        if (overrideRids is { Length: > 0 })
-        {
-            foreach (var t in targets)
-            {
-                if (t.Publish is null) continue;
-                t.Publish.Runtimes = overrideRids;
-            }
-            changed = true;
-        }
-
-        if (overrideFrameworks is { Length: > 0 })
-        {
-            var frameworks = overrideFrameworks
-                .Where(s => !string.IsNullOrWhiteSpace(s))
-                .Select(s => s.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-
-            if (frameworks.Length == 0)
-                throw new ArgumentException("Frameworks must not be empty.", nameof(overrideFrameworks));
-
-            var tfm = frameworks[0];
-            foreach (var t in targets)
-            {
-                if (t.Publish is null) continue;
-                t.Publish.Framework = tfm;
-                t.Publish.Frameworks = frameworks;
-            }
-            changed = true;
-        }
-
-        if (overrideStyles is { Length: > 0 })
-        {
-            var styles = overrideStyles.Distinct().ToArray();
-            var style = styles[0];
-            foreach (var t in targets)
-            {
-                if (t.Publish is null) continue;
-                t.Publish.Style = style;
-                t.Publish.Styles = styles;
-            }
-            changed = true;
-        }
-
-        if (changed)
-            RebuildDotNetPublishPlanSteps(plan);
     }
 
     static void RebuildDotNetPublishPlanSteps(DotNetPublishPlan plan)

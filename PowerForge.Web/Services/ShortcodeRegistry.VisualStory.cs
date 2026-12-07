@@ -267,12 +267,6 @@ internal static partial class ShortcodeDefaults
         return relativePath.Length > 0 && !Path.IsPathRooted(relativePath);
     }
 
-    private static bool PathsEqual(string left, string right)
-        => string.Equals(
-            Path.GetFullPath(left),
-            Path.GetFullPath(right),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-
     private static string JoinVisualStoryUrl(string baseUrl, string path)
     {
         var encodedPath = string.Join(

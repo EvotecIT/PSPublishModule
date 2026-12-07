@@ -2329,17 +2329,6 @@ internal static partial class WebPipelineRunner
         return null;
     }
 
-    private static string? ResolveProjectDownloadsValue(ProjectCatalogEntry project)
-    {
-        if (project.Metrics?.Downloads?.Total > 0)
-            return project.Metrics.Downloads.Total.ToString();
-        if (project.Metrics?.PowerShellGallery?.TotalDownloads > 0)
-            return project.Metrics.PowerShellGallery.TotalDownloads.ToString();
-        if (project.Metrics?.NuGet?.TotalDownloads > 0)
-            return project.Metrics.NuGet.TotalDownloads.ToString();
-        return null;
-    }
-
     private static (string Label, long? Value) ResolveProjectDownloadsPresentation(ProjectCatalogEntry project)
     {
         var total = project.Metrics?.Downloads?.Total > 0 ? project.Metrics.Downloads.Total : 0;

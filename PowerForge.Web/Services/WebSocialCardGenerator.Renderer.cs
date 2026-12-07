@@ -642,11 +642,6 @@ internal static partial class WebSocialCardGenerator
                (OperatingSystem.IsLinux() ? 0 : GetScaledPixels(state.Width, state.Height, 2, 1));
     }
 
-    private static void AppendSeparator(StringBuilder svg, SocialCardRenderState state, int x, int y, int width)
-    {
-        svg.AppendLine($@"  <rect x=""{x}"" y=""{y}"" width=""{width}"" height=""1"" fill=""{state.Palette.SurfaceStroke}"" fill-opacity=""0.3""/>");
-    }
-
     private static bool HasMetrics(SocialCardRenderState state) => state.Metrics.Count > 0;
 
     private static int GetMetricRowHeight(SocialCardRenderState state)
@@ -1427,33 +1422,6 @@ internal static partial class WebSocialCardGenerator
         svg.AppendLine($@"  <line x1=""{panel.X + outlineInset}"" y1=""{panel.Y + panel.Height - outlineInset}"" x2=""{panel.X + panel.Width - outlineInset}"" y2=""{panel.Y + outlineInset}"" stroke=""{state.Palette.AccentSoft}"" stroke-opacity=""0.10"" stroke-width=""{Math.Max(2, panel.Width / 48)}""/>");
     }
 
-    private static List<string> BuildReferenceLines(SocialCardRenderState state, int maxChars = 32)
-    {
-        var routeMaxChars = Math.Max(12, maxChars - "namespace ".Length - 1);
-        var route = TrimSingleLine(state.FooterLabel.Trim('/').Replace('/', '.'), routeMaxChars);
-        if (string.IsNullOrWhiteSpace(route))
-            route = "api.reference";
-
-        var titleTokens = NormalizeDisplayTextForWrap(state.Title)
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Take(4)
-            .ToArray();
-        var signatureMaxChars = Math.Max(12, maxChars - "public sealed class ".Length);
-        var signature = titleTokens.Length == 0
-            ? "Invoke.Reference()"
-            : string.Concat(titleTokens.Select(static token => char.ToUpperInvariant(token[0]) + token[1..])) + "()";
-
-        var commentMaxChars = Math.Max(8, maxChars - 2);
-        return
-        [
-            TrimSingleLine($"namespace {route};", maxChars),
-            TrimSingleLine($"public sealed class {TrimSingleLine(signature, signatureMaxChars)}", maxChars),
-            "{",
-            TrimSingleLine("  // docs, examples, and parameters", commentMaxChars),
-            "}"
-        ];
-    }
-
     private static string BuildMonogram(string eyebrow, string badge)
     {
         var value = NormalizeDisplayTextForWrap(eyebrow);
@@ -1467,14 +1435,6 @@ internal static partial class WebSocialCardGenerator
             return string.Concat(tokens[0][0], tokens[1][0]).ToUpperInvariant();
 
         return tokens[0].Length >= 2 ? tokens[0][..2].ToUpperInvariant() : tokens[0].ToUpperInvariant();
-    }
-
-    private static int MeasurePillWidth(string text, int fontSize, int minimumWidth, int maximumWidth)
-    {
-        return Math.Clamp(
-            EstimateTextWidth(TrimSingleLine(text, 56), fontSize, glyphFactor: 0.58) + GetScaledPixels(1200, 630, 34, 22),
-            minimumWidth,
-            maximumWidth);
     }
 
     // ── Image compositing (PNG pass) ───────────────────────────────────
