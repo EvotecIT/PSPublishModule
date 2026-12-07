@@ -12,7 +12,7 @@ public sealed class ArtefactBuilderPackagingDestinationTests
         {
             string stagingRoot = Directory.CreateDirectory(Path.Combine(root, "staging")).FullName;
             string destinationRoot = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
-            if (FrameworkCompatibility.GetPathStringComparisonForPath(destinationRoot) !=
+            if (PathComparison.ForPath(destinationRoot) !=
                 StringComparison.OrdinalIgnoreCase)
             {
                 return;

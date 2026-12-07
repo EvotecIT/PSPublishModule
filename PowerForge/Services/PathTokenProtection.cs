@@ -20,7 +20,7 @@ internal static class PathTokenProtection
     internal static string GetRelativePath(string relativeTo, string path)
     {
         var protectedPath = Protect(path, out var placeholders);
-        var relativePath = FrameworkCompatibility.GetRelativePath(relativeTo, protectedPath);
+        var relativePath = PathNormalization.GetRelativePath(relativeTo, protectedPath);
         return Restore(relativePath, placeholders);
     }
 

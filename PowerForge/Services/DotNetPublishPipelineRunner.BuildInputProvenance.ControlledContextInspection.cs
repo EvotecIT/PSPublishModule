@@ -155,7 +155,7 @@ public sealed partial class DotNetPublishPipelineRunner
                              environment.TryGetValue("NUGET_PACKAGES", out string? environmentRoot) ? environmentRoot : null })
                 {
                     if (string.IsNullOrWhiteSpace(root) || !Path.IsPathRooted(root!) || !IsSameOrBelowBuildInputPath(path, root!)) continue;
-                    string[] segments = FrameworkCompatibility.GetRelativePath(root!, path).Replace('\\', '/').Split('/');
+                    string[] segments = PathNormalization.GetRelativePath(root!, path).Replace('\\', '/').Split('/');
                     if (segments.Length <= 2 || !trustedIdentities.TryGetValue(segments[0] + "|" + segments[1], out string? hash)) continue;
                     string archiveName = segments[0] + "." + segments[1] + ".nupkg";
                     string? archivePath = Directory.EnumerateFiles(Path.Combine(outputRoot, "packages-source"), "*.nupkg")

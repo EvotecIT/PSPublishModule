@@ -107,7 +107,7 @@ public sealed partial class AppleAppArchiveService
                 var packageSourceRoot =
                     AppleSwiftPackageBuildSnapshot.ResolveRepositoryRoot(
                         projectPath);
-                var packageSourceComparison = FrameworkCompatibility.GetPathStringComparison(
+                var packageSourceComparison = PathComparison.ForDirectory(
                     Path.GetPathRoot(packageSourceRoot) ?? packageSourceRoot);
                 packageSnapshot = await AppleSwiftPackageBuildSnapshot.CreateAsync(
                         _processRunner,

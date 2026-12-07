@@ -71,7 +71,7 @@ internal static class DocumentationExternalHelpAliasWriter
         var directory = Path.GetDirectoryName(Path.GetFullPath(externalHelpFilePath))!;
         var culture = new DirectoryInfo(directory).Name;
         var stagingRoot = Directory.GetParent(directory)?.FullName ?? directory;
-        var pathComparison = FrameworkCompatibility.GetPathStringComparison(stagingRoot);
+        var pathComparison = PathComparison.ForDirectory(stagingRoot);
         var pathComparer = pathComparison == StringComparison.Ordinal
             ? StringComparer.Ordinal
             : StringComparer.OrdinalIgnoreCase;
@@ -183,7 +183,7 @@ internal static class DocumentationExternalHelpAliasWriter
         var content = new HashSet<string>(StringComparer.Ordinal);
         var fullRoot = Path.GetFullPath(rootDirectory)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var pathComparison = FrameworkCompatibility.GetPathStringComparison(fullRoot);
+        var pathComparison = PathComparison.ForDirectory(fullRoot);
         var preferredFileName = Path.GetFileName(primaryFileName ?? string.Empty);
 
         foreach (var path in EnumerateFilesWithoutDirectoryLinks(rootDirectory)
@@ -222,7 +222,7 @@ internal static class DocumentationExternalHelpAliasWriter
 
     private static string[] GetNestedModuleRoots(string rootDirectory, string? moduleName = null)
     {
-        var pathComparison = FrameworkCompatibility.GetPathStringComparison(rootDirectory);
+        var pathComparison = PathComparison.ForDirectory(rootDirectory);
         var pathComparer = pathComparison == StringComparison.Ordinal
             ? StringComparer.Ordinal
             : StringComparer.OrdinalIgnoreCase;
@@ -247,7 +247,7 @@ internal static class DocumentationExternalHelpAliasWriter
     private static HashSet<string> GetNestedModuleOwnedAssemblyPaths(string rootDirectory)
     {
         var fullRoot = Path.GetFullPath(rootDirectory);
-        var pathComparison = FrameworkCompatibility.GetPathStringComparison(fullRoot);
+        var pathComparison = PathComparison.ForDirectory(fullRoot);
         var pathComparer = pathComparison == StringComparison.Ordinal
             ? StringComparer.Ordinal
             : StringComparer.OrdinalIgnoreCase;
@@ -287,7 +287,7 @@ internal static class DocumentationExternalHelpAliasWriter
         if (manifest is null) yield break;
         var manifestDirectory = Path.GetDirectoryName(Path.GetFullPath(manifestPath));
         if (string.IsNullOrWhiteSpace(manifestDirectory)) yield break;
-        var pathComparison = FrameworkCompatibility.GetPathStringComparison(rootDirectory);
+        var pathComparison = PathComparison.ForDirectory(rootDirectory);
         var pathComparer = pathComparison == StringComparison.Ordinal
             ? StringComparer.Ordinal
             : StringComparer.OrdinalIgnoreCase;
@@ -442,7 +442,7 @@ internal static class DocumentationExternalHelpAliasWriter
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         if (!IsPathWithinRoot(fullRoot, current)) return true;
 
-        var pathComparison = FrameworkCompatibility.GetPathStringComparison(fullRoot);
+        var pathComparison = PathComparison.ForDirectory(fullRoot);
         while (!string.Equals(current, fullRoot, pathComparison))
         {
             try
@@ -572,7 +572,7 @@ internal static class DocumentationExternalHelpAliasWriter
         var fullRoot = Path.GetFullPath(root)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var fullPath = Path.GetFullPath(path);
-        var pathComparison = FrameworkCompatibility.GetPathStringComparison(fullRoot);
+        var pathComparison = PathComparison.ForDirectory(fullRoot);
         return string.Equals(fullRoot, fullPath, pathComparison) ||
                fullPath.StartsWith(fullRoot + Path.DirectorySeparatorChar, pathComparison);
     }

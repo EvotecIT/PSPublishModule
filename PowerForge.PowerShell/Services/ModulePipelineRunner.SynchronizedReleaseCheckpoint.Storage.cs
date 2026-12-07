@@ -64,7 +64,7 @@ public sealed partial class ModulePipelineRunner
         if (!string.Equals(
                 canonicalProjectRoot,
                 filesystemRoot,
-                FrameworkCompatibility.PathStringComparison()))
+                PathComparison.Platform))
         {
             canonicalProjectRoot = canonicalProjectRoot.TrimEnd(
                 Path.DirectorySeparatorChar,

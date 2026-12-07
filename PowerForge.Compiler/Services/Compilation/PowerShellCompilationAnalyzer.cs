@@ -77,7 +77,7 @@ public sealed partial class PowerShellCompilationAnalyzer
         var ast = document.SyntaxRoot;
         var tokens = document.Tokens;
         var errors = document.Errors;
-        var relativePath = FrameworkCompatibility.GetRelativePath(basePath, file);
+        var relativePath = PathNormalization.GetRelativePath(basePath, file);
         if (errors.Length > 0)
         {
             var diagnostics = errors.Select(error => CreateDiagnostic(

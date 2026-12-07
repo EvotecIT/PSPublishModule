@@ -61,7 +61,7 @@ public sealed partial class BenchmarkEvidenceCatalogService
                 string.Equals(
                     existingArtifactPath,
                     artifactPath,
-                    FrameworkCompatibility.GetPathStringComparison(artifactPath));
+                    PathComparison.ForDirectory(artifactPath));
             bool existingContentOwnsDestination =
                 string.IsNullOrWhiteSpace(existing.ArtifactDestinationSha256) &&
                 !string.IsNullOrWhiteSpace(existingArtifactHash) &&
@@ -89,7 +89,7 @@ public sealed partial class BenchmarkEvidenceCatalogService
         string catalogDirectory = Path.GetDirectoryName(catalogPath)
                                   ?? throw new InvalidOperationException(
                                       $"Unable to determine the evidence catalog directory for '{catalogPath}'.");
-        string normalizedDestination = FrameworkCompatibility.GetRelativePath(
+        string normalizedDestination = PathNormalization.GetRelativePath(
                 catalogDirectory,
                 artifactPath)
             .Replace(Path.DirectorySeparatorChar, '/')
@@ -110,7 +110,7 @@ public sealed partial class BenchmarkEvidenceCatalogService
         string catalogDirectory = Path.GetDirectoryName(catalogPath)
                                   ?? throw new InvalidOperationException(
                                       $"Unable to determine the evidence catalog directory for '{catalogPath}'.");
-        string relativePath = FrameworkCompatibility.GetRelativePath(
+        string relativePath = PathNormalization.GetRelativePath(
             catalogDirectory,
             artifactPath);
         if (!Path.IsPathRooted(relativePath) &&

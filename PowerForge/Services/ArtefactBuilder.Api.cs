@@ -228,7 +228,7 @@ public sealed partial class ArtefactBuilder
                 FinalizationFilePaths = ownedFiles,
                 FinalizationRoots = modules.Select(module => Path.GetFullPath(module.Path))
                     .Concat(copied.Select(entry => Path.GetFullPath(entry.IsDirectory ? entry.Destination : Path.GetDirectoryName(entry.Destination)!)))
-                    .Distinct(FrameworkCompatibility.PathComparer).ToArray(),
+                    .Distinct(PathComparison.FileSystemAware).ToArray(),
                 PromotedDeliveryFilePaths = deliveryCopyPlan.Select(entry => entry.DestinationPath).ToArray()
             };
             evidencePaths = FinalizeArtefactLayout(finalizeArtefact, context);

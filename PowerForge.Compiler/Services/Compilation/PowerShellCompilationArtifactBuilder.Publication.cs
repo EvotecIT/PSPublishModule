@@ -44,10 +44,10 @@ public sealed partial class PowerShellCompilationArtifactBuilder
         var targetDirectory = Path.Combine(outputDirectory, artifactName);
         Directory.CreateDirectory(targetDirectory);
         foreach (var directory in Directory.EnumerateDirectories(publishDirectory, "*", SearchOption.AllDirectories))
-            Directory.CreateDirectory(Path.Combine(targetDirectory, FrameworkCompatibility.GetRelativePath(publishDirectory, directory)));
+            Directory.CreateDirectory(Path.Combine(targetDirectory, PathNormalization.GetRelativePath(publishDirectory, directory)));
         foreach (var file in Directory.EnumerateFiles(publishDirectory, "*", SearchOption.AllDirectories))
         {
-            var relativePath = FrameworkCompatibility.GetRelativePath(publishDirectory, file);
+            var relativePath = PathNormalization.GetRelativePath(publishDirectory, file);
             var target = Path.Combine(targetDirectory, relativePath);
             Directory.CreateDirectory(Path.GetDirectoryName(target) ?? targetDirectory);
             File.Copy(file, target, overwrite: true);

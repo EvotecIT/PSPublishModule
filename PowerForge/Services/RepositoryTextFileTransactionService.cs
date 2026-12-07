@@ -52,7 +52,7 @@ internal sealed class RepositoryTextFileTransactionService
         if (updates.Count == 0)
             return;
 
-        var comparison = FrameworkCompatibility.GetPathStringComparison(
+        var comparison = PathComparison.ForDirectory(
             Path.GetDirectoryName(updates[0].FilePath) ?? updates[0].FilePath);
         var comparer = comparison == StringComparison.OrdinalIgnoreCase
             ? StringComparer.OrdinalIgnoreCase

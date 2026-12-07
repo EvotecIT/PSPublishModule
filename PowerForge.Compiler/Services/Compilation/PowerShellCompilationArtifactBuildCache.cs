@@ -403,7 +403,7 @@ internal static class PowerShellCompilationArtifactBuildCache
     }
 
     private static string Relative(string root, string path)
-        => FrameworkCompatibility.GetRelativePath(root, path).Replace('\\', '/');
+        => PathNormalization.GetRelativePath(root, path).Replace('\\', '/');
 
     private static string ComputeSha256(string path)
     {

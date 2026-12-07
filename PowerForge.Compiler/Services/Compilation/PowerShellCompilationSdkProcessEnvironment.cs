@@ -93,7 +93,7 @@ internal static class PowerShellCompilationSdkProcessEnvironment
             if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathRooted(directory))
                 continue;
             var candidate = Path.Combine(directory!, executable);
-            if (FrameworkCompatibility.IsWindows() ? File.Exists(candidate) : UnixOwnedProcessExecution.CanExecuteExistingFile(candidate))
+            if (RuntimePlatform.IsWindows ? File.Exists(candidate) : UnixOwnedProcessExecution.CanExecuteExistingFile(candidate))
                 yield return candidate;
         }
     }
@@ -117,7 +117,7 @@ internal static class PowerShellCompilationSdkProcessEnvironment
     private static IEnumerable<string?> GetConfiguredDotNetDirectories()
     {
         var currentDirectory = Directory.GetCurrentDirectory();
-        var windows = FrameworkCompatibility.IsWindows();
+        var windows = RuntimePlatform.IsWindows;
         foreach (var entry in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator))
         {
             var directory = windows ? entry.Trim().Trim('"') : entry;

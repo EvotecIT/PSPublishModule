@@ -342,7 +342,7 @@ internal sealed partial class PowerForgeReleaseService
             moduleVersion,
             preRelease,
             ArtefactType.Packed);
-        var relative = FrameworkCompatibility.GetRelativePath(outputRoot, Path.GetFullPath(replaced));
+        var relative = PathNormalization.GetRelativePath(outputRoot, Path.GetFullPath(replaced));
         var normalized = NormalizePackedModuleRoot(relative);
         if (normalized == ".." || normalized.StartsWith("../", StringComparison.Ordinal))
         {

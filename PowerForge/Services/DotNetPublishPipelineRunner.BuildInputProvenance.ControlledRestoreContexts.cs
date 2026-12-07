@@ -94,7 +94,7 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             string controlledProjectPath = Path.GetFullPath(Path.Combine(
                 controlledSourceRoot,
-                FrameworkCompatibility.GetRelativePath(originalGitRoot, group.Key)));
+                PathNormalization.GetRelativePath(originalGitRoot, group.Key)));
             if (!IsSameOrBelowBuildInputPath(controlledProjectPath, controlledSourceRoot))
             {
                 failureReason = $"project '{group.Key}' could not be mapped to the controlled checkout.";
@@ -578,7 +578,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (target.Length == 0 || !IsSameOrBelowBuildInputPath(originalPath, source) ||
                 (bestSource is not null && source.Length <= bestSource.Length))
                 continue;
-            string relative = FrameworkCompatibility.GetRelativePath(source, originalPath);
+            string relative = PathNormalization.GetRelativePath(source, originalPath);
             mappedPath = relative == "."
                 ? target
                 : target.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +

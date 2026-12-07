@@ -13,12 +13,12 @@ public sealed partial class ManagedModuleRestoreService
     private static bool IsInsideDestination(string path, string destination)
     {
         return IsInside(path, destination) ||
-               IsInside(FrameworkCompatibility.ResolvePhysicalPath(path), FrameworkCompatibility.ResolvePhysicalPath(destination));
+               IsInside(PathLinks.ResolvePhysicalPath(path), PathLinks.ResolvePhysicalPath(destination));
 
         static bool IsInside(string path, string destination)
         {
             var boundary = destination.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            var comparison = FrameworkCompatibility.GetPathStringComparisonForPath(destination);
+            var comparison = PathComparison.ForPath(destination);
             return string.Equals(path, destination, comparison) || path.StartsWith(boundary, comparison);
         }
     }

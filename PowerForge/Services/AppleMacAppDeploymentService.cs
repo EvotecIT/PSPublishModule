@@ -61,7 +61,7 @@ public sealed partial class AppleMacAppDeploymentService
             request.InstallRoot,
             sourceRoot,
             nameof(request.InstallRoot),
-            FrameworkCompatibility.GetPathStringComparisonForPath(sourceRoot));
+            PathComparison.ForPath(sourceRoot));
 
         using var buildOperation = await _buildService.BuildForDeploymentAsync(
             request,
@@ -247,7 +247,7 @@ public sealed partial class AppleMacAppDeploymentService
         string requestedInstallRoot,
         string sourceRoot)
     {
-        var comparison = FrameworkCompatibility.GetPathStringComparisonForPath(
+        var comparison = PathComparison.ForPath(
             sourceRoot);
         var resolved = AppleReleaseArtifactService.ResolvePhysicalPath(
             Path.GetFullPath(requestedInstallRoot));

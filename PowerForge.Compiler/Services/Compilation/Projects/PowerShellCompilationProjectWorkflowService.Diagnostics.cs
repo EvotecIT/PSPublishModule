@@ -123,7 +123,7 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
             Path.IsPathRooted(diagnostic.FilePath) &&
             PowerShellCompilationPathSafety.IsContained(projectRoot, diagnostic.FilePath))
         {
-            issue.RelativePath = FrameworkCompatibility.GetRelativePath(projectRoot, diagnostic.FilePath).Replace('\\', '/');
+            issue.RelativePath = PathNormalization.GetRelativePath(projectRoot, diagnostic.FilePath).Replace('\\', '/');
             issue.Line = diagnostic.Line;
             issue.Column = diagnostic.Column;
         }

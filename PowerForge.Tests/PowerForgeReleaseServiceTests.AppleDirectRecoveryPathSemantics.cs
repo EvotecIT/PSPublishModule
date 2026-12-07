@@ -11,7 +11,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             var exportRoot = Directory.CreateDirectory(Path.Combine(projectRoot, "Exports"));
             Directory.CreateDirectory(Path.Combine(exportRoot.FullName, "CasaRay.app"));
             var alternateArtifactPath = Path.Combine(projectRoot, "exports", "casaray.app");
-            var caseInsensitive = FrameworkCompatibility.GetPathStringComparisonForPath(exportRoot.FullName) ==
+            var caseInsensitive = PathComparison.ForPath(exportRoot.FullName) ==
                                   StringComparison.OrdinalIgnoreCase;
 
             Assert.Equal(

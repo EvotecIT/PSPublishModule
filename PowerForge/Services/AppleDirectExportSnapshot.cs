@@ -72,7 +72,7 @@ internal sealed class AppleDirectExportSnapshot : IDisposable
                 $"The private Developer ID export changed after xcodebuild completed. Expected '{_approvedArtifactSha256}' at '{_approvedArtifactPath}', " +
                 $"received '{sourceArtifactSha256}' at '{sourceArtifact}'.");
         }
-        var relativeArtifactPath = FrameworkCompatibility.GetRelativePath(ExportPath, sourceArtifact);
+        var relativeArtifactPath = PathNormalization.GetRelativePath(ExportPath, sourceArtifact);
         var sourceExportSha256 = AppleNotarizationService.ComputeArtifactSha256(ExportPath);
 
         var destination = Path.GetFullPath(destinationExportPath);
@@ -234,7 +234,7 @@ internal sealed class AppleDirectExportSnapshot : IDisposable
 
     private void EnsureArtifactWithinExportRoot(string artifactPath)
     {
-        var relativeArtifactPath = FrameworkCompatibility.GetRelativePath(ExportPath, artifactPath);
+        var relativeArtifactPath = PathNormalization.GetRelativePath(ExportPath, artifactPath);
         if (Path.IsPathRooted(relativeArtifactPath) ||
             relativeArtifactPath.Equals("..", StringComparison.Ordinal) ||
             relativeArtifactPath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))

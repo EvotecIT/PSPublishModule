@@ -40,7 +40,7 @@ internal sealed partial class PowerForgeReleaseService
         result.UploadAttestationAttemptId ??= attemptId;
         var target = CreateAppleCheckpointTarget(plan, app);
         target.UploadPerformed = true;
-        target.ArchivePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
+        target.ArchivePath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
         target.ArchiveSha256 = result.ArchiveSha256;
         target.BuildUploadId = result.Upload.BuildUploadId;
         target.UploadAttestationAttemptId = result.UploadAttestationAttemptId;
@@ -72,7 +72,7 @@ internal sealed partial class PowerForgeReleaseService
         // A failed response can follow a real remote handoff. Only a durably recorded
         // delivery or ambiguity checkpoint supplies the attempt rejected by this guard.
         target.UploadPerformed = !plan.Rehearse && !string.IsNullOrWhiteSpace(result.UploadAttestationAttemptId);
-        target.ArchivePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
+        target.ArchivePath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
         target.ArchiveSha256 = result.ArchiveSha256;
         target.BuildUploadId = result.Upload?.BuildUploadId;
         target.UploadAttestationAttemptId = result.UploadAttestationAttemptId;
@@ -107,7 +107,7 @@ internal sealed partial class PowerForgeReleaseService
         result.UploadAttestationAttemptId = attemptId;
         var target = CreateAppleCheckpointTarget(plan, app);
         target.UploadPerformed = true;
-        target.ArchivePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
+        target.ArchivePath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
         target.ArchiveSha256 = result.ArchiveSha256 ?? app.ExpectedArchiveSha256;
         target.BuildUploadId = result.Upload?.BuildUploadId;
         target.UploadAttestationAttemptId = attemptId;
@@ -137,7 +137,7 @@ internal sealed partial class PowerForgeReleaseService
             return;
 
         var target = CreateAppleCheckpointTarget(plan, app);
-        target.ArchivePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
+        target.ArchivePath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
         target.ArchiveSha256 = result.ArchiveSha256 ?? app.ExpectedArchiveSha256;
         target.DirectArtifactPath = CreatePortableDirectArtifactPath(plan, app, result.Notarization.ArtifactPath);
         target.DirectArtifactSha256 = result.Notarization.ArtifactSha256;
@@ -174,7 +174,7 @@ internal sealed partial class PowerForgeReleaseService
             return;
 
         var target = CreateAppleCheckpointTarget(plan, app);
-        target.ArchivePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
+        target.ArchivePath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
         target.ArchiveSha256 = app.ExpectedArchiveSha256;
         target.DirectArtifactPath = CreatePortableDirectArtifactPath(plan, app, checkpoint.ArtifactPath);
         target.DirectArtifactSha256 = checkpoint.ArtifactSha256;
@@ -204,7 +204,7 @@ internal sealed partial class PowerForgeReleaseService
             return;
 
         var target = CreateAppleCheckpointTarget(plan, app);
-        target.ArchivePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
+        target.ArchivePath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
         target.ArchiveSha256 = app.ExpectedArchiveSha256;
         target.DirectArtifactPath = CreatePortableDirectArtifactPath(plan, app, checkpoint.ArtifactPath);
         target.DirectArtifactSha256 = checkpoint.ArtifactSha256;
@@ -234,7 +234,7 @@ internal sealed partial class PowerForgeReleaseService
             return;
 
         var target = CreateAppleCheckpointTarget(plan, app);
-        target.ArchivePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
+        target.ArchivePath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
         target.ArchiveSha256 = app.ExpectedArchiveSha256;
         target.DirectArtifactPath = CreatePortableDirectArtifactPath(plan, app, checkpoint.ArtifactPath);
         target.DirectArtifactSha256 = checkpoint.ArtifactSha256;
@@ -266,7 +266,7 @@ internal sealed partial class PowerForgeReleaseService
             BundleId = app.BundleId,
             Platform = app.Platform,
             Configuration = app.Configuration,
-            ProjectPath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
+            ProjectPath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
             IsWorkspace = app.IsWorkspace,
             Scheme = app.Scheme,
             ArchiveVariant = app.ArchiveVariant,
@@ -308,12 +308,12 @@ internal sealed partial class PowerForgeReleaseService
             app.ArchiveVariant,
             app.DistributionRoute,
             TargetConfiguration = app.Configuration,
-            ProjectPath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
+            ProjectPath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
             app.IsWorkspace,
             app.Scheme,
             app.Destination,
-            ArchivePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/'),
-            ExportPath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ExportPath).Replace('\\', '/'),
+            ArchivePath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/'),
+            ExportPath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ExportPath).Replace('\\', '/'),
             app.TeamId,
             app.MarketingVersion,
             app.BuildNumber,
@@ -368,12 +368,12 @@ internal sealed partial class PowerForgeReleaseService
             app.ArchiveVariant,
             app.DistributionRoute,
             TargetConfiguration = app.Configuration,
-            ProjectPath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
+            ProjectPath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
             app.IsWorkspace,
             app.Scheme,
             app.Destination,
-            ArchivePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/'),
-            ExportPath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ExportPath).Replace('\\', '/'),
+            ArchivePath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/'),
+            ExportPath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ExportPath).Replace('\\', '/'),
             app.TeamId,
             app.GenerateProjectIfMissing,
             app.RegenerateProject,
@@ -393,7 +393,7 @@ internal sealed partial class PowerForgeReleaseService
         string artifactPath)
     {
         var validated = ValidateDirectRecoveryArtifactPath(plan, app, artifactPath);
-        return FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, validated).Replace('\\', '/');
+        return PathNormalization.GetRelativePath(plan.ProjectRoot, validated).Replace('\\', '/');
     }
 
     private static bool HasAppleExecutionMutation(PowerForgeAppleReleasePlan plan)

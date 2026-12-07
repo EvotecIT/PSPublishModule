@@ -34,7 +34,7 @@ public static class DotNetPublishThirdPartyNotices
                 string relative = file.GetProperty("Path").GetString()!;
                 string path = Path.GetFullPath(Path.Combine(projectRoot, relative));
                 string root = Path.GetFullPath(projectRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                if (!path.StartsWith(root, FrameworkCompatibility.GetPathStringComparison(root)))
+                if (!path.StartsWith(root, PathComparison.ForDirectory(root)))
                     throw new InvalidOperationException("Notice texts must reside inside the project root.");
                 byte[] bytes = File.ReadAllBytes(path);
                 using var hash = SHA256.Create();

@@ -10,7 +10,7 @@ public sealed partial class AgentPluginPackageService
     {
         var normalizedContents = plannedContents.ToDictionary(
             pair => FileSystemPathSafety.ResolveParentDirectoryAliases(pair.Key), pair => pair.Value,
-            FrameworkCompatibility.GetPathStringComparison(sourcePath) == StringComparison.OrdinalIgnoreCase
+            PathComparison.ForDirectory(sourcePath) == StringComparison.OrdinalIgnoreCase
                 ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var package = Read(sourcePath, checkCompatibility: false, normalizedContents);
         RequireReleaseVersion(package.Result, expectedVersion);

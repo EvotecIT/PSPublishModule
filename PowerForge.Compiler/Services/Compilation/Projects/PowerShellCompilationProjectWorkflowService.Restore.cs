@@ -102,7 +102,7 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
                 resolvedLocks.Add(new PowerShellCompilationProjectResolvedLock
                 {
                     TargetName = artifact.Name,
-                    Path = FrameworkCompatibility.GetRelativePath(context.Root, retainedLockPath).Replace('\\', '/'),
+                    Path = PathNormalization.GetRelativePath(context.Root, retainedLockPath).Replace('\\', '/'),
                     Sha256 = PowerShellCompilationProjectManifestService.ComputeSha256(retainedLockPath)
                 });
                 results.Add(Pass(artifact, offline ? "Offline locked restore passed." : "Exact isolated acquisition passed.", packageRoot, graph.LockSha256));

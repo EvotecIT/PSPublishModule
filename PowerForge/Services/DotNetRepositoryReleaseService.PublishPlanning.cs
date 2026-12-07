@@ -215,7 +215,7 @@ public sealed partial class DotNetRepositoryReleaseService
         if (string.IsNullOrWhiteSpace(project.CsprojPath) || !File.Exists(project.CsprojPath))
             throw new InvalidOperationException($"Cannot determine a safe planned NuGet publish order for '{GetEffectivePackageId(project)}' because its project file does not exist.");
 
-        var pathComparer = FrameworkCompatibility.GetPathStringComparison(project.CsprojPath) == StringComparison.OrdinalIgnoreCase
+        var pathComparer = PathComparison.ForDirectory(project.CsprojPath) == StringComparison.OrdinalIgnoreCase
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
         var selectedProjectPaths = selectedPackages.ToDictionary(

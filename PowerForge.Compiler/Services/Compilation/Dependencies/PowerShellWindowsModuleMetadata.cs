@@ -113,7 +113,7 @@ internal static class PowerShellWindowsModuleMetadata
         RequireTrustedAssemblyPath(path);
         var modulePath = IsUnder(path, ModuleRoot);
         var root = modulePath ? ModuleRoot : GacRoot;
-        return (modulePath ? ModulePrefix : GacPrefix) + FrameworkCompatibility.GetRelativePath(root, path).Replace('\\', '/');
+        return (modulePath ? ModulePrefix : GacPrefix) + PathNormalization.GetRelativePath(root, path).Replace('\\', '/');
     }
 
     internal static string ResolvePath(string source)

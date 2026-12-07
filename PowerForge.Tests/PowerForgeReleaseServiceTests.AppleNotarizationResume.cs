@@ -102,7 +102,7 @@ public sealed partial class PowerForgeReleaseServiceTests
         var matches = PowerForgeReleaseService.IsMatchingDirectReceiptTarget(plan, receipt, app);
 
         Assert.Equal(
-            FrameworkCompatibility.GetPathStringComparisonForPath(plan.ProjectRoot) == StringComparison.OrdinalIgnoreCase,
+            PathComparison.ForPath(plan.ProjectRoot) == StringComparison.OrdinalIgnoreCase,
             matches);
     }
 
@@ -199,7 +199,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             root);
 
         Assert.Equal(
-            FrameworkCompatibility.GetPathStringComparisonForPath(root) == StringComparison.OrdinalIgnoreCase,
+            PathComparison.ForPath(root) == StringComparison.OrdinalIgnoreCase,
             matches);
     }
 

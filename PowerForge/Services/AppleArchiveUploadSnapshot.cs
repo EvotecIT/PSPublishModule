@@ -300,7 +300,7 @@ internal sealed class AppleArchiveUploadSnapshot : IDisposable
         if (!scratchPath.StartsWith(prefix, comparison))
             return false;
 
-        var relativePath = FrameworkCompatibility.GetRelativePath(archiveRoot, scratchPath)
+        var relativePath = PathNormalization.GetRelativePath(archiveRoot, scratchPath)
             .Replace('\\', '/');
         if (relativePath.IndexOf('/') >= 0)
             return false;
@@ -350,7 +350,7 @@ internal sealed class AppleArchiveUploadSnapshot : IDisposable
             var directory = pending.Pop();
             foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
             {
-                var relativePath = FrameworkCompatibility.GetRelativePath(archivePath, entry).Replace('\\', '/');
+                var relativePath = PathNormalization.GetRelativePath(archivePath, entry).Replace('\\', '/');
                 var attributes = File.GetAttributes(entry);
                 if ((attributes & FileAttributes.ReparsePoint) != 0)
                 {
@@ -406,7 +406,7 @@ internal sealed class AppleArchiveUploadSnapshot : IDisposable
         var probePath = containingDirectory is null
             ? fullPath
             : Path.GetDirectoryName(containingDirectory) ?? containingDirectory;
-        return FrameworkCompatibility.GetPathStringComparisonForPath(probePath) == StringComparison.OrdinalIgnoreCase
+        return PathComparison.ForPath(probePath) == StringComparison.OrdinalIgnoreCase
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
     }

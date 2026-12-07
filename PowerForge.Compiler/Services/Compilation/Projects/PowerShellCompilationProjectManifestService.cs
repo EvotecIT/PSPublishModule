@@ -246,7 +246,7 @@ public sealed partial class PowerShellCompilationProjectManifestService
     }
 
     private static string NormalizeRelative(string root, string fullPath)
-        => FrameworkCompatibility.GetRelativePath(root, fullPath).Replace('\\', '/');
+        => PathNormalization.GetRelativePath(root, fullPath).Replace('\\', '/');
 
     private static string NormalizeName(string value, string label)
     {

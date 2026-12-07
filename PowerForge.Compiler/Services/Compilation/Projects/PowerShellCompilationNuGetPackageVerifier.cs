@@ -163,7 +163,7 @@ internal static class PowerShellCompilationNuGetPackageVerifier
             .Select(path => new
             {
                 FullPath = path,
-                RelativePath = FrameworkCompatibility.GetRelativePath(versionRoot, path).Replace('\\', '/')
+                RelativePath = PathNormalization.GetRelativePath(versionRoot, path).Replace('\\', '/')
             })
             .OrderBy(static file => file.RelativePath, StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -221,7 +221,7 @@ internal static class PowerShellCompilationNuGetPackageVerifier
         var excluded = excludedPaths.Select(Path.GetFullPath).ToHashSet(PowerShellCompilationPathSafety.PathComparer);
         var files = Directory.EnumerateFiles(versionRoot, "*", SearchOption.AllDirectories)
             .Where(path => !excluded.Contains(Path.GetFullPath(path)))
-            .OrderBy(path => FrameworkCompatibility.GetRelativePath(versionRoot, path), StringComparer.Ordinal)
+            .OrderBy(path => PathNormalization.GetRelativePath(versionRoot, path), StringComparer.Ordinal)
             .Select(path =>
             {
                 PowerShellCompilationPathSafety.EnsureNoLinks(
@@ -230,7 +230,7 @@ internal static class PowerShellCompilationNuGetPackageVerifier
                     "Extracted package payload traverses a symbolic link or junction.");
                 return new
                 {
-                    path = FrameworkCompatibility.GetRelativePath(versionRoot, path).Replace('\\', '/'),
+                    path = PathNormalization.GetRelativePath(versionRoot, path).Replace('\\', '/'),
                     sha256 = PowerShellCompilationProjectManifestService.ComputeSha256(path),
                     size = new FileInfo(path).Length
                 };

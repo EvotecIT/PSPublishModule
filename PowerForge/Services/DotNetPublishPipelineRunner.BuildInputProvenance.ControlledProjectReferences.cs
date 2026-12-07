@@ -51,7 +51,7 @@ public sealed partial class DotNetPublishPipelineRunner
             var trackedInputPaths = new HashSet<string>(
                 trackedInputList.Split(new[] { '\0' }, StringSplitOptions.RemoveEmptyEntries)
                     .Select(path => path.Replace('\\', '/').TrimStart('/')),
-                FrameworkCompatibility.GetPathStringComparison(contextGitRoot!) ==
+                PathComparison.ForDirectory(contextGitRoot!) ==
                 StringComparison.OrdinalIgnoreCase
                     ? StringComparer.OrdinalIgnoreCase
                     : StringComparer.Ordinal);
@@ -277,7 +277,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         return false;
                     }
 
-                    string relativeCustomAfterTargets = FrameworkCompatibility.GetRelativePath(
+                    string relativeCustomAfterTargets = PathNormalization.GetRelativePath(
                         originalGitRoot!,
                         originalCustomAfterTargets);
                     controlledCustomAfterTargets = Path.GetFullPath(Path.Combine(

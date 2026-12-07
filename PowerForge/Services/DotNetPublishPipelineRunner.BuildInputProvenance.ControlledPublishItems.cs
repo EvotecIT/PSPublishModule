@@ -642,7 +642,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     .Distinct(StringComparer.Ordinal).Skip(1).Any(),
                 CanonicalControlledProjectPath: Path.GetFullPath(Path.Combine(
                     controlledSourceRoot,
-                    FrameworkCompatibility.GetRelativePath(originalGitRoot, group.Key)))),
+                    PathNormalization.GetRelativePath(originalGitRoot, group.Key)))),
                 FileSystemPathSafety.ExistingPathComparer);
         foreach (ControlledPublishGraphNode node in graphBuildNodes)
         {
@@ -886,7 +886,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 string fullOriginalPath = Path.GetFullPath(originalPath);
                 if (!IsSameOrBelowBuildInputPath(fullOriginalPath, gitRoot))
                     continue;
-                string relativePath = FrameworkCompatibility.GetRelativePath(gitRoot, fullOriginalPath);
+                string relativePath = PathNormalization.GetRelativePath(gitRoot, fullOriginalPath);
                 string controlledPath = Path.GetFullPath(Path.Combine(controlledSourceRoot, relativePath));
                 if (!IsSameOrBelowBuildInputPath(controlledPath, controlledSourceRoot) ||
                     !File.Exists(controlledPath))
@@ -898,7 +898,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
             string sourceProjectPath = Path.GetFullPath(Path.Combine(
                 gitRoot,
-                FrameworkCompatibility.GetRelativePath(controlledSourceRoot, controlledProjectPath)));
+                PathNormalization.GetRelativePath(controlledSourceRoot, controlledProjectPath)));
             var proofsByDocument = new Dictionary<string, List<TargetGuardDocumentProof>>(
                 FileSystemPathSafety.ExistingPathComparer);
             foreach (TargetGuardEvaluationContext sourceContext in targetGuardContexts ??
@@ -912,7 +912,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     return false;
                 string contextProjectPath = Path.GetFullPath(Path.Combine(
                     controlledSourceRoot,
-                    FrameworkCompatibility.GetRelativePath(gitRoot, sourceContext.ProjectPath)));
+                    PathNormalization.GetRelativePath(gitRoot, sourceContext.ProjectPath)));
                 var stableGuardGlobals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (KeyValuePair<string, string> property in sourceContext.GlobalProperties)
                 {
@@ -943,7 +943,7 @@ public sealed partial class DotNetPublishPipelineRunner
                             ? Path.GetFullPath(import)
                             : Path.GetFullPath(Path.Combine(
                                 controlledSourceRoot,
-                                FrameworkCompatibility.GetRelativePath(gitRoot, import))))
+                                PathNormalization.GetRelativePath(gitRoot, import))))
                         .ToArray());
                 var proof = new TargetGuardDocumentProof(controlledContext, immutableProperties);
                 foreach (string sourcePath in sourceContext.EvaluatedImports.Append(sourceContext.ProjectPath))
@@ -952,7 +952,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         continue;
                     string controlledPath = Path.GetFullPath(Path.Combine(
                         controlledSourceRoot,
-                        FrameworkCompatibility.GetRelativePath(gitRoot, sourcePath)));
+                        PathNormalization.GetRelativePath(gitRoot, sourcePath)));
                     if (!proofsByDocument.TryGetValue(controlledPath, out List<TargetGuardDocumentProof>? proofs))
                     {
                         proofs = new List<TargetGuardDocumentProof>();

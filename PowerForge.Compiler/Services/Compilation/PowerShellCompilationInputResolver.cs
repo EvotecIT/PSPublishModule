@@ -344,7 +344,7 @@ public sealed class PowerShellCompilationInputResolver
                 .Where(file => !runtimeHookSet.Contains(file))
                 // The root establishes the parser's document identity base for both explain and build.
                 .OrderBy(file => PowerShellCompilationPathSafety.PathComparer.Equals(file, sourcePath) ? 0 : 1)
-                .ThenBy(file => FrameworkCompatibility.GetRelativePath(moduleRoot, file), StringComparer.OrdinalIgnoreCase)
+                .ThenBy(file => PathNormalization.GetRelativePath(moduleRoot, file), StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             if (hybridModule)
                 _ = PowerShellHybridDependencyResolver.DiscoverRetainedModuleAlternatives(sourcePath, compilationSourceFiles, snapshot);
@@ -362,7 +362,7 @@ public sealed class PowerShellCompilationInputResolver
                     conventionalLoaders: conventionalDiscovery.Loaders, runtimeAlternatives: runtimeAlternatives, snapshot: snapshot);
             sourceFiles = runtimePaths
                 .Where(file => IsPowerShellSource(file))
-                .OrderBy(file => FrameworkCompatibility.GetRelativePath(moduleRoot, file), StringComparer.OrdinalIgnoreCase)
+                .OrderBy(file => PathNormalization.GetRelativePath(moduleRoot, file), StringComparer.OrdinalIgnoreCase)
                 .ToArray();
         }
 

@@ -106,7 +106,7 @@ internal static class PowerShellCompilationPathSafety
 
     internal static void EnsureNoLinks(string root, string path, string error)
     {
-        var relativePath = FrameworkCompatibility.GetRelativePath(root, path);
+        var relativePath = PathNormalization.GetRelativePath(root, path);
         var current = Path.GetFullPath(root);
         if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
             throw new InvalidOperationException(error);

@@ -110,7 +110,7 @@ internal static class FileSystemPathSafety
     internal static void RequireRegularFile(string path, bool followSymbolicLinks = false)
     {
         var attributes = File.GetAttributes(path);
-        var regular = FrameworkCompatibility.IsWindows()
+        var regular = RuntimePlatform.IsWindows
             ? (attributes & (FileAttributes.Directory | FileAttributes.Device |
                 (followSymbolicLinks ? 0 : FileAttributes.ReparsePoint))) == 0
             : ExistingFilePathIdentityResolver.IsRegularUnixFile(path, followSymbolicLinks);

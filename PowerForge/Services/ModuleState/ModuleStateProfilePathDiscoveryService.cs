@@ -163,7 +163,7 @@ internal sealed class ModuleStateProfilePathDiscoveryService
         var parent = ResolveLocalProfileContainer(
             localProfilesRoot,
             currentProfile,
-            FrameworkCompatibility.IsWindows());
+            RuntimePlatform.IsWindows);
         var profiles = new List<string>();
         if (string.IsNullOrWhiteSpace(localProfilesRoot) &&
             !string.IsNullOrWhiteSpace(currentProfile) &&
@@ -248,7 +248,7 @@ internal sealed class ModuleStateProfilePathDiscoveryService
         string profilePath,
         string profileName)
     {
-        if (FrameworkCompatibility.IsWindows())
+        if (RuntimePlatform.IsWindows)
         {
             yield return new ModuleStateModulePath(
                 Path.Combine(profilePath, "Documents", "PowerShell", "Modules"),

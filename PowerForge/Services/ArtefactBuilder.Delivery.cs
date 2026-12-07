@@ -117,7 +117,7 @@ public sealed partial class ArtefactBuilder
     }
 
     private static string DisplayRelativeDeliveryPath(string root, string path)
-        => FrameworkCompatibility.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+        => PathNormalization.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
 
     private static void ValidateDeliveryModulePath(string setting, string? path)
     {

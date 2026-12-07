@@ -79,7 +79,7 @@ internal sealed partial class PowerForgeReleaseService
             return outputPath;
         }
 
-        var relative = FrameworkCompatibility.GetRelativePath(fullPrivateRoot, fullOutputPath);
+        var relative = PathNormalization.GetRelativePath(fullPrivateRoot, fullOutputPath);
         return Path.GetFullPath(Path.Combine(publishedExportPath, relative));
     }
 

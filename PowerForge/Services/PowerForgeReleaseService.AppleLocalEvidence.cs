@@ -103,7 +103,7 @@ internal sealed partial class PowerForgeReleaseService
     {
         if (!UsesAppStoreConnect(app) || result?.Upload is null || !Directory.Exists(app.ExportPath)) return (null, null);
         EnsurePathWithinProjectRoot(plan.ProjectRoot, app.ExportPath, "Apple upload export");
-        return (FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ExportPath).Replace('\\', '/'),
+        return (PathNormalization.GetRelativePath(plan.ProjectRoot, app.ExportPath).Replace('\\', '/'),
             AppleArchiveUploadSnapshot.CaptureCompleteIdentity(app.ExportPath, "Apple upload export").Sha256);
     }
 

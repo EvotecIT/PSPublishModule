@@ -5,7 +5,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
     internal static bool ChecksumContains(string path, string relativePath, string digest)
     {
         string expected = relativePath.Replace('\\', '/');
-        StringComparison pathComparison = FrameworkCompatibility.GetPathStringComparisonForPath(path);
+        StringComparison pathComparison = PathComparison.ForPath(path);
         bool found = false;
         foreach (string line in File.ReadLines(path))
         {
@@ -25,7 +25,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
         if (string.IsNullOrWhiteSpace(fileName))
             return Array.Empty<string>();
 
-        StringComparer comparer = FrameworkCompatibility.GetPathStringComparisonForPath(path) == StringComparison.Ordinal
+        StringComparer comparer = PathComparison.ForPath(path) == StringComparison.Ordinal
             ? StringComparer.Ordinal
             : StringComparer.OrdinalIgnoreCase;
         return File.ReadLines(path)
@@ -41,7 +41,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
 
     internal static string[] FindChecksumPathsBySuffix(string path, string suffix)
     {
-        StringComparer comparer = FrameworkCompatibility.GetPathStringComparisonForPath(path) == StringComparison.Ordinal
+        StringComparer comparer = PathComparison.ForPath(path) == StringComparison.Ordinal
             ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
         return File.ReadLines(path)
             .Select(line => TryParseChecksumLine(line, out _, out string listedPath) ? listedPath.Replace('\\', '/') : null)

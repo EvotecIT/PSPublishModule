@@ -18,7 +18,7 @@ internal static partial class BoundProjectVersionService
     {
         if (bindings.Count == 0)
             return;
-        var paths = new Dictionary<string, HashSet<string>>(FrameworkCompatibility.PathComparer);
+        var paths = new Dictionary<string, HashSet<string>>(PathComparison.FileSystemAware);
         foreach (var project in projects)
         {
             var path = Path.GetFullPath(project.CsprojPath);
@@ -53,7 +53,7 @@ internal static partial class BoundProjectVersionService
 
     private static IEnumerable<XDocument> ReadComposedDocuments(string path, IReadOnlyList<ProjectVersionBindingFileUpdate> bindings)
     {
-        var binding = bindings.FirstOrDefault(candidate => FrameworkCompatibility.PathComparer.Equals(
+        var binding = bindings.FirstOrDefault(candidate => PathComparison.FileSystemAware.Equals(
             Path.GetFullPath(candidate.Update.FilePath), path));
         if (binding is null)
             yield return XDocument.Parse(File.ReadAllText(path));

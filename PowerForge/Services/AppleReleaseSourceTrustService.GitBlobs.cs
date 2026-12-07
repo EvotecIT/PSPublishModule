@@ -160,7 +160,7 @@ internal sealed partial class AppleReleaseSourceTrustService
             }
         }
 
-        var relativeScope = FrameworkCompatibility.GetRelativePath(root, scope).Replace('\\', '/');
+        var relativeScope = PathNormalization.GetRelativePath(root, scope).Replace('\\', '/');
         if (string.IsNullOrWhiteSpace(relativeScope))
             relativeScope = ".";
         var stagedEntries = RunGit(root, "--literal-pathspecs", "ls-files", "--stage", "-v", "-z", "--", relativeScope)

@@ -531,7 +531,7 @@ public sealed partial class PowerShellCompilationCensusRunner
             .Select(file => new
             {
                 Path = file,
-                RelativePath = FrameworkCompatibility.GetRelativePath(fullRoot, file).Replace('\\', '/')
+                RelativePath = PathNormalization.GetRelativePath(fullRoot, file).Replace('\\', '/')
             })
             .OrderBy(static item => item.RelativePath, StringComparer.Ordinal)
             .ToArray();

@@ -62,7 +62,7 @@ public sealed partial class DotNetPublishPipelineRunner
         failureReason = null;
         string controlledProjectPath = Path.GetFullPath(Path.Combine(
             controlledSourceRoot,
-            FrameworkCompatibility.GetRelativePath(originalGitRoot, originalProjectPath)));
+            PathNormalization.GetRelativePath(originalGitRoot, originalProjectPath)));
         if (!IsSameOrBelowBuildInputPath(controlledProjectPath, controlledSourceRoot) ||
             !File.Exists(controlledProjectPath))
         {
@@ -189,7 +189,7 @@ public sealed partial class DotNetPublishPipelineRunner
         }
         string controlledProjectPath = Path.GetFullPath(Path.Combine(
             controlledSourceRoot,
-            FrameworkCompatibility.GetRelativePath(originalGitRoot, originalProjectPath)));
+            PathNormalization.GetRelativePath(originalGitRoot, originalProjectPath)));
         if (!IsSameOrBelowBuildInputPath(controlledProjectPath, controlledSourceRoot) ||
             !File.Exists(controlledProjectPath))
         {

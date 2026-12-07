@@ -5,7 +5,7 @@ internal static class AppStoreConnectScreenshotFileSelector
 {
     internal static string[] Select(string folder, string filter, int maxCount)
     {
-        var comparison = FrameworkCompatibility.GetPathStringComparisonForPath(folder);
+        var comparison = PathComparison.ForPath(folder);
         var comparer = comparison == StringComparison.OrdinalIgnoreCase
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
@@ -32,7 +32,7 @@ internal static class AppStoreConnectScreenshotFileSelector
             root = root.TrimEnd(Path.DirectorySeparatorChar);
         var fullPath = Path.GetFullPath(screenshotPath)
             .Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
-        var comparison = FrameworkCompatibility.GetPathStringComparisonForPath(root);
+        var comparison = PathComparison.ForPath(root);
         var prefix = root.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
             ? root
             : root + Path.DirectorySeparatorChar;
@@ -43,7 +43,7 @@ internal static class AppStoreConnectScreenshotFileSelector
     }
 
     internal static bool MatchesFilter(string relativePath, string filter)
-        => MatchesFilter(relativePath, filter, FrameworkCompatibility.PathStringComparison());
+        => MatchesFilter(relativePath, filter, PathComparison.Platform);
 
     internal static bool MatchesFilter(string relativePath, string filter, StringComparison comparison)
     {

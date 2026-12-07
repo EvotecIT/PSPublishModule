@@ -432,7 +432,7 @@ public static class PowerShellCompilationExplanationService
     private static bool PathEquals(string left, string right)
     {
         if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right)) return false;
-        return Path.GetFullPath(left).Equals(Path.GetFullPath(right), FrameworkCompatibility.PathStringComparison());
+        return Path.GetFullPath(left).Equals(Path.GetFullPath(right), PathComparison.Platform);
     }
 
     internal static string NormalizeRelativePath(string path, string fallback)

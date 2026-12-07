@@ -9,7 +9,7 @@ internal static class WindowsDirectoryCaseSensitivity
     internal static bool TryGet(string directory, out bool caseSensitive)
     {
         caseSensitive = false;
-        if (!FrameworkCompatibility.IsWindows())
+        if (!RuntimePlatform.IsWindows)
             return false;
 
         const uint backupSemantics = 0x02000000;

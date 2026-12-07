@@ -175,7 +175,7 @@ public sealed partial class PowerShellCompilationAnalyzer
             IEnumerable<PowerShellCompilationFilePlan> sourceFiles = plan.Files;
             if (!plan.Files.Any(file => PowerShellCompilationPathSafety.PathEquals(file.FullPath, sourcePath)))
                 sourceFiles = sourceFiles.Append(new PowerShellCompilationFilePlan(sourcePath,
-                    FrameworkCompatibility.GetRelativePath(input.ModuleRoot, sourcePath).Replace('\\', '/'),
+                    PathNormalization.GetRelativePath(input.ModuleRoot, sourcePath).Replace('\\', '/'),
                     Array.Empty<PowerShellCompilationUnitPlan>(), Array.Empty<PowerShellCompilationDiagnostic>()));
             var files = sourceFiles.Select(file =>
             {

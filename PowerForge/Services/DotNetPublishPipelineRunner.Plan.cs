@@ -2603,8 +2603,8 @@ public sealed partial class DotNetPublishPipelineRunner
 
         public bool Matches(MsiReleaseGroupCompatibility other)
         {
-            var leftComparison = FrameworkCompatibility.GetPathStringComparisonForPath(StatePath);
-            var rightComparison = FrameworkCompatibility.GetPathStringComparisonForPath(other.StatePath);
+            var leftComparison = PathComparison.ForPath(StatePath);
+            var rightComparison = PathComparison.ForPath(other.StatePath);
             var pathComparison = leftComparison == StringComparison.Ordinal || rightComparison == StringComparison.Ordinal
                 ? StringComparison.Ordinal
                 : StringComparison.OrdinalIgnoreCase;
@@ -2665,8 +2665,8 @@ public sealed partial class DotNetPublishPipelineRunner
             if (string.IsNullOrWhiteSpace(StatePath))
                 return false;
 
-            var leftComparison = FrameworkCompatibility.GetPathStringComparisonForPath(StatePath!);
-            var rightComparison = FrameworkCompatibility.GetPathStringComparisonForPath(statePath);
+            var leftComparison = PathComparison.ForPath(StatePath!);
+            var rightComparison = PathComparison.ForPath(statePath);
             var comparison = leftComparison == StringComparison.Ordinal || rightComparison == StringComparison.Ordinal
                 ? StringComparison.Ordinal
                 : StringComparison.OrdinalIgnoreCase;
@@ -2690,8 +2690,8 @@ public sealed partial class DotNetPublishPipelineRunner
             if (leftIsGit || rightIsGit)
                 return leftIsGit && rightIsGit && string.Equals(left, right, StringComparison.Ordinal);
 
-            var leftComparison = FrameworkCompatibility.GetPathStringComparisonForPath(left);
-            var rightComparison = FrameworkCompatibility.GetPathStringComparisonForPath(right);
+            var leftComparison = PathComparison.ForPath(left);
+            var rightComparison = PathComparison.ForPath(right);
             var comparison = leftComparison == StringComparison.Ordinal || rightComparison == StringComparison.Ordinal
                 ? StringComparison.Ordinal
                 : StringComparison.OrdinalIgnoreCase;

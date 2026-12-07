@@ -84,7 +84,7 @@ internal sealed class AppleArchiveUploadEvidence
                 break;
             }
             var path = pending.Pop();
-            var relative = FrameworkCompatibility.GetRelativePath(archive, path).Replace('\\', '/');
+            var relative = PathNormalization.GetRelativePath(archive, path).Replace('\\', '/');
             var attributes = File.GetAttributes(path);
             var linked = (attributes & FileAttributes.ReparsePoint) != 0;
             var directory = (attributes & FileAttributes.Directory) != 0;

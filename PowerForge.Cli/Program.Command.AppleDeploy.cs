@@ -71,7 +71,7 @@ internal static partial class Program
             AppleDeviceDeploymentService.EnsurePathWithinBuildRoot(
                 projectPath,
                 projectRoot,
-                FrameworkCompatibility.GetPathStringComparisonForPath(
+                PathComparison.ForPath(
                     projectRoot));
 
             var profile = SelectAppleDeployProfile(local, TryGetOptionValue(argv, "--profile"));
@@ -96,7 +96,7 @@ internal static partial class Program
             var provenanceRoot = AppleBuildProvenance.ResolveRepositoryRoot(
                 projectRoot) ?? projectRoot;
             var provenancePathComparison =
-                FrameworkCompatibility.GetPathStringComparisonForPath(
+                PathComparison.ForPath(
                     provenanceRoot);
             AppleDeviceDeploymentService.EnsureOutputPathOutsideBuildRoot(
                 derivedDataPath,

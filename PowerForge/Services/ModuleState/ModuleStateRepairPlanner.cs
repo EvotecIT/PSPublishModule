@@ -342,7 +342,7 @@ internal sealed class ModuleStateRepairPlanner
             return string.Empty;
 
         var normalized = ModuleStatePathIdentity.Normalize(path!);
-        return FrameworkCompatibility.IsWindows() ? normalized.ToUpperInvariant() : normalized;
+        return RuntimePlatform.IsWindows ? normalized.ToUpperInvariant() : normalized;
     }
 
     private static string NormalizeRepositorySource(string? source)

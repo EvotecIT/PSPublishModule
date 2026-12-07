@@ -1160,9 +1160,9 @@ public sealed partial class ManagedModuleInstallService
 
     internal static void ValidateRestoreTarget(string moduleRoot, string modulePath, string name, string packageVersion)
     {
-        var physicalRoot = FrameworkCompatibility.ResolvePhysicalPath(moduleRoot);
+        var physicalRoot = PathLinks.ResolvePhysicalPath(moduleRoot);
         var physicalTarget = Path.Combine(physicalRoot, name, Path.GetFileName(modulePath));
-        if (!FrameworkCompatibility.PathComparer.Equals(physicalTarget, FrameworkCompatibility.ResolvePhysicalPath(physicalTarget)))
+        if (!PathComparison.FileSystemAware.Equals(physicalTarget, PathLinks.ResolvePhysicalPath(physicalTarget)))
             throw new InvalidOperationException($"Restore cannot write module '{name}' through a linked module directory.");
         if (File.Exists(Path.GetDirectoryName(physicalTarget)) || File.Exists(physicalTarget) ||
             (Directory.Exists(physicalTarget) && !IsInstalledModulePathSatisfied(physicalTarget, name, packageVersion, requireManifest: true)))

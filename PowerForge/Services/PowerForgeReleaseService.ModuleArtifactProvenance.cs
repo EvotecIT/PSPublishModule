@@ -2,7 +2,7 @@ namespace PowerForge;
 
 internal sealed partial class PowerForgeReleaseService
 {
-    private static readonly StringComparer ModuleArtifactPathComparer = FrameworkCompatibility.PathComparer;
+    private static readonly StringComparer ModuleArtifactPathComparer = PathComparison.FileSystemAware;
     private static readonly StringComparer ModuleReleaseAssetPathComparer = StringComparer.OrdinalIgnoreCase;
 
     internal static IReadOnlyDictionary<string, ModuleArtifactSnapshot> CaptureModuleArtifactBaseline(
@@ -296,7 +296,7 @@ internal sealed partial class PowerForgeReleaseService
         {
             sha256 = ComputeSha256(path);
         }
-        catch (IOException exception) when (FrameworkCompatibility.IsWindows() &&
+        catch (IOException exception) when (RuntimePlatform.IsWindows &&
             (exception.HResult & 0xffff) is 32 or 33)
         {
             // Preserve the baseline identity of locked files without treating them

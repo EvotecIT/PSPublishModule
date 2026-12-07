@@ -378,7 +378,7 @@ public sealed partial class BinaryDependencyPreflightService
                 return false;
         }
 
-        var relative = FrameworkCompatibility.GetRelativePath(assemblyRoot, assemblyPath)
+        var relative = PathNormalization.GetRelativePath(assemblyRoot, assemblyPath)
             .Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar)
             .TrimStart(Path.DirectorySeparatorChar);
 

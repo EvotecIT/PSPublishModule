@@ -1172,7 +1172,7 @@ public sealed class ExternalAssetPreparationServiceTests
     [Fact]
     public void Prepare_UsesCaseSensitiveOutputContainmentOutsideWindows()
     {
-        if (FrameworkCompatibility.IsWindows())
+        if (RuntimePlatform.IsWindows)
             return;
 
         var root = CreateTempDirectory();

@@ -167,7 +167,7 @@ public sealed partial class ReleaseValidationService
         return command.Platforms.Length == 0 || command.Platforms.Contains(CurrentPlatform, StringComparer.OrdinalIgnoreCase);
     }
 
-    private static string CurrentPlatform => FrameworkCompatibility.IsWindows() ? "Windows" :
+    private static string CurrentPlatform => RuntimePlatform.IsWindows ? "Windows" :
         System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.OSX) ? "OSX" : "Linux";
     private const string VariableNamePattern = @"[A-Za-z_][A-Za-z0-9_]*";
     private static void ValidateVariableNames(IEnumerable<string> names)

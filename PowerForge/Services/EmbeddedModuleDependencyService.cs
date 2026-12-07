@@ -90,7 +90,7 @@ internal sealed partial class EmbeddedModuleDependencyService
 
         ReplaceEmbeddedPayload(modulesRoot, manifestPath, manifest, copies);
         foreach (var copy in copies)
-            _logger.Info($"Embedded module dependency '{copy.Name}' at '{NormalizeRelativePath(FrameworkCompatibility.GetRelativePath(internalsRoot, copy.Destination))}'.");
+            _logger.Info($"Embedded module dependency '{copy.Name}' at '{NormalizeRelativePath(PathNormalization.GetRelativePath(internalsRoot, copy.Destination))}'.");
         return manifest;
     }
 

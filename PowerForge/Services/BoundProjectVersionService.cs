@@ -40,7 +40,7 @@ internal static partial class BoundProjectVersionService
         var propsPath = FindImportedProps(repositoryRoot, projectPath);
         if (propsPath is null)
             return updatedContent;
-        var comparison = FrameworkCompatibility.GetPathStringComparison(repositoryRoot);
+        var comparison = PathComparison.ForDirectory(repositoryRoot);
         var binding = bindings.FirstOrDefault(item =>
             string.Equals(Path.GetFullPath(item.Update.FilePath), propsPath, comparison));
         if (binding is null)
@@ -180,7 +180,7 @@ internal static partial class BoundProjectVersionService
     private static string? FindImportedProps(string repositoryRoot, string projectPath)
     {
         var root = Path.GetFullPath(repositoryRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = FrameworkCompatibility.GetPathStringComparison(root);
+        var comparison = PathComparison.ForDirectory(root);
         var directory = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(projectPath))!);
         while (string.Equals(directory.FullName, root, comparison) ||
                directory.FullName.StartsWith(root + Path.DirectorySeparatorChar, comparison))

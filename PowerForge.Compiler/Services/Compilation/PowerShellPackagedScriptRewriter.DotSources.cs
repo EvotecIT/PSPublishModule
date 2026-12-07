@@ -100,7 +100,7 @@ internal static partial class PowerShellPackagedScriptRewriter
                     (replacement.StartOffset < extent.StartOffset || replacement.EndOffset > extent.EndOffset)))
                 throw new InvalidOperationException("A packaged source-load guard overlaps another script-semantics rewrite.");
             var operand = RenderGuardOperand(plan.Fact.Operand, existing);
-            var relative = FrameworkCompatibility.GetRelativePath(artifactSourceRoot, plan.TargetPath).Replace('\\', '/');
+            var relative = PathNormalization.GetRelativePath(artifactSourceRoot, plan.TargetPath).Replace('\\', '/');
             guards.Add(new SourceReplacement(extent.StartOffset, extent.EndOffset,
                 "([PowerForge.Compiled.PowerForgePackagedEntryPoint]::" + plan.GuardMethod + "((" + operand + "), '" +
                 CodeGeneration.EscapeSingleQuotedStringContent(relative) + "'))"));

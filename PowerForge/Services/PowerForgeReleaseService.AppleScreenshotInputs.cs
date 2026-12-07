@@ -34,7 +34,7 @@ internal sealed partial class PowerForgeReleaseService
             selected.AddRange(match);
         }
 
-        var comparer = FrameworkCompatibility.GetPathStringComparisonForPath(plan.ProjectRoot) == StringComparison.OrdinalIgnoreCase
+        var comparer = PathComparison.ForPath(plan.ProjectRoot) == StringComparison.OrdinalIgnoreCase
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
         return selected
@@ -51,7 +51,7 @@ internal sealed partial class PowerForgeReleaseService
         paths.AddRange(plan.ScreenshotConfigPaths.Where(static path => !string.IsNullOrWhiteSpace(path)));
 
         return paths
-            .Distinct(FrameworkCompatibility.GetPathStringComparisonForPath(plan.ProjectRoot) == StringComparison.OrdinalIgnoreCase
+            .Distinct(PathComparison.ForPath(plan.ProjectRoot) == StringComparison.OrdinalIgnoreCase
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal)
             .Select(path =>

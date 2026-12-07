@@ -68,7 +68,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
         {
             if (PowerShellCompilationPathSafety.PathEquals(sourceRoot, sourceDirectory))
                 continue;
-            var relativeDirectory = FrameworkCompatibility.GetRelativePath(sourceRoot, sourceDirectory);
+            var relativeDirectory = PathNormalization.GetRelativePath(sourceRoot, sourceDirectory);
             var targetDirectory = Path.GetFullPath(Path.Combine(moduleDirectory, relativeDirectory));
             PowerShellCompilationPathSafety.EnsureContained(
                 moduleDirectory,

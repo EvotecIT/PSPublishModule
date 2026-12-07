@@ -538,7 +538,7 @@ internal sealed partial class AppleReleaseSourceTrustService
         {
             throw new InvalidOperationException(
                 $"{name} contains a directory that is not represented by tracked source at the exact commit: " +
-                FrameworkCompatibility.GetRelativePath(repositoryRoot, untrackedDirectory).Replace('\\', '/'));
+                PathNormalization.GetRelativePath(repositoryRoot, untrackedDirectory).Replace('\\', '/'));
         }
         var trackedFiles = entries
             .Where(File.Exists)
@@ -546,7 +546,7 @@ internal sealed partial class AppleReleaseSourceTrustService
             .ToArray();
         TrackGitFilterPaths(
             repositoryRoot,
-            trackedFiles.Select(file => FrameworkCompatibility
+            trackedFiles.Select(file => PathNormalization
                 .GetRelativePath(repositoryRoot, file)
                 .Replace('\\', '/')));
         foreach (var entry in entries)
@@ -557,12 +557,12 @@ internal sealed partial class AppleReleaseSourceTrustService
             {
                 throw new InvalidOperationException(
                     $"{name} must be tracked at the exact source commit: " +
-                    FrameworkCompatibility.GetRelativePath(repositoryRoot, entry).Replace('\\', '/'));
+                    PathNormalization.GetRelativePath(repositoryRoot, entry).Replace('\\', '/'));
             }
             if (File.Exists(entry))
             {
                 var fullPath = Path.GetFullPath(entry);
-                var relativePath = FrameworkCompatibility.GetRelativePath(repositoryRoot, fullPath).Replace('\\', '/');
+                var relativePath = PathNormalization.GetRelativePath(repositoryRoot, fullPath).Replace('\\', '/');
                 var worktreeBlob = ComputeRawGitBlobId(repositoryRoot, fullPath);
                 if (!headBlobs.TryGetValue(fullPath, out var expectedBlob))
                 {

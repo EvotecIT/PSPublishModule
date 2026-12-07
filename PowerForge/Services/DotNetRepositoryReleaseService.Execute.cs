@@ -350,7 +350,7 @@ public sealed partial class DotNetRepositoryReleaseService
             else
             {
                 var versionBindingService = new ProjectVersionBindingService(_logger);
-                var pathComparer = FrameworkCompatibility.GetPathStringComparison(root) == StringComparison.OrdinalIgnoreCase
+                var pathComparer = PathComparison.ForDirectory(root) == StringComparison.OrdinalIgnoreCase
                     ? StringComparer.OrdinalIgnoreCase
                     : StringComparer.Ordinal;
                 var plannedProjectContents = pendingVersionUpdates.ToDictionary(

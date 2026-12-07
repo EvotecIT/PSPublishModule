@@ -20,7 +20,7 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
 
         var validated = ValidateBuildReceipt(context, artifact);
         var pdbPath = Path.ChangeExtension(validated.ArtifactPath, ".pdb");
-        var pdbRelativePath = FrameworkCompatibility.GetRelativePath(validated.OutputRoot, pdbPath).Replace('\\', '/');
+        var pdbRelativePath = PathNormalization.GetRelativePath(validated.OutputRoot, pdbPath).Replace('\\', '/');
         if (!validated.Files.Any(file => file.Path.Equals(pdbRelativePath, StringComparison.Ordinal)))
             throw new InvalidDataException("The authenticated artifact set does not contain a matching portable PDB.");
         var input = ResolveInput(context, artifact);

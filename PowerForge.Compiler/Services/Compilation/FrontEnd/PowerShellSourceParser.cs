@@ -199,7 +199,7 @@ internal static class PowerShellSourceParser
         var root = string.IsNullOrWhiteSpace(identityRoot)
             ? Path.GetDirectoryName(fullPath) ?? Directory.GetCurrentDirectory()
             : Path.GetFullPath(identityRoot);
-        var normalized = FrameworkCompatibility.GetRelativePath(root, fullPath).Replace('\\', '/');
+        var normalized = PathNormalization.GetRelativePath(root, fullPath).Replace('\\', '/');
         if ((pathComparison ?? PowerShellCompilationPathSafety.GetPathComparison(fullPath)) == StringComparison.OrdinalIgnoreCase)
             normalized = normalized.ToUpperInvariant();
         using var sha = SHA256.Create();

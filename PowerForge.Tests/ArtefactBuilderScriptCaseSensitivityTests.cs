@@ -8,7 +8,7 @@ public sealed class ArtefactBuilderScriptCaseSensitivityTests
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
         try
         {
-            if (FrameworkCompatibility.GetPathStringComparisonForPath(root.FullName) != StringComparison.OrdinalIgnoreCase)
+            if (PathComparison.ForPath(root.FullName) != StringComparison.OrdinalIgnoreCase)
                 return;
 
             const string moduleName = "CaseModule";

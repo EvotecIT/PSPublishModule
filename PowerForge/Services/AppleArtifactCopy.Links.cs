@@ -11,17 +11,17 @@ internal static partial class AppleArtifactCopy
 #if NET8_0_OR_GREATER
         var root = Path.GetFullPath(artifactRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var fullPath = Path.GetFullPath(path);
-        var relative = FrameworkCompatibility.GetRelativePath(root, fullPath);
+        var relative = PathNormalization.GetRelativePath(root, fullPath);
         if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             throw new InvalidOperationException($"Apple artifact symbolic link is outside its owning tree: {path}");
         for (var parent = Path.GetDirectoryName(fullPath); parent is not null; parent = Path.GetDirectoryName(parent))
         {
             if ((File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidOperationException($"Apple artifact symbolic link has a linked root or ancestor: {path}");
-            if (string.Equals(parent, root, FrameworkCompatibility.GetPathStringComparisonForPath(root))) break;
+            if (string.Equals(parent, root, PathComparison.ForPath(root))) break;
         }
         var linkTarget = ReadRelativeLinkTarget(fullPath);
-        var components = FrameworkCompatibility.GetRelativePath(root, Path.GetDirectoryName(fullPath)!)
+        var components = PathNormalization.GetRelativePath(root, Path.GetDirectoryName(fullPath)!)
             .Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries)
             .Where(static part => part != ".").ToList();
         var pending = new Queue<string>(SplitLinkTarget(linkTarget));

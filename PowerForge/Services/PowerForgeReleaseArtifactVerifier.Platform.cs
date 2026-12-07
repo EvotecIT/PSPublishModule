@@ -4,7 +4,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
 {
     private static Func<string, DotNetPublishReleaseArtifactVerifier.AuthenticodeResult> CreateDefaultAuthenticodeVerifier()
     {
-        if (!FrameworkCompatibility.IsWindows())
+        if (!RuntimePlatform.IsWindows)
         {
             throw new PlatformNotSupportedException(
                 "Release artifact Authenticode verification is currently supported only on Windows.");

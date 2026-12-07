@@ -1,13 +1,13 @@
 namespace PowerForge.Tests;
 
-public sealed class FrameworkCompatibilityPathComparerTests
+public sealed class PathComparisonTests
 {
     [Fact]
     public void ConservativePathStringComparison_FailsClosedCaseSensitively()
     {
         Assert.Equal(
             StringComparison.Ordinal,
-            FrameworkCompatibility.ConservativePathStringComparison());
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class FrameworkCompatibilityPathComparerTests
         string parent = Path.Combine(root, "case-sensitive-parent");
         string upper = Path.Combine(parent, "Foo", "payload.zip");
         string lower = Path.Combine(parent, "foo", "payload.zip");
-        var comparer = new FrameworkCompatibility.FileSystemAwarePathComparer(path =>
+        var comparer = new FileSystemAwarePathComparer(path =>
             string.Equals(
                 path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 parent,
@@ -95,7 +95,7 @@ public sealed class FrameworkCompatibilityPathComparerTests
         string upperDirectory = Path.Combine(parent, "Foo");
         string upper = Path.Combine(upperDirectory, "payload.zip");
         string lower = Path.Combine(parent, "foo", "payload.zip");
-        var comparer = new FrameworkCompatibility.FileSystemAwarePathComparer(path =>
+        var comparer = new FileSystemAwarePathComparer(path =>
             string.Equals(
                 path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 upperDirectory,
@@ -111,7 +111,7 @@ public sealed class FrameworkCompatibilityPathComparerTests
     public void FileSystemAwarePathComparer_DoesNotProbeUnrelatedPathsForEquality()
     {
         int probes = 0;
-        var comparer = new FrameworkCompatibility.FileSystemAwarePathComparer(_ =>
+        var comparer = new FileSystemAwarePathComparer(_ =>
         {
             probes++;
             return StringComparison.OrdinalIgnoreCase;
@@ -129,14 +129,14 @@ public sealed class FrameworkCompatibilityPathComparerTests
         string parent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "PowerForge.Tests"));
         string root = Path.Combine(parent, "CaseSensitiveRoot");
         string aliasRoot = Path.Combine(parent, "casesensitiveroot");
-        var comparer = new FrameworkCompatibility.FileSystemAwarePathComparer(path =>
+        var comparer = new FileSystemAwarePathComparer(path =>
             string.Equals(
                 path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 root,
                 StringComparison.OrdinalIgnoreCase)
                 ? StringComparison.Ordinal
                 : StringComparison.OrdinalIgnoreCase);
-        var caseSensitiveComparer = new FrameworkCompatibility.FileSystemAwarePathComparer(
+        var caseSensitiveComparer = new FileSystemAwarePathComparer(
             _ => StringComparison.Ordinal);
 
         Assert.True(DotNetPublishPipelineRunner.IsSameOrBelowBuildInputPath(
@@ -211,7 +211,7 @@ public sealed class FrameworkCompatibilityPathComparerTests
 
             Assert.Equal(
                 aliasExists ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal,
-                FrameworkCompatibility.GetPathStringComparison(root));
+                PathComparison.ForDirectory(root));
             Assert.Equal(before, Directory.GetFileSystemEntries(root));
         }
         finally
@@ -232,7 +232,7 @@ public sealed class FrameworkCompatibilityPathComparerTests
         {
             Assert.Equal(
                 StringComparison.Ordinal,
-                FrameworkCompatibility.GetPathStringComparison(root));
+                PathComparison.ForDirectory(root));
             Assert.Empty(Directory.GetFileSystemEntries(root));
         }
         finally

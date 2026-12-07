@@ -9,7 +9,7 @@ public sealed partial class ArtefactBuilder
         {
             string? parent = Path.GetDirectoryName(directory);
             if (string.IsNullOrEmpty(parent) || string.Equals(parent, directory, StringComparison.Ordinal))
-                return FrameworkCompatibility.ConservativePathStringComparison();
+                return StringComparison.Ordinal;
             directory = parent;
         }
 
@@ -19,6 +19,6 @@ public sealed partial class ArtefactBuilder
             MacDirectoryCaseSensitivity.TryGet(directory, out caseSensitive))
             return caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
-        return FrameworkCompatibility.GetPathStringComparison(directory);
+        return PathComparison.ForDirectory(directory);
     }
 }

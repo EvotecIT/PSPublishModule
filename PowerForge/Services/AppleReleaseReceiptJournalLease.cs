@@ -179,7 +179,7 @@ internal sealed class AppleReleaseReceiptJournalLease : IDisposable
     {
         var fullPath = Path.GetFullPath(resourcePath)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var hashPath = FrameworkCompatibility.GetPathStringComparisonForPath(fullPath) == StringComparison.OrdinalIgnoreCase
+        var hashPath = PathComparison.ForPath(fullPath) == StringComparison.OrdinalIgnoreCase
             ? fullPath.ToUpperInvariant()
             : fullPath;
         using var sha256 = SHA256.Create();

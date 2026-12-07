@@ -9,7 +9,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (IsMacNativeCode(file)) continue;
             if (Path.GetExtension(file).Equals(".dll", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Certificate-signed Mac packaging requires a single-file publish with native libraries left outside the bundle; managed DLLs cannot be placed in Contents/MacOS.");
-            string destination = Path.Combine(resourcesRoot, FrameworkCompatibility.GetRelativePath(codeRoot, file));
+            string destination = Path.Combine(resourcesRoot, PathNormalization.GetRelativePath(codeRoot, file));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Move(file, destination);
         }

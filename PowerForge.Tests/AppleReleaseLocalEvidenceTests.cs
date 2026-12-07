@@ -105,7 +105,7 @@ public sealed class AppleReleaseLocalEvidenceTests
         Assert.DoesNotContain(binaryLink.Path, result.EvidencePaths);
         var copy = Path.Combine(fixture.Root, "framework-copy.xcarchive");
         AppleArtifactCopy.CopyDirectory(fixture.App.ArchivePath, copy);
-        var copiedBinaryLink = Path.Combine(copy, FrameworkCompatibility.GetRelativePath(fixture.App.ArchivePath, binaryLink.Path));
+        var copiedBinaryLink = Path.Combine(copy, PathNormalization.GetRelativePath(fixture.App.ArchivePath, binaryLink.Path));
         Assert.Equal(binaryLink.LinkTarget, new FileInfo(copiedBinaryLink).LinkTarget);
         Assert.Equal("framework binary", File.ReadAllText(copiedBinaryLink));
     }
@@ -307,7 +307,7 @@ public sealed class AppleReleaseLocalEvidenceTests
                         Configuration = App.Configuration, ProjectPath = "Sample.xcodeproj", Scheme = App.Scheme,
                         ArchiveVariant = App.ArchiveVariant, DistributionRoute = App.DistributionRoute,
                         Destination = App.Destination, ArchiveCreated = true,
-                        ArchivePath = FrameworkCompatibility.GetRelativePath(Root, App.ArchivePath).Replace('\\', '/'),
+                        ArchivePath = PathNormalization.GetRelativePath(Root, App.ArchivePath).Replace('\\', '/'),
                         ArchiveSha256 = AppleNotarizationService.ComputeArtifactSha256(App.ArchivePath)
                     }
                 }

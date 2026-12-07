@@ -22,7 +22,7 @@ internal sealed class PowerShellCompilationWorkspace : IDisposable
 
     // macOS exposes its system temp directory through /var or /tmp. Resolve
     // the OS temp root before appending paths owned by the compiler.
-    internal static string TemporaryRoot => FrameworkCompatibility.ResolvePhysicalPath(System.IO.Path.GetTempPath());
+    internal static string TemporaryRoot => PathLinks.ResolvePhysicalPath(System.IO.Path.GetTempPath());
 
     internal static PowerShellCompilationWorkspace Create(bool keep, bool offlineRestore = false)
     {

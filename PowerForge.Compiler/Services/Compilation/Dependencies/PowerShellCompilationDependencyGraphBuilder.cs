@@ -415,7 +415,7 @@ internal sealed partial class PowerShellCompilationDependencyGraphBuilder
         path = Path.GetFullPath(path);
         var rootPrefix = _moduleRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         return PowerShellCompilationPathSafety.PathEquals(_moduleRoot, path) || PowerShellCompilationPathSafety.PathStartsWith(path, rootPrefix)
-            ? FrameworkCompatibility.GetRelativePath(_moduleRoot, path).Replace('\\', '/')
+            ? PathNormalization.GetRelativePath(_moduleRoot, path).Replace('\\', '/')
             : path.Replace('\\', '/');
     }
 

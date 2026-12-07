@@ -5,11 +5,11 @@ namespace PowerForge;
 
 internal static class ModuleStatePathIdentity
 {
-    internal static StringComparer Comparer { get; } = FrameworkCompatibility.IsWindows()
+    internal static StringComparer Comparer { get; } = RuntimePlatform.IsWindows
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal;
 
-    internal static StringComparison Comparison { get; } = FrameworkCompatibility.IsWindows()
+    internal static StringComparison Comparison { get; } = RuntimePlatform.IsWindows
         ? StringComparison.OrdinalIgnoreCase
         : StringComparison.Ordinal;
 
@@ -21,7 +21,7 @@ internal static class ModuleStatePathIdentity
                          string.Equals(fullPath, pathRoot, Comparison)
             ? fullPath
             : fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return FrameworkCompatibility.IsWindows()
+        return RuntimePlatform.IsWindows
             ? normalized.Replace('\\', '/')
             : normalized;
     }
@@ -96,6 +96,6 @@ internal static class ModuleStatePathIdentity
             return string.Empty;
 
         var normalized = Normalize(path!);
-        return FrameworkCompatibility.IsWindows() ? normalized.ToUpperInvariant() : normalized;
+        return RuntimePlatform.IsWindows ? normalized.ToUpperInvariant() : normalized;
     }
 }

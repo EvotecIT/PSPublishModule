@@ -41,7 +41,7 @@ public sealed class ModuleBuildHostService
             request.RepositoryRoot,
             script,
             TimeSpan.FromMinutes(15),
-            preferPwsh: !FrameworkCompatibility.IsWindows(),
+            preferPwsh: !RuntimePlatform.IsWindows,
             requiredRuntimeMajor: 0,
             progress: null,
             captureModuleProtocol: false,
@@ -169,7 +169,7 @@ public sealed class ModuleBuildHostService
 
             string fullPath = Path.GetFullPath(output.OutputPath!);
             string entryPoint = NormalizeArtefactEntryPoint(output.EntryPointRelativePath);
-            StringComparison comparison = FrameworkCompatibility.GetPathStringComparisonForPath(fullPath);
+            StringComparison comparison = PathComparison.ForPath(fullPath);
             bool alreadyCaptured = distinct.Any(existing =>
                 existing.Type == output.Type &&
                 string.Equals(
@@ -236,7 +236,7 @@ public sealed class ModuleBuildHostService
 
     private static PowerShellHostRequirements ResolveHostRequirements(string? framework)
     {
-        var defaultPreference = !FrameworkCompatibility.IsWindows();
+        var defaultPreference = !RuntimePlatform.IsWindows;
 
         if (string.IsNullOrWhiteSpace(framework))
             return new PowerShellHostRequirements(defaultPreference, 0);

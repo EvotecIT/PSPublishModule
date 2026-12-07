@@ -111,7 +111,7 @@ public sealed partial class DotNetPublishPipelineRunner
                             return false;
                         }
 
-                        string relative = FrameworkCompatibility.GetRelativePath(root, fullInput)
+                        string relative = PathNormalization.GetRelativePath(root, fullInput)
                             .Replace('\\', '/')
                             .Trim('/');
                         string[] segments = relative.Split(
@@ -159,7 +159,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (HasReparsePointBelowRoot(fullInput, root))
                 return $"package input '{Path.GetFileName(fullInput)}' traversed an unverified reparse point";
 
-            string relative = FrameworkCompatibility.GetRelativePath(root, fullInput)
+            string relative = PathNormalization.GetRelativePath(root, fullInput)
                 .Replace('\\', '/')
                 .Trim('/');
             string[] segments = relative.Split(
@@ -507,7 +507,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 string fullPath = Path.GetFullPath(path);
                 if (!IsSameOrBelowBuildInputPath(fullPath, packageRoot))
                     return false;
-                name = FrameworkCompatibility.GetRelativePath(packageRoot, fullPath)
+                name = PathNormalization.GetRelativePath(packageRoot, fullPath)
                     .Replace('\\', '/')
                     .TrimStart('/');
                 return name.Length > 0;

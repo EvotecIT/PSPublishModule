@@ -87,7 +87,7 @@ public sealed partial class AppleMacAppDeploymentService
         if (!result.Launch.Succeeded) return result;
         var executable = AppleReleaseArtifactService.ResolvePhysicalPath(Path.Combine(destination, "Contents", "MacOS", executableName!));
         AppleDeviceDeploymentService.EnsurePathWithinBuildRoot(executable, destination,
-            FrameworkCompatibility.GetPathStringComparisonForPath(destination));
+            PathComparison.ForPath(destination));
         var binaryHash = HashBundleExecutable(Path.Combine(snapshot.AppPath, "Contents", "MacOS", executableName!));
         if (HashBundleExecutable(executable) != binaryHash)
             throw new InvalidOperationException("The installed executable differs from the approved bundle.");

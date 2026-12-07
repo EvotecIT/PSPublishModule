@@ -406,7 +406,7 @@ public sealed partial class AppStoreConnectScreenshotSyncService
         IReadOnlyDictionary<string, string>? expectedFileSha256)
     {
         var comparer = sourceSets.Any(set =>
-                FrameworkCompatibility.GetPathStringComparisonForPath(set.Folder) == StringComparison.OrdinalIgnoreCase)
+                PathComparison.ForPath(set.Folder) == StringComparison.OrdinalIgnoreCase)
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
         var expected = expectedFileSha256 is null
@@ -541,7 +541,7 @@ public sealed partial class AppStoreConnectScreenshotSyncService
                 .Where(item => AppStoreConnectScreenshotFileSelector.MatchesFilter(
                     item.RelativePath!,
                     set.Filter,
-                    FrameworkCompatibility.GetPathStringComparisonForPath(set.Folder)))
+                    PathComparison.ForPath(set.Folder)))
                 .OrderBy(static item => item.Item.Key, StringComparer.OrdinalIgnoreCase)
                 .Take(set.MaxCount);
             foreach (var item in approved)

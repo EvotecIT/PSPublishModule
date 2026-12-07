@@ -45,7 +45,7 @@ public sealed class AuthenticodeSigningHostService
         var result = await Task.Run(() => _powerShellRunner.Run(PowerShellRunRequest.ForCommand(
             commandText: script,
             timeout: TimeSpan.FromMinutes(15),
-            preferPwsh: !FrameworkCompatibility.IsWindows(),
+            preferPwsh: !RuntimePlatform.IsWindows,
             workingDirectory: request.SigningPath,
             executableOverride: Environment.GetEnvironmentVariable("RELEASE_OPS_STUDIO_POWERSHELL_EXE"))), cancellationToken).ConfigureAwait(false);
         startedAt.Stop();

@@ -332,7 +332,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 throw new InvalidOperationException(
                     $"Signed bundle source '{sourceArtefact.Target}' is missing release-inventory evidence '{sourceEvidencePath}'.");
 
-            string relativePath = FrameworkCompatibility.GetRelativePath(sourceRoot, Path.GetFullPath(sourceEvidencePath));
+            string relativePath = PathNormalization.GetRelativePath(sourceRoot, Path.GetFullPath(sourceEvidencePath));
             // Detached ZIP evidence was never copied into the application payload.
             if (relativePath == ".." || relativePath.StartsWith("../", StringComparison.Ordinal) ||
                 relativePath.StartsWith("..\\", StringComparison.Ordinal) || Path.IsPathRooted(relativePath))
@@ -449,7 +449,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (string.IsNullOrWhiteSpace(sourceExecutable))
             return;
 
-        string relativePath = FrameworkCompatibility.GetRelativePath(
+        string relativePath = PathNormalization.GetRelativePath(
             Path.GetFullPath(artefact.OutputDir),
             sourceExecutable!);
         string destinationPath = Path.GetFullPath(Path.Combine(destinationRoot, relativePath));
@@ -611,7 +611,7 @@ public sealed partial class DotNetPublishPipelineRunner
             Directory.CreateDirectory(outputDirectory);
             File.WriteAllText(outputPath, rendered, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-            _logger.Info($"Generated bundle script -> {FrameworkCompatibility.GetRelativePath(outputDir, outputPath)} ({bundle.Id})");
+            _logger.Info($"Generated bundle script -> {PathNormalization.GetRelativePath(outputDir, outputPath)} ({bundle.Id})");
             if (script.Sign is not null && script.Sign.Enabled)
             {
                 ValidateBundleSourceBeforeSigning(plan, outputDir, artefacts, provenanceSteps);

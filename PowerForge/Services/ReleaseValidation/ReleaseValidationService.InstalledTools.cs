@@ -12,7 +12,7 @@ public sealed partial class ReleaseValidationService
         cancellationToken.ThrowIfCancellationRequested();
         if (!manifestInstall)
         {
-            var shim = Within(toolRoot, spec.CommandName + (FrameworkCompatibility.IsWindows() ? ".exe" : string.Empty));
+            var shim = Within(toolRoot, spec.CommandName + (RuntimePlatform.IsWindows ? ".exe" : string.Empty));
             FileSystemPathSafety.RejectReparsePoints(shim, workspace, "Installed tool command");
             if (!File.Exists(shim) || new FileInfo(shim).Length == 0)
                 throw new InvalidOperationException($"Installed tool '{spec.PackageId}' did not provide command '{spec.CommandName}'.");

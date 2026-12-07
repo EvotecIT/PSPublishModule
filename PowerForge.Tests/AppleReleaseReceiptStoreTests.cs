@@ -105,7 +105,7 @@ public sealed class AppleReleaseReceiptStoreTests
             var upperLock = AppleReleaseReceiptJournalLease.CreateLockPath(upper);
             var lowerLock = AppleReleaseReceiptJournalLease.CreateLockPath(lower);
 
-            if (FrameworkCompatibility.GetPathStringComparison(root) == StringComparison.OrdinalIgnoreCase)
+            if (PathComparison.ForDirectory(root) == StringComparison.OrdinalIgnoreCase)
                 Assert.Equal(upperLock, lowerLock);
             else
                 Assert.NotEqual(upperLock, lowerLock);

@@ -338,7 +338,7 @@ internal sealed class AppleSwiftPackageBuildSnapshot : IDisposable
                 var resolved = FileSystemPathSafety.ResolveRelativeLinksWithinRoot(root, entry);
                 if (string.IsNullOrWhiteSpace(resolved))
                     throw new InvalidOperationException($"Materialized Swift binary artifact contains an unresolved symbolic link: {entry}");
-                var relative = FrameworkCompatibility.GetRelativePath(root, resolved);
+                var relative = PathNormalization.GetRelativePath(root, resolved);
                 if (Path.IsPathRooted(relative) ||
                     relative.Equals("..", StringComparison.Ordinal) ||
                     relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))

@@ -101,7 +101,7 @@ internal sealed partial class PowerForgeReleaseService
         foreach (var path in paths.Where(static value => !string.IsNullOrWhiteSpace(value)).Distinct(pathComparer))
         {
             var fullPath = Path.GetFullPath(path);
-            var relative = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, fullPath).Replace('\\', '/');
+            var relative = PathNormalization.GetRelativePath(plan.ProjectRoot, fullPath).Replace('\\', '/');
             if (!plan.ApprovedMutationInputFilesSha256.TryGetValue(relative, out var expected))
                 continue;
             var bytes = File.ReadAllBytes(fullPath);
@@ -179,7 +179,7 @@ internal sealed partial class PowerForgeReleaseService
             PlanOnly = true,
             CheckedAt = DateTimeOffset.UtcNow,
             Success = true,
-            ReceiptPath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, plan.PlanReceiptPath).Replace('\\', '/'),
+            ReceiptPath = PathNormalization.GetRelativePath(plan.ProjectRoot, plan.PlanReceiptPath).Replace('\\', '/'),
             AdoptExistingBuild = plan.AdoptExistingBuild,
             ShipPhase = plan.ShipPhase,
             MutationInputsSha256 = mutationInputs.Sha256,
@@ -214,7 +214,7 @@ internal sealed partial class PowerForgeReleaseService
                 candidate.Name.Equals(app.Name, StringComparison.OrdinalIgnoreCase));
             target.ArchivePath = string.IsNullOrWhiteSpace(checkpoint.ArchiveSha256)
                 ? null
-                : FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
+                : PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/');
             target.ArchiveSha256 = checkpoint.ArchiveSha256;
         }
 
@@ -247,7 +247,7 @@ internal sealed partial class PowerForgeReleaseService
             BundleId = app.BundleId,
             Platform = app.Platform,
             Configuration = app.Configuration,
-            ProjectPath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
+            ProjectPath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
             DotNetPublishInstallerId = app.DotNetPublishInstallerId,
             IsWorkspace = app.IsWorkspace,
             Scheme = app.Scheme,
@@ -266,7 +266,7 @@ internal sealed partial class PowerForgeReleaseService
             Build = explicitObservation ? null : versioning?.BuildNumber ?? app.BuildNumber,
             ArchivePath = string.IsNullOrWhiteSpace(app.ExpectedArchiveSha256)
                 ? null
-                : FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/'),
+                : PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/'),
             ArchiveSha256 = app.ExpectedArchiveSha256,
             DirectExecutionSha256 = !skippedObservationTarget && app.DistributionRoute == AppleDistributionRoute.DirectNotarized
                 ? ComputeDirectExecutionSha256(plan, app)
@@ -547,8 +547,8 @@ internal sealed partial class PowerForgeReleaseService
                     app.ProjectGenerationTimeoutSeconds,
                     app.ShipToTestFlight,
                     app.ShipToAppStoreReview,
-                    ArchivePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/'),
-                    ExportPath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ExportPath).Replace('\\', '/'),
+                    ArchivePath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/'),
+                    ExportPath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ExportPath).Replace('\\', '/'),
                     RequiredEmbeddedBundleIds = app.RequiredEmbeddedBundleIds.OrderBy(static value => value, StringComparer.Ordinal).ToArray(),
                     RequiredEntitlementKeys = app.RequiredEntitlementKeys.OrderBy(static value => value, StringComparer.Ordinal).ToArray(),
                     RequiredPrivacyUsageDescriptionKeys = app.RequiredPrivacyUsageDescriptionKeys.OrderBy(static value => value, StringComparer.Ordinal).ToArray()
@@ -623,7 +623,7 @@ internal sealed partial class PowerForgeReleaseService
         using var stream = File.OpenRead(fullPath);
         using var sha256 = SHA256.Create();
         var hash = BitConverter.ToString(sha256.ComputeHash(stream)).Replace("-", string.Empty).ToLowerInvariant();
-        var relative = FrameworkCompatibility.GetRelativePath(projectRoot, fullPath).Replace('\\', '/');
+        var relative = PathNormalization.GetRelativePath(projectRoot, fullPath).Replace('\\', '/');
         files[relative] = hash;
     }
 
@@ -768,7 +768,7 @@ internal sealed partial class PowerForgeReleaseService
             current.RequestedMarketingVersion = requested;
             current.PreviousMarketingVersion = current.MarketingVersion;
             current.PreviousBuildNumber = current.BuildNumber;
-            current.SourcePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, plan.VersionSourcePath!).Replace('\\', '/');
+            current.SourcePath = PathNormalization.GetRelativePath(plan.ProjectRoot, plan.VersionSourcePath!).Replace('\\', '/');
             return current;
         }
 
@@ -830,7 +830,7 @@ internal sealed partial class PowerForgeReleaseService
         receipt.MarketingVersionPattern = resolution?.Pattern;
         receipt.HighestRemoteMarketingVersion = resolution?.HighestRemoteMarketingVersion;
         receipt.ReusedUnreleasedMarketingVersion = resolution?.ReusedUnreleasedMarketingVersion == true;
-        receipt.SourcePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, plan.VersionSourcePath!).Replace('\\', '/');
+        receipt.SourcePath = PathNormalization.GetRelativePath(plan.ProjectRoot, plan.VersionSourcePath!).Replace('\\', '/');
         return receipt;
     }
 

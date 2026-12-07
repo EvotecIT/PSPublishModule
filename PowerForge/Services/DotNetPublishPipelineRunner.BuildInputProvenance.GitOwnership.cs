@@ -30,7 +30,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 return false;
             }
 
-            string relativePath = FrameworkCompatibility.GetRelativePath(parentRepository, currentRoot)
+            string relativePath = PathNormalization.GetRelativePath(parentRepository, currentRoot)
                 .Replace('\\', '/')
                 .TrimStart('/');
             string? stagedEntry = ReadGitRawText(

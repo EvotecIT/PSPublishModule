@@ -436,7 +436,7 @@ internal sealed class PowerShellModuleCompilationIntegrator
             var relative = !string.IsNullOrWhiteSpace(file.RelativePath)
                 ? file.RelativePath.Replace('\\', '/')
                 : !string.IsNullOrWhiteSpace(previousRoot) && Path.IsPathRooted(file.Path)
-                    ? FrameworkCompatibility.GetRelativePath(previousRoot!, Path.GetFullPath(file.Path)).Replace('\\', '/')
+                    ? PathNormalization.GetRelativePath(previousRoot!, Path.GetFullPath(file.Path)).Replace('\\', '/')
                     : file.Path.Replace('\\', '/');
             if (!string.IsNullOrWhiteSpace(relative)) roles[relative] = file.Role;
         }
@@ -450,7 +450,7 @@ internal sealed class PowerShellModuleCompilationIntegrator
         manifest.SchemaVersion = Math.Max(manifest.SchemaVersion, 9);
         manifest.Files = payloadFiles.Select(path =>
         {
-            var relative = FrameworkCompatibility.GetRelativePath(stagingPath, path).Replace('\\', '/');
+            var relative = PathNormalization.GetRelativePath(stagingPath, path).Replace('\\', '/');
             return new PowerShellCompilationArtifactFile
             {
                 Path = portablePaths ? relative : path,
@@ -461,9 +461,9 @@ internal sealed class PowerShellModuleCompilationIntegrator
             };
         }).ToArray();
         manifest.ArtifactPath = portablePaths
-            ? FrameworkCompatibility.GetRelativePath(stagingPath, moduleManifestPath).Replace('\\', '/')
+            ? PathNormalization.GetRelativePath(stagingPath, moduleManifestPath).Replace('\\', '/')
             : moduleManifestPath;
-        manifest.ArtifactRelativePath = FrameworkCompatibility.GetRelativePath(stagingPath, moduleManifestPath).Replace('\\', '/');
+        manifest.ArtifactRelativePath = PathNormalization.GetRelativePath(stagingPath, moduleManifestPath).Replace('\\', '/');
         if (portablePaths)
         {
             var portableSources = manifest.Reproduction?.Sources
@@ -489,7 +489,7 @@ internal sealed class PowerShellModuleCompilationIntegrator
             if (!string.IsNullOrWhiteSpace(generatedSourcePath))
             {
                 manifest.GeneratedSourcePath = Path.IsPathRooted(generatedSourcePath!) && !string.IsNullOrWhiteSpace(previousRoot)
-                    ? FrameworkCompatibility.GetRelativePath(previousRoot!, generatedSourcePath!).Replace('\\', '/')
+                    ? PathNormalization.GetRelativePath(previousRoot!, generatedSourcePath!).Replace('\\', '/')
                     : generatedSourcePath!.Replace('\\', '/');
             }
             manifest.Diagnostics = (manifest.Diagnostics ?? Array.Empty<PowerShellCompilationDiagnostic>())
@@ -682,7 +682,7 @@ internal sealed class PowerShellModuleCompilationIntegrator
             }
         }
         return files
-            .OrderBy(path => FrameworkCompatibility.GetRelativePath(stagingPath, path), StringComparer.Ordinal)
+            .OrderBy(path => PathNormalization.GetRelativePath(stagingPath, path), StringComparer.Ordinal)
             .ToArray();
     }
 
@@ -690,7 +690,7 @@ internal sealed class PowerShellModuleCompilationIntegrator
         => EnumeratePayloadFiles(stagingPath, excludedPaths)
             .Select(path => new CheckpointFile
             {
-                Path = FrameworkCompatibility.GetRelativePath(stagingPath, path).Replace('\\', '/'),
+                Path = PathNormalization.GetRelativePath(stagingPath, path).Replace('\\', '/'),
                 SizeBytes = new FileInfo(path).Length,
                 Sha256 = ComputeSha256(path)
             })

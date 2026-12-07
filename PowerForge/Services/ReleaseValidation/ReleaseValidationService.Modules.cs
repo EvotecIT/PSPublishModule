@@ -110,7 +110,7 @@ public sealed partial class ReleaseValidationService
                 .Where(index => spec.Signatures.Include.Any(pattern => Matches(files[index], pattern))).ToArray();
             if (signedFiles.Length == 0)
                 throw new InvalidOperationException("Module signature validation requires at least one matching payload file.");
-            if (!FrameworkCompatibility.IsWindows()) throw new PlatformNotSupportedException("Authenticode validation requires Windows.");
+            if (!RuntimePlatform.IsWindows) throw new PlatformNotSupportedException("Authenticode validation requires Windows.");
             foreach (var index in signedFiles)
             {
                 cancellationToken.ThrowIfCancellationRequested();

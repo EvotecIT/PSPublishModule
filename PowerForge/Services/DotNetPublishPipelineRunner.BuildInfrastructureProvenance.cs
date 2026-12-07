@@ -335,7 +335,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 bool equivalent = false;
                 if (IsSameOrBelowBuildInputPath(fullCandidatePath, controlledGitRoot!))
                 {
-                    string relativePath = FrameworkCompatibility.GetRelativePath(
+                    string relativePath = PathNormalization.GetRelativePath(
                         controlledGitRoot!,
                         fullCandidatePath);
                     string controlledCandidatePath = Path.GetFullPath(
@@ -482,7 +482,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     pathMap = string.Empty;
                     return false;
                 }
-                string relativeSource = FrameworkCompatibility.GetRelativePath(originalRoot, fullSource);
+                string relativeSource = PathNormalization.GetRelativePath(originalRoot, fullSource);
                 string controlledSource = NormalizeBuildInputPathRoot(
                     Path.Combine(controlledSourceRoot, relativeSource));
                 if (!IsSameOrBelowBuildInputPath(controlledSource, controlledSourceRoot))

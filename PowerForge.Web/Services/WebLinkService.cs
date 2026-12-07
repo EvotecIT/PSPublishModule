@@ -82,7 +82,7 @@ public static partial class WebLinkService
             if (string.Equals(existing, candidate, StringComparison.Ordinal))
                 return false;
             if (string.Equals(existing, candidate, StringComparison.OrdinalIgnoreCase) &&
-                FrameworkCompatibility.GetPathStringComparisonForPath(existing) == StringComparison.OrdinalIgnoreCase)
+                PathComparison.ForPath(existing) == StringComparison.OrdinalIgnoreCase)
                 return false;
         }
         paths.Add(candidate);

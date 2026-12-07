@@ -101,7 +101,7 @@ public sealed class BenchmarkArtifactProvenanceService
                 .Select(path => new BenchmarkProducedArtifact
                 {
                     Path = NormalizeRelativePath(
-                        FrameworkCompatibility.GetRelativePath(session.ArtifactRoot, path)),
+                        PathNormalization.GetRelativePath(session.ArtifactRoot, path)),
                     Length = new FileInfo(path).Length,
                     Sha256 = BenchmarkJson.ComputeFileSha256(path)
                 })
@@ -168,7 +168,7 @@ public sealed class BenchmarkArtifactProvenanceService
 
         string[] actualFiles = EnumerateArtifactFiles(resolvedArtifactRoot)
             .Select(path => NormalizeRelativePath(
-                FrameworkCompatibility.GetRelativePath(resolvedArtifactRoot, path)))
+                PathNormalization.GetRelativePath(resolvedArtifactRoot, path)))
             .OrderBy(path => path, StringComparer.Ordinal)
             .ToArray();
         string[] declaredFiles = provenance.Artifacts
@@ -200,7 +200,7 @@ public sealed class BenchmarkArtifactProvenanceService
         if (File.Exists(fullInput))
         {
             string relativeInput = NormalizeRelativePath(
-                FrameworkCompatibility.GetRelativePath(artifactRoot, fullInput));
+                PathNormalization.GetRelativePath(artifactRoot, fullInput));
             if (!declaredFiles.Contains(relativeInput, StringComparer.Ordinal))
             {
                 throw new InvalidOperationException(
@@ -244,7 +244,7 @@ public sealed class BenchmarkArtifactProvenanceService
                 : ResolveContainedArtifactPath(
                     snapshotRoot,
                     NormalizeRelativePath(
-                        FrameworkCompatibility.GetRelativePath(artifactRoot, fullInput)));
+                        PathNormalization.GetRelativePath(artifactRoot, fullInput)));
             if (!TryLoadAndValidate(
                     snapshotInput,
                     out BenchmarkArtifactProvenanceDocument? snapshotProvenance,
@@ -275,7 +275,7 @@ public sealed class BenchmarkArtifactProvenanceService
                      !string.Equals(
                         Path.GetFullPath(path),
                         Path.GetFullPath(Path.Combine(artifactRoot, SidecarFileName)),
-                         FrameworkCompatibility.GetPathStringComparison(artifactRoot)) &&
+                         PathComparison.ForDirectory(artifactRoot)) &&
                     !IsArtifactRootReservationLock(path, artifactRoot) &&
                      !path.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
             : Enumerable.Empty<string>();
@@ -305,7 +305,7 @@ public sealed class BenchmarkArtifactProvenanceService
         return string.Equals(
             Path.GetFullPath(path),
             Path.GetFullPath(reservationPath),
-            FrameworkCompatibility.GetPathStringComparison(artifactRoot));
+            PathComparison.ForDirectory(artifactRoot));
     }
 
     private static void ValidateArtifactRootLocation(
@@ -319,7 +319,7 @@ public sealed class BenchmarkArtifactProvenanceService
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
         StringComparison comparison =
-            FrameworkCompatibility.GetPathStringComparison(sourceRoot);
+            PathComparison.ForDirectory(sourceRoot);
         if (string.Equals(
                 normalizedSourceRoot,
                 normalizedArtifactRoot,
@@ -332,7 +332,7 @@ public sealed class BenchmarkArtifactProvenanceService
             return;
 
         string relativePath = NormalizeRelativePath(
-            FrameworkCompatibility.GetRelativePath(sourceRoot, artifactRoot));
+            PathNormalization.GetRelativePath(sourceRoot, artifactRoot));
         string tracked = ReadGitValue(sourceRoot, "ls-files -z");
         string prefix = relativePath.TrimEnd('/') + "/";
         if (tracked.Split('\0')
@@ -409,7 +409,7 @@ public sealed class BenchmarkArtifactProvenanceService
             relativePath.Replace('/', Path.DirectorySeparatorChar)));
         if (!candidate.StartsWith(
                 root,
-                FrameworkCompatibility.GetPathStringComparison(artifactRoot)))
+                PathComparison.ForDirectory(artifactRoot)))
         {
             throw new InvalidOperationException(
                 $"Benchmark provenance artifact path escapes its artifact root: {relativePath}");

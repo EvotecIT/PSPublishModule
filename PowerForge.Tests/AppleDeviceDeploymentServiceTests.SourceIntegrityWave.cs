@@ -377,7 +377,7 @@ public sealed partial class AppleDeviceDeploymentServiceTests
             Guid.NewGuid().ToString("N")));
         try
         {
-            if (FrameworkCompatibility.GetPathStringComparisonForPath(root.FullName) !=
+            if (PathComparison.ForPath(root.FullName) !=
                 StringComparison.OrdinalIgnoreCase)
             {
                 return;

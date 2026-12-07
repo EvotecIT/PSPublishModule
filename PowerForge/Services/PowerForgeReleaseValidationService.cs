@@ -78,7 +78,7 @@ internal sealed class PowerForgeReleaseValidationService
         {
             File.WriteAllText(context.ContextPath, JsonSerializer.Serialize(context), new UTF8Encoding(false));
             var environment = new Dictionary<string, string?>(
-                FrameworkCompatibility.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                RuntimePlatform.IsWindows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             foreach (var pair in action.Environment) environment[pair.Key] = pair.Value;
             environment["POWERFORGE_CONTEXT"] = context.ContextPath;
             environment["POWERFORGE_RELEASE_STAGE"] = context.Stage;
@@ -172,7 +172,7 @@ internal sealed class PowerForgeReleaseValidationService
     }
     private static string ResolvePowerShellExecutable(bool preferWindowsPowerShell)
     {
-        if (FrameworkCompatibility.IsWindows() && preferWindowsPowerShell)
+        if (RuntimePlatform.IsWindows && preferWindowsPowerShell)
         {
             var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
             if (File.Exists(path)) return path;

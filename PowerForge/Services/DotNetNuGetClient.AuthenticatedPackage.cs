@@ -79,7 +79,7 @@ public sealed partial class DotNetNuGetClient
             var stagedNuspecCount = 0;
             foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
             {
-                var relative = FrameworkCompatibility.GetRelativePath(directory, path).Replace('\\', '/');
+                var relative = PathNormalization.GetRelativePath(directory, path).Replace('\\', '/');
                 if (relative == nuspec.Key || relative == normalizedNuspec) stagedNuspecCount++;
                 if (relative == ".nupkg.metadata" ||
                     relative == Id.ToLowerInvariant() + "." + Version.ToLowerInvariant() + ".nupkg.sha512" ||

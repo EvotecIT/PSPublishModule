@@ -37,7 +37,7 @@ public static class PowerForgeModuleSigningEvidenceWriter
             throw new ArgumentNullException(nameof(signingResult));
         if (!signingResult.Success || signingResult.TotalAfterExclude < 1)
             throw new InvalidOperationException("Module signing must complete successfully before release evidence can be created.");
-        StringComparer pathComparer = FrameworkCompatibility.GetPathStringComparison(root) == StringComparison.Ordinal
+        StringComparer pathComparer = PathComparison.ForDirectory(root) == StringComparison.Ordinal
             ? StringComparer.Ordinal
             : StringComparer.OrdinalIgnoreCase;
 
@@ -191,7 +191,7 @@ public static class PowerForgeModuleSigningEvidenceWriter
         ModuleSigningResult signingResult)
     {
         string root = RequireDirectory(moduleRoot, nameof(moduleRoot));
-        StringComparer pathComparer = FrameworkCompatibility.GetPathStringComparison(root) == StringComparison.Ordinal
+        StringComparer pathComparer = PathComparison.ForDirectory(root) == StringComparison.Ordinal
             ? StringComparer.Ordinal
             : StringComparer.OrdinalIgnoreCase;
         NormalizedSigningInventory inventory = NormalizeSigningInventory(root, signingResult, pathComparer);
@@ -283,7 +283,7 @@ public static class PowerForgeModuleSigningEvidenceWriter
     private static string ResolveFileUnderRoot(string root, string path, string label)
     {
         string candidate = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(root, path));
-        string relative = FrameworkCompatibility.GetRelativePath(root, candidate);
+        string relative = PathNormalization.GetRelativePath(root, candidate);
         if (Path.IsPathRooted(relative) || relative == ".." ||
             relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             throw new InvalidOperationException($"{label} must stay under the staged module root.");
@@ -306,7 +306,7 @@ public static class PowerForgeModuleSigningEvidenceWriter
             .Replace('/', Path.DirectorySeparatorChar);
         string manifestDirectory = Path.GetDirectoryName(manifestPath) ?? root;
         string candidate = Path.GetFullPath(Path.Combine(manifestDirectory, normalizedEntryPoint));
-        string relativeToManifest = FrameworkCompatibility.GetRelativePath(manifestDirectory, candidate);
+        string relativeToManifest = PathNormalization.GetRelativePath(manifestDirectory, candidate);
         if (Path.IsPathRooted(relativeToManifest) || relativeToManifest == ".." ||
             relativeToManifest.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             throw new InvalidOperationException($"{entryPointProperty} entrypoint must stay under the primary module manifest directory.");
@@ -332,7 +332,7 @@ public static class PowerForgeModuleSigningEvidenceWriter
     }
 
     private static string NormalizeRelativePath(string root, string path) =>
-        FrameworkCompatibility.GetRelativePath(root, path).Replace('\\', '/');
+        PathNormalization.GetRelativePath(root, path).Replace('\\', '/');
 
     private static PowerForgeModulePreservedSignature CreatePreservedSignature(
         string root,

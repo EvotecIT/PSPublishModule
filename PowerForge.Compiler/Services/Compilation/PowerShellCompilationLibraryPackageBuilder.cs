@@ -416,7 +416,7 @@ public sealed partial class PowerShellCompilationLibraryPackageBuilder
             string? generatedRelativePath = null;
             if (file.Role.StartsWith("Generated", StringComparison.Ordinal))
             {
-                generatedRelativePath = FrameworkCompatibility.GetRelativePath(sourceRoot, source).Replace('\\', '/');
+                generatedRelativePath = PathNormalization.GetRelativePath(sourceRoot, source).Replace('\\', '/');
                 if (Path.IsPathRooted(generatedRelativePath) || generatedRelativePath.StartsWith("../", StringComparison.Ordinal) ||
                     generatedRelativePath.Equals("..", StringComparison.Ordinal))
                     throw new InvalidOperationException($"Generated input '{file.Path}' has an unsafe relative path.");
@@ -492,7 +492,7 @@ public sealed partial class PowerShellCompilationLibraryPackageBuilder
         if (Path.IsPathRooted(path))
         {
             var root = Path.GetDirectoryName(Path.GetFullPath(manifest.SourcePath)) ?? Directory.GetCurrentDirectory();
-            normalized = FrameworkCompatibility.GetRelativePath(root, Path.GetFullPath(path)).Replace('\\', '/');
+            normalized = PathNormalization.GetRelativePath(root, Path.GetFullPath(path)).Replace('\\', '/');
         }
         var match = sources.SingleOrDefault(source => source.Equals(normalized, StringComparison.OrdinalIgnoreCase));
         if (match is null)

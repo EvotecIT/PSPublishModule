@@ -336,7 +336,7 @@ public sealed class AppStoreConnectScreenshotApprovalTests
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.ScreenshotApproval", Guid.NewGuid().ToString("N")));
         try
         {
-            if (FrameworkCompatibility.GetPathStringComparison(root.FullName) != StringComparison.OrdinalIgnoreCase)
+            if (PathComparison.ForDirectory(root.FullName) != StringComparison.OrdinalIgnoreCase)
                 return;
 
             var screenshotFolder = Directory.CreateDirectory(Path.Combine(root.FullName, "Screenshots"));
