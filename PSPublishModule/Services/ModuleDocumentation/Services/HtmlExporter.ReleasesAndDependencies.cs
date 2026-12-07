@@ -377,15 +377,6 @@ internal sealed partial class HtmlExporter
         return value.ToString(value >= 10 ? "0.#" : "0.##", System.Globalization.CultureInfo.InvariantCulture) + " " + suffixes[Math.Max(suffixIndex, 0)];
     }
 
-    private static string NormalizeExampleTitle(string raw, int index)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return $"Example {index}";
-        var t = raw.Trim();
-        t = t.Trim('-').Trim();
-        if (t.Length == 0) return $"Example {index}";
-        return t;
-    }
-
     private static string RenderHelpMarkdown(CommandHelpModel m)
     {
         var sb = new System.Text.StringBuilder();
@@ -534,23 +525,6 @@ internal sealed partial class HtmlExporter
         return string.IsNullOrWhiteSpace(text)
             ? string.Empty
             : text.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", " ").Trim();
-    }
-
-    private static string BuildDependenciesMarkdown(ModuleInfoModel module)
-    {
-        // Compose a markdown table with Kind, Name, Version, Guid
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine("| Kind | Name | Version | Guid |");
-        sb.AppendLine("|:-----|:-----|:--------|:-----|");
-        foreach (var d in module.Dependencies)
-        {
-            var kind = d.Kind == DocumentationDocumentationModuleDependencyKind.External ? "External" : "Required";
-            var name = EscapePipe(d.Name);
-            var ver  = EscapePipe(d.Version ?? string.Empty);
-            var guid = EscapePipe(d.Guid ?? string.Empty);
-            sb.AppendLine($"| {kind} | {name} | {ver} | {guid} |");
-        }
-        return sb.ToString();
     }
 
     private static string EscapePipe(string s)

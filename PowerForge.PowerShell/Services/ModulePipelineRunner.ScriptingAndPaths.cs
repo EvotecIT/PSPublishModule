@@ -29,19 +29,6 @@ public sealed partial class ModulePipelineRunner
     private static IEnumerable<string> SplitLines(string? text)
         => (text ?? string.Empty).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
 
-    private static string EncodeLines(IEnumerable<string> lines)
-    {
-        var joined = string.Join("\n", lines ?? Array.Empty<string>());
-        return Convert.ToBase64String(Encoding.UTF8.GetBytes(joined));
-    }
-
-    private static string Decode(string? b64)
-    {
-        if (string.IsNullOrWhiteSpace(b64)) return string.Empty;
-        try { return Encoding.UTF8.GetString(Convert.FromBase64String(b64)); }
-        catch { return string.Empty; }
-    }
-
     private static string BuildArtefactsReportPath(string projectRoot, string? reportFileName, string fallbackFileName)
     {
         var name = string.IsNullOrWhiteSpace(reportFileName) ? fallbackFileName : reportFileName!.Trim();

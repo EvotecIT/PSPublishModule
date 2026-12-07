@@ -594,12 +594,6 @@ internal sealed partial class DocumentationPlanner
         return match.Success ? match.Groups["version"].Value : null;
     }
 
-    private static string? BuildRawBase(string? projectUri, string? refName)
-        => RepositoryContentNormalizer.BuildRawBase(projectUri, refName);
-
-    private static string RewriteRelativeLinks(string markdown, string? baseUri)
-        => RepositoryContentNormalizer.RewriteRelativeUris(markdown, baseUri);
-
     private static object? GetDeliveryValue(object? delivery, string name)
     {
         if (delivery == null || string.IsNullOrWhiteSpace(name))

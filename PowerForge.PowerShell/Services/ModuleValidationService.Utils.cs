@@ -179,14 +179,6 @@ public sealed partial class ModuleValidationService
         return EmbeddedScripts.Load("Scripts/Validation/Invoke-ScriptAnalyzer.ps1");
     }
 
-    private static string FormatList(IEnumerable<string> items, int max = 8)
-    {
-        var list = items.Where(i => !string.IsNullOrWhiteSpace(i)).ToArray();
-        if (list.Length == 0) return string.Empty;
-        if (list.Length <= max) return string.Join(", ", list);
-        return string.Join(", ", list.Take(max)) + ", ...";
-    }
-
     private static string TrimForIssue(string text, int maxLength = 240)
     {
         if (string.IsNullOrWhiteSpace(text)) return string.Empty;

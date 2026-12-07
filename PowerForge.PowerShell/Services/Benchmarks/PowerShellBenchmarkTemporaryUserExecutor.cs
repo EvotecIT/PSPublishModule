@@ -352,18 +352,5 @@ public sealed class PowerShellBenchmarkTemporaryUserExecutor
         return true;
     }
 
-    private static void TryDeleteDirectory(string path)
-    {
-        try
-        {
-            if (Directory.Exists(path))
-                Directory.Delete(path, recursive: true);
-        }
-        catch
-        {
-            // Cleanup is best effort; the account has already been removed.
-        }
-    }
-
     private static string ChildRunnerScript => EmbeddedScripts.Load("Scripts/Benchmarks/TemporaryUserChildRunner.ps1");
 }

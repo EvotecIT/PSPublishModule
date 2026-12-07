@@ -14,18 +14,6 @@ public sealed partial class DotNetPublishPipelineRunner
                     _sdkManagedArchivePaths.Contains(Path.GetFullPath(package.Value)))
                 .Select(package => new KeyValuePair<string, string>(package.Key, _lockedPackageHashes[package.Key]));
 
-        private static bool TryPrimeLockedPackageArchives(
-            IEnumerable<string> packageRoots,
-            IReadOnlyDictionary<string, string> lockedPackageHashes,
-            VerifiedPackageArchiveCache archives,
-            out Dictionary<string, string> archivePathsByPackageKey)
-            => TryPrimeLockedPackageArchivesDetailed(
-                packageRoots,
-                lockedPackageHashes,
-                archives,
-                out archivePathsByPackageKey,
-                out _);
-
         private static bool TryPrimeLockedPackageArchivesDetailed(
             IEnumerable<string> packageRoots,
             IReadOnlyDictionary<string, string> lockedPackageHashes,

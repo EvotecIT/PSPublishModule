@@ -543,20 +543,6 @@ public static partial class WebEcosystemStatsGenerator
         return parts[0].Length >= 3 ? parts[0] : normalized;
     }
 
-    private static string NormalizeIdentity(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return string.Empty;
-
-        var builder = new StringBuilder(value.Length);
-        foreach (var ch in value)
-        {
-            if (char.IsLetterOrDigit(ch))
-                builder.Append(char.ToLowerInvariant(ch));
-        }
-        return builder.ToString();
-    }
-
     private static string EscapeODataLiteral(string value)
     {
         return value.Replace("'", "''", StringComparison.Ordinal);

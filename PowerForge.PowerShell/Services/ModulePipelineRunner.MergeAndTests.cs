@@ -488,23 +488,6 @@ public sealed partial class ModulePipelineRunner
            plan.BuildSpec.DevelopmentSourceBootstrapperMode == ModuleDevelopmentSourceBootstrapperMode.ReplaceSingleFile &&
            !string.IsNullOrWhiteSpace(ResolveDevelopmentBinaryRoot(plan.BuildSpec));
 
-    private void DeleteReplaceSingleFileBinaryPayload(string rootPath, string moduleName, string context)
-    {
-        var libPath = Path.Combine(rootPath, "Lib");
-        if (Directory.Exists(libPath))
-        {
-            Directory.Delete(libPath, recursive: true);
-            _logger.Info($"Removed {context} development Lib payload before regenerating '{moduleName}' bootstrapper: {libPath}");
-        }
-
-        var librariesPath = Path.Combine(rootPath, moduleName + ".Libraries.ps1");
-        if (File.Exists(librariesPath))
-        {
-            File.Delete(librariesPath);
-            _logger.Info($"Removed {context} development libraries script before regenerating '{moduleName}' bootstrapper: {librariesPath}");
-        }
-    }
-
     private static bool IsDirectChildPath(string candidatePath, string parentPath, string childName)
     {
         var parent = Path.GetFullPath(parentPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);

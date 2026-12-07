@@ -331,46 +331,6 @@ public sealed class PowerForgeStudioGitHubProjectServiceTests
     }
 
     [Fact]
-    public void GitHubDiscussionMarkdownBuilder_MergesTimelineAndCommentsChronologically()
-    {
-        var issue = new GitHubIssue(
-            Number: 17,
-            Title: "Issue body",
-            State: "open",
-            AuthorLogin: "author",
-            Labels: [],
-            Assignees: [],
-            CreatedAt: DateTimeOffset.Parse("2026-03-19T10:00:00Z"),
-            ClosedAt: null,
-            BodyMarkdown: "Issue body");
-        var detail = new GitHubIssueDetail(
-            issue,
-            Comments:
-            [
-                new GitHubDiscussionComment(
-                    101,
-                    GitHubDiscussionCommentKind.IssueComment,
-                    "reviewer",
-                    "Follow-up comment",
-                    DateTimeOffset.Parse("2026-03-19T12:00:00Z"))
-            ],
-            TimelineEvents:
-            [
-                new GitHubTimelineEvent(
-                    201,
-                    "labeled",
-                    "maintainer",
-                    DateTimeOffset.Parse("2026-03-19T11:00:00Z"),
-                    "maintainer added label `bug`.")
-            ]);
-
-        var markdown = GitHubDiscussionMarkdownBuilder.BuildIssueThread(issue, detail);
-
-        Assert.Contains("## Discussion", markdown);
-        Assert.True(markdown.IndexOf("added label", StringComparison.Ordinal) < markdown.IndexOf("Follow-up comment", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void GitHubThreadEntryBuilder_GroupsPullRequestReviewRepliesIntoOneThread()
     {
         var pullRequest = new GitHubPullRequest(

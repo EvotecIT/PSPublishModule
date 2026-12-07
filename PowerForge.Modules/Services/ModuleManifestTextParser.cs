@@ -291,12 +291,6 @@ internal static class ModuleManifestTextParser
         return TryGetQuotedStringValue(body, key, out value);
     }
 
-    private static bool TryGetHashtableStringArrayValue(string hashtableExpression, string key, out string[]? values)
-    {
-        var body = TrimCompositeWrapper(hashtableExpression);
-        return TryGetStringArrayValue(body, key, out values);
-    }
-
     internal static bool TryReadTopLevelAssignedExpressionByKey(string text, string key, out string? expression)
     {
         expression = null;
@@ -719,9 +713,6 @@ internal static class ModuleManifestTextParser
             return trimmed.Substring(1, trimmed.Length - 2);
         return trimmed;
     }
-
-    private static string Unquote(string value)
-        => TryUnquote(value, out var unquoted) ? unquoted : value.Trim();
 
     private static bool TryUnquote(string value, out string unquoted)
     {

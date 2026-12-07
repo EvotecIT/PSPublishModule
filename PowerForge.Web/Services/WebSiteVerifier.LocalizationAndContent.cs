@@ -424,21 +424,6 @@ public static partial class WebSiteVerifier
         return slug.Trim('-');
     }
 
-    private static IEnumerable<string> EnumerateCollectionFiles(string rootPath, string input)
-    {
-        if (string.IsNullOrWhiteSpace(input))
-            return Array.Empty<string>();
-
-        var full = Path.IsPathRooted(input) ? input : Path.Combine(rootPath, input);
-        if (full.Contains('*'))
-            return EnumerateCollectionFilesWithWildcard(full);
-
-        if (!Directory.Exists(full))
-            return Array.Empty<string>();
-
-        return Directory.EnumerateFiles(full, "*.md", SearchOption.AllDirectories);
-    }
-
     private static HashSet<string> BuildLeafBundleRoots(IReadOnlyList<string> markdownFiles)
     {
         if (markdownFiles.Count == 0)

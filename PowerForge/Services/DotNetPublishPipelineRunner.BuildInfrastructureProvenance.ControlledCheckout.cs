@@ -520,48 +520,6 @@ public sealed partial class DotNetPublishPipelineRunner
         IReadOnlyCollection<string> evaluatedMsBuildInputs,
         IReadOnlyDictionary<string, string> evaluatedGlobalProperties,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>[]>? evaluatedProjectContexts,
-        out string? gitRoot,
-        out string? controlledProjectPath)
-        => TryCreateControlledSourceCheckout(
-            projectPath,
-            checkoutRoot,
-            evaluatedBuildInputs,
-            evaluatedMsBuildInputs,
-            evaluatedGlobalProperties,
-            evaluatedProjectContexts,
-            out gitRoot,
-            out controlledProjectPath,
-            out _);
-
-    private static bool TryCreateControlledSourceCheckout(
-        string projectPath,
-        string checkoutRoot,
-        IReadOnlyCollection<string> evaluatedBuildInputs,
-        IReadOnlyCollection<string> evaluatedMsBuildInputs,
-        IReadOnlyDictionary<string, string> evaluatedGlobalProperties,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>[]>? evaluatedProjectContexts,
-        out string? gitRoot,
-        out string? controlledProjectPath,
-        out string? failureReason)
-        => TryCreateControlledSourceCheckout(
-            projectPath,
-            checkoutRoot,
-            evaluatedBuildInputs,
-            evaluatedMsBuildInputs,
-            evaluatedGlobalProperties,
-            evaluatedProjectContexts,
-            targetGuardContexts: null,
-            out gitRoot,
-            out controlledProjectPath,
-            out failureReason);
-
-    private static bool TryCreateControlledSourceCheckout(
-        string projectPath,
-        string checkoutRoot,
-        IReadOnlyCollection<string> evaluatedBuildInputs,
-        IReadOnlyCollection<string> evaluatedMsBuildInputs,
-        IReadOnlyDictionary<string, string> evaluatedGlobalProperties,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>[]>? evaluatedProjectContexts,
         IReadOnlyCollection<TargetGuardEvaluationContext>? targetGuardContexts,
         out string? gitRoot,
         out string? controlledProjectPath,

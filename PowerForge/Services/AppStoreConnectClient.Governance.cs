@@ -425,16 +425,6 @@ public sealed partial class AppStoreConnectClient
         };
     }
 
-    private static T[] ParseIncluded<T>(JsonElement root, string type, Func<JsonElement, T> parser)
-    {
-        if (!root.TryGetProperty("included", out var included) || included.ValueKind != JsonValueKind.Array)
-            return Array.Empty<T>();
-        return included.EnumerateArray()
-            .Where(item => string.Equals(GetString(item, "type"), type, StringComparison.Ordinal))
-            .Select(parser)
-            .ToArray();
-    }
-
     private static void ValidateAppPrices(IEnumerable<AppStoreConnectAppPriceSpec>? prices)
     {
         foreach (var price in prices ?? Array.Empty<AppStoreConnectAppPriceSpec>())

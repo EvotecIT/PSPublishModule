@@ -574,14 +574,6 @@ public sealed partial class ModulePipelineRunner
     }
 
     private static SynchronizedReleaseLaneCheckpoint CreateSynchronizedReleaseLaneCheckpoint(
-        ReleaseVersionCandidate candidate)
-        => CreateSynchronizedReleaseLaneCheckpoint(
-            candidate.Source,
-            candidate.Label,
-            candidate.CheckpointKey,
-            candidate.Result);
-
-    private static SynchronizedReleaseLaneCheckpoint CreateSynchronizedReleaseLaneCheckpoint(
         ReleaseVersionSource source,
         string laneLabel,
         string checkpointKey,

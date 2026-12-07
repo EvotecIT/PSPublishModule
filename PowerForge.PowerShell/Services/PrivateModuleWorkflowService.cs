@@ -485,11 +485,6 @@ internal sealed class PrivateModuleWorkflowService
         return workflow.ManagedScope;
     }
 
-    private static ManagedModuleInstallScope ResolveManagedScope(PrivateModuleWorkflowRequest workflow)
-        => string.IsNullOrWhiteSpace(workflow.ManagedModuleRoot)
-            ? workflow.ManagedScope
-            : ManagedModuleInstallScope.Custom;
-
     private static bool UsesManagedPrivateGalleryPath(PrivateModuleWorkflowRequest request, string? managedRepositorySource)
         => ManagedModuleTransportPolicy.ShouldUseManagedPrivateGalleryPath(CreateTransportPolicyInput(
             request,

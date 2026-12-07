@@ -364,28 +364,6 @@ public sealed class ManagedModuleUpdateService
             : repositoryVersion;
     }
 
-    private async Task<ManagedModuleVersionInfo?> TryResolveRepositoryVersionWithPackageMetadataAsync(
-        ManagedModuleUpdateRequest request,
-        string moduleName,
-        string targetVersion,
-        CancellationToken cancellationToken)
-    {
-        var repositoryVersion = await TryResolveRepositoryVersionAsync(
-            request,
-            moduleName,
-            targetVersion,
-            resolvePackageMetadata: false,
-            requireListed: false,
-            cancellationToken).ConfigureAwait(false);
-        return repositoryVersion is null
-            ? null
-            : await EnrichVersionInfoWithPackageMetadataAsync(
-                request.Repository,
-                repositoryVersion,
-                request.Credential,
-                cancellationToken).ConfigureAwait(false);
-    }
-
     private static void ThrowIfLoadedModuleBlocksUpdate(
         ManagedModuleUpdateRequest request,
         bool targetWouldWrite,

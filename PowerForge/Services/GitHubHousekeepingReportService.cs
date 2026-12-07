@@ -399,17 +399,6 @@ public sealed class GitHubHousekeepingReportService
     private static string FormatDate(DateTimeOffset? value)
         => value?.ToString("u") ?? "-";
 
-    private static string EscapeCell(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return "-";
-
-        var text = value!;
-        return text.Replace("|", "\\|")
-            .Replace("\r", " ")
-            .Replace("\n", "<br/>");
-    }
-
     private static string NormalizeCell(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))

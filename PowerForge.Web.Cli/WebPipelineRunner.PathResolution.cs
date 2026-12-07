@@ -57,12 +57,6 @@ internal static partial class WebPipelineRunner
                value.ValueKind == JsonValueKind.False ? false : null;
     }
 
-    private static bool HasProperty(JsonElement element, string name)
-    {
-        if (element.ValueKind != JsonValueKind.Object) return false;
-        return element.TryGetProperty(name, out _);
-    }
-
     private static bool HasAnyProperty(JsonElement element, params string[] names)
     {
         if (element.ValueKind != JsonValueKind.Object || names is null || names.Length == 0)

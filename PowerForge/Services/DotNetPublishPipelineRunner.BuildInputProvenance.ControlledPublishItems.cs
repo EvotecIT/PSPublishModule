@@ -853,22 +853,6 @@ public sealed partial class DotNetPublishPipelineRunner
             .ToArray();
     }
 
-    private static bool TryCreateControlledPublishInputPlaceholders(
-        string gitRoot,
-        string controlledSourceRoot,
-        string controlledProjectPath,
-        IReadOnlyCollection<string> executableMsBuildInputs,
-        IReadOnlyDictionary<string, string> evaluatedGlobalProperties,
-        bool hasControlledFrameworkMatrix)
-        => TryCreateControlledPublishInputPlaceholdersForContexts(
-            gitRoot,
-            controlledSourceRoot,
-            controlledProjectPath,
-            executableMsBuildInputs,
-            evaluatedGlobalProperties,
-            hasControlledFrameworkMatrix,
-            targetGuardContexts: null);
-
     internal static bool TryCreateControlledPublishInputPlaceholdersForContexts(
         string gitRoot,
         string controlledSourceRoot,

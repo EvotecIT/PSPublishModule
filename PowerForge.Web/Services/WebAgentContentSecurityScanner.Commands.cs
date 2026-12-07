@@ -267,33 +267,6 @@ public sealed partial class WebAgentContentSecurityScanner
             "bun" or "bunx" or "python" or "py" or "pip" or "uv" or "uvx" or "pipx" or "poetry" or
             "cargo" or "gem" or "composer" or "bundle";
 
-    private static void ParsePositionalInstall(
-        string ecosystem,
-        string command,
-        string[] tokens,
-        string[] verbs,
-        string path,
-        int line,
-        ICollection<WebAgentPackageReference> references,
-        ICollection<WebAgentContentSecurityFinding> findings)
-    {
-        if (tokens.Length < 2)
-            return;
-        if (!ValidatePackageSourceOptions(ecosystem, tokens, path, line, findings))
-            return;
-        if (ecosystem == "rubygems" && tokens.Any(static token =>
-                token.Equals("-g", StringComparison.OrdinalIgnoreCase) ||
-                token.Equals("--file", StringComparison.OrdinalIgnoreCase) ||
-                token.StartsWith("--file=", StringComparison.OrdinalIgnoreCase)))
-        {
-            AddUnverifiableOperand(command, path, line, findings, "RubyGems dependency file");
-            return;
-        }
-        var verbIndex = FindKnownVerbIndex(tokens, 1, verbs, command, path, line, findings);
-        if (verbIndex >= 0)
-            AddMultipleOperands(ecosystem, command + " " + tokens[verbIndex], tokens, verbIndex + 1, path, line, references, findings);
-    }
-
     private static void AddRunnerOperand(
         string ecosystem,
         string command,

@@ -148,19 +148,6 @@ public sealed class Ignored404Rule
     public string? CreatedBy { get; set; }
 }
 
-/// <summary>Metadata for grouping redirect and shortlink records.</summary>
-public sealed class LinkGroupSpec
-{
-    /// <summary>Stable group identifier.</summary>
-    public string Id { get; set; } = string.Empty;
-    /// <summary>Human-readable group title.</summary>
-    public string? Title { get; set; }
-    /// <summary>Optional group description.</summary>
-    public string? Description { get; set; }
-    /// <summary>Owning person, team, or project.</summary>
-    public string? Owner { get; set; }
-}
-
 /// <summary>Severity for link-service validation issues.</summary>
 public enum LinkValidationSeverity
 {

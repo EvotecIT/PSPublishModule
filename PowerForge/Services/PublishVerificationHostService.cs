@@ -13,9 +13,6 @@ namespace PowerForge;
 /// </summary>
 public sealed class PublishVerificationHostService : IDisposable
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() {
-        PropertyNameCaseInsensitive = true
-    };
 
     private readonly HttpClient _httpClient;
     private readonly PowerShellRepositoryResolver _powerShellRepositoryResolver;
