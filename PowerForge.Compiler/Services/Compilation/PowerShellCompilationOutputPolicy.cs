@@ -40,10 +40,5 @@ public static class PowerShellCompilationOutputPolicy
     }
 
     private static bool IsSameOrContained(string root, string path)
-    {
-        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var fullPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return PowerShellCompilationPathSafety.PathEquals(fullRoot, fullPath) ||
-               PowerShellCompilationPathSafety.PathStartsWith(fullPath, fullRoot + Path.DirectorySeparatorChar);
-    }
+        => PathContainment.IsWithin(root, path, PathRootMatch.IncludeRoot, PowerShellCompilationPathSafety.GetPathComparison(root));
 }

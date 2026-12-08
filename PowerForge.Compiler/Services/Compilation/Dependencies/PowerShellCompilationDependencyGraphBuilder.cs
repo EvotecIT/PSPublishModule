@@ -413,8 +413,7 @@ internal sealed partial class PowerShellCompilationDependencyGraphBuilder
     private string Relative(string path)
     {
         path = Path.GetFullPath(path);
-        var rootPrefix = _moduleRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return PowerShellCompilationPathSafety.PathEquals(_moduleRoot, path) || PowerShellCompilationPathSafety.PathStartsWith(path, rootPrefix)
+        return PathContainment.IsWithin(_moduleRoot, path, PathRootMatch.IncludeRoot, PowerShellCompilationPathSafety.GetPathComparison(_moduleRoot))
             ? PathNormalization.GetRelativePath(_moduleRoot, path).Replace('\\', '/')
             : path.Replace('\\', '/');
     }

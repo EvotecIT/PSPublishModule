@@ -20,9 +20,7 @@ internal static class PowerShellArtifactSetPublisher
     internal static string RebasePath(string path, string stagingDirectory, string outputDirectory)
     {
         var relativePath = PathNormalization.GetRelativePath(stagingDirectory, path);
-        if (relativePath.Equals("..", StringComparison.Ordinal) ||
-            relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
-            relativePath.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal))
+        if (PathContainment.IsRelativeEscape(relativePath))
             throw new InvalidOperationException("A staged artifact path escaped its publication directory.");
         return Path.Combine(outputDirectory, relativePath);
     }
@@ -45,8 +43,8 @@ internal static class PowerShellArtifactSetPublisher
         PowerShellCompilationPathSafety.EnsureNoLinksFromFileSystemRoot(
             outputDirectory,
             $"PowerShell compilation output directory '{outputDirectory}' must not be a symbolic link or junction.");
-        var stagingPath = NormalizeDirectoryPath(stagingDirectory);
-        var outputPath = NormalizeDirectoryPath(outputDirectory);
+        var stagingPath = PathNormalization.GetFullDirectoryPath(stagingDirectory);
+        var outputPath = PathNormalization.GetFullDirectoryPath(outputDirectory);
         var protectedPaths = protectedSourcePaths
             .Select(Path.GetFullPath)
             .Distinct(PowerShellCompilationPathSafety.PathComparer)
@@ -397,12 +395,7 @@ internal static class PowerShellArtifactSetPublisher
     }
 
     private static bool IsSameOrDescendant(string path, string directory)
-    {
-        var normalizedDirectory = NormalizeDirectoryPath(directory);
-        return PowerShellCompilationPathSafety.PathEquals(path, normalizedDirectory) ||
-               PowerShellCompilationPathSafety.PathStartsWith(path, normalizedDirectory + Path.DirectorySeparatorChar) ||
-               PowerShellCompilationPathSafety.PathStartsWith(path, normalizedDirectory + Path.AltDirectorySeparatorChar);
-    }
+        => PathContainment.IsWithin(directory, path, PathRootMatch.IncludeRoot, PowerShellCompilationPathSafety.GetPathComparison(directory));
 
     private static IDisposable AcquirePublicationLock(string outputDirectory, string artifactName)
     {
@@ -442,15 +435,6 @@ internal static class PowerShellArtifactSetPublisher
                 return;
             stream.Dispose();
         }
-    }
-
-    private static string NormalizeDirectoryPath(string path)
-    {
-        var fullPath = Path.GetFullPath(path);
-        var root = Path.GetPathRoot(fullPath) ?? string.Empty;
-        return fullPath.Length > root.Length
-            ? fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            : fullPath;
     }
 
     private static void MoveEntry(string source, string destination)

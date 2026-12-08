@@ -250,9 +250,8 @@ public sealed class PowerShellCompilationInputResolver
         var candidate = Path.GetDirectoryName(first) ?? Directory.GetCurrentDirectory();
         while (!string.IsNullOrWhiteSpace(candidate))
         {
-            var prefix = Path.GetFullPath(candidate)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            if (sourcePaths.All(path => PowerShellCompilationPathSafety.PathStartsWith(Path.GetFullPath(path), prefix)))
+            var root = candidate!;
+            if (sourcePaths.All(path => PowerShellCompilationPathSafety.IsContained(root, path)))
                 return candidate!;
             candidate = Directory.GetParent(candidate)?.FullName;
         }

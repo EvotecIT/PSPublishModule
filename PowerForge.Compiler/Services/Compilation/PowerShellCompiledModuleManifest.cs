@@ -578,9 +578,8 @@ internal static class PowerShellCompiledModuleManifest
         var normalizedPath = NormalizeManifestRelativePath(relativePath);
         if (Path.IsPathRooted(normalizedPath) || LooksLikeWindowsRootedPath(relativePath))
             throw new InvalidOperationException($"Module manifest file reference '{relativePath}' must remain relative to the module root.");
-        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var fullPath = Path.GetFullPath(Path.Combine(root, normalizedPath));
-        if (!PowerShellCompilationPathSafety.PathStartsWith(fullPath, fullRoot))
+        if (!PowerShellCompilationPathSafety.IsContained(root, fullPath))
             throw new InvalidOperationException($"Module manifest file reference '{relativePath}' escapes the module root.");
         return fullPath;
     }
@@ -590,9 +589,8 @@ internal static class PowerShellCompiledModuleManifest
         var normalizedPath = NormalizeManifestRelativePath(relativePath);
         if (Path.IsPathRooted(normalizedPath) || LooksLikeWindowsRootedPath(relativePath))
             throw new InvalidOperationException($"Module manifest file reference '{relativePath}' must remain relative to the module root.");
-        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var fullPath = Path.GetFullPath(Path.Combine(baseDirectory, normalizedPath));
-        if (!PowerShellCompilationPathSafety.PathStartsWith(fullPath, fullRoot))
+        if (!PowerShellCompilationPathSafety.IsContained(root, fullPath))
             throw new InvalidOperationException($"Module manifest file reference '{relativePath}' escapes the module root.");
         return fullPath;
     }

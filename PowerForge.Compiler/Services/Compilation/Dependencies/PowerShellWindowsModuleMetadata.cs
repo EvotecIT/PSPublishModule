@@ -60,7 +60,7 @@ internal static class PowerShellWindowsModuleMetadata
             var explicitAssembly = declaration.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
             var reference = explicitAssembly ? declaration : declaration + ".dll";
             var candidate = Path.GetFullPath(Path.Combine(root, reference));
-            if (!IsUnder(candidate, root)) continue;
+            if (!PowerShellCompilationPathSafety.IsContained(root, candidate)) continue;
             var path = File.Exists(candidate) ? candidate : explicitAssembly ? FindGacAssembly(reference) : null;
             if (path is null) continue;
             RequireTrustedAssemblyPath(path);
@@ -103,7 +103,7 @@ internal static class PowerShellWindowsModuleMetadata
 
     internal static void RequireTrustedAssemblyPath(string path)
     {
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || !(IsUnder(path, ModuleRoot) || IsUnder(path, GacRoot)))
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || !(PowerShellCompilationPathSafety.IsContained(ModuleRoot, path) || PowerShellCompilationPathSafety.IsContained(GacRoot, path)))
             throw new InvalidOperationException("Windows module metadata escaped the host module and assembly roots.");
         PowerShellCompilationPathSafety.EnsureNoLinksFromFileSystemRoot(path, "Windows module metadata must not traverse links.");
     }
@@ -111,7 +111,7 @@ internal static class PowerShellWindowsModuleMetadata
     internal static string DescribePath(string path)
     {
         RequireTrustedAssemblyPath(path);
-        var modulePath = IsUnder(path, ModuleRoot);
+        var modulePath = PowerShellCompilationPathSafety.IsContained(ModuleRoot, path);
         var root = modulePath ? ModuleRoot : GacRoot;
         return (modulePath ? ModulePrefix : GacPrefix) + PathNormalization.GetRelativePath(root, path).Replace('\\', '/');
     }
@@ -124,7 +124,7 @@ internal static class PowerShellWindowsModuleMetadata
         var root = modulePath ? ModuleRoot : GacRoot;
         var relative = source.Substring((modulePath ? ModulePrefix : GacPrefix).Length).Replace('/', Path.DirectorySeparatorChar);
         var path = Path.GetFullPath(Path.Combine(root, relative));
-        if (!IsUnder(path, root)) throw new InvalidOperationException("Windows host metadata escaped its declared root.");
+        if (!PowerShellCompilationPathSafety.IsContained(root, path)) throw new InvalidOperationException("Windows host metadata escaped its declared root.");
         RequireTrustedAssemblyPath(path);
         return path;
     }
@@ -141,10 +141,6 @@ internal static class PowerShellWindowsModuleMetadata
             .Where(File.Exists).Take(2).ToArray();
         return candidates.Length == 1 ? candidates[0] : null;
     }
-
-    private static bool IsUnder(string path, string root)
-        => PowerShellCompilationPathSafety.PathStartsWith(path,
-            root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar);
 
     private static string ModuleRoot => Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "Modules");
     private static string GacRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Microsoft.NET", "assembly");

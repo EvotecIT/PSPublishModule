@@ -164,13 +164,12 @@ public sealed partial class PowerShellCompilationProjectManifestService
             // Project qualification covers the entire output tree, including dependencies and compiler evidence.
             var outputDirectory = Path.GetFullPath(Path.Combine(root,
                 artifact.OutputDirectory.Replace('/', Path.DirectorySeparatorChar)));
-            var outputPrefix = outputDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             foreach (var previous in outputDirectories)
             {
-                var previousPrefix = previous.Key.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                if (PowerShellCompilationPathSafety.PathEquals(outputDirectory, previous.Key) ||
-                    PowerShellCompilationPathSafety.PathStartsWith(outputDirectory, previousPrefix) ||
-                    PowerShellCompilationPathSafety.PathStartsWith(previous.Key, outputPrefix))
+                if (PathContainment.IsWithin(previous.Key, outputDirectory, PathRootMatch.IncludeRoot,
+                        PowerShellCompilationPathSafety.GetPathComparison(previous.Key)) ||
+                    PathContainment.IsWithin(outputDirectory, previous.Key, PathRootMatch.IncludeRoot,
+                        PowerShellCompilationPathSafety.GetPathComparison(outputDirectory)))
                     throw new InvalidDataException(
                         $"Project targets '{previous.Value}' and '{artifact.Name}' have overlapping output directories " +
                         $"'{NormalizeRelative(root, previous.Key)}' and '{artifact.OutputDirectory}'. Each target requires a separate artifact output directory.");

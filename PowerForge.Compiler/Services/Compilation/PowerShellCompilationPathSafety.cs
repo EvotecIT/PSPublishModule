@@ -60,9 +60,9 @@ internal static class PowerShellCompilationPathSafety
             throw new InvalidOperationException(error);
     }
 
+    /// <summary>Returns true when <paramref name="path"/> is below <paramref name="root"/>; the root itself is not contained.</summary>
     internal static bool IsContained(string root, string path)
-        => PathStartsWith(Path.GetFullPath(path),
-            Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar);
+        => PathContainment.IsWithin(root, path, PathRootMatch.ExcludeRoot, GetPathComparison(root));
 
     internal static bool PathEquals(string? first, string? second)
     {

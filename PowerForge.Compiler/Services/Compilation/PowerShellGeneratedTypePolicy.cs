@@ -85,11 +85,8 @@ internal static class PowerShellGeneratedTypePolicy
         var location = type.Assembly.Location;
         if (string.IsNullOrWhiteSpace(location))
             return type.Assembly == typeof(object).Assembly;
-        var runtimeDirectory = Path.GetFullPath(RuntimeEnvironment.GetRuntimeDirectory())
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        if (!PowerShellCompilationPathSafety.PathStartsWith(
-                Path.GetFullPath(location),
-                runtimeDirectory) && !IsFrameworkRuntimeAssembly(type.Assembly, location))
+        if (!PowerShellCompilationPathSafety.IsContained(RuntimeEnvironment.GetRuntimeDirectory(), location) &&
+            !IsFrameworkRuntimeAssembly(type.Assembly, location))
             return false;
         if (string.IsNullOrWhiteSpace(targetFramework))
             return true;
@@ -104,9 +101,9 @@ internal static class PowerShellGeneratedTypePolicy
         // Desktop hosts load framework assemblies from the GAC as well as Framework64.
         // Match an implicit approved reference identity rather than trusting arbitrary GAC types.
         if (!assembly.GlobalAssemblyCache ||
-            !PowerShellCompilationPathSafety.PathStartsWith(Path.GetFullPath(location),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
-                    "Microsoft.NET", "assembly") + Path.DirectorySeparatorChar) ||
+            !PowerShellCompilationPathSafety.IsContained(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Microsoft.NET", "assembly"),
+                location) ||
             !Net472ImplicitReferenceAssemblies.Contains(Path.GetFileName(location), StringComparer.OrdinalIgnoreCase))
             return false;
         var referenceRoot = ResolveNet472ReferenceDirectory();
