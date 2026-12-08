@@ -70,9 +70,10 @@ declared import or startup and allocation budgets. On two, require at least
 failure cases with the pinned hosts and record the measured dispatch,
 conversion, and record-handling costs.
 
-Budgets are relative to the source workload measured in the same run, so
-machine load and hardware cancel out. Each comparison alternates source and
-artifact processes on the same CPU group and host:
+Budgets are relative to the source workload measured in the same run, which
+reduces, but doesn't remove, the effect of machine load and hardware. Each
+comparison alternates source and artifact processes on the same CPU group and
+host:
 
 - First import or startup: artifact p95 at most 1.10× the source p95 from
   the same pairs.
