@@ -18,6 +18,7 @@ on:
       - 'PowerForge.Modules/**'
       - 'PowerForge.Versioning/**'
       - 'PowerForge.PowerShell/**'
+      - 'PowerForge.Signing/**'
   workflow_dispatch:
 
 permissions:
