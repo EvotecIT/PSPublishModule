@@ -8,6 +8,7 @@ Small, dependency-free primitives shared by the PowerForge packages:
 - `PathNormalization`: separator trimming that keeps drive and volume roots intact, full directory prefixes and relative paths.
 - `PathContainment`: lexical checks that a path stays inside a root, with the root's own inclusion stated explicitly.
 - `PowerForgeJson`: shared read-only `JsonSerializerOptions` presets for reports, configuration files and web APIs.
+- `PowerShellRunner`, `IPowerShellRunner` and `PowerShellRunRequest`: running `pwsh` or Windows PowerShell as an external process, with host selection and output capture.
 - `PathLinks`: resolving symbolic links and junctions in existing path components. On `net472` it returns the full path without resolving links.
 
 The package targets `net472`, `net8.0` and `net10.0` and is AOT-compatible.
