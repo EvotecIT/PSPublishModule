@@ -122,7 +122,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
     private sealed class AuthenticatedSdkPublish
     {
         internal AuthenticatedSdkPublish(PowerShellCompilationRuntimePackAuthority authority, string packageRoot,
-            DotNetNuGetClient.AuthenticatedPackage[] packages, Dictionary<string, string> inputHashes, string binding, string restoreOutput)
+            AuthenticatedNuGetPackage[] packages, Dictionary<string, string> inputHashes, string binding, string restoreOutput)
         {
             Authority = authority;
             PackageRoot = packageRoot;
@@ -134,7 +134,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
 
         internal PowerShellCompilationRuntimePackAuthority Authority { get; }
         internal string PackageRoot { get; }
-        internal DotNetNuGetClient.AuthenticatedPackage[] Packages { get; }
+        internal AuthenticatedNuGetPackage[] Packages { get; }
         internal Dictionary<string, string> InputHashes { get; }
         internal string Binding { get; }
         internal string RestoreOutput { get; }
