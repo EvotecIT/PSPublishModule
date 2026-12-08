@@ -39,7 +39,7 @@ public static class DotNetAssemblySigningCallbackFactory
 
             logger.Info("Unlocking the signing key now; a hardware token may ask for its PIN once.");
             var elapsed = signingService.UnlockSigningKey(lookup.Certificate, req.TimeStampServer);
-            logger.Info($"Signing key ready in {DotNetRepositoryReleaseService.FormatDuration(elapsed)}.");
+            logger.Info($"Signing key ready in {OperationDisplay.FormatDuration(elapsed)}.");
         };
     }
 

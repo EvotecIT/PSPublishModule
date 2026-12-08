@@ -1729,7 +1729,7 @@ public sealed class DotNetRepositoryReleaseServiceTests
     [InlineData(12, "12ms")]
     public void FormatDuration_returns_human_readable_output(int milliseconds, string expected)
     {
-        var formatted = DotNetRepositoryReleaseService.FormatDuration(TimeSpan.FromMilliseconds(milliseconds));
+        var formatted = OperationDisplay.FormatDuration(TimeSpan.FromMilliseconds(milliseconds));
 
         Assert.Equal(expected, formatted);
     }

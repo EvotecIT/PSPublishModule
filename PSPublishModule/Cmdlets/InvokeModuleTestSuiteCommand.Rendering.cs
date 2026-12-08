@@ -39,7 +39,7 @@ public sealed partial class InvokeModuleTestSuiteCommand
             summary.Meter(Meter.Composition("Tests passed", result.PassedCount, result.SkippedCount, result.FailedCount));
 
         summary.Line("Tests", $"{result.PassedCount}/{result.TotalCount} passed, {result.FailedCount} failed, {result.SkippedCount} skipped");
-        if (result.Duration.HasValue) summary.Line("Duration", DotNetRepositoryReleaseService.FormatDuration(result.Duration.Value));
+        if (result.Duration.HasValue) summary.Line("Duration", OperationDisplay.FormatDuration(result.Duration.Value));
         if (!string.IsNullOrWhiteSpace(result.PesterVersion)) summary.Line("Pester", result.PesterVersion);
         if (result.CoveragePercent.HasValue) summary.Line("Coverage", result.CoveragePercent.Value.ToString("0.##", CultureInfo.InvariantCulture) + "%");
         if (!success && result.FailedCount == 0) summary.Line("Exit code", result.ExitCode.ToString(CultureInfo.InvariantCulture));

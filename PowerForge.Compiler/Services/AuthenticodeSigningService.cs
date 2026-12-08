@@ -544,7 +544,7 @@ public sealed class AuthenticodeSigningService
             _stopwatch.Stop();
             var skipped = _total - signed;
             _logger.Info(
-                $"Signed {signed} of {_total} file(s) in {DotNetRepositoryReleaseService.FormatDuration(_stopwatch.Elapsed)}" +
+                $"Signed {signed} of {_total} file(s) in {OperationDisplay.FormatDuration(_stopwatch.Elapsed)}" +
                 (skipped > 0 ? $" ({skipped} already signed)." : "."));
         }
     }

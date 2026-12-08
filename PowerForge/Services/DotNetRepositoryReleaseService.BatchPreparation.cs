@@ -43,7 +43,7 @@ public sealed partial class DotNetRepositoryReleaseService
             watch.Stop();
             result.Duration = watch.Elapsed;
             result.Success = true;
-            logger.Success($"MSBuild batch assembly signing completed for {signedOutputCount} output directorie(s), {filePaths.Length} file(s), in {FormatDuration(watch.Elapsed)}.");
+            logger.Success($"MSBuild batch assembly signing completed for {signedOutputCount} output directorie(s), {filePaths.Length} file(s), in {OperationDisplay.FormatDuration(watch.Elapsed)}.");
             return result;
         }
         catch (Exception ex)
@@ -146,7 +146,7 @@ public sealed partial class DotNetRepositoryReleaseService
                 ReplayBufferedLogs(logger, projectLogger);
         }
 
-        logger.Info($"Resolved assembly signing plans for {projects.Count} project(s) in {FormatDuration(watch.Elapsed)}.");
+        logger.Info($"Resolved assembly signing plans for {projects.Count} project(s) in {OperationDisplay.FormatDuration(watch.Elapsed)}.");
         return plans;
     }
 

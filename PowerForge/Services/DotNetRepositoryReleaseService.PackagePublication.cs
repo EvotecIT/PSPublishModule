@@ -142,7 +142,7 @@ public sealed partial class DotNetRepositoryReleaseService
         }
 
         watch.Stop();
-        _logger.Success($"Signed {packages.Length} NuGet package(s) in {FormatDuration(watch.Elapsed)}.");
+        _logger.Success($"Signed {packages.Length} NuGet package(s) in {OperationDisplay.FormatDuration(watch.Elapsed)}.");
         foreach (var package in packages)
         {
             if (reportedPackages.Contains(package)) continue;
@@ -326,17 +326,17 @@ public sealed partial class DotNetRepositoryReleaseService
                 {
                     case PackagePushOutcome.SkippedDuplicate:
                         result.SkippedDuplicatePackages.Add(artifact);
-                        _logger.Info($"Skipped duplicate {Path.GetFileName(artifact)} in {FormatDuration(packageWatch.Elapsed)}; package already exists in the feed.");
+                        _logger.Info($"Skipped duplicate {Path.GetFileName(artifact)} in {OperationDisplay.FormatDuration(packageWatch.Elapsed)}; package already exists in the feed.");
                         break;
                     case PackagePushOutcome.Published:
                         result.PublishedPackages.Add(artifact);
-                        _logger.Success($"Published {Path.GetFileName(artifact)} in {FormatDuration(packageWatch.Elapsed)}.");
+                        _logger.Success($"Published {Path.GetFileName(artifact)} in {OperationDisplay.FormatDuration(packageWatch.Elapsed)}.");
                         break;
                     default:
                         result.FailedPackages.Add(artifact);
                         // A failed push always fails the release; without fail-fast the remaining packages are still pushed.
                         _logger.Error(
-                            $"NuGet push failed for {artifact} after {FormatDuration(packageWatch.Elapsed)}: {pushResult.Message}" +
+                            $"NuGet push failed for {artifact} after {OperationDisplay.FormatDuration(packageWatch.Elapsed)}: {pushResult.Message}" +
                             (spec.PublishFailFast ? string.Empty : " Continuing with the remaining packages."));
                         break;
                 }
@@ -385,8 +385,8 @@ public sealed partial class DotNetRepositoryReleaseService
 
         watch.Stop();
         var summary = spec.WhatIf
-            ? $"NuGet publish plan prepared in {FormatDuration(watch.Elapsed)} ({result.PublishedPackages.Count} package artifact(s) would be published)."
-            : $"NuGet publish phase completed in {FormatDuration(watch.Elapsed)} ({result.PublishedPackages.Count} published, {result.SkippedDuplicatePackages.Count} skipped duplicate, {result.FailedPackages.Count} failed).";
+            ? $"NuGet publish plan prepared in {OperationDisplay.FormatDuration(watch.Elapsed)} ({result.PublishedPackages.Count} package artifact(s) would be published)."
+            : $"NuGet publish phase completed in {OperationDisplay.FormatDuration(watch.Elapsed)} ({result.PublishedPackages.Count} published, {result.SkippedDuplicatePackages.Count} skipped duplicate, {result.FailedPackages.Count} failed).";
         if (result.FailedPackages.Count == 0)
         {
             _logger.Success(summary);

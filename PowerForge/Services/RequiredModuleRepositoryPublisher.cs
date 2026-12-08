@@ -126,7 +126,7 @@ internal sealed class RequiredModuleRepositoryPublisher
                         RemotePublishAttempted = remoteSideEffectObserved
                     });
                 mirroredPackages?.Add(packageKey);
-                _logger.Info($"Published required module package '{package.Name}' {package.Version} ({progress}) in {DotNetRepositoryReleaseService.FormatDuration(packageTimer.Elapsed)}.");
+                _logger.Info($"Published required module package '{package.Name}' {package.Version} ({progress}) in {OperationDisplay.FormatDuration(packageTimer.Elapsed)}.");
             }
 
             _logger.Info($"Published required module '{moduleName}' {selectedVersion} to repository '{targetRepositoryNameValue}'.");

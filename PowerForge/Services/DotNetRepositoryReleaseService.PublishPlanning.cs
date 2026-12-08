@@ -405,7 +405,7 @@ public sealed partial class DotNetRepositoryReleaseService
         var exitCode = RunProcessWithHeartbeat(
             startInfo,
             logger,
-            elapsed => $"{project.ProjectName}: MSBuild publish planning still running ({FormatDuration(elapsed)} elapsed).",
+            elapsed => $"{project.ProjectName}: MSBuild publish planning still running ({OperationDisplay.FormatDuration(elapsed)} elapsed).",
             out var standardError,
             out var standardOutput,
             out _);

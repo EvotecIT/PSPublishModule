@@ -69,7 +69,7 @@ internal sealed class LoggingModulePipelineProgressReporter : IModulePipelinePro
     private string Elapsed(ModulePipelineStep step)
     {
         var elapsed = Stop(step);
-        return elapsed is { } value ? $" in {DotNetRepositoryReleaseService.FormatDuration(value)}" : string.Empty;
+        return elapsed is { } value ? $" in {OperationDisplay.FormatDuration(value)}" : string.Empty;
     }
 
     private TimeSpan? Stop(ModulePipelineStep step)

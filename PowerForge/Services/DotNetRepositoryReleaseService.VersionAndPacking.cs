@@ -295,7 +295,7 @@ public sealed partial class DotNetRepositoryReleaseService
                 }
                 resolveOutputWatch.Stop();
                 result.Duration += resolveOutputWatch.Elapsed;
-                logger.Success($"{project.ProjectName}: resolved {outputDirectories.Length} signing output directorie(s) in {FormatDuration(resolveOutputWatch.Elapsed)}.");
+                logger.Success($"{project.ProjectName}: resolved {outputDirectories.Length} signing output directorie(s) in {OperationDisplay.FormatDuration(resolveOutputWatch.Elapsed)}.");
 
                 var assemblySigningWatch = Stopwatch.StartNew();
                 logger.Info($"{project.ProjectName}: assembly signing include pattern(s): {string.Join(", ", includePatterns)}.");
@@ -314,7 +314,7 @@ public sealed partial class DotNetRepositoryReleaseService
                 }
                 assemblySigningWatch.Stop();
                 result.Duration += assemblySigningWatch.Elapsed;
-                logger.Success($"{project.ProjectName}: assembly signing completed for {signingPlan.OutputDirectoryCount} output directorie(s), {signingPlan.Files.Length} file(s), in {FormatDuration(assemblySigningWatch.Elapsed)}.");
+                logger.Success($"{project.ProjectName}: assembly signing completed for {signingPlan.OutputDirectoryCount} output directorie(s), {signingPlan.Files.Length} file(s), in {OperationDisplay.FormatDuration(assemblySigningWatch.Elapsed)}.");
             }
             catch (Exception ex)
             {
@@ -332,7 +332,7 @@ public sealed partial class DotNetRepositoryReleaseService
             result.ErrorMessage = $"dotnet pack failed for {project.ProjectName} (exit {exitCode}). {SummarizeProcessFailureOutput(stdErr, stdOut)}".Trim();
             return result;
         }
-        logger.Success($"{project.ProjectName}: dotnet pack completed in {FormatDuration(duration)}.");
+        logger.Success($"{project.ProjectName}: dotnet pack completed in {OperationDisplay.FormatDuration(duration)}.");
 
         var packageDiscoveryWatch = Stopwatch.StartNew();
         if (Directory.Exists(packageRoot))
@@ -353,7 +353,7 @@ public sealed partial class DotNetRepositoryReleaseService
         }
         packageDiscoveryWatch.Stop();
         result.Duration += packageDiscoveryWatch.Elapsed;
-        logger.Success($"{project.ProjectName}: package discovery found {result.Packages.Count} package(s) and {result.SymbolPackages.Count} symbol package(s) in {FormatDuration(packageDiscoveryWatch.Elapsed)}.");
+        logger.Success($"{project.ProjectName}: package discovery found {result.Packages.Count} package(s) and {result.SymbolPackages.Count} symbol package(s) in {OperationDisplay.FormatDuration(packageDiscoveryWatch.Elapsed)}.");
 
         if (!TryValidateProjectPackagePayloads(project, spec, result.Packages, logger, out var validationError,
                 usePreparedToolPublishOutput: shouldSignAssemblies && spec.SignDependencyAssemblies,
@@ -468,7 +468,7 @@ private static string? ResolvePackagePath(DotNetRepositoryReleaseSpec spec, DotN
         var exitCode = RunProcessWithHeartbeat(
             psi,
             logger,
-            elapsed => $"{projectName}: dotnet pack still running ({FormatDuration(elapsed)} elapsed).",
+            elapsed => $"{projectName}: dotnet pack still running ({OperationDisplay.FormatDuration(elapsed)} elapsed).",
             out stdErr,
             out stdOut,
             out duration);
@@ -520,7 +520,7 @@ private static string? ResolvePackagePath(DotNetRepositoryReleaseSpec spec, DotN
         var exitCode = RunProcessWithHeartbeat(
             psi,
             logger,
-            elapsed => $"{projectName}: dotnet build still running ({FormatDuration(elapsed)} elapsed).",
+            elapsed => $"{projectName}: dotnet build still running ({OperationDisplay.FormatDuration(elapsed)} elapsed).",
             out stdErr,
             out stdOut,
             out duration);

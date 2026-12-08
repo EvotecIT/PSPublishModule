@@ -39,7 +39,7 @@ public sealed partial class DotNetRepositoryReleaseService
 
                 if (exitCode != 0 || string.IsNullOrWhiteSpace(value))
                 {
-                    logger.Verbose($"{projectName}: unable to resolve MSBuild {propertyName} for {targetFramework ?? "the default framework"} in {FormatDuration(duration)}. {SummarizeProcessFailureOutput(stdErr, stdOut)}");
+                    logger.Verbose($"{projectName}: unable to resolve MSBuild {propertyName} for {targetFramework ?? "the default framework"} in {OperationDisplay.FormatDuration(duration)}. {SummarizeProcessFailureOutput(stdErr, stdOut)}");
                     continue;
                 }
 
@@ -140,7 +140,7 @@ public sealed partial class DotNetRepositoryReleaseService
                 {
                     if (includePrepared)
                         throw new InvalidOperationException($"Unable to evaluate IntermediateOutputPath for prepared assembly signing of {target}. {SummarizeProcessFailureOutput(stdErr, stdOut)}".Trim());
-                    logger.Verbose($"{projectName}: unable to resolve the pack-tool intermediate output in {FormatDuration(duration)}. {SummarizeProcessFailureOutput(stdErr, stdOut)}");
+                    logger.Verbose($"{projectName}: unable to resolve the pack-tool intermediate output in {OperationDisplay.FormatDuration(duration)}. {SummarizeProcessFailureOutput(stdErr, stdOut)}");
                     continue;
                 }
 

@@ -20,7 +20,7 @@ public sealed partial class ModulePipelineRunner
         using var heartbeat = OperationHeartbeat.Start(_logger, $"Missing-command analysis for '{plan.ModuleName}'");
         var result = AnalyzeMissingFunctions(filePath, code, plan, binaryCommands);
         if (heartbeat.Elapsed >= OperationHeartbeat.DefaultInterval)
-            _logger.Info($"Missing-command analysis for '{plan.ModuleName}' took {DotNetRepositoryReleaseService.FormatDuration(heartbeat.Elapsed)}.");
+            _logger.Info($"Missing-command analysis for '{plan.ModuleName}' took {OperationDisplay.FormatDuration(heartbeat.Elapsed)}.");
         return result;
     }
 

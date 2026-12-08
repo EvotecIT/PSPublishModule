@@ -23,7 +23,7 @@ internal sealed class DotNetRepositoryReleaseDisplayService
                 VersionDisplay = project.VersionDisplay,
                 PackageCount = project.PackageCount.ToString(),
                 Duration = project.PackageBuildDuration > TimeSpan.Zero
-                    ? DotNetRepositoryReleaseService.FormatDuration(project.PackageBuildDuration)
+                    ? OperationDisplay.FormatDuration(project.PackageBuildDuration)
                     : "-",
                 StatusText = ResolveStatusText(project.Status),
                 StatusColor = ResolveStatusColor(project.Status),
