@@ -10,6 +10,10 @@ namespace PowerForge;
 
 internal sealed class ModuleBuildPreparationService
 {
+    private static readonly JsonSerializerOptions ExportJsonOptions = PowerForgeJson.Create(
+        PowerForgeJson.ConfigWrite,
+        static options => options.Converters.Add(new ConfigurationSegmentJsonConverter()));
+
     private static readonly HashSet<string> PackageBuildOptionPathNames = new(StringComparer.OrdinalIgnoreCase)
     {
         nameof(PackageBuildConfiguration.RootPath),
@@ -342,19 +346,11 @@ internal sealed class ModuleBuildPreparationService
 
         PrepareSpecForJsonExport(spec, jsonFullPath);
 
-        var opts = new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        };
-        opts.Converters.Add(new JsonStringEnumConverter());
-        opts.Converters.Add(new ConfigurationSegmentJsonConverter());
-
         var outDir = Path.GetDirectoryName(jsonFullPath);
         if (!string.IsNullOrWhiteSpace(outDir))
             Directory.CreateDirectory(outDir);
 
-        var json = JsonSerializer.Serialize(spec, opts) + Environment.NewLine;
+        var json = JsonSerializer.Serialize(spec, ExportJsonOptions) + Environment.NewLine;
         File.WriteAllText(jsonFullPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 

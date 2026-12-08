@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PowerForge;
 using PowerForgeStudio.Domain.Portfolio;
 using PowerForgeStudio.Domain.PowerShell;
 using PowerForgeStudio.Domain.Queue;
@@ -191,9 +192,7 @@ public sealed class RepositoryDetailService
         try
         {
             using var document = JsonDocument.Parse(checkpointStateJson);
-            return JsonSerializer.Serialize(document.RootElement, new JsonSerializerOptions {
-                WriteIndented = true
-            });
+            return JsonSerializer.Serialize(document.RootElement, PowerForgeJson.Report);
         }
         catch (JsonException)
         {

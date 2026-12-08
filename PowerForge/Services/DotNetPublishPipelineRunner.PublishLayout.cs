@@ -437,7 +437,7 @@ public sealed partial class DotNetPublishPipelineRunner
             ConfigBootstrapFiles = bootstrapFiles
         };
 
-        var metadataJson = JsonSerializer.Serialize(package, new JsonSerializerOptions { WriteIndented = true });
+        var metadataJson = JsonSerializer.Serialize(package, PowerForgeJson.Report);
         File.WriteAllText(metadataPath, metadataJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
         _logger.Info($"Generated service package metadata for '{targetName}' ({rid}) -> {metadataPath}");

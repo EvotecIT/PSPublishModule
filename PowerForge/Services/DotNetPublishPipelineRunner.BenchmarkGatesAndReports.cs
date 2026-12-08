@@ -247,7 +247,7 @@ public sealed partial class DotNetPublishPipelineRunner
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath))!);
             var report = BuildRunReport(result, steps, runStartedUtc, runDuration);
 
-            var json = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
+            var json = JsonSerializer.Serialize(report, PowerForgeJson.Report);
             File.WriteAllText(reportPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             return reportPath;
         }
@@ -484,7 +484,7 @@ public sealed partial class DotNetPublishPipelineRunner
             metrics = ordered
         };
 
-        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+        var json = JsonSerializer.Serialize(payload, PowerForgeJson.Report);
         File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 

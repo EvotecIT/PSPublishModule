@@ -52,10 +52,7 @@ public sealed class ManagedModuleBundleMetadataWriter
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory!);
 
-        File.WriteAllText(fullPath, JsonSerializer.Serialize(metadata, new JsonSerializerOptions
-        {
-            WriteIndented = true
-        }));
+        File.WriteAllText(fullPath, JsonSerializer.Serialize(metadata, PowerForgeJson.Report));
         return metadata;
     }
 

@@ -194,7 +194,7 @@ internal sealed partial class PowerForgeReleaseService
 
         var receipt = JsonSerializer.Deserialize<VirusTotalMonitorReceiptDocument>(
             document.RootElement.GetRawText(),
-            CreateVirusTotalReceiptSerializerOptions(writeIndented: false))
+            VirusTotalReceiptReadOptions)
             ?? throw new InvalidDataException("VirusTotal Monitor resume receipt is empty.");
         _ = ValidateVirusTotalReceiptArtifacts(receipt.Artifacts);
     }

@@ -338,11 +338,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
     {
         try
         {
-            return JsonDocument.Parse(ReadBoundedFileBytes(path, label, maximumBytes), new JsonDocumentOptions
-            {
-                AllowTrailingCommas = true,
-                CommentHandling = JsonCommentHandling.Skip
-            });
+            return JsonDocument.Parse(ReadBoundedFileBytes(path, label, maximumBytes), PowerForgeJson.DocumentRead);
         }
         catch (JsonException exception)
         {

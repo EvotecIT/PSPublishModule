@@ -616,7 +616,7 @@ internal sealed partial class PowerForgeToolReleaseService
             Artefacts = artefacts.ToArray()
         };
 
-        var json = JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }) + Environment.NewLine;
+        var json = JsonSerializer.Serialize(manifest, PowerForgeJson.Report) + Environment.NewLine;
         File.WriteAllText(manifestPath, json, new UTF8Encoding(false));
         return manifestPath;
     }

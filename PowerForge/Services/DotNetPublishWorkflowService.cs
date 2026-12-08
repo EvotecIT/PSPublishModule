@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace PowerForge;
 
@@ -76,14 +75,7 @@ internal sealed class DotNetPublishWorkflowService
         if (!string.IsNullOrWhiteSpace(outDir))
             Directory.CreateDirectory(outDir);
 
-        var options = new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-        };
-        options.Converters.Add(new JsonStringEnumConverter());
-
-        var json = JsonSerializer.Serialize(spec, options) + Environment.NewLine;
+        var json = JsonSerializer.Serialize(spec, PowerForgeJson.ConfigWrite) + Environment.NewLine;
         File.WriteAllText(jsonFullPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 }

@@ -11,8 +11,6 @@ namespace PowerForge;
 /// </summary>
 internal sealed partial class PowerForgeReleaseService
 {
-    private static readonly JsonSerializerOptions DotNetToolsJsonOptions = CreateJsonOptions();
-    private static readonly JsonSerializerOptions WorkspaceValidationJsonOptions = CreateJsonOptions();
     private static readonly Regex AnsiEscapeSequence = new(
         @"\x1B\[[0-?]*[ -/]*[@-~]",
         RegexOptions.Compiled);
@@ -1321,7 +1319,7 @@ internal sealed partial class PowerForgeReleaseService
         if (content is null)
             throw new ArgumentNullException(nameof(content));
         PowerForgeReleaseConfigurationSecretValidator.ValidateJson(content);
-        var spec = JsonSerializer.Deserialize<PowerForgeReleaseSpec>(content, CreateJsonOptions());
+        var spec = JsonSerializer.Deserialize<PowerForgeReleaseSpec>(content, PowerForgeJson.ConfigRead);
         return spec ?? throw new InvalidOperationException($"Unable to deserialize unified release config: {sourcePath}");
     }
 
@@ -3570,7 +3568,7 @@ internal sealed partial class PowerForgeReleaseService
             throw new FileNotFoundException($"Workspace validation config not found: {fullPath}", fullPath);
 
         var json = File.ReadAllText(fullPath);
-        var spec = JsonSerializer.Deserialize<WorkspaceValidationSpec>(json, WorkspaceValidationJsonOptions);
+        var spec = JsonSerializer.Deserialize<WorkspaceValidationSpec>(json, PowerForgeJson.ConfigRead);
         if (spec is null)
             throw new InvalidOperationException($"Unable to deserialize workspace validation config: {fullPath}");
 
@@ -4650,7 +4648,7 @@ internal sealed partial class PowerForgeReleaseService
 
         var json = File.ReadAllText(configPath);
         PowerForgeReleaseConfigurationSecretValidator.ValidateJson(json);
-        var spec = JsonSerializer.Deserialize<DotNetPublishSpec>(json, DotNetToolsJsonOptions)
+        var spec = JsonSerializer.Deserialize<DotNetPublishSpec>(json, PowerForgeJson.ConfigRead)
             ?? throw new InvalidOperationException($"DotNet publish config could not be deserialized: {configPath}");
 
         if (!string.IsNullOrWhiteSpace(tools.DotNetPublishProfile))
@@ -5927,7 +5925,7 @@ internal sealed partial class PowerForgeReleaseService
         };
 
         Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
-        var json = JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }) + Environment.NewLine;
+        var json = JsonSerializer.Serialize(manifest, PowerForgeJson.Report) + Environment.NewLine;
         File.WriteAllText(manifestPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 

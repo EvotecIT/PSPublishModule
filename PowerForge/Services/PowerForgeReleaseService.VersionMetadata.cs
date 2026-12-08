@@ -16,7 +16,7 @@ internal sealed partial class PowerForgeReleaseService
             .Select(path =>
             {
                 var json = ReadApprovedMutationInputText(plan, path);
-                var spec = JsonSerializer.Deserialize<AppStoreConnectVersionMetadataSpec>(json, CreateJsonOptions())
+                var spec = JsonSerializer.Deserialize<AppStoreConnectVersionMetadataSpec>(json, PowerForgeJson.ConfigRead)
                     ?? throw new InvalidOperationException($"Unable to deserialize App Store version metadata config: {path}");
                 return (spec, path);
             })

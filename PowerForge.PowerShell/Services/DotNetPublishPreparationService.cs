@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace PowerForge;
 
@@ -95,13 +94,7 @@ internal sealed class DotNetPublishPreparationService
     {
         try
         {
-            var options = new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true,
-                ReadCommentHandling = JsonCommentHandling.Skip,
-                AllowTrailingCommas = true
-            };
-            options.Converters.Add(new JsonStringEnumConverter());
+            var options = PowerForgeJson.ConfigRead;
 
             var spec = JsonSerializer.Deserialize<DotNetPublishSpec>(json, options);
             if (spec is null)

@@ -29,19 +29,9 @@ internal sealed class ProjectBuildSupportService
             throw new FileNotFoundException("Config file not found.", path);
 
         var json = File.ReadAllText(path);
-        var options = new JsonSerializerOptions
-        {
-            PropertyNameCaseInsensitive = true,
-            ReadCommentHandling = JsonCommentHandling.Skip,
-            AllowTrailingCommas = true
-        };
-        options.Converters.Add(new JsonStringEnumConverter());
+        var options = PowerForgeJson.ConfigRead;
 
-        using var document = JsonDocument.Parse(json, new JsonDocumentOptions
-        {
-            CommentHandling = JsonCommentHandling.Skip,
-            AllowTrailingCommas = true
-        });
+        using var document = JsonDocument.Parse(json, PowerForgeJson.DocumentRead);
         var packages = document.RootElement.ValueKind == JsonValueKind.Object
             ? document.RootElement.EnumerateObject()
                 .FirstOrDefault(static property => property.Name.Equals("Packages", StringComparison.OrdinalIgnoreCase))

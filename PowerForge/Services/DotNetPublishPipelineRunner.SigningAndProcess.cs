@@ -357,7 +357,7 @@ public sealed partial class DotNetPublishPipelineRunner
             .ToArray();
         if (excluded.Length > 0)
             metadata["ExcludeCredentials"] = excluded;
-        File.WriteAllText(path, JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true }), Encoding.UTF8);
+        File.WriteAllText(path, JsonSerializer.Serialize(metadata, PowerForgeJson.Report), Encoding.UTF8);
     }
 
     private void DeleteAzureArtifactSigningMetadata(string? root, Exception? activeFailure)

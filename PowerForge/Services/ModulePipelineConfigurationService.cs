@@ -11,7 +11,9 @@ namespace PowerForge;
 public sealed class ModulePipelineConfigurationService
 {
     internal const string ExpectedConfigurationHashEnvironmentVariable = "POWERFORGE_MODULE_RELEASE_CONFIG_SHA256";
-    private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
+    private static readonly JsonSerializerOptions JsonOptions = PowerForgeJson.Create(
+        PowerForgeJson.ConfigRead,
+        static options => options.Converters.Add(new ConfigurationSegmentJsonConverter()));
 
     /// <summary>
     /// Loads a module pipeline configuration, validates its required build identity,
@@ -269,19 +271,6 @@ public sealed class ModulePipelineConfigurationService
 
     private static string? NullIfWhiteSpace(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value!.Trim();
-
-    private static JsonSerializerOptions CreateJsonOptions()
-    {
-        var options = new JsonSerializerOptions
-        {
-            PropertyNameCaseInsensitive = true,
-            AllowTrailingCommas = true,
-            ReadCommentHandling = JsonCommentHandling.Skip
-        };
-        options.Converters.Add(new JsonStringEnumConverter());
-        options.Converters.Add(new ConfigurationSegmentJsonConverter());
-        return options;
-    }
 }
 
 /// <summary>

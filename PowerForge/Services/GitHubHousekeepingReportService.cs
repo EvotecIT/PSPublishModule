@@ -8,11 +8,6 @@ namespace PowerForge;
 /// </summary>
 public sealed class GitHubHousekeepingReportService
 {
-    private static readonly JsonSerializerOptions ReportJsonOptions = new()
-    {
-        WriteIndented = true
-    };
-
     /// <summary>
     /// Creates a report payload from a completed housekeeping result.
     /// </summary>
@@ -56,7 +51,7 @@ public sealed class GitHubHousekeepingReportService
     {
         if (report is null)
             throw new ArgumentNullException(nameof(report));
-        return JsonSerializer.Serialize(report, ReportJsonOptions);
+        return JsonSerializer.Serialize(report, PowerForgeJson.Report);
     }
 
     /// <summary>

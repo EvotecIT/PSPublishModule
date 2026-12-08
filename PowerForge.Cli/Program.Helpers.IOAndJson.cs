@@ -344,11 +344,7 @@ internal static partial class Program
     {
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(fullConfigPath), new JsonDocumentOptions
-            {
-                AllowTrailingCommas = true,
-                CommentHandling = JsonCommentHandling.Skip
-            });
+            using var doc = JsonDocument.Parse(File.ReadAllText(fullConfigPath), PowerForgeJson.DocumentRead);
 
             var root = doc.RootElement;
             return root.TryGetProperty("Build", out _) || root.TryGetProperty("Segments", out _) || root.TryGetProperty("Install", out _);

@@ -269,7 +269,7 @@ public sealed class PowerForgeBundlePostProcessService
         foreach (var property in metadata.Properties ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase))
             payload[property.Key] = CoerceMetadataValue(DotNetPublishPipelineRunner.ApplyTemplate(property.Value ?? string.Empty, tokens));
 
-        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+        var json = JsonSerializer.Serialize(payload, PowerForgeJson.Report);
         File.WriteAllText(metadataPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         _logger.Info($"Bundle metadata -> {metadataPath}");
         return metadataPath;

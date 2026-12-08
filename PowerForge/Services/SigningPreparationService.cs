@@ -97,9 +97,7 @@ public sealed class SigningPreparationService
             };
             using (var output = new FileStream(Path.Combine(directory, "receipt.json"), FileMode.CreateNew, FileAccess.Write, FileShare.None))
             using (var writer = new StreamWriter(output, new UTF8Encoding(false)))
-                writer.Write(JsonSerializer.Serialize(result, new JsonSerializerOptions {
-                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true
-                }));
+                writer.Write(JsonSerializer.Serialize(result, PowerForgeJson.ReportCamel));
             return result;
         }
         finally

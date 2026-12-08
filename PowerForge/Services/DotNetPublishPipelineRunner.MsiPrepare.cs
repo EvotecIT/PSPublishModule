@@ -136,7 +136,7 @@ public sealed partial class DotNetPublishPipelineRunner
         };
 
         Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
-        var json = JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true });
+        var json = JsonSerializer.Serialize(result, PowerForgeJson.Report);
         File.WriteAllText(manifestPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
         _logger.Info(

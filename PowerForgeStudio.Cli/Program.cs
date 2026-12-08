@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PowerForge;
 using PowerForgeStudio.Domain.Portfolio;
 using PowerForgeStudio.Orchestrator.Queue;
 using PowerForgeStudio.Domain.Workspace;
@@ -73,7 +74,7 @@ internal static class Program
                 Console.WriteLine(JsonSerializer.Serialize(new {
                     success = false,
                     error = exception.Message
-                }, JsonOptions));
+                }, PowerForgeJson.WebApiIndented));
             }
             else
             {
@@ -83,10 +84,6 @@ internal static class Program
             return 1;
         }
     }
-
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) {
-        WriteIndented = true
-    };
 
     private static bool TryWriteCommand(
         string command,
@@ -539,7 +536,7 @@ internal static class Program
     }
 
     private static void WriteJson(object payload)
-        => Console.WriteLine(JsonSerializer.Serialize(payload, JsonOptions));
+        => Console.WriteLine(JsonSerializer.Serialize(payload, PowerForgeJson.WebApiIndented));
 
     private static void WriteQueueCommandJson(ReleaseQueueCommandResult result)
     {

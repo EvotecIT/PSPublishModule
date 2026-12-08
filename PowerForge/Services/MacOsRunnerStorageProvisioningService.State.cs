@@ -204,7 +204,7 @@ public sealed partial class MacOsRunnerStorageProvisioningService
         node["workFolder"] = relativeWorkRoot;
         WriteTextIfChanged(
             runnerConfigPath,
-            node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + Environment.NewLine);
+            node.ToJsonString(PowerForgeJson.Report) + Environment.NewLine);
     }
 
     private static void WriteTextIfChanged(string path, string content)

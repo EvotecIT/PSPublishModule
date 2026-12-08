@@ -12,8 +12,9 @@ namespace PowerForge;
 /// </summary>
 public sealed class PowerForgeReleaseConfigScaffoldService
 {
-    private static readonly JsonSerializerOptions DeserializeOptions = CreateDeserializeOptions();
-    private static readonly JsonSerializerOptions SerializeOptions = CreateSerializeOptions();
+    private static readonly JsonSerializerOptions DeserializeOptions = PowerForgeJson.Create(
+        PowerForgeJson.ConfigRead,
+        static options => options.Converters.Add(new ConfigurationSegmentJsonConverter()));
 
     /// <summary>
     /// Resolves the final output path for a scaffold request.
@@ -126,7 +127,7 @@ public sealed class PowerForgeReleaseConfigScaffoldService
         };
 
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
-        var json = JsonSerializer.Serialize(spec, SerializeOptions);
+        var json = JsonSerializer.Serialize(spec, PowerForgeJson.ConfigWrite);
         File.WriteAllText(outputPath, json + Environment.NewLine, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         logger.Verbose($"Generated unified release scaffold: {outputPath}");
 
@@ -388,29 +389,5 @@ public sealed class PowerForgeReleaseConfigScaffoldService
     private static string GetRelativePathCompat(string relativeTo, string path)
     {
         return PathTokenProtection.GetRelativePath(relativeTo, path);
-    }
-
-    private static JsonSerializerOptions CreateDeserializeOptions()
-    {
-        var options = new JsonSerializerOptions
-        {
-            AllowTrailingCommas = true,
-            ReadCommentHandling = JsonCommentHandling.Skip,
-            PropertyNameCaseInsensitive = true
-        };
-        options.Converters.Add(new JsonStringEnumConverter());
-        options.Converters.Add(new ConfigurationSegmentJsonConverter());
-        return options;
-    }
-
-    private static JsonSerializerOptions CreateSerializeOptions()
-    {
-        var options = new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-        };
-        options.Converters.Add(new JsonStringEnumConverter());
-        return options;
     }
 }
