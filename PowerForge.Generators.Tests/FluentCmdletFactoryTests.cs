@@ -82,6 +82,12 @@ public sealed class FluentCmdletFactoryTests {
                 public static string Tags(params IEnumerable<string> tags) => string.Join(",", tags) + ";";
 
                 public static string Steps(params List<int> steps) => steps.Count + " steps";
+
+                public static string Groups(params string[][] groups) => groups.Length + " groups";
+
+                public static string Maybe(bool? enabled) => enabled?.ToString() ?? "unset";
+
+                public static string Framed(Border? border) => border?.Style ?? "none";
             }
 
             public sealed class Notice {
@@ -152,6 +158,21 @@ public sealed class FluentCmdletFactoryTests {
             [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Tags))]
             [Cmdlet(VerbsCommon.New, "Tags")]
             public sealed partial class NewTagsCommand : ModelCommand<string> {
+            }
+
+            [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Groups))]
+            [Cmdlet(VerbsCommon.New, "Groups")]
+            public sealed partial class NewGroupsCommand : ModelCommand<string> {
+            }
+
+            [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Maybe))]
+            [Cmdlet(VerbsCommon.New, "Maybe")]
+            public sealed partial class NewMaybeCommand : ModelCommand<string> {
+            }
+
+            [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Framed))]
+            [Cmdlet(VerbsCommon.New, "Framed")]
+            public sealed partial class NewFramedCommand : ModelCommand<string> {
             }
 
             [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Steps))]
@@ -287,12 +308,16 @@ public sealed class FluentCmdletFactoryTests {
             New-Tags
             New-Tags a, b
             New-Steps
+            New-Groups
+            New-Maybe -Enabled $null
+            New-Maybe $false
+            New-Framed -Border $null
             """);
 
         string[] output = powerShell.Invoke().Select(item => item.ToString()).ToArray();
 
         Assert.Empty(powerShell.Streams.Error);
-        Assert.Equal(new[] { "a:none", "b:3", "three", "True", "False", "<x>", "<y>", "auto", "4", ";", "a,b;", "0 steps" }, output);
+        Assert.Equal(new[] { "a:none", "b:3", "three", "True", "False", "<x>", "<y>", "auto", "4", ";", "a,b;", "0 steps", "0 groups", "unset", "False", "none" }, output);
     }
 
     [Fact]

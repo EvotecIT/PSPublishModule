@@ -255,8 +255,9 @@ public sealed partial class NewQRCodeWiFiCommand : ModelCommand<QrPayloadData> {
 ```
 
 - Factory parameters come first, in order, as positional parameters, documented with their `<param>` text. Required ones
-  are mandatory; optional ones keep their default when not bound. Bools are switches, never mandatory: leaving one off
-  passes `false`. A nullable value type stays nullable, and `IEnumerable<T>` takes an array.
+  are mandatory; optional ones keep their default when not bound. A `bool` is a switch, never mandatory: leaving it off
+  passes `false`. A nullable value type, `bool?` included, stays nullable, an argument that accepts null allows `$null`,
+  and `IEnumerable<T>` takes an array.
 - When the model also has a public parameterless constructor and every constructor argument has a settable property of
   the same name, the arguments are optional: with all of them bound the constructor is called, otherwise the model comes
   from the parameterless constructor and the bound ones are set as properties.

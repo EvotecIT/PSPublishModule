@@ -433,7 +433,8 @@ namespace PowerForge.Generators.Cmdlets {
                         _parameterNames.Add(name);
                         string parameterType;
                         ITypeSymbol? item = parameter.IsParams && parameter.Type is IArrayTypeSymbol paramsArray ? paramsArray.ElementType : Sequence(parameter.Type);
-                        if (IsBool(parameter.Type)) {
+                        // A bool is a switch; a bool? keeps its three states, so it stays a nullable parameter.
+                        if (parameter.Type.SpecialType == SpecialType.System_Boolean) {
                             parameterType = Automation + "SwitchParameter";
                             value = Escape(name) + ".IsPresent";
                             optional = true;
@@ -449,7 +450,7 @@ namespace PowerForge.Generators.Cmdlets {
                         _parameters.Append("        /// <summary>").Append(help).Append("</summary>\n")
                             .Append("        [").Append(Automation).Append("Parameter(Position = ").Append(index).Append(optional ? string.Empty : ", Mandatory = true").Append(")]\n")
                             // PowerShell refuses $null for a mandatory parameter unless it allows it.
-                            .Append(IsNullableValue(parameter.Type) ? "        [" + Automation + "AllowNull]\n" : string.Empty)
+                            .Append(AcceptsNull(parameter) ? "        [" + Automation + "AllowNull]\n" : string.Empty)
                             .Append("        public ").Append(parameterType).Append(' ').Append(Escape(name)).Append(" { get; set; }\n\n");
                     }
                     // Each argument is cast to the factory's own parameter type, so the call reaches the chosen overload and a
@@ -557,13 +558,13 @@ namespace PowerForge.Generators.Cmdlets {
             private string Default(IParameterSymbol parameter) {
                 string type = parameter.Type.ToDisplayString(Format);
                 if (parameter.IsParams && parameter.Type is IArrayTypeSymbol array) {
-                    return "new " + array.ElementType.ToDisplayString(Format) + "[0]";
+                    return EmptyArray(array.ElementType);
                 }
                 // A params collection, such as params IEnumerable<T> or params List<T>, gets an empty one, as a call without
                 // arguments does.
                 if (parameter.IsParams) {
                     if (Sequence(parameter.Type) is ITypeSymbol element) {
-                        return "new " + element.ToDisplayString(Format) + "[0]";
+                        return EmptyArray(element);
                     }
                     if (parameter.Type is INamedTypeSymbol { IsAbstract: false } collection && collection.InstanceConstructors.Any(c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public)) {
                         return "new " + type + "()";
@@ -607,6 +608,19 @@ namespace PowerForge.Generators.Cmdlets {
                 || BaseTypes(_cmdlet).Where(InPowerShell).Any(type => type.GetMembers().Any(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)));
 
             private static bool InPowerShell(INamedTypeSymbol type) => type.ContainingNamespace.ToDisplayString() == "System.Management.Automation" || type.SpecialType == SpecialType.System_Object;
+
+            private static bool AcceptsNull(IParameterSymbol parameter) =>
+                IsNullableValue(parameter.Type) || parameter.Type.IsReferenceType && parameter.NullableAnnotation == NullableAnnotation.Annotated;
+
+            // An empty array of the element type, keeping a jagged element's ranks after the new one: new string[0][].
+            private static string EmptyArray(ITypeSymbol element) {
+                string ranks = string.Empty;
+                while (element is IArrayTypeSymbol inner) {
+                    ranks += "[" + new string(',', inner.Rank - 1) + "]";
+                    element = inner.ElementType;
+                }
+                return "new " + element.ToDisplayString(Format) + "[0]" + ranks;
+            }
 
             private static bool IsNullableValue(ITypeSymbol type) => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
 
