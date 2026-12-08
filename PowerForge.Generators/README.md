@@ -224,6 +224,8 @@ hashtable values are converted with PowerShell's own rules.
 - A `[Parameter]` the cmdlet declares itself replaces the generated one and keeps its validation, completers and help.
   When its type fits the property, `ApplyParameters` still copies it, so an existing cmdlet adopts the attribute without
   losing anything.
+- A declared parameter also takes the place of a generated one named like one of its `[Alias]` values. That is the way
+  round a property or constructor argument named like a reserved word: declare `-Event` with `[Alias("Events")]`.
 - A name PowerShell or the cmdlet base class already uses is PFF006; a cmdlet that is not partial, or a project without a
   PowerShell reference, is PFF007.
 - The model can come from a referenced assembly, such as an engine package. The compiler gives referenced symbols no

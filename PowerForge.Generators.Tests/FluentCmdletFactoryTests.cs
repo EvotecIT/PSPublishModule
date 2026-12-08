@@ -144,6 +144,43 @@ public sealed class FluentCmdletFactoryTests {
     }
 
     [Fact]
+    public void AReservedNameIsTakenByTheDeclaredParameterWithThatAlias() {
+        const string module = """
+            using System.Collections.Generic;
+            using System.Management.Automation;
+            using PowerForge.Fluent;
+
+            namespace Sample {
+                public sealed class Calendar {
+                    public Calendar(string id, IEnumerable<string> events) { Id = id; Items = new List<string>(events); }
+                    public string Id { get; }
+                    public List<string> Items { get; }
+                }
+
+                public abstract class ModelCommand<T> : PSCmdlet {
+                    protected abstract T NewModel();
+                    protected override void EndProcessing() => WriteObject(NewModel());
+                }
+
+                [FluentCmdlet(typeof(Calendar), Constructor = true)]
+                [Cmdlet(VerbsCommon.New, "Calendar")]
+                public sealed partial class NewCalendarCommand : ModelCommand<Calendar> {
+                    [Parameter(Position = 1)]
+                    [Alias("Events")]
+                    public string[] Event { get; set; } = new string[0];
+                }
+            }
+            """;
+        using PowerShell powerShell = Import(Compile(module));
+        powerShell.AddScript("New-Calendar team -Events standup, review");
+
+        dynamic calendar = powerShell.Invoke().Single().BaseObject;
+
+        Assert.Empty(powerShell.Streams.Error);
+        Assert.Equal(new[] { "standup", "review" }, ((IEnumerable<string>)calendar.Items).ToArray());
+    }
+
+    [Fact]
     public void FactoriesThatCannotBeUsedAreBuildErrors() {
         const string module = """
             using System.Management.Automation;

@@ -241,11 +241,18 @@ namespace PowerForge.Generators.Cmdlets {
                 return names;
             }
 
-            // A [Parameter] property the cmdlet itself declares with this name.
+            // A [Parameter] property the cmdlet itself declares with this name, or with it as an [Alias] (for a name PowerShell
+            // reserves, such as Events, which the cmdlet declares as -Event with the alias Events).
             private IPropertySymbol? DeclaredParameter(string name) => BaseTypes(_cmdlet).Where(type => !InPowerShell(type))
                 .SelectMany(type => type.GetMembers().OfType<IPropertySymbol>())
-                .FirstOrDefault(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase)
-                    && property.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "System.Management.Automation.ParameterAttribute"));
+                .Where(property => property.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "System.Management.Automation.ParameterAttribute"))
+                .OrderBy(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .FirstOrDefault(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase) || Aliases(property).Contains(name, StringComparer.OrdinalIgnoreCase));
+
+            private static IEnumerable<string> Aliases(IPropertySymbol property) => property.GetAttributes()
+                .Where(attribute => attribute.AttributeClass?.ToDisplayString() == "System.Management.Automation.AliasAttribute")
+                .SelectMany(attribute => attribute.ConstructorArguments.SelectMany(argument => argument.Kind == TypedConstantKind.Array ? argument.Values : ImmutableArray.Create(argument)))
+                .Select(value => value.Value as string).Where(value => value != null).Select(value => value!);
 
             // Generates (once per type) the method that applies a hashtable to a settings object, and returns its name.
             private string Configure(INamedTypeSymbol settings) {
