@@ -687,11 +687,8 @@ public sealed partial class AppleDeviceDeploymentService
         StringComparison sourcePathComparison)
     {
         var fullProjectPath = Path.GetFullPath(projectPath);
-        var fullSourceRoot = Path.GetFullPath(sourceRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var prefix = EnsureTrailingDirectorySeparator(fullSourceRoot);
-        if (!fullProjectPath.Equals(fullSourceRoot, sourcePathComparison) &&
-            !fullProjectPath.StartsWith(prefix, sourcePathComparison))
+        var fullSourceRoot = PathNormalization.GetFullDirectoryPath(sourceRoot);
+        if (!PathContainment.IsWithin(fullSourceRoot, fullProjectPath, comparison: sourcePathComparison))
         {
             throw new InvalidOperationException(
                 $"ProjectPath '{fullProjectPath}' must be contained by BuildRoot '{fullSourceRoot}'.");
@@ -720,17 +717,12 @@ public sealed partial class AppleDeviceDeploymentService
         string parameterName,
         StringComparison sourcePathComparison)
     {
-        var fullOutputPath = AppleReleaseArtifactService.ResolvePhysicalPath(outputPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var fullSourceRoot = AppleReleaseArtifactService.ResolvePhysicalPath(sourceRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (fullSourceRoot.Equals(fullOutputPath, sourcePathComparison) ||
-            fullSourceRoot.StartsWith(
-                EnsureTrailingDirectorySeparator(fullOutputPath),
-                sourcePathComparison) ||
-            fullOutputPath.StartsWith(
-                EnsureTrailingDirectorySeparator(fullSourceRoot),
-                sourcePathComparison))
+        var fullOutputPath = PathNormalization.TrimTrailingSeparators(
+            AppleReleaseArtifactService.ResolvePhysicalPath(outputPath));
+        var fullSourceRoot = PathNormalization.TrimTrailingSeparators(
+            AppleReleaseArtifactService.ResolvePhysicalPath(sourceRoot));
+        if (PathContainment.IsWithin(fullOutputPath, fullSourceRoot, comparison: sourcePathComparison) ||
+            PathContainment.IsWithin(fullSourceRoot, fullOutputPath, comparison: sourcePathComparison))
         {
             throw new InvalidOperationException(
                 $"{parameterName} '{fullOutputPath}' must be outside BuildRoot '{fullSourceRoot}'.");
@@ -809,16 +801,4 @@ public sealed partial class AppleDeviceDeploymentService
         var sanitized = new string(chars).Trim('-');
         return string.IsNullOrWhiteSpace(sanitized) ? "AppleApp" : sanitized;
     }
-
-    private static string EnsureTrailingDirectorySeparator(string path)
-    {
-        if (path.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ||
-            path.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal))
-        {
-            return path;
-        }
-
-        return path + Path.DirectorySeparatorChar;
-    }
-
 }

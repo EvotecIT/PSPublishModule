@@ -624,21 +624,8 @@ public sealed partial class RunnerHousekeepingService
         if (string.IsNullOrWhiteSpace(root))
             throw new InvalidOperationException($"Refusing sudo delete for '{target}' because no safe root was supplied.");
 
-        var fullRoot = AppendDirectorySeparator(root!);
-        var fullTarget = Path.GetFullPath(target);
-        if (!fullTarget.StartsWith(fullRoot, GetPathComparison()))
+        if (!PathContainment.IsWithin(root!, target, PathRootMatch.ExcludeRoot, GetPathComparison()))
             throw new InvalidOperationException($"Refusing sudo delete for '{target}' because it is outside '{root}'.");
-    }
-
-    private static string AppendDirectorySeparator(string path)
-    {
-        if (string.IsNullOrEmpty(path))
-            return Path.DirectorySeparatorChar.ToString();
-
-        return path.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
-            || path.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal)
-            ? path
-            : path + Path.DirectorySeparatorChar;
     }
 
     private static string? ResolveCurrentWorkspaceRoot(string workRootPath)
@@ -647,7 +634,7 @@ public sealed partial class RunnerHousekeepingService
         if (string.IsNullOrWhiteSpace(workspace))
             return null;
 
-        var fullWorkRoot = AppendDirectorySeparator(Path.GetFullPath(workRootPath));
+        var fullWorkRoot = PathNormalization.EnsureTrailingSeparator(Path.GetFullPath(workRootPath));
         var fullWorkspace = Path.GetFullPath(workspace);
         if (!fullWorkspace.StartsWith(fullWorkRoot, GetPathComparison()))
             return null;

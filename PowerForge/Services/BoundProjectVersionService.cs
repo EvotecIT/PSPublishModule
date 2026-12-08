@@ -179,11 +179,10 @@ internal static partial class BoundProjectVersionService
 
     private static string? FindImportedProps(string repositoryRoot, string projectPath)
     {
-        var root = Path.GetFullPath(repositoryRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = PathNormalization.GetFullDirectoryPath(repositoryRoot);
         var comparison = PathComparison.ForDirectory(root);
         var directory = new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(projectPath))!);
-        while (string.Equals(directory.FullName, root, comparison) ||
-               directory.FullName.StartsWith(root + Path.DirectorySeparatorChar, comparison))
+        while (PathContainment.IsWithin(root, directory.FullName, comparison: comparison))
         {
             var path = Path.Combine(directory.FullName, "Directory.Build.props");
             if (File.Exists(path))

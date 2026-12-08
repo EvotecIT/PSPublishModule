@@ -81,13 +81,14 @@ internal sealed class AppleBuiltAppSnapshot : IDisposable
             return;
 
         var physicalProductPath = AppleReleaseArtifactService.ResolvePhysicalPath(productPath);
-        var physicalProductDirectory = AppleReleaseArtifactService.ResolvePhysicalPath(
-                expectedProductDirectory!)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var physicalProductDirectory = PathNormalization.TrimTrailingSeparators(
+            AppleReleaseArtifactService.ResolvePhysicalPath(expectedProductDirectory!));
         var comparison = PathComparison.ForPath(
             physicalProductDirectory);
-        if (!physicalProductPath.StartsWith(
-                physicalProductDirectory + Path.DirectorySeparatorChar,
+        if (!PathContainment.IsWithin(
+                physicalProductDirectory,
+                physicalProductPath,
+                PathRootMatch.ExcludeRoot,
                 comparison))
         {
             throw new InvalidOperationException(

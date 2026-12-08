@@ -247,7 +247,7 @@ public sealed partial class RunnerHousekeepingService
     {
             if (run.Expired) return;
             if (!MaintenanceContains(runner.WorkRootPath, job.Workspace) || !Directory.Exists(job.Workspace)) return;
-            var family = job.Workspace.Substring(AppendDirectorySeparator(Path.GetFullPath(runner.WorkRootPath)).Length)
+            var family = job.Workspace.Substring(PathNormalization.EnsureTrailingSeparator(Path.GetFullPath(runner.WorkRootPath)).Length)
                 .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
             if (runner.ProtectedWorkspaces.Contains(family, StringComparer.OrdinalIgnoreCase)) return;
             if (job.CompletedUtc == DateTime.MinValue && (run.Job is null || !PathsEqual(run.Job.Workspace, job.Workspace)))

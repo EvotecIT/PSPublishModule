@@ -17,8 +17,7 @@ public sealed partial class DotNetPublishPipelineRunner
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
-        if (string.Equals(source, output, comparison) ||
-            output.StartsWith(source + Path.DirectorySeparatorChar, comparison))
+        if (PathContainment.IsWithin(source, output, comparison: comparison))
         {
             throw new InvalidOperationException(
                 $"Native installer '{installerId}' output directory must not overlap its published payload directory.");

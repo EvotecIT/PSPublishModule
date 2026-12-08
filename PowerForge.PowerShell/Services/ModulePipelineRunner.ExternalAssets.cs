@@ -89,15 +89,8 @@ public sealed partial class ModulePipelineRunner
     }
 
     private static bool IsSameOrChildExternalAssetPath(string rootPath, string candidatePath)
-    {
-        var root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var candidate = Path.GetFullPath(candidatePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = PathComparison.ForDirectory(root);
-        if (string.Equals(root, candidate, comparison))
-            return true;
-
-        var rootWithSeparator = root + Path.DirectorySeparatorChar;
-        var candidateWithSeparator = candidate + Path.DirectorySeparatorChar;
-        return candidateWithSeparator.StartsWith(rootWithSeparator, comparison);
-    }
+        => PathContainment.IsWithin(
+            rootPath,
+            candidatePath,
+            comparison: PathComparison.ForDirectory(PathNormalization.GetFullDirectoryPath(rootPath)));
 }

@@ -138,7 +138,7 @@ internal sealed partial class AppleReleaseSourceTrustService
             .Distinct(GetPathComparer());
         var candidates = roots
             .Select(root => Path.GetFullPath(Path.Combine(root, input)))
-            .Where(candidate => IsPathAtOrWithin(candidate, repositoryRoot) && File.Exists(candidate))
+            .Where(candidate => PathContainment.IsWithin(repositoryRoot, candidate) && File.Exists(candidate))
             .Distinct(GetPathComparer())
             .ToArray();
         if (candidates.Length == 0)

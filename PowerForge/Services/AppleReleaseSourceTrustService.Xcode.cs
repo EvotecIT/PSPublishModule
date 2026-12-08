@@ -501,7 +501,7 @@ internal sealed partial class AppleReleaseSourceTrustService
         EnsureDirectoryWithinRepository(repositoryRoot, path, name);
         var repositoryProof = ReadTrackedRepositoryProof(repositoryRoot, path, recursive: true);
         var indexEntries = repositoryProof.IndexEntries.Values
-            .Where(entry => IsPathAtOrWithin(entry.FullPath, path))
+            .Where(entry => PathContainment.IsWithin(path, entry.FullPath))
             .ToArray();
         var hiddenEntry = indexEntries.FirstOrDefault(entry => HasHiddenGitIndexState(entry.Tag));
         if (hiddenEntry is not null)
@@ -519,7 +519,7 @@ internal sealed partial class AppleReleaseSourceTrustService
         {
             var directory = Path.GetDirectoryName(trackedPath);
             while (!string.IsNullOrWhiteSpace(directory) &&
-                   IsPathAtOrWithin(directory!, path))
+                   PathContainment.IsWithin(path, directory!))
             {
                 if (!impliedDirectories.Add(Path.GetFullPath(directory!)) ||
                     GetPathComparer().Equals(

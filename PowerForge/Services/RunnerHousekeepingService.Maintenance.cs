@@ -250,7 +250,7 @@ public sealed partial class RunnerHousekeepingService
     private static bool MaintenanceProcessBelongs(RunnerMaintenanceRegistration runner, RunnerMaintenanceProcess process)
     {
         if (process.Executable is null || !MaintenanceContains(runner.RootPath, process.Executable)) return false;
-        var relative = process.Executable.Substring(AppendDirectorySeparator(Path.GetFullPath(runner.RootPath)).Length);
+        var relative = process.Executable.Substring(PathNormalization.EnsureTrailingSeparator(Path.GetFullPath(runner.RootPath)).Length);
         var bin = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
         return bin.Equals("bin", StringComparison.OrdinalIgnoreCase) || (bin.StartsWith("bin.", StringComparison.OrdinalIgnoreCase) && Version.TryParse(bin.Substring(4), out _));
     }

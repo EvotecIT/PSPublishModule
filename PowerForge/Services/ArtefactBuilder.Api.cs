@@ -358,13 +358,10 @@ public sealed partial class ArtefactBuilder
     }
 
     private static bool IsSameOrBelowPath(string path, string root, StringComparison? pathComparison = null)
-    {
-        string candidate = Path.GetFullPath(path);
-        string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        StringComparison comparison = pathComparison ?? GetArtefactPathComparison(fullRoot);
-        return string.Equals(candidate, fullRoot, comparison) ||
-               candidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison);
-    }
+        => PathContainment.IsWithin(
+            root,
+            path,
+            comparison: pathComparison ?? GetArtefactPathComparison(PathNormalization.GetFullDirectoryPath(root)));
 
     private static string[] FinalizeArtefactLayout(
         Func<PackedArtefactFinalizationContext, IReadOnlyList<string>?> finalizer,

@@ -125,7 +125,7 @@ internal sealed class ManagedModuleArchiveExtractor
                 continue;
 
             var targetPath = Path.GetFullPath(Path.Combine(destinationRoot, extractionPath.Replace('/', Path.DirectorySeparatorChar)));
-            if (!IsInsideDirectory(destinationRoot, targetPath))
+            if (!PathContainment.IsWithin(destinationRoot, targetPath, PathRootMatch.ExcludeRoot, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"Package entry '{entry.FullName}' escapes the destination directory.");
 
             if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
@@ -219,7 +219,7 @@ internal sealed class ManagedModuleArchiveExtractor
                 continue;
 
             var targetPath = Path.GetFullPath(Path.Combine(destinationRoot, extractionPath.Replace('/', Path.DirectorySeparatorChar)));
-            if (!IsInsideDirectory(destinationRoot, targetPath))
+            if (!PathContainment.IsWithin(destinationRoot, targetPath, PathRootMatch.ExcludeRoot, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"Package entry '{entry.FullName}' escapes the destination directory.");
 
             if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
@@ -298,7 +298,7 @@ internal sealed class ManagedModuleArchiveExtractor
                 continue;
 
             var targetPath = Path.GetFullPath(Path.Combine(destinationRoot, extractionPath.Replace('/', Path.DirectorySeparatorChar)));
-            if (!IsInsideDirectory(destinationRoot, targetPath))
+            if (!PathContainment.IsWithin(destinationRoot, targetPath, PathRootMatch.ExcludeRoot, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"Package entry '{entry.FullName}' escapes the destination directory.");
 
             if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
@@ -435,12 +435,6 @@ internal sealed class ManagedModuleArchiveExtractor
 
         var parts = normalizedPath.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
         return parts.Length > 0 && parts.All(static part => part != "." && part != "..");
-    }
-
-    private static bool IsInsideDirectory(string directory, string path)
-    {
-        var root = directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return path.StartsWith(root, StringComparison.OrdinalIgnoreCase);
     }
 }
 

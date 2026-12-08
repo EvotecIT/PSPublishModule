@@ -568,12 +568,8 @@ internal static class DocumentationExternalHelpAliasWriter
     }
 
     private static bool IsPathWithinRoot(string root, string path)
-    {
-        var fullRoot = Path.GetFullPath(root)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var fullPath = Path.GetFullPath(path);
-        var pathComparison = PathComparison.ForDirectory(fullRoot);
-        return string.Equals(fullRoot, fullPath, pathComparison) ||
-               fullPath.StartsWith(fullRoot + Path.DirectorySeparatorChar, pathComparison);
-    }
+        => PathContainment.IsWithin(
+            root,
+            path,
+            comparison: PathComparison.ForDirectory(PathNormalization.GetFullDirectoryPath(root)));
 }

@@ -283,7 +283,7 @@ public sealed partial class MacOsRunnerStorageProvisioningService
     {
         var root = Path.GetFullPath(volumeRoot);
         var target = Path.GetFullPath(path);
-        if (!target.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        if (!PathContainment.IsWithin(root, target, PathRootMatch.ExcludeRoot, StringComparison.Ordinal))
             throw new InvalidOperationException($"External path is outside the validated volume: {target}");
 
         var current = root;

@@ -58,8 +58,7 @@ internal sealed partial class PowerForgeReleaseService
             .ToArray();
         ValidateAppleReleasePathIsolation(protectedEntries);
 
-        var history = Path.GetFullPath(receiptHistoryPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var history = PathNormalization.GetFullDirectoryPath(receiptHistoryPath);
         var files = new[]
         {
             (Name: "ReceiptPath", Path: Path.GetFullPath(receiptPath)),
@@ -84,10 +83,8 @@ internal sealed partial class PowerForgeReleaseService
         foreach (var file in files)
         {
             var comparison = GetAppleOutputPathComparison(file.Path, history);
-            var candidate = file.Path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            if (candidate.Equals(history, comparison) ||
-                candidate.StartsWith(history + Path.DirectorySeparatorChar, comparison) ||
-                history.StartsWith(candidate + Path.DirectorySeparatorChar, comparison))
+            if (PathContainment.IsWithin(history, file.Path, comparison: comparison) ||
+                PathContainment.IsWithin(file.Path, history, comparison: comparison))
             {
                 throw new InvalidOperationException(
                     $"AppleApps.Automation.ReceiptHistoryPath must not equal, contain, or be contained by {file.Name}.");
@@ -168,11 +165,8 @@ internal sealed partial class PowerForgeReleaseService
     private static bool PathsOverlap(string first, string second)
     {
         var comparison = GetAppleOutputPathComparison(first, second);
-        var left = Path.GetFullPath(first).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var right = Path.GetFullPath(second).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return left.Equals(right, comparison) ||
-               left.StartsWith(right + Path.DirectorySeparatorChar, comparison) ||
-               right.StartsWith(left + Path.DirectorySeparatorChar, comparison);
+        return PathContainment.IsWithin(second, first, comparison: comparison) ||
+               PathContainment.IsWithin(first, second, comparison: comparison);
     }
 
     private static StringComparison GetAppleOutputPathComparison(string first, string second)

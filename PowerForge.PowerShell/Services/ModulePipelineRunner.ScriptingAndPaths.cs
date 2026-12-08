@@ -282,30 +282,12 @@ public sealed partial class ModulePipelineRunner
     private static bool DoPathsOverlap(string pathA, string pathB)
     {
         var comparison = GetPathComparison(pathA, pathB);
-        return IsSameOrChildPath(pathA, pathB, comparison) ||
-               IsSameOrChildPath(pathB, pathA, comparison);
+        return PathContainment.IsWithin(pathA, pathB, comparison: comparison) ||
+               PathContainment.IsWithin(pathB, pathA, comparison: comparison);
     }
 
     private static bool IsSameOrChildPath(string rootPath, string candidatePath)
-        => IsSameOrChildPath(rootPath, candidatePath, GetPathComparison(rootPath, candidatePath));
-
-    private static bool IsSameOrChildPath(
-        string rootPath,
-        string candidatePath,
-        StringComparison comparison)
-    {
-        var root = Path.GetFullPath(rootPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var candidate = Path.GetFullPath(candidatePath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-        if (string.Equals(root, candidate, comparison))
-            return true;
-
-        var rootWithSeparator = root + Path.DirectorySeparatorChar;
-        var candidateWithSeparator = candidate + Path.DirectorySeparatorChar;
-        return candidateWithSeparator.StartsWith(rootWithSeparator, comparison);
-    }
+        => PathContainment.IsWithin(rootPath, candidatePath, comparison: GetPathComparison(rootPath, candidatePath));
 
     private static StringComparison GetPathComparison(string pathA, string pathB)
         => PathComparison.ForPath(pathA) == StringComparison.OrdinalIgnoreCase ||

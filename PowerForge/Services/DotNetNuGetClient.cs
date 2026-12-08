@@ -344,7 +344,7 @@ public sealed partial class DotNetNuGetClient
 
         var packageDirectory = Path.GetDirectoryName(packagePath);
         if (!string.IsNullOrWhiteSpace(packageDirectory) &&
-            IsSameOrChildDirectory(packageDirectory!, configurationDirectory))
+            PathContainment.IsWithin(configurationDirectory, packageDirectory!))
         {
             return new PushExecutionContext(packagePath, source, packageDirectory!, stagingDirectory: null);
         }
@@ -366,15 +366,6 @@ public sealed partial class DotNetNuGetClient
             TryDeleteDirectory(stagingDirectory);
             throw;
         }
-    }
-
-    private static bool IsSameOrChildDirectory(string candidate, string root)
-    {
-        var comparison = PathComparison.Platform;
-        var normalizedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var normalizedCandidate = candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return string.Equals(normalizedCandidate, normalizedRoot, comparison) ||
-               normalizedCandidate.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, comparison);
     }
 
     /// <summary>

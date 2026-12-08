@@ -118,7 +118,7 @@ public sealed partial class RunnerHousekeepingService
         expected.Add(".nupkg.metadata");
         expected.Add(identity.Id.ToLowerInvariant() + ".nuspec");
         foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
-            if (!expected.Contains(path.Substring(AppendDirectorySeparator(directory).Length))) return false;
+            if (!expected.Contains(path.Substring(PathNormalization.EnsureTrailingSeparator(directory).Length))) return false;
         return true;
     }
 }

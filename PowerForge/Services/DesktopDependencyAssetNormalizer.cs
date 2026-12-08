@@ -105,11 +105,12 @@ internal static class DesktopDependencyAssetNormalizer
         string[] parts = relative.Replace('\\', '/').Split('/');
         if (Path.IsPathRooted(relative) || parts.Any(part => part is "" or "." or ".." || part.IndexOf(':') >= 0))
             throw new InvalidOperationException("Package asset paths must stay within their recorded package directory.");
-        string prefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        string path = Path.GetFullPath(Path.Combine(prefix, relative.Replace('/', Path.DirectorySeparatorChar)));
-        if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Package asset path escaped its recorded package directory.");
-        return path;
+        return PathContainment.ResolveRelativeWithin(
+            root,
+            relative.Replace('/', Path.DirectorySeparatorChar),
+            "Package asset path escaped its recorded package directory.",
+            PathRootMatch.ExcludeRoot,
+            StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool SameIdentityExceptVersion(AssemblyName before, AssemblyName after)

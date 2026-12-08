@@ -285,10 +285,9 @@ public sealed class DotNetPublishConfigScaffolder
 
     private static void EnsurePathWithinRoot(string rootPath, string path, string label)
     {
-        var root = NormalizeDirectoryPath(rootPath);
         var fullPath = Path.GetFullPath(path);
 
-        if (fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        if (PathContainment.IsWithin(rootPath, fullPath, PathRootMatch.ExcludeRoot, StringComparison.OrdinalIgnoreCase))
             return;
 
         throw new InvalidOperationException($"{label} must remain inside project root. Path: {fullPath}; Root: {rootPath}");

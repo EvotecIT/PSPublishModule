@@ -137,7 +137,7 @@ internal sealed partial class AppleReleaseSourceTrustService
         }
 
         var requested = Path.GetFullPath(requestedPath);
-        if (proof.LoadedDirectoryPaths.Any(directory => IsPathAtOrWithin(requested, directory)) ||
+        if (proof.LoadedDirectoryPaths.Any(directory => PathContainment.IsWithin(directory, requested)) ||
             (!recursive && proof.LoadedFilePaths.Contains(requested)))
         {
             return proof;

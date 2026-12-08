@@ -49,11 +49,10 @@ public sealed partial class ModulePipelineRunner
 
     private static void EnsureFinalizedModulePayloadFile(string stagingPath, string path)
     {
-        var root = Path.GetFullPath(stagingPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = PathNormalization.GetFullDirectoryPath(stagingPath);
         var fullPath = Path.GetFullPath(path);
         var comparison = PathComparison.ForDirectory(root);
-        if (!fullPath.StartsWith(root + Path.DirectorySeparatorChar, comparison) || !File.Exists(fullPath))
+        if (!PathContainment.IsWithin(root, fullPath, PathRootMatch.ExcludeRoot, comparison) || !File.Exists(fullPath))
             throw new InvalidOperationException($"Compiled module finalized payload file is missing or outside staging: '{fullPath}'.");
         if ((File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
             throw new InvalidOperationException($"Compiled module finalized payload does not permit symbolic links: '{fullPath}'.");

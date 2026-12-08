@@ -343,11 +343,7 @@ public sealed partial class ModulePipelineRunner
         => string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), GetPathComparison(left, right));
 
     private static bool IsPathBelow(string path, string root)
-    {
-        var fullPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return fullPath.StartsWith(fullRoot, GetPathComparison(fullPath, fullRoot));
-    }
+        => PathContainment.IsWithin(root, path, comparison: GetPathComparison(path, root));
 
     private static string[] WriteReleaseMetadata(
         ModulePipelinePlan plan,

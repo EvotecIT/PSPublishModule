@@ -229,7 +229,7 @@ internal sealed partial class AppleTestFlightWorker
     private static bool IsWithin(string root, string path)
     {
         var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(path));
-        return relative == "." || (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith("../", StringComparison.Ordinal));
+        return !PathContainment.IsRelativeEscape(relative);
     }
 
     private static string ContainedPath(string root, string path)

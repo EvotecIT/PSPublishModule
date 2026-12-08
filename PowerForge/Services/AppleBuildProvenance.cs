@@ -392,19 +392,19 @@ internal static class AppleBuildProvenance
         StringComparison pathComparison)
     {
         var metadataRoot = Path.Combine(Path.GetFullPath(sourceRoot), ".git");
-        var destinationIsMetadata = IsPathWithin(
-            args.FullPath,
+        var destinationIsMetadata = PathContainment.IsWithin(
             metadataRoot,
-            pathComparison);
+            args.FullPath,
+            comparison: pathComparison);
         if (args is not RenamedEventArgs renamed)
             return destinationIsMetadata;
 
         // A rename is ignorable metadata churn only when both endpoints stay
         // inside .git. Crossing the boundary mutates the build input tree.
-        return destinationIsMetadata && IsPathWithin(
-            renamed.OldFullPath,
+        return destinationIsMetadata && PathContainment.IsWithin(
             metadataRoot,
-            pathComparison);
+            renamed.OldFullPath,
+            comparison: pathComparison);
     }
 
     internal static IReadOnlyList<string> AppendXcodeBuildSetting(
@@ -454,21 +454,6 @@ internal static class AppleBuildProvenance
                 nameof(value));
         }
         return normalized;
-    }
-
-    private static bool IsPathWithin(
-        string candidate,
-        string root,
-        StringComparison comparison)
-    {
-        var fullCandidate = Path.GetFullPath(candidate);
-        var fullRoot = Path.GetFullPath(root);
-        if (fullCandidate.Equals(fullRoot, comparison))
-            return true;
-        var prefix = fullRoot.TrimEnd(
-            Path.DirectorySeparatorChar,
-            Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return fullCandidate.StartsWith(prefix, comparison);
     }
 
     private static bool HasHiddenTrackedFiles(string output)

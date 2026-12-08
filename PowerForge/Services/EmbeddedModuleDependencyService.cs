@@ -287,7 +287,7 @@ internal sealed partial class EmbeddedModuleDependencyService
 
         var root = Path.GetFullPath(moduleRoot);
         var internalsRoot = Path.GetFullPath(Path.Combine(root, relative));
-        if (!IsPathUnderRoot(root, internalsRoot))
+        if (!PathContainment.IsWithin(root, internalsRoot, PathRootMatch.ExcludeRoot))
             throw new InvalidOperationException("Delivery.InternalsPath must stay inside the module root.");
 
         return Path.Combine(internalsRoot, "Modules");
@@ -333,7 +333,7 @@ internal sealed partial class EmbeddedModuleDependencyService
             throw new InvalidOperationException($"Embedded module dependency '{entry.Name}' path must be relative.");
 
         var candidate = Path.GetFullPath(Path.Combine(root, relativePath));
-        if (!IsPathUnderRoot(root, candidate))
+        if (!PathContainment.IsWithin(root, candidate, PathRootMatch.ExcludeRoot))
             throw new InvalidOperationException($"Embedded module dependency '{entry.Name}' path escapes the dependency manifest root.");
 
         return candidate;
@@ -349,7 +349,7 @@ internal sealed partial class EmbeddedModuleDependencyService
         var root = Path.GetFullPath(destinationRoot);
         var versionFolder = string.IsNullOrWhiteSpace(version) ? "Current" : version!.Trim();
         var candidate = Path.GetFullPath(Path.Combine(root, name.Trim(), versionFolder));
-        if (!IsPathUnderRoot(root, candidate))
+        if (!PathContainment.IsWithin(root, candidate, PathRootMatch.ExcludeRoot))
             throw new InvalidOperationException($"Embedded module {kind} destination escapes the requested destination root.");
 
         return candidate;
@@ -581,32 +581,14 @@ internal sealed partial class EmbeddedModuleDependencyService
         return valid.ToArray();
     }
 
-    private static bool IsPathUnderRoot(string root, string candidate)
-    {
-        var comparison = Path.DirectorySeparatorChar == '\\'
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        var normalizedRoot = Path.GetFullPath(root)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
-            Path.DirectorySeparatorChar;
-        var normalizedCandidate = Path.GetFullPath(candidate);
-        return normalizedCandidate.StartsWith(normalizedRoot, comparison);
-    }
-
     private static void ValidateDestinationOutsideSourceRoot(string destinationRoot, string sourceRoot)
     {
         if (string.IsNullOrWhiteSpace(sourceRoot))
             return;
 
-        var source = Path.GetFullPath(sourceRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var destination = Path.GetFullPath(destinationRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = Path.DirectorySeparatorChar == '\\'
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        if (string.Equals(source, destination, comparison) ||
-            destination.StartsWith(source + Path.DirectorySeparatorChar, comparison))
+        var source = PathNormalization.GetFullDirectoryPath(sourceRoot);
+        var destination = PathNormalization.GetFullDirectoryPath(destinationRoot);
+        if (PathContainment.IsWithin(source, destination))
         {
             throw new InvalidOperationException("Private runtime destination must not be inside the source module path.");
         }
