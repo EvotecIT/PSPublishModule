@@ -158,14 +158,14 @@ internal sealed class ProjectBuildWorkflowService
         planWatch.Stop();
         if (plan.Success)
         {
-            _logger.Success($"Project build plan prepared in {DotNetRepositoryReleaseService.FormatDuration(planWatch.Elapsed)}.");
+            _logger.Success($"Project build plan prepared in {OperationDisplay.FormatDuration(planWatch.Elapsed)}.");
             progress?.PhaseCompleted(
                 ProjectBuildProgressPhase.Plan,
-                $"{plan.Projects.Count} project(s), {plan.Projects.Count(project => project.IsPackable)} packable, {DotNetRepositoryReleaseService.FormatDuration(planWatch.Elapsed)}");
+                $"{plan.Projects.Count} project(s), {plan.Projects.Count(project => project.IsPackable)} packable, {OperationDisplay.FormatDuration(planWatch.Elapsed)}");
         }
         else
         {
-            _logger.Warn($"Project build plan failed after {DotNetRepositoryReleaseService.FormatDuration(planWatch.Elapsed)}.");
+            _logger.Warn($"Project build plan failed after {OperationDisplay.FormatDuration(planWatch.Elapsed)}.");
             progress?.PhaseFailed(ProjectBuildProgressPhase.Plan, plan.ErrorMessage);
         }
 
@@ -270,10 +270,10 @@ internal sealed class ProjectBuildWorkflowService
                 ? null
                 : new DotNetRepositoryReleaseSummaryService().CreateFailureReport(release);
         if (release is not null && release.Success)
-            _logger.Success($"Project build release execution completed in {DotNetRepositoryReleaseService.FormatDuration(releaseWatch.Elapsed)}.");
+            _logger.Success($"Project build release execution completed in {OperationDisplay.FormatDuration(releaseWatch.Elapsed)}.");
         else
             _logger.Error(
-                $"Project build release execution failed after {DotNetRepositoryReleaseService.FormatDuration(releaseWatch.Elapsed)}. " +
+                $"Project build release execution failed after {OperationDisplay.FormatDuration(releaseWatch.Elapsed)}. " +
                 releaseFailureReport);
 
         var result = new ProjectBuildResult { Release = release };
@@ -360,14 +360,14 @@ internal sealed class ProjectBuildWorkflowService
         gitHubWatch.Stop();
         if (publishSummary.Success)
         {
-            _logger.Success($"GitHub publish completed in {DotNetRepositoryReleaseService.FormatDuration(gitHubWatch.Elapsed)}.");
+            _logger.Success($"GitHub publish completed in {OperationDisplay.FormatDuration(gitHubWatch.Elapsed)}.");
             progress?.PhaseCompleted(
                 ProjectBuildProgressPhase.GitHubPublish,
-                $"{publishSummary.Results.Count} release result(s), {DotNetRepositoryReleaseService.FormatDuration(gitHubWatch.Elapsed)}");
+                $"{publishSummary.Results.Count} release result(s), {OperationDisplay.FormatDuration(gitHubWatch.Elapsed)}");
         }
         else
         {
-            _logger.Warn($"GitHub publish failed after {DotNetRepositoryReleaseService.FormatDuration(gitHubWatch.Elapsed)}.");
+            _logger.Warn($"GitHub publish failed after {OperationDisplay.FormatDuration(gitHubWatch.Elapsed)}.");
             progress?.PhaseFailed(ProjectBuildProgressPhase.GitHubPublish, publishSummary.ErrorMessage);
         }
 

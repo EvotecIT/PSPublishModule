@@ -229,7 +229,7 @@ public sealed partial class ModulePipelineRunner
                 "Commit or restore the changed release inputs, then run Publish again.");
         }
 
-        plan.SourceRevision = DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(
+        plan.SourceRevision = SigningEvidence.RequireFullGitObjectId(
             provenance.Revision,
             "module source revision");
         plan.SourceDirty = false;

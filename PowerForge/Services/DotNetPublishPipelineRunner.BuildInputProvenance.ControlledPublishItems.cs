@@ -1033,7 +1033,7 @@ public sealed partial class DotNetPublishPipelineRunner
                                 }
                                 if (File.Exists(inputPath))
                                 {
-                                    if (HasReparsePointBelowRoot(inputPath, controlledSourceRoot))
+                                    if (PathLinks.HasReparsePointBelowRoot(inputPath, controlledSourceRoot))
                                         return false;
                                     continue;
                                 }
@@ -1041,7 +1041,7 @@ public sealed partial class DotNetPublishPipelineRunner
                                     return false;
                                 string parentDirectory = Directory.CreateDirectory(
                                     Path.GetDirectoryName(inputPath)!).FullName;
-                                if (HasReparsePointBelowRoot(parentDirectory, controlledSourceRoot))
+                                if (PathLinks.HasReparsePointBelowRoot(parentDirectory, controlledSourceRoot))
                                     return false;
                                 using (File.Create(inputPath))
                                 {

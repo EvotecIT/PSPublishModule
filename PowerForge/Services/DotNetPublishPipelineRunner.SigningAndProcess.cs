@@ -195,7 +195,8 @@ public sealed partial class DotNetPublishPipelineRunner
     internal byte[] SignPortableInventory(byte[] content, DotNetPublishSignOptions sign)
     {
         if (sign.Provider != DotNetPublishSigningProvider.AzureArtifactSigning)
-            return PowerForgePortablePayloadInventoryCms.Sign(content, sign);
+            return PowerForgePortablePayloadInventoryCms.Sign(
+                content, new SigningCertificateSelection(sign.Thumbprint, sign.SubjectName));
 
         ValidateAzureArtifactSigningOptions(sign);
         string signToolPath = ResolveSignToolPath(sign.ToolPath)
@@ -255,7 +256,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 throw new InvalidOperationException(
                     "Azure Artifact Signing produced a detached portable inventory signature without a trusted code-signing certificate chain.");
             }
-            if (!DotNetPublishReleaseArtifactVerifier.CertificateSubjectsEqual(
+            if (!SigningEvidence.CertificateSubjectsEqual(
                     verifiedSignature.Subject,
                     sign.SubjectName!))
             {
@@ -396,12 +397,12 @@ public sealed partial class DotNetPublishPipelineRunner
             if (!string.IsNullOrWhiteSpace(sign.Thumbprint))
             {
                 return string.Equals(
-                    DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(signature.Thumbprint),
-                    DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(sign.Thumbprint),
+                    SigningEvidence.NormalizeThumbprint(signature.Thumbprint),
+                    SigningEvidence.NormalizeThumbprint(sign.Thumbprint),
                     StringComparison.OrdinalIgnoreCase);
             }
 
-            return DotNetPublishReleaseArtifactVerifier.CertificateSubjectsEqual(
+            return SigningEvidence.CertificateSubjectsEqual(
                 signature.Subject,
                 sign.SubjectName!);
         }

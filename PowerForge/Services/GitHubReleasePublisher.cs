@@ -141,7 +141,7 @@ public sealed partial class GitHubReleasePublisher
                 $"GitHub returned an invalid release identifier for tag '{tagName}'.");
         }
         releaseWatch.Stop();
-        _logger.Success($"GitHub release ready in {DotNetRepositoryReleaseService.FormatDuration(releaseWatch.Elapsed)}: {release.HtmlUrl}");
+        _logger.Success($"GitHub release ready in {OperationDisplay.FormatDuration(releaseWatch.Elapsed)}: {release.HtmlUrl}");
 
         var result = new GitHubReleasePublishResult
         {
@@ -179,7 +179,7 @@ public sealed partial class GitHubReleasePublisher
                 cancellationToken));
             assetUploadWatch.Stop();
             var uploaded = assets.Length - result.SkippedExistingAssets.Count;
-            _logger.Success($"GitHub release asset upload phase completed in {DotNetRepositoryReleaseService.FormatDuration(assetUploadWatch.Elapsed)} ({uploaded} uploaded, {result.SkippedExistingAssets.Count} skipped).");
+            _logger.Success($"GitHub release asset upload phase completed in {OperationDisplay.FormatDuration(assetUploadWatch.Elapsed)} ({uploaded} uploaded, {result.SkippedExistingAssets.Count} skipped).");
         }
 
         return result;
@@ -582,7 +582,7 @@ public sealed partial class GitHubReleasePublisher
                             cancellationToken);
                         verifiedAssetIds.Add(fileName, skippedAssetId);
                         assetWatch.Stop();
-                        _logger.Info($"GitHub release asset '{fileName}' already exists; skipping upload after {DotNetRepositoryReleaseService.FormatDuration(assetWatch.Elapsed)}.");
+                        _logger.Info($"GitHub release asset '{fileName}' already exists; skipping upload after {OperationDisplay.FormatDuration(assetWatch.Elapsed)}.");
                         skippedAssets.Add(fileName);
                         ReportAssetProgress(
                             progress,
@@ -650,7 +650,7 @@ public sealed partial class GitHubReleasePublisher
                 GitHubReleaseAssetProgressState.Uploaded,
                 assetSize,
                 assetSize);
-            _logger.Success($"Uploaded GitHub release asset: {fileName} in {DotNetRepositoryReleaseService.FormatDuration(assetWatch.Elapsed)} ({DotNetRepositoryReleaseService.FormatBytes(assetSize)}).");
+            _logger.Success($"Uploaded GitHub release asset: {fileName} in {OperationDisplay.FormatDuration(assetWatch.Elapsed)} ({DotNetRepositoryReleaseService.FormatBytes(assetSize)}).");
         }
 
         if (verifiedAssetIds.Count > 0) {

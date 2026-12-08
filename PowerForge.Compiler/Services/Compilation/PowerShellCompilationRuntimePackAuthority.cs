@@ -16,13 +16,13 @@ internal sealed class PowerShellCompilationRuntimePackAuthority
     };
     private readonly string _targetFramework;
     private readonly string _runtimeIdentifier;
-    private readonly Dictionary<string, DotNetNuGetClient.AuthenticatedPackage> _packages;
+    private readonly Dictionary<string, AuthenticatedNuGetPackage> _packages;
     private readonly string _dependencyLockSha256;
     private readonly Dictionary<string, string> _derivedHashes = new(StringComparer.OrdinalIgnoreCase);
     private string _producerBinding = string.Empty;
 
     private PowerShellCompilationRuntimePackAuthority(string targetFramework, string runtimeIdentifier,
-        string dependencyLockSha256, Dictionary<string, DotNetNuGetClient.AuthenticatedPackage> packages)
+        string dependencyLockSha256, Dictionary<string, AuthenticatedNuGetPackage> packages)
     {
         _targetFramework = targetFramework;
         _runtimeIdentifier = runtimeIdentifier;
@@ -34,7 +34,7 @@ internal sealed class PowerShellCompilationRuntimePackAuthority
         PowerShellCompilationDependencyGraph graph, string targetFramework, string runtimeIdentifier,
         string? configuredPackageRoot, CancellationToken cancellationToken)
     {
-        var packages = new Dictionary<string, DotNetNuGetClient.AuthenticatedPackage>(StringComparer.OrdinalIgnoreCase);
+        var packages = new Dictionary<string, AuthenticatedNuGetPackage>(StringComparer.OrdinalIgnoreCase);
         var authority = new PowerShellCompilationRuntimePackAuthority(targetFramework, runtimeIdentifier, graph.LockSha256, packages);
         foreach (var node in graph.Nodes.Where(static node => node.Exists &&
                      node.Roles.HasFlag(PowerShellCompilationDependencyGraphRole.Deployment) &&
@@ -57,7 +57,7 @@ internal sealed class PowerShellCompilationRuntimePackAuthority
         => TryResolveEntry(identity, out var packageKey, out var entryPath) &&
            _packages.TryGetValue(packageKey, out var package) && package.Matches(entryPath, identity.Sha256);
 
-    internal IEnumerable<DotNetNuGetClient.AuthenticatedPackage> Packages => _packages.Values;
+    internal IEnumerable<AuthenticatedNuGetPackage> Packages => _packages.Values;
 
     internal static void EnsureInputOwnership(PowerShellCompilationDependencyGraph graph, PowerShellCompilationProviderLock? providerLock)
     {
@@ -77,7 +77,7 @@ internal sealed class PowerShellCompilationRuntimePackAuthority
             throw new InvalidOperationException($"User/provider input '{collision}' cannot replace an authenticated runtime assembly or receive SDK runtime derivation authority.");
     }
 
-    internal static DotNetNuGetClient.AuthenticatedPackage AuthenticateMicrosoftPackage(
+    internal static AuthenticatedNuGetPackage AuthenticateMicrosoftPackage(
         string id, string version, string? configuredPackageRoot, CancellationToken cancellationToken)
     {
         var root = string.IsNullOrWhiteSpace(configuredPackageRoot)
@@ -85,7 +85,7 @@ internal sealed class PowerShellCompilationRuntimePackAuthority
         if (string.IsNullOrWhiteSpace(root))
             root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
         id = id.ToLowerInvariant();
-        return DotNetNuGetClient.AuthenticatePackageAsync(Path.Combine(root!, id, version, id + "." + version + ".nupkg"),
+        return AuthenticatedNuGetPackage.CreateAsync(Path.Combine(root!, id, version, id + "." + version + ".nupkg"),
             id, version, MicrosoftAuthorFingerprints, cancellationToken).GetAwaiter().GetResult();
     }
 

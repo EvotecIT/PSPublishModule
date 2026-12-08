@@ -99,7 +99,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     if (isControlledInput is null)
                     {
                         if (File.Exists(inputPath) &&
-                            HasReparsePointBelowRoot(inputPath, taskInputAllowedRoot))
+                            PathLinks.HasReparsePointBelowRoot(inputPath, taskInputAllowedRoot))
                         {
                             return false;
                         }
@@ -273,7 +273,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     if (isControlledInput is null)
                     {
                         if (File.Exists(inputPath) &&
-                            HasReparsePointBelowRoot(inputPath, taskInputAllowedRoot))
+                            PathLinks.HasReparsePointBelowRoot(inputPath, taskInputAllowedRoot))
                         {
                             return false;
                         }

@@ -630,7 +630,7 @@ throw 'Install-PSResource and Install-Module are not available.'
         using (OperationHeartbeat.Start(_logger, $"Download of the Azure Artifacts Credential Provider {packageKind} package"))
             downloaded = _downloadPackage(uri, packagePath, timeout);
         var size = File.Exists(downloaded) ? $" ({DotNetRepositoryReleaseService.FormatBytes(new FileInfo(downloaded).Length)})" : string.Empty;
-        _logger.Info($"Downloaded the Azure Artifacts Credential Provider {packageKind} package{size} in {DotNetRepositoryReleaseService.FormatDuration(timer.Elapsed)}.");
+        _logger.Info($"Downloaded the Azure Artifacts Credential Provider {packageKind} package{size} in {OperationDisplay.FormatDuration(timer.Elapsed)}.");
         return downloaded;
     }
 

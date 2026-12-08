@@ -156,7 +156,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         private string DescribePackageInputVerificationFailure(string fullInput, string root)
         {
-            if (HasReparsePointBelowRoot(fullInput, root))
+            if (PathLinks.HasReparsePointBelowRoot(fullInput, root))
                 return $"package input '{Path.GetFileName(fullInput)}' traversed an unverified reparse point";
 
             string relative = PathNormalization.GetRelativePath(root, fullInput)
@@ -490,7 +490,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 string fullPath = Path.GetFullPath(path);
                 return IsSameOrBelowBuildInputPath(fullPath, controlledSourceRoot) &&
                        (File.Exists(fullPath) || Directory.Exists(fullPath)) &&
-                       !HasReparsePointBelowRoot(fullPath, controlledSourceRoot);
+                       !PathLinks.HasReparsePointBelowRoot(fullPath, controlledSourceRoot);
             }
             catch
             {
@@ -557,7 +557,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 return IsSameOrBelowBuildInputPath(fullPath, controlledSourceRoot) &&
                        file.Exists &&
                        file.Length <= MaximumControlledBuildTextInputBytes &&
-                       !HasReparsePointBelowRoot(fullPath, controlledSourceRoot)
+                       !PathLinks.HasReparsePointBelowRoot(fullPath, controlledSourceRoot)
                     ? File.ReadAllLines(fullPath)
                     : null;
             }

@@ -447,7 +447,7 @@ public sealed partial class GitHubReleasePublisher {
 
         var until = DateTimeOffset.Now + delay;
         var interval = delay >= TimeSpan.FromMinutes(5) ? TimeSpan.FromMinutes(1) : TimeSpan.FromSeconds(15);
-        _logger.Info($"Waiting for GitHub until {until:HH:mm:ss} ({DotNetRepositoryReleaseService.FormatDuration(delay)}) before retrying.");
+        _logger.Info($"Waiting for GitHub until {until:HH:mm:ss} ({OperationDisplay.FormatDuration(delay)}) before retrying.");
         while (true)
         {
             var remaining = until - DateTimeOffset.Now;
@@ -458,7 +458,7 @@ public sealed partial class GitHubReleasePublisher {
                 .ConfigureAwait(false).GetAwaiter().GetResult();
             remaining = until - DateTimeOffset.Now;
             if (remaining > TimeSpan.FromSeconds(1))
-                _logger.Info($"Waiting for GitHub, {DotNetRepositoryReleaseService.FormatDuration(remaining)} left (until {until:HH:mm:ss}).");
+                _logger.Info($"Waiting for GitHub, {OperationDisplay.FormatDuration(remaining)} left (until {until:HH:mm:ss}).");
         }
     }
 

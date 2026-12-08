@@ -18,7 +18,7 @@ internal sealed partial class PowerForgeReleaseService
             phase = AppleReleaseLocalEvidenceRejectionPhase.SourceValidation;
             if (!GitObjectId.IsFull(sourceCommit))
                 throw new InvalidOperationException("Local Apple evidence requires a full Git source commit.");
-            var observed = new HomeAssistantReleaseGitService(GitClient.CreateTrustedSystemClient()).GetHeadSha(plan.ProjectRoot);
+            var observed = new GitWorkingTreeService(GitClient.CreateTrustedSystemClient()).GetHeadSha(plan.ProjectRoot);
             if (!string.Equals(observed, sourceCommit, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Local Apple evidence source commit does not match the current checkout.");
             return ValidateLocalAppleEvidence(plan);
@@ -134,7 +134,7 @@ internal sealed partial class PowerForgeReleaseService
                 // Historical artifacts are inert evidence. Execution/recovery
                 // still requires exact-source equality and never reuses an export.
                 if (!AppleSourceCommitEvidenceMatches(candidate.Receipt.SourceCommit, plan.SourceCommit))
-                    new HomeAssistantReleaseGitService(GitClient.CreateTrustedSystemClient()).EnsureContainsMerge(plan.ProjectRoot, candidate.Receipt.SourceCommit!);
+                    new GitWorkingTreeService(GitClient.CreateTrustedSystemClient()).EnsureContainsMerge(plan.ProjectRoot, candidate.Receipt.SourceCommit!);
                 matched = true;
                 break;
             }

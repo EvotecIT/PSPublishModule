@@ -94,7 +94,7 @@ internal sealed class PowerShellCompilationBuildProgress
         try { write(); } catch { /* reporting must never fail the build */ }
     }
 
-    internal static string Format(TimeSpan elapsed) => DotNetRepositoryReleaseService.FormatDuration(elapsed);
+    internal static string Format(TimeSpan elapsed) => OperationDisplay.FormatDuration(elapsed);
 
     /// <summary>Ends one generated process report.</summary>
     internal sealed class ProcessScope : IDisposable

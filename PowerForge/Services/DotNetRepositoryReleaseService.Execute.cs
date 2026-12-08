@@ -474,7 +474,7 @@ public sealed partial class DotNetRepositoryReleaseService
                         }
                         else
                         {
-                            _logger.Success($"MSBuild batch pack produced {batchPackResult.Packages.Count} package(s) and {batchPackResult.SymbolPackages.Count} symbol package(s) in {FormatDuration(batchPackResult.Duration)}.");
+                            _logger.Success($"MSBuild batch pack produced {batchPackResult.Packages.Count} package(s) and {batchPackResult.SymbolPackages.Count} symbol package(s) in {OperationDisplay.FormatDuration(batchPackResult.Duration)}.");
                         }
                     }
                 }
@@ -595,7 +595,7 @@ public sealed partial class DotNetRepositoryReleaseService
                     if (filtered.Count > 0)
                     {
                         var packTiming = batchPackResult is null
-                            ? $" in {FormatDuration(packResult.Duration)}"
+                            ? $" in {OperationDisplay.FormatDuration(packResult.Duration)}"
                             : " from MSBuild batch";
                         _logger.Success($"{project.ProjectName}: package workflow produced {filtered.Count} package(s) and {project.SymbolPackages.Count} symbol package(s){packTiming}.");
                     }
@@ -621,7 +621,7 @@ public sealed partial class DotNetRepositoryReleaseService
                             {
                                 zipWatch.Stop();
                                 var zipSize = File.Exists(zipPath) ? new FileInfo(zipPath).Length : 0;
-                                _logger.Success($"{project.ProjectName}: release zip created in {FormatDuration(zipWatch.Elapsed)} ({zippedFiles} file(s), {FormatBytes(zippedBytes)} input, {FormatBytes(zipSize)} zip).");
+                                _logger.Success($"{project.ProjectName}: release zip created in {OperationDisplay.FormatDuration(zipWatch.Elapsed)} ({zippedFiles} file(s), {FormatBytes(zippedBytes)} input, {FormatBytes(zipSize)} zip).");
                             }
                         }
                     }

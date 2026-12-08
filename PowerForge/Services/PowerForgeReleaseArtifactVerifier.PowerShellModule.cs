@@ -27,7 +27,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
 
         string? expectedThumbprint = string.IsNullOrWhiteSpace(request.SignThumbprint)
             ? null
-            : DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(request.SignThumbprint);
+            : SigningEvidence.NormalizeThumbprint(request.SignThumbprint);
         string? expectedSubject = expectedThumbprint is not null || string.IsNullOrWhiteSpace(request.SignSubjectName)
             ? null
             : DotNetPublishReleaseArtifactVerifier.RequireCompleteCertificateSubject(
@@ -85,7 +85,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
         if (missingLoadedContent is not null)
             throw Invalid($"Manifest-loaded module content '{missingLoadedContent}' was not found in the archive.");
 
-        string sourceRevisionFromEvidence = DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(
+        string sourceRevisionFromEvidence = SigningEvidence.RequireFullGitObjectId(
             signingEvidence.SourceRevision,
             "module signing evidence source revision");
         ValidateRevision(sourceRevisionFromEvidence, expectedRevision);
@@ -140,7 +140,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
         string provenanceVersion = NormalizeModuleVersionText(RequireJsonText(provenance.RootElement, "version", "module provenance"));
         if (!string.Equals(provenanceVersion, version, StringComparison.OrdinalIgnoreCase))
             throw Invalid("Packed module provenance version does not match the module manifest.");
-        string sourceRevision = DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(
+        string sourceRevision = SigningEvidence.RequireFullGitObjectId(
             RequireJsonText(provenance.RootElement, "commit", "module provenance"),
             "module provenance commit");
         ValidateRevision(sourceRevision, expectedRevision);
@@ -245,7 +245,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
         {
             Role = "signing-policy",
             Path = signingEvidencePath,
-            Sha256 = DotNetPublishReleaseArtifactVerifier.ComputeSha256(signingEvidencePath)
+            Sha256 = SigningEvidence.ComputeSha256(signingEvidencePath)
         });
         evidence.Add(new PowerForgeReleaseEvidenceFile
         {
@@ -319,7 +319,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
                 throw Invalid($"Preserved third-party signer identity refers to unverified file '{path}'.");
             if (string.IsNullOrWhiteSpace(signature.Subject))
                 throw Invalid($"Preserved third-party signer identity is missing a subject for '{path}'.");
-            string thumbprint = DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(signature.Thumbprint);
+            string thumbprint = SigningEvidence.NormalizeThumbprint(signature.Thumbprint);
             if (!duplicateGuard.Add(path))
                 throw Invalid($"Preserved third-party signer identity contains duplicate file '{path}'.");
             result.Add(path, new PowerForgeModulePreservedSignature

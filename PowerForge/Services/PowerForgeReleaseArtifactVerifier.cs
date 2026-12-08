@@ -71,7 +71,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
             {
                 Role = "checksums",
                 Path = checksumsPath,
-                Sha256 = DotNetPublishReleaseArtifactVerifier.ComputeSha256(checksumsPath)
+                Sha256 = SigningEvidence.ComputeSha256(checksumsPath)
             }
         };
         if (!string.IsNullOrWhiteSpace(manifestPath))
@@ -80,7 +80,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
             {
                 Role = "manifest",
                 Path = manifestPath!,
-                Sha256 = DotNetPublishReleaseArtifactVerifier.ComputeSha256(manifestPath!)
+                Sha256 = SigningEvidence.ComputeSha256(manifestPath!)
             });
         }
         foreach (string configurationPath in configurationPaths ?? Array.Empty<string>())
@@ -126,9 +126,9 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
             {
                 throw Invalid($"SBOM '{Path.GetFileName(path)}' detached signature does not have a trusted code-signing certificate chain.");
             }
-            string signatureThumbprint = DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(signature.Thumbprint);
+            string signatureThumbprint = SigningEvidence.NormalizeThumbprint(signature.Thumbprint);
             if (!publisherSigners.Any(signer =>
-                    DotNetPublishReleaseArtifactVerifier.CertificateSubjectsEqual(signature.Subject, signer.Subject) &&
+                    SigningEvidence.CertificateSubjectsEqual(signature.Subject, signer.Subject) &&
                     (allowTrustedPublisherRotation ||
                      string.Equals(signatureThumbprint, signer.Thumbprint, StringComparison.OrdinalIgnoreCase))))
             {
@@ -151,12 +151,12 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
         DotNetPublishReleaseArtifactVerifier.AuthenticodeResult signature = _verifyAuthenticode(path);
         if (!signature.IsValid)
             throw Invalid($"Authenticode signature is not valid for '{Path.GetFileName(path)}' (0x{signature.StatusCode:X8}).");
-        string thumbprint = DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(signature.Thumbprint);
+        string thumbprint = SigningEvidence.NormalizeThumbprint(signature.Thumbprint);
         if (expectedThumbprint is not null &&
             !string.Equals(thumbprint, expectedThumbprint, StringComparison.OrdinalIgnoreCase))
             throw Invalid($"'{Path.GetFileName(path)}' does not use the trusted publisher certificate.");
         if (expectedThumbprint is null && expectedSubject is not null &&
-            !DotNetPublishReleaseArtifactVerifier.CertificateSubjectsEqual(signature.Subject, expectedSubject))
+            !SigningEvidence.CertificateSubjectsEqual(signature.Subject, expectedSubject))
             throw Invalid($"'{Path.GetFileName(path)}' does not match the trusted publisher certificate subject.");
         return new VerifiedSignature(path, path, signature.Subject, thumbprint);
     }
@@ -176,8 +176,8 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
     private static string VerifyChecksummedFile(string projectRoot, string checksumsPath, string path, string label)
     {
         string fullPath = DotNetPublishReleaseArtifactVerifier.RequireFile(path, label);
-        string relativePath = DotNetPublishReleaseArtifactVerifier.GetRelativePath(projectRoot, fullPath).Replace('\\', '/');
-        string digest = DotNetPublishReleaseArtifactVerifier.ComputeSha256(fullPath);
+        string relativePath = SigningEvidence.GetRelativePath(projectRoot, fullPath).Replace('\\', '/');
+        string digest = SigningEvidence.ComputeSha256(fullPath);
         if (!DotNetPublishReleaseArtifactVerifier.ChecksumContains(checksumsPath, relativePath, digest))
             throw Invalid($"{label} SHA-256 does not match the PowerForge checksum catalog.");
         return digest;
@@ -230,7 +230,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
 
     private static string RequireExpectedRevision(string? value)
     {
-        return DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(
+        return SigningEvidence.RequireFullGitObjectId(
             value,
             "expected source revision");
     }

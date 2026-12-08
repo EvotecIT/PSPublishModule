@@ -149,9 +149,9 @@ internal static class PowerForgePortablePayloadInventoryCms
                 exception);
         }
     }
-    internal static byte[] Sign(byte[] content, DotNetPublishSignOptions options)
+    internal static byte[] Sign(byte[] content, SigningCertificateSelection selection)
     {
-        X509Certificate2 certificate = FindSigningCertificate(options);
+        X509Certificate2 certificate = FindSigningCertificate(selection);
         return Sign(content, certificate);
     }
 
@@ -178,7 +178,7 @@ internal static class PowerForgePortablePayloadInventoryCms
         X509Certificate2 certificate = cms.SignerInfos[0].Certificate!;
         return new PowerForgePayloadInventorySignature(
             certificate.Subject,
-            DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(certificate.Thumbprint),
+            SigningEvidence.NormalizeThumbprint(certificate.Thumbprint),
             ValidateCertificateTrust(cms, cms.SignerInfos[0], certificate));
     }
 
@@ -425,7 +425,7 @@ internal static class PowerForgePortablePayloadInventoryCms
             {
                 Path = NormalizeRelative(root, path),
                 Length = new FileInfo(path).Length,
-                Sha256 = DotNetPublishReleaseArtifactVerifier.ComputeSha256(path).ToLowerInvariant()
+                Sha256 = SigningEvidence.ComputeSha256(path).ToLowerInvariant()
             })
             .OrderBy(entry => entry.Path, StringComparer.Ordinal)
             .ToArray();
@@ -508,7 +508,7 @@ internal static class PowerForgePortablePayloadInventoryCms
                     archiveEntry.Length != new FileInfo(signedPath).Length ||
                     !string.Equals(
                         ComputeSha256(archiveEntry),
-                        DotNetPublishReleaseArtifactVerifier.ComputeSha256(signedPath),
+                        SigningEvidence.ComputeSha256(signedPath),
                         StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidOperationException(
@@ -621,7 +621,7 @@ internal static class PowerForgePortablePayloadInventoryCms
         JsonSerializer.SerializeToUtf8Bytes(inventory, new JsonSerializerOptions { WriteIndented = true });
 
     private static string NormalizeRelative(string root, string path) =>
-        DotNetPublishReleaseArtifactVerifier.GetRelativePath(root, Path.GetFullPath(path)).Replace('\\', '/');
+        SigningEvidence.GetRelativePath(root, Path.GetFullPath(path)).Replace('\\', '/');
 
     private static bool IsRootMetadataPath(string relativePath) =>
         string.Equals(relativePath, PowerForgePortablePayloadInventory.InventoryFileName, StringComparison.Ordinal) ||
@@ -645,7 +645,7 @@ internal static class PowerForgePortablePayloadInventoryCms
         return BitConverter.ToString(sha256.ComputeHash(input)).Replace("-", string.Empty);
     }
 
-    private static X509Certificate2 FindSigningCertificate(DotNetPublishSignOptions options)
+    private static X509Certificate2 FindSigningCertificate(SigningCertificateSelection selection)
     {
         foreach (StoreLocation location in new[] { StoreLocation.CurrentUser, StoreLocation.LocalMachine })
         {
@@ -655,14 +655,14 @@ internal static class PowerForgePortablePayloadInventoryCms
             {
                 if (!certificate.HasPrivateKey)
                     continue;
-                if (!string.IsNullOrWhiteSpace(options.Thumbprint) && string.Equals(
-                        DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(certificate.Thumbprint),
-                        DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(options.Thumbprint),
+                if (!string.IsNullOrWhiteSpace(selection.Thumbprint) && string.Equals(
+                        SigningEvidence.NormalizeThumbprint(certificate.Thumbprint),
+                        SigningEvidence.NormalizeThumbprint(selection.Thumbprint),
                         StringComparison.OrdinalIgnoreCase))
                     return certificate;
-                if (string.IsNullOrWhiteSpace(options.Thumbprint) &&
-                    !string.IsNullOrWhiteSpace(options.SubjectName) &&
-                    DotNetPublishReleaseArtifactVerifier.CertificateSubjectsEqual(certificate.Subject, options.SubjectName!))
+                if (string.IsNullOrWhiteSpace(selection.Thumbprint) &&
+                    !string.IsNullOrWhiteSpace(selection.SubjectName) &&
+                    SigningEvidence.CertificateSubjectsEqual(certificate.Subject, selection.SubjectName!))
                     return certificate;
             }
         }

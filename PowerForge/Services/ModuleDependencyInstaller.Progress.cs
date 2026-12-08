@@ -19,10 +19,10 @@ public sealed partial class ModuleDependencyInstaller
         var timer = Stopwatch.StartNew();
         var result = action();
         var done = string.Equals(verb, "Updating", StringComparison.Ordinal) ? "Updated" : "Installed";
-        _logger.Info($"{done} {label} via {tool} in {DotNetRepositoryReleaseService.FormatDuration(timer.Elapsed)}.");
+        _logger.Info($"{done} {label} via {tool} in {OperationDisplay.FormatDuration(timer.Elapsed)}.");
         return result;
     }
 
     private void LogModuleFailure(string name, string progress, TimeSpan elapsed, Exception exception)
-        => _logger.Warn($"Could not install {name} ({progress}) after {DotNetRepositoryReleaseService.FormatDuration(elapsed)}: {exception.Message}");
+        => _logger.Warn($"Could not install {name} ({progress}) after {OperationDisplay.FormatDuration(elapsed)}: {exception.Message}");
 }

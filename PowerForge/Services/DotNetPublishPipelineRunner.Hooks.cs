@@ -144,7 +144,7 @@ public sealed partial class DotNetPublishPipelineRunner
         DotNetPublishStep step,
         string output)
     {
-        if (HasReparsePointBelowRoot(output, projectRoot))
+        if (PathLinks.HasReparsePointBelowRoot(output, projectRoot))
         {
             throw new InvalidOperationException(
                 $"Hook '{step.HookId}' generated output traverses a reparse point: {output}");

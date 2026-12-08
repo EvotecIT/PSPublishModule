@@ -28,7 +28,7 @@ public sealed partial class DotNetRepositoryReleaseService
             _ =>
             {
                 if (Volatile.Read(ref reporting) == 0) return;
-                try { _logger.Info($"{label}: {Volatile.Read(ref finished)}/{itemCount} done ({FormatDuration(watch.Elapsed)})"); }
+                try { _logger.Info($"{label}: {Volatile.Read(ref finished)}/{itemCount} done ({OperationDisplay.FormatDuration(watch.Elapsed)})"); }
                 catch { /* reporting must never fail planning */ }
             },
             null,
@@ -79,7 +79,7 @@ public sealed partial class DotNetRepositoryReleaseService
         if (workerFailure is not null)
             ExceptionDispatchInfo.Capture(workerFailure).Throw();
 
-        _logger.Info($"{label}: {itemCount}/{itemCount} done in {FormatDuration(watch.Elapsed)}");
+        _logger.Info($"{label}: {itemCount}/{itemCount} done in {OperationDisplay.FormatDuration(watch.Elapsed)}");
         return results;
     }
 

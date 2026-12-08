@@ -62,7 +62,7 @@ public sealed partial class DotNetRepositoryReleaseService
         var exitCode = RunProcessWithHeartbeat(
             psi,
             logger,
-            elapsed => $"MSBuild batch {heartbeatOperation} still running ({projectCount} project(s), {FormatDuration(elapsed)} elapsed).",
+            elapsed => $"MSBuild batch {heartbeatOperation} still running ({projectCount} project(s), {OperationDisplay.FormatDuration(elapsed)} elapsed).",
             out stdErr,
             out stdOut,
             out duration,
@@ -189,7 +189,7 @@ public sealed partial class DotNetRepositoryReleaseService
         var exitCode = RunProcessWithHeartbeat(
             psi,
             logger,
-            elapsed => $"{projectName}: dotnet msbuild {propertyName} still running ({FormatDuration(elapsed)} elapsed).",
+            elapsed => $"{projectName}: dotnet msbuild {propertyName} still running ({OperationDisplay.FormatDuration(elapsed)} elapsed).",
             out stdErr,
             out stdOut,
             out duration);

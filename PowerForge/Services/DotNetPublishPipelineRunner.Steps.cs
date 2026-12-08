@@ -370,13 +370,13 @@ public sealed partial class DotNetPublishPipelineRunner
                     "Azure portable inventory signing requires a configured publisher subject.")
                 : resolved.SubjectName!;
             if (signatures.Any(signature =>
-                    !DotNetPublishReleaseArtifactVerifier.CertificateSubjectsEqual(signature.Subject, expectedSubject)))
+                    !SigningEvidence.CertificateSubjectsEqual(signature.Subject, expectedSubject)))
             {
                 throw new InvalidOperationException(
                     "Azure portable inventory signing requires every payload signature to match the configured publisher subject.");
             }
             if (signatures.Any(signature => string.IsNullOrWhiteSpace(
-                    DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(signature.Thumbprint))))
+                    SigningEvidence.NormalizeThumbprint(signature.Thumbprint))))
             {
                 throw new InvalidOperationException("Portable inventory signing requires complete Authenticode publisher evidence.");
             }
@@ -385,7 +385,7 @@ public sealed partial class DotNetPublishPipelineRunner
         else
         {
             string[] thumbprints = signatures
-                .Select(signature => DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(signature.Thumbprint))
+                .Select(signature => SigningEvidence.NormalizeThumbprint(signature.Thumbprint))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             if (thumbprints.Length != 1 || string.IsNullOrWhiteSpace(thumbprints[0]))

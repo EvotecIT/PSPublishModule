@@ -53,7 +53,7 @@ internal sealed class ScoopManifestPreparationService
             ValidateHttps(url);
             if (url.Contains("{") || url.Contains("$") || Uri.UnescapeDataString(new Uri(url).AbsolutePath.Split('/').Last()) != name)
                 throw new InvalidOperationException("Scoop download URL must resolve to the selected archive filename.");
-            entries.Add((Architecture(runtime), url, DotNetPublishReleaseArtifactVerifier.ComputeSha256(path).ToLowerInvariant(), updateUrl));
+            entries.Add((Architecture(runtime), url, SigningEvidence.ComputeSha256(path).ToLowerInvariant(), updateUrl));
         }
         var gitHub = spec.GitHub!;
         var tagTemplate = gitHub.TagTemplate!;

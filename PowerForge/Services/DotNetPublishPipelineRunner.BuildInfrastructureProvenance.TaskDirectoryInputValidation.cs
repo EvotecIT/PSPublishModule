@@ -27,7 +27,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 return isControlledInput is not null && isControlledInput(virtualDirectoryProbe);
             }
 
-            if (HasReparsePointBelowRoot(fullDirectoryPath, allowedRoot) ||
+            if (PathLinks.HasReparsePointBelowRoot(fullDirectoryPath, allowedRoot) ||
                 (isControlledInput is not null && !isControlledInput(fullDirectoryPath)))
             {
                 return false;

@@ -90,7 +90,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
                 StringComparison.OrdinalIgnoreCase))
             throw Invalid("Portable payload inventory does not use the trusted publisher certificate.");
         if (expectedThumbprint is null && expectedSubject is not null &&
-            !DotNetPublishReleaseArtifactVerifier.CertificateSubjectsEqual(inventorySignature.Subject, expectedSubject))
+            !SigningEvidence.CertificateSubjectsEqual(inventorySignature.Subject, expectedSubject))
             throw Invalid("Portable payload inventory does not match the trusted publisher certificate subject.");
         PowerForgePortablePayloadInventory inventory;
         try
@@ -310,7 +310,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
     {
         if (!inventorySigner.CertificateTrusted)
             throw Invalid($"{label} signature does not have a trusted code-signing certificate chain.");
-        if (!DotNetPublishReleaseArtifactVerifier.CertificateSubjectsEqual(
+        if (!SigningEvidence.CertificateSubjectsEqual(
                 inventorySigner.Subject,
                 payloadSignerSubject))
             throw Invalid($"{label} signature does not match the Authenticode publisher subject.");
@@ -336,7 +336,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
             throw Invalid("At least one valid release signature is required.");
         VerifiedSignature first = signatures[0];
         if (signatures.Any(signature =>
-                !DotNetPublishReleaseArtifactVerifier.CertificateSubjectsEqual(signature.Subject, first.Subject)))
+                !SigningEvidence.CertificateSubjectsEqual(signature.Subject, first.Subject)))
         {
             throw Invalid("All release signature evidence must use one trusted publisher subject.");
         }

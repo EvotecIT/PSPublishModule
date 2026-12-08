@@ -205,7 +205,7 @@ public sealed partial class DotNetRepositoryReleaseService
                 return false;
             }
 
-            logger.Success($"{target}: prepared clean pack-tool publish output for assembly signing in {FormatDuration(publishDuration)}.");
+            logger.Success($"{target}: prepared clean pack-tool publish output for assembly signing in {OperationDisplay.FormatDuration(publishDuration)}.");
         }
 
         return true;
@@ -584,7 +584,7 @@ public sealed partial class DotNetRepositoryReleaseService
         var exitCode = RunProcessWithHeartbeat(
             psi,
             logger,
-            elapsed => $"{projectName}: dotnet {verb} staging still running ({FormatDuration(elapsed)} elapsed).",
+            elapsed => $"{projectName}: dotnet {verb} staging still running ({OperationDisplay.FormatDuration(elapsed)} elapsed).",
             out stdErr,
             out stdOut,
             out duration);

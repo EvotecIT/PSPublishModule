@@ -32,8 +32,6 @@ public sealed partial class DotNetRepositoryReleaseService
         public int OutputDirectoryCount { get; set; }
     }
 
-    internal static string FormatDuration(TimeSpan duration) => OperationDisplay.FormatDuration(duration);
-
     internal static string FormatBytes(long bytes) => OperationDisplay.FormatBytes(bytes);
 
 

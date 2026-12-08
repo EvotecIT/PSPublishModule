@@ -43,4 +43,73 @@ public static class PathLinks
         return Path.GetFullPath(path);
 #endif
     }
+
+    /// <summary>
+    /// Returns true when <paramref name="path"/> or any directory between it and <paramref name="root"/> is a
+    /// reparse point, cannot be inspected, or lies outside <paramref name="root"/>.
+    /// </summary>
+    internal static bool HasReparsePointBelowRoot(string path, string root)
+        => HasReparsePointBelowRoot(
+            path,
+            root,
+            new Dictionary<string, bool>(
+                RuntimePlatform.IsWindows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
+
+    /// <summary>Same as <see cref="HasReparsePointBelowRoot(string, string)"/>, sharing results through <paramref name="cache"/>.</summary>
+    internal static bool HasReparsePointBelowRoot(
+        string path,
+        string root,
+        Dictionary<string, bool> cache)
+    {
+        string current = Path.GetFullPath(path);
+        string boundary = Path.GetFullPath(root)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var comparison = RuntimePlatform.IsWindows
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        var traversed = new List<string>();
+
+        while (!string.Equals(
+                   current.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                   boundary,
+                   comparison))
+        {
+            if (cache.TryGetValue(current, out bool cached))
+            {
+                foreach (string traversedPath in traversed)
+                    cache[traversedPath] = cached;
+                return cached;
+            }
+
+            traversed.Add(current);
+            try
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                {
+                    foreach (string traversedPath in traversed)
+                        cache[traversedPath] = true;
+                    return true;
+                }
+            }
+            catch
+            {
+                foreach (string traversedPath in traversed)
+                    cache[traversedPath] = true;
+                return true;
+            }
+
+            string? parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrWhiteSpace(parent) || string.Equals(parent, current, comparison))
+            {
+                foreach (string traversedPath in traversed)
+                    cache[traversedPath] = true;
+                return true;
+            }
+            current = parent;
+        }
+
+        foreach (string traversedPath in traversed)
+            cache[traversedPath] = false;
+        return false;
+    }
 }

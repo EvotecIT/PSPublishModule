@@ -82,8 +82,8 @@ internal static class PowerShellCompilationArtifactBuildCache
             evidence.Reason = Directory.Exists(entry) ? "IncompleteEntry" : "EntryNotFound";
             return false;
         }
-        if (DotNetPublishPipelineRunner.HasReparsePointBelowRoot(manifestPath, root) ||
-            DotNetPublishPipelineRunner.HasReparsePointBelowRoot(completePath, root))
+        if (PathLinks.HasReparsePointBelowRoot(manifestPath, root) ||
+            PathLinks.HasReparsePointBelowRoot(completePath, root))
         {
             evidence.Reason = "UnsafeEntryPath";
             return false;
@@ -125,7 +125,7 @@ internal static class PowerShellCompilationArtifactBuildCache
                 }
                 var source = Path.GetFullPath(Path.Combine(entry, "payload", file.Path.Replace('/', Path.DirectorySeparatorChar)));
                 if (!File.Exists(source) ||
-                    DotNetPublishPipelineRunner.HasReparsePointBelowRoot(source, root) ||
+                    PathLinks.HasReparsePointBelowRoot(source, root) ||
                     new FileInfo(source).Length != file.SizeBytes ||
                     !ComputeSha256(source).Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
@@ -218,13 +218,13 @@ internal static class PowerShellCompilationArtifactBuildCache
             evidence.Reason = "UnsafeCacheRoot";
             return;
         }
-        if (Directory.Exists(parent) && DotNetPublishPipelineRunner.HasReparsePointBelowRoot(parent, root))
+        if (Directory.Exists(parent) && PathLinks.HasReparsePointBelowRoot(parent, root))
         {
             evidence.Reason = "UnsafeCacheRoot";
             return;
         }
         Directory.CreateDirectory(parent);
-        if (DotNetPublishPipelineRunner.HasReparsePointBelowRoot(parent, root))
+        if (PathLinks.HasReparsePointBelowRoot(parent, root))
         {
             evidence.Reason = "UnsafeCacheRoot";
             return;

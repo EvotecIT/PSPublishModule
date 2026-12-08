@@ -4887,7 +4887,7 @@ public sealed partial class PowerForgeReleaseServiceTests : IDisposable
             Assert.True(DotNetPublishReleaseArtifactVerifier.ChecksumContains(
                 publishChecksums,
                 Path.GetFileName(zip),
-                DotNetPublishReleaseArtifactVerifier.ComputeSha256(zip)));
+                SigningEvidence.ComputeSha256(zip)));
             var secondPublish = Assert.Single(publishCalls, entry => entry.TagName == "PowerForge.Agent-v1.2.3");
             Assert.Contains(secondZip, secondPublish.AssetFilePaths);
             Assert.Contains(manifest, secondPublish.AssetFilePaths);

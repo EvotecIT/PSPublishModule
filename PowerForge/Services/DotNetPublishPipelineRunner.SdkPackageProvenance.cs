@@ -688,7 +688,7 @@ public sealed partial class DotNetPublishPipelineRunner
             packageId,
             packageVersion,
             packageId + "." + packageVersion + ".nupkg");
-        if (!File.Exists(candidate) || HasReparsePointBelowRoot(candidate, isolatedPackageRoot))
+        if (!File.Exists(candidate) || PathLinks.HasReparsePointBelowRoot(candidate, isolatedPackageRoot))
             return false;
 
         archivePath = candidate;
@@ -797,7 +797,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string packageDirectory = Path.Combine(
             isolatedPackageRoot,
             dependency.Name.ToLowerInvariant());
-        if (!Directory.Exists(packageDirectory) || HasReparsePointBelowRoot(packageDirectory, isolatedPackageRoot))
+        if (!Directory.Exists(packageDirectory) || PathLinks.HasReparsePointBelowRoot(packageDirectory, isolatedPackageRoot))
             return;
         string[] candidates = Directory.EnumerateDirectories(packageDirectory, "*", SearchOption.TopDirectoryOnly)
             .Where(path => NuGetVersion.TryParse(Path.GetFileName(path), out NuGetVersion? version) &&
@@ -862,7 +862,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 parts[0].ToLowerInvariant(),
                 parts[1].ToLowerInvariant(),
                 ".nupkg.metadata");
-            if (!File.Exists(metadataPath) || HasReparsePointBelowRoot(metadataPath, root))
+            if (!File.Exists(metadataPath) || PathLinks.HasReparsePointBelowRoot(metadataPath, root))
                 continue;
 
             try

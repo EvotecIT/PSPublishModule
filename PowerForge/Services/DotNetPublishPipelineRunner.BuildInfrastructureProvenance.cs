@@ -62,7 +62,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     !HasSinglePhysicalLink(path) ||
                     IsReparsePointPath(root) ||
                     IsReparsePointPath(traversalBoundary) ||
-                    HasReparsePointBelowRoot(path, traversalBoundary))
+                    PathLinks.HasReparsePointBelowRoot(path, traversalBoundary))
                 {
                     continue;
                 }
@@ -96,7 +96,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     !HasSinglePhysicalLink(path) ||
                     IsReparsePointPath(root) ||
                     IsReparsePointPath(traversalBoundary) ||
-                    HasReparsePointBelowRoot(path, traversalBoundary))
+                    PathLinks.HasReparsePointBelowRoot(path, traversalBoundary))
                 {
                     continue;
                 }

@@ -341,8 +341,8 @@ public sealed partial class DotNetPublishPipelineRunner
             EnsurePathWithinRoot(destinationRoot, copiedPath, "Copied portable release-inventory evidence");
             if (!File.Exists(copiedPath) ||
                 !string.Equals(
-                    DotNetPublishReleaseArtifactVerifier.ComputeSha256(sourceEvidencePath),
-                    DotNetPublishReleaseArtifactVerifier.ComputeSha256(copiedPath),
+                    SigningEvidence.ComputeSha256(sourceEvidencePath),
+                    SigningEvidence.ComputeSha256(copiedPath),
                     StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(

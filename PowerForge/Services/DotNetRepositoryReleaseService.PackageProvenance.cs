@@ -46,7 +46,7 @@ public sealed partial class DotNetRepositoryReleaseService
             return false;
         }
 
-        logger.Success($"{project.ProjectName}: fresh release build completed in {FormatDuration(duration)}.");
+        logger.Success($"{project.ProjectName}: fresh release build completed in {OperationDisplay.FormatDuration(duration)}.");
         error = string.Empty;
         return true;
     }

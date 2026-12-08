@@ -121,7 +121,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     string allowedRoot = IsSameOrBelowBuildInputPath(inputPath, declaringAllowedRoot)
                         ? declaringAllowedRoot
                         : taskInputAllowedRoot;
-                    if (HasReparsePointBelowRoot(inputPath, allowedRoot))
+                    if (PathLinks.HasReparsePointBelowRoot(inputPath, allowedRoot))
                         return false;
                 }
 

@@ -99,7 +99,7 @@ public sealed partial class DotNetRepositoryReleaseService
                             out var deleteError))
                     {
                         throw new IOException(
-                            $"Primary output remained locked or unavailable after {deleteAttempts} delete attempt(s) over {FormatDuration(deleteDuration)}: '{path}'. " +
+                            $"Primary output remained locked or unavailable after {deleteAttempts} delete attempt(s) over {OperationDisplay.FormatDuration(deleteDuration)}: '{path}'. " +
                             "Close the process using this build output and retry.",
                             deleteError);
                     }
@@ -120,9 +120,9 @@ public sealed partial class DotNetRepositoryReleaseService
             if (retriedFileCount > 0)
             {
                 logger.Warn(
-                    $"{project.ProjectName}: freshness cleanup waited {FormatDuration(retryWaitDuration)} for {retriedFileCount} transiently locked primary output(s).");
+                    $"{project.ProjectName}: freshness cleanup waited {OperationDisplay.FormatDuration(retryWaitDuration)} for {retriedFileCount} transiently locked primary output(s).");
             }
-            var message = $"{project.ProjectName}: freshness cleanup removed {removedFileCount} stale primary output(s) from {searchRoots.Length} scoped root(s) in {FormatDuration(duration)}.";
+            var message = $"{project.ProjectName}: freshness cleanup removed {removedFileCount} stale primary output(s) from {searchRoots.Length} scoped root(s) in {OperationDisplay.FormatDuration(duration)}.";
             if (removedFileCount > 0)
                 logger.Success(message);
             else
@@ -378,7 +378,7 @@ public sealed partial class DotNetRepositoryReleaseService
         intermediateRoots = resolvedIntermediateRoots.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         evaluatedAssemblyNames = resolvedAssemblyNames.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         error = string.Empty;
-        logger.Verbose($"{project.ProjectName}: evaluated {outputRoots.Length} output, {intermediateRoots.Length} intermediate, and {evaluatedAssemblyNames.Length} assembly-name freshness value(s) across {targetFrameworks.Length} target framework(s) in {FormatDuration(duration)}.");
+        logger.Verbose($"{project.ProjectName}: evaluated {outputRoots.Length} output, {intermediateRoots.Length} intermediate, and {evaluatedAssemblyNames.Length} assembly-name freshness value(s) across {targetFrameworks.Length} target framework(s) in {OperationDisplay.FormatDuration(duration)}.");
         return true;
     }
 

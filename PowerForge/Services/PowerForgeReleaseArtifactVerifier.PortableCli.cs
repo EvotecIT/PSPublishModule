@@ -50,7 +50,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
         if (!TryGet(entry, "SourceDirty", out JsonElement sourceDirty) || sourceDirty.ValueKind != JsonValueKind.False)
             throw Invalid("PowerForge manifest must come from a clean source checkout.");
 
-        string sourceRevision = DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(
+        string sourceRevision = SigningEvidence.RequireFullGitObjectId(
             ReadString(entry, "SourceRevision"),
             "source revision");
         ValidateRevision(sourceRevision, expectedRevision);
@@ -132,7 +132,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
                 !string.Equals(archive.Inventory.Style, ReadString(entry, "Style"), StringComparison.OrdinalIgnoreCase))
                 throw Invalid("Publisher-signed portable payload dimensions do not match the selected manifest entry.");
             ValidateRevision(
-                DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(
+                SigningEvidence.RequireFullGitObjectId(
                     archive.Inventory.SourceRevision,
                     "portable payload inventory source revision"),
                 expectedRevision);
@@ -197,7 +197,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
                 throw Invalid("Publisher-signed direct portable dimensions do not match the selected manifest entry.");
             }
             ValidateRevision(
-                DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(
+                SigningEvidence.RequireFullGitObjectId(
                     inventory.SourceRevision,
                     "direct portable inventory source revision"),
                 expectedRevision);
@@ -431,7 +431,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
     {
         string? trustedSignerThumbprint = string.IsNullOrWhiteSpace(request.SignThumbprint)
             ? null
-            : DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(request.SignThumbprint);
+            : SigningEvidence.NormalizeThumbprint(request.SignThumbprint);
         string? trustedSignerSubject = trustedSignerThumbprint is not null || string.IsNullOrWhiteSpace(request.SignSubjectName)
             ? null
             : DotNetPublishReleaseArtifactVerifier.RequireCompleteCertificateSubject(
@@ -678,7 +678,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
             .Select(path =>
             {
                 EnsurePathWithinDirectory(outputDirectory, path, "Portable signature path");
-                return DotNetPublishReleaseArtifactVerifier.GetRelativePath(outputDirectory, path).Replace('\\', '/');
+                return SigningEvidence.GetRelativePath(outputDirectory, path).Replace('\\', '/');
             })
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
             .ToArray();

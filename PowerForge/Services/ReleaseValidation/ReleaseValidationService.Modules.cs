@@ -91,7 +91,7 @@ public sealed partial class ReleaseValidationService
         if (spec.ProcessorArchitecture is not null && !string.Equals(spec.ProcessorArchitecture,
                 ModuleManifestValueReader.ReadTopLevelStringFromText(manifestText, "ProcessorArchitecture"), StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Module processor architecture does not match the contract.");
-        var files = paths.Select(path => DotNetPublishReleaseArtifactVerifier.GetRelativePath(root, path).Replace('\\', '/')).ToArray();
+        var files = paths.Select(path => SigningEvidence.GetRelativePath(root, path).Replace('\\', '/')).ToArray();
         CheckEntries("Module", files, spec.RequiredFiles, Array.Empty<string>());
         CheckEntries("Module assemblies", files, spec.VersionedAssemblies, Array.Empty<string>());
         for (var index = 0; index < paths.Length; index++)
@@ -134,7 +134,7 @@ public sealed partial class ReleaseValidationService
                 // A probe shipped inside a directory module must not expose the original through PSScriptRoot.
                 if (directoryInput)
                 {
-                    var relativeScript = DotNetPublishReleaseArtifactVerifier.GetRelativePath(input, script);
+                    var relativeScript = SigningEvidence.GetRelativePath(input, script);
                     if (!Path.IsPathRooted(relativeScript) && relativeScript != ".." &&
                         !relativeScript.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                         script = Within(probeModule, relativeScript);

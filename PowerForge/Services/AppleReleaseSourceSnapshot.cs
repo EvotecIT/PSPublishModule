@@ -135,7 +135,7 @@ internal sealed partial class AppleReleaseSourceSnapshot : IDisposable
         }
         else
         {
-            new HomeAssistantReleaseGitService(git).EnsureClean(repositoryRoot);
+            new GitWorkingTreeService(git).EnsureClean(repositoryRoot);
             observedCommit = Run(git, repositoryRoot, new[] { "rev-parse", "HEAD" }, "verify the Apple source commit")
                 .StdOut.Trim();
         }

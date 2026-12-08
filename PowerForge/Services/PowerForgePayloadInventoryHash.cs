@@ -16,9 +16,9 @@ internal static class PowerForgePayloadInventoryHash
             .Select(Path.GetFullPath)
             .Where(path => !excluded.Contains(path))
             .Select(path => new PayloadEntry(
-                DotNetPublishReleaseArtifactVerifier.GetRelativePath(root, path).Replace('\\', '/'),
+                SigningEvidence.GetRelativePath(root, path).Replace('\\', '/'),
                 new FileInfo(path).Length,
-                DotNetPublishReleaseArtifactVerifier.ComputeSha256(path)));
+                SigningEvidence.ComputeSha256(path)));
         return Compute(entries);
     }
 
