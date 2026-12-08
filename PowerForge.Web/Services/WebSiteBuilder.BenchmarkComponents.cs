@@ -50,22 +50,21 @@ public static partial class WebSiteBuilder
     // page-wide rather than per entry, so entries that disagree fail the build instead of one silently winning.
     internal static bool InjectsBenchmarkComponentAssets(SiteSpec spec)
     {
-        bool? inject = null;
+        BenchmarkComponentAssets? mode = null;
         string? first = null;
         foreach (var evidence in spec.BenchmarkEvidence ?? Array.Empty<BenchmarkEvidenceDataSpec>())
         {
-            var value = string.IsNullOrWhiteSpace(evidence.ComponentAssets) ? "inject" : evidence.ComponentAssets!.Trim().ToLowerInvariant();
-            if (value is not ("inject" or "none"))
+            var current = evidence.ComponentAssets ?? BenchmarkComponentAssets.Inject;
+            if (!Enum.IsDefined(typeof(BenchmarkComponentAssets), current))
                 throw new InvalidOperationException(
-                    $"BenchmarkEvidence '{evidence.Name}' ComponentAssets must be 'inject' or 'none', not '{evidence.ComponentAssets}'.");
-            var current = value == "inject";
-            if (inject is bool previous && previous != current)
+                    $"BenchmarkEvidence '{evidence.Name}' ComponentAssets must be 'inject' or 'none', not '{current}'.");
+            if (mode is { } previous && previous != current)
                 throw new InvalidOperationException(
                     $"BenchmarkEvidence '{first}' and '{evidence.Name}' use different ComponentAssets; the stylesheet and script are linked for the whole page, so every entry must use the same value.");
-            inject = current;
+            mode = current;
             first ??= evidence.Name;
         }
-        return inject ?? true;
+        return (mode ?? BenchmarkComponentAssets.Inject) == BenchmarkComponentAssets.Inject;
     }
 
     private static void EnsureBenchmarkComponentAssets(SiteSpec spec, string outputRoot)

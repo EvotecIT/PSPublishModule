@@ -197,7 +197,7 @@ public sealed partial class BenchmarkServicesTests
         WebSiteBuilderBenchmarkEvidenceTests.WriteTheme(root,
             "<html><head></head><body>{{ include \"powerforge/benchmarks/index\" data.benchmarks }}</body></html>");
         SiteSpec spec = WebSiteBuilderBenchmarkEvidenceTests.BuildSpec();
-        spec.BenchmarkEvidence = [new BenchmarkEvidenceDataSpec { Name = "benchmarks", Catalog = "evidence/index.json", AreaFragments = true, ComponentAssets = "None" }];
+        spec.BenchmarkEvidence = [new BenchmarkEvidenceDataSpec { Name = "benchmarks", Catalog = "evidence/index.json", AreaFragments = true, ComponentAssets = BenchmarkComponentAssets.None }];
 
         WebSiteBuilderBenchmarkEvidenceTests.BuildAndRead(root, spec);
 
@@ -214,10 +214,32 @@ public sealed partial class BenchmarkServicesTests
     }
 
     [Theory]
-    [InlineData("none", "inject", "use different ComponentAssets")]
-    [InlineData("none", null, "use different ComponentAssets")]
-    [InlineData("bundle", "bundle", "must be 'inject' or 'none'")]
-    public void WebComponents_ComponentAssetsMustBeKnownAndAgree(string first, string? second, string message)
+    [InlineData("none", BenchmarkComponentAssets.None)]
+    [InlineData("Inject", BenchmarkComponentAssets.Inject)]
+    public void WebComponents_ComponentAssetsReadsFromSiteJsonInAnyCase(string value, BenchmarkComponentAssets expected)
+    {
+        var (spec, _) = LoadSiteWithComponentAssets(value);
+
+        Assert.Equal(expected, spec.BenchmarkEvidence![0].ComponentAssets);
+    }
+
+    [Fact]
+    public void WebComponents_UnknownComponentAssetsFailsWhenSiteJsonLoads()
+        => Assert.ThrowsAny<System.Text.Json.JsonException>(() => LoadSiteWithComponentAssets("bundle"));
+
+    private static (SiteSpec Spec, string FullPath) LoadSiteWithComponentAssets(string value)
+    {
+        string root = CreateTempRoot();
+        string config = Path.Combine(root, "site.json");
+        File.WriteAllText(config, "{ \"Name\": \"site\", \"BenchmarkEvidence\": [ { \"Name\": \"benchmarks\", \"Catalog\": \"evidence/index.json\", \"ComponentAssets\": \"" + value + "\" } ] }");
+        return WebSiteSpecLoader.LoadWithPath(config);
+    }
+
+    [Theory]
+    [InlineData(BenchmarkComponentAssets.None, BenchmarkComponentAssets.Inject, "use different ComponentAssets")]
+    [InlineData(BenchmarkComponentAssets.None, null, "use different ComponentAssets")]
+    [InlineData((BenchmarkComponentAssets)7, (BenchmarkComponentAssets)7, "must be 'inject' or 'none'")]
+    public void WebComponents_ComponentAssetsMustBeKnownAndAgree(BenchmarkComponentAssets first, BenchmarkComponentAssets? second, string message)
     {
         string root = CreateTempRoot();
         RecordComponentCatalog(root);
