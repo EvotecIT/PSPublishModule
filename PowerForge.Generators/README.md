@@ -287,4 +287,4 @@ emits the listed types into the library's own namespace (the root namespace when
 every engine spells them alike without a runtime dependency. `ThemeMode` is `Auto`, `Light` or `Dark`. `Tone` is a
 built-in emphasis (`Neutral`, `Info`, `Success`, `Warning`, `Danger`, `Muted`) or `Tone.Named("brand")` for one the theme
 defines. `Icon` is a catalog key such as `tabler:server`, never a URL or markup. `Tone` and `Icon` parse from strings, so
-PowerShell accepts `-Tone warning`. An unknown type name is PFF008. The generated code compiles as C# 7.3.
+PowerShell accepts `-Tone warning`; an icon name in PascalCase reads as its key, so `-Icon FileText` is `file-text`. An unknown type name is PFF008. The generated code compiles as C# 7.3.

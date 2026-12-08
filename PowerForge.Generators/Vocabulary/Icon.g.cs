@@ -44,7 +44,10 @@ namespace PowerForge.Vocabulary {
             return icon;
         }
 
-        /// <summary>Reads an icon key, ignoring case. An empty value is <see cref="None"/>.</summary>
+        /// <summary>
+        /// Reads an icon key, ignoring case. A name written in PascalCase, such as <c>FileText</c>, reads as the key
+        /// <c>file-text</c>, so catalog names work where keys do. An empty value is <see cref="None"/>.
+        /// </summary>
         /// <param name="value">The key.</param>
         /// <param name="icon">The icon, when the key is valid.</param>
         /// <returns>Whether the key is valid.</returns>
@@ -53,7 +56,7 @@ namespace PowerForge.Vocabulary {
             if (string.IsNullOrWhiteSpace(value)) {
                 return value != null;
             }
-            string key = value.Trim().ToLowerInvariant();
+            string key = Kebab(value.Trim()).ToLowerInvariant();
             int separator = key.IndexOf(':');
             if (separator != key.LastIndexOf(':') || separator == 0 || separator == key.Length - 1) {
                 return false;
@@ -65,6 +68,23 @@ namespace PowerForge.Vocabulary {
             }
             icon = new Icon(key);
             return true;
+        }
+
+        // A hyphen goes where a lowercase letter or digit meets an uppercase letter: FileText becomes File-Text.
+        private static string Kebab(string value) {
+            global::System.Text.StringBuilder builder = null;
+            for (int index = 1; index < value.Length; index++) {
+                if (char.IsUpper(value[index]) && char.IsLetterOrDigit(value[index - 1]) && !char.IsUpper(value[index - 1])) {
+                    if (builder == null) {
+                        builder = new global::System.Text.StringBuilder(value.Length + 4).Append(value, 0, index);
+                    }
+                    builder.Append('-');
+                }
+                if (builder != null) {
+                    builder.Append(value[index]);
+                }
+            }
+            return builder == null ? value : builder.ToString();
         }
 
         /// <inheritdoc />
