@@ -60,4 +60,35 @@ public sealed class PowerForgeReleaseConfigScaffoldServicePathTests
             try { root.Delete(recursive: true); } catch { }
         }
     }
+
+    [Fact]
+    public void ResolveOutputPath_accepts_folder_names_starting_with_dots_but_rejects_parent_escape()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(
+            Path.GetTempPath(),
+            "pf-release-scaffold-dots-" + Guid.NewGuid().ToString("N")));
+        try
+        {
+            var service = new PowerForgeReleaseConfigScaffoldService();
+
+            var insideRoot = service.ResolveOutputPath(new PowerForgeReleaseConfigScaffoldRequest
+            {
+                ProjectRoot = root.FullName,
+                OutputPath = Path.Combine("..config", "release.json")
+            });
+            var escape = Assert.Throws<InvalidOperationException>(() => service.ResolveOutputPath(
+                new PowerForgeReleaseConfigScaffoldRequest
+                {
+                    ProjectRoot = root.FullName,
+                    OutputPath = Path.Combine("..", "release.json")
+                }));
+
+            Assert.Equal(Path.Combine(root.FullName, "..config", "release.json"), insideRoot);
+            Assert.Contains("must stay within project root", escape.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            try { root.Delete(recursive: true); } catch { }
+        }
+    }
 }
