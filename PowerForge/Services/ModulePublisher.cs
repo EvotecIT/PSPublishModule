@@ -41,6 +41,14 @@ public sealed partial class ModulePublisher
     {
     }
 
+    /// <summary>
+    /// Creates a new publisher that can also publish GitHub releases, for example with <see cref="GitHubReleasePublisher"/>.
+    /// </summary>
+    public ModulePublisher(ILogger logger, IPowerShellRunner runner, IGitHubReleasePublisher gitHubPublisher)
+        : this(logger, runner, client: null, gitHubPublisher: gitHubPublisher ?? throw new ArgumentNullException(nameof(gitHubPublisher)))
+    {
+    }
+
     private readonly Action<TimeSpan, CancellationToken>? _repositoryRetryDelay;
 
     internal ModulePublisher(ILogger logger, IPowerShellRunner runner, HttpClient? client, IProcessRunner? processRunner = null,
@@ -755,11 +763,11 @@ public sealed partial class ModulePublisher
         var missingAsset = assets.FirstOrDefault(static asset => string.IsNullOrWhiteSpace(asset) || !File.Exists(asset));
         if (missingAsset is not null)
             throw new FileNotFoundException($"GitHub release asset was not found: {missingAsset}", missingAsset);
+        var gitHub = _gitHub ?? throw new InvalidOperationException(
+            "GitHub publishing needs a GitHub release publisher. Create the module publisher with the constructor that takes an IGitHubReleasePublisher.");
         string checksumCatalog = WriteDirectGitHubChecksumCatalog(selected, assets);
         assets = assets.Concat(new[] { checksumCatalog }).ToArray();
 
-        var gitHub = _gitHub ?? throw new InvalidOperationException(
-            "GitHub release publishing needs a GitHub release publisher; create the module publisher with one.");
         _logger.Info($"Publishing GitHub release {owner}/{repo} tag '{tag}' with {assets.Length} asset(s)");
         remotePublishAttempted?.Invoke();
         var created = gitHub.PublishRelease(CreateGitHubReleaseRequest(publish, plan, assets, gitHubProgress));
