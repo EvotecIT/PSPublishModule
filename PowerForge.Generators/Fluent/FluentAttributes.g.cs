@@ -174,7 +174,7 @@ namespace PowerForge.Fluent {
 
     /// <summary>
     /// On a partial PowerShell cmdlet: generates one parameter per public property of <c>model</c> (switches for bools,
-    /// hashtables for settings objects, arrays for collections) and an <c>ApplyParameters(model)</c> method that copies the
+    /// settings objects or hashtables of their properties, arrays for collections) and an <c>ApplyParameters(model)</c> method that copies the
     /// parameters the caller bound. A parameter the cmdlet declares itself replaces the generated one and, when its type
     /// fits the property, is still copied by <c>ApplyParameters</c>, keeping its own validation, completers and help.
     /// </summary>
@@ -192,5 +192,18 @@ namespace PowerForge.Fluent {
 
         /// <summary>These properties (by property or parameter name) do not become parameters.</summary>
         public string[] Exclude { get; set; }
+
+        /// <summary>
+        /// Also takes the parameters of the model's public constructor (the one with the most parameters), positionally and
+        /// in order, and generates <c>NewModel()</c>, which calls it and applies the bound parameters. A constructor parameter
+        /// replaces the property parameter with the same name.
+        /// </summary>
+        public bool Constructor { get; set; }
+
+        /// <summary>
+        /// A public static method of <c>model</c> (the overload with the most parameters) whose parameters become the
+        /// cmdlet's, positionally and in order. <c>NewModel()</c> calls it and returns its result.
+        /// </summary>
+        public string Method { get; set; }
     }
 }

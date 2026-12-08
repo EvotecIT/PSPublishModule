@@ -215,9 +215,9 @@ public sealed partial class NewCfxTopologyCommand : PSCmdlet {
 Each public property becomes a parameter named like its fluent method, documented with the property's summary. That
 summary is C# XML documentation: it reaches `Get-Help` when the module builds its help with PowerForge, which reads the
 XML documentation file (`GenerateDocumentationFile`). Type mapping: a bool is a
-switch, a settings object takes a hashtable whose keys are its properties (nested hashtables for nested settings; an
-unknown key is an error that lists the valid ones), a collection takes an array, and anything else takes the property's
-type. `ApplyParameters(model)` copies only the parameters the caller bound, so unbound ones keep the model's defaults;
+switch, a settings object takes the object itself or a hashtable whose keys are its properties (nested hashtables for
+nested settings; an unknown key is an error that lists the valid ones), a collection takes an array, and anything else
+takes the property's type. `ApplyParameters(model)` copies only the parameters the caller bound, so unbound ones keep the model's defaults;
 hashtable values are converted with PowerShell's own rules.
 
 - `Include` and `Exclude` choose the properties; an unknown name is PFF009.
@@ -226,6 +226,38 @@ hashtable values are converted with PowerShell's own rules.
   losing anything.
 - A name PowerShell or the cmdlet base class already uses is PFF006; a cmdlet that is not partial, or a project without a
   PowerShell reference, is PFF007.
+- The model can come from a referenced assembly, such as an engine package. Its help comes from the XML documentation
+  file beside it; a referenced model without one is PFF027, so a cmdlet never ships with empty help.
+
+### Constructors and factory methods
+
+`Constructor = true` also turns the model's public constructor (the one with the most parameters) into parameters, and
+`Method = "Name"` does the same for a public static method of the model's type (the overload with the most parameters):
+
+```csharp
+public abstract class ModelCommand<T> : PSCmdlet {
+    protected abstract T NewModel();
+    protected override void EndProcessing() => WriteObject(NewModel());
+}
+
+[FluentCmdlet(typeof(Card), Constructor = true)]
+[Cmdlet(VerbsCommon.New, "Card")]
+public sealed partial class NewCardCommand : ModelCommand<Card> { }
+
+[FluentCmdlet(typeof(QrPayloads), Method = nameof(QrPayloads.Wifi))]
+[Cmdlet(VerbsCommon.New, "QRCodeWiFi")]
+public sealed partial class NewQRCodeWiFiCommand : ModelCommand<QrPayloadData> { }
+```
+
+- Factory parameters come first, in order, as positional parameters, documented with their `<param>` text. Required ones
+  are mandatory; optional ones keep their default when not bound. Bools are switches, and `IEnumerable<T>` takes an array.
+- A constructor parameter replaces the property parameter with the same name. A static method builds its result from its
+  parameters only, so the type's properties don't become parameters.
+- The generator writes `NewModel()`, which calls the factory (and, for a constructor, applies the other bound
+  parameters). When a base class declares an abstract or virtual `NewModel()`, the generated one overrides it, so the
+  cmdlet itself can stay empty.
+- Setting both, naming a method that doesn't exist or returns nothing, a model without a public constructor, or a cmdlet
+  that writes `NewModel()` itself is PFF028.
 
 ### What stays handwritten
 

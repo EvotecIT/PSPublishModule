@@ -109,5 +109,15 @@ namespace PowerForge.Generators.Fluent {
             "PFF026", "[FluentScope] cannot be generated",
             "[FluentScope] on '{0}' cannot be generated: {1}",
             Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+        internal static readonly DiagnosticDescriptor MissingDocumentation = new DiagnosticDescriptor(
+            "PFF027", "Referenced model has no documentation",
+            "'{0}' comes from '{1}', whose XML documentation file was not found, so its parameters would have no help; ship the documentation file next to the assembly (GenerateDocumentationFile) or reference a build that has it",
+            Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+        internal static readonly DiagnosticDescriptor InvalidFactory = new DiagnosticDescriptor(
+            "PFF028", "[FluentCmdlet] factory cannot be used",
+            "[FluentCmdlet] on '{0}': {1}",
+            Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
     }
 }

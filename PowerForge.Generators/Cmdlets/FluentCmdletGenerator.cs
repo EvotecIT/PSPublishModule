@@ -64,6 +64,7 @@ namespace PowerForge.Generators.Cmdlets {
             private readonly HashSet<string> _helperNames = new HashSet<string>(StringComparer.Ordinal);
             private readonly HashSet<string> _parameterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             private readonly AttributeData _attribute;
+            private readonly StringBuilder _factory = new StringBuilder();
 
             internal Writer(SourceProductionContext output, INamedTypeSymbol cmdlet, INamedTypeSymbol model, Compilation compilation, AttributeData attribute) {
                 _output = output;
@@ -74,12 +75,26 @@ namespace PowerForge.Generators.Cmdlets {
             }
 
             internal void Write() {
-                List<IPropertySymbol> properties = Properties(_model).ToList();
+                if (!Factory(out IMethodSymbol? factory)) {
+                    return;
+                }
+                if (!Documented(factory)) {
+                    _output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.MissingDocumentation, _attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation() ?? Location.None,
+                        _model.ToDisplayString(), _model.ContainingAssembly?.Name ?? "?"));
+                    return;
+                }
+                HashSet<string> factoryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (factory != null) {
+                    AppendFactory(factory, factoryNames);
+                }
+                // A static method builds its result from its parameters alone, so the model's properties don't apply.
+                bool method = factory != null && factory.MethodKind != MethodKind.Constructor;
+                List<IPropertySymbol> properties = method ? new List<IPropertySymbol>() : Properties(_model).ToList();
                 HashSet<string>? include = Names("Include", properties);
                 HashSet<string>? exclude = Names("Exclude", properties);
                 foreach (IPropertySymbol property in properties) {
                     bool listed(HashSet<string> names) => names.Contains(property.Name) || names.Contains(MethodName(property, nullableBool: false));
-                    if (include != null && !listed(include) || exclude != null && listed(exclude)) {
+                    if (include != null && !listed(include) || exclude != null && listed(exclude) || listed(factoryNames)) {
                         continue;
                     }
                     AppendParameter(property);
@@ -91,8 +106,9 @@ namespace PowerForge.Generators.Cmdlets {
                 bool global = _cmdlet.ContainingNamespace.IsGlobalNamespace;
                 if (!global) { source.Append("namespace ").Append(_cmdlet.ContainingNamespace.ToDisplayString()).Append(" {\n"); }
                 source.Append("    partial class ").Append(_cmdlet.Name).Append(" {\n")
-                    .Append(_parameters)
-                    .Append("        /// <summary>Copies the parameters the caller bound onto <paramref name=\"model\"/>.</summary>\n")
+                    .Append(_parameters);
+                if (!method) {
+                    source.Append("        /// <summary>Copies the parameters the caller bound onto <paramref name=\"model\"/>.</summary>\n")
                     .Append("        /// <param name=\"model\">The model to configure.</param>\n")
                     .Append("        internal void ApplyParameters(").Append(modelType).Append(" model) {\n")
                     .Append("            ApplyParameters(model, MyInvocation.BoundParameters);\n")
@@ -105,6 +121,8 @@ namespace PowerForge.Generators.Cmdlets {
                     .Append("            if (bound == null) { throw new global::System.ArgumentNullException(nameof(bound)); }\n")
                     .Append(_apply)
                     .Append("        }\n");
+                }
+                source.Append(_factory);
                 if (_helpers.Length > 0) { source.Append('\n').Append(_helpers.ToString().TrimEnd('\n')).Append('\n'); }
                 source.Append("    }\n");
                 if (!global) { source.Append("}\n"); }
@@ -153,11 +171,8 @@ namespace PowerForge.Generators.Cmdlets {
                     apply = Ensure(property, member, itemType)
                         + "                foreach (" + itemType + " item in " + parameterName + ") { ((global::System.Collections.Generic.ICollection<" + itemType + ">)" + member + ").Add(item); }\n";
                 } else if (settings != null) {
-                    parameterType = "global::System.Collections.IDictionary";
-                    apply = "                " + member + " = " + Configure(settings) + "(" + member + Create(property, settings) + ", " + parameterName + ", \"" + name + "\");\n";
-                    if (!IsSettable(property)) {
-                        apply = "                " + Configure(settings) + "(" + member + " ?? throw new global::System.InvalidOperationException(\"" + property.Name + " is not set.\"), " + parameterName + ", \"" + name + "\");\n";
-                    }
+                    parameterType = "object";
+                    apply = SettingsValue(property, settings, member, parameterName, "\"" + name + "\"", "                ");
                 } else if (IsBool(property.Type)) {
                     parameterType = Automation + "SwitchParameter";
                     apply = "                " + member + " = " + parameterName + ".IsPresent;\n";
@@ -165,7 +180,11 @@ namespace PowerForge.Generators.Cmdlets {
                     parameterType = Underlying(property.Type).ToDisplayString(Format);
                     apply = "                " + member + " = " + parameterName + ";\n";
                 }
-                _parameters.Append("        /// <summary>").Append(Sentence(property)).Append("</summary>\n")
+                string help = Sentence(property);
+                if (settings != null) {
+                    help += " Takes a " + settings.Name + " or a hashtable of its properties.";
+                }
+                _parameters.Append("        /// <summary>").Append(help).Append("</summary>\n")
                     .Append("        [").Append(Automation).Append("Parameter]\n")
                     .Append("        public ").Append(parameterType).Append(' ').Append(parameterName).Append(" { get; set; }\n\n");
                 _apply.Append("            if (bound.ContainsKey(\"").Append(name).Append("\")) {\n").Append(apply).Append("            }\n");
@@ -246,10 +265,7 @@ namespace PowerForge.Generators.Cmdlets {
                         statement = Ensure(property, member, itemType).Replace("                ", "                        ")
                             + "                        foreach (" + itemType + " item in " + Automation + "LanguagePrimitives.ConvertTo<" + itemType + "[]>(entry.Value)) { ((global::System.Collections.Generic.ICollection<" + itemType + ">)" + member + ").Add(item); }\n";
                     } else if (nested != null) {
-                        string inner = "(" + Automation + "LanguagePrimitives.ConvertTo<global::System.Collections.IDictionary>(entry.Value), path + \"." + key + "\")";
-                        statement = IsSettable(property)
-                            ? "                        " + member + " = " + Configure(nested) + "(" + member + Create(property, nested) + ", " + inner.Substring(1) + ";\n"
-                            : "                        " + Configure(nested) + "(" + member + " ?? throw new global::System.InvalidOperationException(\"" + property.Name + " is not set.\"), " + inner.Substring(1) + ";\n";
+                        statement = SettingsValue(property, nested, member, "entry.Value", "path + \"." + key + "\"", "                        ");
                     } else if (IsSettable(property)) {
                         statement = "                        " + member + " = " + Automation + "LanguagePrimitives.ConvertTo<" + property.Type.ToDisplayString(Format) + ">(entry.Value);\n";
                     } else {
@@ -278,6 +294,189 @@ namespace PowerForge.Generators.Cmdlets {
                     .Append(string.Join(", ", keys)).Append(".\");\n")
                     .Append("                }\n            }\n            return target;\n        }\n\n");
                 return method;
+            }
+
+            // Applies a settings value: the settings object itself, or a hashtable of its properties applied to the current one.
+            private string SettingsValue(IPropertySymbol property, INamedTypeSymbol settings, string member, string value, string path, string indent) {
+                string type = settings.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(Format);
+                string configure = IsSettable(property)
+                    ? member + " = " + Configure(settings) + "(" + member + Create(property, settings) + ", map, " + path + ");"
+                    : Configure(settings) + "(" + member + " ?? throw new global::System.InvalidOperationException(\"" + property.Name + " is not set.\"), map, " + path + ");";
+                string assign = IsSettable(property)
+                    ? member + " = typed;"
+                    : "throw new global::System.ArgumentException(\"-\" + " + path + " + \" takes a hashtable of " + settings.Name + " properties.\");";
+                return indent + "{\n"
+                    + indent + "    object setting = " + value + " is " + Automation + "PSObject wrapped ? wrapped.BaseObject : " + value + ";\n"
+                    + indent + "    if (setting is " + type + " typed) { " + assign + " }\n"
+                    + indent + "    else if (setting is global::System.Collections.IDictionary map) { " + configure + " }\n"
+                    + indent + "    else { throw new global::System.ArgumentException(\"-\" + " + path + " + \" takes a " + settings.Name + " or a hashtable of its properties.\"); }\n"
+                    + indent + "}\n";
+            }
+
+            // The constructor (Constructor = true) or static method (Method = "Name") whose parameters the cmdlet takes; false after an error.
+            private bool Factory(out IMethodSymbol? factory) {
+                factory = null;
+                bool constructor = _attribute.NamedArguments.FirstOrDefault(pair => pair.Key == "Constructor").Value.Value as bool? == true;
+                string? method = _attribute.NamedArguments.FirstOrDefault(pair => pair.Key == "Method").Value.Value as string;
+                if (!constructor && method == null) {
+                    return true;
+                }
+                string? problem = null;
+                if (constructor && method != null) {
+                    problem = "set Constructor or Method, not both";
+                } else if (constructor) {
+                    factory = _model.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public && !_model.IsAbstract)
+                        .OrderByDescending(c => c.Parameters.Length).FirstOrDefault();
+                    problem = factory == null ? "'" + _model.Name + "' has no public constructor" : null;
+                } else {
+                    factory = _model.GetMembers(method!).OfType<IMethodSymbol>()
+                        .Where(m => m.IsStatic && m.DeclaredAccessibility == Accessibility.Public && !m.IsGenericMethod && !m.ReturnsVoid)
+                        .OrderByDescending(m => m.Parameters.Length).FirstOrDefault();
+                    problem = factory == null ? "'" + _model.Name + "' has no public, non-generic static method '" + method + "' that returns a value" : null;
+                }
+                if (problem == null && BaseTypes(_cmdlet).First().GetMembers("NewModel").Any()) {
+                    problem = "'" + _cmdlet.Name + "' declares NewModel itself; the generator writes it";
+                }
+                if (problem != null) {
+                    _output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.InvalidFactory, _attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation() ?? Location.None, _cmdlet.Name, problem));
+                    return false;
+                }
+                return true;
+            }
+
+            // A model from a referenced assembly must come with its XML documentation, or every parameter loses its help.
+            private bool Documented(IMethodSymbol? factory) {
+                if (_model.Locations.Any(location => location.IsInSource)) {
+                    return true;
+                }
+                IEnumerable<ISymbol> symbols = new ISymbol[] { _model }.Concat(Properties(_model)).Concat(_model.GetMembers().OfType<IMethodSymbol>());
+                if (factory != null) {
+                    symbols = symbols.Append(factory);
+                }
+                return symbols.Any(symbol => !string.IsNullOrWhiteSpace(symbol.GetDocumentationCommentXml()));
+            }
+
+            // Factory parameters become positional parameters; NewModel() calls the factory with them.
+            private void AppendFactory(IMethodSymbol factory, HashSet<string> names) {
+                List<string> arguments = new List<string>();
+                bool failed = false;
+                for (int index = 0; index < factory.Parameters.Length; index++) {
+                    IParameterSymbol parameter = factory.Parameters[index];
+                    string name = parameter.Name.Length == 0 ? parameter.Name : char.ToUpperInvariant(parameter.Name[0]) + parameter.Name.Substring(1);
+                    names.Add(name);
+                    bool optional = parameter.HasExplicitDefaultValue || parameter.IsParams;
+                    string value;
+                    string bound;
+                    IPropertySymbol? declared = DeclaredParameter(name);
+                    if (declared != null) {
+                        bound = declared.Name;
+                        value = declared.Type.ToDisplayString() == "System.Management.Automation.SwitchParameter" && IsBool(parameter.Type)
+                            ? Escape(declared.Name) + ".IsPresent"
+                            : Escape(declared.Name);
+                        if (!value.EndsWith(".IsPresent", StringComparison.Ordinal) && !_compilation.ClassifyConversion(declared.Type, parameter.Type).IsImplicit) {
+                            _output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.InvalidFactory, declared.Locations.FirstOrDefault() ?? Location.None, _cmdlet.Name,
+                                "the declared parameter -" + declared.Name + " does not convert to " + parameter.Type.ToDisplayString()));
+                            failed = true;
+                            continue;
+                        }
+                    } else if (Reserved(name)) {
+                        _output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.ReservedParameter, _cmdlet.Locations.FirstOrDefault() ?? Location.None, _model.Name, parameter.Name, name));
+                        failed = true;
+                        continue;
+                    } else if (Declared(name)) {
+                        _output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.InvalidFactory, _cmdlet.Locations.FirstOrDefault() ?? Location.None, _cmdlet.Name,
+                            "it has a member named " + name + " that is not a parameter, so the " + parameter.Name + " argument has nowhere to come from"));
+                        failed = true;
+                        continue;
+                    } else {
+                        bound = name;
+                        _parameterNames.Add(name);
+                        string parameterType;
+                        ITypeSymbol? item = parameter.IsParams && parameter.Type is IArrayTypeSymbol paramsArray ? paramsArray.ElementType : Sequence(parameter.Type);
+                        if (IsBool(parameter.Type)) {
+                            parameterType = Automation + "SwitchParameter";
+                            value = Escape(name) + ".IsPresent";
+                            optional = true;
+                        } else if (item != null) {
+                            parameterType = item.ToDisplayString(Format) + "[]";
+                            value = Escape(name);
+                        } else {
+                            parameterType = Underlying(parameter.Type).ToDisplayString(Format);
+                            value = Escape(name);
+                        }
+                        string help = DocText(factory, "param", parameter.Name) ?? "The " + parameter.Name + " argument of " + (factory.MethodKind == MethodKind.Constructor ? "the constructor" : factory.Name) + ".";
+                        _parameters.Append("        /// <summary>").Append(help).Append("</summary>\n")
+                            .Append("        [").Append(Automation).Append("Parameter(Position = ").Append(index).Append(optional ? string.Empty : ", Mandatory = true").Append(")]\n")
+                            .Append("        public ").Append(parameterType).Append(' ').Append(Escape(name)).Append(" { get; set; }\n\n");
+                    }
+                    arguments.Add(optional ? "bound.ContainsKey(\"" + bound + "\") ? " + value + " : " + Default(parameter) : value);
+                }
+                if (failed) {
+                    return;
+                }
+                IMethodSymbol? overridden = BaseTypes(_cmdlet).Skip(1).SelectMany(type => type.GetMembers("NewModel").OfType<IMethodSymbol>())
+                    .FirstOrDefault(method => method.Parameters.Length == 0 && (method.IsAbstract || method.IsVirtual || method.IsOverride));
+                ITypeSymbol result = factory.MethodKind == MethodKind.Constructor ? _model : factory.ReturnType;
+                string returnType = (overridden?.ReturnType ?? result).ToDisplayString(Format);
+                if (overridden != null && !_compilation.ClassifyConversion(result, overridden.ReturnType).IsImplicit) {
+                    _output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.InvalidFactory, _cmdlet.Locations.FirstOrDefault() ?? Location.None, _cmdlet.Name,
+                        "NewModel returns " + overridden.ReturnType.ToDisplayString() + ", which " + result.ToDisplayString() + " does not convert to"));
+                    return;
+                }
+                string modifiers = overridden == null ? "internal" : Modifier(overridden) + " override";
+                string call = factory.MethodKind == MethodKind.Constructor
+                    ? "new " + _model.ToDisplayString(Format) + "(" + string.Join(", ", arguments) + ")"
+                    : _model.ToDisplayString(Format) + "." + Escape(factory.Name) + "(" + string.Join(", ", arguments) + ")";
+                _factory.Append("\n        /// <summary>Creates the model from the bound parameters").Append(factory.MethodKind == MethodKind.Constructor ? " and applies the rest" : string.Empty).Append(".</summary>\n")
+                    .Append("        ").Append(modifiers).Append(' ').Append(returnType).Append(" NewModel() {\n")
+                    .Append("            global::System.Collections.Generic.Dictionary<string, object> bound = MyInvocation.BoundParameters;\n");
+                if (factory.MethodKind == MethodKind.Constructor) {
+                    _factory.Append("            ").Append(_model.ToDisplayString(Format)).Append(" model = ").Append(call).Append(";\n")
+                        .Append("            ApplyParameters(model, bound);\n")
+                        .Append("            return model;\n");
+                } else {
+                    _factory.Append("            return ").Append(call).Append(";\n");
+                }
+                _factory.Append("        }\n");
+            }
+
+            private string Modifier(IMethodSymbol method) {
+                switch (method.DeclaredAccessibility) {
+                    case Microsoft.CodeAnalysis.Accessibility.Public: return "public";
+                    case Microsoft.CodeAnalysis.Accessibility.Internal: return "internal";
+                    case Microsoft.CodeAnalysis.Accessibility.ProtectedOrInternal:
+                        return SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, _cmdlet.ContainingAssembly) ? "protected internal" : "protected";
+                    default: return "protected";
+                }
+            }
+
+            // The element type of an array or IEnumerable<T> parameter (not a string), which takes an array.
+            private ITypeSymbol? Sequence(ITypeSymbol type) {
+                if (type.SpecialType == SpecialType.System_String) {
+                    return null;
+                }
+                if (type is IArrayTypeSymbol array) {
+                    return array.ElementType;
+                }
+                INamedTypeSymbol? enumerable = (type is INamedTypeSymbol named && named.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T ? named : null)
+                    ?? type.AllInterfaces.FirstOrDefault(i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T);
+                if (enumerable == null || type.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IDictionary<TKey, TValue>")) {
+                    return null;
+                }
+                ITypeSymbol element = enumerable.TypeArguments[0];
+                return _compilation.ClassifyConversion(_compilation.CreateArrayTypeSymbol(element), type).IsImplicit ? element : null;
+            }
+
+            // The parameter's default value as a C# expression, for an argument the caller did not bind.
+            private static string Default(IParameterSymbol parameter) {
+                string type = parameter.Type.ToDisplayString(Format);
+                if (parameter.IsParams && parameter.Type is IArrayTypeSymbol array) {
+                    return "new " + array.ElementType.ToDisplayString(Format) + "[0]";
+                }
+                if (!parameter.HasExplicitDefaultValue || parameter.ExplicitDefaultValue == null) {
+                    return "default(" + type + ")";
+                }
+                return "(" + type + ")(" + SymbolDisplay.FormatPrimitive(parameter.ExplicitDefaultValue, quoteStrings: true, useHexadecimalNumbers: false) + ")";
             }
 
             // A settings object: a public class of the model's assembly with something to set or add.
