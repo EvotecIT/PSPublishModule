@@ -26,7 +26,7 @@ namespace PowerForge.Generators.Fluent {
 
         internal static readonly DiagnosticDescriptor ReservedParameter = new DiagnosticDescriptor(
             "PFF006", "Cmdlet parameter name is reserved",
-            "'{0}.{1}' would become parameter -{2}, which PowerShell or the cmdlet base class already uses; rename it with [Fluent(\"Name\")], mark it [NoFluent], or declare the parameter under another name with [Alias(\"{2}\")]",
+            "'{0}.{1}' would become parameter -{2}, which PowerShell or the cmdlet base class already uses; rename it with [Fluent(\"Name\")], mark it [NoFluent], or declare the parameter under another name{3}",
             Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
         internal static readonly DiagnosticDescriptor InvalidCmdlet = new DiagnosticDescriptor(

@@ -68,6 +68,43 @@ public sealed class FluentCmdletFactoryTests {
                 public static string Wifi(string ssid, string password = "", bool hidden = false) => "WIFI:" + ssid + ":" + password + ":" + hidden;
 
                 public static string Wifi(string ssid) => Wifi(ssid, "", false);
+
+                public static string Size(string name, int? width = 3) => name + ":" + (width?.ToString() ?? "none");
+
+                public static string Join(IEnumerable<string> values, int first, int second) => "three";
+
+                public static string Join(string[] values, params int[] options) => "params";
+
+                public static int Cells(int[,] cells) => cells.Length;
+            }
+
+            public sealed class Notice {
+                public Notice() { }
+
+                public Notice(string title, bool enabled) {
+                    Title = title;
+                    Enabled = enabled;
+                }
+
+                public string? Title { get; set; }
+                public bool Enabled { get; set; } = true;
+            }
+
+            public sealed class Token {
+                public string Text = "";
+                public static implicit operator Token(string text) => new Token { Text = text };
+            }
+
+            public sealed class Result {
+                public string Text = "";
+                public static implicit operator Result(Token token) => new Result { Text = "<" + token.Text + ">" };
+            }
+
+            public sealed class Chip {
+                public Chip() { }
+                public Chip(Token value) { Value = value; }
+                public Result? Value { get; set; }
+                public string? Note { get; set; }
             }
 
             public abstract class ModelCommand<T> : PSCmdlet {
@@ -89,6 +126,39 @@ public sealed class FluentCmdletFactoryTests {
             [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Wifi))]
             [Cmdlet(VerbsCommon.New, "Wifi")]
             public sealed partial class NewWifiCommand : ModelCommand<object> {
+            }
+
+            public abstract class ScopedCommand<T> : PSCmdlet {
+                private protected abstract T NewModel();
+
+                protected override void EndProcessing() => WriteObject(NewModel());
+            }
+
+            [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Size))]
+            [Cmdlet(VerbsCommon.New, "Size")]
+            public sealed partial class NewSizeCommand : ScopedCommand<string> {
+            }
+
+            [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Join))]
+            [Cmdlet(VerbsCommon.Join, "Values")]
+            public sealed partial class JoinValuesCommand : ModelCommand<string> {
+            }
+
+            [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Cells))]
+            [Cmdlet(VerbsCommon.Get, "Cells")]
+            public sealed partial class GetCellsCommand : ModelCommand<int> {
+            }
+
+            [FluentCmdlet(typeof(Notice), Constructor = true)]
+            [Cmdlet(VerbsCommon.New, "Notice")]
+            public sealed partial class NewNoticeCommand : ModelCommand<Notice> {
+            }
+
+            [FluentCmdlet(typeof(Chip), Constructor = true)]
+            [Cmdlet(VerbsCommon.New, "Chip")]
+            public sealed partial class NewChipCommand : ModelCommand<Chip> {
+                [Parameter(Position = 0)]
+                public string Value { get; set; } = "";
             }
 
             [FluentCmdlet(typeof(Card), Constructor = true)]
@@ -177,6 +247,25 @@ public sealed class FluentCmdletFactoryTests {
     }
 
     [Fact]
+    public void FactoryCallsKeepTheirOverloadNullsAndArgumentConversions() {
+        using PowerShell powerShell = Import(Compile(Module));
+        powerShell.AddScript("""
+            New-Size a -Width $null
+            New-Size b
+            Join-Values a, b 1 2
+            (New-Notice -Title Quiet).Enabled
+            (New-Notice Off -Enabled:$false).Enabled
+            (New-Chip 'x').Value.Text
+            (New-Chip -Value 'y' -Note n).Value.Text
+            """);
+
+        string[] output = powerShell.Invoke().Select(item => item.ToString()).ToArray();
+
+        Assert.Empty(powerShell.Streams.Error);
+        Assert.Equal(new[] { "a:none", "b:3", "three", "True", "False", "<x>", "<y>" }, output);
+    }
+
+    [Fact]
     public void SettingsParametersTakeTheObjectOrAHashtable() {
         using PowerShell powerShell = Import(Compile(Module));
         powerShell.AddScript("$border = [Sample.Border]::new(); $border.Style = 'dotted'; (New-Card 'A' -Border $border).Border; New-Card 'B' -Border 'thin'");
@@ -240,6 +329,27 @@ public sealed class FluentCmdletFactoryTests {
                     public Card(string debug) { }
                 }
 
+                public sealed class Counter {
+                    public Counter(ref int count) { }
+                }
+
+                public sealed class Account {
+                    public Account() { }
+                    public required string Name { get; set; }
+                }
+
+                public sealed class Plain {
+                    public Plain(string name) { }
+                }
+
+                public abstract class SealedCommand : PSCmdlet {
+                    protected virtual Plain NewModel() => new Plain("base");
+                }
+
+                public abstract class FixedCommand : SealedCommand {
+                    protected sealed override Plain NewModel() => new Plain("fixed");
+                }
+
                 [FluentCmdlet(typeof(Payloads), Method = "Reset")]
                 [Cmdlet(VerbsCommon.New, "Reset")]
                 public sealed partial class NewResetCommand : PSCmdlet {
@@ -254,12 +364,29 @@ public sealed class FluentCmdletFactoryTests {
                 [Cmdlet(VerbsCommon.New, "Card")]
                 public sealed partial class NewCardCommand : PSCmdlet {
                 }
+
+                [FluentCmdlet(typeof(Counter), Constructor = true)]
+                [Cmdlet(VerbsCommon.New, "Counter")]
+                public sealed partial class NewCounterCommand : PSCmdlet {
+                }
+
+                [FluentCmdlet(typeof(Account), Constructor = true)]
+                [Cmdlet(VerbsCommon.New, "Account")]
+                public sealed partial class NewAccountCommand : PSCmdlet {
+                }
+
+                [FluentCmdlet(typeof(Plain), Constructor = true)]
+                [Cmdlet(VerbsCommon.New, "Plain")]
+                public sealed partial class NewPlainCommand : FixedCommand {
+                }
             }
             """;
 
         (_, ImmutableArray<Diagnostic> diagnostics) = Run(module);
 
-        Assert.Equal(new[] { "PFF006", "PFF028", "PFF028" }, diagnostics.Select(d => d.Id).OrderBy(id => id, StringComparer.Ordinal));
+        Assert.Equal(new[] { "PFF006", "PFF028", "PFF028", "PFF028", "PFF028", "PFF028" }, diagnostics.Select(d => d.Id).OrderBy(id => id, StringComparer.Ordinal));
+        // Debug is a common parameter, so an alias of that name would clash too.
+        Assert.DoesNotContain("[Alias", diagnostics.Single(d => d.Id == "PFF006").GetMessage());
     }
 
     [Fact]

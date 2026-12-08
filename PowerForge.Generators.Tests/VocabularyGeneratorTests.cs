@@ -20,7 +20,7 @@ public sealed class VocabularyGeneratorTests {
                     bool urlIsIcon = Icon.TryParse(""https://example.com/a.svg"", out url);
                     return new object[] { ThemeMode.Dark.ToString(), parsed == Tone.Warning, parsed.IsNamed, Tone.Named(""brand"").IsNamed, Tone.None.Name,
                         urlIsTone, icon.Key, icon == Icon.Named(""tabler:server""), urlIsIcon, Icon.None.IsEmpty,
-                        Icon.Parse(""FileText"").Key, Icon.Parse(""tabler:AlertTriangle"").Key, Icon.Parse(""file-text"").Key };
+                        Icon.Parse(""FileText"").Key, Icon.Parse(""tabler:AlertTriangle"").Key, Icon.Parse(""file-text"").Key, Icon.Parse(""tabler:fiLe-text"").Key };
                 }
             }
         }";
@@ -36,7 +36,7 @@ public sealed class VocabularyGeneratorTests {
         object[] result = (object[])TestCompiler.Load(compilation).GetType("Sample.Charts.Usage")!.GetMethod("Run")!.Invoke(null, null)!;
 
         Assert.Equal(new object[] { "Dark", true, false, true, "none", false, "tabler:server", true, false, true,
-            "file-text", "tabler:alert-triangle", "file-text" }, result);
+            "file-text", "tabler:alert-triangle", "file-text", "tabler:file-text" }, result);
     }
 
     [Fact]

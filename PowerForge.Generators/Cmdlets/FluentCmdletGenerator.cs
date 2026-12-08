@@ -163,7 +163,7 @@ namespace PowerForge.Generators.Cmdlets {
                 }
                 if (Reserved(name)) {
                     _output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.ReservedParameter, property.Locations.FirstOrDefault() ?? _cmdlet.Locations.FirstOrDefault() ?? Location.None,
-                        _model.Name, property.Name, name));
+                        _model.Name, property.Name, name, AliasAdvice(name)));
                     return;
                 }
                 if (!_parameterNames.Add(name)) {
@@ -350,6 +350,15 @@ namespace PowerForge.Generators.Cmdlets {
                         .OrderByDescending(m => m.Parameters.Length).FirstOrDefault();
                     problem = factory == null ? "'" + _model.Name + "' has no public, non-generic static method '" + method + "' that returns a value" : null;
                 }
+                if (problem == null && factory!.Parameters.FirstOrDefault(p => p.RefKind == RefKind.Ref || p.RefKind == RefKind.Out) is IParameterSymbol byReference) {
+                    problem = "its " + byReference.Name + " argument is passed by reference";
+                }
+                if (problem == null && factory!.MethodKind == MethodKind.Constructor && !SetsRequiredMembers(factory)) {
+                    problem = "'" + _model.Name + "' has required members that the constructor doesn't set; mark it [SetsRequiredMembers]";
+                }
+                if (problem == null && BaseNewModel() is IMethodSymbol { IsSealed: true }) {
+                    problem = "a base class seals NewModel";
+                }
                 if (problem == null && BaseTypes(_cmdlet).First().GetMembers("NewModel").Any()) {
                     problem = "'" + _cmdlet.Name + "' declares NewModel itself; the generator writes it";
                 }
@@ -359,6 +368,15 @@ namespace PowerForge.Generators.Cmdlets {
                 }
                 return true;
             }
+
+            // The nearest NewModel() a base class declares; the generated one overrides it when it is abstract or virtual.
+            private IMethodSymbol? BaseNewModel() =>
+                BaseTypes(_cmdlet).Skip(1).Select(type => type.GetMembers("NewModel").OfType<IMethodSymbol>().FirstOrDefault(method => method.Parameters.Length == 0))
+                    .FirstOrDefault(method => method != null);
+
+            private bool SetsRequiredMembers(IMethodSymbol constructor) =>
+                constructor.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute")
+                || !BaseTypes(_model).SelectMany(type => type.GetMembers()).Any(member => member is IPropertySymbol { IsRequired: true } || member is IFieldSymbol { IsRequired: true });
 
             // A model from a referenced assembly must come with its XML documentation, or every parameter loses its help.
             private bool Documented(IMethodSymbol? factory) {
@@ -402,7 +420,7 @@ namespace PowerForge.Generators.Cmdlets {
                             continue;
                         }
                     } else if (Reserved(name)) {
-                        _output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.ReservedParameter, _cmdlet.Locations.FirstOrDefault() ?? Location.None, _model.Name, parameter.Name, name));
+                        _output.ReportDiagnostic(Diagnostic.Create(FluentDiagnostics.ReservedParameter, _cmdlet.Locations.FirstOrDefault() ?? Location.None, _model.Name, parameter.Name, name, AliasAdvice(name)));
                         failed = true;
                         continue;
                     } else if (Declared(name)) {
@@ -423,7 +441,8 @@ namespace PowerForge.Generators.Cmdlets {
                             parameterType = item.ToDisplayString(Format) + "[]";
                             value = Escape(name);
                         } else {
-                            parameterType = Underlying(parameter.Type).ToDisplayString(Format);
+                            // A nullable value type stays nullable, so -Width $null reaches the factory as null.
+                            parameterType = (parameter.Type.IsValueType ? parameter.Type : Underlying(parameter.Type)).ToDisplayString(Format);
                             value = Escape(name);
                         }
                         string help = DocText(factory, "param", parameter.Name, _documentation.For) ?? "The " + parameter.Name + " argument of " + (factory.MethodKind == MethodKind.Constructor ? "the constructor" : factory.Name) + ".";
@@ -431,20 +450,23 @@ namespace PowerForge.Generators.Cmdlets {
                             .Append("        [").Append(Automation).Append("Parameter(Position = ").Append(index).Append(optional ? string.Empty : ", Mandatory = true").Append(")]\n")
                             .Append("        public ").Append(parameterType).Append(' ').Append(Escape(name)).Append(" { get; set; }\n\n");
                     }
+                    // Each argument is cast to the factory's own parameter type, so the call reaches the chosen overload and a
+                    // property set from it converts the way the constructor argument would.
+                    string type = parameter.Type.ToDisplayString(Format);
+                    string typed = "(" + type + ")(" + value + ")";
                     bool defaulted = parameter.HasExplicitDefaultValue || parameter.IsParams;
-                    if (fallback != null && !defaulted && !IsBool(parameter.Type)) {
+                    if (fallback != null && !defaulted) {
                         required.Add("bound.ContainsKey(\"" + bound + "\")");
                     }
                     if (fallback != null) {
-                        assignments.Add("                if (bound.ContainsKey(\"" + bound + "\")) { model." + Escape(fallback[parameter].Name) + " = " + value + "; }\n");
+                        assignments.Add("                if (bound.ContainsKey(\"" + bound + "\")) { model." + Escape(fallback[parameter].Name) + " = " + typed + "; }\n");
                     }
-                    arguments.Add(optional && (defaulted || IsBool(parameter.Type)) ? "bound.ContainsKey(\"" + bound + "\") ? " + value + " : " + Default(parameter) : value);
+                    arguments.Add(optional && (defaulted || IsBool(parameter.Type)) ? "bound.ContainsKey(\"" + bound + "\") ? " + typed + " : " + Default(parameter) : typed);
                 }
                 if (failed) {
                     return;
                 }
-                IMethodSymbol? overridden = BaseTypes(_cmdlet).Skip(1).SelectMany(type => type.GetMembers("NewModel").OfType<IMethodSymbol>())
-                    .FirstOrDefault(method => method.Parameters.Length == 0 && (method.IsAbstract || method.IsVirtual || method.IsOverride));
+                IMethodSymbol? overridden = BaseNewModel() is IMethodSymbol nearest && (nearest.IsAbstract || nearest.IsVirtual || nearest.IsOverride) ? nearest : null;
                 ITypeSymbol result = factory.MethodKind == MethodKind.Constructor ? _model : factory.ReturnType;
                 string returnType = (overridden?.ReturnType ?? result).ToDisplayString(Format);
                 if (overridden != null && !_compilation.ClassifyConversion(result, overridden.ReturnType).IsImplicit) {
@@ -486,7 +508,7 @@ namespace PowerForge.Generators.Cmdlets {
             // constructor; null when there is no such constructor or an argument has no property of its name and type.
             private Dictionary<IParameterSymbol, IPropertySymbol>? Fallback(IMethodSymbol factory) {
                 if (factory.MethodKind != MethodKind.Constructor || factory.Parameters.Length == 0
-                    || !_model.InstanceConstructors.Any(c => c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 0)) {
+                    || !_model.InstanceConstructors.Any(c => c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 0 && SetsRequiredMembers(c))) {
                     return null;
                 }
                 Dictionary<IParameterSymbol, IPropertySymbol> properties = new Dictionary<IParameterSymbol, IPropertySymbol>(SymbolEqualityComparer.Default);
@@ -507,6 +529,7 @@ namespace PowerForge.Generators.Cmdlets {
                     case Microsoft.CodeAnalysis.Accessibility.Internal: return "internal";
                     case Microsoft.CodeAnalysis.Accessibility.ProtectedOrInternal:
                         return SymbolEqualityComparer.Default.Equals(method.ContainingAssembly, _cmdlet.ContainingAssembly) ? "protected internal" : "protected";
+                    case Microsoft.CodeAnalysis.Accessibility.ProtectedAndInternal: return "private protected";
                     default: return "protected";
                 }
             }
@@ -517,7 +540,7 @@ namespace PowerForge.Generators.Cmdlets {
                     return null;
                 }
                 if (type is IArrayTypeSymbol array) {
-                    return array.ElementType;
+                    return array.IsSZArray ? array.ElementType : null;
                 }
                 INamedTypeSymbol? enumerable = (type is INamedTypeSymbol named && named.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T ? named : null)
                     ?? type.AllInterfaces.FirstOrDefault(i => i.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T);
@@ -563,6 +586,10 @@ namespace PowerForge.Generators.Cmdlets {
             // Whether the cmdlet declares this member itself (outside PowerShell's own base classes).
             private bool Declared(string name) => BaseTypes(_cmdlet).Where(type => !InPowerShell(type))
                 .Any(type => type.GetMembers().Any(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)));
+
+            // A common parameter's name can't be an alias either, so the advice to declare it under another name with
+            // [Alias] fits only a base-class member such as Events.
+            private static string AliasAdvice(string name) => CommonParameters.Contains(name) ? string.Empty : " with [Alias(\"" + name + "\")]";
 
             private bool Reserved(string name) => CommonParameters.Contains(name)
                 || BaseTypes(_cmdlet).Where(InPowerShell).Any(type => type.GetMembers().Any(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)));

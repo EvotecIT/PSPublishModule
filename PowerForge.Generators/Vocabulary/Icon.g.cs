@@ -46,7 +46,7 @@ namespace PowerForge.Vocabulary {
 
         /// <summary>
         /// Reads an icon key, ignoring case. A name written in PascalCase, such as <c>FileText</c>, reads as the key
-        /// <c>file-text</c>, so catalog names work where keys do. An empty value is <see cref="None"/>.
+        /// <c>file-text</c>, so catalog names work where keys do; a key with hyphens is only lowercased. An empty value is <see cref="None"/>.
         /// </summary>
         /// <param name="value">The key.</param>
         /// <param name="icon">The icon, when the key is valid.</param>
@@ -56,7 +56,9 @@ namespace PowerForge.Vocabulary {
             if (string.IsNullOrWhiteSpace(value)) {
                 return value != null;
             }
-            string key = Kebab(value.Trim()).ToLowerInvariant();
+            // A key that already has hyphens is a key: only a name without them, such as FileText, is split into words.
+            string trimmed = value.Trim();
+            string key = (trimmed.IndexOf('-') >= 0 ? trimmed : Kebab(trimmed)).ToLowerInvariant();
             int separator = key.IndexOf(':');
             if (separator != key.LastIndexOf(':') || separator == 0 || separator == key.Length - 1) {
                 return false;

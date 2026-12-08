@@ -255,7 +255,8 @@ public sealed partial class NewQRCodeWiFiCommand : ModelCommand<QrPayloadData> {
 ```
 
 - Factory parameters come first, in order, as positional parameters, documented with their `<param>` text. Required ones
-  are mandatory; optional ones keep their default when not bound. Bools are switches, and `IEnumerable<T>` takes an array.
+  are mandatory; optional ones keep their default when not bound. Bools are switches, never mandatory: leaving one off
+  passes `false`. A nullable value type stays nullable, and `IEnumerable<T>` takes an array.
 - When the model also has a public parameterless constructor and every constructor argument has a settable property of
   the same name, the arguments are optional: with all of them bound the constructor is called, otherwise the model comes
   from the parameterless constructor and the bound ones are set as properties.
@@ -264,8 +265,9 @@ public sealed partial class NewQRCodeWiFiCommand : ModelCommand<QrPayloadData> {
 - The generator writes `NewModel()`, which calls the factory (and, for a constructor, applies the other bound
   parameters). When a base class declares an abstract or virtual `NewModel()`, the generated one overrides it, so the
   cmdlet itself can stay empty.
-- Setting both, naming a method that doesn't exist or returns nothing, a model without a public constructor, or a cmdlet
-  that writes `NewModel()` itself is PFF028.
+- Setting both, naming a method that doesn't exist or returns nothing, a model without a public constructor, a `ref` or
+  `out` argument, a constructor that leaves required members unset (mark it `[SetsRequiredMembers]`), a base class that
+  seals `NewModel()`, or a cmdlet that writes `NewModel()` itself is PFF028.
 
 ### What stays handwritten
 
