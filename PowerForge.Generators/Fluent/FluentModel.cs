@@ -121,8 +121,8 @@ namespace PowerForge.Generators.Fluent {
         }
 
         // ": " and the property's own summary (crefs are already resolved to IDs; parameter references become code), or "."
-        internal static string Summary(ISymbol property) {
-            string? inner = DocText(property, "summary", null);
+        internal static string Summary(ISymbol property, Func<ISymbol, string?>? documentation = null) {
+            string? inner = DocText(property, "summary", null, documentation);
             return inner == null ? "." : ": " + inner;
         }
 
@@ -130,8 +130,11 @@ namespace PowerForge.Generators.Fluent {
         /// The text of a documentation element (<c>summary</c>, or <c>param</c> with its name) as one line, crefs resolved and
         /// parameter references turned into code; null when the symbol has none.
         /// </summary>
-        internal static string? DocText(ISymbol symbol, string element, string? name) {
+        internal static string? DocText(ISymbol symbol, string element, string? name, Func<ISymbol, string?>? documentation = null) {
             string? xml = symbol.GetDocumentationCommentXml();
+            if (string.IsNullOrWhiteSpace(xml) && documentation != null) {
+                xml = documentation(symbol);
+            }
             if (string.IsNullOrWhiteSpace(xml)) {
                 return null;
             }

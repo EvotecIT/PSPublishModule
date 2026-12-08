@@ -205,6 +205,19 @@ public sealed class FluentCmdletFactoryTests {
     }
 
     [Fact]
+    public void ReferencedDocumentationComesFromTheXmlFileTheBuildPasses() {
+        Library(withDocumentation: false, out MetadataReference reference, out string assembly, out byte[] xml);
+
+        (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = TestCompiler.Run(ReferencingModule, LanguageVersion.Latest, null, new[] { reference },
+            new[] { new XmlFile("/packages/engine/lib/" + assembly + ".xml", System.Text.Encoding.UTF8.GetString(xml)) }, new FluentGenerator(), new FluentCmdletGenerator());
+
+        Assert.Empty(diagnostics);
+        string generated = string.Concat(compilation.SyntaxTrees.Select(tree => tree.ToString()));
+        Assert.Contains("/// <summary>The grid's caption.</summary>", generated);
+        Assert.Contains("/// <summary>The columns, by field name.</summary>", generated);
+    }
+
+    [Fact]
     public void AReferencedModelWithoutItsDocumentationFileIsABuildError() {
         Library(withDocumentation: false, out MetadataReference reference);
 
@@ -229,7 +242,9 @@ public sealed class FluentCmdletFactoryTests {
         """;
 
     // An engine library built on its own, as a package reference is: its models are metadata, its help an XML file.
-    private static Assembly Library(bool withDocumentation, out MetadataReference reference) {
+    private static Assembly Library(bool withDocumentation, out MetadataReference reference) => Library(withDocumentation, out reference, out _, out _);
+
+    private static Assembly Library(bool withDocumentation, out MetadataReference reference, out string assembly, out byte[] xml) {
         const string source = """
             using System.Collections.Generic;
 
@@ -264,9 +279,25 @@ public sealed class FluentCmdletFactoryTests {
         using MemoryStream image = new MemoryStream();
         using MemoryStream documentation = new MemoryStream();
         Assert.True(compilation.Emit(image, xmlDocumentationStream: documentation).Success);
+        assembly = compilation.AssemblyName!;
+        xml = documentation.ToArray();
         reference = MetadataReference.CreateFromImage(image.ToArray(),
             documentation: withDocumentation ? new XmlDocumentation(documentation.ToArray()) : null);
         return Assembly.Load(image.ToArray());
+    }
+
+    private sealed class XmlFile : AdditionalText {
+        private readonly string _text;
+
+        internal XmlFile(string path, string text) {
+            Path = path;
+            _text = text;
+        }
+
+        public override string Path { get; }
+
+        public override Microsoft.CodeAnalysis.Text.SourceText GetText(CancellationToken cancellationToken = default) =>
+            Microsoft.CodeAnalysis.Text.SourceText.From(_text);
     }
 
     // Reads member documentation from a compiler-written XML file, as the compiler does for a reference with one beside it.

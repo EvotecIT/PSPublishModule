@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
@@ -31,10 +32,15 @@ namespace PowerForge.Generators.Cmdlets {
         public void Initialize(IncrementalGeneratorInitializationContext context) {
             IncrementalValuesProvider<INamedTypeSymbol> cmdlets = context.SyntaxProvider.ForAttributeWithMetadataName(
                 FluentAttributes.Cmdlet, (node, _) => node is ClassDeclarationSyntax, (attributed, _) => (INamedTypeSymbol)attributed.TargetSymbol);
-            context.RegisterSourceOutput(cmdlets.Combine(context.CompilationProvider), (output, input) => Generate(output, input.Left, input.Right));
+            // The XML documentation of referenced assemblies, which the package's build targets pass as additional files: the
+            // compiler gives referenced symbols no documentation of their own.
+            IncrementalValueProvider<ImmutableArray<AdditionalText>> documentation = context.AdditionalTextsProvider
+                .Where(text => text.Path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).Collect();
+            context.RegisterSourceOutput(cmdlets.Combine(context.CompilationProvider).Combine(documentation),
+                (output, input) => Generate(output, input.Left.Left, input.Left.Right, new ReferenceDocumentation(input.Right)));
         }
 
-        private static void Generate(SourceProductionContext output, INamedTypeSymbol cmdlet, Compilation compilation) {
+        private static void Generate(SourceProductionContext output, INamedTypeSymbol cmdlet, Compilation compilation, ReferenceDocumentation documentation) {
             AttributeData? attribute = Attribute(cmdlet, FluentAttributes.Cmdlet);
             Location location = cmdlet.Locations.FirstOrDefault() ?? Location.None;
             INamedTypeSymbol? cmdletBase = compilation.GetTypeByMetadataName("System.Management.Automation.Cmdlet");
@@ -47,7 +53,7 @@ namespace PowerForge.Generators.Cmdlets {
             if (attribute?.ConstructorArguments.FirstOrDefault().Value is not INamedTypeSymbol model) {
                 return;
             }
-            new Writer(output, cmdlet, model, compilation, attribute!).Write();
+            new Writer(output, cmdlet, model, compilation, attribute!, documentation).Write();
         }
 
         private sealed class Writer {
@@ -66,7 +72,10 @@ namespace PowerForge.Generators.Cmdlets {
             private readonly AttributeData _attribute;
             private readonly StringBuilder _factory = new StringBuilder();
 
-            internal Writer(SourceProductionContext output, INamedTypeSymbol cmdlet, INamedTypeSymbol model, Compilation compilation, AttributeData attribute) {
+            private readonly ReferenceDocumentation _documentation;
+
+            internal Writer(SourceProductionContext output, INamedTypeSymbol cmdlet, INamedTypeSymbol model, Compilation compilation, AttributeData attribute, ReferenceDocumentation documentation) {
+                _documentation = documentation;
                 _output = output;
                 _cmdlet = cmdlet;
                 _model = model;
@@ -353,7 +362,7 @@ namespace PowerForge.Generators.Cmdlets {
                 if (factory != null) {
                     symbols = symbols.Append(factory);
                 }
-                return symbols.Any(symbol => !string.IsNullOrWhiteSpace(symbol.GetDocumentationCommentXml()));
+                return symbols.Any(symbol => !string.IsNullOrWhiteSpace(symbol.GetDocumentationCommentXml()) || _documentation.For(symbol) != null);
             }
 
             // Factory parameters become positional parameters; NewModel() calls the factory with them.
@@ -404,7 +413,7 @@ namespace PowerForge.Generators.Cmdlets {
                             parameterType = Underlying(parameter.Type).ToDisplayString(Format);
                             value = Escape(name);
                         }
-                        string help = DocText(factory, "param", parameter.Name) ?? "The " + parameter.Name + " argument of " + (factory.MethodKind == MethodKind.Constructor ? "the constructor" : factory.Name) + ".";
+                        string help = DocText(factory, "param", parameter.Name, _documentation.For) ?? "The " + parameter.Name + " argument of " + (factory.MethodKind == MethodKind.Constructor ? "the constructor" : factory.Name) + ".";
                         _parameters.Append("        /// <summary>").Append(help).Append("</summary>\n")
                             .Append("        [").Append(Automation).Append("Parameter(Position = ").Append(index).Append(optional ? string.Empty : ", Mandatory = true").Append(")]\n")
                             .Append("        public ").Append(parameterType).Append(' ').Append(Escape(name)).Append(" { get; set; }\n\n");
@@ -514,10 +523,57 @@ namespace PowerForge.Generators.Cmdlets {
                 type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0] : type.WithNullableAnnotation(NullableAnnotation.None);
 
             // The property's summary as parameter help, or a plain sentence when it has none.
-            private static string Sentence(IPropertySymbol property) {
-                string summary = Summary(property);
+            private string Sentence(IPropertySymbol property) {
+                string summary = Summary(property, _documentation.For);
                 return summary == "." ? "Sets " + property.Name + "." : summary.Substring(2);
             }
         }
-    }
+    
+        // Member documentation by documentation id, read from the XML files of referenced assemblies (Name.xml beside Name.dll).
+        private sealed class ReferenceDocumentation {
+            private readonly Dictionary<string, AdditionalText> _files = new Dictionary<string, AdditionalText>(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, Dictionary<string, string>?> _members = new Dictionary<string, Dictionary<string, string>?>(StringComparer.OrdinalIgnoreCase);
+
+            internal ReferenceDocumentation(ImmutableArray<AdditionalText> files) {
+                foreach (AdditionalText file in files) {
+                    _files[System.IO.Path.GetFileNameWithoutExtension(file.Path)] = file;
+                }
+            }
+
+            internal string? For(ISymbol symbol) {
+                string? assembly = symbol.ContainingAssembly?.Name;
+                string? id = symbol.OriginalDefinition.GetDocumentationCommentId();
+                if (assembly == null || id == null) {
+                    return null;
+                }
+                if (!_members.TryGetValue(assembly, out Dictionary<string, string>? members)) {
+                    members = Read(assembly);
+                    _members[assembly] = members;
+                }
+                return members != null && members.TryGetValue(id, out string? xml) ? xml : null;
+            }
+
+            private Dictionary<string, string>? Read(string assembly) {
+                if (!_files.TryGetValue(assembly, out AdditionalText? file) || file.GetText() is not { } text) {
+                    return null;
+                }
+                try {
+                    System.Xml.Linq.XDocument document = System.Xml.Linq.XDocument.Parse(text.ToString());
+                    if (document.Root?.Name.LocalName != "doc") {
+                        return null;
+                    }
+                    Dictionary<string, string> members = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (System.Xml.Linq.XElement member in document.Root.Descendants("member")) {
+                        string? name = (string?)member.Attribute("name");
+                        if (name != null) {
+                            members[name] = member.ToString(System.Xml.Linq.SaveOptions.DisableFormatting);
+                        }
+                    }
+                    return members;
+                } catch (System.Xml.XmlException) {
+                    return null;
+                }
+            }
+        }
+}
 }

@@ -13,24 +13,28 @@ internal static class TestCompiler {
     internal static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics) Run(string source, LanguageVersion version, IDictionary<string, string>? properties, params IIncrementalGenerator[] generators) =>
         Run(source, version, properties, Array.Empty<MetadataReference>(), generators);
 
-    internal static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics) Run(string source, LanguageVersion version, IDictionary<string, string>? properties, IEnumerable<MetadataReference> libraries, params IIncrementalGenerator[] generators) {
+    internal static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics) Run(string source, LanguageVersion version, IDictionary<string, string>? properties, IEnumerable<MetadataReference> libraries, params IIncrementalGenerator[] generators) =>
+        Run(source, version, properties, libraries, Array.Empty<AdditionalText>(), generators);
+
+    /// <summary>Compiles with additional files, such as the referenced assemblies' XML documentation the build targets pass.</summary>
+    internal static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics) Run(string source, LanguageVersion version, IDictionary<string, string>? properties, IEnumerable<MetadataReference> libraries, IEnumerable<AdditionalText> files, params IIncrementalGenerator[] generators) {
         IEnumerable<MetadataReference> references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator).Append(typeof(PSCmdlet).Assembly.Location).Distinct().Select(path => (MetadataReference)MetadataReference.CreateFromFile(path)).Concat(libraries);
-        return Compile(source, version, properties, references, generators);
+        return Compile(source, version, properties, references, generators, files);
     }
 
     /// <summary>Compiles against the netstandard2.0 reference assembly only, as a library targeting netstandard2.0 does.</summary>
     internal static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics) RunNetStandard20(string source, LanguageVersion version, IDictionary<string, string>? properties, params IIncrementalGenerator[] generators) {
         string netstandard = Path.Combine(AppContext.BaseDirectory, "References", "netstandard2.0", "netstandard.dll");
-        return Compile(source, version, properties, new[] { MetadataReference.CreateFromFile(netstandard) }, generators);
+        return Compile(source, version, properties, new[] { MetadataReference.CreateFromFile(netstandard) }, generators, Array.Empty<AdditionalText>());
     }
 
-    private static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics) Compile(string source, LanguageVersion version, IDictionary<string, string>? properties, IEnumerable<MetadataReference> references, IIncrementalGenerator[] generators) {
+    private static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics) Compile(string source, LanguageVersion version, IDictionary<string, string>? properties, IEnumerable<MetadataReference> references, IIncrementalGenerator[] generators, IEnumerable<AdditionalText> files) {
         CSharpParseOptions parse = new CSharpParseOptions(version);
         NullableContextOptions nullable = version >= LanguageVersion.CSharp8 ? NullableContextOptions.Enable : NullableContextOptions.Disable;
         CSharpCompilation compilation = CSharpCompilation.Create("Sample" + Guid.NewGuid().ToString("N"), new[] { CSharpSyntaxTree.ParseText(source, parse) },
             references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: nullable));
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(generators.Select(generator => generator.AsSourceGenerator()), parseOptions: parse,
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(generators.Select(generator => generator.AsSourceGenerator()), additionalTexts: files, parseOptions: parse,
             optionsProvider: new BuildProperties(properties ?? new Dictionary<string, string>()));
         driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out ImmutableArray<Diagnostic> diagnostics);
         return (output, diagnostics);

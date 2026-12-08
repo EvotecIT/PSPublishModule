@@ -226,8 +226,11 @@ hashtable values are converted with PowerShell's own rules.
   losing anything.
 - A name PowerShell or the cmdlet base class already uses is PFF006; a cmdlet that is not partial, or a project without a
   PowerShell reference, is PFF007.
-- The model can come from a referenced assembly, such as an engine package. Its help comes from the XML documentation
-  file beside it; a referenced model without one is PFF027, so a cmdlet never ships with empty help.
+- The model can come from a referenced assembly, such as an engine package. The compiler gives referenced symbols no
+  documentation, so the package's build targets pass each reference's XML documentation file (`Name.xml` beside
+  `Name.dll`, framework references left out) to the generator as an additional file, and parameter help comes from it.
+  A referenced model without one is PFF027, so a cmdlet never ships with empty help. Set
+  `PowerForgeReferenceDocumentation` to `false` to stop passing the files.
 
 ### Constructors and factory methods
 
