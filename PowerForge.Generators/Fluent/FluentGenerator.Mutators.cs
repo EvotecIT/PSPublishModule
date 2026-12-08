@@ -220,6 +220,8 @@ namespace PowerForge.Generators.Fluent {
             private sealed partial class Builder {
                 // Value-parameter signatures [FluentMutator] methods generated; a property method with the same one gives way.
                 private readonly HashSet<string> _mutated = new HashSet<string>(StringComparer.Ordinal);
+                // name(first) for each mutator whose other parameters are optional, with the full signatures that answer it.
+                private readonly Dictionary<string, HashSet<string>> _shortCalls = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
                 internal Dictionary<string, (IMethodSymbol Method, IPropertySymbol? InlineProperty)> EmittedMutators { get; } =
                     new Dictionary<string, (IMethodSymbol, IPropertySymbol?)>(StringComparer.Ordinal);
 
@@ -227,9 +229,12 @@ namespace PowerForge.Generators.Fluent {
 
                 private void AppendMutators() {
                     foreach ((IMethodSymbol method, string name) in _emitter.Mutators(_type)) {
-                        if (CoveredByBase(method, name)) {
-                            // The base's method is the write path here too, so this type's own setter must not take it.
-                            _mutated.Add(SignatureKey(name, method.Parameters.Select(p => p.Type)));
+                        if (CoveredByBase(method, name, out IMethodSymbol emitted, out INamedTypeSymbol? owner)) {
+                            // The base's method is the write path here too, so this type's own setter must not take it. Its call
+                            // shapes are those of the base declaration it generated, not of an override that adds defaults. The
+                            // one-argument call only when the base's method is in this namespace: a caller importing just this
+                            // type's namespace would otherwise lose name(value).
+                            MarkMutated(name, emitted, shortCall: owner != null && SameNamespace(owner));
                             AppendInheritedMutatorDefault(method, name);
                             continue;
                         }
@@ -242,20 +247,37 @@ namespace PowerForge.Generators.Fluent {
                 // override that asks for another name gets its own method.
                 // Any generated base counts, not only the declaring type: an unmarked abstract Model declaring SetDepth is covered for
                 // Button by the Depth method its marked base Control generated.
-                private bool CoveredByBase(IMethodSymbol method, string name) {
+                // A sealed type reusing an abstract base's method only because both share a namespace keeps its own method when
+                // the override declares other defaults, so name(width) still passes the override's unit and not the base's.
+                private bool CoveredByBase(IMethodSymbol method, string name, out IMethodSymbol emitted) => CoveredByBase(method, name, out emitted, out _);
+
+                private bool CoveredByBase(IMethodSymbol method, string name, out IMethodSymbol emitted, out INamedTypeSymbol? emittedBy) {
                     HashSet<IMethodSymbol> chain = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
                     for (IMethodSymbol? declared = method; declared != null; declared = declared.OverriddenMethod) {
                         chain.Add(declared.OriginalDefinition);
                     }
                     foreach (INamedTypeSymbol owner in BaseTypes(_type).Skip(1)) {
-                        if (IsGeneratingMutatorBase(owner) && CanInheritMutatorFrom(owner)
-                            && _emitter.Mutators(owner).Any(m => m.Name == name && chain.Contains(m.Method.OriginalDefinition)
-                            && _emitter.MutatorGenerated(owner, SignatureKey(name, m.Method.Parameters.Select(p => p.Type)), m.Method))) {
-                            return true;
+                        if (!IsGeneratingMutatorBase(owner) || !CanInheritMutatorFrom(owner)) { continue; }
+                        foreach ((IMethodSymbol candidate, string candidateName) in _emitter.Mutators(owner)) {
+                            if (candidateName == name && chain.Contains(candidate.OriginalDefinition)
+                                && _emitter.MutatorGenerated(owner, SignatureKey(name, candidate.Parameters.Select(p => p.Type)), candidate)
+                                && (!ReusedOnlyInNamespace(owner) || SameDefaults(method, candidate))) {
+                                emitted = candidate;
+                                emittedBy = owner;
+                                return true;
+                            }
                         }
                     }
+                    emitted = method;
+                    emittedBy = null;
                     return false;
                 }
+
+                private static bool SameDefaults(IMethodSymbol method, IMethodSymbol other) =>
+                    method.Parameters.Length == other.Parameters.Length && method.Parameters.Zip(other.Parameters, (a, b) =>
+                        a.IsOptional == b.IsOptional && a.HasExplicitDefaultValue == b.HasExplicitDefaultValue
+                        && (!a.HasExplicitDefaultValue || Equals(a.ExplicitDefaultValue, b.ExplicitDefaultValue))
+                        && CallerInfo(a) == CallerInfo(b)).All(same => same);
 
                 // A sealed type can expose its own non-generic overload when the inherited generic method is elsewhere.
                 private bool CanInheritMutatorFrom(INamedTypeSymbol owner) =>
@@ -264,7 +286,7 @@ namespace PowerForge.Generators.Fluent {
                 private bool IsGeneratingMutatorBase(INamedTypeSymbol owner) =>
                     !owner.IsSealed && owner.TypeKind == TypeKind.Class
                     && (_types.Contains(owner.OriginalDefinition, SymbolEqualityComparer.Default) || _emitter.GeneratedSignatures(owner.OriginalDefinition) != null)
-                    && (IsCandidate(owner) || IsNestedFluent(owner) || !_type.IsSealed);
+                    && (!ReusedOnlyInNamespace(owner) || SameNamespace(owner));
 
                 private void AppendInheritedMutatorDefault(IMethodSymbol method, string name) {
                     ITypeSymbol[] parameters = method.Parameters.Select(p => p.Type).ToArray();
@@ -308,7 +330,18 @@ namespace PowerForge.Generators.Fluent {
                     DefaultConflict conflict = inheritedDefault ? DefaultConflict.None : DefaultsConflict(name);
                     bool ambiguous = conflict == DefaultConflict.Receiver;
                     bool argless = !ambiguous && !Taken(name);
-                    bool boolSwitch = method.Parameters.Length == 1 && IsBool(method.Parameters[0].Type) && !method.Parameters[0].IsOptional;
+                    // Value(true) among Value(string) and Value(long) sets a value, so a bare Value() would read as setting it to true.
+                    // Beside an enum overload such as Underline(style) the bool is still an on/off switch, and Underline() stays.
+                    // Enabled(bool enabled, string reason = null) is a switch too: it replaces the property's Enabled(), so the bool
+                    // defaults to true. It yields when another overload also answers Enabled(): one whose parameters are all optional,
+                    // or a bool switch with no more parameters than this one (a tie leaves Enabled() to the property method).
+                    // The overloads are those of the type the method is declared on: the inline settings type for an inline mutator.
+                    INamedTypeSymbol overloadOwner = _via != null && InlineType(_via) is INamedTypeSymbol inlined ? inlined : _type;
+                    bool boolSwitch = BoolSwitchShape(method)
+                        && !_emitter.Mutators(overloadOwner).Any(m => m.Name == name && !SymbolEqualityComparer.Default.Equals(m.Method, method)
+                            && (m.Method.Parameters.Any(p => !IsBool(p.Type) && !IsEnum(p.Type))
+                                || !m.Method.IsGenericMethod && m.Method.Parameters.Length > 0 && m.Method.Parameters.All(p => p.IsOptional || p.IsParams)
+                                || BoolSwitchShape(m.Method) && m.Method.Parameters.Length <= method.Parameters.Length));
                     // A generic method can't infer its type arguments from name(), so it never answers it.
                     bool hasShortForm = !method.IsGenericMethod && method.Parameters.Length > 0 && (boolSwitch || method.Parameters.All(p => p.IsOptional || p.IsParams));
                     bool switchLike = argless && boolSwitch;
@@ -327,7 +360,7 @@ namespace PowerForge.Generators.Fluent {
                     bool splitParams = requireValue && method.Parameters.Length == 1 && method.Parameters[0].IsParams;
                     foreach (IParameterSymbol parameter in method.Parameters) {
                         string text = DocText(method, "param", parameter.Name) ?? "The value.";
-                        doc.Append("        /// <param name=\"").Append(parameter.Name).Append("\">").Append(text).Append(switchLike ? " True when omitted." : string.Empty).Append("</param>\n");
+                        doc.Append("        /// <param name=\"").Append(parameter.Name).Append("\">").Append(text).Append(switchLike && parameter.Ordinal == 0 ? " True when omitted." : string.Empty).Append("</param>\n");
                     }
                     // Once one type parameter has a tag, documentation builds want all of them, the receiver's first.
                     if (method.IsGenericMethod && _generic.Length > 0) {
@@ -357,17 +390,17 @@ namespace PowerForge.Generators.Fluent {
                     string statements = "            " + call + "(" + arguments + ");\n";
                     string documentation = doc.ToString();
                     AppendMethod(documentation, name, string.Concat(method.Parameters.Select(p =>
-                        MutatorParameter(p, switchLike, requireValue && p.Ordinal == 0, splitParams))), statements, declaringReceiver: inheritedDefault,
+                        MutatorParameter(p, switchLike && p.Ordinal == 0, requireValue && p.Ordinal == 0, splitParams))), statements, declaringReceiver: inheritedDefault,
                         typeParameters: typeArguments, constraints: constraints);
                     if (inheritedDefault) { return; }
                     if (declaringDefault) {
                         AppendMethod(documentation, name, string.Concat(method.Parameters.Select(p =>
-                            MutatorParameter(p, switchLike, required: false, splitParams: false))), statements, declaringReceiver: true,
+                            MutatorParameter(p, switchLike && p.Ordinal == 0, required: false, splitParams: false))), statements, declaringReceiver: true,
                             typeParameters: typeArguments, constraints: constraints);
                     }
                     if (!_type.IsSealed && conflict != DefaultConflict.None && hasShortForm) { ConditionalDefaults.Add(signature, (method, _via)); }
                     EmittedMutators.Add(signature, (method, _via));
-                    _mutated.Add(signature);
+                    MarkMutated(name, method);
                     if (splitParams && method.Parameters[0].Type is IArrayTypeSymbol array && Claim(location, member, name, array.ElementType, array)) {
                         string element = array.ElementType.ToDisplayString(TypeFormat);
                         // The array type as Roslyn writes it: element + "[]" would turn int[][,] into int[,][].
@@ -423,8 +456,44 @@ namespace PowerForge.Generators.Fluent {
                         .FirstOrDefault(t => t.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T)?.TypeArguments[0];
                 }
 
-                // Whether a [FluentMutator] already generated name(type), so the property's own setter method steps aside.
-                private bool Mutated(string name, ITypeSymbol type) => _mutated.Contains(SignatureKey(name, new[] { type }));
+                // Records the call shapes a mutator answers: name(all its parameters) and, when every parameter after the first is
+                // optional, name(first). A property method name(first) would take that one-argument call from the mutator, since
+                // overload resolution prefers a method without omitted defaults, and skip what the mutator does to the others.
+                // A generic mutator answers name(first) only when that argument alone gives all its type arguments. The key keeps the
+                // type parameter, so a property method name(int) stays beside name<T>(T value, ...): it also answers name(null).
+                private void MarkMutated(string name, IMethodSymbol method, bool shortCall = true) {
+                    string signature = SignatureKey(name, method.Parameters.Select(p => p.Type));
+                    _mutated.Add(signature);
+                    if (!shortCall || method.Parameters.Length < 2 || !method.Parameters.Skip(1).All(p => p.IsOptional || p.IsParams)) { return; }
+                    if (method.TypeParameters.All(t => Mentions(method.Parameters[0].Type, t))) {
+                        string shortSignature = SignatureKey(name, new[] { method.Parameters[0].Type });
+                        if (!_shortCalls.TryGetValue(shortSignature, out HashSet<string>? answering)) {
+                            _shortCalls.Add(shortSignature, answering = new HashSet<string>(StringComparer.Ordinal));
+                        }
+                        answering.Add(signature);
+                    }
+                }
+
+                private static bool Mentions(ITypeSymbol type, ITypeParameterSymbol parameter) => type switch {
+                    ITypeParameterSymbol own => SymbolEqualityComparer.Default.Equals(own, parameter),
+                    IArrayTypeSymbol array => Mentions(array.ElementType, parameter),
+                    INamedTypeSymbol named => named.TypeArguments.Any(argument => Mentions(argument, parameter)),
+                    _ => false
+                };
+
+                private static bool BoolSwitchShape(IMethodSymbol method) =>
+                    method.Parameters.Length > 0 && IsBool(method.Parameters[0].Type) && !method.Parameters[0].IsOptional
+                    && method.Parameters.Skip(1).All(p => p.IsOptional || p.IsParams);
+
+                private static bool IsEnum(ITypeSymbol type) =>
+                    (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0] : type).TypeKind == TypeKind.Enum;
+
+                // Whether a [FluentMutator] already generated name(type), so the property's own setter method steps aside. Two
+                // mutators that both answer name(type) through their defaults would make that call ambiguous, so it stays then.
+                private bool Mutated(string name, ITypeSymbol type) {
+                    string signature = SignatureKey(name, new[] { type });
+                    return _mutated.Contains(signature) || _shortCalls.TryGetValue(signature, out HashSet<string>? answering) && answering.Count == 1;
+                }
             }
         }
     }
