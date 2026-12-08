@@ -17,6 +17,7 @@ on:
       - 'PowerForge.Compiler/**'
       - 'PowerForge.Compiler.Contracts/**'
       - 'PowerForge.Signing/**'
+      - 'PowerForge.Integrations/**'
       - 'PowerForge.Cli/**'
       - 'PSPublishModule/**'
       - 'Tests/ModuleTestSample/**'

@@ -81,6 +81,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerForge.Signing", "Power
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerForge.Compiler.Contracts", "PowerForge.Compiler.Contracts\PowerForge.Compiler.Contracts.csproj", "{EACD52C5-A022-4FA2-90C6-82163E9FBF41}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerForge.Integrations", "PowerForge.Integrations\PowerForge.Integrations.csproj", "{518F97A3-B149-4380-B254-D633A986A7B8}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -547,6 +549,18 @@ Global
 		{EACD52C5-A022-4FA2-90C6-82163E9FBF41}.Release|x64.Build.0 = Release|Any CPU
 		{EACD52C5-A022-4FA2-90C6-82163E9FBF41}.Release|x86.ActiveCfg = Release|Any CPU
 		{EACD52C5-A022-4FA2-90C6-82163E9FBF41}.Release|x86.Build.0 = Release|Any CPU
+		{518F97A3-B149-4380-B254-D633A986A7B8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{518F97A3-B149-4380-B254-D633A986A7B8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{518F97A3-B149-4380-B254-D633A986A7B8}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{518F97A3-B149-4380-B254-D633A986A7B8}.Debug|x64.Build.0 = Debug|Any CPU
+		{518F97A3-B149-4380-B254-D633A986A7B8}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{518F97A3-B149-4380-B254-D633A986A7B8}.Debug|x86.Build.0 = Debug|Any CPU
+		{518F97A3-B149-4380-B254-D633A986A7B8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{518F97A3-B149-4380-B254-D633A986A7B8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{518F97A3-B149-4380-B254-D633A986A7B8}.Release|x64.ActiveCfg = Release|Any CPU
+		{518F97A3-B149-4380-B254-D633A986A7B8}.Release|x64.Build.0 = Release|Any CPU
+		{518F97A3-B149-4380-B254-D633A986A7B8}.Release|x86.ActiveCfg = Release|Any CPU
+		{518F97A3-B149-4380-B254-D633A986A7B8}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -23,6 +23,7 @@
     <ProjectReference Include="$(DbaClientXRoot)\DbaClientX.Core\DbaClientX.Core.csproj" />
     <ProjectReference Include="$(DbaClientXRoot)\DbaClientX.SQLite\DbaClientX.SQLite.csproj" />
     <ProjectReference Include="..\PowerForge\PowerForge.csproj" />
+    <ProjectReference Include="..\PowerForge.Integrations\PowerForge.Integrations.csproj" />
     <ProjectReference Include="..\PowerForgeStudio.Domain\PowerForgeStudio.Domain.csproj" />
   </ItemGroup>
 
