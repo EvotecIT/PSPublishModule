@@ -160,12 +160,12 @@ public sealed partial class AppleDeviceDeploymentService
             EnsurePathWithinBuildRoot(
                 projectPath,
                 declaredBuildRoot,
-                FrameworkCompatibility.GetPathStringComparisonForPath(
+                PathComparison.ForPath(
                     declaredBuildRoot));
         }
         var sourceRoot = ResolveBuildRoot(projectPath, request.BuildRoot);
         var sourcePathComparison =
-            FrameworkCompatibility.GetPathStringComparisonForPath(sourceRoot);
+            PathComparison.ForPath(sourceRoot);
         EnsurePathWithinBuildRoot(
             projectPath,
             sourceRoot,

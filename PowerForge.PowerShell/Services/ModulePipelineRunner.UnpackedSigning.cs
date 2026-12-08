@@ -28,11 +28,11 @@ public sealed partial class ModulePipelineRunner
         IEnumerable<string> supplementalFiles = ownedFiles
             .Where(path => !IsSameOrChildPath(context.MainModulePath, path));
         if (signing.IncludeInternals != true && plan.Delivery?.Sign != true)
-            supplementalFiles = supplementalFiles.Except(context.PromotedDeliveryFilePaths, FrameworkCompatibility.PathComparer);
+            supplementalFiles = supplementalFiles.Except(context.PromotedDeliveryFilePaths, PathComparison.FileSystemAware);
 
         // Explicit external module destinations can be on a different volume. Keep each
         // signing call inside its declared root rather than widening to a common drive root.
-        foreach (var group in supplementalFiles.GroupBy(path => ResolveUnpackedSigningRoot(context, path), FrameworkCompatibility.PathComparer))
+        foreach (var group in supplementalFiles.GroupBy(path => ResolveUnpackedSigningRoot(context, path), PathComparison.FileSystemAware))
         {
             ModuleSigningResult result = _hostedOperations.SignModuleOutput(
                 context.ModuleName, group.Key, group.ToArray(), BuildSigningIncludePatterns(signing),

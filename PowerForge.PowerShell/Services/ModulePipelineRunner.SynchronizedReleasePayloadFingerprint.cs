@@ -216,7 +216,7 @@ public sealed partial class ModulePipelineRunner
                     continue;
                 if (File.Exists(entry))
                 {
-                    var relativePath = FrameworkCompatibility.GetRelativePath(path, entry)
+                    var relativePath = PathNormalization.GetRelativePath(path, entry)
                         .Replace('\\', '/');
                     records.Add($"{relativePath}|{ComputeSynchronizedReleaseFileHash(entry)}");
                 }
@@ -256,7 +256,7 @@ public sealed partial class ModulePipelineRunner
 
     private static bool IsSameOrBelowSynchronizedReleaseSourcePath(string path, string root)
     {
-        var comparison = FrameworkCompatibility.PathStringComparison();
+        var comparison = PathComparison.Platform;
         var fullPath = Path.GetFullPath(path);
         var fullRoot = Path.GetFullPath(root);
         if (string.Equals(fullPath, fullRoot, comparison))
@@ -716,7 +716,7 @@ public sealed partial class ModulePipelineRunner
 
         var records = Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)
             .Select(file =>
-                $"{FrameworkCompatibility.GetRelativePath(path, file).Replace('\\', '/')}|{CreateSynchronizedReleaseFileFingerprint(file)}")
+                $"{PathNormalization.GetRelativePath(path, file).Replace('\\', '/')}|{CreateSynchronizedReleaseFileFingerprint(file)}")
             .OrderBy(static record => record, StringComparer.Ordinal)
             .ToArray();
         components.Add(records.Length == 0

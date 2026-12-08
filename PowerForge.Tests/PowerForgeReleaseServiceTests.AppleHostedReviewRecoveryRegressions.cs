@@ -373,7 +373,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                     automation.ReceiptHistoryPath = "build/powerforge/apple/archives/receipts";
                     break;
                 case "archive-overlaps-receipt-journal-lock":
-                    spec.AppleApps.ArchiveRoot = FrameworkCompatibility.GetRelativePath(
+                    spec.AppleApps.ArchiveRoot = PathNormalization.GetRelativePath(
                         root,
                         Path.GetDirectoryName(AppleReleaseReceiptJournalLease.CreateLockPath(
                             Path.Combine(root, automation.ReceiptPath!)))!);
@@ -432,7 +432,7 @@ public sealed partial class PowerForgeReleaseServiceTests
         var root = CreateSandbox();
         try
         {
-            if (FrameworkCompatibility.GetPathStringComparison(root) != StringComparison.OrdinalIgnoreCase)
+            if (PathComparison.ForDirectory(root) != StringComparison.OrdinalIgnoreCase)
                 return;
 
             CreateXcodeProject(root, "CasaRay.xcodeproj", "1.2.0", "9");
@@ -543,7 +543,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             Assert.True(cleanup.Success, cleanup.ErrorMessage);
             Assert.True(Directory.Exists(protectedArtifact) || File.Exists(protectedArtifact));
             Assert.DoesNotContain(
-                FrameworkCompatibility.GetRelativePath(root, cleanupCandidate).Replace('\\', '/'),
+                PathNormalization.GetRelativePath(root, cleanupCandidate).Replace('\\', '/'),
                 cleanup.AppleReceipt!.Cleanup.RemovedPaths);
         }
         finally

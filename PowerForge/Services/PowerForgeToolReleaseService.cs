@@ -447,7 +447,7 @@ internal sealed partial class PowerForgeToolReleaseService
 
         var entryNames = executablePaths
             .Where(path => !string.IsNullOrWhiteSpace(path))
-            .Select(path => FrameworkCompatibility.GetRelativePath(outputRoot, path!).Replace('\\', '/'))
+            .Select(path => PathNormalization.GetRelativePath(outputRoot, path!).Replace('\\', '/'))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
@@ -720,13 +720,13 @@ internal sealed partial class PowerForgeToolReleaseService
         Directory.CreateDirectory(destination);
         foreach (var directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
         {
-            var relative = FrameworkCompatibility.GetRelativePath(source, directory);
+            var relative = PathNormalization.GetRelativePath(source, directory);
             Directory.CreateDirectory(Path.Combine(destination, relative));
         }
 
         foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
         {
-            var relative = FrameworkCompatibility.GetRelativePath(source, file);
+            var relative = PathNormalization.GetRelativePath(source, file);
             var targetPath = Path.Combine(destination, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
             File.Copy(file, targetPath, overwrite: true);

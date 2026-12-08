@@ -593,7 +593,7 @@ internal sealed class PowerForgePluginCatalogService
         var candidates = new HashSet<string>(StringComparer.Ordinal);
         foreach (var sourceFile in Directory.EnumerateFiles(projectDirectory, "*.cs", SearchOption.AllDirectories))
         {
-            var relative = FrameworkCompatibility.GetRelativePath(projectDirectory, sourceFile)
+            var relative = PathNormalization.GetRelativePath(projectDirectory, sourceFile)
                 .Replace('/', '\\');
             if (relative.StartsWith("bin\\", StringComparison.OrdinalIgnoreCase)
                 || relative.StartsWith("obj\\", StringComparison.OrdinalIgnoreCase))

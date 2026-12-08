@@ -635,7 +635,7 @@ internal sealed partial class PowerForgeReleaseService
                 BundleId = app.BundleId,
                 Platform = app.Platform,
                 Configuration = app.Configuration,
-                ProjectPath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
+                ProjectPath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
                 IsWorkspace = app.IsWorkspace,
                 Scheme = app.Scheme,
                 ArchiveVariant = app.ArchiveVariant,
@@ -683,12 +683,12 @@ internal sealed partial class PowerForgeReleaseService
                 ExportRehearsed = rehearsalArtifact is not null,
                 RehearsalArtifactPath = rehearsalArtifact is null || string.IsNullOrWhiteSpace(result?.Upload?.ExportArtifactPath)
                     ? null
-                    : FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, result!.Upload!.ExportArtifactPath!).Replace('\\', '/'),
+                    : PathNormalization.GetRelativePath(plan.ProjectRoot, result!.Upload!.ExportArtifactPath!).Replace('\\', '/'),
                 RehearsalArtifactSha256 = rehearsalArtifact?.Sha256,
                 RehearsalArtifactSha256Kind = rehearsalArtifact?.Kind,
                 ArchivePath = !string.IsNullOrWhiteSpace(result?.ArchiveSha256) ||
                               !string.IsNullOrWhiteSpace(result?.ResumedUploadAttestation?.ArchiveSha256)
-                    ? FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/')
+                    ? PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/')
                     : null,
                 ArchiveSha256 = result?.ArchiveSha256 ?? result?.ResumedUploadAttestation?.ArchiveSha256,
                 UploadExportPath = uploadExport.Path,
@@ -749,7 +749,7 @@ internal sealed partial class PowerForgeReleaseService
                 : doctorErrors.Length == 0
                     ? null
                     : string.Join(" ", doctorErrors.Select(static diagnostic => diagnostic.Summary)),
-            ReceiptPath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, plan.ReceiptPath).Replace('\\', '/'),
+            ReceiptPath = PathNormalization.GetRelativePath(plan.ProjectRoot, plan.ReceiptPath).Replace('\\', '/'),
             Versioning = versioning ?? plan.ApprovedVersioning,
             Targets = targets,
             Cleanup = cleanup,

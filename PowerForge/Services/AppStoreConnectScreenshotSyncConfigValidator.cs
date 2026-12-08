@@ -43,7 +43,7 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
             setResults.Add(ValidateSet(set, spec.Quality ?? new AppStoreConnectScreenshotQualitySpec(), baseDirectory));
 
         var approvedFileSha256 = new Dictionary<string, string>(
-            FrameworkCompatibility.GetPathStringComparisonForPath(baseDirectory) == StringComparison.OrdinalIgnoreCase
+            PathComparison.ForPath(baseDirectory) == StringComparison.OrdinalIgnoreCase
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal);
         messages.AddRange(FindDuplicateDisplayTypes(spec.ScreenshotSets));
@@ -418,8 +418,8 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
     {
         var fullLeft = Path.GetFullPath(left);
         var fullRight = Path.GetFullPath(right);
-        var comparison = FrameworkCompatibility.GetPathStringComparisonForPath(fullLeft) == StringComparison.OrdinalIgnoreCase ||
-                         FrameworkCompatibility.GetPathStringComparisonForPath(fullRight) == StringComparison.OrdinalIgnoreCase
+        var comparison = PathComparison.ForPath(fullLeft) == StringComparison.OrdinalIgnoreCase ||
+                         PathComparison.ForPath(fullRight) == StringComparison.OrdinalIgnoreCase
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         return string.Equals(fullLeft, fullRight, comparison);

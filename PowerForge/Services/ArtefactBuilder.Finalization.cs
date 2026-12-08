@@ -12,7 +12,7 @@ public sealed partial class ArtefactBuilder
         IReadOnlyList<ArtefactCopyEntry> copied,
         IEnumerable<string>? mainModuleFiles = null)
     {
-        var files = new HashSet<string>(FrameworkCompatibility.PathComparer);
+        var files = new HashSet<string>(PathComparison.FileSystemAware);
         void Add(string path)
         {
             string fullPath = Path.GetFullPath(path);
@@ -44,6 +44,6 @@ public sealed partial class ArtefactBuilder
                 Add(file);
         }
 
-        return files.OrderBy(path => path, FrameworkCompatibility.PathComparer).ToArray();
+        return files.OrderBy(path => path, PathComparison.FileSystemAware).ToArray();
     }
 }

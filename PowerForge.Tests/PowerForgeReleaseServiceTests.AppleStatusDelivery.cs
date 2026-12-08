@@ -274,7 +274,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 AppId = app.AppStoreConnectAppId,
                 Platform = app.Platform,
                 Configuration = app.Configuration,
-                ProjectPath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
+                ProjectPath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
                 IsWorkspace = app.IsWorkspace,
                 Scheme = app.Scheme,
                 ArchiveVariant = app.ArchiveVariant,
@@ -285,7 +285,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 BuildUploadId = uploadId,
                 UploadPerformed = true,
                 UploadAttestationAttemptId = attempt,
-                ArchivePath = FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/'),
+                ArchivePath = PathNormalization.GetRelativePath(plan.ProjectRoot, app.ArchivePath).Replace('\\', '/'),
                 ArchiveSha256 = new string('A', 64),
                 UploadExecutionSha256 = new string('B', 64)
             }]

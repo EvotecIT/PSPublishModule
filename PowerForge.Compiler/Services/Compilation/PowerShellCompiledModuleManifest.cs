@@ -416,7 +416,7 @@ internal static class PowerShellCompiledModuleManifest
             foreach (var reference in ReadReferencedFiles(current.ManifestPath, includeRootModule: !current.IsRoot))
             {
                 var sourceFile = ResolveContainedPath(rootDirectory, currentDirectory, reference.Path);
-                var relativePath = NormalizeManifestRelativePath(FrameworkCompatibility.GetRelativePath(rootDirectory, sourceFile));
+                var relativePath = NormalizeManifestRelativePath(PathNormalization.GetRelativePath(rootDirectory, sourceFile));
                 if (references.TryGetValue(sourceFile, out var existing))
                 {
                     if (reference.Required && !existing.Required)
@@ -464,7 +464,7 @@ internal static class PowerShellCompiledModuleManifest
             var rootModule = ReadRootModule(manifestPath);
             if (string.IsNullOrWhiteSpace(rootModule))
             {
-                scripts.Add(NormalizeManifestRelativePath(FrameworkCompatibility.GetRelativePath(rootDirectory, manifestPath)));
+                scripts.Add(NormalizeManifestRelativePath(PathNormalization.GetRelativePath(rootDirectory, manifestPath)));
             }
             else
             {
@@ -477,7 +477,7 @@ internal static class PowerShellCompiledModuleManifest
             if (string.IsNullOrWhiteSpace(script))
                 continue;
             var sourceFile = ResolveContainedPath(rootDirectory, manifestDirectory, script);
-            scripts.Add(NormalizeManifestRelativePath(FrameworkCompatibility.GetRelativePath(rootDirectory, sourceFile)));
+            scripts.Add(NormalizeManifestRelativePath(PathNormalization.GetRelativePath(rootDirectory, sourceFile)));
         }
         foreach (var nestedModule in ModuleManifestValueReader.ReadTopLevelModuleReferencePaths(manifestPath, "NestedModules"))
             AddRuntimeModuleReference(nestedModule, manifestDirectory, rootDirectory, scripts, visited);
@@ -499,7 +499,7 @@ internal static class PowerShellCompiledModuleManifest
             return;
 
         var sourceFile = ResolveContainedPath(rootDirectory, manifestDirectory, reference);
-        var relativePath = NormalizeManifestRelativePath(FrameworkCompatibility.GetRelativePath(rootDirectory, sourceFile));
+        var relativePath = NormalizeManifestRelativePath(PathNormalization.GetRelativePath(rootDirectory, sourceFile));
         if (extension.Equals(".psd1", StringComparison.OrdinalIgnoreCase) && File.Exists(sourceFile))
         {
             CollectRuntimeScriptFiles(sourceFile, rootDirectory, includeRootModule: true, scripts, visited);
@@ -547,7 +547,7 @@ internal static class PowerShellCompiledModuleManifest
                 !extension.Equals(".psd1", StringComparison.OrdinalIgnoreCase))
                 continue;
             var referencedPath = ResolveContainedPath(manifestDirectory, reference);
-            scripts.Add(FrameworkCompatibility.GetRelativePath(moduleRoot, referencedPath));
+            scripts.Add(PathNormalization.GetRelativePath(moduleRoot, referencedPath));
             if (!extension.Equals(".psd1", StringComparison.OrdinalIgnoreCase) || !File.Exists(referencedPath))
                 continue;
             var nestedRoot = ReadRootModule(referencedPath);
@@ -555,7 +555,7 @@ internal static class PowerShellCompiledModuleManifest
             {
                 var nestedRootPath = ResolveContainedPath(Path.GetDirectoryName(referencedPath)!, nestedRoot!);
                 if (Path.GetExtension(nestedRootPath).Equals(".psm1", StringComparison.OrdinalIgnoreCase))
-                    scripts.Add(FrameworkCompatibility.GetRelativePath(moduleRoot, nestedRootPath));
+                    scripts.Add(PathNormalization.GetRelativePath(moduleRoot, nestedRootPath));
             }
             CollectRuntimeScriptFiles(referencedPath, moduleRoot, scripts, visited);
         }

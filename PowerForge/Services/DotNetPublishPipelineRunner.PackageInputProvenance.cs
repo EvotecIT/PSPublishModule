@@ -789,7 +789,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 string fullControlledPath = Path.GetFullPath(controlledPath);
                 if (!IsSameOrBelowBuildInputPath(fullControlledPath, controlledPackageRoot))
                     return false;
-                string relative = FrameworkCompatibility.GetRelativePath(
+                string relative = PathNormalization.GetRelativePath(
                     controlledPackageRoot,
                     fullControlledPath);
                 foreach (string packageRoot in _packageRoots)
@@ -823,7 +823,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 if (HasReparsePointBelowRoot(path, root))
                     return false;
 
-                string relative = FrameworkCompatibility.GetRelativePath(root, path)
+                string relative = PathNormalization.GetRelativePath(root, path)
                     .Replace('\\', '/')
                     .Trim('/');
                 string[] segments = relative.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
@@ -1300,7 +1300,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
                 foreach (string actualFile in actualFiles)
                 {
-                    string entryName = normalizedPrefix + FrameworkCompatibility.GetRelativePath(
+                    string entryName = normalizedPrefix + PathNormalization.GetRelativePath(
                             fullDirectory,
                             actualFile)
                         .Replace('\\', '/');

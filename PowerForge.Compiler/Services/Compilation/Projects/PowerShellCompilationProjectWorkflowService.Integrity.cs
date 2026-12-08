@@ -129,7 +129,7 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
         PowerShellCompilationPathSafety.EnsureNoLinks(root, fullPath, "Artifact file traverses a symbolic link or junction.");
         return new QualifiedProjectFile
         {
-            Path = FrameworkCompatibility.GetRelativePath(root, fullPath).Replace('\\', '/'),
+            Path = PathNormalization.GetRelativePath(root, fullPath).Replace('\\', '/'),
             Sha256 = PowerShellCompilationProjectManifestService.ComputeSha256(fullPath),
             Size = new FileInfo(fullPath).Length,
             UnixPermissions = GetPortableUnixPermissions(fullPath)

@@ -270,7 +270,7 @@ public sealed partial class ManagedModuleRepositoryClient
         if (!string.Equals(
                 package,
                 destinationPath,
-                FrameworkCompatibility.GetPathStringComparison(destinationDirectory)) &&
+                PathComparison.ForDirectory(destinationDirectory)) &&
             !ManagedModuleFileComparer.HaveSameContents(package, destinationPath))
         {
             File.Copy(package, destinationPath, overwrite: true);

@@ -370,7 +370,7 @@ public sealed partial class DotNetNuGetClient
 
     private static bool IsSameOrChildDirectory(string candidate, string root)
     {
-        var comparison = FrameworkCompatibility.PathStringComparison();
+        var comparison = PathComparison.Platform;
         var normalizedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var normalizedCandidate = candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         return string.Equals(normalizedCandidate, normalizedRoot, comparison) ||

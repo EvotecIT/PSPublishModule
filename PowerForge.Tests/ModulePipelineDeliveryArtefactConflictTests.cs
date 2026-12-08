@@ -95,7 +95,7 @@ public sealed class ModulePipelineDeliveryArtefactConflictTests
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
         try
         {
-            if (FrameworkCompatibility.GetPathStringComparison(root.FullName) != StringComparison.Ordinal)
+            if (PathComparison.ForDirectory(root.FullName) != StringComparison.Ordinal)
                 return;
 
             const string moduleName = "TestModule";

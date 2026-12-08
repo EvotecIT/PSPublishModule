@@ -148,7 +148,7 @@ internal static partial class ModuleBootstrapperGenerator
 
         try
         {
-            var relative = FrameworkCompatibility.GetRelativePath(fullRoot, fullTarget);
+            var relative = PathNormalization.GetRelativePath(fullRoot, fullTarget);
             if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative) || relative.IndexOf(':') >= 0)
                 return false;
 

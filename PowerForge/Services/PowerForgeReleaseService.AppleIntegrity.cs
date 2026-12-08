@@ -7,7 +7,7 @@ internal sealed partial class PowerForgeReleaseService
         IEnumerable<string> configPaths,
         ICollection<(string Name, string Path, bool IsDirectory)> protectedPaths)
     {
-        var comparer = FrameworkCompatibility.GetPathStringComparisonForPath(projectRoot) == StringComparison.OrdinalIgnoreCase
+        var comparer = PathComparison.ForPath(projectRoot) == StringComparison.OrdinalIgnoreCase
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
         foreach (var configPath in configPaths.Distinct(comparer))
@@ -176,8 +176,8 @@ internal sealed partial class PowerForgeReleaseService
     }
 
     private static StringComparison GetAppleOutputPathComparison(string first, string second)
-        => FrameworkCompatibility.GetPathStringComparisonForPath(first) == StringComparison.OrdinalIgnoreCase ||
-           FrameworkCompatibility.GetPathStringComparisonForPath(second) == StringComparison.OrdinalIgnoreCase
+        => PathComparison.ForPath(first) == StringComparison.OrdinalIgnoreCase ||
+           PathComparison.ForPath(second) == StringComparison.OrdinalIgnoreCase
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 

@@ -496,7 +496,7 @@ internal sealed class AppleReleaseReceiptStore
         };
 
     private static string ToRelativePath(string projectRoot, string path)
-        => FrameworkCompatibility.GetRelativePath(projectRoot, path).Replace('\\', '/');
+        => PathNormalization.GetRelativePath(projectRoot, path).Replace('\\', '/');
 
     private static string ToLowerHex(byte[] value)
         => BitConverter.ToString(value).Replace("-", string.Empty).ToLowerInvariant();

@@ -15,7 +15,7 @@ public sealed partial class DotNetPublishPipelineRunner
         isPackageBacked = false;
         if (IsSameOrBelowBuildInputPath(controlledPath, controlledSourceRoot))
         {
-            string relativePath = FrameworkCompatibility.GetRelativePath(
+            string relativePath = PathNormalization.GetRelativePath(
                 controlledSourceRoot,
                 controlledPath);
             originalPath = Path.GetFullPath(Path.Combine(originalGitRoot, relativePath));

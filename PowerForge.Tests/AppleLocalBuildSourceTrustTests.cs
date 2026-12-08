@@ -219,7 +219,7 @@ public sealed class AppleLocalBuildSourceTrustTests
                         "CasaRay"));
 
             Assert.Contains(
-                FrameworkCompatibility.GetRelativePath(
+                PathNormalization.GetRelativePath(
                     root.FullName,
                     injected.FullName).Replace('\\', '/'),
                 error.Message,

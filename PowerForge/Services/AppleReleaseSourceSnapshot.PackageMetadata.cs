@@ -103,7 +103,7 @@ internal sealed partial class AppleReleaseSourceSnapshot
 
     private void ValidateSwiftPackageMetadataTree(string metadataRoot, IReadOnlyList<string> preparedDirectories)
     {
-        var relativeRoot = FrameworkCompatibility.GetRelativePath(RootPath, metadataRoot).Replace('\\', '/');
+        var relativeRoot = PathNormalization.GetRelativePath(RootPath, metadataRoot).Replace('\\', '/');
         var trackedFiles = Run(
                 _git,
                 RootPath,

@@ -44,7 +44,7 @@ internal sealed class AppleStableDirectoryIdentity
     {
         var currentRequestedPhysicalPath = AppleReleaseArtifactService.ResolvePhysicalPath(
             _requestedPath);
-        var comparison = FrameworkCompatibility.GetPathStringComparisonForPath(Path);
+        var comparison = PathComparison.ForPath(Path);
         if (!Path.Equals(currentRequestedPhysicalPath, comparison))
         {
             throw new InvalidOperationException(

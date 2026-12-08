@@ -152,7 +152,7 @@ internal sealed partial class AppleReleaseSourceSnapshot : IDisposable
     {
         var fullPath = Path.GetFullPath(sourcePath);
         EnsureContained(_sourceProjectRoot, fullPath, "Apple Xcode project path");
-        var relative = FrameworkCompatibility.GetRelativePath(_sourceProjectRoot, fullPath);
+        var relative = PathNormalization.GetRelativePath(_sourceProjectRoot, fullPath);
         var mapped = Path.GetFullPath(Path.Combine(_snapshotProjectRoot, relative));
         EnsureContained(RootPath, mapped, "Apple snapshot project path");
         if (!File.Exists(mapped) && !Directory.Exists(mapped))
@@ -180,7 +180,7 @@ internal sealed partial class AppleReleaseSourceSnapshot : IDisposable
     {
         var fullPath = Path.GetFullPath(sourcePath);
         EnsureContained(_sourceRepositoryRoot, fullPath, "Apple exact-source config path");
-        var relative = FrameworkCompatibility.GetRelativePath(_sourceRepositoryRoot, fullPath);
+        var relative = PathNormalization.GetRelativePath(_sourceRepositoryRoot, fullPath);
         var mapped = Path.GetFullPath(Path.Combine(RootPath, relative));
         EnsureContained(RootPath, mapped, "Apple snapshot config path");
         return mapped;

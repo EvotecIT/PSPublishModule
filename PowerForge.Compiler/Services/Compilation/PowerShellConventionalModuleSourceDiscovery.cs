@@ -86,13 +86,13 @@ internal static class PowerShellConventionalModuleSourceDiscovery
 
         return new PowerShellConventionalModuleSourceDiscoveryResult(
             discovered
-                .OrderBy(path => FrameworkCompatibility.GetRelativePath(sourceRoot, path), StringComparer.OrdinalIgnoreCase)
+                .OrderBy(path => PathNormalization.GetRelativePath(sourceRoot, path), StringComparer.OrdinalIgnoreCase)
                 .ToArray(),
             discoveredDirectories
-                .OrderBy(path => FrameworkCompatibility.GetRelativePath(sourceRoot, path), StringComparer.OrdinalIgnoreCase)
+                .OrderBy(path => PathNormalization.GetRelativePath(sourceRoot, path), StringComparer.OrdinalIgnoreCase)
                 .ToArray(),
             recursiveDirectories
-                .OrderBy(path => FrameworkCompatibility.GetRelativePath(sourceRoot, path), StringComparer.OrdinalIgnoreCase)
+                .OrderBy(path => PathNormalization.GetRelativePath(sourceRoot, path), StringComparer.OrdinalIgnoreCase)
                 .ToArray(),
             loaders.Values.OrderBy(static loader => loader.StartOffset).ToArray());
     }

@@ -55,7 +55,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
             .Select(Path.GetFullPath)
             .Where(path => !PowerShellCompilationPathSafety.PathEquals(path, fullSourcePath))
             .Distinct(PowerShellCompilationPathSafety.PathComparer)
-            .OrderBy(path => FrameworkCompatibility.GetRelativePath(sourceRoot, path), StringComparer.OrdinalIgnoreCase)
+            .OrderBy(path => PathNormalization.GetRelativePath(sourceRoot, path), StringComparer.OrdinalIgnoreCase)
             .ToArray();
         var resourceDependencies = dependencyPlan
             .Where(dependency => dependency.Exists &&
@@ -103,7 +103,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
             PowerShellCompilationPathSafety.EnsureContained(sourceRoot, dependency, $"Packaged dependency '{dependency}' escapes the executable entrypoint root.");
             var fileName = $"Dependency{index:D4}.ps1";
             var target = Path.Combine(dependencyDirectory, fileName);
-            var relativePath = FrameworkCompatibility.GetRelativePath(sourceRoot, dependency).Replace('\\', '/');
+            var relativePath = PathNormalization.GetRelativePath(sourceRoot, dependency).Replace('\\', '/');
             File.Copy(dependency, target, overwrite: false);
             var dependencyHash = ComputeSha256(target);
             VerifyStagedPayload(dependency, relativePath, dependencyHash, inputHashes);
@@ -145,7 +145,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
             dependencySpecs.Add($"        new EmbeddedDependency({PowerShellCSharpLiteral.QuoteString(logicalName)}, {PowerShellCSharpLiteral.QuoteString(dependency.RelativePath)}, {PowerShellCSharpLiteral.QuoteString(resourceHash)}, {GetExecutableUnixMode(target)}),");
         }
         var resourcePaths = scriptDependencies
-            .Select(dependency => FrameworkCompatibility.GetRelativePath(sourceRoot, dependency).Replace('\\', '/'))
+            .Select(dependency => PathNormalization.GetRelativePath(sourceRoot, dependency).Replace('\\', '/'))
             .Concat(resourceDependencies.Select(static dependency => dependency.RelativePath))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();

@@ -468,7 +468,7 @@ public sealed partial class ArtefactBuilder
     }
 
     private static StringComparer CreateCurrentFileSystemPathComparer()
-        => FrameworkCompatibility.PathComparer;
+        => PathComparison.FileSystemAware;
 
     private readonly struct ModulePackageCopyEntry
     {

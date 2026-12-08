@@ -7,7 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$packageIds = @('PowerForge.Compiler', 'PowerForge', 'PowerForge.Modules', 'PowerForge.Versioning')
+$packageIds = @('PowerForge.Compiler', 'PowerForge', 'PowerForge.Modules', 'PowerForge.Versioning', 'PowerForge.Abstractions')
 $compiler = @($Packages | Where-Object {
     [IO.Path]::GetFileName($_) -match '^PowerForge\.Compiler\.[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?\.nupkg$'
 })
@@ -56,6 +56,7 @@ try {
       <package pattern="PowerForge" />
       <package pattern="PowerForge.Modules" />
       <package pattern="PowerForge.Versioning" />
+      <package pattern="PowerForge.Abstractions" />
     </packageSource>
     <packageSource key="nuget.org">
       <package pattern="*" />

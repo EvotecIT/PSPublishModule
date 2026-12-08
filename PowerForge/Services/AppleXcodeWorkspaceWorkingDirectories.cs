@@ -25,7 +25,7 @@ internal static class AppleXcodeWorkspaceWorkingDirectories
         if (args.ChangeType != WatcherChangeTypes.Created && args.ChangeType != WatcherChangeTypes.Changed)
             return false;
         var paths = GetMetadataDirectories(projectPath, isWorkspace);
-        var comparison = FrameworkCompatibility.GetPathStringComparisonForPath(paths[0]);
+        var comparison = PathComparison.ForPath(paths[0]);
         // Creating the allowed metadata folders can also update their existing workspace
         // container's timestamp (notably with Windows directory notifications).
         var workspace = isWorkspace ? projectPath : Path.Combine(projectPath, "project.xcworkspace");

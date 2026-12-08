@@ -74,8 +74,8 @@ internal static class ManagedModuleRepositorySourceComparer
     {
         var probeDirectory = FindExistingDirectory(leftPath) ?? FindExistingDirectory(rightPath);
         return probeDirectory is null
-            ? FrameworkCompatibility.PathStringComparison()
-            : FrameworkCompatibility.GetPathStringComparison(probeDirectory);
+            ? PathComparison.Platform
+            : PathComparison.ForDirectory(probeDirectory);
     }
 
     private static string? FindExistingDirectory(string path)

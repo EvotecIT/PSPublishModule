@@ -45,7 +45,7 @@ internal sealed class BinaryConflictDetectionService
         var assemblyRoot = assemblyRoots.Length == 1 ? assemblyRoots[0] : Path.Combine(root, "Lib");
         var relativeAssemblyRoot = string.Equals(assemblyRoot, root, StringComparison.OrdinalIgnoreCase)
             ? string.Empty
-            : FrameworkCompatibility.GetRelativePath(root, assemblyRoot);
+            : PathNormalization.GetRelativePath(root, assemblyRoot);
         var payloadAssemblies = assemblyRoots
             .SelectMany(EnumerateManagedAssemblies)
             .GroupBy(static asm => asm.SimpleName, StringComparer.OrdinalIgnoreCase)

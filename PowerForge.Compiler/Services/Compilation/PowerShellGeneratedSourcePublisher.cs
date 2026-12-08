@@ -156,7 +156,7 @@ internal static class PowerShellGeneratedSourcePublisher
     }
 
     private static string ToPortableRelativePath(string root, string path)
-        => FrameworkCompatibility.GetRelativePath(root, Path.GetFullPath(path)).Replace('\\', '/');
+        => PathNormalization.GetRelativePath(root, Path.GetFullPath(path)).Replace('\\', '/');
 
     private static GeneratedMethodLocation FindGeneratedMethod(string sourceDirectory, string generatedFile, string generatedName)
     {

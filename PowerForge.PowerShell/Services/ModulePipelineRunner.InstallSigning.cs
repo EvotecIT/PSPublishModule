@@ -147,7 +147,7 @@ public sealed partial class ModulePipelineRunner
                          PowerShellCompilationPathSafety.GetPathComparison(sourcePrefix)))
                      .Distinct(PowerShellCompilationPathSafety.PathComparer))
         {
-            var relativePath = FrameworkCompatibility.GetRelativePath(sourceRoot, sourcePath);
+            var relativePath = PathNormalization.GetRelativePath(sourceRoot, sourcePath);
             var packagePath = Path.GetFullPath(Path.Combine(packageRoot, relativePath));
             PowerShellCompilationPathSafety.EnsureContained(
                 packageRoot,

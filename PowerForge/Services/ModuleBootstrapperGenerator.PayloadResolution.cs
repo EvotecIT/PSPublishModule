@@ -259,7 +259,7 @@ internal static partial class ModuleBootstrapperGenerator
             .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
 
     private static string ToModuleRelativePath(string moduleRoot, string path)
-        => FrameworkCompatibility.GetRelativePath(Path.GetFullPath(moduleRoot), Path.GetFullPath(path)).Replace('\\', '/');
+        => PathNormalization.GetRelativePath(Path.GetFullPath(moduleRoot), Path.GetFullPath(path)).Replace('\\', '/');
 
     /// <summary>Lib folders (relative to the module root) that ship native runtimes for any architecture.</summary>
     private static string[] ResolveNativeRuntimeRoots(string moduleRoot)

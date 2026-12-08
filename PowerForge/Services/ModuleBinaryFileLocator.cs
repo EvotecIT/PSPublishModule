@@ -54,7 +54,7 @@ internal static class ModuleBinaryFileLocator
         {
             if (!expected.Contains(Path.GetFileName(path)))
                 return false;
-            var relative = FrameworkCompatibility.GetRelativePath(directory, path)
+            var relative = PathNormalization.GetRelativePath(directory, path)
                 .Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
             var separator = relative.IndexOf(Path.DirectorySeparatorChar);
             return separator < 0 || ModuleBinaryPayloadLayout.IsSelectablePayloadFolderName(relative.Substring(0, separator));

@@ -75,7 +75,7 @@ public sealed class ModuleBuildPipeline
 
         var hasExplicitStagingPath = !string.IsNullOrWhiteSpace(spec.StagingPath);
         var staging = !hasExplicitStagingPath
-            ? Path.Combine(FrameworkCompatibility.ResolvePhysicalPath(Path.GetTempPath()), "PowerForge", "build", $"{spec.Name}_{Guid.NewGuid():N}")
+            ? Path.Combine(PathLinks.ResolvePhysicalPath(Path.GetTempPath()), "PowerForge", "build", $"{spec.Name}_{Guid.NewGuid():N}")
             : Path.GetFullPath(spec.StagingPath!);
 
         // Persist resolved staging path on the spec. This enables best-effort cleanup even when staging fails mid-copy.
@@ -83,7 +83,7 @@ public sealed class ModuleBuildPipeline
         spec.StagingPath = staging;
 
         if (IsChildPath(staging, source) ||
-            IsChildPath(FrameworkCompatibility.ResolvePhysicalPath(staging), FrameworkCompatibility.ResolvePhysicalPath(source)))
+            IsChildPath(PathLinks.ResolvePhysicalPath(staging), PathLinks.ResolvePhysicalPath(source)))
             throw new InvalidOperationException($"Staging path must not be under SourcePath. SourcePath='{source}', StagingPath='{staging}'.");
 
         if (spec.ReuseStaging)

@@ -308,8 +308,8 @@ public sealed partial class ModulePipelineRunner
     }
 
     private static StringComparison GetPathComparison(string pathA, string pathB)
-        => FrameworkCompatibility.GetPathStringComparisonForPath(pathA) == StringComparison.OrdinalIgnoreCase ||
-           FrameworkCompatibility.GetPathStringComparisonForPath(pathB) == StringComparison.OrdinalIgnoreCase
+        => PathComparison.ForPath(pathA) == StringComparison.OrdinalIgnoreCase ||
+           PathComparison.ForPath(pathB) == StringComparison.OrdinalIgnoreCase
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 

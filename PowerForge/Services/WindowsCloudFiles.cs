@@ -13,7 +13,7 @@ internal static class WindowsCloudFiles
     /// </summary>
     internal static bool IsPlaceholder(string path)
     {
-        if (!FrameworkCompatibility.IsWindows())
+        if (!RuntimePlatform.IsWindows)
             return false;
 
         const uint openReparsePoint = 0x00200000;

@@ -48,7 +48,7 @@ public sealed class AppStoreConnectScreenshotApprovalService
             return new AppStoreConnectScreenshotApprovalEntry
             {
                 ScreenshotDisplayType = set.ScreenshotDisplayType,
-                File = FrameworkCompatibility.GetRelativePath(request.BaseDirectory, file).Replace('\\', '/'),
+                File = PathNormalization.GetRelativePath(request.BaseDirectory, file).Replace('\\', '/'),
                 Sha256 = AppStoreConnectScreenshotSyncConfigValidator.ComputeSha256(file),
                 Width = width,
                 Height = height

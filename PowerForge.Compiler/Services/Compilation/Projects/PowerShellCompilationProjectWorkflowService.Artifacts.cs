@@ -169,7 +169,7 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
                     validated.ArtifactSetSha256,
                     qualifiedDescriptorSha256);
                 var installRoot = context.Resolve($".powerforge/i/{installIdentity}");
-                var primaryRelative = FrameworkCompatibility.GetRelativePath(
+                var primaryRelative = PathNormalization.GetRelativePath(
                     validated.OutputRoot,
                     validated.ArtifactPath).Replace('\\', '/');
                 var installedPrimary = Path.GetFullPath(Path.Combine(installRoot, "artifact", primaryRelative.Replace('/', Path.DirectorySeparatorChar)));
@@ -432,7 +432,7 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
             .OrderBy(static entry => entry.FullName, StringComparer.Ordinal)
             .ToArray();
         var installed = Directory.EnumerateFiles(installRoot, "*", SearchOption.AllDirectories)
-            .Select(path => FrameworkCompatibility.GetRelativePath(installRoot, path).Replace('\\', '/'))
+            .Select(path => PathNormalization.GetRelativePath(installRoot, path).Replace('\\', '/'))
             .OrderBy(static path => path, StringComparer.Ordinal)
             .ToArray();
         if (!entries.Select(static entry => entry.FullName).SequenceEqual(installed, StringComparer.Ordinal))
@@ -471,10 +471,10 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
                 var payload = validated.Files.ToDictionary(static file => file.Path, StringComparer.Ordinal);
                 foreach (var file in Directory.EnumerateFiles(outputRoot, "*", SearchOption.AllDirectories)
                              .Where(path => IsArtifactPayloadFile(path, context, artifact))
-                             .OrderBy(path => FrameworkCompatibility.GetRelativePath(outputRoot, path), StringComparer.Ordinal))
+                             .OrderBy(path => PathNormalization.GetRelativePath(outputRoot, path), StringComparer.Ordinal))
                 {
                     PowerShellCompilationPathSafety.EnsureNoLinks(outputRoot, file, "Artifact package input traverses a symbolic link or junction.");
-                    var relative = FrameworkCompatibility.GetRelativePath(outputRoot, file).Replace('\\', '/');
+                    var relative = PathNormalization.GetRelativePath(outputRoot, file).Replace('\\', '/');
                     var entry = archive.CreateEntry("artifact/" + relative, CompressionLevel.Optimal);
                     entry.LastWriteTime = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
                     WriteArchiveUnixPermissions(entry, payload[relative].UnixPermissions);

@@ -10,7 +10,7 @@ public sealed class ManagedModuleRepositorySourceComparerTests
         var differentCase = Path.Combine(root.Path, "feed");
         Directory.CreateDirectory(source);
 
-        var expected = FrameworkCompatibility.GetPathStringComparison(root.Path) == StringComparison.Ordinal
+        var expected = PathComparison.ForDirectory(root.Path) == StringComparison.Ordinal
             ? false
             : true;
 
@@ -30,7 +30,7 @@ public sealed class ManagedModuleRepositorySourceComparerTests
     [Fact]
     public void Relative_local_sources_follow_platform_directory_separator_semantics()
     {
-        Assert.Equal(FrameworkCompatibility.IsWindows(), ManagedModuleRepositorySourceComparer.Equals(
+        Assert.Equal(RuntimePlatform.IsWindows, ManagedModuleRepositorySourceComparer.Equals(
             "packages/feed",
             @"packages\feed"));
     }

@@ -92,7 +92,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
             .Where(static path => !Path.GetFileName(path).StartsWith(".powerforge-", StringComparison.Ordinal))
             .Concat(nestedInputs).Concat(Directory.EnumerateFiles(packageRoot, "*", SearchOption.AllDirectories))
             .Concat(Directory.EnumerateFiles(Path.Combine(workspace, "obj"), "*", SearchOption.TopDirectoryOnly));
-        return paths.ToDictionary(path => FrameworkCompatibility.GetRelativePath(workspace, path).Replace('\\', '/'), ComputeSha256,
+        return paths.ToDictionary(path => PathNormalization.GetRelativePath(workspace, path).Replace('\\', '/'), ComputeSha256,
             StringComparer.Ordinal);
     }
 

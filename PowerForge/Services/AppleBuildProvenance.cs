@@ -126,7 +126,7 @@ internal static class AppleBuildProvenance
             throw new ArgumentNullException(nameof(inspectBuildGraph));
 
         var root = Path.GetFullPath(sourceRoot);
-        var comparison = FrameworkCompatibility.GetPathStringComparisonForPath(
+        var comparison = PathComparison.ForPath(
             root);
         using var mutationMonitor = new AppleReleaseSourceMutationMonitor(
             root,
@@ -268,7 +268,7 @@ internal static class AppleBuildProvenance
             var directory = pendingDirectories.Pop();
             foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
             {
-                var relativePath = FrameworkCompatibility
+                var relativePath = PathNormalization
                     .GetRelativePath(root, entry)
                     .Replace('\\', '/');
                 if (relativePath.Equals(".git", StringComparison.Ordinal) ||

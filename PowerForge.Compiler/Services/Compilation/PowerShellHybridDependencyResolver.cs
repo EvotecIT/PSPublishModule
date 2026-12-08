@@ -38,7 +38,7 @@ internal static class PowerShellHybridDependencyResolver
                 continue;
             PowerShellCompilationPathSafety.EnsureContained(sourceRoot, dependency, $"Runtime source '{dependency}' escapes the hybrid module source root.");
             PowerShellCompilationPathSafety.EnsureNoLinks(sourceRoot, dependency, $"Runtime source '{dependency}' traverses a symbolic link or junction.");
-            var target = Path.GetFullPath(Path.Combine(moduleDirectory, FrameworkCompatibility.GetRelativePath(sourceRoot, dependency)));
+            var target = Path.GetFullPath(Path.Combine(moduleDirectory, PathNormalization.GetRelativePath(sourceRoot, dependency)));
             PowerShellCompilationPathSafety.EnsureContained(Path.GetFullPath(moduleDirectory), target, $"Dot-source target for '{dependency}' escapes the hybrid module staging root.");
             Directory.CreateDirectory(Path.GetDirectoryName(target) ?? moduleDirectory);
             var transformedContent = contentTransformer?.Invoke(dependency) ??

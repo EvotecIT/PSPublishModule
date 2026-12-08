@@ -146,8 +146,8 @@ internal sealed partial class PowerForgeReleaseService
         return producedArtifactPaths.Any(producedPath =>
         {
             var fullProduced = Path.GetFullPath(producedPath);
-            var comparison = FrameworkCompatibility.GetPathStringComparisonForPath(fullProduced) == StringComparison.OrdinalIgnoreCase ||
-                             FrameworkCompatibility.GetPathStringComparisonForPath(fullCandidate) == StringComparison.OrdinalIgnoreCase
+            var comparison = PathComparison.ForPath(fullProduced) == StringComparison.OrdinalIgnoreCase ||
+                             PathComparison.ForPath(fullCandidate) == StringComparison.OrdinalIgnoreCase
                 ? StringComparison.OrdinalIgnoreCase
                 : StringComparison.Ordinal;
             return string.Equals(fullProduced, fullCandidate, comparison);
@@ -274,8 +274,8 @@ internal sealed partial class PowerForgeReleaseService
     }
 
     private static StringComparison ResolvePathComparison(string firstPath, string secondPath)
-        => FrameworkCompatibility.GetPathStringComparisonForPath(firstPath) == StringComparison.OrdinalIgnoreCase ||
-           FrameworkCompatibility.GetPathStringComparisonForPath(secondPath) == StringComparison.OrdinalIgnoreCase
+        => PathComparison.ForPath(firstPath) == StringComparison.OrdinalIgnoreCase ||
+           PathComparison.ForPath(secondPath) == StringComparison.OrdinalIgnoreCase
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 

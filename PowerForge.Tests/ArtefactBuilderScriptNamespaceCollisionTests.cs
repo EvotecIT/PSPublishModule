@@ -136,7 +136,7 @@ public sealed partial class ArtefactBuilderScriptClosureTests
             segment.Configuration.ScriptName = "tool.ps1";
             var information = CreateFocusedPackagingInformation(includeRoot: "Tool.ps1");
             bool outputIsCaseInsensitive =
-                FrameworkCompatibility.GetPathStringComparisonForPath(outputRoot) == StringComparison.OrdinalIgnoreCase;
+                PathComparison.ForPath(outputRoot) == StringComparison.OrdinalIgnoreCase;
             if (emptyOutput)
                 File.Delete(marker);
 

@@ -706,7 +706,7 @@ Apple Watch (Przemyslaw)   AppleWatch-Przemyslaw.coredevice.local   CF0D62D9-4A
             Path.GetTempPath(), "PowerForge.Tests.CaseRoot", Guid.NewGuid().ToString("N") + "Aa"));
         try
         {
-            if (FrameworkCompatibility.GetPathStringComparisonForPath(root.FullName) !=
+            if (PathComparison.ForPath(root.FullName) !=
                 StringComparison.OrdinalIgnoreCase)
             {
                 return;

@@ -268,7 +268,7 @@ internal static class PowerShellBenchmarkEnvironmentMetadata
         if (string.Equals(
                 outputRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 fullRepositoryRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                FrameworkCompatibility.GetPathStringComparison(fullRepositoryRoot)))
+                PathComparison.ForDirectory(fullRepositoryRoot)))
         {
             throw new InvalidOperationException(
                 "A benchmark output root cannot be the same directory as its source root.");
@@ -276,12 +276,12 @@ internal static class PowerShellBenchmarkEnvironmentMetadata
 
         if (!outputRoot.StartsWith(
                 repositoryPrefix,
-                FrameworkCompatibility.GetPathStringComparison(fullRepositoryRoot)))
+                PathComparison.ForDirectory(fullRepositoryRoot)))
         {
             return arguments.ToArray();
         }
 
-        string relativeOutput = FrameworkCompatibility.GetRelativePath(
+        string relativeOutput = PathNormalization.GetRelativePath(
                 fullRepositoryRoot,
                 outputRoot)
             .Replace(Path.DirectorySeparatorChar, '/')

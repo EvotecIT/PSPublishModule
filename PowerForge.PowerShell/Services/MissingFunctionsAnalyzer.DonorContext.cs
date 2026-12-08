@@ -14,7 +14,7 @@ public sealed partial class MissingFunctionsAnalyzer
            observed.Version == selected.Version &&
            string.Equals(GetModulePrerelease(observed), GetModulePrerelease(selected), StringComparison.OrdinalIgnoreCase) &&
            observed.Guid == selected.Guid &&
-           FrameworkCompatibility.PathComparer.Equals(observed.ModuleBase, selected.ModuleBase);
+           PathComparison.FileSystemAware.Equals(observed.ModuleBase, selected.ModuleBase);
 
     private string? FindDonorContextIssue(
         ScriptBlockAst root,

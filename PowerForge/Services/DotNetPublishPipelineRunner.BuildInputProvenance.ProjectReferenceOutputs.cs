@@ -254,7 +254,7 @@ public sealed partial class DotNetPublishPipelineRunner
     {
         string fullPath = Path.GetFullPath(path);
         string directory = Path.GetDirectoryName(fullPath) ?? fullPath;
-        return FrameworkCompatibility.GetPathStringComparison(directory) ==
+        return PathComparison.ForDirectory(directory) ==
                StringComparison.OrdinalIgnoreCase
             ? fullPath.ToUpperInvariant()
             : fullPath;

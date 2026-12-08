@@ -147,7 +147,7 @@ public sealed class AppleReleaseArtifactServiceTests
         Directory.CreateDirectory(root);
         try
         {
-            if (FrameworkCompatibility.GetPathStringComparison(root) != StringComparison.OrdinalIgnoreCase)
+            if (PathComparison.ForDirectory(root) != StringComparison.OrdinalIgnoreCase)
                 return;
 
             var archiveRoot = Path.Combine(root, "archives");
@@ -448,7 +448,7 @@ public sealed class AppleReleaseArtifactServiceTests
         Directory.CreateDirectory(root);
         try
         {
-            if (FrameworkCompatibility.GetPathStringComparison(root) != StringComparison.Ordinal)
+            if (PathComparison.ForDirectory(root) != StringComparison.Ordinal)
                 return;
             Directory.CreateDirectory(caseVariant);
             var plan = new PowerForgeAppleReleasePlan

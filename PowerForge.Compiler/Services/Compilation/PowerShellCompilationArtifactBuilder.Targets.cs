@@ -185,7 +185,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
             .OrderBy(static path => path, PowerShellCompilationPathSafety.PathComparer)
             .Select(path => new
             {
-                path = FrameworkCompatibility.GetRelativePath(sourceRoot, path).Replace('\\', '/'),
+                path = PathNormalization.GetRelativePath(sourceRoot, path).Replace('\\', '/'),
                 sha256 = ComputeSha256(path)
             }).ToArray();
         var targetPath = Path.Combine(stagingDirectory, artifactName + ".powerforge-target.json");

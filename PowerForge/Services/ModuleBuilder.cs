@@ -1314,7 +1314,7 @@ public sealed partial class ModuleBuilder
                 continue;
             }
 
-            var relative = FrameworkCompatibility.GetRelativePath(publishDir, file);
+            var relative = PathNormalization.GetRelativePath(publishDir, file);
             if (declaredRuntimeRelativePaths.Contains(relative) ||
                 IsExcludedRuntimeBinary(fileName, relative, options))
             {

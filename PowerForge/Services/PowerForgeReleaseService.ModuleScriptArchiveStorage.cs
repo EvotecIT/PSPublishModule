@@ -68,13 +68,13 @@ internal sealed partial class PowerForgeReleaseService
     {
         string canonical = Path.GetFullPath(projectRoot);
         string? fileSystemRoot = Path.GetPathRoot(canonical);
-        if (!string.Equals(canonical, fileSystemRoot, FrameworkCompatibility.PathStringComparison()))
+        if (!string.Equals(canonical, fileSystemRoot, PathComparison.Platform))
         {
             canonical = canonical.TrimEnd(
                 Path.DirectorySeparatorChar,
                 Path.AltDirectorySeparatorChar);
         }
-        if (FrameworkCompatibility.IsWindows())
+        if (RuntimePlatform.IsWindows)
             canonical = canonical.ToUpperInvariant();
 
         using SHA256 sha256 = SHA256.Create();

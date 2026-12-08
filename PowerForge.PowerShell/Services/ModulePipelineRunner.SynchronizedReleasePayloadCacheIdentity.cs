@@ -226,7 +226,7 @@ public sealed partial class ModulePipelineRunner
 
         var fullParentPath = Path.GetFullPath(parentPath);
         var prefix = Path.GetFileName(cachePath) + ".tmp-";
-        var comparison = FrameworkCompatibility.PathStringComparison();
+        var comparison = PathComparison.Platform;
         foreach (var candidatePath in Directory.EnumerateDirectories(
                      fullParentPath,
                      prefix + "*",
@@ -258,7 +258,7 @@ public sealed partial class ModulePipelineRunner
 
         var fullParentPath = Path.GetFullPath(parentPath);
         var prefix = Path.GetFileName(destinationPath) + ".restore-";
-        var comparison = FrameworkCompatibility.PathStringComparison();
+        var comparison = PathComparison.Platform;
         foreach (var candidatePath in Directory.EnumerateFileSystemEntries(
                      fullParentPath,
                      prefix + "*",

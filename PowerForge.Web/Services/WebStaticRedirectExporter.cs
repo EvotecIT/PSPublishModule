@@ -164,6 +164,6 @@ internal static class WebStaticRedirectExporter
         // Empty directories supply no read-only evidence. Refuse ambiguous aliases there.
         if (!Directory.EnumerateFileSystemEntries(existing).Any(path => Path.GetFileName(path).Any(character =>
                 char.ToUpperInvariant(character) != char.ToLowerInvariant(character)))) return false;
-        return FrameworkCompatibility.GetPathStringComparison(existing) == StringComparison.Ordinal;
+        return PathComparison.ForDirectory(existing) == StringComparison.Ordinal;
     }
 }

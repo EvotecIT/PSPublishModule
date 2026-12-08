@@ -208,7 +208,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     remappedValue = string.Empty;
                     return false;
                 }
-                string relativePath = FrameworkCompatibility.GetRelativePath(gitRoot, fullPath);
+                string relativePath = PathNormalization.GetRelativePath(gitRoot, fullPath);
                 string controlledPath = Path.GetFullPath(Path.Combine(controlledSourceRoot, relativePath));
                 if (!IsSameOrBelowBuildInputPath(controlledPath, controlledSourceRoot))
                 {
@@ -541,7 +541,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 return false;
             }
 
-            string relativeProjectPath = FrameworkCompatibility.GetRelativePath(
+            string relativeProjectPath = PathNormalization.GetRelativePath(
                 Path.GetFullPath(gitRoot!),
                 Path.GetFullPath(projectPath));
             controlledProjectPath = Path.GetFullPath(Path.Combine(checkoutRoot, relativeProjectPath));
@@ -617,7 +617,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 if (!IsSameOrBelowBuildInputPath(fullInput, gitRoot!))
                     continue;
 
-                string relativeInput = FrameworkCompatibility.GetRelativePath(gitRoot!, fullInput);
+                string relativeInput = PathNormalization.GetRelativePath(gitRoot!, fullInput);
                 string controlledInput = Path.GetFullPath(Path.Combine(checkoutRoot, relativeInput));
                 if (!IsSameOrBelowBuildInputPath(controlledInput, checkoutRoot))
                 {
@@ -638,7 +638,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 string fullInput = Path.GetFullPath(input);
                 if (!IsSameOrBelowBuildInputPath(fullInput, gitRoot!))
                     continue;
-                string relativeInput = FrameworkCompatibility.GetRelativePath(gitRoot!, fullInput);
+                string relativeInput = PathNormalization.GetRelativePath(gitRoot!, fullInput);
                 string controlledInput = Path.GetFullPath(Path.Combine(checkoutRoot, relativeInput));
                 if (!IsSameOrBelowBuildInputPath(controlledInput, checkoutRoot))
                 {
@@ -684,7 +684,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 }
                 string controlledContextProjectPath = Path.GetFullPath(Path.Combine(
                     checkoutRoot,
-                    FrameworkCompatibility.GetRelativePath(gitRoot!, fullProjectPath)));
+                    PathNormalization.GetRelativePath(gitRoot!, fullProjectPath)));
                 if (!IsSameOrBelowBuildInputPath(controlledContextProjectPath, checkoutRoot) ||
                     !controlledMsBuildInputs.Contains(controlledContextProjectPath))
                 {
@@ -738,7 +738,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 }
                 string controlledContextProjectPath = Path.GetFullPath(Path.Combine(
                     checkoutRoot,
-                    FrameworkCompatibility.GetRelativePath(gitRoot!, context.ProjectPath)));
+                    PathNormalization.GetRelativePath(gitRoot!, context.ProjectPath)));
                 if (!controlledMsBuildInputs.Contains(controlledContextProjectPath))
                 {
                     failureReason = "target guard project context was not an evaluated MSBuild input";
@@ -801,7 +801,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     {
                         importPath = Path.GetFullPath(Path.Combine(
                             checkoutRoot,
-                            FrameworkCompatibility.GetRelativePath(gitRoot!, importPath)));
+                            PathNormalization.GetRelativePath(gitRoot!, importPath)));
                     }
                     if (!File.Exists(importPath) &&
                         IsSameOrBelowBuildInputPath(import, gitRoot!) &&

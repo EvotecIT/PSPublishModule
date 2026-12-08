@@ -43,9 +43,9 @@ public static class PowerShellCompilationReviewFile
             PowerShellCompilationPathSafety.EnsureNoLinksInExistingAncestors(moduleSourceDirectory, linkError);
             PowerShellCompilationPathSafety.EnsureNoLinksInExistingAncestors(fullPath, linkError);
 #endif
-            var sourceDirectory = ComparableDirectory(FrameworkCompatibility.ResolvePhysicalPath(moduleSourceDirectory))
+            var sourceDirectory = ComparableDirectory(PathLinks.ResolvePhysicalPath(moduleSourceDirectory))
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            var physicalDirectory = FrameworkCompatibility.ResolvePhysicalPath(Path.GetDirectoryName(fullPath)!);
+            var physicalDirectory = PathLinks.ResolvePhysicalPath(Path.GetDirectoryName(fullPath)!);
             fullPath = Path.Combine(physicalDirectory, Path.GetFileName(fullPath));
             var comparableDirectory = ComparableDirectory(physicalDirectory);
             if (PowerShellCompilationPathSafety.PathEquals(comparableDirectory, sourceDirectory) ||
@@ -59,7 +59,7 @@ public static class PowerShellCompilationReviewFile
 
     private static string ComparableDirectory(string path)
     {
-        if (!FrameworkCompatibility.IsWindows()) return path;
+        if (!RuntimePlatform.IsWindows) return path;
         // Win32 device and extended DOS/UNC paths can name the same directory.
         if (path.StartsWith(@"\\.\", StringComparison.Ordinal))
             path = @"\\?\" + path.Substring(4);

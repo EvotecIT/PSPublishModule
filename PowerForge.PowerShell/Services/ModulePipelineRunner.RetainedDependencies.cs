@@ -24,7 +24,7 @@ public sealed partial class ModulePipelineRunner
             return satisfiedByRoot;
 
         var candidates = new HashSet<string>(satisfiedByRoot, StringComparer.OrdinalIgnoreCase);
-        var visited = new HashSet<string>(FrameworkCompatibility.PathComparer);
+        var visited = new HashSet<string>(PathComparison.FileSystemAware);
         var manifests = new Stack<string>();
         manifests.Push(result.ManifestPath);
         while (manifests.Count > 0 && candidates.Count > 0)
@@ -38,7 +38,7 @@ public sealed partial class ModulePipelineRunner
                 if (!TryReadStaticManifestModuleReferences(manifestText, property, out _))
                     return Array.Empty<string>();
             }
-            if (!FrameworkCompatibility.PathComparer.Equals(manifest, result.ManifestPath))
+            if (!PathComparison.FileSystemAware.Equals(manifest, result.ManifestPath))
             {
                 // A nested manifest can explicitly import a donor even when its own code is empty.
                 if (!TryReadStaticManifestModuleReferences(manifestText, "RequiredModules", out string[] requirements))
@@ -61,7 +61,7 @@ public sealed partial class ModulePipelineRunner
                 string? path = ResolveManifestScriptPath(Path.GetDirectoryName(manifest)!, reference);
                 if (path is null || !IsSameOrChildPath(result.StagingPath, path) || !File.Exists(path))
                     return Array.Empty<string>();
-                if (FrameworkCompatibility.PathComparer.Equals(path, mergedRootPath) || visited.Contains(path))
+                if (PathComparison.FileSystemAware.Equals(path, mergedRootPath) || visited.Contains(path))
                     continue;
 
                 string extension = Path.GetExtension(path);

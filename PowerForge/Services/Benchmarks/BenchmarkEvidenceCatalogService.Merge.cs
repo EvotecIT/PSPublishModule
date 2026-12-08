@@ -493,7 +493,7 @@ public sealed partial class BenchmarkEvidenceCatalogService
             NormalizeBundleArtifactRelativePath(artifactRelativePath, resultPath);
         string artifactPath = BenchmarkJson.ResolveWritePath(
             Path.Combine(resolvedDirectory, normalizedRelativePath));
-        string relativeToBundle = FrameworkCompatibility.GetRelativePath(
+        string relativeToBundle = PathNormalization.GetRelativePath(
             resolvedDirectory,
             artifactPath);
         if (Path.IsPathRooted(relativeToBundle) ||
@@ -781,7 +781,7 @@ public sealed partial class BenchmarkEvidenceCatalogService
     }
 
     private static StringComparer GetPathComparer(string path)
-        => FrameworkCompatibility.GetPathStringComparison(path) == StringComparison.OrdinalIgnoreCase
+        => PathComparison.ForDirectory(path) == StringComparison.OrdinalIgnoreCase
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
 

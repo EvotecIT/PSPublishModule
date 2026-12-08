@@ -60,13 +60,13 @@ public sealed partial class ModulePipelineRunner
         if (!IsSameOrChildExternalAssetPath(projectRoot, sourceOutputDirectory))
             throw new InvalidOperationException($"External asset output path must be under the module project root to be staged: {sourceOutputDirectory}");
 
-        var relativePath = FrameworkCompatibility.GetRelativePath(projectRoot, sourceOutputDirectory);
+        var relativePath = PathNormalization.GetRelativePath(projectRoot, sourceOutputDirectory);
         var stagingOutputDirectory = Path.Combine(stagingRoot, relativePath);
         if (!IsSameOrChildExternalAssetPath(stagingRoot, stagingOutputDirectory) ||
             string.Equals(
                 Path.GetFullPath(stagingRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 Path.GetFullPath(stagingOutputDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                FrameworkCompatibility.GetPathStringComparison(stagingRoot)))
+                PathComparison.ForDirectory(stagingRoot)))
         {
             throw new InvalidOperationException($"External asset output path cannot resolve to the staging root: {sourceOutputDirectory}");
         }
@@ -80,7 +80,7 @@ public sealed partial class ModulePipelineRunner
         if (!IsSameOrChildExternalAssetPath(projectRoot, sourceFile))
             throw new InvalidOperationException($"External asset manifest path must be under the module project root to be staged: {sourceFile}");
 
-        var relativePath = FrameworkCompatibility.GetRelativePath(projectRoot, sourceFile);
+        var relativePath = PathNormalization.GetRelativePath(projectRoot, sourceFile);
         var destinationFile = Path.Combine(stagingRoot, relativePath);
         var destinationDirectory = Path.GetDirectoryName(destinationFile);
         if (!string.IsNullOrWhiteSpace(destinationDirectory))
@@ -92,7 +92,7 @@ public sealed partial class ModulePipelineRunner
     {
         var root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var candidate = Path.GetFullPath(candidatePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = FrameworkCompatibility.GetPathStringComparison(root);
+        var comparison = PathComparison.ForDirectory(root);
         if (string.Equals(root, candidate, comparison))
             return true;
 

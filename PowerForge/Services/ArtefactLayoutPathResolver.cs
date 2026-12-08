@@ -234,7 +234,7 @@ internal static class ArtefactLayoutPathResolver
         string scriptPath = Path.Combine(
             modulesRoot,
             ResolveScriptName(cfg.ScriptName, moduleName, moduleVersion, preRelease));
-        return FrameworkCompatibility.GetRelativePath(packedRoot, scriptPath)
+        return PathNormalization.GetRelativePath(packedRoot, scriptPath)
             .Replace('\\', '/')
             .TrimStart('/');
     }
@@ -262,7 +262,7 @@ internal static class ArtefactLayoutPathResolver
         string scriptPath = Path.Combine(
             modulesRoot,
             ResolveScriptName(cfg.ScriptName, moduleName, moduleVersion, preRelease));
-        return FrameworkCompatibility.GetRelativePath(outputRoot, scriptPath)
+        return PathNormalization.GetRelativePath(outputRoot, scriptPath)
             .Replace('\\', '/')
             .TrimStart('/');
     }
@@ -336,7 +336,7 @@ internal static class ArtefactLayoutPathResolver
                 $"Packed artefact module paths must resolve under artefact output '{resolvedOutputRoot}', but got '{rooted}'.");
         }
 
-        var relative = FrameworkCompatibility.GetRelativePath(resolvedOutputRoot, rooted);
+        var relative = PathNormalization.GetRelativePath(resolvedOutputRoot, rooted);
         if (string.IsNullOrWhiteSpace(relative) || relative == ".")
             return packedRoot;
 
@@ -446,8 +446,8 @@ internal static class ArtefactLayoutPathResolver
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
         StringComparison comparison =
-            FrameworkCompatibility.GetPathStringComparisonForPath(root) == StringComparison.OrdinalIgnoreCase ||
-            FrameworkCompatibility.GetPathStringComparisonForPath(candidate) == StringComparison.OrdinalIgnoreCase
+            PathComparison.ForPath(root) == StringComparison.OrdinalIgnoreCase ||
+            PathComparison.ForPath(candidate) == StringComparison.OrdinalIgnoreCase
                 ? StringComparison.OrdinalIgnoreCase
                 : StringComparison.Ordinal;
 

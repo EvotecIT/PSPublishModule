@@ -29,7 +29,7 @@ internal sealed class ProjectVersionBindingService
             throw new ArgumentNullException(nameof(resolvedVersions));
 
         var root = Path.GetFullPath(repositoryRoot);
-        var comparison = FrameworkCompatibility.GetPathStringComparison(root);
+        var comparison = PathComparison.ForDirectory(root);
         var comparer = comparison == StringComparison.OrdinalIgnoreCase
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
@@ -122,7 +122,7 @@ internal sealed class ProjectVersionBindingService
             .OrderBy(static pair => pair.Key, comparer)
             .Select(pair => new ProjectVersionBindingFileUpdate(
                 new RepositoryTextFileUpdate(pair.Key, pair.Value.OriginalContent, pair.Value.UpdatedContent),
-                FrameworkCompatibility.GetRelativePath(root, pair.Key),
+                PathNormalization.GetRelativePath(root, pair.Key),
                 pair.Value.BindingCount))
             .ToArray();
     }
@@ -199,7 +199,7 @@ internal sealed class ProjectVersionBindingService
 
     private static void EnsureNoReparsePoints(string root, string candidate, string configuredPath)
     {
-        var relativePath = FrameworkCompatibility.GetRelativePath(root, candidate);
+        var relativePath = PathNormalization.GetRelativePath(root, candidate);
         var segments = relativePath.Split(
             new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
             StringSplitOptions.RemoveEmptyEntries);

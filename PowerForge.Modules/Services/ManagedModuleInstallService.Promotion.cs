@@ -155,7 +155,7 @@ public sealed partial class ManagedModuleInstallService
     }
 
     private static bool IsWindowsDirectorySharingError(Exception exception)
-        => FrameworkCompatibility.IsWindows() && (exception is IOException or UnauthorizedAccessException) &&
+        => RuntimePlatform.IsWindows && (exception is IOException or UnauthorizedAccessException) &&
            (exception.HResult is unchecked((int)0x80070005) or unchecked((int)0x80070020) or unchecked((int)0x80070021));
 
     private static IDisposable AcquirePromotionLock(

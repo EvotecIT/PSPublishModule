@@ -233,7 +233,7 @@ public sealed class ModuleStatePlannerTests
     [Fact]
     public void CreatePlan_DoesNotUseDifferentlyCasedTargetPathOnCaseSensitiveFileSystems()
     {
-        if (FrameworkCompatibility.PathStringComparison() != StringComparison.Ordinal)
+        if (PathComparison.Platform != StringComparison.Ordinal)
             return;
 
         var request = new ModuleStatePlanRequest(

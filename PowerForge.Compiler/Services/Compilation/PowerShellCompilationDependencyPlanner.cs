@@ -184,11 +184,11 @@ public sealed partial class PowerShellCompilationDependencyPlanner
             .Where(static path => !string.IsNullOrWhiteSpace(path))
             .Select(Path.GetFullPath)
             .Distinct(PowerShellCompilationPathSafety.PathComparer)
-            .OrderBy(path => FrameworkCompatibility.GetRelativePath(root, path), StringComparer.OrdinalIgnoreCase)
+            .OrderBy(path => PathNormalization.GetRelativePath(root, path), StringComparer.OrdinalIgnoreCase)
             .ToArray();
         var runtimeGraph = sourceFiles.Where(static path => !string.IsNullOrWhiteSpace(path))
             .Select(Path.GetFullPath).Distinct(PowerShellCompilationPathSafety.PathComparer)
-            .OrderBy(path => FrameworkCompatibility.GetRelativePath(root, path), StringComparer.OrdinalIgnoreCase).ToArray();
+            .OrderBy(path => PathNormalization.GetRelativePath(root, path), StringComparer.OrdinalIgnoreCase).ToArray();
         foreach (var file in compilationGraph)
         {
             AddLocal(
@@ -418,7 +418,7 @@ public sealed partial class PowerShellCompilationDependencyPlanner
                                PowerShellCompilationPathSafety.PathEquals(dependency.SourcePath, fullPath))))
             return;
         var exists = File.Exists(fullPath);
-        var relative = FrameworkCompatibility.GetRelativePath(moduleRoot, fullPath).Replace('\\', '/');
+        var relative = PathNormalization.GetRelativePath(moduleRoot, fullPath).Replace('\\', '/');
         var effectiveDisposition = !exists
             ? required
                 ? PowerShellCompilationDependencyDisposition.Missing

@@ -49,7 +49,7 @@ public sealed partial class ModulePipelineRunner
                 if (exactMatchIndexes.Length == 1 &&
                     !string.Equals(resolvedScripts[exactMatchIndexes[0]], resolved, StringComparison.Ordinal))
                 {
-                    normalizedManifestScripts[index] = FrameworkCompatibility
+                    normalizedManifestScripts[index] = PathNormalization
                         .GetRelativePath(stagingPath, resolvedScripts[exactMatchIndexes[0]])
                         .Replace('\\', '/');
                     manifestChanged = true;
@@ -69,7 +69,7 @@ public sealed partial class ModulePipelineRunner
             {
                 string portableMatch = resolvedScripts[portableMatchIndexes[0]];
                 runtimeHooks.Add(portableMatch);
-                normalizedManifestScripts[index] = FrameworkCompatibility
+                normalizedManifestScripts[index] = PathNormalization
                     .GetRelativePath(stagingPath, portableMatch)
                     .Replace('\\', '/');
                 manifestChanged = true;

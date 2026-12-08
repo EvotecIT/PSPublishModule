@@ -66,7 +66,7 @@ internal sealed partial class CatalogUpdateService
                 DeliveryReleaseId = deliveryReleaseId!, ProfileSha256 = Hash(profilePath),
                 ReleaseConfigSha256 = Hash(releaseConfigPath), Artifacts = prepared.Artifacts,
                 Files = prepared.WingetManifestPaths.Append(prepared.DesktopPackagesPath).ToDictionary(
-                    path => FrameworkCompatibility.GetRelativePath(temporary, path).Replace('\\', '/'), Hash)
+                    path => PathNormalization.GetRelativePath(temporary, path).Replace('\\', '/'), Hash)
             };
             if (resumeFrom is not null)
             {

@@ -25,9 +25,9 @@ public sealed class ModuleStateEstateSafetyTests
         var directoryPath = Path.Combine(root, "Modules", "Prod");
 
         Assert.Equal(
-            FrameworkCompatibility.IsWindows(),
+            RuntimePlatform.IsWindows,
             ModuleStatePathIdentity.Equals(literalBackslashPath, directoryPath));
-        if (FrameworkCompatibility.IsWindows())
+        if (RuntimePlatform.IsWindows)
             Assert.DoesNotContain("\\", ModuleStatePathIdentity.Normalize(literalBackslashPath));
         else
             Assert.Contains("\\", ModuleStatePathIdentity.Normalize(literalBackslashPath));

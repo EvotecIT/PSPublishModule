@@ -5487,7 +5487,7 @@ internal sealed partial class PowerForgeReleaseService
             yield break;
 
         StringComparer candidateComparer =
-            FrameworkCompatibility.GetPathStringComparisonForPath(path) == StringComparison.OrdinalIgnoreCase
+            PathComparison.ForPath(path) == StringComparison.OrdinalIgnoreCase
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal;
         IEnumerable<string> candidateFiles = Directory

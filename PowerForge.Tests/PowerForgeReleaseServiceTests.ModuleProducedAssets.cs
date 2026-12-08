@@ -370,7 +370,7 @@ public sealed partial class PowerForgeReleaseServiceTests
         {
             // The read-only filesystem probe needs an entry to distinguish case behavior.
             File.WriteAllText(Path.Combine(root, "CaseProbe.txt"), string.Empty);
-            if (FrameworkCompatibility.GetPathStringComparison(root) != StringComparison.Ordinal)
+            if (PathComparison.ForDirectory(root) != StringComparison.Ordinal)
                 return;
 
             string producedPath = Path.Combine(root, "Company.Tools.ScriptPacked.zip");

@@ -84,7 +84,7 @@ public sealed partial class AppleDeviceDeploymentService
         var fullProductDirectory = Path.GetFullPath(productDirectory)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var fullAppPath = Path.GetFullPath(appPath);
-        var comparison = FrameworkCompatibility.GetPathStringComparisonForPath(
+        var comparison = PathComparison.ForPath(
             fullProductDirectory);
         if (!fullAppPath.StartsWith(
                 EnsureTrailingDirectorySeparator(fullProductDirectory),

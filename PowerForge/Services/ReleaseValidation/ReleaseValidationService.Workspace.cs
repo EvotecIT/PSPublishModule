@@ -79,7 +79,7 @@ public sealed partial class ReleaseValidationService
         if (spec.Frameworks is null || spec.WindowsFrameworks is null ||
             spec.Frameworks.Concat(spec.WindowsFrameworks).Any(string.IsNullOrWhiteSpace))
             throw new InvalidOperationException("Package consumer frameworks must be nonempty strings.");
-        var frameworks = spec.Frameworks.Concat(FrameworkCompatibility.IsWindows() ? spec.WindowsFrameworks : Array.Empty<string>())
+        var frameworks = spec.Frameworks.Concat(RuntimePlatform.IsWindows ? spec.WindowsFrameworks : Array.Empty<string>())
             .Select(framework => Expand(framework, variables)).Distinct().ToArray();
         if (frameworks.Length == 0 || frameworks.Any(string.IsNullOrWhiteSpace))
             throw new InvalidOperationException("Package consumer requires at least one executable framework.");

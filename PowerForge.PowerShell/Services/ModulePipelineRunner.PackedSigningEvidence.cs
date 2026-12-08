@@ -73,7 +73,7 @@ public sealed partial class ModulePipelineRunner
             .Except(loadedContentFiles, StringComparer.OrdinalIgnoreCase)
             .Except(signing.IncludeInternals == true || plan.Delivery?.Sign == true
                     ? Array.Empty<string>() : context.PromotedDeliveryFilePaths,
-                FrameworkCompatibility.PathComparer)
+                PathComparison.FileSystemAware)
             .ToArray();
         string[] includePatterns = BuildSigningIncludePatterns(signing);
         string[] excludeSubstrings = BuildSigningExcludeSubstrings(
@@ -371,7 +371,7 @@ public sealed partial class ModulePipelineRunner
             .Where(sourcePath => !replaced.Contains(sourcePath))
             .Distinct(PowerShellCompilationPathSafety.PathComparer))
         {
-            var relativePath = FrameworkCompatibility.GetRelativePath(sourceRoot, sourcePath);
+            var relativePath = PathNormalization.GetRelativePath(sourceRoot, sourcePath);
             var targetPath = Path.GetFullPath(Path.Combine(targetRoot, relativePath));
             PowerShellCompilationPathSafety.EnsureContained(
                 targetRoot,

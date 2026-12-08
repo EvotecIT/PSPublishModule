@@ -36,7 +36,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 return null;
             }
 
-            string relativeInput = FrameworkCompatibility.GetRelativePath(
+            string relativeInput = PathNormalization.GetRelativePath(
                     repositoryRoot,
                     fullInput)
                 .Replace('\\', '/')
@@ -64,7 +64,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     ignoredPath.Replace('/', Path.DirectorySeparatorChar)));
                 if (!IsSameOrBelowBuildInputPath(fullIgnoredPath, fullGitRoot))
                     return null;
-                ignoredInputs.Add(FrameworkCompatibility.GetRelativePath(
+                ignoredInputs.Add(PathNormalization.GetRelativePath(
                         fullGitRoot,
                         fullIgnoredPath)
                     .Replace('\\', '/')

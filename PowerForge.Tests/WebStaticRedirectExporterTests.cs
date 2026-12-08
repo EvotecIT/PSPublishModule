@@ -51,7 +51,7 @@ public sealed class WebStaticRedirectExporterTests : IDisposable
     public void ExistingAncestorCaseAliasCannotChangeThePublishedRoute()
     {
         WriteRules(new RedirectSpec { From = "/API/legacy/", To = "/api/reader-ocr/type/" });
-        if (FrameworkCompatibility.GetPathStringComparison(root) == StringComparison.Ordinal)
+        if (PathComparison.ForDirectory(root) == StringComparison.Ordinal)
             Assert.Equal(1, WebStaticRedirectExporter.Export(root, false));
         else
         {
@@ -125,7 +125,7 @@ public sealed class WebStaticRedirectExporterTests : IDisposable
     {
         WriteRules(new RedirectSpec { From = "/Legacy/a/", To = "/api/reader-ocr/type/" },
             new RedirectSpec { From = "/legacy/b/", To = "/api/reader-ocr/type/" });
-        if (FrameworkCompatibility.GetPathStringComparison(root) == StringComparison.Ordinal)
+        if (PathComparison.ForDirectory(root) == StringComparison.Ordinal)
             Assert.Equal(2, WebStaticRedirectExporter.Export(root, false));
         else
         {
@@ -139,7 +139,7 @@ public sealed class WebStaticRedirectExporterTests : IDisposable
     {
         WriteRules(new RedirectSpec { From = "/Legacy/", To = "/api/reader-ocr/type/" },
             new RedirectSpec { From = "/legacy/", To = "/api/reader-ocr/type/" });
-        if (FrameworkCompatibility.GetPathStringComparison(root) == StringComparison.Ordinal)
+        if (PathComparison.ForDirectory(root) == StringComparison.Ordinal)
         {
             Assert.Equal(2, WebStaticRedirectExporter.Export(root, false));
             Assert.True(File.Exists(Path.Combine(root, "Legacy", "index.html")));
@@ -156,7 +156,7 @@ public sealed class WebStaticRedirectExporterTests : IDisposable
     public void CaseOnlyMoveDoesNotBecomeAFalseRedirectLoopOnLinux()
     {
         WriteRules(new RedirectSpec { From = "/api/reader-ocr/TYPE/", To = "/api/reader-ocr/type/" });
-        if (FrameworkCompatibility.GetPathStringComparison(root) == StringComparison.Ordinal)
+        if (PathComparison.ForDirectory(root) == StringComparison.Ordinal)
             Assert.Equal(1, WebStaticRedirectExporter.Export(root, false));
         else
         {

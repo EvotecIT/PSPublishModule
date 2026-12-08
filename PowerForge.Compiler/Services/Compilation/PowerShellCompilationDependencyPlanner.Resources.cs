@@ -56,7 +56,7 @@ public sealed partial class PowerShellCompilationDependencyPlanner
             {
                 var fullPath = Path.GetFullPath(file);
                 if (generatedRoots.Any(root => IsSameOrContained(root, fullPath))) continue;
-                var relative = FrameworkCompatibility.GetRelativePath(moduleRoot, fullPath).Replace('\\', '/');
+                var relative = PathNormalization.GetRelativePath(moduleRoot, fullPath).Replace('\\', '/');
                 inventory.Add(new ResourceCandidate(fullPath, relative, GetConventionDiscovery(relative)));
             }
         }
@@ -73,7 +73,7 @@ public sealed partial class PowerShellCompilationDependencyPlanner
                          .Where(File.Exists))
             {
                 PowerShellCompilationPathSafety.EnsureContained(moduleRoot, explicitFile, $"Included resource '{explicitFile}' escapes the script root.");
-                var relative = FrameworkCompatibility.GetRelativePath(moduleRoot, explicitFile).Replace('\\', '/');
+                var relative = PathNormalization.GetRelativePath(moduleRoot, explicitFile).Replace('\\', '/');
                 inventory.Add(new ResourceCandidate(explicitFile, relative, GetConventionDiscovery(relative)));
             }
             foreach (var directory in explicitRoots)
@@ -84,17 +84,17 @@ public sealed partial class PowerShellCompilationDependencyPlanner
                 {
                     var fullPath = Path.GetFullPath(file);
                     if (generatedRoots.Any(root => IsSameOrContained(root, fullPath))) continue;
-                    var relative = FrameworkCompatibility.GetRelativePath(moduleRoot, fullPath).Replace('\\', '/');
+                    var relative = PathNormalization.GetRelativePath(moduleRoot, fullPath).Replace('\\', '/');
                     inventory.Add(new ResourceCandidate(fullPath, relative, GetConventionDiscovery(relative)));
                 }
             }
             foreach (var pattern in includePatterns.Where(HasWildcards))
             {
-                foreach (var file in EnumerateContainedFiles(moduleRoot, ignoreInaccessible: false, skipGitMetadata: true).Where(file => GlobMatches(pattern, FrameworkCompatibility.GetRelativePath(moduleRoot, file).Replace('\\', '/'))))
+                foreach (var file in EnumerateContainedFiles(moduleRoot, ignoreInaccessible: false, skipGitMetadata: true).Where(file => GlobMatches(pattern, PathNormalization.GetRelativePath(moduleRoot, file).Replace('\\', '/'))))
                 {
                     var fullPath = Path.GetFullPath(file);
                     if (generatedRoots.Any(root => IsSameOrContained(root, fullPath))) continue;
-                    var relative = FrameworkCompatibility.GetRelativePath(moduleRoot, fullPath).Replace('\\', '/');
+                    var relative = PathNormalization.GetRelativePath(moduleRoot, fullPath).Replace('\\', '/');
                     inventory.Add(new ResourceCandidate(fullPath, relative, GetConventionDiscovery(relative)));
                 }
             }
@@ -107,7 +107,7 @@ public sealed partial class PowerShellCompilationDependencyPlanner
         {
             if (inventory.All(candidate => !PowerShellCompilationPathSafety.PathEquals(candidate.FullPath, inferred)))
             {
-                var relative = FrameworkCompatibility.GetRelativePath(moduleRoot, inferred).Replace('\\', '/');
+                var relative = PathNormalization.GetRelativePath(moduleRoot, inferred).Replace('\\', '/');
                 inventory.Add(new ResourceCandidate(inferred, relative, GetConventionDiscovery(relative)));
             }
         }

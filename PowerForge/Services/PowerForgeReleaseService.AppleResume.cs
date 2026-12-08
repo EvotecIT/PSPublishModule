@@ -368,7 +368,7 @@ internal sealed partial class PowerForgeReleaseService
             string.Equals(candidate.Configuration, app.Configuration, StringComparison.OrdinalIgnoreCase) &&
             AppleReleasePathsEqual(
                 candidate.ProjectPath,
-                FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
+                PathNormalization.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
                 plan.ProjectRoot) &&
             string.Equals(candidate.DotNetPublishInstallerId, app.DotNetPublishInstallerId, StringComparison.Ordinal) &&
             candidate.IsWorkspace == app.IsWorkspace &&
@@ -552,7 +552,7 @@ internal sealed partial class PowerForgeReleaseService
            string.Equals(target.Configuration, app.Configuration, StringComparison.OrdinalIgnoreCase) &&
            AppleReleasePathsEqual(
                target.ProjectPath,
-               FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
+               PathNormalization.GetRelativePath(plan.ProjectRoot, app.ProjectPath).Replace('\\', '/'),
                plan.ProjectRoot) &&
            target.IsWorkspace == app.IsWorkspace &&
            string.Equals(target.Scheme, app.Scheme, StringComparison.Ordinal) &&
@@ -600,7 +600,7 @@ internal sealed partial class PowerForgeReleaseService
         return string.Equals(
             left,
             right,
-            FrameworkCompatibility.GetPathStringComparisonForPath(probePath));
+            PathComparison.ForPath(probePath));
     }
 
     private sealed class AppleUploadAttestation

@@ -32,7 +32,7 @@ internal sealed class ModuleInstallOperationLock : IDisposable
         var failures = new List<string>();
         var physicalRootIdentities = new HashSet<string>(StringComparer.Ordinal);
         var resolvedRoots = ModuleInstaller.ResolveDestinationRoots(roots)
-            .OrderBy(static path => path, FrameworkCompatibility.PathComparer)
+            .OrderBy(static path => path, PathComparison.FileSystemAware)
             .ToArray();
         try
         {

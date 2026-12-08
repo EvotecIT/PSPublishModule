@@ -250,7 +250,7 @@ internal static partial class ModuleMergeComposer
         foreach (string path in paths)
         {
             string fullPath = Path.GetFullPath(path);
-            StringComparison pathComparison = FrameworkCompatibility.GetPathStringComparisonForPath(fullPath);
+            StringComparison pathComparison = PathComparison.ForPath(fullPath);
             bool seen = distinct.Any(existing =>
             {
                 StringComparison comparison =

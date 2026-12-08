@@ -123,7 +123,7 @@ public sealed class ManagedModulePublishService
                 if (!string.Equals(
                         packagePath,
                         destinationPath,
-                        FrameworkCompatibility.GetPathStringComparison(outputDirectory)))
+                        PathComparison.ForDirectory(outputDirectory)))
                 {
                     if (!ManagedModuleFileComparer.HaveSameContents(packagePath, destinationPath))
                     {
@@ -277,7 +277,7 @@ public sealed class ManagedModulePublishService
             return string.Equals(
                 outputDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
                 repositoryDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                FrameworkCompatibility.GetPathStringComparison(outputDirectory));
+                PathComparison.ForDirectory(outputDirectory));
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {

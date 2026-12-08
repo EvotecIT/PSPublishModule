@@ -12,7 +12,7 @@ public sealed partial class AppStoreConnectScreenshotSyncService
         if (manifestExpected is null || manifestExpected.Count == 0)
             return releaseExpected;
 
-        var comparer = FrameworkCompatibility.GetPathStringComparisonForPath(baseDirectory) == StringComparison.OrdinalIgnoreCase
+        var comparer = PathComparison.ForPath(baseDirectory) == StringComparison.OrdinalIgnoreCase
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
         var merged = new Dictionary<string, string>(comparer);
@@ -41,7 +41,7 @@ public sealed partial class AppStoreConnectScreenshotSyncService
         for (var index = 0; index < files.Length; index++)
         {
             var file = files[index];
-            var relativePath = FrameworkCompatibility.GetRelativePath(root, file).Replace('\\', '/');
+            var relativePath = PathNormalization.GetRelativePath(root, file).Replace('\\', '/');
             var sha256 = ComputeSha256(file);
             var md5 = ComputeSourceChecksum(file);
             if (hardLinkCounts[index] != 1)

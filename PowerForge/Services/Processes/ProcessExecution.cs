@@ -23,7 +23,7 @@ internal abstract class ProcessExecution : IDisposable
 
     internal static ProcessExecution Create(ProcessStartInfo startInfo, bool ownProcessTree)
         => !ownProcessTree ? new ManagedProcessExecution(startInfo)
-            : FrameworkCompatibility.IsWindows() ? new WindowsOwnedProcessExecution(startInfo)
+            : RuntimePlatform.IsWindows ? new WindowsOwnedProcessExecution(startInfo)
             : new UnixOwnedProcessExecution(startInfo);
 
     internal void WaitForExit(int milliseconds)
@@ -62,7 +62,7 @@ internal abstract class OwnedProcessExecution : ProcessExecution
     {
         // Unix dup2 actions clear CLOEXEC on the selected child descriptors. Keep all
         // original descriptors CLOEXEC so concurrent launches cannot inherit other probes' pipes.
-        var inheritance = FrameworkCompatibility.IsWindows() ? HandleInheritability.Inheritable : HandleInheritability.None;
+        var inheritance = RuntimePlatform.IsWindows ? HandleInheritability.Inheritable : HandleInheritability.None;
         if (StartInfo.RedirectStandardOutput)
         {
             OutputPipe = new AnonymousPipeServerStream(PipeDirection.In, inheritance);

@@ -84,7 +84,7 @@ internal sealed class AppleBuiltAppSnapshot : IDisposable
         var physicalProductDirectory = AppleReleaseArtifactService.ResolvePhysicalPath(
                 expectedProductDirectory!)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = FrameworkCompatibility.GetPathStringComparisonForPath(
+        var comparison = PathComparison.ForPath(
             physicalProductDirectory);
         if (!physicalProductPath.StartsWith(
                 physicalProductDirectory + Path.DirectorySeparatorChar,

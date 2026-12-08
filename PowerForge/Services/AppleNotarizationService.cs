@@ -683,7 +683,7 @@ public sealed partial class AppleNotarizationService
                 var directory = pending.Pop();
                 foreach (var entry in directory.EnumerateFileSystemInfos())
                 {
-                    var relativePath = FrameworkCompatibility.GetRelativePath(artifactPath, entry.FullName)
+                    var relativePath = PathNormalization.GetRelativePath(artifactPath, entry.FullName)
                         .Replace('\\', '/');
                     entries.Add((entry, relativePath));
                     if ((entry.Attributes & FileAttributes.Directory) != 0 &&

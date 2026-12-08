@@ -86,7 +86,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifierTests
                 "artifacts/release.zip",
                 ChecksumDigest);
 
-            StringComparison comparison = FrameworkCompatibility.GetPathStringComparisonForPath(catalog);
+            StringComparison comparison = PathComparison.ForPath(catalog);
             Assert.Equal(comparison == StringComparison.OrdinalIgnoreCase, result);
         }
         finally

@@ -548,7 +548,7 @@ internal static partial class ModuleMergeComposer
 
         var normalizedPath = usingPath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
         var absolutePath = Path.GetFullPath(Path.Combine(sourceDirectory, normalizedPath));
-        var rebased = FrameworkCompatibility.GetRelativePath(moduleRoot, absolutePath).Replace('\\', '/');
+        var rebased = PathNormalization.GetRelativePath(moduleRoot, absolutePath).Replace('\\', '/');
         return rebased.StartsWith(".", System.StringComparison.Ordinal) ? rebased : "./" + rebased;
     }
 

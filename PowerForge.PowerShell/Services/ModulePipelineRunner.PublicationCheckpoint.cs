@@ -134,7 +134,7 @@ public sealed partial class ModulePipelineRunner {
         };
         foreach (string file in build.FinalizedPayloadFiles
             ?? throw new InvalidOperationException("Finalized publication requires an explicit payload inventory.")) {
-            string relative = FrameworkCompatibility.GetRelativePath(build.StagingPath, file);
+            string relative = PathNormalization.GetRelativePath(build.StagingPath, file);
             expected.Add(Path.GetFullPath(Path.Combine(uploadRoot, relative)), original.Hashes[file]);
         }
         var checkpoint = new ReleaseValidationIntegrityCheckpoint([uploadRoot], expected);

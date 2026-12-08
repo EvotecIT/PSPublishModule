@@ -119,7 +119,7 @@ internal sealed partial class RedirectedProcessOutput
     private static Task<int> ReadChunkAsync(Stream stream, byte[] bytes, CancellationToken cancellationToken)
     {
 #if NETFRAMEWORK
-        if (FrameworkCompatibility.IsWindows()) return ReadWindowsPipeChunkAsync(stream, bytes, cancellationToken);
+        if (RuntimePlatform.IsWindows) return ReadWindowsPipeChunkAsync(stream, bytes, cancellationToken);
 #endif
         return stream.ReadAsync(bytes, 0, bytes.Length, cancellationToken);
     }

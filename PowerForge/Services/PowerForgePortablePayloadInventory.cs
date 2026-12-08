@@ -86,7 +86,7 @@ internal static class PowerForgePortablePayloadInventoryCms
             EnsureEvidencePathsAvailable(
                 Path.Combine(outputDirectory, PowerForgePortablePayloadInventory.InventoryFileName),
                 Path.Combine(outputDirectory, PowerForgePortablePayloadInventory.SignatureFileName));
-            string relative = FrameworkCompatibility.GetRelativePath(
+            string relative = PathNormalization.GetRelativePath(
                 Path.GetFullPath(outputDirectory), Path.GetFullPath(archivePath!));
             if (!Path.IsPathRooted(relative) && relative != ".." &&
                 !relative.StartsWith("../", StringComparison.Ordinal) &&

@@ -27,7 +27,7 @@ public sealed class ManagedModuleUninstallServiceTests
     public void ValidateUninstallPlan_accepts_a_target_below_a_filesystem_root()
     {
         using var temporary = new TemporaryDirectory();
-        var physical = FrameworkCompatibility.ResolvePhysicalPath(temporary.Path);
+        var physical = PathLinks.ResolvePhysicalPath(temporary.Path);
         var root = Path.GetPathRoot(physical)!;
         var target = Directory.CreateDirectory(Path.Combine(physical, "Company.Tools", "1.0.0")).FullName;
         var plan = new ManagedModuleUninstallPlan

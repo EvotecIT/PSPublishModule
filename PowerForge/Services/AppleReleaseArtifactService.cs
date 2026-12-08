@@ -108,7 +108,7 @@ internal sealed class AppleReleaseArtifactService
                 File.Delete(fullPath);
             else
                 Directory.Delete(fullPath, recursive: true);
-            removed.Add(FrameworkCompatibility.GetRelativePath(plan.ProjectRoot, fullPath).Replace('\\', '/'));
+            removed.Add(PathNormalization.GetRelativePath(plan.ProjectRoot, fullPath).Replace('\\', '/'));
         }
 
         return new PowerForgeAppleReleaseCleanupReceipt
@@ -302,8 +302,8 @@ internal sealed class AppleReleaseArtifactService
         => Path.GetFullPath(first).Equals(Path.GetFullPath(second), GetPathComparison(first, second));
 
     private static StringComparison GetPathComparison(string first, string second)
-        => FrameworkCompatibility.GetPathStringComparisonForPath(GetComparisonProbePath(first)) == StringComparison.OrdinalIgnoreCase ||
-           FrameworkCompatibility.GetPathStringComparisonForPath(GetComparisonProbePath(second)) == StringComparison.OrdinalIgnoreCase
+        => PathComparison.ForPath(GetComparisonProbePath(first)) == StringComparison.OrdinalIgnoreCase ||
+           PathComparison.ForPath(GetComparisonProbePath(second)) == StringComparison.OrdinalIgnoreCase
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
@@ -391,7 +391,7 @@ internal sealed class AppleReleaseArtifactService
     /// Resolves symbolic links and junctions in every existing path component
     /// so volume selection follows the physical project location.
     /// </summary>
-    internal static string ResolvePhysicalPath(string path) => FrameworkCompatibility.ResolvePhysicalPath(path);
+    internal static string ResolvePhysicalPath(string path) => PathLinks.ResolvePhysicalPath(path);
 
     private static long GigabytesToBytes(double value)
         => value <= 0 ? 0 : checked((long)(value * 1024d * 1024d * 1024d));

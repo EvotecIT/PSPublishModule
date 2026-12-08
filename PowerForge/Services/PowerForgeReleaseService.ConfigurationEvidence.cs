@@ -157,6 +157,6 @@ internal sealed partial class PowerForgeReleaseService
         string fullPath = Path.GetFullPath(path);
         string fullRoot = Path.GetFullPath(root)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return fullPath.StartsWith(fullRoot, FrameworkCompatibility.GetPathStringComparison(root));
+        return fullPath.StartsWith(fullRoot, PathComparison.ForDirectory(root));
     }
 }

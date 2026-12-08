@@ -143,7 +143,7 @@ internal static class AppleBuiltAppResultStore
         var physicalPath = AppleReleaseArtifactService.ResolvePhysicalPath(fullPath);
         if (!fullPath.Equals(
                 physicalPath,
-                FrameworkCompatibility.GetPathStringComparisonForPath(fullPath)))
+                PathComparison.ForPath(fullPath)))
         {
             throw new InvalidOperationException(
                 $"The {description} must not traverse a symbolic link or reparse point: {fullPath}");

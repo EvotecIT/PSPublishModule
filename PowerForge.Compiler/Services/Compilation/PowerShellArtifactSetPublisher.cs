@@ -19,7 +19,7 @@ internal static class PowerShellArtifactSetPublisher
 
     internal static string RebasePath(string path, string stagingDirectory, string outputDirectory)
     {
-        var relativePath = FrameworkCompatibility.GetRelativePath(stagingDirectory, path);
+        var relativePath = PathNormalization.GetRelativePath(stagingDirectory, path);
         if (relativePath.Equals("..", StringComparison.Ordinal) ||
             relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
             relativePath.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal))
@@ -64,7 +64,7 @@ internal static class PowerShellArtifactSetPublisher
         using var publicationLock = AcquirePublicationLock(outputPath, artifactName);
 
         var stagedFiles = Directory.EnumerateFiles(stagingPath, "*", SearchOption.AllDirectories)
-            .OrderBy(path => FrameworkCompatibility.GetRelativePath(stagingPath, path), PowerShellCompilationPathSafety.PathComparer)
+            .OrderBy(path => PathNormalization.GetRelativePath(stagingPath, path), PowerShellCompilationPathSafety.PathComparer)
             .ToArray();
         var stagedEmptyDirectories = Directory.EnumerateDirectories(stagingPath, "*", SearchOption.AllDirectories)
             .Where(static directory => !Directory.EnumerateFileSystemEntries(directory).Any())
@@ -117,7 +117,7 @@ internal static class PowerShellArtifactSetPublisher
                     outputPath,
                     priorFile,
                     $"Previously published artifact file '{priorFile}' traverses a symbolic link or junction.");
-                var relative = FrameworkCompatibility.GetRelativePath(outputPath, priorFile);
+                var relative = PathNormalization.GetRelativePath(outputPath, priorFile);
                 var backup = Path.Combine(backupDirectory, "files", relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
                 File.Move(priorFile, backup);
@@ -130,7 +130,7 @@ internal static class PowerShellArtifactSetPublisher
 
             foreach (var stagedFile in stagedFiles)
             {
-                var relative = FrameworkCompatibility.GetRelativePath(stagingPath, stagedFile);
+                var relative = PathNormalization.GetRelativePath(stagingPath, stagedFile);
                 var target = Path.GetFullPath(Path.Combine(outputPath, relative));
                 PowerShellCompilationPathSafety.EnsureContained(outputPath, target, "A staged artifact file escaped the durable output directory.");
                 EnsureExistingParentHasNoLinks(outputPath, target);
@@ -143,7 +143,7 @@ internal static class PowerShellArtifactSetPublisher
 
             foreach (var stagedDirectory in stagedEmptyDirectories)
             {
-                var relative = FrameworkCompatibility.GetRelativePath(stagingPath, stagedDirectory);
+                var relative = PathNormalization.GetRelativePath(stagingPath, stagedDirectory);
                 var target = Path.GetFullPath(Path.Combine(outputPath, relative));
                 PowerShellCompilationPathSafety.EnsureContained(outputPath, target, "A staged artifact directory escaped the durable output directory.");
                 EnsureExistingParentHasNoLinks(outputPath, target);

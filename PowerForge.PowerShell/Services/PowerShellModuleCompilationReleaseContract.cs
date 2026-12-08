@@ -387,10 +387,10 @@ internal sealed class PowerShellModuleCompilationReleaseContract
                 .Select(static dependency => dependency.SourcePath!))
             .Select(Path.GetFullPath)
             .Distinct(PowerShellCompilationPathSafety.PathComparer)
-            .OrderBy(path => FrameworkCompatibility.GetRelativePath(input.ModuleRoot, path), StringComparer.OrdinalIgnoreCase)
+            .OrderBy(path => PathNormalization.GetRelativePath(input.ModuleRoot, path), StringComparer.OrdinalIgnoreCase)
             .Select(path => new
             {
-                path = FrameworkCompatibility.GetRelativePath(input.ModuleRoot, path).Replace('\\', '/'),
+                path = PathNormalization.GetRelativePath(input.ModuleRoot, path).Replace('\\', '/'),
                 sha256 = ComputeFileSha256(path)
             })
             .ToArray();
@@ -461,7 +461,7 @@ internal sealed class PowerShellModuleCompilationReleaseContract
                 if (excludedFiles.Contains(Path.GetFileName(entry))) continue;
                 files.Add(new
                 {
-                    path = FrameworkCompatibility.GetRelativePath(root, entry).Replace('\\', '/'),
+                    path = PathNormalization.GetRelativePath(root, entry).Replace('\\', '/'),
                     sizeBytes = new FileInfo(entry).Length,
                     sha256 = ComputeFileSha256(entry)
                 });

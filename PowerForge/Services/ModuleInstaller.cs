@@ -249,7 +249,7 @@ public sealed partial class ModuleInstaller
                     validationException);
             }
 
-            foreach (var moduleRoot in installedModuleRoots.Distinct(FrameworkCompatibility.PathComparer))
+            foreach (var moduleRoot in installedModuleRoots.Distinct(PathComparison.FileSystemAware))
             {
                 try
                 {
@@ -540,7 +540,7 @@ public sealed partial class ModuleInstaller
             resolved.Add(NormalizeRootPath(root));
         }
 
-        return resolved.Distinct(FrameworkCompatibility.PathComparer).ToArray();
+        return resolved.Distinct(PathComparison.FileSystemAware).ToArray();
     }
 
     private static string NormalizeRootPath(string root)
@@ -592,7 +592,7 @@ public sealed partial class ModuleInstaller
 
         // Deduplicate
         return list.Select(NormalizeRootPath)
-            .Distinct(FrameworkCompatibility.PathComparer)
+            .Distinct(PathComparison.FileSystemAware)
             .ToArray();
     }
 

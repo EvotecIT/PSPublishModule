@@ -516,7 +516,7 @@ public sealed class DocumentationBinaryMetadataContractTests
         {
             // An empty directory has no evidence of its case semantics. Probe after the
             // sibling entries exist, when case-insensitive filesystems alias these paths.
-            if (FrameworkCompatibility.GetPathStringComparison(root) != StringComparison.Ordinal)
+            if (PathComparison.ForDirectory(root) != StringComparison.Ordinal)
                 return;
 
             var primary = Path.Combine(primaryDirectory, "Owner-help.xml");

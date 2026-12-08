@@ -100,7 +100,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             Assert.Contains("archive", exception.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("case-insensitive", exception.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Equal("preserve-existing-artefact", File.ReadAllText(packedPath));
-            if (FrameworkCompatibility.GetPathStringComparisonForPath(root) == StringComparison.Ordinal)
+            if (PathComparison.ForPath(root) == StringComparison.Ordinal)
                 Assert.False(File.Exists(scriptArchivePath));
         }
         finally

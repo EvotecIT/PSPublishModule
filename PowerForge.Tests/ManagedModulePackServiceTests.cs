@@ -564,7 +564,7 @@ public sealed class ManagedModulePackServiceTests
     [Fact]
     public async Task Publish_existing_package_copies_to_case_distinct_output_on_case_sensitive_file_system()
     {
-        if (FrameworkCompatibility.PathStringComparison() != StringComparison.Ordinal)
+        if (PathComparison.Platform != StringComparison.Ordinal)
             return;
 
         using var root = new TemporaryDirectory();
@@ -593,7 +593,7 @@ public sealed class ManagedModulePackServiceTests
     [Fact]
     public async Task Publish_existing_package_keeps_case_distinct_output_and_repository_on_case_sensitive_file_system()
     {
-        if (FrameworkCompatibility.PathStringComparison() != StringComparison.Ordinal)
+        if (PathComparison.Platform != StringComparison.Ordinal)
             return;
 
         using var root = new TemporaryDirectory();

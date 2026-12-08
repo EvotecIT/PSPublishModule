@@ -70,7 +70,7 @@ internal sealed class AppleDerivedDataBuildRoot : IDisposable
             "fresh DerivedData build root");
         if (!buildDirectory.Path.Equals(
                 Path.GetFullPath(buildPath),
-                FrameworkCompatibility.GetPathStringComparisonForPath(buildPath)))
+                PathComparison.ForPath(buildPath)))
         {
             throw new InvalidOperationException(
                 $"The fresh DerivedData build root must not traverse a symbolic link or reparse point: {buildPath}");
@@ -108,7 +108,7 @@ internal sealed class AppleDerivedDataBuildRoot : IDisposable
         var physicalPath = AppleReleaseArtifactService.ResolvePhysicalPath(fullPath);
         if (!fullPath.Equals(
                 physicalPath,
-                FrameworkCompatibility.GetPathStringComparisonForPath(fullPath)))
+                PathComparison.ForPath(fullPath)))
         {
             throw new InvalidOperationException(
                 $"The fresh DerivedData build root must not traverse a symbolic link or reparse point: {fullPath}");

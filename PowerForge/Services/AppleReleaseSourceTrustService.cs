@@ -494,7 +494,7 @@ internal sealed partial class AppleReleaseSourceTrustService
             .Select(File.ReadAllText)
             .ToArray();
         var synchronizedRoots = ResolveSynchronizedRoots(metadataPaths);
-        var relativeProjectRoot = FrameworkCompatibility.GetRelativePath(repositoryRoot, projectRoot).Replace('\\', '/');
+        var relativeProjectRoot = PathNormalization.GetRelativePath(repositoryRoot, projectRoot).Replace('\\', '/');
         var arguments = new List<string> { "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--" };
         arguments.Add(string.IsNullOrWhiteSpace(relativeProjectRoot) || relativeProjectRoot == "."
             ? "."
@@ -539,7 +539,7 @@ internal sealed partial class AppleReleaseSourceTrustService
         IReadOnlyCollection<string> metadata,
         IReadOnlyCollection<string> synchronizedRoots)
     {
-        var relative = FrameworkCompatibility.GetRelativePath(projectRoot, fullPath).Replace('\\', '/');
+        var relative = PathNormalization.GetRelativePath(projectRoot, fullPath).Replace('\\', '/');
         var fileName = Path.GetFileName(fullPath);
         var extension = Path.GetExtension(fullPath);
         if (synchronizedRoots.Any(root => IsPathAtOrWithin(fullPath, root)))
@@ -589,7 +589,7 @@ internal sealed partial class AppleReleaseSourceTrustService
             {
                 throw new InvalidOperationException(
                     $"{name} changed after it was validated against the exact source commit: " +
-                    FrameworkCompatibility.GetRelativePath(repositoryRoot, candidate).Replace('\\', '/'));
+                    PathNormalization.GetRelativePath(repositoryRoot, candidate).Replace('\\', '/'));
             }
             ValidateSourceLevelIncludes(
                 repositoryRoot,
@@ -601,7 +601,7 @@ internal sealed partial class AppleReleaseSourceTrustService
             return;
         }
 
-        var relative = FrameworkCompatibility.GetRelativePath(repositoryRoot, candidate).Replace('\\', '/');
+        var relative = PathNormalization.GetRelativePath(repositoryRoot, candidate).Replace('\\', '/');
         var repositoryProof = ReadTrackedRepositoryProof(repositoryRoot, candidate, recursive: false);
         if (!repositoryProof.IndexEntries.TryGetValue(candidate, out var tracked))
             throw new InvalidOperationException($"{name} must be tracked at the exact source commit: {relative}");

@@ -20,8 +20,8 @@ public sealed partial class ManagedModuleRestoreService(ILogger logger)
         var requirementsPath = Path.GetFullPath(request.RequirementsPath);
         var lockPath = Path.GetFullPath(request.LockPath);
         var destination = ManagedModuleInstallRootResolver.Resolve(ManagedModuleInstallScope.Custom, customRoot: request.Destination);
-        if (FrameworkCompatibility.PathComparer.Equals(FrameworkCompatibility.ResolvePhysicalPath(requirementsPath),
-                                                       FrameworkCompatibility.ResolvePhysicalPath(lockPath)))
+        if (PathComparison.FileSystemAware.Equals(PathLinks.ResolvePhysicalPath(requirementsPath),
+                                                       PathLinks.ResolvePhysicalPath(lockPath)))
             throw new ArgumentException("The requirements and lock file must use different paths.");
         RequireOutsideDestination(requirementsPath, destination);
         RequireOutsideDestination(lockPath, destination);

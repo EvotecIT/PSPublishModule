@@ -153,7 +153,7 @@ public sealed partial class ArtefactBuilder
             modules.ToArray(),
             copied.ToArray(),
             evidencePaths,
-            FrameworkCompatibility.GetRelativePath(outputRoot, scriptPath));
+            PathNormalization.GetRelativePath(outputRoot, scriptPath));
     }
 
     private ArtefactBuildResult BuildScriptPacked(
@@ -274,7 +274,7 @@ public sealed partial class ArtefactBuilder
                 finalizedPayloadFiles,
                 manifestRuntimePreamble,
                 clearDestination: true);
-            entryPointRelativePath = FrameworkCompatibility.GetRelativePath(tempRoot, scriptPath);
+            entryPointRelativePath = PathNormalization.GetRelativePath(tempRoot, scriptPath);
             modules.Add(new ArtefactModuleEntry(moduleName, isMainModule: true, version: moduleVersion, path: scriptRoot));
 
             AddRequiredModules(cfg, requiredRoot, requiredModules, modules);

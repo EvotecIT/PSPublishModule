@@ -37,7 +37,7 @@ public sealed partial class ReleaseValidationService
             var values = new Dictionary<string, string>(variables, StringComparer.OrdinalIgnoreCase)
             {
                 ["Version"] = package.Version, ["WorkRoot"] = workspace.Root,
-                ["ToolPath"] = Path.Combine(toolRoot, spec.CommandName + (FrameworkCompatibility.IsWindows() ? ".exe" : string.Empty))
+                ["ToolPath"] = Path.Combine(toolRoot, spec.CommandName + (RuntimePlatform.IsWindows ? ".exe" : string.Empty))
             };
             if (manifestInstall)
                 await RunCommandAsync(new ReleaseCommandValidation
@@ -64,7 +64,7 @@ public sealed partial class ReleaseValidationService
                     continue;
                 }
                 var childEnvironment = new Dictionary<string, string?>(environment,
-                    FrameworkCompatibility.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                    RuntimePlatform.IsWindows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
                 foreach (var pair in command.Environment) childEnvironment[pair.Key] = pair.Value is null ? null : Expand(pair.Value, values);
                 var localTool = manifestInstall && string.Equals(command.FileName, "{ToolPath}", StringComparison.OrdinalIgnoreCase);
                 var workingDirectory = command.WorkingDirectory is null ? workspace.Root : Resolve(command.WorkingDirectory, values);
@@ -73,7 +73,7 @@ public sealed partial class ReleaseValidationService
                     // dotnet tool run discovers its manifest from the working directory; it has no manifest-path option.
                     var resolvedDirectory = workingDirectory.TrimEnd(Path.DirectorySeparatorChar);
                     if (!string.Equals(resolvedDirectory, workspace.Root.TrimEnd(Path.DirectorySeparatorChar),
-                            FrameworkCompatibility.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                            RuntimePlatform.IsWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                         throw new InvalidOperationException($"{command.Name}: manifest tool probes must use the default working directory or {{WorkRoot}}. Disable IncludeManifestInstall for a tool-path-only probe with another working directory.");
                 }
                 await RunCommandAsync(new ReleaseCommandValidation

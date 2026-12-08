@@ -50,8 +50,8 @@ internal sealed class ExternalAssetPreparationService
             ? Path.Combine(outputRoot, "manifest.json")
             : ResolveProjectPath(projectRoot, configuration.ManifestPath!);
         EnsureSameOrChildPath(projectRoot, manifestPath, $"External asset '{name}' ManifestPath");
-        EnsureManifestFilePath(outputRoot, manifestPath, $"External asset '{name}' ManifestPath", FrameworkCompatibility.GetPathStringComparison(projectRoot));
-        EnsureManifestDoesNotOverwriteProjectFile(outputRoot, manifestPath, $"External asset '{name}' ManifestPath", FrameworkCompatibility.GetPathStringComparison(projectRoot));
+        EnsureManifestFilePath(outputRoot, manifestPath, $"External asset '{name}' ManifestPath", PathComparison.ForDirectory(projectRoot));
+        EnsureManifestDoesNotOverwriteProjectFile(outputRoot, manifestPath, $"External asset '{name}' ManifestPath", PathComparison.ForDirectory(projectRoot));
         var manifestDirectory = Path.GetDirectoryName(manifestPath) ?? outputRoot;
         var files = configuration.Files ?? Array.Empty<ExternalAssetFileConfiguration>();
 
@@ -61,7 +61,7 @@ internal sealed class ExternalAssetPreparationService
         var fileResults = new List<ExternalAssetFilePreparationResult>();
         var manifestFiles = new List<ExternalAssetManifestFile>();
         var effectiveTimeout = timeout ?? TimeSpan.FromMinutes(5);
-        var outputPathComparison = FrameworkCompatibility.GetPathStringComparison(outputRoot);
+        var outputPathComparison = PathComparison.ForDirectory(outputRoot);
         var resolvedFiles = ResolveFiles(outputRoot, manifestPath, outputPathComparison, files, $"external asset '{name}'");
 
         Directory.CreateDirectory(outputRoot);
@@ -113,7 +113,7 @@ internal sealed class ExternalAssetPreparationService
             return;
 
         var projectFullPath = Path.GetFullPath(projectRoot);
-        var pathComparison = FrameworkCompatibility.GetPathStringComparison(projectFullPath);
+        var pathComparison = PathComparison.ForDirectory(projectFullPath);
         var pathComparer = GetPathStringComparer(pathComparison);
         var occupiedPaths = new Dictionary<string, string>(pathComparer);
         var ownedOutputDirectories = new List<ExternalAssetOwnedDirectory>();
@@ -170,7 +170,7 @@ internal sealed class ExternalAssetPreparationService
 
         var sha256 = ComputeSha256(file.TargetPath);
         ValidateSha256(file.TargetPath, sha256, file.ExpectedSha256);
-        var manifestPath = FrameworkCompatibility.GetRelativePath(manifestDirectory, file.TargetPath)
+        var manifestPath = PathNormalization.GetRelativePath(manifestDirectory, file.TargetPath)
             .Replace('\\', '/');
 
         return new ExternalAssetFilePreparationResult(
@@ -252,7 +252,7 @@ internal sealed class ExternalAssetPreparationService
         if (!File.Exists(sourcePath))
             throw new FileNotFoundException($"External asset source file was not found: {sourcePath}", sourcePath);
 
-        if (SamePath(sourcePath, targetPath, FrameworkCompatibility.GetPathStringComparison(Path.GetDirectoryName(targetPath) ?? projectRoot)))
+        if (SamePath(sourcePath, targetPath, PathComparison.ForDirectory(Path.GetDirectoryName(targetPath) ?? projectRoot)))
             return;
 
         MaterializeFileSource(sourcePath, targetPath);
@@ -398,13 +398,13 @@ internal sealed class ExternalAssetPreparationService
 
     private static void EnsureSameOrChildPath(string rootPath, string candidatePath, string label)
     {
-        if (!IsSameOrChildPath(rootPath, candidatePath, FrameworkCompatibility.GetPathStringComparison(rootPath)))
+        if (!IsSameOrChildPath(rootPath, candidatePath, PathComparison.ForDirectory(rootPath)))
             throw new InvalidOperationException($"{label} must resolve inside project root '{rootPath}'.");
     }
 
     private static void EnsureChildPath(string rootPath, string candidatePath, string label)
     {
-        if (SamePath(rootPath, candidatePath, FrameworkCompatibility.GetPathStringComparison(rootPath)))
+        if (SamePath(rootPath, candidatePath, PathComparison.ForDirectory(rootPath)))
             throw new InvalidOperationException($"{label} must resolve to a child path under project root '{rootPath}'.");
     }
 

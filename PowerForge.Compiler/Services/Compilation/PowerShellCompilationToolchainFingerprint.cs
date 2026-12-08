@@ -129,9 +129,9 @@ internal static class PowerShellCompilationToolchainFingerprint
         {
             Append(builder, Path.GetFileName(root));
             foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
-                         .OrderBy(path => FrameworkCompatibility.GetRelativePath(root, path), StringComparer.Ordinal))
+                         .OrderBy(path => PathNormalization.GetRelativePath(root, path), StringComparer.Ordinal))
             {
-                var relative = FrameworkCompatibility.GetRelativePath(root, path).Replace('\\', '/');
+                var relative = PathNormalization.GetRelativePath(root, path).Replace('\\', '/');
                 Append(builder, relative);
                 Append(builder, ComputeFileSha256(path));
             }

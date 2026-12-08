@@ -111,7 +111,7 @@ internal static class PowerShellCommandRegionSemanticBinder
             var directory = Path.GetDirectoryName(Path.GetFullPath(document.Path))!;
             var selected = Path.GetFullPath(Path.Combine(directory,
                 fact!.RelativePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar)));
-            guardedDotSource = FrameworkCompatibility.GetRelativePath(directory, selected).Replace('\\', '/');
+            guardedDotSource = PathNormalization.GetRelativePath(directory, selected).Replace('\\', '/');
         }
         region = new PowerShellBoundCommandRegionStatement(PowerShellSourceParser.GetSpan(document, pipeline.Extent),
             pipeline.Extent.Text, Array.Empty<PowerShellBoundCommandRegionArgument>(),

@@ -46,7 +46,7 @@ internal sealed class ReleaseChangelog
                 "Use headings at the same Markdown level and include {Version} in SectionFormat.");
 
         string path = ResolvePath(root, configuration.Path);
-        string label = FrameworkCompatibility.GetRelativePath(root, path);
+        string label = PathNormalization.GetRelativePath(root, path);
         if (!File.Exists(path))
             throw new ReleasePreflightException($"Changelog {label} is missing.", "Create the file or correct the changelog Path.");
         byte[] original = File.ReadAllBytes(path);
@@ -104,7 +104,7 @@ internal sealed class ReleaseChangelog
         string path = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, relativePath));
         for (string? current = path; current is not null; current = System.IO.Path.GetDirectoryName(current))
         {
-            if (string.Equals(current, root, FrameworkCompatibility.PathStringComparison()))
+            if (string.Equals(current, root, PathComparison.Platform))
                 return path;
             if ((File.Exists(current) || Directory.Exists(current)) &&
                 (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
