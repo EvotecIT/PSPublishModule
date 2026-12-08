@@ -215,8 +215,8 @@ public sealed partial class NewCfxTopologyCommand : PSCmdlet {
 Each public property becomes a parameter named like its fluent method, documented with the property's summary. That
 summary is C# XML documentation: it reaches `Get-Help` when the module builds its help with PowerForge, which reads the
 XML documentation file (`GenerateDocumentationFile`). Type mapping: a bool is a
-switch, a settings object takes the object itself or a hashtable whose keys are its properties (nested hashtables for
-nested settings; an unknown key is an error that lists the valid ones), a collection takes an array, and anything else
+switch, a settings object takes the object itself or a hashtable whose keys are its properties (a getter-only one takes
+only the hashtable; nested hashtables for nested settings; an unknown key is an error that lists the valid ones), a collection takes an array, and anything else
 takes the property's type. `ApplyParameters(model)` copies only the parameters the caller bound, so unbound ones keep the model's defaults;
 hashtable values are converted with PowerShell's own rules.
 
@@ -255,12 +255,14 @@ public sealed partial class NewQRCodeWiFiCommand : ModelCommand<QrPayloadData> {
 ```
 
 - Factory parameters come first, in order, as positional parameters, documented with their `<param>` text. Required ones
-  are mandatory; optional ones keep their default when not bound. A `bool` is a switch, never mandatory: leaving it off
-  passes `false`. A nullable value type, `bool?` included, stays nullable, an argument that accepts null allows `$null`,
-  and `IEnumerable<T>` takes an array.
+  are mandatory and still take `''` and `@()`; optional ones keep their default when not bound. A `bool` is a switch,
+  never mandatory: leaving it off passes its default, which is `false` unless the argument declares another. A nullable
+  value type, `bool?` included, stays nullable, an argument that accepts null allows `$null`, and `IEnumerable<T>` takes
+  an array.
 - When the model also has a public parameterless constructor and every constructor argument has a settable property of
-  the same name, the arguments are optional: with all of them bound the constructor is called, otherwise the model comes
-  from the parameterless constructor and the bound ones are set as properties.
+  the same name, the arguments are optional. When every argument without a default (bools included) is bound, the
+  widest constructor is called, with the defaults of any unbound ones; otherwise the model comes from the parameterless
+  constructor, which keeps its own property defaults, and the bound ones are set as properties.
 - A constructor parameter replaces the property parameter with the same name. A static method builds its result from its
   parameters only, so the type's properties don't become parameters.
 - The generator writes `NewModel()`, which calls the factory (and, for a constructor, applies the other bound

@@ -38,6 +38,7 @@ public sealed class FluentCmdletFactoryTests {
                 public List<string> Tags { get; }
                 public string? Note { get; set; }
                 public Border Border { get; set; } = new();
+                public Border Frame { get; } = new();
             }
 
             public sealed class Border {
@@ -84,6 +85,8 @@ public sealed class FluentCmdletFactoryTests {
                 public static string Steps(params List<int> steps) => steps.Count + " steps";
 
                 public static string Groups(params string[][] groups) => groups.Length + " groups";
+
+                public static string Grids(params int[][,] grids) => grids.Length + " grids";
 
                 public static string Maybe(bool? enabled) => enabled?.ToString() ?? "unset";
 
@@ -158,6 +161,11 @@ public sealed class FluentCmdletFactoryTests {
             [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Tags))]
             [Cmdlet(VerbsCommon.New, "Tags")]
             public sealed partial class NewTagsCommand : ModelCommand<string> {
+            }
+
+            [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Grids))]
+            [Cmdlet(VerbsCommon.New, "Grids")]
+            public sealed partial class NewGridsCommand : ModelCommand<string> {
             }
 
             [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Groups))]
@@ -253,6 +261,7 @@ public sealed class FluentCmdletFactoryTests {
         Assert.Equal(new[] { "Title:0:True", "Width:1:False", "Tags:2:False" }, shape);
         Assert.Contains("/// <summary>The card title.</summary>", generated);
         Assert.Contains("/// <summary>Columns the card spans.</summary>", generated);
+        Assert.Contains("Sets Frame. Takes a hashtable of Border properties.</summary>", generated);
     }
 
     [Fact]
@@ -312,12 +321,15 @@ public sealed class FluentCmdletFactoryTests {
             New-Maybe -Enabled $null
             New-Maybe $false
             New-Framed -Border $null
+            New-Grids
+            Join-Values @() 1 2
+            New-Size ''
             """);
 
         string[] output = powerShell.Invoke().Select(item => item.ToString()).ToArray();
 
         Assert.Empty(powerShell.Streams.Error);
-        Assert.Equal(new[] { "a:none", "b:3", "three", "True", "False", "<x>", "<y>", "auto", "4", ";", "a,b;", "0 steps", "0 groups", "unset", "False", "none" }, output);
+        Assert.Equal(new[] { "a:none", "b:3", "three", "True", "False", "<x>", "<y>", "auto", "4", ";", "a,b;", "0 steps", "0 groups", "unset", "False", "none", "0 grids", "three", ":3" }, output);
     }
 
     [Fact]

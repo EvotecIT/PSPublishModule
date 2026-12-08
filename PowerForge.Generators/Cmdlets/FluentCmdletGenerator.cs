@@ -191,7 +191,8 @@ namespace PowerForge.Generators.Cmdlets {
                 }
                 string help = Sentence(property);
                 if (settings != null) {
-                    help += " Takes a " + settings.Name + " or a hashtable of its properties.";
+                    // A getter-only settings property can only be configured, so it takes a hashtable alone.
+                    help += IsSettable(property) ? " Takes a " + settings.Name + " or a hashtable of its properties." : " Takes a hashtable of " + settings.Name + " properties.";
                 }
                 _parameters.Append("        /// <summary>").Append(help).Append("</summary>\n")
                     .Append("        [").Append(Automation).Append("Parameter]\n")
@@ -325,7 +326,7 @@ namespace PowerForge.Generators.Cmdlets {
                     + indent + "    object setting = " + value + " is " + Automation + "PSObject wrapped ? wrapped.BaseObject : " + value + ";\n"
                     + indent + "    if (setting is " + type + " typed) { " + assign + " }\n"
                     + indent + "    else if (setting is global::System.Collections.IDictionary map) { " + configure + " }\n"
-                    + indent + "    else { throw new global::System.ArgumentException(\"-\" + " + path + " + \" takes a " + settings.Name + " or a hashtable of its properties.\"); }\n"
+                    + indent + "    else { throw new global::System.ArgumentException(\"-\" + " + path + " + \" takes " + (IsSettable(property) ? "a " + settings.Name + " or a hashtable of its properties" : "a hashtable of " + settings.Name + " properties") + ".\"); }\n"
                     + indent + "}\n";
             }
 
@@ -439,7 +440,7 @@ namespace PowerForge.Generators.Cmdlets {
                             value = Escape(name) + ".IsPresent";
                             optional = true;
                         } else if (item != null) {
-                            parameterType = item.ToDisplayString(Format) + "[]";
+                            parameterType = _compilation.CreateArrayTypeSymbol(item).ToDisplayString(Format);
                             value = Escape(name);
                         } else {
                             // A nullable value type stays nullable, so -Width $null reaches the factory as null.
@@ -451,6 +452,9 @@ namespace PowerForge.Generators.Cmdlets {
                             .Append("        [").Append(Automation).Append("Parameter(Position = ").Append(index).Append(optional ? string.Empty : ", Mandatory = true").Append(")]\n")
                             // PowerShell refuses $null for a mandatory parameter unless it allows it.
                             .Append(AcceptsNull(parameter) ? "        [" + Automation + "AllowNull]\n" : string.Empty)
+                            // Mandatory alone would also refuse '' and @(), which the factory accepts.
+                            .Append(!optional && parameter.Type.SpecialType == SpecialType.System_String ? "        [" + Automation + "AllowEmptyString]\n" : string.Empty)
+                            .Append(!optional && item != null ? "        [" + Automation + "AllowEmptyCollection]\n" : string.Empty)
                             .Append("        public ").Append(parameterType).Append(' ').Append(Escape(name)).Append(" { get; set; }\n\n");
                     }
                     // Each argument is cast to the factory's own parameter type, so the call reaches the chosen overload and a
