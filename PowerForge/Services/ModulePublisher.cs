@@ -17,7 +17,7 @@ public sealed partial class ModulePublisher
     private readonly RepositoryPublisher _repositoryPublisher;
     private readonly PSResourceGetClient _psResourceGet;
     private readonly PowerShellGetClient _powerShellGet;
-    private readonly GitHubReleasePublisher _gitHub;
+    private readonly IGitHubReleasePublisher? _gitHub;
     private readonly PowerShellGalleryVersionFeedClient _powerShellGalleryFeed;
     private readonly RequiredModuleRepositoryPublisher _requiredModuleRepositoryPublisher;
     private readonly RequiredModuleRepositoryValidator _requiredModuleRepositoryValidator;
@@ -44,7 +44,7 @@ public sealed partial class ModulePublisher
     private readonly Action<TimeSpan, CancellationToken>? _repositoryRetryDelay;
 
     internal ModulePublisher(ILogger logger, IPowerShellRunner runner, HttpClient? client, IProcessRunner? processRunner = null,
-        Action<TimeSpan, CancellationToken>? repositoryRetryDelay = null)
+        Action<TimeSpan, CancellationToken>? repositoryRetryDelay = null, IGitHubReleasePublisher? gitHubPublisher = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         if (runner is null) throw new ArgumentNullException(nameof(runner));
@@ -58,7 +58,7 @@ public sealed partial class ModulePublisher
         _managedRepositoryClient = new ManagedModuleRepositoryClient(_logger, client);
         _managedRequiredModuleRepositoryValidator = new ManagedRequiredModuleRepositoryValidator(_logger, _managedRepositoryClient);
         _powerShellGet = new PowerShellGetClient(runner, _logger);
-        _gitHub = new GitHubReleasePublisher(_logger);
+        _gitHub = gitHubPublisher;
         _powerShellGalleryFeed = new PowerShellGalleryVersionFeedClient(_logger, client);
         _repositoryRetryDelay = repositoryRetryDelay;
     }
@@ -758,9 +758,11 @@ public sealed partial class ModulePublisher
         string checksumCatalog = WriteDirectGitHubChecksumCatalog(selected, assets);
         assets = assets.Concat(new[] { checksumCatalog }).ToArray();
 
+        var gitHub = _gitHub ?? throw new InvalidOperationException(
+            "GitHub release publishing needs a GitHub release publisher; create the module publisher with one.");
         _logger.Info($"Publishing GitHub release {owner}/{repo} tag '{tag}' with {assets.Length} asset(s)");
         remotePublishAttempted?.Invoke();
-        var created = _gitHub.PublishRelease(CreateGitHubReleaseRequest(publish, plan, assets, gitHubProgress));
+        var created = gitHub.PublishRelease(CreateGitHubReleaseRequest(publish, plan, assets, gitHubProgress));
 
         var releaseUrl = string.IsNullOrWhiteSpace(created.HtmlUrl)
             ? $"https://github.com/{owner}/{repo}/releases/tag/{tag}"
