@@ -2423,7 +2423,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             process.WaitForExit();
             Assert.True(process.ExitCode == 0, $"mklink /J failed: {output}{error}");
 
-            Assert.True(DotNetPublishPipelineRunner.HasReparsePointBelowRoot(
+            Assert.True(PathLinks.HasReparsePointBelowRoot(
                 Path.Combine(junction, "publish.json"),
                 root));
         }

@@ -109,7 +109,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 }
                 // Everything besides the selected SDK must belong to this private
                 // checkout/cache. An absolute import into the mutable source is rejected.
-                if (!IsSameOrBelowBuildInputPath(path, outputRoot) || HasReparsePointBelowRoot(path, outputRoot))
+                if (!IsSameOrBelowBuildInputPath(path, outputRoot) || PathLinks.HasReparsePointBelowRoot(path, outputRoot))
                 {
                     failureReason = $"controlled context imports a file outside its private checkout/cache: '{path}'.";
                     return false;

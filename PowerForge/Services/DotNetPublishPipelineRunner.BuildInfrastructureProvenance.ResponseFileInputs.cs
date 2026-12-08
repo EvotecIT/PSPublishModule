@@ -292,7 +292,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (isControlledInput is not null)
             return isControlledInput(inputPath);
         return (!File.Exists(inputPath) && !Directory.Exists(inputPath)) ||
-               !HasReparsePointBelowRoot(inputPath, taskInputAllowedRoot);
+               !PathLinks.HasReparsePointBelowRoot(inputPath, taskInputAllowedRoot);
     }
 
     private static bool IsControlledCompilerResponseFileOutputOperand(

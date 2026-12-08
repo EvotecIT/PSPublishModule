@@ -180,7 +180,7 @@ public sealed partial class DotNetPublishPipelineRunner
             {
                 if (!File.Exists(path) ||
                     !IsSameOrBelowBuildInputPath(path, checkoutRoot) ||
-                    HasReparsePointBelowRoot(path, checkoutRoot))
+                    PathLinks.HasReparsePointBelowRoot(path, checkoutRoot))
                 {
                     failureReason = $"controlled input is missing, linked, or outside checkout: '{Path.GetFileName(path)}'";
                     return false;

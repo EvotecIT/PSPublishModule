@@ -807,7 +807,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         IsSameOrBelowBuildInputPath(import, gitRoot!) &&
                         IsGeneratedBuildInfrastructurePath(import, generatedImportRoots) &&
                         File.Exists(import) &&
-                        !HasReparsePointBelowRoot(import, gitRoot!) &&
+                        !PathLinks.HasReparsePointBelowRoot(import, gitRoot!) &&
                         HasSinglePhysicalLink(import) &&
                         IsGuardInertGeneratedImportWrapper(import))
                     {
@@ -818,7 +818,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     }
                     if (File.Exists(importPath) &&
                         IsSameOrBelowBuildInputPath(importPath, checkoutRoot) &&
-                        HasReparsePointBelowRoot(importPath, checkoutRoot))
+                        PathLinks.HasReparsePointBelowRoot(importPath, checkoutRoot))
                     {
                         failureReason = "target guard import was linked outside the controlled checkout";
                         return false;

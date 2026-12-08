@@ -50,7 +50,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     allowedRoot,
                     out string inputPath) ||
                 (isControlledInput is null
-                    ? !File.Exists(inputPath) || HasReparsePointBelowRoot(inputPath, allowedRoot)
+                    ? !File.Exists(inputPath) || PathLinks.HasReparsePointBelowRoot(inputPath, allowedRoot)
                     : !isControlledInput(inputPath)))
             {
                 return false;
@@ -182,7 +182,7 @@ public sealed partial class DotNetPublishPipelineRunner
                             return false;
                     }
                     else if ((File.Exists(inputPath) || Directory.Exists(inputPath)) &&
-                             HasReparsePointBelowRoot(inputPath, taskInputAllowedRoot))
+                             PathLinks.HasReparsePointBelowRoot(inputPath, taskInputAllowedRoot))
                     {
                         return false;
                     }

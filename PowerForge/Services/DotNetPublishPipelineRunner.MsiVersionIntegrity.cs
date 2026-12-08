@@ -368,7 +368,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     continue;
                 return true;
             }
-            if (HasReparsePointBelowRoot(fullPath, gitRoot))
+            if (PathLinks.HasReparsePointBelowRoot(fullPath, gitRoot))
                 return true;
             if (!capturedUntrackedPaths.Contains(relative!) &&
                 ReadGitRawText(gitRoot, $"ls-files --error-unmatch -- {QuoteLiteralGitPath(relative!)}") is null)
@@ -450,7 +450,7 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             return false;
         }
-        return !HasReparsePointBelowRoot(fullDirectory, fullGitRoot, reparsePointCache);
+        return !PathLinks.HasReparsePointBelowRoot(fullDirectory, fullGitRoot, reparsePointCache);
     }
 
     private static bool IsBuildSourceInputAdmitted(
@@ -462,71 +462,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string fullPath = Path.GetFullPath(path);
         if (ToGitRelativeExclusion(projectRoot, gitRoot, fullPath) is null)
             return false;
-        return !HasReparsePointBelowRoot(fullPath, gitRoot, reparsePointCache);
-    }
-
-    internal static bool HasReparsePointBelowRoot(string path, string root)
-        => HasReparsePointBelowRoot(
-            path,
-            root,
-            new Dictionary<string, bool>(
-                IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
-
-    private static bool HasReparsePointBelowRoot(
-        string path,
-        string root,
-        Dictionary<string, bool> cache)
-    {
-        string current = Path.GetFullPath(path);
-        string boundary = Path.GetFullPath(root)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        var traversed = new List<string>();
-
-        while (!string.Equals(
-                   current.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                   boundary,
-                   comparison))
-        {
-            if (cache.TryGetValue(current, out bool cached))
-            {
-                foreach (string traversedPath in traversed)
-                    cache[traversedPath] = cached;
-                return cached;
-            }
-
-            traversed.Add(current);
-            try
-            {
-                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                {
-                    foreach (string traversedPath in traversed)
-                        cache[traversedPath] = true;
-                    return true;
-                }
-            }
-            catch
-            {
-                foreach (string traversedPath in traversed)
-                    cache[traversedPath] = true;
-                return true;
-            }
-
-            string? parent = Path.GetDirectoryName(current);
-            if (string.IsNullOrWhiteSpace(parent) || string.Equals(parent, current, comparison))
-            {
-                foreach (string traversedPath in traversed)
-                    cache[traversedPath] = true;
-                return true;
-            }
-            current = parent;
-        }
-
-        foreach (string traversedPath in traversed)
-            cache[traversedPath] = false;
-        return false;
+        return !PathLinks.HasReparsePointBelowRoot(fullPath, gitRoot, reparsePointCache);
     }
 
     internal static IEnumerable<string> EnumerateGeneratedProvenancePaths(

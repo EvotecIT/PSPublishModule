@@ -91,7 +91,7 @@ public sealed partial class DotNetPublishPipelineRunner
         Func<string, string[]?> readLines)
     {
         if ((File.Exists(inputPath) || Directory.Exists(inputPath)) &&
-            HasReparsePointBelowRoot(inputPath, taskInputAllowedRoot))
+            PathLinks.HasReparsePointBelowRoot(inputPath, taskInputAllowedRoot))
         {
             return false;
         }
@@ -124,7 +124,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     taskInputAllowedRoot,
                     out string loadedInputPath) &&
                 (File.Exists(loadedInputPath) || Directory.Exists(loadedInputPath)) &&
-                HasReparsePointBelowRoot(loadedInputPath, taskInputAllowedRoot))
+                PathLinks.HasReparsePointBelowRoot(loadedInputPath, taskInputAllowedRoot))
             {
                 return false;
             }

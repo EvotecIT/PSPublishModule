@@ -820,7 +820,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 // The configured cache root may be an alias to relocated storage. Trust comes
                 // from the pinned archive hash and byte comparison below, not its location.
                 // Links inside the package remain outside the accepted extraction contract.
-                if (HasReparsePointBelowRoot(path, root))
+                if (PathLinks.HasReparsePointBelowRoot(path, root))
                     return false;
 
                 string relative = PathNormalization.GetRelativePath(root, path)
