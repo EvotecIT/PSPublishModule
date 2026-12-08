@@ -26,13 +26,13 @@ internal sealed class WingetSubmissionService
         PowerForgeReleaseWingetOptions winget,
         IReadOnlyList<PowerForgeWingetManifestArtifact> manifests,
         string configDirectory,
-        PowerForgeReleaseRequest request)
+        IPowerForgeWingetSubmissionRequest request)
         => CreatePlan(winget, manifests, configDirectory, request, out _);
 
     /// <summary>Checks GitHub authentication using the exact token retained in the submission plan, without submitting.</summary>
     public async Task<PowerForgeWingetSubmissionPlan> PlanAuthenticatedAsync(
         PowerForgeReleaseWingetOptions winget, IReadOnlyList<PowerForgeWingetManifestArtifact> manifests,
-        string configDirectory, PowerForgeReleaseRequest request, CancellationToken cancellationToken = default)
+        string configDirectory, IPowerForgeWingetSubmissionRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var plan = CreatePlan(winget, manifests, configDirectory, request, out var token);
@@ -55,7 +55,7 @@ internal sealed class WingetSubmissionService
 
     private PowerForgeWingetSubmissionPlan CreatePlan(
         PowerForgeReleaseWingetOptions winget, IReadOnlyList<PowerForgeWingetManifestArtifact> manifests,
-        string configDirectory, PowerForgeReleaseRequest request, out string? token)
+        string configDirectory, IPowerForgeWingetSubmissionRequest request, out string? token)
     {
         if (winget is null)
             throw new ArgumentNullException(nameof(winget));
@@ -180,7 +180,7 @@ internal sealed class WingetSubmissionService
     private static PowerForgeWingetSubmissionEntryPlan BuildEntry(
         PowerForgeReleaseWingetOptions winget,
         PowerForgeReleaseWingetSubmissionOptions submission,
-        PowerForgeReleaseRequest request,
+        IPowerForgeWingetSubmissionRequest request,
         PowerForgeWingetManifestArtifact manifest,
         PowerForgeWingetSubmissionMode mode,
         string? token)
@@ -251,7 +251,7 @@ internal sealed class WingetSubmissionService
 
     private static void AddCommonSubmissionArguments(
         PowerForgeReleaseWingetSubmissionOptions submission,
-        PowerForgeReleaseRequest request,
+        IPowerForgeWingetSubmissionRequest request,
         PowerForgeWingetManifestArtifact manifest,
         List<string> args,
         List<string> redacted,
@@ -297,7 +297,7 @@ internal sealed class WingetSubmissionService
 
     private static string? ResolveToken(
         PowerForgeReleaseWingetSubmissionOptions submission,
-        PowerForgeReleaseRequest request,
+        IPowerForgeWingetSubmissionRequest request,
         string configDirectory)
     {
         if (!string.IsNullOrWhiteSpace(request.WingetSubmitToken))
