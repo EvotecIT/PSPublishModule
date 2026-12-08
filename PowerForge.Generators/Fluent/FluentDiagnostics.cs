@@ -26,7 +26,7 @@ namespace PowerForge.Generators.Fluent {
 
         internal static readonly DiagnosticDescriptor ReservedParameter = new DiagnosticDescriptor(
             "PFF006", "Cmdlet parameter name is reserved",
-            "'{0}.{1}' would become parameter -{2}, which PowerShell or the cmdlet base class already uses; rename it with [Fluent(\"Name\")] or mark it [NoFluent]",
+            "'{0}.{1}' would become parameter -{2}, which PowerShell or the cmdlet base class already uses; rename it with [Fluent(\"Name\")], mark it [NoFluent], or declare the parameter under another name{3}",
             Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
         internal static readonly DiagnosticDescriptor InvalidCmdlet = new DiagnosticDescriptor(
@@ -108,6 +108,16 @@ namespace PowerForge.Generators.Fluent {
         internal static readonly DiagnosticDescriptor ScopeInvalid = new DiagnosticDescriptor(
             "PFF026", "[FluentScope] cannot be generated",
             "[FluentScope] on '{0}' cannot be generated: {1}",
+            Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+        internal static readonly DiagnosticDescriptor MissingDocumentation = new DiagnosticDescriptor(
+            "PFF027", "Referenced model has no documentation",
+            "'{0}' comes from '{1}', whose XML documentation file was not found, so its parameters would have no help; ship the documentation file next to the assembly (GenerateDocumentationFile) or reference a build that has it",
+            Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+        internal static readonly DiagnosticDescriptor InvalidFactory = new DiagnosticDescriptor(
+            "PFF028", "[FluentCmdlet] factory cannot be used",
+            "[FluentCmdlet] on '{0}': {1}",
             Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
     }
 }

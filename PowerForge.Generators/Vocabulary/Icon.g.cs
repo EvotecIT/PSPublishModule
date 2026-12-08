@@ -44,7 +44,11 @@ namespace PowerForge.Vocabulary {
             return icon;
         }
 
-        /// <summary>Reads an icon key, ignoring case. An empty value is <see cref="None"/>.</summary>
+        /// <summary>
+        /// Reads an icon key, ignoring case. A catalog name in PascalCase, such as <c>FileText</c> or <c>my-pack:FileText</c>,
+        /// reads as the key <c>file-text</c>, so catalog names work where keys do; an icon that starts lowercase or has a
+        /// hyphen, such as <c>macOS</c>, is a key and is only lowercased. An empty value is <see cref="None"/>.
+        /// </summary>
         /// <param name="value">The key.</param>
         /// <param name="icon">The icon, when the key is valid.</param>
         /// <returns>Whether the key is valid.</returns>
@@ -53,7 +57,15 @@ namespace PowerForge.Vocabulary {
             if (string.IsNullOrWhiteSpace(value)) {
                 return value != null;
             }
-            string key = value.Trim().ToLowerInvariant();
+            // The pack before ':' is only lowercased. The icon after it is a catalog name, split into words, when it starts
+            // with a capital letter and has no hyphen (FileText); any other icon is a key, only lowercased (macOS, fiLe-text).
+            string trimmed = value.Trim();
+            int start = trimmed.IndexOf(':') + 1;
+            string name = trimmed.Substring(start);
+            if (name.Length > 0 && char.IsUpper(name[0]) && name.IndexOf('-') < 0) {
+                trimmed = trimmed.Substring(0, start) + Kebab(name);
+            }
+            string key = trimmed.ToLowerInvariant();
             int separator = key.IndexOf(':');
             if (separator != key.LastIndexOf(':') || separator == 0 || separator == key.Length - 1) {
                 return false;
@@ -65,6 +77,23 @@ namespace PowerForge.Vocabulary {
             }
             icon = new Icon(key);
             return true;
+        }
+
+        // A hyphen goes where a lowercase letter or digit meets an uppercase letter: FileText becomes File-Text.
+        private static string Kebab(string value) {
+            global::System.Text.StringBuilder builder = null;
+            for (int index = 1; index < value.Length; index++) {
+                if (char.IsUpper(value[index]) && char.IsLetterOrDigit(value[index - 1]) && !char.IsUpper(value[index - 1])) {
+                    if (builder == null) {
+                        builder = new global::System.Text.StringBuilder(value.Length + 4).Append(value, 0, index);
+                    }
+                    builder.Append('-');
+                }
+                if (builder != null) {
+                    builder.Append(value[index]);
+                }
+            }
+            return builder == null ? value : builder.ToString();
         }
 
         /// <inheritdoc />

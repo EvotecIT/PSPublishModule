@@ -4,4 +4,20 @@
         <PowerForgeFluentFactory>$(PowerForgeFluentFactory.Replace(';', ','))</PowerForgeFluentFactory>
         <PowerForgeVocabulary>$(PowerForgeVocabulary.Replace(';', ','))</PowerForgeVocabulary>
     </PropertyGroup>
+
+    <!--
+      The compiler gives symbols from referenced assemblies no XML documentation, so cmdlet parameters generated from an
+      engine's models would have no help. Pass each reference's documentation file (Name.xml beside Name.dll) to the
+      generators. Framework references are left out. Set PowerForgeReferenceDocumentation to false to turn it off.
+    -->
+    <Target Name="PowerForgeReferenceDocumentation" AfterTargets="ResolveAssemblyReferences" BeforeTargets="CoreCompile"
+            Condition="'$(PowerForgeReferenceDocumentation)' != 'false'">
+        <ItemGroup>
+            <_PowerForgeReferenceDocumentation Include="@(ReferencePath->'%(RootDir)%(Directory)%(Filename).xml')"
+                                               Condition="'%(ReferencePath.FrameworkReferenceName)' == '' and '%(ReferencePath.ReferenceSourceTarget)' != ''" />
+            <_PowerForgeReferenceDocumentation Include="@(ReferencePath->'%(RootDir)%(Directory)%(Filename).xml')"
+                                               Condition="'%(ReferencePath.FrameworkReferenceName)' == '' and '%(ReferencePath.NuGetPackageId)' != ''" />
+            <AdditionalFiles Include="@(_PowerForgeReferenceDocumentation)" Condition="Exists('%(FullPath)')" />
+        </ItemGroup>
+    </Target>
 </Project>

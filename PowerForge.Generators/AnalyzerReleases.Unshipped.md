@@ -26,3 +26,5 @@ PFF023 | PowerForge.Fluent | Info | Scope keyword replaces a forwarded method
 PFF024 | PowerForge.Fluent | Error | Scope builder has the wrong shape
 PFF025 | PowerForge.Fluent | Error | Scope type name is already used
 PFF026 | PowerForge.Fluent | Error | [FluentScope] cannot be generated
+PFF027 | PowerForge.Fluent | Error | Referenced model has no documentation
+PFF028 | PowerForge.Fluent | Error | [FluentCmdlet] factory cannot be used

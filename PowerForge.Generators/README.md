@@ -215,17 +215,62 @@ public sealed partial class NewCfxTopologyCommand : PSCmdlet {
 Each public property becomes a parameter named like its fluent method, documented with the property's summary. That
 summary is C# XML documentation: it reaches `Get-Help` when the module builds its help with PowerForge, which reads the
 XML documentation file (`GenerateDocumentationFile`). Type mapping: a bool is a
-switch, a settings object takes a hashtable whose keys are its properties (nested hashtables for nested settings; an
-unknown key is an error that lists the valid ones), a collection takes an array, and anything else takes the property's
-type. `ApplyParameters(model)` copies only the parameters the caller bound, so unbound ones keep the model's defaults;
+switch, a settings object takes the object itself or a hashtable whose keys are its properties (a getter-only one takes
+only the hashtable; nested hashtables for nested settings; an unknown key is an error that lists the valid ones), a collection takes an array, and anything else
+takes the property's type. `ApplyParameters(model)` copies only the parameters the caller bound, so unbound ones keep the model's defaults;
 hashtable values are converted with PowerShell's own rules.
 
 - `Include` and `Exclude` choose the properties; an unknown name is PFF009.
 - A `[Parameter]` the cmdlet declares itself replaces the generated one and keeps its validation, completers and help.
   When its type fits the property, `ApplyParameters` still copies it, so an existing cmdlet adopts the attribute without
   losing anything.
+- A declared parameter also takes the place of a generated one named like one of its `[Alias]` values. That is the way
+  round a property or constructor argument named like a reserved word: declare `-Event` with `[Alias("Events")]`.
 - A name PowerShell or the cmdlet base class already uses is PFF006; a cmdlet that is not partial, or a project without a
   PowerShell reference, is PFF007.
+- The model can come from a referenced assembly, such as an engine package. The compiler gives referenced symbols no
+  documentation, so the package's build targets pass each reference's XML documentation file (`Name.xml` beside
+  `Name.dll`, framework references left out) to the generator as an additional file, and parameter help comes from it.
+  A referenced model without one is PFF027, so a cmdlet never ships with empty help. Set
+  `PowerForgeReferenceDocumentation` to `false` to stop passing the files.
+
+### Constructors and factory methods
+
+`Constructor = true` also turns the model's public constructor (the one with the most parameters) into parameters, and
+`Method = "Name"` does the same for a public static method of the model's type (the overload with the most parameters):
+
+```csharp
+public abstract class ModelCommand<T> : PSCmdlet {
+    protected abstract T NewModel();
+    protected override void EndProcessing() => WriteObject(NewModel());
+}
+
+[FluentCmdlet(typeof(Card), Constructor = true)]
+[Cmdlet(VerbsCommon.New, "Card")]
+public sealed partial class NewCardCommand : ModelCommand<Card> { }
+
+[FluentCmdlet(typeof(QrPayloads), Method = nameof(QrPayloads.Wifi))]
+[Cmdlet(VerbsCommon.New, "QRCodeWiFi")]
+public sealed partial class NewQRCodeWiFiCommand : ModelCommand<QrPayloadData> { }
+```
+
+- Factory parameters come first, in order, as positional parameters, documented with their `<param>` text. Required ones
+  are mandatory and still take `''` and `@()`; optional ones keep their default when not bound. A `bool` is a switch,
+  never mandatory: leaving it off passes its default, which is `false` unless the argument declares another. A nullable
+  value type, `bool?` included, stays nullable, an argument that accepts null allows `$null`, and `IEnumerable<T>` takes
+  an array.
+- When the model also has a public parameterless constructor and every constructor argument has a settable property of
+  the same name, the arguments are optional. When every argument without a default (bools included) is bound, the
+  widest constructor is called, with the defaults of any unbound ones; otherwise the model comes from the parameterless
+  constructor, which keeps its own property defaults, and the bound ones are set as properties.
+- A constructor parameter replaces the property parameter with the same name. A static method builds its result from its
+  parameters only, so the type's properties don't become parameters.
+- The generator writes `NewModel()`, which calls the factory (and, for a constructor, applies the other bound
+  parameters). When a base class declares an abstract or virtual `NewModel()`, the generated one overrides it, so the
+  cmdlet itself can stay empty.
+- Setting both, naming a method that doesn't exist or returns nothing, a model without a public constructor, a `ref` or
+  `out` argument, a constructor that leaves required members unset (mark it `[SetsRequiredMembers]`), a base class that
+  seals `NewModel()`, or a cmdlet that writes `NewModel()` itself is PFF028.
 
 ### What stays handwritten
 
@@ -247,4 +292,4 @@ emits the listed types into the library's own namespace (the root namespace when
 every engine spells them alike without a runtime dependency. `ThemeMode` is `Auto`, `Light` or `Dark`. `Tone` is a
 built-in emphasis (`Neutral`, `Info`, `Success`, `Warning`, `Danger`, `Muted`) or `Tone.Named("brand")` for one the theme
 defines. `Icon` is a catalog key such as `tabler:server`, never a URL or markup. `Tone` and `Icon` parse from strings, so
-PowerShell accepts `-Tone warning`. An unknown type name is PFF008. The generated code compiles as C# 7.3.
+PowerShell accepts `-Tone warning`; an icon name in PascalCase reads as its key, so `-Icon FileText` is `file-text`. An unknown type name is PFF008. The generated code compiles as C# 7.3.
