@@ -420,26 +420,16 @@ internal static partial class WebPipelineRunner
 
     private static string ResolvePathWithinRoot(string baseDir, string? value, string defaultRelativePath)
     {
-        var normalizedRoot = NormalizeRootPath(baseDir);
         var candidate = string.IsNullOrWhiteSpace(value)
             ? Path.Combine(baseDir, defaultRelativePath)
             : ResolvePath(baseDir, value);
         var resolved = Path.GetFullPath(candidate ?? Path.Combine(baseDir, defaultRelativePath));
-        if (!IsPathWithinRoot(normalizedRoot, resolved))
-            throw new InvalidOperationException($"Path must resolve under pipeline root: {value}");
-        return resolved;
-    }
-
-    private static string NormalizeRootPath(string path)
-    {
-        var full = Path.GetFullPath(path);
-        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-    }
-
-    private static bool IsPathWithinRoot(string normalizedRoot, string candidatePath)
-    {
-        var full = Path.GetFullPath(candidatePath);
-        return full.StartsWith(normalizedRoot, FileSystemPathComparison);
+        return PathContainment.EnsureWithin(
+            baseDir,
+            resolved,
+            $"Path must resolve under pipeline root: {value}",
+            PathRootMatch.ExcludeRoot,
+            FileSystemPathComparison);
     }
 
     private static string[] BuildIgnoreNavPatternsForPipeline(List<string> userPatterns, bool useDefaults)

@@ -102,7 +102,7 @@ public static partial class WebSitemapGenerator
                 ? Path.Combine(siteRoot, "sitemap", "index.html")
                 : Path.GetFullPath(options.HtmlOutputPath);
 
-            if (IsUnderRoot(siteRoot, htmlOutputPath))
+            if (PathContainment.IsWithin(siteRoot, htmlOutputPath, PathRootMatch.ExcludeRoot, StringComparison.OrdinalIgnoreCase))
                 generatedHtmlRelativePath = Path.GetRelativePath(siteRoot, htmlOutputPath).Replace('\\', '/');
         }
 
@@ -485,7 +485,7 @@ public static partial class WebSitemapGenerator
             return false;
 
         var candidate = Path.GetFullPath(Path.Combine(siteRoot, pathOnly.Replace('/', Path.DirectorySeparatorChar)));
-        if (!IsUnderRoot(siteRoot, candidate))
+        if (!PathContainment.IsWithin(siteRoot, candidate, PathRootMatch.ExcludeRoot, StringComparison.OrdinalIgnoreCase))
             return false;
 
         outputPath = candidate;
@@ -1190,7 +1190,7 @@ public static partial class WebSitemapGenerator
         foreach (var relative in candidates)
         {
             var fullPath = Path.GetFullPath(Path.Combine(siteRoot, relative));
-            if (!IsUnderRoot(siteRoot, fullPath) || !File.Exists(fullPath))
+            if (!PathContainment.IsWithin(siteRoot, fullPath, PathRootMatch.ExcludeRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
                 continue;
 
             htmlPath = fullPath;
@@ -1211,13 +1211,6 @@ public static partial class WebSitemapGenerator
         }
 
         return input;
-    }
-
-    private static bool IsUnderRoot(string root, string fullPath)
-    {
-        var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var targetFull = Path.GetFullPath(fullPath);
-        return targetFull.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string[] BuildExcludePatterns(WebSitemapOptions options)

@@ -461,8 +461,7 @@ internal static partial class WebPipelineRunner
         {
             var relative = Path.GetRelativePath(Path.GetFullPath(baseDir), full);
             if (!string.IsNullOrWhiteSpace(relative) &&
-                !relative.StartsWith("..", StringComparison.Ordinal) &&
-                !Path.IsPathRooted(relative))
+                !PathContainment.IsRelativeEscape(relative))
             {
                 return relative;
             }
@@ -535,7 +534,7 @@ internal static partial class WebPipelineRunner
             var filePath = Path.IsPathRooted(value)
                 ? Path.GetFullPath(value)
                 : Path.GetFullPath(Path.Combine(siteRootFull, value));
-            if (!filePath.StartsWith(siteRootFull, FileSystemPathComparison))
+            if (!PathContainment.IsWithin(siteRootFull, filePath, comparison: FileSystemPathComparison))
                 continue;
 
             var relative = Path.GetRelativePath(siteRootFull, filePath)

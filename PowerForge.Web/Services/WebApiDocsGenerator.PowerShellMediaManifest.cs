@@ -92,7 +92,7 @@ public static partial class WebApiDocsGenerator
             {
                 var examplesRoot = GetValidationExamplesRoot(options.PowerShellExamplesPath) ?? Path.GetFullPath(options.PowerShellExamplesPath);
                 var relativeToExamples = Path.GetRelativePath(examplesRoot, fullPath);
-                if (!relativeToExamples.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relativeToExamples))
+                if (!PathContainment.IsRelativeEscape(relativeToExamples))
                     return relativeToExamples.Replace('\\', '/');
             }
 
@@ -100,7 +100,7 @@ public static partial class WebApiDocsGenerator
             {
                 var outputRoot = Path.GetFullPath(options.OutputPath);
                 var relativeToOutput = Path.GetRelativePath(outputRoot, fullPath);
-                if (!relativeToOutput.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relativeToOutput))
+                if (!PathContainment.IsRelativeEscape(relativeToOutput))
                     return relativeToOutput.Replace('\\', '/');
             }
 

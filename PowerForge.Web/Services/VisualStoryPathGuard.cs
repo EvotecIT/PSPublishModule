@@ -49,9 +49,7 @@ internal static class VisualStoryPathGuard
             return;
         }
 
-        var prefix = fullRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                     + Path.DirectorySeparatorChar;
-        if (!fullPath.StartsWith(prefix, PathComparison))
+        if (!PathContainment.IsWithin(fullRoot, fullPath, PathRootMatch.ExcludeRoot, PathComparison))
             throw new InvalidOperationException($"{subject} {label} path escapes its allowed root.");
 
         EnsureNoLinkTraversal(fullRoot, fullPath, label, subject);

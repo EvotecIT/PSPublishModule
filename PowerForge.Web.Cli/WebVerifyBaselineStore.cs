@@ -89,11 +89,11 @@ internal static class WebVerifyBaselineStore
     internal static string ResolveBaselinePath(string siteRoot, string? baselinePath)
     {
         var candidate = string.IsNullOrWhiteSpace(baselinePath) ? ".powerforge/verify-baseline.json" : baselinePath.Trim();
-        var normalizedRoot = NormalizeDirectoryPath(siteRoot);
+        var normalizedRoot = PathNormalization.GetFullDirectoryPrefix(siteRoot);
         var resolvedPath = Path.IsPathRooted(candidate)
             ? Path.GetFullPath(candidate)
             : Path.GetFullPath(Path.Combine(normalizedRoot, candidate));
-        if (!IsWithinRoot(normalizedRoot, resolvedPath))
+        if (!PathContainment.IsWithin(normalizedRoot, resolvedPath, PathRootMatch.ExcludeRoot, PathComparison))
             throw new InvalidOperationException($"Baseline path must resolve under site root: {candidate}");
         return resolvedPath;
     }
@@ -211,18 +211,6 @@ internal static class WebVerifyBaselineStore
         }
 
         return keys.ToArray();
-    }
-
-    private static string NormalizeDirectoryPath(string path)
-    {
-        var full = Path.GetFullPath(path);
-        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-    }
-
-    private static bool IsWithinRoot(string rootPath, string candidatePath)
-    {
-        var full = Path.GetFullPath(candidatePath);
-        return full.StartsWith(rootPath, PathComparison);
     }
 
     private static bool TryGetPropertyIgnoreCase(JsonElement element, string propertyName, out JsonElement value)

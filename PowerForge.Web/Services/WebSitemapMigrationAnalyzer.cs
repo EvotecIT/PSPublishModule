@@ -168,7 +168,6 @@ public static class WebSitemapMigrationAnalyzer
             return false;
 
         var root = Path.GetFullPath(siteRoot);
-        var rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var path = uri.AbsolutePath.Trim('/');
         var candidate = string.IsNullOrWhiteSpace(path)
             ? Path.Combine(root, "index.html")
@@ -184,8 +183,7 @@ public static class WebSitemapMigrationAnalyzer
             .Any(filePath =>
             {
                 var fullPath = Path.GetFullPath(filePath);
-                return (string.Equals(fullPath, root, StringComparison.OrdinalIgnoreCase) ||
-                        fullPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)) &&
+                return PathContainment.IsWithin(root, fullPath, comparison: StringComparison.OrdinalIgnoreCase) &&
                        File.Exists(fullPath);
             });
     }

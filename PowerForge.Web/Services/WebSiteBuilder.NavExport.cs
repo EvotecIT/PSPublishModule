@@ -34,7 +34,7 @@ public static partial class WebSiteBuilder
 
         var fullOut = Path.GetFullPath(outputPath.Trim().Trim('"'));
         var normalizedRoot = NormalizeRootPathForSink(plan.RootPath);
-        if (!IsPathWithinRoot(normalizedRoot, fullOut))
+        if (!PathContainment.IsWithin(normalizedRoot, fullOut, comparison: FileSystemPathComparison))
         {
             return new WebNavExportResult
             {

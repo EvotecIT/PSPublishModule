@@ -661,7 +661,7 @@ public static partial class WebSiteBuilder
                 : full;
             if (!Directory.Exists(basePath))
                 continue;
-            if (!IsPathWithinBase(basePath, filePath))
+            if (!PathContainment.IsWithin(basePath, filePath, comparison: FileSystemPathComparison))
                 continue;
 
             if (excludes.Length > 0 && MatchesAny(excludes, basePath, filePath))

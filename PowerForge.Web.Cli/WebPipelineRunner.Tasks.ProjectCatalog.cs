@@ -434,7 +434,7 @@ internal static partial class WebPipelineRunner
             if (!string.IsNullOrWhiteSpace(baseDir))
             {
                 var fullBaseDir = Path.GetFullPath(baseDir);
-                if (IsProjectCatalogPathWithinRoot(fullPath, fullBaseDir))
+                if (PathContainment.IsWithin(fullBaseDir, fullPath, comparison: StringComparison.OrdinalIgnoreCase))
                     return Path.GetRelativePath(fullBaseDir, fullPath).Replace('\\', '/');
             }
 
@@ -444,20 +444,6 @@ internal static partial class WebPipelineRunner
         {
             return path.Replace('\\', '/');
         }
-    }
-
-    private static bool IsProjectCatalogPathWithinRoot(string path, string root)
-    {
-        var fullPath = Path.GetFullPath(path);
-        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
-
-        if (fullPath.Equals(fullRoot, StringComparison.OrdinalIgnoreCase))
-            return true;
-
-        var rootWithSeparator = fullRoot + Path.DirectorySeparatorChar;
-        var rootWithAltSeparator = fullRoot + Path.AltDirectorySeparatorChar;
-        return fullPath.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase) ||
-               fullPath.StartsWith(rootWithAltSeparator, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void MergeManifestExtensionData(

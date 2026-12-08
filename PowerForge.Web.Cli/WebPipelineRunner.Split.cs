@@ -163,7 +163,7 @@ internal static partial class WebPipelineRunner
             // Shard archives carry only files under the pipeline root.
             var root = ResolveSplitPhysicalPath(state.BaseDir);
             var outside = stepFootprints.SelectMany(static footprint => footprint.Outputs)
-                .FirstOrDefault(output => !IsUnderSplitRoot(ResolveSplitPhysicalPath(output), root));
+                .FirstOrDefault(output => !IsUnderSplitRoot(root, ResolveSplitPhysicalPath(output)));
             if (outside is not null)
                 throw new InvalidOperationException($"Split pipeline runs cannot distribute apidocs step '{definition.Id}': output '{outside}' is outside the pipeline root.");
 
@@ -632,21 +632,17 @@ internal static partial class WebPipelineRunner
             relative.Split('/', '\\').Any(static segment => segment is "" or "." or ".."))
             throw new InvalidOperationException($"Split archive path '{relative}' must be a plain relative path.");
         var target = Path.GetFullPath(Path.Combine(root, relative));
-        if (!target.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        if (!PathContainment.IsWithin(root, target, PathRootMatch.ExcludeRoot, StringComparison.Ordinal))
             throw new InvalidOperationException($"Split archive path '{relative}' resolves outside the pipeline root.");
         // Linked folders inside the root must not redirect writes or deletions elsewhere.
-        if (!IsUnderSplitRoot(ResolveSplitPhysicalPath(target), ResolveSplitPhysicalPath(root)))
+        if (!IsUnderSplitRoot(ResolveSplitPhysicalPath(root), ResolveSplitPhysicalPath(target)))
             throw new InvalidOperationException($"Split archive path '{relative}' resolves through a link outside the pipeline root.");
         return target;
     }
 
     // Case-sensitive except on Windows, so a case-variant sibling of the root is outside it.
-    private static bool IsUnderSplitRoot(string path, string root)
-    {
-        var normalizedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return string.Equals(path, normalizedRoot, FileSystemPathComparison) ||
-               path.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, FileSystemPathComparison);
-    }
+    private static bool IsUnderSplitRoot(string root, string path)
+        => PathContainment.IsWithin(root, path, comparison: FileSystemPathComparison);
 
     /// <summary>Resolves every link on the path, including links inside link targets.</summary>
     private static string ResolveSplitPhysicalPath(string path, int depth = 0)

@@ -12,8 +12,6 @@ internal static class WebLocalSitemapReader
     internal static Result Read(string path, string? baseUrl, string? siteRoot = null, bool allowMissing = false)
     {
         var root = Path.GetFullPath(siteRoot ?? Path.GetDirectoryName(Path.GetFullPath(path))!);
-        var rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var visited = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         var entries = new List<Entry>();
         Uri.TryCreate(baseUrl?.TrimEnd('/') + "/", UriKind.Absolute, out var site);
@@ -46,7 +44,7 @@ internal static class WebLocalSitemapReader
                     throw new InvalidOperationException("A local sitemap index contains a location outside its configured host.");
                 var relative = Uri.UnescapeDataString(site.MakeRelativeUri(child).ToString());
                 var local = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
-                if (!local.StartsWith(rootPrefix, comparison)) throw new InvalidOperationException("A local sitemap location escapes siteRoot.");
+                if (!PathContainment.IsWithin(root, local, PathRootMatch.ExcludeRoot)) throw new InvalidOperationException("A local sitemap location escapes siteRoot.");
                 // An index must not turn a URL into filesystem access outside the local publication tree.
                 var current = root;
                 foreach (var segment in Path.GetRelativePath(root, local).Split(Path.DirectorySeparatorChar))

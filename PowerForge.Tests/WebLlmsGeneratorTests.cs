@@ -404,6 +404,33 @@ public class WebLlmsGeneratorTests
     }
 
     [Fact]
+    public void Generate_PublishesRoutesForApiIndexesInDotPrefixedSiteFolders()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-web-llms-dot-folder-api-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+
+        try
+        {
+            var first = WriteApiIndex(Path.Combine(root, "..v1"), "first", "Example.First", 1);
+            var second = WriteApiIndex(root, "second", "Example.Second", 1);
+
+            var result = WebLlmsGenerator.Generate(new WebLlmsOptions
+            {
+                SiteRoot = root,
+                ContentKind = WebLlmsContentKind.Site,
+                Name = "Example Portal",
+                ApiIndexPaths = new[] { first, second }
+            });
+
+            Assert.Contains("[Example.First API index](/..v1/api/first/index.json)", File.ReadAllText(result.LlmsTxtPath), StringComparison.Ordinal);
+        }
+        finally
+        {
+            TryDeleteDirectory(root);
+        }
+    }
+
+    [Fact]
     public void Generate_AppendsCuratedDiscoveryToIndexAndFullContext()
     {
         var root = Path.Combine(Path.GetTempPath(), "pf-web-llms-discovery-" + Guid.NewGuid().ToString("N"));

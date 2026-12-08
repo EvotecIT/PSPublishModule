@@ -1641,12 +1641,7 @@ internal static partial class WebPipelineRunner
         var root = Path.GetFullPath(siteRoot.Trim().Trim('"'));
         var normalized = path.Trim().Trim('"').Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
         var resolved = Path.GetFullPath(Path.Combine(root, normalized));
-        var rootWithSeparator = root.EndsWith(Path.DirectorySeparatorChar)
-            ? root
-            : root + Path.DirectorySeparatorChar;
-
-        if (!resolved.Equals(root, FileSystemPathComparison) &&
-            !resolved.StartsWith(rootWithSeparator, FileSystemPathComparison))
+        if (!PathContainment.IsWithin(root, resolved, comparison: FileSystemPathComparison))
         {
             throw new ArgumentException($"Path '{path}' resolves outside the site root.", nameof(path));
         }
@@ -1667,7 +1662,7 @@ internal static partial class WebPipelineRunner
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
-        var normalizedSiteRoot = NormalizeRootPath(siteRoot);
+        var normalizedSiteRoot = PathNormalization.GetFullDirectoryPrefix(siteRoot);
         var rootOutput = GetString(step, "rootOutput") ??
                          GetString(step, "root-output") ??
                          GetString(step, "indexOutput") ??
@@ -1723,7 +1718,7 @@ internal static partial class WebPipelineRunner
     private static string GetRouteFallbackOutputFullPath(string siteRoot, string normalizedSiteRoot, string relativePath)
     {
         var fullPath = Path.GetFullPath(Path.Combine(siteRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-        if (!fullPath.StartsWith(normalizedSiteRoot, FileSystemPathComparison))
+        if (!PathContainment.IsWithin(normalizedSiteRoot, fullPath, PathRootMatch.ExcludeRoot, FileSystemPathComparison))
             throw new InvalidOperationException($"route-fallbacks output path must stay under siteRoot: {relativePath}");
         return fullPath;
     }

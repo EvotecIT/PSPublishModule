@@ -8,15 +8,13 @@ public static partial class WebSiteBuilder
     private static void AppendApiSearchEntries(SiteSpec spec, string outputRoot, List<SearchIndexEntry> entries)
     {
         var root = Path.GetFullPath(outputRoot);
-        var rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var seen = entries.Select(entry => entry.Url).ToHashSet(StringComparer.Ordinal);
         foreach (var apiRoot in spec.Search?.ApiRoots ?? Array.Empty<string>())
         {
             if (string.IsNullOrWhiteSpace(apiRoot) || Path.IsPathRooted(apiRoot))
                 throw new ArgumentException("Search.ApiRoots must contain output-relative directories.");
             var directory = Path.GetFullPath(Path.Combine(root, apiRoot));
-            if (!directory.StartsWith(rootPrefix, comparison))
+            if (!PathContainment.IsWithin(root, directory, PathRootMatch.ExcludeRoot))
                 throw new ArgumentException("Search.ApiRoots must stay within the site output directory.");
             if (!Directory.Exists(directory)) continue;
 

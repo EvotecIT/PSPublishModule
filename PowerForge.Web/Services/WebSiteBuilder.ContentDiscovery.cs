@@ -90,7 +90,7 @@ public static partial class WebSiteBuilder
 
             foreach (var file in markdownFiles)
             {
-                if (IsUnderAnyRoot(file, leafBundleRoots) && !IsLeafBundleIndex(file))
+                if (PathContainment.IsWithinAny(leafBundleRoots, file, comparison: StringComparison.OrdinalIgnoreCase) && !IsLeafBundleIndex(file))
                     continue;
 
                 var collectionRoot = ResolveCollectionRootForFile(plan.RootPath, contentRoots, resolvedCollection.Input, file);
@@ -838,19 +838,6 @@ public static partial class WebSiteBuilder
         return Path.GetFileName(filePath).Equals("_index.md", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsUnderAnyRoot(string filePath, HashSet<string> roots)
-    {
-        if (roots.Count == 0) return false;
-        foreach (var root in roots)
-        {
-            if (string.IsNullOrWhiteSpace(root)) continue;
-            if (filePath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
-                filePath.Equals(root, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
-    }
-
     private static string[] BuildContentRoots(WebSitePlan plan)
     {
         var roots = new List<string>();
@@ -915,7 +902,7 @@ public static partial class WebSiteBuilder
             if (!full.Contains('*', StringComparison.Ordinal))
             {
                 var candidateRoot = Path.GetFullPath(full);
-                if (IsPathWithinBase(candidateRoot, filePath))
+                if (PathContainment.IsWithin(candidateRoot, filePath, comparison: FileSystemPathComparison))
                     return candidateRoot;
                 continue;
             }
@@ -930,7 +917,7 @@ public static partial class WebSiteBuilder
             if (string.IsNullOrWhiteSpace(basePath) || string.IsNullOrWhiteSpace(tail))
                 continue;
 
-            if (!IsPathWithinBase(basePath, filePath))
+            if (!PathContainment.IsWithin(basePath, filePath, comparison: FileSystemPathComparison))
                 continue;
 
             var relative = Path.GetRelativePath(basePath, filePath);
@@ -1394,7 +1381,7 @@ public static partial class WebSiteBuilder
                     continue;
 
                 var fullPath = Path.GetFullPath(Path.Combine(rootPath, line.Replace('/', Path.DirectorySeparatorChar)));
-                if (!IsPathInsideRoot(rootPath, fullPath) || cache.ContainsKey(fullPath))
+                if (!PathContainment.IsWithin(rootPath, fullPath, comparison: StringComparison.OrdinalIgnoreCase) || cache.ContainsKey(fullPath))
                     continue;
 
                 cache[fullPath] = currentCommitDate.Value;
@@ -1404,15 +1391,6 @@ public static partial class WebSiteBuilder
         {
             // Git freshness is optional; fall back to explicit page metadata or no lastmod.
         }
-    }
-
-    private static bool IsPathInsideRoot(string rootPath, string fullPath)
-    {
-        var fullRoot = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var normalizedPath = Path.GetFullPath(fullPath);
-        return normalizedPath.Equals(fullRoot, StringComparison.OrdinalIgnoreCase) ||
-               normalizedPath.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
-               normalizedPath.StartsWith(fullRoot + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? ResolveCacheRoot(SiteSpec spec, string rootPath)

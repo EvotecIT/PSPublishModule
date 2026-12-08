@@ -235,18 +235,7 @@ internal static partial class WebPipelineRunner
     }
 
     internal static bool IsUnderAnyRoot(string path, IReadOnlyList<string> roots)
-    {
-        if (roots.Count == 0) return false;
-
-        foreach (var root in roots)
-        {
-            if (string.IsNullOrWhiteSpace(root)) continue;
-            if (path.StartsWith(root, FileSystemPathComparison) ||
-                string.Equals(path, root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), FileSystemPathComparison))
-                return true;
-        }
-        return false;
-    }
+        => PathContainment.IsWithinAny(roots, path, PathRootMatch.IncludeRoot, FileSystemPathComparison);
 
     private static List<string> CollectWatchIgnoreRoots(string pipelinePath, string baseDir, out bool validConfiguration)
     {
@@ -261,7 +250,7 @@ internal static partial class WebPipelineRunner
             var full = SafeGetFullPath(value);
             if (string.IsNullOrWhiteSpace(full))
                 return;
-            if (full.StartsWith(SafeGetFullPath(baseDir) ?? baseDir, FileSystemPathComparison) == false)
+            if (!PathContainment.IsWithin(SafeGetFullPath(baseDir) ?? baseDir, full, PathRootMatch.IncludeRoot, FileSystemPathComparison))
                 return;
             if (!full.EndsWith(Path.DirectorySeparatorChar))
                 full += Path.DirectorySeparatorChar;

@@ -266,11 +266,7 @@ internal static partial class WebPipelineRunner
 
     // Case-insensitive on every host: case variants on case-insensitive volumes name one folder.
     private static bool IsUnder(string path, string root)
-    {
-        var normalizedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return string.Equals(path, normalizedRoot, StringComparison.OrdinalIgnoreCase) ||
-               path.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    }
+        => PathContainment.IsWithin(root, path, comparison: StringComparison.OrdinalIgnoreCase);
 
     private static bool PathsOverlap(string left, string right) => IsUnder(left, right) || IsUnder(right, left);
 

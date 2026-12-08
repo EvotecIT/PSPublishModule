@@ -646,7 +646,7 @@ public static partial class WebApiDocsGenerator
         try
         {
             var relativePath = Path.GetRelativePath(root, fullPath);
-            if (relativePath.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relativePath))
+            if (PathContainment.IsRelativeEscape(relativePath))
                 return null;
 
             return relativePath.Replace('\\', '/');

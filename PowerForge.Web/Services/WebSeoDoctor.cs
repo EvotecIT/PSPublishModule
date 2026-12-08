@@ -1205,7 +1205,7 @@ public static partial class WebSeoDoctor
             return false;
 
         var candidate = Path.GetFullPath(Path.Combine(siteRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-        if (!IsPathWithinRoot(NormalizeRootPath(siteRoot), candidate))
+        if (!PathContainment.IsWithin(siteRoot, candidate, comparison: FileSystemPathComparison))
             return false;
 
         resolvedPath = candidate;
@@ -2319,19 +2319,6 @@ public static partial class WebSeoDoctor
         return href.TrimEnd('/');
     }
 
-    private static string NormalizeRootPath(string rootPath)
-    {
-        var full = Path.GetFullPath(rootPath);
-        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-    }
-
-    private static bool IsPathWithinRoot(string normalizedRoot, string candidatePath)
-    {
-        var full = Path.GetFullPath(candidatePath);
-        return full.Equals(normalizedRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), FileSystemPathComparison)
-            || full.StartsWith(normalizedRoot, FileSystemPathComparison);
-    }
-
     private static bool TryResolveLocalTarget(string siteRoot, string baseDir, string href, out string resolvedPath)
     {
         resolvedPath = string.Empty;
@@ -2347,7 +2334,7 @@ public static partial class WebSeoDoctor
 
         var candidateBase = isRooted ? siteRoot : baseDir;
         var candidate = Path.GetFullPath(Path.Combine(candidateBase, relative));
-        if (!IsPathWithinRoot(NormalizeRootPath(siteRoot), candidate))
+        if (!PathContainment.IsWithin(siteRoot, candidate, comparison: FileSystemPathComparison))
             return false;
 
         if (isExplicitDir || Directory.Exists(candidate))
@@ -2367,7 +2354,7 @@ public static partial class WebSeoDoctor
         foreach (var ext in DefaultHtmlExtensions)
         {
             var htmlCandidate = candidate + ext;
-            if (IsPathWithinRoot(NormalizeRootPath(siteRoot), htmlCandidate) && File.Exists(htmlCandidate))
+            if (PathContainment.IsWithin(siteRoot, htmlCandidate, comparison: FileSystemPathComparison) && File.Exists(htmlCandidate))
             {
                 resolvedPath = htmlCandidate;
                 return true;

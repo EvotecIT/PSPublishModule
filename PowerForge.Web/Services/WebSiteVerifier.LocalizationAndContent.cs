@@ -463,19 +463,6 @@ public static partial class WebSiteVerifier
     private static bool IsSectionIndex(string filePath)
         => Path.GetFileName(filePath).Equals("_index.md", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsUnderAnyRoot(string filePath, HashSet<string> roots)
-    {
-        if (roots.Count == 0) return false;
-        foreach (var root in roots)
-        {
-            if (string.IsNullOrWhiteSpace(root)) continue;
-            if (filePath.StartsWith(root + Path.DirectorySeparatorChar, FileSystemPathComparison) ||
-                filePath.Equals(root, FileSystemPathComparison))
-                return true;
-        }
-        return false;
-    }
-
     private static string ResolveRelativePath(string? collectionRoot, string filePath)
     {
         if (string.IsNullOrWhiteSpace(collectionRoot))

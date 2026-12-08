@@ -88,7 +88,7 @@ public static partial class WebSiteBuilder
         {
             if (string.IsNullOrWhiteSpace(path)) return;
             var full = Path.GetFullPath(path);
-            if (!IsPathWithinRoot(normalizedOut, full)) return;
+            if (!PathContainment.IsWithin(normalizedOut, full, comparison: FileSystemPathComparison)) return;
             var relative = Path.GetRelativePath(outDir, full).Replace('\\', '/');
             updated.Add(relative);
         }
@@ -327,7 +327,7 @@ public static partial class WebSiteBuilder
         foreach (var mapping in ResolveThemeAssetMappings(spec, rootPath))
         {
             var destination = Path.GetFullPath(Path.Combine(outputRoot, mapping.DestinationRelativePath));
-            if (!IsPathWithinRoot(normalizedOutputRoot, destination))
+            if (!PathContainment.IsWithin(normalizedOutputRoot, destination, comparison: FileSystemPathComparison))
             {
                 Trace.TraceWarning($"Skipping theme assets destination outside output root: {destination}");
                 continue;
@@ -361,7 +361,7 @@ public static partial class WebSiteBuilder
                 continue;
 
             var source = Path.GetFullPath(Path.Combine(entry.Root, assetsDir));
-            if (!IsPathWithinBase(entry.Root, source))
+            if (!PathContainment.IsWithin(entry.Root, source, comparison: FileSystemPathComparison))
             {
                 Trace.TraceWarning($"Skipping theme assets outside theme root: {assetsDir}");
                 continue;
@@ -483,7 +483,7 @@ public static partial class WebSiteBuilder
                 : Path.Combine(outputRoot, destination);
 
         candidate = Path.GetFullPath(candidate);
-        if (!IsPathWithinRoot(NormalizeRootPathForSink(outputRoot), candidate))
+        if (!PathContainment.IsWithin(NormalizeRootPathForSink(outputRoot), candidate, comparison: FileSystemPathComparison))
             return false;
 
         targetPath = candidate;
@@ -508,7 +508,7 @@ public static partial class WebSiteBuilder
                     ? asset.Source
                     : Path.Combine(rootPath, asset.Source);
                 var normalizedSource = NormalizeRootPathForSink(sourcePath);
-                if (IsPathWithinRoot(conventionalRoot, normalizedSource, pathComparison))
+                if (PathContainment.IsWithin(conventionalRoot, normalizedSource, comparison: pathComparison))
                     return true;
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
@@ -528,7 +528,7 @@ public static partial class WebSiteBuilder
 
         var normalizedConventionalRoot = NormalizeRootPathForSink(conventionalRoot);
         var conventionalOutputRoot = NormalizeRootPathForSink(outputRoot);
-        if (IsPathWithinRoot(normalizedConventionalRoot, Path.GetFullPath(outputRoot)))
+        if (PathContainment.IsWithin(normalizedConventionalRoot, Path.GetFullPath(outputRoot), comparison: FileSystemPathComparison))
         {
             Trace.TraceWarning(
                 $"Skipping conventional static asset copy because output is inside the source root: {conventionalRoot}");
@@ -620,23 +620,6 @@ public static partial class WebSiteBuilder
         return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
     }
 
-    private static bool IsPathWithinRoot(string normalizedRoot, string candidatePath)
-        => IsPathWithinRoot(normalizedRoot, candidatePath, FileSystemPathComparison);
-
-    private static bool IsPathWithinRoot(
-        string normalizedRoot,
-        string candidatePath,
-        StringComparison comparison)
-    {
-        var root = normalizedRoot
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var full = Path.GetFullPath(candidatePath);
-        if (full.Equals(root, comparison))
-            return true;
-
-        return full.StartsWith(root + Path.DirectorySeparatorChar, comparison);
-    }
-
     internal static bool TryNormalizeRelativeOutputPath(string relativePath, out string normalizedPath)
     {
         normalizedPath = string.Empty;
@@ -647,7 +630,7 @@ public static partial class WebSiteBuilder
         {
             var projectionRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "powerforge-output-projection"));
             var candidate = Path.GetFullPath(Path.Combine(projectionRoot, relativePath));
-            if (!IsPathWithinRoot(NormalizeRootPathForSink(projectionRoot), candidate))
+            if (!PathContainment.IsWithin(NormalizeRootPathForSink(projectionRoot), candidate, comparison: FileSystemPathComparison))
                 return false;
 
             normalizedPath = Path.GetRelativePath(projectionRoot, candidate);
