@@ -450,10 +450,7 @@ public static partial class WebSiteAuditor
             var dir = Path.GetDirectoryName(summaryPath);
             if (!string.IsNullOrWhiteSpace(dir))
                 Directory.CreateDirectory(dir);
-            var json = System.Text.Json.JsonSerializer.Serialize(summary, new System.Text.Json.JsonSerializerOptions
-            {
-                WriteIndented = true
-            });
+            var json = System.Text.Json.JsonSerializer.Serialize(summary, PowerForgeJson.Report);
             File.WriteAllText(summaryPath, json);
         }
         catch (Exception ex)
@@ -537,7 +534,7 @@ public static partial class WebSiteAuditor
                 }
             };
 
-            var json = JsonSerializer.Serialize(sarif, new JsonSerializerOptions { WriteIndented = true });
+            var json = JsonSerializer.Serialize(sarif, PowerForgeJson.Report);
             File.WriteAllText(sarifPath, json);
         }
         catch (Exception ex)

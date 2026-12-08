@@ -20,11 +20,7 @@ internal static partial class WebPipelineRunner
             WriteIndented = false
         });
 
-        return JsonDocument.Parse(json, new JsonDocumentOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip
-        });
+        return JsonDocument.Parse(json, PowerForgeJson.DocumentRead);
     }
 
     private static JsonObject LoadPipelineJsonWithExtends(string pipelinePath, HashSet<string> chain, HashSet<string> sourcePaths)
@@ -58,11 +54,7 @@ internal static partial class WebPipelineRunner
     private static JsonObject ParsePipelineConfigNode(string fullPath)
     {
         var json = File.ReadAllText(fullPath);
-        var node = JsonNode.Parse(json, null, new JsonDocumentOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip
-        }) as JsonObject;
+        var node = JsonNode.Parse(json, null, PowerForgeJson.DocumentRead) as JsonObject;
         if (node is null)
             throw new InvalidOperationException($"Failed to parse pipeline config: {fullPath}");
         return node;

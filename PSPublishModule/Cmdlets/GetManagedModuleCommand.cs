@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Management.Automation;
 using System.Text.Json;
+using PowerForge;
 
 namespace PSPublishModule;
 
@@ -36,11 +37,6 @@ public sealed class GetManagedModuleCommand : PSCmdlet
 {
     private const string ParameterSetLocal = "Local";
     private const string ParameterSetPath = "Path";
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true
-    };
 
     /// <summary>Optional module name filters. Wildcards are supported.</summary>
     [Parameter(Position = 0, ValueFromPipeline = true, ParameterSetName = ParameterSetLocal)]
@@ -105,8 +101,8 @@ public sealed class GetManagedModuleCommand : PSCmdlet
             if (AsJson.IsPresent)
             {
                 var json = AsInventory.IsPresent
-                    ? JsonSerializer.Serialize(inventory, JsonOptions)
-                    : JsonSerializer.Serialize(inventory.InstalledModules, JsonOptions);
+                    ? JsonSerializer.Serialize(inventory, PowerForgeJson.Report)
+                    : JsonSerializer.Serialize(inventory.InstalledModules, PowerForgeJson.Report);
                 WriteObject(json, enumerateCollection: false);
                 return;
             }

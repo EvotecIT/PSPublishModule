@@ -52,11 +52,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
 
         using var manifest = JsonDocument.Parse(
             ReadBoundedText(manifestPath, "PowerForge manifest", MaxManifestBytes),
-            new JsonDocumentOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip
-        });
+            PowerForgeJson.DocumentRead);
         if (manifest.RootElement.ValueKind != JsonValueKind.Array)
             throw Invalid("PowerForge manifest must contain a JSON array.");
 
@@ -300,11 +296,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
         configurationPath = RequireFile(configurationPath, nameof(configurationPath));
         var json = await ReadBoundedTextAsync(configurationPath, "PowerForge release configuration",
             MaxConfigurationBytes, cancellationToken).ConfigureAwait(false);
-        using var document = JsonDocument.Parse(json, new JsonDocumentOptions
-        {
-            CommentHandling = JsonCommentHandling.Skip,
-            AllowTrailingCommas = true
-        });
+        using var document = JsonDocument.Parse(json, PowerForgeJson.DocumentRead);
         if (!TryGet(document.RootElement, "Tools", out var toolsElement))
         {
             var direct = JsonSerializer.Deserialize(json, DotNetPublishConfigurationJsonContext.Default.DotNetPublishSpec)

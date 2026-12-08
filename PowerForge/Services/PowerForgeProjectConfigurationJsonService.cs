@@ -8,7 +8,6 @@ namespace PowerForge;
 /// </summary>
 public sealed class PowerForgeProjectConfigurationJsonService
 {
-    private static readonly JsonSerializerOptions DeserializeOptions = CreateDeserializeOptions();
     private static readonly JsonSerializerOptions SerializeOptions = CreateSerializeOptions();
 
     /// <summary>
@@ -22,7 +21,7 @@ public sealed class PowerForgeProjectConfigurationJsonService
         var fullPath = Path.GetFullPath(path);
         var configDirectory = Path.GetDirectoryName(fullPath) ?? Directory.GetCurrentDirectory();
         var json = File.ReadAllText(fullPath);
-        var project = JsonSerializer.Deserialize<ConfigurationProject>(json, DeserializeOptions);
+        var project = JsonSerializer.Deserialize<ConfigurationProject>(json, PowerForgeJson.ConfigRead);
         if (project is null)
             throw new InvalidOperationException($"Unable to deserialize project configuration: {fullPath}");
 
@@ -65,18 +64,6 @@ public sealed class PowerForgeProjectConfigurationJsonService
 
         File.WriteAllText(fullPath, Serialize(project));
         return fullPath;
-    }
-
-    private static JsonSerializerOptions CreateDeserializeOptions()
-    {
-        var options = new JsonSerializerOptions
-        {
-            AllowTrailingCommas = true,
-            ReadCommentHandling = JsonCommentHandling.Skip,
-            PropertyNameCaseInsensitive = true
-        };
-        options.Converters.Add(new JsonStringEnumConverter());
-        return options;
     }
 
     private static JsonSerializerOptions CreateSerializeOptions()

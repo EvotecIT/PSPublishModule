@@ -21,7 +21,7 @@ internal static partial class Program
             if (targets.Length > 1)
                 return WritePowerShellError(outputJson, 2, "Debug plan accepts one --target value.", logger, "powershell.project.debug-plan");
             var plan = new PowerShellCompilationProjectWorkflowService().CreateDebugPlan(projectPath, targets.SingleOrDefault());
-            var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+            var options = PowerForgeJson.ReportCamel;
             if (outputJson)
             {
                 WriteJson(new CliJsonEnvelope

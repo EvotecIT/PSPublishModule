@@ -57,7 +57,7 @@ internal sealed partial class PowerForgeReleaseService
             .Select(path =>
             {
                 var json = ReadApprovedMutationInputText(plan, path);
-                var spec = JsonSerializer.Deserialize<AppStoreConnectScreenshotSyncSpec>(json, CreateJsonOptions())
+                var spec = JsonSerializer.Deserialize<AppStoreConnectScreenshotSyncSpec>(json, PowerForgeJson.ConfigRead)
                     ?? throw new InvalidOperationException($"Unable to deserialize screenshot sync config: {path}");
                 return (spec, path);
             })

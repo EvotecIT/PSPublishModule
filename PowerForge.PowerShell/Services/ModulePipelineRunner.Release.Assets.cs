@@ -391,7 +391,7 @@ public sealed partial class ModulePipelineRunner
 
         File.WriteAllText(
             manifestPath,
-            JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
+            JsonSerializer.Serialize(manifest, PowerForgeJson.Report));
 
         var checksumsPath = Path.Combine(metadataRoot, "SHA256SUMS.txt");
         File.WriteAllLines(

@@ -9,7 +9,7 @@
     <PackageId>PowerForge.Abstractions</PackageId>
     <PackageVersion>3.0.202</PackageVersion>
     <VersionPrefix>3.0.202</VersionPrefix>
-    <Description>Logging and path primitives shared by the PowerForge packages.</Description>
+    <Description>Logging, process, path and JSON primitives shared by the PowerForge packages.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/EvotecIT/PSPublishModule</RepositoryUrl>
@@ -22,5 +22,6 @@
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="System.Text.Json" Version="10.0.15" />
   </ItemGroup>
 </Project>

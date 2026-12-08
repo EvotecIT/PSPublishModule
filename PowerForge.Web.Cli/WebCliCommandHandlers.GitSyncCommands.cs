@@ -21,11 +21,7 @@ internal static partial class WebCliCommandHandlers
         {
             var fullSpecPath = ResolveExistingFilePath(specPath);
             baseDir = Path.GetDirectoryName(fullSpecPath) ?? ".";
-            using var doc = JsonDocument.Parse(File.ReadAllText(fullSpecPath), new JsonDocumentOptions
-            {
-                AllowTrailingCommas = true,
-                CommentHandling = JsonCommentHandling.Skip
-            });
+            using var doc = JsonDocument.Parse(File.ReadAllText(fullSpecPath), PowerForgeJson.DocumentRead);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
                 return Fail("git-sync --spec must be a JSON object.", outputJson, logger, "web.git-sync");
             stepElement = doc.RootElement.Clone();

@@ -15,8 +15,6 @@ namespace PowerForge;
 /// </summary>
 internal static class TokenStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
-
     internal static string? SettingsPathOverride { get; set; }
 
     private static string SettingsPath
@@ -80,7 +78,7 @@ internal static class TokenStore
 
     private static void WriteSettingsObject(JsonObject settings)
     {
-        var json = settings.ToJsonString(JsonOptions);
+        var json = settings.ToJsonString(PowerForgeJson.Report);
         File.WriteAllText(SettingsPath, json, Encoding.UTF8);
     }
 

@@ -60,7 +60,7 @@ internal sealed partial class PowerForgeReleaseService
             .Select(path =>
             {
                 var json = ReadApprovedMutationInputText(plan, path);
-                var spec = JsonSerializer.Deserialize<AppStoreConnectAppInfoMetadataSpec>(json, CreateJsonOptions())
+                var spec = JsonSerializer.Deserialize<AppStoreConnectAppInfoMetadataSpec>(json, PowerForgeJson.ConfigRead)
                     ?? throw new InvalidOperationException($"Unable to deserialize App Information metadata config: {path}");
                 if (string.IsNullOrWhiteSpace(spec.AppId))
                     throw new InvalidOperationException($"App Information metadata config must declare AppId: {path}");

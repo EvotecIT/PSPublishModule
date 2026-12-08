@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Xml.Linq;
 
 namespace PowerForge;
@@ -14,7 +13,6 @@ namespace PowerForge;
 /// </summary>
 public sealed class DotNetPublishConfigScaffolder
 {
-    private static readonly JsonSerializerOptions SerializeOptions = CreateSerializeOptions();
     private readonly ILogger _logger;
 
     /// <summary>
@@ -71,7 +69,7 @@ public sealed class DotNetPublishConfigScaffolder
             options.IncludeSchema);
 
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
-        var json = JsonSerializer.Serialize(spec, SerializeOptions);
+        var json = JsonSerializer.Serialize(spec, PowerForgeJson.ConfigWrite);
         File.WriteAllText(outputPath, json + Environment.NewLine, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
         _logger.Verbose($"Generated dotnet publish scaffold: {outputPath}");
@@ -314,17 +312,6 @@ public sealed class DotNetPublishConfigScaffolder
             return normalizedFull;
 
         return relative.Replace('/', Path.DirectorySeparatorChar);
-    }
-
-    private static JsonSerializerOptions CreateSerializeOptions()
-    {
-        var options = new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-        };
-        options.Converters.Add(new JsonStringEnumConverter());
-        return options;
     }
 }
 

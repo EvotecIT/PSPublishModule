@@ -302,11 +302,7 @@ public static partial class WebLinkService
 
     private static Ignored404Rule[] ReadIgnored404Json(string path)
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip
-        });
+        using var document = JsonDocument.Parse(File.ReadAllText(path), PowerForgeJson.DocumentRead);
 
         var source = document.RootElement;
         if (source.ValueKind == JsonValueKind.Object && source.TryGetProperty("ignored404", out var nested))

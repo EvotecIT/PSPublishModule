@@ -327,10 +327,7 @@ public static partial class WebAssetOptimizer
                 else
                 {
                     result.ReportPath = reportPath;
-                    var json = JsonSerializer.Serialize(result, new JsonSerializerOptions
-                    {
-                        WriteIndented = true
-                    });
+                    var json = JsonSerializer.Serialize(result, PowerForgeJson.Report);
                     var write = true;
                     if (File.Exists(reportPath))
                     {

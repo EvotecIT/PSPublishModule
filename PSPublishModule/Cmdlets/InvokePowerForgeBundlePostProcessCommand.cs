@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Management.Automation;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using PowerForge;
 
 namespace PSPublishModule;
@@ -258,13 +257,7 @@ public sealed class InvokePowerForgeBundlePostProcessCommand : PSCmdlet
     private static DotNetPublishSpec LoadConfig(string configPath)
     {
         var json = File.ReadAllText(configPath);
-        var options = new JsonSerializerOptions
-        {
-            AllowTrailingCommas = true,
-            ReadCommentHandling = JsonCommentHandling.Skip,
-            PropertyNameCaseInsensitive = true
-        };
-        options.Converters.Add(new JsonStringEnumConverter());
+        var options = PowerForgeJson.ConfigRead;
 
         var spec = JsonSerializer.Deserialize<DotNetPublishSpec>(json, options);
         if (spec is null)

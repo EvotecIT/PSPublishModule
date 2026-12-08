@@ -961,7 +961,7 @@ internal static partial class WebPipelineRunner
             artifactCacheHits,
             artifactFailures
         };
-        File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, PowerForgeJson.Report));
     }
 
     private static List<ProjectDocsCatalogItem> ReadProjectDocsCatalog(string catalogPath, bool onlyLocalLinks)

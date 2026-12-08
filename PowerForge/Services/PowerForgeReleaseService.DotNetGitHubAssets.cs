@@ -333,11 +333,7 @@ internal sealed partial class PowerForgeReleaseService
                 releaseConfiguration = JsonNode.Parse(
                     File.ReadAllText(releaseConfigurationPath),
                     nodeOptions: null,
-                    new JsonDocumentOptions
-                    {
-                        AllowTrailingCommas = true,
-                        CommentHandling = JsonCommentHandling.Skip
-                    }) as JsonObject;
+                    PowerForgeJson.DocumentRead) as JsonObject;
             }
             catch (JsonException)
             {
@@ -370,7 +366,7 @@ internal sealed partial class PowerForgeReleaseService
             string stagedReleasePath = Path.Combine(stagingDirectory, Path.GetFileName(releaseConfigurationPath));
             File.WriteAllText(
                 stagedReleasePath,
-                releaseConfiguration.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                releaseConfiguration.ToJsonString(PowerForgeJson.Report));
             return new[] { stagedReleasePath, stagedReferencedPath };
         }
 

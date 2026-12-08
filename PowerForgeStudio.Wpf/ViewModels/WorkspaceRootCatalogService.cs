@@ -1,15 +1,12 @@
 using System.IO;
 using System.Text.Json;
+using PowerForge;
 using PowerForgeStudio.Orchestrator.Host;
 
 namespace PowerForgeStudio.Wpf.ViewModels;
 
 public sealed class WorkspaceRootCatalogService : IWorkspaceRootCatalogService
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web) {
-        WriteIndented = true
-    };
-
     private readonly string _catalogPath;
     private readonly int _maxRecentRoots;
 
@@ -170,7 +167,7 @@ public sealed class WorkspaceRootCatalogService : IWorkspaceRootCatalogService
         try
         {
             var content = File.ReadAllText(_catalogPath);
-            return JsonSerializer.Deserialize<WorkspaceRootCatalogDocument>(content, SerializerOptions);
+            return JsonSerializer.Deserialize<WorkspaceRootCatalogDocument>(content, PowerForgeJson.WebApiIndented);
         }
         catch (JsonException)
         {
@@ -251,7 +248,7 @@ public sealed class WorkspaceRootCatalogService : IWorkspaceRootCatalogService
             catalog.Profiles,
             catalog.Templates,
             DateTimeOffset.UtcNow);
-        File.WriteAllText(_catalogPath, JsonSerializer.Serialize(document, SerializerOptions));
+        File.WriteAllText(_catalogPath, JsonSerializer.Serialize(document, PowerForgeJson.WebApiIndented));
     }
 
     private static IReadOnlyList<WorkspaceProfile> NormalizeProfiles(IReadOnlyList<WorkspaceProfile>? profiles)

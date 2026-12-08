@@ -113,7 +113,7 @@ public static partial class WebBlazorPublishFixer
         }
 
         updated["resources"] = resources;
-        WriteChangedBytes(bootPath, System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(updated, new JsonSerializerOptions { WriteIndented = true })));
+        WriteChangedBytes(bootPath, System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(updated, PowerForgeJson.Report)));
     }
 
     private static string ComputeHash(string filePath)

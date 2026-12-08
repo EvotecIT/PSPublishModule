@@ -17,7 +17,7 @@ internal sealed partial class PowerForgeReleaseService
             using (var stream = new MemoryStream(bytes, writable: false))
             using (var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
                 json = reader.ReadToEnd();
-            var spec = System.Text.Json.JsonSerializer.Deserialize<AppStoreConnectScreenshotSyncSpec>(json, CreateJsonOptions())
+            var spec = System.Text.Json.JsonSerializer.Deserialize<AppStoreConnectScreenshotSyncSpec>(json, PowerForgeJson.ConfigRead)
                 ?? throw new InvalidOperationException($"Unable to deserialize screenshot sync config: {configPath}");
             var baseDirectory = Path.GetDirectoryName(configPath) ?? projectRoot;
             foreach (var set in (spec.ScreenshotSets ?? Array.Empty<AppStoreConnectScreenshotSetSyncSpec>())

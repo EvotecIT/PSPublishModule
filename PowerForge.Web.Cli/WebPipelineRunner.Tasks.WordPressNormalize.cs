@@ -151,7 +151,7 @@ internal static partial class WebPipelineRunner
             var directory = Path.GetDirectoryName(summaryPath);
             if (!string.IsNullOrWhiteSpace(directory))
                 Directory.CreateDirectory(directory);
-            File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, PowerForgeJson.Report));
         }
 
         stepResult.Success = true;

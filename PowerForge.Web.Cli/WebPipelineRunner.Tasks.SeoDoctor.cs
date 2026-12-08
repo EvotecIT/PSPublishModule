@@ -10,11 +10,6 @@ namespace PowerForge.Web.Cli;
 
 internal static partial class WebPipelineRunner
 {
-    private static readonly JsonSerializerOptions SeoDoctorIndentedJsonOptions = new()
-    {
-        WriteIndented = true
-    };
-
     private static void ExecuteSeoDoctor(
         JsonElement step,
         string baseDir,
@@ -192,10 +187,7 @@ internal static partial class WebPipelineRunner
             var reportDirectory = Path.GetDirectoryName(resolvedReportPath);
             if (!string.IsNullOrWhiteSpace(reportDirectory))
                 Directory.CreateDirectory(reportDirectory);
-            File.WriteAllText(resolvedReportPath, JsonSerializer.Serialize(snapshot, new JsonSerializerOptions
-            {
-                WriteIndented = true
-            }));
+            File.WriteAllText(resolvedReportPath, JsonSerializer.Serialize(snapshot, PowerForgeJson.Report));
             result.ReportPath = resolvedReportPath;
         }
 
@@ -363,7 +355,7 @@ internal static partial class WebPipelineRunner
         var directory = Path.GetDirectoryName(resolvedPath);
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory);
-        File.WriteAllText(resolvedPath, JsonSerializer.Serialize(payload, SeoDoctorIndentedJsonOptions));
+        File.WriteAllText(resolvedPath, JsonSerializer.Serialize(payload, PowerForgeJson.Report));
     }
 
     private static void WriteSeoDoctorCsvFile(JsonElement step, string baseDir, string name, string altName, string csv)

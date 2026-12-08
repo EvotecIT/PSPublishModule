@@ -297,7 +297,7 @@ internal static partial class WebPipelineRunner
                 redirect_csv = Path.GetFullPath(redirectCsvPath),
                 deleted_generated_files = deletedGeneratedFiles
             };
-            File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, PowerForgeJson.Report));
         }
 
         stepResult.Success = true;

@@ -1164,10 +1164,7 @@ internal static partial class WebPipelineRunner
             suiteManifestPath,
             JsonSerializer.Serialize(
                 manifest,
-                new JsonSerializerOptions
-                {
-                    WriteIndented = true
-                }));
+                PowerForgeJson.Report));
     }
 
     private static WebApiDocsSuitePortalResult? WriteProjectApiSuitePortal(
@@ -1380,7 +1377,7 @@ internal static partial class WebPipelineRunner
         EnsureParentDirectory(suiteSearchPath);
         File.WriteAllText(
             suiteSearchPath,
-            JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+            JsonSerializer.Serialize(payload, PowerForgeJson.Report));
         return suiteSearchPath;
     }
 
@@ -1452,7 +1449,7 @@ internal static partial class WebPipelineRunner
             EnsureParentDirectory(suiteCoveragePath);
             File.WriteAllText(
                 suiteCoveragePath,
-                JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+                JsonSerializer.Serialize(payload, PowerForgeJson.Report));
             return suiteCoveragePath;
         }
         finally
@@ -1540,7 +1537,7 @@ internal static partial class WebPipelineRunner
         EnsureParentDirectory(suiteRelatedContentPath);
         File.WriteAllText(
             suiteRelatedContentPath,
-            JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+            JsonSerializer.Serialize(payload, PowerForgeJson.Report));
         return suiteRelatedContentPath;
     }
 
@@ -1672,7 +1669,7 @@ internal static partial class WebPipelineRunner
         EnsureParentDirectory(suiteNarrativePath);
         File.WriteAllText(
             suiteNarrativePath,
-            JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+            JsonSerializer.Serialize(payload, PowerForgeJson.Report));
         return suiteNarrativePath;
     }
 

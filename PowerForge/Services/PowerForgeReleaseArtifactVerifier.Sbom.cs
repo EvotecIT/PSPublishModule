@@ -70,11 +70,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
     {
         try
         {
-            return JsonDocument.Parse(content, new JsonDocumentOptions
-            {
-                AllowTrailingCommas = true,
-                CommentHandling = JsonCommentHandling.Skip
-            });
+            return JsonDocument.Parse(content, PowerForgeJson.DocumentRead);
         }
         catch (JsonException exception)
         {

@@ -49,6 +49,6 @@ public static class DotNetPublishThirdPartyNotices
         File.WriteAllText(Path.Combine(outputDirectory, "THIRD_PARTY_NOTICES.txt"), builder.ToString(), new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(outputDirectory, "runtime-package-inventory.json"),
             JsonSerializer.Serialize(new { schemaVersion = 1, runtimeTarget = dependencies.RootElement.GetProperty("runtimeTarget").GetProperty("name").GetString(), packages },
-                new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+                PowerForgeJson.Report), new UTF8Encoding(false));
     }
 }

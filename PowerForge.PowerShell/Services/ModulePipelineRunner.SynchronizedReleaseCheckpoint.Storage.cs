@@ -130,7 +130,7 @@ public sealed partial class ModulePipelineRunner
         var temporaryPath = path + ".tmp";
         WriteSynchronizedReleaseCheckpointFile(
             temporaryPath,
-            JsonSerializer.Serialize(checkpoint, new JsonSerializerOptions { WriteIndented = true }));
+            JsonSerializer.Serialize(checkpoint, PowerForgeJson.Report));
         PromoteSynchronizedReleaseCheckpointFile(temporaryPath, path);
     }
 

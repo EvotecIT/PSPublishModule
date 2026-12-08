@@ -34,7 +34,6 @@ public sealed class GoogleSearchConsoleCollector
         new[] { WebSearchProviderCapabilities.SearchAnalytics }.ToFrozenSet(StringComparer.Ordinal);
     private static readonly IReadOnlySet<string> ReadablePermissionLevels =
         new[] { "siteOwner", "siteFullUser", "siteRestrictedUser" }.ToFrozenSet(StringComparer.Ordinal);
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly HttpClient _httpClient;
     private readonly IGoogleSearchConsoleAccessTokenProvider _accessTokenProvider;
@@ -71,7 +70,7 @@ public sealed class GoogleSearchConsoleCollector
                 return ProbeFailure(normalizedProperty, ClassifyHttpError(response.StatusCode), await ReadErrorAsync(response, cancellationToken).ConfigureAwait(false));
 
             var payload = await response.Content
-                .ReadFromJsonAsync<GoogleSearchConsoleSitesResponse>(JsonOptions, cancellationToken)
+                .ReadFromJsonAsync<GoogleSearchConsoleSitesResponse>(PowerForgeJson.WebApi, cancellationToken)
                 .ConfigureAwait(false);
             if (payload is null || payload.SiteEntries is null || payload.SiteEntries.Any(static entry => entry is null))
                 throw new InvalidOperationException("Google Search Console returned invalid property entries.");
@@ -157,7 +156,7 @@ public sealed class GoogleSearchConsoleCollector
                 DimensionFilterGroups = CreatePageFilterGroups(options.SiteBaseUrl)
             };
             using var request = await CreateRequestAsync(HttpMethod.Post, endpoint, cancellationToken).ConfigureAwait(false);
-            request.Content = JsonContent.Create(finalityBody, options: JsonOptions);
+            request.Content = JsonContent.Create(finalityBody, options: PowerForgeJson.WebApi);
             using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
@@ -173,7 +172,7 @@ public sealed class GoogleSearchConsoleCollector
             }
 
             var payload = await response.Content
-                .ReadFromJsonAsync<GoogleSearchConsoleQueryResponse>(JsonOptions, cancellationToken)
+                .ReadFromJsonAsync<GoogleSearchConsoleQueryResponse>(PowerForgeJson.WebApi, cancellationToken)
                 .ConfigureAwait(false);
             if (payload is null)
                 throw new InvalidOperationException("Google Search Console returned an empty final-data payload.");
@@ -239,7 +238,7 @@ public sealed class GoogleSearchConsoleCollector
                 try
                 {
                     using var request = await CreateRequestAsync(HttpMethod.Post, endpoint, cancellationToken).ConfigureAwait(false);
-                    request.Content = JsonContent.Create(body, options: JsonOptions);
+                    request.Content = JsonContent.Create(body, options: PowerForgeJson.WebApi);
                     using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                     if (!response.IsSuccessStatusCode)
                     {
@@ -255,7 +254,7 @@ public sealed class GoogleSearchConsoleCollector
                     }
 
                     var payload = await response.Content
-                        .ReadFromJsonAsync<GoogleSearchConsoleQueryResponse>(JsonOptions, cancellationToken)
+                        .ReadFromJsonAsync<GoogleSearchConsoleQueryResponse>(PowerForgeJson.WebApi, cancellationToken)
                         .ConfigureAwait(false);
                     if (payload is null || payload.Rows is null)
                         throw new InvalidOperationException("Google Search Console returned a null analytics payload.");
@@ -558,7 +557,7 @@ public sealed class GoogleSearchConsoleCollector
             var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             if (json.Length > MaximumErrorBodyCharacters)
                 json = json[..MaximumErrorBodyCharacters];
-            var error = JsonSerializer.Deserialize<GoogleSearchConsoleErrorResponse>(json, JsonOptions)?.Error?.Message;
+            var error = JsonSerializer.Deserialize<GoogleSearchConsoleErrorResponse>(json, PowerForgeJson.WebApi)?.Error?.Message;
             return string.IsNullOrWhiteSpace(error)
                 ? $"Google Search Console request failed with HTTP {(int)response.StatusCode}."
                 : $"Google Search Console request failed with HTTP {(int)response.StatusCode}: {error.Trim()}";

@@ -45,7 +45,7 @@ internal sealed partial class PowerForgeReleaseService
 
         var receipt = JsonSerializer.Deserialize<VirusTotalMonitorReceiptDocument>(
             File.ReadAllText(receiptPath),
-            CreateVirusTotalReceiptSerializerOptions(writeIndented: false))
+            VirusTotalReceiptReadOptions)
             ?? throw new InvalidDataException("VirusTotal Monitor resume receipt is empty.");
         if (receipt.SchemaVersion != 1 ||
             !string.Equals(receipt.Provider, "VirusTotal Monitor", StringComparison.Ordinal))
@@ -191,7 +191,7 @@ internal sealed partial class PowerForgeReleaseService
                 ErrorMessage = result.ErrorMessage,
                 Artifacts = result.Artifacts
             },
-            CreateVirusTotalReceiptSerializerOptions(writeIndented: true));
+            VirusTotalReceiptWriteOptions);
         var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(receiptPath)}.{Guid.NewGuid():N}.tmp");
         try
         {
@@ -209,15 +209,14 @@ internal sealed partial class PowerForgeReleaseService
         return receiptPath;
     }
 
+    private static readonly JsonSerializerOptions VirusTotalReceiptReadOptions = CreateVirusTotalReceiptSerializerOptions(writeIndented: false);
+    private static readonly JsonSerializerOptions VirusTotalReceiptWriteOptions = CreateVirusTotalReceiptSerializerOptions(writeIndented: true);
+
     private static JsonSerializerOptions CreateVirusTotalReceiptSerializerOptions(bool writeIndented)
-    {
-        var options = new JsonSerializerOptions
+        => PowerForgeJson.Create(PowerForgeJson.ReportCamel, options =>
         {
-            PropertyNameCaseInsensitive = true,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            WriteIndented = writeIndented
-        };
-        options.Converters.Add(new JsonStringEnumConverter());
-        return options;
-    }
+            options.PropertyNameCaseInsensitive = true;
+            options.WriteIndented = writeIndented;
+            options.Converters.Add(new JsonStringEnumConverter());
+        });
 }

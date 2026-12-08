@@ -233,10 +233,7 @@ internal static partial class WebPipelineRunner
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory);
 
-        File.WriteAllText(reportPath, JsonSerializer.Serialize(result, new JsonSerializerOptions
-        {
-            WriteIndented = true
-        }));
+        File.WriteAllText(reportPath, JsonSerializer.Serialize(result, PowerForgeJson.Report));
     }
 
     private static void WriteMarkdownFixSummary(string summaryPath, WebMarkdownFixResult result)

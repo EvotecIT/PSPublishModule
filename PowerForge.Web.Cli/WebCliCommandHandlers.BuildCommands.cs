@@ -436,10 +436,7 @@ internal static partial class WebCliCommandHandlers
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory);
 
-        var payload = System.Text.Json.JsonSerializer.Serialize(result, new System.Text.Json.JsonSerializerOptions
-        {
-            WriteIndented = true
-        });
+        var payload = System.Text.Json.JsonSerializer.Serialize(result, PowerForgeJson.Report);
         File.WriteAllText(path, payload);
     }
 

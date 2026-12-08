@@ -1144,7 +1144,7 @@ public sealed partial class DotNetPublishPipelineRunner
             ReservationOwner = reservationOwner
         };
 
-        var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
+        var json = JsonSerializer.Serialize(state, PowerForgeJson.Report);
         var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json);
         stream.SetLength(0);
         stream.Position = 0;

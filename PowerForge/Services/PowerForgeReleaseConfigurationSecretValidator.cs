@@ -36,11 +36,7 @@ internal static class PowerForgeReleaseConfigurationSecretValidator
         if (json is null)
             throw new ArgumentNullException(nameof(json));
 
-        using JsonDocument document = JsonDocument.Parse(json, new JsonDocumentOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip
-        });
+        using JsonDocument document = JsonDocument.Parse(json, PowerForgeJson.DocumentRead);
         ValidateElement(document.RootElement, "$", violations: new List<string>());
     }
 

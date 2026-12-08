@@ -734,7 +734,7 @@ public static partial class WebApiDocsGenerator
 
     private static void WriteJson(string path, object payload)
     {
-        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+        var json = JsonSerializer.Serialize(payload, PowerForgeJson.Report);
         File.WriteAllText(path, json, Encoding.UTF8);
     }
 }

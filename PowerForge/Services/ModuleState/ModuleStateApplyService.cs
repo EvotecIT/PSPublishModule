@@ -8,11 +8,6 @@ namespace PowerForge;
 
 internal sealed class ModuleStateApplyService
 {
-    private static readonly JsonSerializerOptions ReceiptJsonOptions = new()
-    {
-        WriteIndented = true
-    };
-
     internal ModuleStateApplyResult Prepare(ModuleStatePlan plan, ModuleStateDeliveryOptions deliveryOptions)
     {
         if (plan is null)
@@ -72,7 +67,7 @@ internal sealed class ModuleStateApplyService
             }).ToArray()
         };
 
-        File.WriteAllText(fullPath, JsonSerializer.Serialize(dto, ReceiptJsonOptions));
+        File.WriteAllText(fullPath, JsonSerializer.Serialize(dto, PowerForgeJson.Report));
     }
 
     internal ModuleStateMaintenanceReceipt CreateMaintenanceReceipt(
@@ -153,7 +148,7 @@ internal sealed class ModuleStateApplyService
             }).ToArray()
         };
 
-        File.WriteAllText(fullPath, JsonSerializer.Serialize(dto, ReceiptJsonOptions));
+        File.WriteAllText(fullPath, JsonSerializer.Serialize(dto, PowerForgeJson.Report));
     }
 
     private static string? ResolveBlockedReason(

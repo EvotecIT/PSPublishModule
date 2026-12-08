@@ -91,6 +91,11 @@ public sealed class PowerShellCompilationLibraryPackageBuildResult
 public sealed partial class PowerShellCompilationLibraryPackageBuilder
 {
     private static readonly DateTimeOffset DeterministicTimestamp = new(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly JsonSerializerOptions JsonOptions = PowerForgeJson.Create(PowerForgeJson.ReportCamel, static options =>
+    {
+        options.PropertyNameCaseInsensitive = true;
+        options.Converters.Add(new JsonStringEnumConverter());
+    });
     private readonly IProcessRunner _processRunner;
 
     /// <summary>Creates a package builder using the standard process runner.</summary>
@@ -320,9 +325,8 @@ public sealed partial class PowerShellCompilationLibraryPackageBuilder
         IReadOnlyCollection<PackageEntry> entries,
         PowerShellCompilationAbiManifest portableAbi)
     {
-        var options = CreateJsonOptions();
         var manifest = JsonSerializer.Deserialize<PowerShellCompilationArtifactManifest>(
-                           JsonSerializer.Serialize(source, options), options)
+                           JsonSerializer.Serialize(source, JsonOptions), JsonOptions)
                        ?? throw new InvalidOperationException("The compilation manifest could not be cloned for package publication.");
         var artifactEntry = entries.Single(static entry => entry.Role == "Primary");
         manifest.ArtifactPath = artifactEntry.PackagePath;
@@ -364,7 +368,7 @@ public sealed partial class PowerShellCompilationLibraryPackageBuilder
             .OrderBy(static file => file.RelativePath, StringComparer.Ordinal)
             .ToArray();
         PowerShellCompilationReproductionEvidenceBuilder.Validate(manifest);
-        return JsonSerializer.Serialize(manifest, options);
+        return JsonSerializer.Serialize(manifest, JsonOptions);
     }
 
     private static VerifiedInput[] SnapshotInputs(
@@ -508,7 +512,7 @@ public sealed partial class PowerShellCompilationLibraryPackageBuilder
     }
 
     private static T Clone<T>(T value)
-        => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, CreateJsonOptions()), CreateJsonOptions())
+        => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, JsonOptions), JsonOptions)
            ?? throw new InvalidOperationException($"Could not clone {typeof(T).Name} for package publication.");
 
     private static void WritePackage(
@@ -555,19 +559,7 @@ public sealed partial class PowerShellCompilationLibraryPackageBuilder
 
     private static string Serialize<T>(T value)
     {
-        return JsonSerializer.Serialize(value, CreateJsonOptions());
-    }
-
-    private static JsonSerializerOptions CreateJsonOptions()
-    {
-        var options = new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            PropertyNameCaseInsensitive = true
-        };
-        options.Converters.Add(new JsonStringEnumConverter());
-        return options;
+        return JsonSerializer.Serialize(value, JsonOptions);
     }
 
     private static IEnumerable<string> ReadAssemblyMetadataValues(string path, string key)

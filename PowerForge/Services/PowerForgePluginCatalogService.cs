@@ -575,7 +575,7 @@ internal sealed class PowerForgePluginCatalogService
             payload[property.Key.Trim()] = ApplyTemplate(property.Value ?? string.Empty, tokens);
         }
 
-        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }) + Environment.NewLine;
+        var json = JsonSerializer.Serialize(payload, PowerForgeJson.Report) + Environment.NewLine;
         File.WriteAllText(manifestPath, json, new UTF8Encoding(false));
         return manifestPath;
     }

@@ -148,10 +148,9 @@ internal static class PowerShellGeneratedSourcePublisher
             sourceFiles = sourcePaths.Select(path => ToPortableRelativePath(sourceRoot, path)).ToArray(),
             methods = mappedMethods
         };
-        var options = new System.Text.Json.JsonSerializerOptions { WriteIndented = true };
         File.WriteAllText(
             Path.Combine(sourceDirectory, "source-map.json"),
-            System.Text.Json.JsonSerializer.Serialize(map, options),
+            System.Text.Json.JsonSerializer.Serialize(map, PowerForgeJson.Report),
             new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 

@@ -2,20 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace PowerForge;
 
 internal sealed class ModuleStateJsonService
 {
-    private readonly JsonSerializerOptions _options = new()
-    {
-        PropertyNameCaseInsensitive = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-        Converters = { new JsonStringEnumConverter() }
-    };
-
     internal ModuleStateInventory LoadInventory(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -42,7 +33,7 @@ internal sealed class ModuleStateJsonService
 
     internal ModuleStateInventory ReadInventory(string json)
     {
-        var dto = JsonSerializer.Deserialize<InventoryDto>(json, _options)
+        var dto = JsonSerializer.Deserialize<InventoryDto>(json, PowerForgeJson.ConfigRead)
             ?? throw new InvalidOperationException("Module state inventory JSON is empty.");
 
         var modules = new List<ModuleStateInstalledModule>();
@@ -89,7 +80,7 @@ internal sealed class ModuleStateJsonService
 
     internal ModuleStateDesiredState ReadDesiredState(string json)
     {
-        var dto = JsonSerializer.Deserialize<DesiredStateDto>(json, _options)
+        var dto = JsonSerializer.Deserialize<DesiredStateDto>(json, PowerForgeJson.ConfigRead)
             ?? throw new InvalidOperationException("Module state desired-state JSON is empty.");
 
         var modules = new List<ModuleStateDesiredModule>();
@@ -127,7 +118,7 @@ internal sealed class ModuleStateJsonService
 
     internal ModuleStateMaintenanceReceipt ReadMaintenanceReceipt(string json)
     {
-        var dto = JsonSerializer.Deserialize<MaintenanceReceiptDto>(json, _options)
+        var dto = JsonSerializer.Deserialize<MaintenanceReceiptDto>(json, PowerForgeJson.ConfigRead)
             ?? throw new InvalidOperationException("Module state maintenance receipt JSON is empty.");
 
         var modules = new List<ModuleStateMaintenanceReceiptModule>();

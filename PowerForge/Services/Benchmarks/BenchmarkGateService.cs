@@ -392,7 +392,7 @@ public sealed class BenchmarkGateService
             generatedUtc = DateTimeOffset.UtcNow,
             metrics = ordered
         };
-        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+        var json = JsonSerializer.Serialize(payload, PowerForgeJson.Report);
         File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 }

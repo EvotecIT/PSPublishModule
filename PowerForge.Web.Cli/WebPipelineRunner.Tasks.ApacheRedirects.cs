@@ -185,7 +185,7 @@ internal static partial class WebPipelineRunner
                 missingSources = missingSources.ToArray(),
                 strict
             };
-            File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, PowerForgeJson.Report));
         }
 
         stepResult.Success = true;

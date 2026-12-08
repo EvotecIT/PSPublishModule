@@ -2,7 +2,6 @@ namespace PowerForge;
 
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 /// <summary>
 /// Validates App Store Connect screenshot sync configuration against local files.
@@ -97,13 +96,7 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
         {
             manifest = JsonSerializer.Deserialize<AppStoreConnectScreenshotApprovalManifest>(
                 File.ReadAllText(path),
-                new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true,
-                    ReadCommentHandling = JsonCommentHandling.Skip,
-                    AllowTrailingCommas = true,
-                    Converters = { new JsonStringEnumConverter() }
-                });
+                PowerForgeJson.ConfigRead);
         }
         catch (Exception exception)
         {

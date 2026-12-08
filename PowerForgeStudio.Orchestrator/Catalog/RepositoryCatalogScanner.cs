@@ -151,7 +151,7 @@ public sealed class RepositoryCatalogScanner
         {
             using var document = JsonDocument.Parse(
                 File.ReadAllText(releaseConfigPath),
-                new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+                PowerForgeJson.DocumentRead);
             var includesPackages = TryGetPropertyIgnoreCase(document.RootElement, "Packages", out var packages) &&
                                    packages.ValueKind == JsonValueKind.Object;
             string? moduleBuildInputPath = null;

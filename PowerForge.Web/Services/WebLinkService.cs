@@ -130,11 +130,7 @@ public static partial class WebLinkService
             return;
         }
 
-        using var document = JsonDocument.Parse(File.ReadAllText(resolved), new JsonDocumentOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip
-        });
+        using var document = JsonDocument.Parse(File.ReadAllText(resolved), PowerForgeJson.DocumentRead);
 
         usedSources.Add(resolved);
         JsonElement source = document.RootElement;
@@ -164,11 +160,7 @@ public static partial class WebLinkService
             return;
         }
 
-        using var document = JsonDocument.Parse(File.ReadAllText(resolved), new JsonDocumentOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip
-        });
+        using var document = JsonDocument.Parse(File.ReadAllText(resolved), PowerForgeJson.DocumentRead);
 
         usedSources.Add(resolved);
         JsonElement source = document.RootElement;

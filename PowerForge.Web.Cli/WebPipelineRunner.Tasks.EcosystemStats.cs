@@ -231,7 +231,7 @@ internal static partial class WebPipelineRunner
                 },
                 warningCount = finalDocument?.Warnings?.Count ?? result?.Warnings?.Length ?? 0
             };
-            File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, PowerForgeJson.Report));
         }
 
         stepResult.Success = true;
@@ -430,11 +430,7 @@ internal static partial class WebPipelineRunner
             .ToList();
 
         generated.Summary = BuildSummaryFromDocument(generated);
-        File.WriteAllText(generatedPath, JsonSerializer.Serialize(generated, new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        }));
+        File.WriteAllText(generatedPath, JsonSerializer.Serialize(generated, PowerForgeJson.ReportCamel));
 
         preservedSources = preserved.ToArray();
         return true;

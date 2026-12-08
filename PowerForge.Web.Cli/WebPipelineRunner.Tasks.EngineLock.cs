@@ -234,11 +234,7 @@ internal static partial class WebPipelineRunner
                 message,
                 result
             };
-            File.WriteAllText(resolvedReportPath, JsonSerializer.Serialize(payload, new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                WriteIndented = true
-            }));
+            File.WriteAllText(resolvedReportPath, JsonSerializer.Serialize(payload, PowerForgeJson.ReportCamel));
         }
 
         if (!string.IsNullOrWhiteSpace(summaryPath))
