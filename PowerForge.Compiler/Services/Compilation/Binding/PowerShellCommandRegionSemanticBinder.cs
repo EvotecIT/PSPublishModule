@@ -84,7 +84,10 @@ internal static class PowerShellCommandRegionSemanticBinder
             syntax.Extent.Text, document.Path, document.Text, preserve,
             BindStages(document, new[] { syntax }, commandResolver, localFunctionNames, capabilities),
             wrapper is null && syntax is PipelineAst { Parent: ReturnStatementAst returned } && ReferenceEquals(returned.Pipeline, syntax),
-            document.GuardPackagedPathReads ? PowerShellPackagedPathOperandPolicy.SelectNativeRegionOperands(syntax) : null);
+            document.GuardPackagedPathReads ? PowerShellPackagedPathOperandPolicy.SelectNativeRegionOperands(syntax) : null)
+        {
+            UsesNativeLocalPipelineInput = syntax is PipelineAst pipeline && UsesNativeLocalPipelineInput(pipeline)
+        };
     }
 
     internal static bool TryBindNativePipeline(ParsedSourceDocument document, StatementAst statement,
@@ -118,9 +121,16 @@ internal static class PowerShellCommandRegionSemanticBinder
             BindStages(document, new[] { pipeline }, commandResolver, localFunctionNames, capabilities),
             nativeSourcePath: document.Path, nativeSourceDocument: document.Text,
             guardedDotSourceRelativePath: guardedDotSource,
-            guardedPathOperands: document.GuardPackagedPathReads ? PowerShellPackagedPathOperandPolicy.SelectNativeRegionOperands(pipeline) : null);
+            guardedPathOperands: document.GuardPackagedPathReads ? PowerShellPackagedPathOperandPolicy.SelectNativeRegionOperands(pipeline) : null)
+        {
+            UsesNativeLocalPipelineInput = UsesNativeLocalPipelineInput(pipeline)
+        };
         return true;
     }
+
+    private static bool UsesNativeLocalPipelineInput(PipelineAst pipeline)
+        => Generated.Runtime.PowerShellNativeFunctionContext.FindLocalPipelineInput(pipeline) is { } variable &&
+           PowerShellNativeVariableAnalysis.IsDirectLocal(variable);
 
     internal static PowerShellBoundCommandRegionStatement BindNativeData(ParsedSourceDocument document, DataStatementAst statement,
         PowerShellCommandSemanticResolver commandResolver, ISet<string>? localFunctionNames,

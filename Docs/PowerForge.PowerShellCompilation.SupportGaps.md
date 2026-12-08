@@ -62,6 +62,12 @@ display still require PowerShell. Detached console output uses UTF-8. A pinned
 Windows PowerShell console can replace an authored Unicode glyph under a
 different output code page.
 
+The installed NativeAOT application comparisons pass for three declared
+workloads on Windows x64 and Linux x64. The same six Linux cases pass on
+an isolated filesystem without either runtime. Clean Windows execution for
+these applications remains open. The observations cover the published
+inputs, resources and failure cases. [Installed application coverage](PowerForge.PowerShellCompilation.Coverage.md#installed-strict-nativeaot-applications).
+
 The fixed Gallery packet emits **753/753 complete units (100%)**, up from
 114/753 (15.14%) and the preceding 720/753 (95.62%). Pester emits 491/491 and
 PSFramework emits 176/176. All ten Hybrid artifacts build, import, and pass
@@ -422,6 +428,16 @@ Direct function-local enums and their same-function authored `-as` conversions n
 
 Closed native `$()` switch/try/loop collectors now qualify in caught scalar/vector method arguments through the shared statement-value/output/error owner. Both Windows hosts match 114 observations, including exact caught coordinates, cardinality, local break/continue, catch/finally output, command preferences/ErrorVariable and downstream stop. Value-use analysis preserves output-free for iterators without exempting nested consumed operands. Native switch enumeration advances the input position on every step. Explicit returns/traps, labeled or escaping transfers, unsupported switch forms and runtime-free targets retain their guards. This adds no complete pinned workload function; the current no-loss portfolio stays 522/565, 43 retained. Raw CLR enumerator failures, callback escape and general cancellation are not new qualification claims.
 
+
+## Local reads in hosted pipelines
+
+When the SDK selects an optimized local read at the input of a hosted pipeline,
+the emitted function preserves that read through a pipeline statement, a
+parenthesized capture, and a returned pipeline. The pinned PowerShell 7.6.6
+and Windows PowerShell 5.1 probes see one read-breakpoint event when armed
+before function entry and zero when armed inside the optimized invocation,
+matching the source in all three forms. Command and pipeline execution still
+uses the active PowerShell runtime.
 
 ## Basic functions with ordinary named commands
 

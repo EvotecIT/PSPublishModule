@@ -27,10 +27,11 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        var units = result.Manifest!.UnitDispositionLedger!.Entries;
-        Assert.Equal(8, result.Manifest.CompiledMethods);
-        Assert.All(units.Where(unit => unit.Name != "<script>"), unit =>
+        var units = result.Manifest!.UnitDispositionLedger!.Entries.Where(static unit => unit.Kind == PowerShellCompilationUnitKind.Function).ToArray();
+        Assert.Equal(8, units.Length);
+        Assert.All(units, unit =>
         {
+            Assert.True(unit.EmittedClrMethod, unit.Name);
             Assert.True(unit.UsesNativeFunctionBinding, unit.Name);
             Assert.False(unit.RetainedHostedSource, unit.Name);
         });

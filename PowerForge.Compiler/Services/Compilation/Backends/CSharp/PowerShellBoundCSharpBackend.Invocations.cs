@@ -21,8 +21,11 @@ internal sealed partial class PowerShellBoundCSharpBackend
         if (invocation.RequiresPowerShellStopping)
             callArguments.Add("__checkLoopInterrupts");
         if (invocation.RequiresPowerShellStreams)
+        {
+            _usesMessageWriters = true;
             callArguments.AddRange(new[] { invocation.CapturesSuccessOutput ? invocation.CapturedOutputTemporary : successOutputSink ?? "__writeOutput",
                 "__writeVerbose", "__writeDebug", "__writeWarning", "__writeInformation", "__writeHost", "__writeError" });
+        }
         if (invocation.RequiresProviderCancellation)
             callArguments.Add("__providerCancellationToken");
         if (invocation.RequiresPowerShellCommandRegions)

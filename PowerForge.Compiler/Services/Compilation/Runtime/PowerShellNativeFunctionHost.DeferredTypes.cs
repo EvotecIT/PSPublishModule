@@ -32,7 +32,7 @@ namespace PowerForge.Generated.Runtime
                 process is not null, end is not null, false, localTypeDeclarations, null, null,
                 RequiresUnoptimizedStorage(definition.Body));
             var host = "[" + typeof(PowerShellNativeFunctionHost).AssemblyQualifiedName + "]";
-            var script = CreateNestedDeclarationStub(definition, BindDeferredClauses(source,
+            var script = CreateDeclarationStub(definition, BindDeferredClauses(source,
                 host + "::InvokeDeferredNestedTypeClause", host + "::TakeDeferredClauseError"), file);
             DeferredNestedCallbacks.Add(NativeContract.Shared.Data.GetValue(script)!, new DeferredNestedClauses(begin, process, end));
             return script;
@@ -46,7 +46,7 @@ namespace PowerForge.Generated.Runtime
             return source;
         }
 
-        internal static ScriptBlock CreateNestedDeclarationStub(FunctionDefinitionAst definition, string source, string file)
+        internal static ScriptBlock CreateDeclarationStub(FunctionDefinitionAst definition, string source, string? file)
         {
             var parsed = Parse(source, file);
             var parameters = definition.Body.ParamBlock is { } declared ? (ParamBlockAst)declared.Copy() :

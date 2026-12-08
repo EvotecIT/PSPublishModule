@@ -55,5 +55,5 @@ internal sealed partial class PowerShellBoundCSharpBackend
             QuotePortableSourcePath(target.SourcePath) + ", " + target.Span.StartLine + ", " +
             target.Span.StartColumn + ", " + _nativeSourceDocuments.Reference(target.SourceDocument) + ", " +
             target.StartOffset + ", " + target.EndOffset +
-            (adoptSequencePoint ? ", __statementErrors.AdoptNativeSequencePoint)" : ")");
+            (adoptSequencePoint ? ", __statementErrors.NativePositionSink)" : ")");
 }

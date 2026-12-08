@@ -68,12 +68,14 @@ internal sealed partial class PowerShellBoundCSharpBackend
                 .Append("            ").Append(Callback(binding.HasEnd, 2));
             if (!deferredDeclaration)
                 builder.AppendLine(",").Append("            ").Append(Callback(binding.HasClean, 3));
+            if (block.DeclarationName is null && !block.IsSwitchPredicate)
+                builder.AppendLine(",").Append("            reuseCompiledTemplate: true");
             builder.AppendLine(");")
                 .AppendLine("        static void Invoke(global::PowerForge.Generated.Runtime.PowerShellNativeFunctionContext context, int clause)")
                 .AppendLine("        {");
             PowerShellNativeCallbackSource.AppendBody(builder, "            ", child.GeneratedName, string.Empty,
                 child.RequiresPowerShellStatementErrors, child.RequiresPowerShellStopping, child.RequiresPowerShellStreams,
-                child.ReturnType == typeof(void), child.OutputCardinality == PowerShellOutputCardinality.Collection);
+                child.ReturnType == typeof(void), child.OutputCardinality == PowerShellOutputCardinality.Collection, emitted.UsesMessageWriters);
             builder.AppendLine("        }").AppendLine("    }");
         }
     }

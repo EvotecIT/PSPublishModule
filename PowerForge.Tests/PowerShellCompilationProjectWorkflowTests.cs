@@ -8,6 +8,80 @@ namespace PowerForge.Tests;
 [Trait("Category", "PowerShellCompilation")]
 public sealed class PowerShellCompilationProjectWorkflowTests
 {
+    private static void VerifyWorkloadRecommendation(
+        PowerShellCompilationProjectWorkflowService workflow, ProjectFixture fixture,
+        PowerShellCompilationProjectArtifact artifact, string framework)
+    {
+        var testPath = Path.Combine(fixture.Root, ".powerforge", "test", artifact.Name + ".json");
+        using var proof = JsonDocument.Parse(File.ReadAllText(testPath));
+        var profile = new PowerShellCompilationWorkloadProfile
+        {
+            Workload = "generic-module-command",
+            RuntimeIdentifier = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64",
+            TargetContractSha256 = proof.RootElement.GetProperty("targetContractSha256").GetString()!,
+            ArtifactSetSha256 = proof.RootElement.GetProperty("artifactSetSha256").GetString()!,
+            TestEvidenceSha256 = proof.RootElement.GetProperty("evidenceSha256").GetString()!,
+            ReferenceHostVersions = new[] { framework == "net472" ? "5.1.26100.9818" : "7.6.6" },
+            MatchedCases = 2,
+            EmittedCases = 2,
+            Timing = new[] { new PowerShellCompilationWorkloadTiming
+            {
+                WarmThroughputLowerBound = 1.02,
+                FirstStartP95Milliseconds = 50,
+                FirstStartBudgetMilliseconds = 100,
+                WarmAllocationRatio = 0.97
+            } }
+        };
+
+        var profilePath = Path.Combine(fixture.Root, ".powerforge", "workload.json");
+        PowerShellCompilationProjectResult Recommend()
+        {
+            File.WriteAllText(profilePath, JsonSerializer.Serialize(profile, PowerShellCompilationProjectManifestService.JsonOptions));
+            return workflow.Recommend(fixture.ProjectPath, null, new[] { artifact.Name }, profilePath);
+        }
+
+        string[] AssertAction(string expected)
+        {
+            var result = Recommend();
+            var target = Assert.Single(result.Targets);
+            Assert.True(result.Succeeded, target.Message);
+            using var output = JsonDocument.Parse(File.ReadAllText(target.Path!));
+            Assert.True(output.RootElement.GetProperty("action").GetString() == expected,
+                $"Expected {expected}. {output.RootElement.GetRawText()}");
+            return output.RootElement.GetProperty("reasons").EnumerateArray().Select(reason => reason.GetString()!).ToArray();
+        }
+
+        AssertAction("UseHybrid");
+        var referenceHosts = profile.ReferenceHostVersions;
+        profile.ReferenceHostVersions = new[] { framework == "net472" ? "5.1" : "7.6.0" };
+        var wrongReference = Recommend();
+        Assert.False(wrongReference.Succeeded);
+        Assert.Contains("reference host", Assert.Single(wrongReference.Targets).Message, StringComparison.Ordinal);
+        profile.ReferenceHostVersions = referenceHosts;
+        profile.Timing[0].FirstStartP95Milliseconds = null;
+        var incomplete = Recommend();
+        Assert.False(incomplete.Succeeded);
+        Assert.Contains("incomplete", Assert.Single(incomplete.Targets).Message, StringComparison.Ordinal);
+        profile.Timing[0].FirstStartP95Milliseconds = 50;
+        profile.Timing[0].WarmAllocationRatio = null;
+        incomplete = Recommend();
+        Assert.False(incomplete.Succeeded);
+        Assert.Contains("incomplete", Assert.Single(incomplete.Targets).Message, StringComparison.Ordinal);
+        profile.Timing[0].WarmAllocationRatio = 1.25;
+        profile.Timing[0].FirstStartP95Milliseconds = 180;
+        profile.Timing[0].WarmThroughputLowerBound = 0.30;
+        var reasons = AssertAction("EvaluatePackage");
+        Assert.Contains(reasons, reason => reason.Contains("0.3× source against a minimum of 0.9×", StringComparison.Ordinal));
+        Assert.Contains(reasons, reason => reason.Contains("1.25× source against a maximum of 1.1×", StringComparison.Ordinal));
+        Assert.Contains(reasons, reason => reason.Contains("180 ms against its 100 ms budget", StringComparison.Ordinal));
+        profile.SkippedCases = 1;
+        AssertAction("ResolveQualificationDifferences");
+        profile.ArtifactSetSha256 = new string('0', 64);
+        var invalid = Recommend();
+        Assert.False(invalid.Succeeded);
+        Assert.Contains("verified artifact set", Assert.Single(invalid.Targets).Message, StringComparison.Ordinal);
+    }
+
     public static IEnumerable<object[]> ProjectModuleFrameworks()
     {
         yield return new object[] { "net10.0" };
@@ -40,7 +114,7 @@ public sealed class PowerShellCompilationProjectWorkflowTests
     [MemberData(nameof(ProjectModuleFrameworks))]
     public async Task ProjectWorkflow_UsesReviewedLocksOfflineEnvironmentAndQualifiedPackage(string framework)
     {
-        using var fixture = ProjectFixture.Create(specialPath: true);
+        using var fixture = ProjectFixture.Create(specialPath: true, advancedFunction: true);
         var manifestService = new PowerShellCompilationProjectManifestService();
         var target = PowerShellCompilationTargetContractService.Create(
             PowerShellCompilationArtifactKind.BinaryModule,
@@ -91,6 +165,7 @@ public sealed class PowerShellCompilationProjectWorkflowTests
         Assert.Contains("project test", Assert.Single(prematurePack.Targets).Message, StringComparison.OrdinalIgnoreCase);
         var tested = workflow.Test(fixture.ProjectPath);
         Assert.True(tested.Succeeded, string.Join(Environment.NewLine, tested.Targets.Select(static result => result.Message)));
+        VerifyWorkloadRecommendation(workflow, fixture, artifact, framework);
         var diagnosed = workflow.Diagnose(fixture.ProjectPath);
         Assert.True(diagnosed.Succeeded, string.Join(Environment.NewLine, diagnosed.Targets.Select(static result => result.Message)));
         var pack = workflow.Pack(fixture.ProjectPath);
@@ -247,6 +322,50 @@ public sealed class PowerShellCompilationProjectWorkflowTests
         File.Delete(unexpectedPath);
         File.AppendAllText(Path.Combine(fixture.Root, "Generic.psm1"), "\n# changed after build");
         Assert.Throws<InvalidDataException>(() => workflow.CreateDebugPlan(fixture.ProjectPath));
+    }
+
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void ProjectRecommend_KeepsThePowerShellHostOfAQualifiedStrictModule()
+    {
+        using var fixture = ProjectFixture.Create(advancedFunction: true);
+        var service = new PowerShellCompilationProjectManifestService();
+        var target = PowerShellCompilationTargetContractService.Create(
+            PowerShellCompilationArtifactKind.BinaryModule, PowerShellCompilationMode.Strict,
+            "net10.0", null, false, false, PowerShellCompilationExecutableOptimization.None, explicitContract: true);
+        var manifest = service.Create(fixture.ProjectPath, fixture.ManifestPath, "StrictModule", target);
+        service.Save(fixture.ProjectPath, manifest);
+        var workflow = new PowerShellCompilationProjectWorkflowService();
+        foreach (var step in new Func<PowerShellCompilationProjectResult>[]
+                 {
+                     () => workflow.Lock(fixture.ProjectPath), () => workflow.Restore(fixture.ProjectPath),
+                     () => workflow.Build(fixture.ProjectPath), () => workflow.Test(fixture.ProjectPath)
+                 })
+        {
+            var result = step();
+            Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Targets.Select(static item => item.Message)));
+        }
+        var artifact = Assert.Single(manifest.Artifacts);
+        using var proof = JsonDocument.Parse(File.ReadAllText(Path.Combine(fixture.Root, ".powerforge", "test", artifact.Name + ".json")));
+        var profilePath = Path.Combine(fixture.Root, ".powerforge", "workload.json");
+        File.WriteAllText(profilePath, JsonSerializer.Serialize(new PowerShellCompilationWorkloadProfile
+        {
+            Workload = "strict-module-command",
+            RuntimeIdentifier = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64",
+            TargetContractSha256 = proof.RootElement.GetProperty("targetContractSha256").GetString()!,
+            ArtifactSetSha256 = proof.RootElement.GetProperty("artifactSetSha256").GetString()!,
+            TestEvidenceSha256 = proof.RootElement.GetProperty("evidenceSha256").GetString()!,
+            ReferenceHostVersions = new[] { "7.6.6" },
+            MatchedCases = 1,
+            EmittedCases = 1
+        }, PowerShellCompilationProjectManifestService.JsonOptions));
+
+        var recommended = workflow.Recommend(fixture.ProjectPath, null, new[] { artifact.Name }, profilePath);
+
+        var advice = Assert.Single(recommended.Targets);
+        Assert.True(recommended.Succeeded, advice.Message);
+        using var output = JsonDocument.Parse(File.ReadAllText(advice.Path!));
+        Assert.True(output.RootElement.GetProperty("action").GetString() == "UseStrictModule", output.RootElement.GetRawText());
     }
 
     [Fact]
@@ -650,14 +769,16 @@ public sealed class PowerShellCompilationProjectWorkflowTests
         internal string ProjectPath { get; }
         internal string ManifestPath { get; }
 
-        internal static ProjectFixture Create(bool specialPath = false)
+        internal static ProjectFixture Create(bool specialPath = false, bool advancedFunction = false)
         {
             var root = Path.Combine(Path.GetTempPath(), "PowerForgeProjectWorkflowTests",
                 Guid.NewGuid().ToString("N") + (specialPath ? " Łódź ' sample" : string.Empty));
             Directory.CreateDirectory(root);
             var module = Path.Combine(root, "Generic.psm1");
             var manifest = Path.Combine(root, "Generic.psd1");
-            File.WriteAllText(module, "function Get-GenericValue { [int] $value = 40; $value += 2; return $value }; Export-ModuleMember -Function Get-GenericValue");
+            var binding = advancedFunction ? "[CmdletBinding()] param(); " : string.Empty;
+            File.WriteAllText(module, "function Get-GenericValue { " + binding +
+                "[int] $value = 40; $value += 2; return $value }; Export-ModuleMember -Function Get-GenericValue");
             File.WriteAllText(manifest, "@{ RootModule = 'Generic.psm1'; ModuleVersion = '1.0.0'; GUID = '0c087599-00e7-4ab7-925e-a426c1914f55'; FunctionsToExport = @('Get-GenericValue'); CmdletsToExport = @(); VariablesToExport = @(); AliasesToExport = @() }");
             return new ProjectFixture(root, Path.Combine(root, "powerforge.psproject.json"), manifest);
         }

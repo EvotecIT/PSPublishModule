@@ -109,12 +109,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 data TailBarrier { }
                 & { "tail:${Trace}:$Count" }
             }
-            Export-ModuleMember -Function Get-DetachedReport
+            function Get-ContinuationMarker { param([ValidateRange(0, 10)][int] $Number); return $Number | Select-Object -First 1 }
+            Export-ModuleMember -Function Get-DetachedReport, Get-ContinuationMarker
             """, ".psm1");
         var typed = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(
             new[] { fixture.ScriptPath }, "PowerForge.Compiled", "DetachedRegionMethods", framework,
             PowerShellCompilationCapabilities.HybridModule);
         var promoted = typed.PromotedRegions.OrderBy(static region => region.StartOffset).ToArray();
+        Assert.NotNull(Assert.Single(typed.Methods, method => method.SourceName == "Get-ContinuationMarker").NativeFunctionBinding);
         Assert.True(promoted.Length == 2,
             "Promoted: " + promoted.Length + Environment.NewLine +
             string.Join(Environment.NewLine, typed.Diagnostics.Select(static item => item.Code + ": " + item.Message)) + Environment.NewLine +
@@ -149,6 +151,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         Assert.Equal(2, result.Manifest!.PromotedTypedRegions);
         const string probe = """
+            'marker=' + (Get-ContinuationMarker 7)
             $ErrorActionPreference = 'Continue'
             $continuedErrors = @()
             $continued = @(Get-DetachedReport -Seed 7 -Mode error -ErrorAction Continue -ErrorVariable continuedErrors 2>$null)
@@ -167,18 +170,24 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             "Import-Module '" + EscapeStatementErrorPath(fixture.ScriptPath) + "'; " + probe,
             fixture.RootPath,
             "original-detached-continuation");
-        var compiled = RunStatementErrorProbe(host,
-            "Import-Module '" + EscapeStatementErrorPath(result.ArtifactPath!) + "'; " + probe,
+        var artifactProbe = "Import-Module '" + EscapeStatementErrorPath(result.ArtifactPath!) + "'; " + probe;
+        var compiled = RunStatementErrorProbe(host, artifactProbe,
             fixture.RootPath,
             "compiled-detached-continuation");
+        var shadowed = RunStatementErrorProbe(host, ForeignRegionHostSetup + "\n" + artifactProbe,
+            fixture.RootPath, "shadowed-detached-continuation");
         Assert.True(original.ExitCode == 0, original.StandardOutput + original.StandardError);
         Assert.True(compiled.ExitCode == 0, compiled.StandardOutput + compiled.StandardError);
+        Assert.True(shadowed.ExitCode == 0, shadowed.StandardOutput + shadowed.StandardError);
+        Assert.Contains("marker=7", original.StandardOutput, StringComparison.Ordinal);
         Assert.Contains("continue=middle:prefix:7,tail:prefix:7|typed:7:7/errors=1", original.StandardOutput, StringComparison.Ordinal);
         Assert.Contains("stop=middle:prefix:8/caught=", original.StandardOutput, StringComparison.Ordinal);
         Assert.DoesNotContain("tail:prefix:8", original.StandardOutput, StringComparison.Ordinal);
         Assert.Contains("reuse=middle:prefix:9,tail:prefix:9|typed:9:9/errors=0", original.StandardOutput, StringComparison.Ordinal);
         Assert.Equal(original.StandardOutput, compiled.StandardOutput);
         Assert.Equal(original.StandardError, compiled.StandardError);
+        Assert.Equal(original.StandardOutput, shadowed.StandardOutput);
+        Assert.Equal(original.StandardError, shadowed.StandardError);
     }
 
     [Fact]

@@ -127,6 +127,10 @@ acceptance invocation a different deadline. The default is 120 seconds.
 The native script binder receives the actual built or installed module path as
 `ArtifactPath`, which is reserved. The child host starts with
 its built-in module path, and the script can explicitly add required dependencies.
+For a `net10.0` module, set `POWERFORGE_PWSH76_PATH` to the full path of the
+pinned PowerShell 7.6 executable for both the default import and the acceptance
+script. With no path configured, the workflow launches `pwsh`. The `net472`
+test always uses the installed Windows PowerShell 5.1 executable.
 Test verifies and captures the script bytes before execution, preserves
 `$PSCommandPath` and `$PSScriptRoot`, and records the acceptance hash in schema-2
 test evidence. Changed bytes fail qualification. Older project readers reject
@@ -159,6 +163,30 @@ The acquired environment uses schema 3 to include those SDK packages. Run `power
 Test requires a clean module import on the selected PowerShell host. Windows PowerShell 5.1 targets also check script and managed dependency paths against their legacy loader limit. Install checks the prospective payload before making installation changes; use a shorter project root when that host cannot load the resulting path. Immutable installation identity includes the authenticated qualification descriptor, so requalifying unchanged binaries with a different invocation creates a separate installation and preserves the earlier one.
 
 `recommend` is advisory only. Without a supplied boundary profile it reports static eligibility and suggests the next measurement. With `--boundary-profile <profile.json>`, it can recommend coarsening an expensive typed/hosted boundary, retaining hosted execution, or evaluating a Strict candidate. It never edits source, changes the project target, or describes eligible units as PowerShell language coverage.
+
+Use `--workload-profile <profile.json>` with the target that produced a
+tested artifact. Run `project test` first. The [workload profile contract](../PowerForge/Models/PowerShellCompilation/PowerShellCompilationWorkloadProfile.cs)
+uses the `targetContractSha256`, `artifactSetSha256` and `evidenceSha256`
+from `.powerforge/test/<target>.json`. Supply the receipt's `evidenceSha256`
+as `testEvidenceSha256`. PowerForge verifies the current project, lock,
+artifact set and test receipt before using the supplied observations. Count
+each declared case once after comparing it with all its applicable reference
+hosts. Use the reviewed PowerShell 7.6.6 version for modern targets or the
+full installed Windows PowerShell 5.1 build version for Desktop targets.
+Include observed emitted cases and any differences or skips. For Strict
+NativeAOT, count cases that also ran on a clean target without installed
+PowerShell or .NET. For Hybrid, supply a row
+for each controlled comparison of the same source and artifact workload.
+
+The result recommends Strict NativeAOT for a supported target when every
+declared case matched and ran on the runtime-free target. It recommends
+Hybrid when the exercised compiled entry matches source and each comparison
+meets its startup budget, at least 90% of source warm throughput at the
+lower confidence bound and at most 110% of source warm allocations. It
+recommends evaluating Package when the Hybrid entry gained no emitted
+execution or missed a budget. A separately tested Package target can
+receive its own Package recommendation. These results apply to the supplied
+cases, host versions and artifact identity.
 
 Use `powerforge powershell support --output json` for the qualified support matrix. The compiler is in Preview. Portable managed outputs and the qualified Strict framework-dependent and NativeAOT profiles for Windows x64, Linux x64, and Apple Silicon are advertised. Other exact profiles remain Experimental pending their own qualification.
 

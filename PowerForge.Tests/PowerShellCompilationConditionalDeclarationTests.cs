@@ -57,16 +57,25 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         var prepared = PowerShellBinaryCmdletSourceGenerator.PrepareForBinaryModule(routed, exportedFunctions: null,
             targetFramework: "net10.0", semanticProfileId: PowerShellCompilationSemanticOracleCatalog.PowerShell76ProfileId,
             capabilities: PowerShellCompilationCapabilities.HybridModule);
-        Assert.Equal(5, prepared.Methods.Length);
+        var initializer = Assert.Single(prepared.Methods);
+        Assert.True(initializer.IsModuleInitializer);
+        Assert.NotNull(initializer.NativeFunctionBinding);
+        var ledger = PowerShellCompilationUnitDispositionLedgerBuilder.Create(
+            plan, PowerShellCompilationArtifactKind.BinaryModule, prepared, fixture.ScriptPath);
+        var owned = ledger.Entries.Where(static unit => unit.Kind == PowerShellCompilationUnitKind.Function).ToArray();
         Assert.Equal(declarations.Select(static function => (function.Name, function.Body.Extent.StartLineNumber)),
-            prepared.Methods.OrderBy(static method => method.SourceLine).Select(static method => (method.SourceName, method.SourceLine)));
-        Assert.Equal(5, prepared.Methods.Select(static method => method.GeneratedName).Distinct(StringComparer.Ordinal).Count());
-        Assert.All(prepared.Methods, static method => Assert.NotNull(method.NativeFunctionBinding));
+            owned.Select(static unit => (unit.Name, unit.StartLine)));
+        Assert.Equal(5, owned.Select(static unit => unit.GeneratedMemberName).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(owned, static unit =>
+        {
+            Assert.True(unit.EmittedClrMethod);
+            Assert.True(unit.UsesNativeFunctionBinding);
+            Assert.False(unit.RetainedHostedSource);
+        });
         Assert.Empty(PowerShellBinaryCmdletSourceGenerator.GetCommandIdentities(prepared, exportedFunctions: null));
 
         var composed = PowerShellHybridModuleComposer.ComposeRoot(fixture.ScriptPath, "ConditionalDeclarations.dll", prepared);
-        Assert.Contains("if ($Branch -eq 'A')", composed, StringComparison.Ordinal);
-        Assert.Contains("elseif ($Branch -eq 'B')", composed, StringComparison.Ordinal);
+        Assert.Contains("::" + PowerShellNativeFunctionSourceGenerator.FactoryMethod(initializer) + "(", composed, StringComparison.Ordinal);
         Assert.DoesNotContain("body-a:$Value", composed, StringComparison.Ordinal);
         Assert.DoesNotContain("body-b:$Value", composed, StringComparison.Ordinal);
         Assert.DoesNotContain("body-first:$Value", composed, StringComparison.Ordinal);

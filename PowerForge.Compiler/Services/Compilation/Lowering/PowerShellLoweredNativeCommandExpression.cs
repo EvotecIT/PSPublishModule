@@ -21,5 +21,6 @@ internal sealed class PowerShellLoweredNativeCommandExpression : PowerShellLower
     internal bool PreservePartialOutput { get; }
     internal bool PreserveReturnRecords { get; }
     internal PowerShellImmutableArray<int> GuardedPathOperands { get; }
+    internal bool UsesNativeLocalPipelineInput { get; init; }
     internal PowerShellImmutableArray<PowerShellLoweredCommandStage> Stages { get; }
 }

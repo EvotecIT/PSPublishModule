@@ -21,8 +21,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             fixture.ScriptPath, fixture.OutputPath, "Generated.NativeIndexing", PowerShellCompilationArtifactKind.BinaryModule,
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.True(result.Manifest!.CompiledMethods == 6, string.Join(Environment.NewLine,
-            result.Manifest.UnitDispositionLedger!.Entries.SelectMany(unit => unit.DiagnosticChain.Select(cause => unit.Name + ": " + cause.Message))));
+        var functions = result.Manifest!.UnitDispositionLedger!.Entries.Where(static unit => unit.Kind == PowerShellCompilationUnitKind.Function).ToArray();
+        Assert.Equal(new[] { "Read-NativeCommaIndex", "Read-NativeIndex", "Read-NativeIndexOrder", "Read-NativeObjectIndex", "Read-NativeSlice", "Read-NativeStringIndex" },
+            functions.Select(static unit => unit.Name).OrderBy(static name => name, StringComparer.Ordinal));
+        Assert.All(functions, unit =>
+        {
+            Assert.True(unit.EmittedClrMethod, unit.Name + ": " + string.Join("; ", unit.DiagnosticChain.Select(static cause => cause.Message)));
+            Assert.False(unit.RetainedHostedSource, unit.Name);
+        });
         const string probe = """
             Add-Type -TypeDefinition 'public sealed class NativeIndexProbe { public string this[int value] { get { return "int:"+value; } } public string this[object value] { get { return "object:"+value; } } public string this[string value] { get { if(value=="throw") throw new System.InvalidOperationException("index failed"); return "string:"+value; } } }'
             $values=@(@{value=$null},@{value='text'},@{value=7},@{value=@()},@{value=@(10,20,30)},

@@ -12,7 +12,7 @@ namespace PowerForge.Generated.Runtime
     public sealed partial class PowerShellStatementErrorContext : IDisposable
     {
         private readonly NativeContract _contract;
-        private readonly object _preferenceTuple;
+        private object? _preferenceTuple;
         private readonly object _context;
         private readonly object _runtime;
         private readonly object _outputPipe;
@@ -28,6 +28,10 @@ namespace PowerForge.Generated.Runtime
         private int _handlerDepth;
         private bool _disposed;
 
+        // Native function clauses read the caller's live preferences. Only the separate
+        // synthetic scope and hosted command adapters need their own preference slot.
+        private object PreferenceTuple => _preferenceTuple ??= _contract.CreateTuple("ErrorActionPreference", ActionPreference.Continue);
+
         internal PowerShellStatementErrorContext(PSCmdlet cmdlet, string sourceName)
         {
             _contract = NativeContract.Shared;
@@ -40,9 +44,10 @@ namespace PowerForge.Generated.Runtime
             if (!_contract.CommandRuntimeType.IsInstanceOfType(_runtime))
                 throw new NotSupportedException("Statement error continuation requires the native PowerShell command runtime.");
             _outputPipe = _contract.GetRequired(_contract.OutputPipe, _runtime);
-            _errorPipe = _contract.GetRequired(_contract.ErrorOutputPipe, _runtime);
-            _mergeErrorToOutput = Equals(_contract.ErrorMergeTo.GetValue(_runtime, null), _contract.MergeToOutput);
-            _redirectError = (bool)_contract.GetRequired(_contract.IsRedirected, _errorPipe);
+            var routing = _contract.ReadErrorRouting(_runtime);
+            _errorPipe = routing.Pipe ?? throw new NotSupportedException("PowerShell's native ErrorOutputPipe is unavailable.");
+            _mergeErrorToOutput = routing.Merge;
+            _redirectError = routing.Redirect;
             // Preserve the raw inherited preference. In Windows PowerShell 5.1,
             // an inherited string and a bound ActionPreference can take different native paths.
             var preference = cmdlet.MyInvocation.BoundParameters.TryGetValue("ErrorAction", out var boundPreference)
@@ -78,18 +83,18 @@ namespace PowerForge.Generated.Runtime
             string sourceText)
         {
             ThrowIfDisposed();
+            if (_nativeFunction is not null)
+            {
+                HandleNativeFunction(error, new NativeExpressionPosition(file, line, column, endLine, endColumn, sourceText));
+                return;
+            }
             var extent = CreateExtent(file, line, column, endLine, endColumn, sourceText);
-            if (_nativeFunction is null && ExpressionErrorExtents.TryGetValue(error, out var expressionExtent))
+            if (ExpressionErrorExtents.TryGetValue(error, out var expressionExtent))
             {
                 extent = expressionExtent;
                 ExpressionErrorExtents.Remove(error);
             }
             _lastErrorExtent = extent;
-            if (_nativeFunction is not null)
-            {
-                HandleNativeFunction(error, extent);
-                return;
-            }
             var function = NativeContract.Construct(_contract.FunctionContextConstructor);
             _contract.FunctionExecutionContext.SetValue(function, _context);
             _contract.FunctionOutputPipe.SetValue(function, _outputPipe);
@@ -104,14 +109,14 @@ namespace PowerForge.Generated.Runtime
             {
                 _contract.CurrentScope.SetValue(sessionState, scope, null);
                 scopeEntered = true;
-                _contract.ScopeLocalsTuple.SetValue(scope, _preferenceTuple, null);
+                _contract.ScopeLocalsTuple.SetValue(scope, PreferenceTuple, null);
                 if (_mergeErrorToOutput)
                     _contract.ShellErrorPipe.SetValue(_context, _outputPipe, null);
                 else if (_redirectError)
                     _contract.ShellErrorPipe.SetValue(_context, _errorPipe, null);
                 if (_handlerDepth != 0)
                     _contract.PropagateExceptions.SetValue(_context, true, null);
-                NativeContract.Invoke(_contract.CheckActionPreference, null, function, error);
+                _contract.CheckActionPreference(function, error);
             }
             finally
             {

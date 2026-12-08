@@ -13,6 +13,8 @@ namespace PowerForge.Generated.Runtime
     {
         private NativeVariableStorage? _switchStorage;
         private NativeVariableStorage? _switchItemStorage;
+        private static readonly Lazy<int> SwitchItemIndex = new(() => Convert.ToInt32(Enum.Parse(
+            typeof(PSObject).Assembly.GetType("System.Management.Automation.AutomaticVariable", true)!, "Underbar"), CultureInfo.InvariantCulture));
         private static readonly Lazy<Func<object?, object, string>> SwitchString = new(CreateSwitchString);
         private static readonly Lazy<Func<ScriptBlock, object?, object?>> SwitchPredicate = new(CreateSwitchPredicateInvocation);
         private static readonly Lazy<Func<object?, object?, object, bool>> ExactSwitchClause = new(() => CreateSwitchClause(false));
@@ -49,11 +51,9 @@ namespace PowerForge.Generated.Runtime
             {
                 _owner = owner;
                 _iterator = owner._switchStorage ??= owner.GetVariableStorage("switch");
-                var automatic = typeof(PSObject).Assembly.GetType("System.Management.Automation.AutomaticVariable", true)!;
-                _item = owner._switchItemStorage ??= owner.GetVariableStorage("_",
-                    Convert.ToInt32(Enum.Parse(automatic, "Underbar"), CultureInfo.InvariantCulture));
-                _previousItem = _item.Read.Invoke(owner.FunctionContext);
-                _previousIterator = _iterator.Read.Invoke(owner.FunctionContext);
+                _item = owner._switchItemStorage ??= owner.GetVariableStorage("_", SwitchItemIndex.Value);
+                _previousItem = _item.Read(owner.FunctionContext);
+                _previousIterator = _iterator.Read(owner.FunctionContext);
             }
 
             /// <summary>The loop cursor stays independent of authored assignments to $switch.</summary>
@@ -64,7 +64,7 @@ namespace PowerForge.Generated.Runtime
             {
                 CheckActive();
                 Cursor = NativeEnumerationContract.Shared.Value.GetEnumerator(value) ?? new object?[] { value }.GetEnumerator();
-                _iterator.Write.Invoke(_owner.FunctionContext, () => Cursor);
+                _iterator.Write(_owner.FunctionContext, Cursor);
             }
 
             /// <summary>Installs the advanced cursor's current item before matching any clause.</summary>
@@ -72,14 +72,14 @@ namespace PowerForge.Generated.Runtime
             {
                 CheckActive();
                 var current = Cursor.Current;
-                _item.Write.Invoke(_owner.FunctionContext, () => current);
+                _item.Write(_owner.FunctionContext, current);
             }
 
             /// <summary>Stringifies the current automatic item separately for each literal clause, as the host does.</summary>
             public bool Matches(object label, bool caseSensitive)
             {
                 CheckActive();
-                var current = _item.Read.Invoke(_owner.FunctionContext);
+                var current = _item.Read(_owner.FunctionContext);
                 var text = label as string ?? SwitchString.Value(label, _owner._executionContext);
                 return string.Equals(text, SwitchString.Value(current, _owner._executionContext),
                     caseSensitive ? StringComparison.InvariantCulture : StringComparison.InvariantCultureIgnoreCase);
@@ -89,7 +89,7 @@ namespace PowerForge.Generated.Runtime
             public bool MatchesDynamicClause(object? label, bool caseSensitive)
             {
                 CheckActive();
-                var current = _item.Read.Invoke(_owner.FunctionContext);
+                var current = _item.Read(_owner.FunctionContext);
                 return (caseSensitive ? CaseSensitiveSwitchClause : ExactSwitchClause).Value(label, current, _owner._executionContext);
             }
 
@@ -98,7 +98,7 @@ namespace PowerForge.Generated.Runtime
                 int line, int column, int endLine, int endColumn, string sourceText)
             {
                 CheckActive();
-                var current = _item.Read.Invoke(_owner.FunctionContext);
+                var current = _item.Read(_owner.FunctionContext);
                 var text = SwitchString.Value(current, _owner._executionContext);
                 var extent = PowerShellSourceExtent.Create(file, line, column, endLine, endColumn, sourceText);
                 return (bool)PowerShellNativeFunctionHost.Invoke(SwitchRegex.Value, null,
@@ -109,7 +109,7 @@ namespace PowerForge.Generated.Runtime
             public bool MatchesWildcard(string label, bool caseSensitive)
             {
                 CheckActive();
-                var current = _item.Read.Invoke(_owner.FunctionContext);
+                var current = _item.Read(_owner.FunctionContext);
                 var text = SwitchString.Value(current, _owner._executionContext);
                 return (bool)PowerShellNativeFunctionHost.Invoke(SwitchWildcard.Value, null,
                     new object[] { caseSensitive, label, text, _owner._executionContext })!;
@@ -120,7 +120,7 @@ namespace PowerForge.Generated.Runtime
             {
                 CheckActive();
                 if (predicate is null) throw new ArgumentNullException(nameof(predicate));
-                var result = SwitchPredicate.Value(predicate, _item.Read.Invoke(_owner.FunctionContext));
+                var result = SwitchPredicate.Value(predicate, _item.Read(_owner.FunctionContext));
                 return (bool)_owner.ConvertValue(typeof(bool), result)!;
             }
 
@@ -129,8 +129,8 @@ namespace PowerForge.Generated.Runtime
             {
                 if (_disposed) return;
                 _disposed = true;
-                try { _iterator.Write.Invoke(_owner.FunctionContext, () => _previousIterator); }
-                finally { _item.Write.Invoke(_owner.FunctionContext, () => _previousItem); }
+                try { _iterator.Write(_owner.FunctionContext, _previousIterator); }
+                finally { _item.Write(_owner.FunctionContext, _previousItem); }
             }
 
             private void CheckActive()

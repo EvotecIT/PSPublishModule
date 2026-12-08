@@ -71,12 +71,18 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 if($Fail){throw 'rhs failure'}
                 return $Value
             }
+            function Get-StaticAssignmentKey {
+                [CmdletBinding()]param($Trace,$Value)
+                $Trace.Add('key')
+                return $Value
+            }
             function Set-StaticReceiverValue {
                 [CmdletBinding()]param($Trace,$Value,[string]$Operation,[switch]$Fail)
                 try {
                     if($Operation -eq 'assign') { [System.Threading.Thread]::CurrentThread.OwnedReceiver.Value = Get-StaticAssignmentValue $Trace $Value -Fail:$Fail }
                     elseif($Operation -eq 'compound') { [System.Threading.Thread]::CurrentThread.OwnedReceiver.Value += Get-StaticAssignmentValue $Trace $Value -Fail:$Fail }
                     elseif($Operation -eq 'index') { [System.Threading.Thread]::CurrentThread.OwnedReceiver.Items[$Value] = Get-StaticAssignmentValue $Trace 7 -Fail:$Fail }
+                    elseif($Operation -eq 'commandindex') { [System.Threading.Thread]::CurrentThread.OwnedReceiver.Items[(Get-StaticAssignmentKey $Trace $Value)] = Get-StaticAssignmentValue $Trace 7 -Fail:$Fail }
                     elseif($Operation -eq 'subindex') { [System.Threading.Thread]::CurrentThread.OwnedReceiver.Items[$($Value+1)] += Get-StaticAssignmentValue $Trace 7 -Fail:$Fail }
                     elseif($Operation -eq 'subassign') { [System.Threading.Thread]::CurrentThread.OwnedReceiver.Items[$($Value+1)] = Get-StaticAssignmentValue $Trace 7 -Fail:$Fail }
                 } catch { [pscustomobject]@{id=$_.FullyQualifiedErrorId;type=$_.Exception.GetType().FullName;category=[string]$_.CategoryInfo.Category;line=$_.InvocationInfo.ScriptLineNumber;column=$_.InvocationInfo.OffsetInLine} }
@@ -97,7 +103,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 $global:StaticAssignmentHolder
             } -Force
             try {
-                foreach($operation in 'assign','compound','index','subindex','subassign') {
+                foreach($operation in 'assign','compound','index','commandindex','subindex','subassign') {
                     foreach($mode in 'normal','null','throw','setter') {
                         foreach($fail in $false,$true) {
                             $global:StaticAssignmentTrace=[Collections.Generic.List[string]]::new()
@@ -125,13 +131,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Contains("\"stored\":6", generated);
         Assert.Contains("\"items\":[1,7,3]", generated);
         Assert.Contains("\"trace\":[\"receiver\",\"rhs\",\"write\",\"finally\"]", generated);
+        Assert.Contains("\"items\":[1,7,3],\"trace\":[\"rhs\",\"receiver\",\"key\",\"finally\"]", generated);
     }
 
     [Theory]
     [InlineData("[Missing.Authored.Type]::Receiver.Value = 1")]
     [InlineData("[System.Threading.Thread]::CurrentThread.($Name) = 1")]
     [InlineData("[System.Threading.Thread]::CurrentThread.GetType().Value = 1")]
-    [InlineData("[System.Threading.Thread]::CurrentThread.Values[(Get-Date)] = 1")]
+    [InlineData("[System.Threading.Thread]::CurrentThread.Values[(& $Name)] = 1")]
     public void NativeStaticReceiverAssignments_UnqualifiedTargetsRemainHosted(string assignment)
     {
         using var fixture = ArtifactFixture.Create("function Set-StaticValue { [CmdletBinding()]param($Name);"+assignment+" }", ".psm1");

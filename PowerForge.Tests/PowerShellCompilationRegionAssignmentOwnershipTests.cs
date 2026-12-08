@@ -17,7 +17,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 $ProtectedRegionValue = 1
                 if ($Enabled) { $ProtectedRegionValue = 2 }
                 data OwnershipBarrier { 'retained' }
-                if ($FailAfter) { throw 'retained failure' }
+                if ($FailAfter) { & { throw 'retained failure' } }
                 & { "$ProtectedRegionValue" }
             }
             function Get-RegionMetadata {

@@ -82,10 +82,120 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
             """;
         const string probe = """
             $items = 'a','b' | ForEach-Object { [pscustomobject]@{Item=[pscustomobject]@{FullName=$_}} }
-            Read-NestedStorage $items | ConvertTo-Json -Compress
+            $first = Read-NestedStorage $items
+            $second = Read-NestedStorage @($items[1], $items[0])
+            [ordered]@{ first = $first; second = $second } | ConvertTo-Json -Compress
             """;
         CompareScopedArtifacts(source, probe, new[] { "Read-NestedStorage" },
-            value => Assert.Equal("{\"first\":2,\"second\":3,\"count\":3,\"formatted\":1}", value));
+            value => Assert.Equal("{\"first\":{\"first\":2,\"second\":3,\"count\":3,\"formatted\":1}," +
+                "\"second\":{\"first\":3,\"second\":2,\"count\":3,\"formatted\":0}}", value));
+    }
+
+    [PinnedSemanticHostFact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void NativeOptimizedReadsPreserveVariableBreakpointsOnBothHosts()
+    {
+        const string source = """
+            function Read-BreakpointValue {
+                [CmdletBinding()] param([ValidateRange(1,9)][int]$Value, [switch]$ArmBreakpoint, [switch]$ReadByName, [string]$Pipeline)
+                $internalProbe = $Value
+                if ($ArmBreakpoint) { Enable-NativeReadBreakpoint }
+                if ($ReadByName) { return (Get-Variable -Name internalProbe -ValueOnly) }
+                if ($Pipeline -eq 'statement') { $internalProbe | ForEach-Object { $_ }; return }
+                if ($Pipeline -eq 'capture') { $captured = ($internalProbe | ForEach-Object { $_ }); return $captured }
+                if ($Pipeline -eq 'return') { return $internalProbe | ForEach-Object { $_ } }
+                return $internalProbe
+            }
+            Export-ModuleMember -Function Read-BreakpointValue
+            """;
+        const string probe = """
+            function global:Enable-NativeReadBreakpoint {
+                $global:NativeReadBreakpoint = Set-PSBreakpoint -Variable internalProbe -Mode Read -Action { $global:NativeReadBreakpoints++ }
+            }
+            $ordinary = Read-BreakpointValue -Value 3
+            $global:NativeReadBreakpoints = 0
+            try {
+                $late = Read-BreakpointValue -Value 8 -ArmBreakpoint
+                $lateHits = $global:NativeReadBreakpoints
+            } finally {
+                Remove-PSBreakpoint -Breakpoint $global:NativeReadBreakpoint
+            }
+            $global:NativeReadBreakpoints = 0
+            try {
+                $named = Read-BreakpointValue -Value 9 -ArmBreakpoint -ReadByName
+                $namedHits = $global:NativeReadBreakpoints
+            } finally {
+                Remove-PSBreakpoint -Breakpoint $global:NativeReadBreakpoint
+            }
+            $global:NativeReadBreakpoints = 0
+            Enable-NativeReadBreakpoint
+            try {
+                $early = Read-BreakpointValue -Value 7
+                $earlyHits = $global:NativeReadBreakpoints
+            } finally {
+                Remove-PSBreakpoint -Breakpoint $global:NativeReadBreakpoint
+            }
+            $pipelines = [ordered]@{}
+            foreach ($shape in 'statement','capture','return') {
+                $global:NativeReadBreakpoints = 0
+                try {
+                    $latePipeline = Read-BreakpointValue -Value 6 -ArmBreakpoint -Pipeline $shape
+                    $latePipelineHits = $global:NativeReadBreakpoints
+                } finally {
+                    Remove-PSBreakpoint -Breakpoint $global:NativeReadBreakpoint
+                }
+                $global:NativeReadBreakpoints = 0
+                Enable-NativeReadBreakpoint
+                try {
+                    $earlyPipeline = Read-BreakpointValue -Value 5 -Pipeline $shape
+                    $earlyPipelineHits = $global:NativeReadBreakpoints
+                } finally {
+                    Remove-PSBreakpoint -Breakpoint $global:NativeReadBreakpoint
+                }
+                $pipelines[$shape] = @($latePipeline, $latePipelineHits, $earlyPipeline, $earlyPipelineHits)
+            }
+            [ordered]@{ ordinary=$ordinary; late=$late; lateHits=$lateHits; named=$named; namedHits=$namedHits; early=$early; earlyHits=$earlyHits;
+                pipelines=$pipelines } | ConvertTo-Json -Compress
+            """;
+        CompareScopedArtifacts(source, probe, new[] { "Read-BreakpointValue" },
+            value => Assert.Equal(
+                "{\"ordinary\":3,\"late\":8,\"lateHits\":0,\"named\":9,\"namedHits\":1,\"early\":7,\"earlyHits\":1," +
+                "\"pipelines\":{\"statement\":[6,0,5,1],\"capture\":[6,0,5,1],\"return\":[6,0,5,1]}}", value),
+            assertArtifact: built =>
+        {
+            var unit = Assert.Single(built.Manifest!.UnitDispositionLedger!.Entries, entry => entry.Name == "Read-BreakpointValue");
+            Assert.True(unit.UsesNativeFunctionBinding);
+        });
+    }
+
+    [PinnedSemanticHostFact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void RepeatedAuthoredMemberUsesCurrentOperandsAndErrorPositionOnBothHosts()
+    {
+        const string source = """
+            function Read-StringSlice {
+                [CmdletBinding()] param([object] $Text, [int] $Count)
+                try {
+                    $Text.Substring(0, $Count)
+                } catch {
+                    [ordered]@{ id = $_.FullyQualifiedErrorId; line = $_.InvocationInfo.ScriptLineNumber; column = $_.InvocationInfo.OffsetInLine }
+                }
+            }
+            Export-ModuleMember -Function Read-StringSlice
+            """;
+        const string probe = """
+            [ordered]@{
+                first = Read-StringSlice 'abcdef' 3
+                error = Read-StringSlice 'abc' 9
+                last = Read-StringSlice 'XYZW' 2
+            } | ConvertTo-Json -Compress
+            """;
+        CompareScopedArtifacts(source, probe, new[] { "Read-StringSlice" }, value =>
+        {
+            Assert.Contains("\"first\":\"abc\"", value, StringComparison.Ordinal);
+            Assert.Contains("\"error\":{\"id\":\"ArgumentOutOfRangeException\",\"line\":4,", value, StringComparison.Ordinal);
+            Assert.Contains("\"last\":\"XY\"", value, StringComparison.Ordinal);
+        });
     }
 
     [PinnedSemanticHostFact]

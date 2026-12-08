@@ -8,8 +8,11 @@ internal sealed partial class PowerShellBoundCSharpBackend
     {
         if (region.NativeSourcePath is not null)
         {
-            builder.Append(prefix).Append(region.GuardedDotSourceRelativePath is null
-                    ? "__nativeFunction.InvokeCommandRegion(" : "__nativeFunction.InvokeGuardedSourceLoad(");
+            builder.Append(prefix).Append(region.GuardedDotSourceRelativePath is not null
+                ? "__nativeFunction.InvokeGuardedSourceLoad("
+                : region.UsesNativeLocalPipelineInput
+                    ? "__nativeFunction.InvokeCommandRegionWithLocalInput("
+                    : "__nativeFunction.InvokeCommandRegion(");
             if (region.GuardedDotSourceRelativePath is not null)
                 builder.Append(PowerShellCSharpLiteral.QuoteString(region.GuardedDotSourceRelativePath)).Append(", ");
             builder
@@ -18,7 +21,7 @@ internal sealed partial class PowerShellBoundCSharpBackend
                 .Append(region.Span.StartLine).Append(", ").Append(region.Span.StartColumn).Append(", ")
                 .Append(_nativeSourceDocuments.Reference(region.NativeSourceDocument!)).Append(", ")
                 .Append(region.Span.StartOffset).Append(", ").Append(region.Span.EndOffset)
-                .Append(", __statementErrors.AdoptNativeSequencePoint")
+                .Append(", __statementErrors.NativePositionSink")
                 .Append(EmitPathOperands(region.GuardedPathOperands)).AppendLine(");");
             return;
         }
@@ -34,16 +37,20 @@ internal sealed partial class PowerShellBoundCSharpBackend
             ", new int[] { " + string.Join(", ", selection.Statements.SelectMany(span => new[] { span.StartOffset, span.EndOffset })) + " })";
 
     private string EmitNativeCommandRecords(PowerShellLoweredNativeCommandExpression command, string sink)
-        => $"__nativeFunction.InvokeCommandRegion({PowerShellCSharpLiteral.QuoteString(command.Source)}, " +
+        => $"__nativeFunction.InvokeCommandRegion{LocalInputSuffix(command)}({PowerShellCSharpLiteral.QuoteString(command.Source)}, " +
            $"{QuotePortableSourcePath(command.SourcePath)}, {command.Span.StartLine}, {command.Span.StartColumn}, " +
-           $"{sink}, {_nativeSourceDocuments.Reference(command.SourceDocument)}, {command.Span.StartOffset}, {command.Span.EndOffset}, __statementErrors.AdoptNativeSequencePoint{EmitPathOperands(command.GuardedPathOperands)})";
+           $"{sink}, {_nativeSourceDocuments.Reference(command.SourceDocument)}, {command.Span.StartOffset}, {command.Span.EndOffset}, __statementErrors.NativePositionSink{EmitPathOperands(command.GuardedPathOperands)})";
 
     private string EmitNativeCommandCapture(PowerShellLoweredNativeCommandExpression command)
-        => $"__nativeFunction.CaptureCommandRegion({PowerShellCSharpLiteral.QuoteString(command.Source)}, " +
+        => $"__nativeFunction.CaptureCommandRegion{LocalInputSuffix(command)}({PowerShellCSharpLiteral.QuoteString(command.Source)}, " +
            $"{QuotePortableSourcePath(command.SourcePath)}, {command.Span.StartLine}, {command.Span.StartColumn}, " +
            $"{(command.PreservePartialOutput ? "true" : "false")}" +
-           (_nativeRegionPartialOutputSink is null ? "" : ", " + _nativeRegionPartialOutputSink) +
+           (_nativeRegionPartialOutputSink is not null ? ", " + _nativeRegionPartialOutputSink :
+               command.UsesNativeLocalPipelineInput ? ", null" : string.Empty) +
            $", {_nativeSourceDocuments.Reference(command.SourceDocument)}, {command.Span.StartOffset}, {command.Span.EndOffset}{EmitPathOperands(command.GuardedPathOperands)})";
+
+    private static string LocalInputSuffix(PowerShellLoweredNativeCommandExpression command)
+        => command.UsesNativeLocalPipelineInput ? "WithLocalInput" : string.Empty;
 
     private static string EmitPathOperands(PowerShellImmutableArray<int> operands)
         => operands.Length == 0 ? string.Empty : ", new int[] { " + string.Join(", ", operands) + " }";

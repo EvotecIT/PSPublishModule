@@ -82,6 +82,7 @@ internal sealed class PowerShellLoweredCommandRegionStatement : PowerShellLowere
     internal PowerShellCommandRegionSourceSelection? SourceSelection { get; }
     internal string? GuardedDotSourceRelativePath { get; }
     internal PowerShellImmutableArray<int> GuardedPathOperands { get; }
+    internal bool UsesNativeLocalPipelineInput { get; init; }
 }
 
 internal sealed class PowerShellLoweredCommandCaptureStatement : PowerShellLoweredStatement

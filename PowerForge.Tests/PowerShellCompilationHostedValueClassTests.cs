@@ -23,7 +23,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             fixture.ScriptPath, fixture.OutputPath, "Generated.NativeDataClass", PowerShellCompilationArtifactKind.BinaryModule,
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(built.Succeeded, built.Error + Environment.NewLine + built.BuildOutput);
-        Assert.Equal(2, built.Manifest!.CompiledMethods);
+        var entries = built.Manifest!.UnitDispositionLedger!.Entries;
+        foreach (var name in new[] { "New-Value", "New-NestedValue" })
+        {
+            var unit = Assert.Single(entries, unit => unit.Name == name);
+            Assert.True(unit.EmittedClrMethod);
+            Assert.True(unit.UsesNativeFunctionBinding);
+            Assert.False(unit.RetainedHostedSource);
+        }
         const string probe = """
             foreach($round in 1,2,3) {
                 Import-Module $modulePath -Force

@@ -18,6 +18,7 @@ namespace PowerForge.Generated.Runtime
             => ExpressionErrorExtents.GetValue(error, _ => extent);
         private NativeExpressionPosition _nativeExpressionPosition;
         private bool _hasNativeSequencePoint;
+        private Action<IScriptExtent>? _nativePositionSink;
 
         internal void SetNativeSequencePoint(string file, int line, int column, int endLine, int endColumn, string sourceText)
         {
@@ -27,7 +28,9 @@ namespace PowerForge.Generated.Runtime
         }
 
         /// <summary>Retains the active SDK position before a command region restores its invocation context.</summary>
-        internal void AdoptNativeSequencePoint(IScriptExtent extent)
+        internal Action<IScriptExtent> NativePositionSink => _nativePositionSink ??= AdoptNativeSequencePoint;
+
+        private void AdoptNativeSequencePoint(IScriptExtent extent)
         {
             ThrowIfDisposed();
             _nativeExpressionPosition = new NativeExpressionPosition(extent);
@@ -96,50 +99,39 @@ namespace PowerForge.Generated.Runtime
 
             internal NativeExpressionPosition(IScriptExtent extent)
             {
+                // Keep the SDK extent itself. Reading Text can allocate a substring
+                // even when this successful position is never reported as an error.
+                this = default;
+                _file = _sourceText = string.Empty;
                 _authoredExtent = extent;
-                _file = extent.File ?? string.Empty; _sourceText = extent.Text;
-                _line = extent.StartLineNumber; _column = extent.StartColumnNumber;
-                _endLine = extent.EndLineNumber; _endColumn = extent.EndColumnNumber;
             }
 
             internal IScriptExtent ToExtent() => _authoredExtent ?? CreateExtent(_file, _line, _column, _endLine, _endColumn, _sourceText);
         }
 
-        /// <summary>Uses the native function's scope, preferences, and stream registrations for compiled statements.</summary>
-        internal static PowerShellStatementErrorContext CreateNativeFunction(object functionContext, string sourceName)
-            => new PowerShellStatementErrorContext(functionContext, sourceName);
-
-        private PowerShellStatementErrorContext(object functionContext, string sourceName)
+        /// <summary>Uses the clause's captured frame and the native runtime's error routing for compiled statements.</summary>
+        internal PowerShellStatementErrorContext(object functionContext, object executionContext, ICommandRuntime2 runtime,
+            object outputPipe, string sourceName)
         {
-            if (functionContext is null) throw new ArgumentNullException(nameof(functionContext));
             _contract = NativeContract.Shared;
             _nativeFunction = functionContext;
             _sourceName = sourceName ?? throw new ArgumentNullException(nameof(sourceName));
-            _context = _contract.FunctionExecutionContext.GetValue(functionContext)
-                ?? throw new NotSupportedException("The native function execution context is unavailable.");
-            var processor = _contract.GetRequired(_contract.CurrentCommandProcessor, _context);
-            _runtime = _contract.GetRequired(_contract.ProcessorRuntime, processor);
-            _outputPipe = _contract.FunctionOutputPipe.GetValue(functionContext)
-                ?? throw new NotSupportedException("The native function output pipe is unavailable.");
-            _errorPipe = _contract.GetRequired(_contract.ErrorOutputPipe, _runtime);
-            _mergeErrorToOutput = Equals(_contract.ErrorMergeTo.GetValue(_runtime, null), _contract.MergeToOutput);
-            _redirectError = (bool)_contract.GetRequired(_contract.IsRedirected, _errorPipe);
+            _context = executionContext;
+            _runtime = runtime;
+            _outputPipe = outputPipe;
+            var routing = _contract.ReadErrorRouting(_runtime);
+            _errorPipe = routing.Pipe ?? throw new NotSupportedException("PowerShell's native ErrorOutputPipe is unavailable.");
+            _mergeErrorToOutput = routing.Merge;
+            _redirectError = routing.Redirect;
             _ownsVariableLists = true;
-            // The native error path reads live preferences. This tuple is reserved for the existing direct-call adapter.
-            _preferenceTuple = _contract.CreateTuple("ErrorActionPreference", ActionPreference.Continue);
         }
 
-        private void HandleNativeFunction(Exception error, IScriptExtent extent)
+        private void HandleNativeFunction(Exception error, NativeExpressionPosition fallback)
         {
-            if (ExpressionErrorExtents.TryGetValue(error, out var expressionExtent))
-            {
-                extent = expressionExtent;
+            if (ExpressionErrorExtents.TryGetValue(error, out var extent))
                 ExpressionErrorExtents.Remove(error);
-            }
-            else if (_hasNativeSequencePoint)
-            {
-                extent = _nativeExpressionPosition.ToExtent();
-            }
+            else
+                extent = (_hasNativeSequencePoint ? _nativeExpressionPosition : fallback).ToExtent();
             var previousPoints = _contract.FunctionSequencePoints.GetValue(_nativeFunction);
             var previousIndex = _contract.FunctionCurrentSequencePointIndex.GetValue(_nativeFunction);
             var previousPropagation = _contract.GetRequired(_contract.PropagateExceptions, _context);
@@ -148,7 +140,7 @@ namespace PowerForge.Generated.Runtime
                 _contract.FunctionSequencePoints.SetValue(_nativeFunction, new IScriptExtent[] { extent });
                 _contract.FunctionCurrentSequencePointIndex.SetValue(_nativeFunction, 0);
                 if (_handlerDepth != 0) _contract.PropagateExceptions.SetValue(_context, true, null);
-                NativeContract.Invoke(_contract.CheckActionPreference, null, _nativeFunction, error);
+                _contract.CheckActionPreference(_nativeFunction!, error);
             }
             finally
             {

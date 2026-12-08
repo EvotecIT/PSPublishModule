@@ -124,7 +124,7 @@ public sealed class PowerShellCompilationSemanticOracleRunner
         return reader.ReadToEnd();
     }
 
-    private static string ResolveHostExecutable(PowerShellCompilationSemanticOracleProfile profile, string? requestedPath)
+    internal static string ResolveHostExecutable(PowerShellCompilationSemanticOracleProfile profile, string? requestedPath)
     {
         if (string.IsNullOrWhiteSpace(requestedPath)) return profile.HostExecutable;
         var fullPath = Path.GetFullPath(requestedPath!.Trim());

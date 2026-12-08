@@ -14,12 +14,7 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
         PowerShellCompilationProjectArtifact artifact, string artifactPath)
     {
         var declaration = artifact.ModuleTest!;
-        var script = context.Resolve(declaration.Script);
-        PowerShellCompilationPathSafety.EnsureNoLinksFromFileSystemRoot(script,
-            "Module acceptance script must not traverse symbolic links or junctions.");
-        var bytes = File.ReadAllBytes(script);
-        if (!HashAcceptanceBytes(bytes).Equals(declaration.Sha256, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Module acceptance script differs from its reviewed SHA-256.");
+        var (script, bytes) = ReadReviewedModuleAcceptance(context, declaration);
         var directory = declaration.WorkingDirectory is null ? Path.GetDirectoryName(artifactPath)! :
             declaration.WorkingDirectory == "." ? context.Root : context.Resolve(declaration.WorkingDirectory);
         PowerShellCompilationPathSafety.EnsureNoLinksInExistingAncestors(directory,
@@ -40,6 +35,18 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
         });
         return new ModuleAcceptanceInvocation(GetModuleTestHost(artifact.Target.TargetFramework), directory, payload,
             TimeSpan.FromSeconds(declaration.TimeoutSeconds ?? 120));
+    }
+
+    private static (string Script, byte[] Bytes) ReadReviewedModuleAcceptance(
+        PowerShellCompilationProjectManifestService.ProjectContext context, PowerShellCompilationProjectModuleTest declaration)
+    {
+        var script = context.Resolve(declaration.Script);
+        PowerShellCompilationPathSafety.EnsureNoLinksFromFileSystemRoot(script,
+            "Module acceptance script must not traverse symbolic links or junctions.");
+        var bytes = File.ReadAllBytes(script);
+        if (!HashAcceptanceBytes(bytes).Equals(declaration.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Module acceptance script differs from its reviewed SHA-256.");
+        return (script, bytes);
     }
 
     internal static void RunModuleAcceptance(ModuleAcceptanceInvocation invocation)

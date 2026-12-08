@@ -9,7 +9,7 @@ namespace PowerForge.Generated.Runtime
 
     public sealed partial class PowerShellNativeFunctionContext
     {
-        private readonly Dictionary<(long Source, int Start, int End), NativeAstOperation> _functionDeclarations = new();
+        private Dictionary<(long Source, int Start, int End), NativeAstOperation>? _functionDeclarations;
 
         /// <summary>Creates compiled declaration clauses whose CLR types are first resolved by native invocation.</summary>
         public ScriptBlock CreateDeferredFunctionBody(string sourceDocument, int startOffset, int endOffset,
@@ -53,9 +53,9 @@ namespace PowerForge.Generated.Runtime
                 var source = PowerShellNativeFunctionHost.CreateDeclarationSource("param()", file, localNames,
                     begin is not null, process is not null, end is not null, false, localTypeDeclarations, null, null,
                     PowerShellNativeFunctionHost.RequiresUnoptimizedStorage(clauses));
-                var stub = PowerShellNativeFunctionHost.CreateNestedDeclarationStub(definition, source, file);
+                var stub = PowerShellNativeFunctionHost.CreateDeclarationStub(definition, source, file);
                 PowerShellNativeFunctionHost.RegisterModuleTypeOwner(stub, _moduleTypesOwner);
-                return PowerShellNativeFunctionHost.InstallLazyCompiledClauses(stub, begin, process, end, Array.Empty<string>());
+                return PowerShellNativeFunctionHost.InstallLazyCompiledClauses(stub, begin, process, end, hasFunctionTypes: false);
             }
             var native = new NativeAstCompiler(this, WrapDeclaration(definition));
             var wrapper = GetDefinitionWrapper((Expression)native.Invoke("VisitFunctionDefinition", definition)!);
@@ -80,7 +80,8 @@ namespace PowerForge.Generated.Runtime
             if (compiledBody is null) throw new ArgumentNullException(nameof(compiledBody));
             ValidateUnboundBody(compiledBody);
             var key = (GetCommandRegionSourceId(sourceDocument), startOffset, endOffset);
-            if (!_functionDeclarations.TryGetValue(key, out var operation))
+            var declarations = _functionDeclarations ??= new();
+            if (!declarations.TryGetValue(key, out var operation))
             {
                 var file = _contract.DefiningFile.GetValue(FunctionContext) as string ?? string.Empty;
                 var definition = FindFunctionDefinition(sourceDocument, file, startOffset, endOffset);
@@ -90,7 +91,7 @@ namespace PowerForge.Generated.Runtime
                 GetWrapperBodyField(wrapper).SetValue(wrapper, compiledBody);
                 native.Expressions.Add(expression);
                 native.Expressions.Add(Expression.Constant(null, typeof(object)));
-                _functionDeclarations.Add(key, operation = native.Compile());
+                declarations.Add(key, operation = native.Compile());
             }
             operation.Invoke(FunctionContext);
             return compiledBody;

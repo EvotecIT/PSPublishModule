@@ -34,7 +34,6 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 & { $null = $value.Count }
                 $value
             }
-            Export-ModuleMember -Function Get-*Boundary
             """, ".psm1");
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
             fixture.ScriptPath,
@@ -165,7 +164,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 
         var typed = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(
             new[] { fixture.ScriptPath }, "PowerForge.Compiled", "ConditionalCollectionReturns", framework,
-            PowerShellCompilationCapabilities.HybridModule);
+            PowerShellCompilationCapabilities.HybridModule & ~PowerShellCompilationCapability.NativeFunctionBinding);
         var controls = typed.PromotedRegions.Where(static region => region.ControlFlowContract is not null)
             .OrderBy(static region => region.SourceName, StringComparer.Ordinal).ToArray();
         Assert.Equal(6, controls.Length);
@@ -198,6 +197,15 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationMode.Hybrid,
             allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
+
+        var methods = result.Manifest!.UnitDispositionLedger!.Entries;
+        foreach (var name in new[] { "Get-VectorReturn", "Get-ArrayReturn", "Get-ArrayListReturn", "Get-ListReturn", "Get-MapReturn", "Get-NoEnumerateReturn" })
+        {
+            var method = Assert.Single(methods, unit => unit.Name == name);
+            Assert.True(method.EmittedClrMethod);
+            Assert.True(method.UsesNativeFunctionBinding);
+            Assert.False(method.RetainedHostedSource);
+        }
 
         const string probe = """
             $arrayList = [Collections.ArrayList]::new()

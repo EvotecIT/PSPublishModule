@@ -39,9 +39,13 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
             . "$PSScriptRoot/Register.ps1"
             . "$PSScriptRoot/Names.ps1"
             function Use-ImportedParcel {
-                param([ParcelArgument] $Value, [switch] $Fail, [switch] $Replace)
+                param([ParcelArgument] $Value, [switch] $Fail, [switch] $Replace, [switch] $Rebind)
                 if ($Fail) { throw 'controlled alias failure' }
                 if ($Replace) { $Value = 'replacement' }
+                if ($Rebind) {
+                    Remove-Variable Value
+                    Set-Variable Value @('first', 'second')
+                }
                 $Value
             }
             function New-ImportedParcel { param([string] $Text) [ParcelArgument]::new($Text) }
@@ -90,6 +94,7 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
                     $converted = Use-ImportedParcel 'converted'
                     $failure = try { Use-ImportedParcel $first -Fail; 'unexpected' } catch { $_.FullyQualifiedErrorId }
                     $replaced = Use-ImportedParcel $first -Replace
+                    $rebound = @(Use-ImportedParcel $first -Rebind)
                     $pipeline = @('one','two' | Read-ImportedPipeline)
                     $pipelineFailure = try { 'three' | Read-ImportedPipeline -Fail -ErrorAction Stop; 'unexpected' } catch { $_.FullyQualifiedErrorId }
                     $stopped = @('four','five' | Read-ImportedPipeline | Select-Object -First 2)
@@ -103,6 +108,7 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
                         failure = $failure
                         replacement = $replaced.Text
                         replacementType = $replaced.GetType().FullName
+                        rebound = $rebound
                         pipeline = $pipeline
                         pipelineFailure = $pipelineFailure
                         stopped = $stopped
@@ -130,6 +136,7 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
             Assert.Contains("\"recovered\":\"after\"", value, StringComparison.Ordinal);
             Assert.Contains("\"replacement\":\"replacement\"", value, StringComparison.Ordinal);
             Assert.Contains("\"replacementType\":\"Anywhere.Types.Parcel\"", value, StringComparison.Ordinal);
+            Assert.Contains("\"rebound\":[\"first\",\"second\"]", value, StringComparison.Ordinal);
             Assert.DoesNotContain("unexpected", value, StringComparison.Ordinal);
             Assert.Contains("\"pipeline\":[\"begin\",\"one\",\"two\",\"end\"]", value, StringComparison.Ordinal);
             Assert.Contains("\"pipelineRecovery\":[\"begin\",\"six\",\"end\"]", value, StringComparison.Ordinal);

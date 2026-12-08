@@ -48,6 +48,52 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
 
     [PinnedSemanticHostFact]
     [Trait("Category", "PowerShellCompilerGate")]
+    public void NativeActionLiteralsPreserveScopeAndDelegateIdentityOnBothHosts()
+    {
+        const string source = """
+            $script:Trace = [Collections.Generic.List[string]]::new()
+            function New-ActionLiteral {
+                [CmdletBinding()] param()
+                $callback = [System.Action[System.String]] {
+                    param([string]$Value)
+                    if ($Value -eq 'bad') { throw 'controlled delegate failure' }
+                    $script:Trace.Add("$Label/$Value")
+                    'discarded success output'
+                }
+                return $callback
+            }
+            Export-ModuleMember -Function New-ActionLiteral
+            """;
+        const string probe = """
+            $module = (Get-Command New-ActionLiteral).Module
+            $first = New-ActionLiteral
+            $second = New-ActionLiteral
+            $output = @(& $module { param($Action) $Label = 'one'; $Action.Invoke('before') } $first)
+            $failure = try { & $module { param($Action) $Label = 'two'; $Action.Invoke('bad') } $second }
+                       catch { $_.Exception.InnerException.Message }
+            & $module { param($Action) $Label = 'three'; $Action.Invoke('after') } $second
+            [ordered]@{
+                same = $first.Equals($second)
+                sameMethod = $first.Method -eq $second.Method
+                type = $first.GetType().GetGenericTypeDefinition().FullName
+                trace = @(& $module { $script:Trace.ToArray() })
+                count = $output.Count
+                failure = $failure
+            } | ConvertTo-Json -Compress
+            """;
+        CompareScopedArtifacts(source, probe, new[] { "New-ActionLiteral" }, value =>
+        {
+            Assert.Contains("\"same\":false", value, StringComparison.Ordinal);
+            Assert.Contains("\"sameMethod\":false", value, StringComparison.Ordinal);
+            Assert.Contains("\"type\":\"System.Action`1\"", value, StringComparison.Ordinal);
+            Assert.Contains("\"trace\":[\"one/before\",\"three/after\"]", value, StringComparison.Ordinal);
+            Assert.Contains("\"count\":0", value, StringComparison.Ordinal);
+            Assert.Contains("\"failure\":\"controlled delegate failure\"", value, StringComparison.Ordinal);
+        });
+    }
+
+    [PinnedSemanticHostFact]
+    [Trait("Category", "PowerShellCompilerGate")]
     public void LiteralClrReceiversPreserveNativeBindingAndMissingMemberErrorsOnBothHosts()
     {
         const string source = """

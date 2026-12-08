@@ -127,14 +127,19 @@ internal static class PowerShellHybridRegionRewriter
                 invocation,
                 region.RegionId));
         }
+        string? registrationSource = null;
+        string? registrationCheck = null;
+        string? registrationHost = null;
         foreach (var pair in hosted)
         {
             var owner = pair.Key;
             var replacements = pair.Value;
+            if (registrationSource is null)
+                (registrationSource, registrationCheck, registrationHost) = SelectRegistration(typed, source, sourceDocumentSha256);
             // A condition does not reset $? after a successful void expression. Keep the
             // authored declaration's status while native definition owns scope and aliases.
-            var registration = owner.Extent.Text + "\nif ([PowerForge.Generated.Runtime.PowerShellHybridRegionHost]::TryInstallDeclaredFunction($ExecutionContext.SessionState.Module, " +
-                Quote(owner.Name) + ", " + Quote(source) + ", $PSCommandPath, " + owner.Extent.StartOffset + ", " + owner.Extent.EndOffset +
+            var registration = owner.Extent.Text + "\nif (" + registrationCheck + registrationHost + "::TryInstallDeclaredFunction($ExecutionContext.SessionState.Module, " +
+                Quote(owner.Name) + ", " + registrationSource + ", $PSCommandPath, " + owner.Extent.StartOffset + ", " + owner.Extent.EndOffset +
                 ", [int[]]@(" + string.Join(", ", replacements.Select(static item => item.Region.StartOffset)) +
                 "), [int[]]@(" + string.Join(", ", replacements.Select(static item => item.Region.EndOffset)) +
                 "), [string[]]@(" + string.Join(", ", replacements.Select(item => Quote(item.Replacement))) +
@@ -155,6 +160,23 @@ internal static class PowerShellHybridRegionRewriter
     }
 
     private static string Quote(string value) => "'" + CodeGeneration.EscapeSingleQuotedStringContent(value) + "'";
+
+    private static (string Source, string AvailabilityCheck, string Host) SelectRegistration(
+        PowerShellTypedCompilationResult typed, string source, string sha256)
+    {
+        const string host = "PowerForge.Generated.Runtime.PowerShellHybridRegionHost";
+        var field = PowerShellCSharpSourceDocumentPool.FieldName(sha256);
+        if (!typed.GuardedSourceDocumentFields.Contains(field, StringComparer.Ordinal)) return (Quote(source), string.Empty, "[" + host + "]");
+        // Resolve the source and runtime helper through the same artifact. A previous
+        // import can leave another assembly's identically named helper in the type cache.
+        var type = "[" + (typed.NamespaceName + "." + typed.TypeName).Replace("@", string.Empty) + "]";
+        var property = PowerShellCSharpSourceDocumentPool.PropertyName(field);
+        // An older loaded assembly can lack this property. StrictMode requires checking
+        // availability before the binder evaluates the static property expression.
+        return (type + "::" + property,
+            "$null -ne " + type + ".GetProperty(" + Quote(property) + ") -and ",
+            "(" + type + ".Assembly.GetType(" + Quote(host) + ", $true))");
+    }
 
     private static string GetControlFlowTemporary(PowerShellCompiledRegion region)
         => "__PowerForgeRegionFlow_" + region.GeneratedName.TrimStart('_');

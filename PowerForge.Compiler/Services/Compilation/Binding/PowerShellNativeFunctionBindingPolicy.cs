@@ -83,7 +83,11 @@ internal static class PowerShellNativeFunctionBindingPolicy
             function.Body.EndBlock is not null, function.Body.GetType().GetProperty("CleanBlock")?.GetValue(function.Body) is not null,
             PowerShellHostedLocalTypePolicy.FindDeclarations(function).Select(static definition => definition.Extent.Text),
             function.Body.DynamicParamBlock?.Extent.Text,
-            !usesModuleScope && dependencyTypes?.RequiresDeferredBinding(function) == true);
+            !usesModuleScope && dependencyTypes?.RequiresDeferredBinding(function) == true)
+        {
+            RequiresUnoptimizedStorage = !usesModuleScope &&
+                Generated.Runtime.PowerShellNativeFunctionHost.RequiresUnoptimizedStorage(function.Body)
+        };
     }
 
     internal static bool SupportsDynamicParameters(ScriptBlockAst body, PowerShellCompilationCapability capabilities)

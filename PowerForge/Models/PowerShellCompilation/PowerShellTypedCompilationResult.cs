@@ -275,6 +275,8 @@ public sealed class PowerShellCompiledMethod
     /// <summary>Whether the generated method expects PSCmdlet stream delegates.</summary>
     public bool RequiresPowerShellStreams { get; }
 
+    internal bool UsesMessageWriters { get; set; } = true;
+
     /// <summary>Whether the generated method expects a cooperative provider cancellation token.</summary>
     public bool RequiresProviderCancellation { get; }
 
@@ -520,6 +522,9 @@ public sealed class PowerShellTypedCompilationResult
     /// <summary>Internal qualified declaration files whose methods must remain registered at their authored load point.</summary>
     internal string[] NativeDeclarationTimingSourcePaths { get; set; } = Array.Empty<string>();
 
+    /// <summary>Names of the exact authored documents already embedded in the generated CLR source.</summary>
+    internal string[] GuardedSourceDocumentFields { get; set; } = Array.Empty<string>();
+
     /// <summary>Selected executable root whose parsed documents require packaged provider-path guards.</summary>
     internal string? GuardedExecutableEntryPath { get; set; }
 
@@ -527,6 +532,7 @@ public sealed class PowerShellTypedCompilationResult
     internal void CopySourceContextFrom(PowerShellTypedCompilationResult source)
     {
         NativeDeclarationTimingSourcePaths = source.NativeDeclarationTimingSourcePaths;
+        GuardedSourceDocumentFields = source.GuardedSourceDocumentFields;
         GuardedExecutableEntryPath = source.GuardedExecutableEntryPath;
     }
 

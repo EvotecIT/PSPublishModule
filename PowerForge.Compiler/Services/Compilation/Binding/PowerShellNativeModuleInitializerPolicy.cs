@@ -6,7 +6,7 @@ namespace PowerForge;
 internal static class PowerShellNativeModuleInitializerPolicy
 {
     internal const string MethodName = "__PowerForgeModuleInitializer";
-    internal static ParsedSourceDocument? TryCreate(ParsedSourceDocument document)
+    internal static ParsedSourceDocument? TryCreate(ParsedSourceDocument document, string? targetFramework, PowerShellCompilationCapability capabilities)
     {
         var root = document.SyntaxRoot;
         if (root.BeginBlock is not null || root.ProcessBlock is not null ||
@@ -18,7 +18,10 @@ internal static class PowerShellNativeModuleInitializerPolicy
             return null;
 
         // The retained module owns the load guard and the class scope for both alternatives.
-        if (PowerShellCompilationSourcePathPlanner.HasModuleAlternatives(root))
+        // Native script declarations preserve the engine's cached attribute type and its
+        // module scope on reimport. A detached initializer changes that binding owner.
+        if (PowerShellCompilationSourcePathPlanner.HasModuleAlternatives(root) ||
+            PowerShellHostedAttributeDeclarationPolicy.IsQualified(document, targetFramework, capabilities))
             return null;
 
         // Native type declarations are module metadata. The executable AST keeps the original

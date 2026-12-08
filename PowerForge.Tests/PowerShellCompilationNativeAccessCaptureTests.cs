@@ -129,7 +129,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [InlineData("$Holder.($Name) = foreach($item in $Items){$item}")]
     [InlineData("$Holder.GetMap()['slot'] = foreach($item in $Items){$item}")]
-    [InlineData("$Holder[(Get-Date)] = foreach($item in $Items){$item}")]
+    [InlineData("$Holder[($Items | Select-Object -First 1)] = foreach($item in $Items){$item}")]
     [InlineData("[Missing.Authored.Type]$Holder['slot'] = foreach($item in $Items){$item}")]
     public void NativeAccessCaptures_UnqualifiedTargetsRemainHosted(string assignment)
     {
@@ -140,15 +140,15 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Fact]
-    public void NativeAccessCaptures_PreserveCleanupHostedTerminalRegion()
+    public void NativeAccessCaptures_PreserveCompleteCleanupMethodEmission()
     {
         var root = FindCompleteConversionWorkflow("CleanupMonster", "FullModule", "CleanupMonster.psm1");
         var sources = Directory.GetFiles(Path.GetDirectoryName(root)!, "*.ps1", SearchOption.AllDirectories);
         var typed = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(sources,
             "Generated.CleanupCaptureBoundary", "CompiledPowerShell", "net10.0", PowerShellCompilationCapabilities.HybridModule);
-        Assert.DoesNotContain(typed.Methods, method => method.SourceName == "Invoke-ADComputersCleanup");
-        Assert.True(typed.PromotedRegions.Any(region => region.SourceName == "Invoke-ADComputersCleanup"),
-            System.Text.Json.JsonSerializer.Serialize(typed.RegionCandidates));
+        var method = Assert.Single(typed.Methods, method => method.SourceName == "Invoke-ADComputersCleanup");
+        Assert.NotNull(method.NativeFunctionBinding);
+        Assert.DoesNotContain(typed.PromotedRegions, region => region.SourceName == "Invoke-ADComputersCleanup");
     }
 
     [Theory]

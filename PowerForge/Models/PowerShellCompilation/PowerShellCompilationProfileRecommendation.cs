@@ -24,6 +24,10 @@ public sealed class PowerShellCompilationProfileRecommendation
     /// <summary>Optional measured typed/hosted boundary profile.</summary>
     public PowerShellCompilationBoundaryRuntimeProfile? BoundaryProfile { get; set; }
 
+    /// <summary>Caller-supplied workload measurements bound to the verified project test and artifact set.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PowerShellCompilationWorkloadProfile? WorkloadProfile { get; set; }
+
     /// <summary>Deterministic suggested next evaluation.</summary>
     public string Action { get; set; } = string.Empty;
 

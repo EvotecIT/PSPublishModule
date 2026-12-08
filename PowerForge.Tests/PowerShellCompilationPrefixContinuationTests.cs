@@ -86,7 +86,12 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 if ($Selected) { $Count = 7; $Flag = $true }
                 [string] $Tail = 'end'
                 data MultiLocalPrefixBarrier { }
-                & { "$Count|$Label|$Flag|$Tail" }
+                class PrefixReportDisplay {
+                    static [string] Format([object] $Count, [object] $Label, [object] $Flag, [object] $Tail) {
+                        return "$Count|$Label|$Flag|$Tail"
+                    }
+                }
+                [PrefixReportDisplay]::Format($Count, $Label, $Flag, $Tail)
                 $Count = '9'
                 $Label = 3
                 "$($Count.GetType().Name)|$($Label.GetType().Name)|$($Flag.GetType().Name)"
@@ -158,7 +163,10 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 CONSTRAINT $result = 0
                 if ($Enabled) { $result = 7 }
                 data PrefixContinuationBarrier { }
-                & { "hosted:$result" }
+                class PrefixValueFormatter {
+                    static [string] Render([object] $value) { return "hosted:$value" }
+                }
+                [PrefixValueFormatter]::Render($result)
                 $result = '9'
                 "after:$($result.GetType().FullName):$result"
             }
@@ -169,6 +177,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationArtifactKind.BinaryModule, PowerShellCompilationMode.Hybrid,
             allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
+        var unit = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, entry => entry.Name == "Get-PrefixValue");
+        Assert.True(unit.RetainedHostedSource);
+        Assert.False(unit.EmittedClrMethod);
         Assert.True(result.Manifest!.PromotedTypedRegions > 0,
             string.Join(Environment.NewLine, result.Manifest.Diagnostics.Select(diagnostic => diagnostic.Code + ": " + diagnostic.Message)));
         const string probe = "@(Get-PrefixValue $false; Get-PrefixValue $true) -join '|'";

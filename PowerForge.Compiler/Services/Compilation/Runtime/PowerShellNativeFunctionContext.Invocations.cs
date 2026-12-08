@@ -14,8 +14,12 @@ namespace PowerForge.Generated.Runtime
     public sealed partial class PowerShellNativeFunctionContext
     {
         private static readonly ConcurrentDictionary<InvocationSiteKey, Func<object?, object?[], object?>> InvocationSites = new();
-        private readonly Dictionary<string, NativeAstOperation> _localReferences = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<(string File, int Start, int End), NativeAstOperation> _authoredInvocations = new();
+        private static readonly ConcurrentDictionary<string, CallSite<Func<CallSite, object?, object?>>> NoArgumentInvocationSites =
+            new(StringComparer.Ordinal);
+        private static readonly ConcurrentDictionary<string, CallSite<Func<CallSite, object?, object?, object?>>> OneArgumentInvocationSites =
+            new(StringComparer.Ordinal);
+        private Dictionary<string, NativeAstOperation>? _localReferences;
+        private Dictionary<(long Source, (string File, int Start, int End) Site), NativeAstOperation>? _authoredInvocations;
         private static readonly Lazy<MethodInfo> VariableReferenceOperation = new(() => typeof(PSObject).Assembly
             .GetType("System.Management.Automation.VariableOps", true)!
             .GetMethod("GetVariableAsRef", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
@@ -27,7 +31,8 @@ namespace PowerForge.Generated.Runtime
             EnsureActive();
             if (directLocal)
             {
-                if (!_localReferences.TryGetValue(name, out var operation))
+                var references = _localReferences ??= new(StringComparer.OrdinalIgnoreCase);
+                if (!references.TryGetValue(name, out var operation))
                 {
                     // Compile only the reference operation against this invocation's real tuple.
                     // The native compiler supplies the slot's static type for overload resolution.
@@ -39,12 +44,32 @@ namespace PowerForge.Generated.Runtime
                     var native = new NativeAstCompiler(this, ast, assignmentVariables: true);
                     native.Expressions.Add(Expression.Convert((Expression)native.Invoke("VisitConvertExpression", reference)!, typeof(object)));
                     operation = native.Compile();
-                    _localReferences.Add(name, operation);
+                    references.Add(name, operation);
                 }
                 return (PSReference)operation.Invoke(FunctionContext)!;
             }
             return (PSReference)PowerShellNativeFunctionHost.Invoke(VariableReferenceOperation.Value, null,
                 new object[] { new VariablePath(name), _executionContext, null! })!;
+        }
+
+        /// <summary>Invokes an unconstrained parameterless instance method through PowerShell's member binder.</summary>
+        public object? InvokeMember(object? receiver, string name)
+        {
+            EnsureActive();
+            var site = NoArgumentInvocationSites.GetOrAdd(name, static member =>
+                CallSite<Func<CallSite, object?, object?>>.Create(
+                    CreateInvocationBinder(new InvocationSiteKey(member, false, null, Array.Empty<Type?>()))));
+            return site.Target(site, receiver);
+        }
+
+        /// <summary>Invokes an unconstrained instance method with one argument through PowerShell's member binder.</summary>
+        public object? InvokeMember(object? receiver, string name, object? argument)
+        {
+            EnsureActive();
+            var site = OneArgumentInvocationSites.GetOrAdd(name, static member =>
+                CallSite<Func<CallSite, object?, object?, object?>>.Create(
+                    CreateInvocationBinder(new InvocationSiteKey(member, false, null, new Type?[] { null }))));
+            return site.Target(site, receiver, argument);
         }
 
         /// <summary>Invokes a method or constructor on the already evaluated target using native overload resolution.</summary>
@@ -61,27 +86,40 @@ namespace PowerForge.Generated.Runtime
             Action<IScriptExtent> completedPosition)
         {
             EnsureActive();
-            var key = (file, startOffset, endOffset);
-            if (!_authoredInvocations.TryGetValue(key, out var operation))
+            var site = (file, startOffset, endOffset);
+            var key = (GetCommandRegionSourceId(sourceDocument), site);
+            if (_authoredInvocations is not null && _authoredInvocations.TryGetValue(key, out var local))
+                return local.Invoke(FunctionContext, completedPosition: completedPosition);
+
+            var plans = GetStoragePlans().Invocations.GetValue(sourceDocument, static _ => new());
+            if (!plans.TryGetValue(site, out var operation))
             {
-                var document = ParseAssignmentDocument(sourceDocument, file, out var errors);
-                var invocation = (InvokeMemberExpressionAst?)document.Find(node => node is InvokeMemberExpressionAst &&
-                    node.Extent.StartOffset == startOffset && node.Extent.EndOffset == endOffset, searchNestedScriptBlocks: true)
-                    ?? throw new ArgumentException("The native member call does not match its authored span.", nameof(sourceDocument));
-                ValidateSelectedSyntax(errors, invocation.Extent.Text, nameof(sourceDocument));
-                var selected = (InvokeMemberExpressionAst)invocation.Copy();
-                var statement = new CommandExpressionAst(selected.Extent, selected, null);
-                var ast = new ScriptBlockAst(selected.Extent, null,
-                    new StatementBlockAst(selected.Extent, new[] { statement }, null), isFilter: false);
-                var native = new NativeAstCompiler(this, ast, assignmentVariables: true, preserveSelectedSequencePoints: true);
-                native.Expressions.Add(Expression.Convert((Expression)native.Invoke("VisitInvokeMemberExpression", selected)!, typeof(object)));
-                operation = native.Compile();
-                _authoredInvocations.Add(key, operation);
+                operation = CompileAuthoredMember(file, sourceDocument, startOffset, endOffset, out var reusable);
+                if (reusable) plans.TryAdd(site, operation);
+                else (_authoredInvocations ??= new()).Add(key, operation);
             }
             return operation.Invoke(FunctionContext, completedPosition: completedPosition);
         }
 
-        private static Func<object?, object?[], object?> CreateInvocationSite(InvocationSiteKey key)
+        private NativeAstOperation CompileAuthoredMember(string file, string sourceDocument, int startOffset, int endOffset,
+            out bool reusable)
+        {
+            var document = ParseAssignmentDocument(sourceDocument, file, out var errors);
+            var invocation = (InvokeMemberExpressionAst?)document.Find(node => node is InvokeMemberExpressionAst &&
+                node.Extent.StartOffset == startOffset && node.Extent.EndOffset == endOffset, searchNestedScriptBlocks: true)
+                ?? throw new ArgumentException("The native member call does not match its authored span.", nameof(sourceDocument));
+            ValidateSelectedSyntax(errors, invocation.Extent.Text, nameof(sourceDocument));
+            reusable = CanReuseNativeSyntaxPlan(invocation);
+            var selected = (InvokeMemberExpressionAst)invocation.Copy();
+            var statement = new CommandExpressionAst(selected.Extent, selected, null);
+            var ast = new ScriptBlockAst(selected.Extent, null,
+                new StatementBlockAst(selected.Extent, new[] { statement }, null), isFilter: false);
+            var native = new NativeAstCompiler(this, ast, assignmentVariables: true, preserveSelectedSequencePoints: true);
+            native.Expressions.Add(Expression.Convert((Expression)native.Invoke("VisitInvokeMemberExpression", selected)!, typeof(object)));
+            return native.Compile(preferInterpretation: !reusable);
+        }
+
+        private static CallSiteBinder CreateInvocationBinder(InvocationSiteKey key)
         {
             var assembly = typeof(PSObject).Assembly;
             var constraintsType = assembly.GetType("System.Management.Automation.PSMethodInvocationConstraints", true)!;
@@ -97,8 +135,13 @@ namespace PowerForge.Generated.Runtime
                     new[] { typeof(string), typeof(CallInfo), typeof(bool), typeof(bool), constraintsType, typeof(Type) }, null)
                 ?? throw new NotSupportedException("PowerShell's native invocation binder is unavailable.");
             var info = new CallInfo(key.ArgumentConstraints.Length);
-            var binder = (CallSiteBinder)PowerShellNativeFunctionHost.Invoke(get, null,
+            return (CallSiteBinder)PowerShellNativeFunctionHost.Invoke(get, null,
                 create ? new object[] { info, constraints!, true } : new object[] { key.Name, info, key.IsStatic, false, constraints!, null! })!;
+        }
+
+        private static Func<object?, object?[], object?> CreateInvocationSite(InvocationSiteKey key)
+        {
+            var binder = CreateInvocationBinder(key);
             var receiver = Expression.Parameter(typeof(object), "receiver");
             var arguments = Expression.Parameter(typeof(object[]), "arguments");
             var operands = new Expression[] { receiver }.Concat(Enumerable.Range(0, key.ArgumentConstraints.Length)

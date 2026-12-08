@@ -380,9 +380,13 @@ public sealed partial class PowerShellCompilationProjectWorkflowService
     }
 
     private static string GetModuleTestHost(string targetFramework)
-        => targetFramework.Equals("net472", StringComparison.OrdinalIgnoreCase)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe")
-            : "pwsh";
+    {
+        if (targetFramework.Equals("net472", StringComparison.OrdinalIgnoreCase))
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+        var profile = PowerShellCompilationSemanticOracleCatalog.Get(PowerShellCompilationSemanticOracleCatalog.PowerShell76ProfileId);
+        return PowerShellCompilationSemanticOracleRunner.ResolveHostExecutable(profile,
+            Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH"));
+    }
 
     private static void InstallPackageAtomically(string packagePath, string installRoot, QualifiedProjectFile[] files)
     {

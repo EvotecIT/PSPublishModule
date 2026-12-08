@@ -4,6 +4,14 @@ namespace PowerForge.Generated.Runtime
 
     public sealed partial class PowerShellNativeFunctionContext
     {
+        private Action<object?>? _successSink;
+
+        // The emitted body can also receive a collector or a caller-supplied sink.
+        // Only this invocation's own writer is equivalent to writing to its native pipe.
+        internal Action<object?> SuccessSink => _successSink ??= WriteValue;
+
+        private bool IsNativeSuccessSink(Action<object?> sink) => sink is not null && ReferenceEquals(sink, _successSink);
+
         /// <summary>Temporarily routes native pipeline records to the enclosing compiled success sink.</summary>
         public IDisposable RedirectOutput(Action<object?> sink)
         {
@@ -51,6 +59,11 @@ namespace PowerForge.Generated.Runtime
         public void WriteOutput(object? value, Action<object?> sink)
         {
             EnsureActive();
+            if (IsNativeSuccessSink(sink))
+            {
+                PowerShellNativeOutput.Shared.Value.Write(value, _pipe, _executionContext);
+                return;
+            }
             PowerShellNativeOutput.Write(value, sink, _executionContext);
         }
     }

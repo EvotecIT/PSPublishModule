@@ -20,9 +20,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             fixture.ScriptPath, fixture.OutputPath, "Generated.NativeInitialization", PowerShellCompilationArtifactKind.BinaryModule,
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(2, result.Manifest!.CompiledMethods);
-        Assert.All(result.Manifest.UnitDispositionLedger!.Entries.Where(unit => unit.Name.EndsWith("InitializedState", StringComparison.Ordinal)),
-            unit => Assert.False(unit.RetainedHostedSource));
+        var entries = result.Manifest!.UnitDispositionLedger!.Entries;
+        foreach (var name in new[] { "Read-InitializedState", "Set-InitializedState" })
+        {
+            var unit = Assert.Single(entries, unit => unit.Name == name);
+            Assert.True(unit.EmittedClrMethod);
+            Assert.True(unit.UsesNativeFunctionBinding);
+            Assert.False(unit.RetainedHostedSource);
+        }
         const string probe = """
             $global:StateRemovalCount=0
             foreach($fail in $true,$false,$true,$false) {

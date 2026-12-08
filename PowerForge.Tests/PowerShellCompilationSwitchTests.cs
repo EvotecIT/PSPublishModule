@@ -14,6 +14,8 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     {
         using var fixture = ArtifactFixture.Create(
             """
+            trap { break }
+            $script:RebindMarker = 'module-owned'
             function Get-NativeStringSwitch {
                 [CmdletBinding()]
                 param([string] $Value)
@@ -33,6 +35,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                     1 { 'one' }
                     2 { 'two' }
                 }
+                $script:RebindMarker
             }
             """, ".psm1");
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
@@ -40,9 +43,12 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationArtifactKind.BinaryModule, PowerShellCompilationMode.Hybrid,
             allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(1, result.Manifest!.CompiledMethods);
+        var functions = result.Manifest!.UnitDispositionLedger!.Entries.Where(static unit => unit.Kind == PowerShellCompilationUnitKind.Function).ToArray();
+        Assert.Equal(new[] { "Get-NativeStringSwitch", "Get-ReboundNativeSwitch" }, functions.Select(static unit => unit.Name));
+        Assert.All(functions, unit => Assert.True(unit.EmittedClrMethod && unit.UsesNativeFunctionBinding && !unit.RetainedHostedSource, unit.Name));
 
         const string probe = """
+            $script:RebindMarker = 'caller-owned'
             foreach ($inputValue in @('one', 'ONE', 'missing', '', $null)) {
                 $output = @(Get-NativeStringSwitch -Value $inputValue)
                 'count=' + $output.Count + ';value=' + ($output -join '|')
@@ -58,6 +64,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             fixture.RootPath, "compiled-native-string-switch");
         Assert.True(original.ExitCode == 0 && compiled.ExitCode == 0,
             original.StandardError + compiled.StandardError);
+        Assert.Empty(original.StandardError);
+        Assert.Empty(compiled.StandardError);
+        Assert.Contains("rebound=one|two|module-owned", original.StandardOutput, StringComparison.Ordinal);
         Assert.Equal(original.StandardOutput, compiled.StandardOutput);
     }
 
