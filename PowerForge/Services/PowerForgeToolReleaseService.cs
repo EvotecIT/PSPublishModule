@@ -392,7 +392,7 @@ internal sealed partial class PowerForgeToolReleaseService
                 if (File.Exists(combination.ZipPath!))
                     File.Delete(combination.ZipPath!);
                 ZipFile.CreateFromDirectory(combination.OutputPath, combination.ZipPath!);
-                ApplyArchiveExecutablePermissions(
+                ZipArchiveUnixPermissionPatcher.ApplyArchiveExecutablePermissions(
                     combination.Runtime,
                     combination.OutputPath,
                     combination.ZipPath!,
@@ -434,24 +434,6 @@ internal sealed partial class PowerForgeToolReleaseService
                 }
             }
         }
-    }
-
-    internal static void ApplyArchiveExecutablePermissions(
-        string runtime,
-        string outputRoot,
-        string archivePath,
-        params string?[] executablePaths)
-    {
-        if (runtime.StartsWith("win-", StringComparison.OrdinalIgnoreCase))
-            return;
-
-        var entryNames = executablePaths
-            .Where(path => !string.IsNullOrWhiteSpace(path))
-            .Select(path => PathNormalization.GetRelativePath(outputRoot, path!).Replace('\\', '/'))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
-        ZipArchiveUnixPermissionPatcher.ApplyExecutablePermissions(archivePath, entryNames);
     }
 
     private void ExecutePublish(

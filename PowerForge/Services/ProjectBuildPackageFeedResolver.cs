@@ -31,7 +31,7 @@ internal static class ProjectBuildPackageFeedResolver
             ContainsGitHubPackagesSource(versionSources) ||
             ContainsGitHubPackagesSource(GetVersionTrackSources(config));
         var githubToken = needsGitHubToken ? ResolveGitHubToken(config, configDir) : null;
-        var publishApiKey = publishNuget ? ProjectBuildSupportService.ResolveSecret(
+        var publishApiKey = publishNuget ? ProjectBuildConfigurationLoader.ResolveSecret(
             config.PublishApiKey,
             config.PublishApiKeyFilePath,
             config.PublishApiKeyEnvName,
@@ -70,7 +70,7 @@ internal static class ProjectBuildPackageFeedResolver
 
     private static string? ResolveGitHubToken(ProjectBuildConfiguration config, string configDir)
     {
-        var token = ProjectBuildSupportService.ResolveSecret(
+        var token = ProjectBuildConfigurationLoader.ResolveSecret(
             config.GitHubAccessToken,
             config.GitHubAccessTokenFilePath,
             config.GitHubAccessTokenEnvName,
@@ -143,7 +143,7 @@ internal static class ProjectBuildPackageFeedResolver
         string? githubPackagesOwner,
         string? githubToken)
     {
-        var nugetCredentialSecret = ProjectBuildSupportService.ResolveSecret(
+        var nugetCredentialSecret = ProjectBuildConfigurationLoader.ResolveSecret(
             config.NugetCredentialSecret,
             config.NugetCredentialSecretFilePath,
             config.NugetCredentialSecretEnvName,

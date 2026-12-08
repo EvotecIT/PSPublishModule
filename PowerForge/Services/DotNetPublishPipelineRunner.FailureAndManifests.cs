@@ -246,7 +246,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return props
             .Where(kv => !string.IsNullOrWhiteSpace(kv.Key))
             .Select(kv => kv.Key.Equals("RuntimeIdentifiers", StringComparison.OrdinalIgnoreCase)
-                ? $"/p:{kv.Key}={BuildMsBuildListPropertyValue(
+                ? $"/p:{kv.Key}={MsBuildCommandLine.BuildListPropertyValue(
                     (kv.Value ?? string.Empty)
                         .Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))}"
                 : $"/p:{kv.Key}={EscapeMsBuildPropertyValue(kv.Value)}");

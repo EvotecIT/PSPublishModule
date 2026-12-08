@@ -24,8 +24,8 @@ public sealed partial class ReleaseValidationService
         using var archive = new ZipArchive(input, ZipArchiveMode.Read);
         // The IO budget and cancellation apply while ZipArchive builds Entries, not
         // only after its complete central-directory inventory has been allocated.
-        if (archive.Entries.Count > PowerForgeReleaseArtifactVerifier.MaxArchiveEntries)
-            throw new InvalidDataException($"Package archive exceeds the {PowerForgeReleaseArtifactVerifier.MaxArchiveEntries} entry limit.");
+        if (archive.Entries.Count > ReleaseArchiveEntries.MaxArchiveEntries)
+            throw new InvalidDataException($"Package archive exceeds the {ReleaseArchiveEntries.MaxArchiveEntries} entry limit.");
         using var reader = new PackageArchiveReader(archive);
         using var nuspec = reader.GetNuspec();
         using var metadata = new MemoryStream();

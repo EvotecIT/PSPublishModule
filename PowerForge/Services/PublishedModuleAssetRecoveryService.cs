@@ -195,9 +195,9 @@ internal sealed class PublishedModuleAssetRecoveryService
     {
         using var input = new ArchiveMetadataReadStream(File.OpenRead(packagePath));
         using var archive = new ZipArchive(input, ZipArchiveMode.Read);
-        var archiveEntries = PowerForgeReleaseArtifactVerifier.ValidateArchiveEntries(archive);
+        var archiveEntries = ReleaseArchiveEntries.ValidateArchiveEntries(archive);
         input.CompleteMetadataInspection();
-        PowerForgeReleaseArtifactVerifier.ValidateModuleArchiveBounds(archiveEntries);
+        ReleaseArchiveEntries.ValidateModuleArchiveBounds(archiveEntries);
         var entries = archiveEntries.Where(static pair => !IsPackageMetadata(pair.Value))
             .ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.OrdinalIgnoreCase);
         if (!entries.ContainsKey(moduleName + ".psd1"))

@@ -282,7 +282,7 @@ public sealed partial class DotNetPublishPipelineRunner
             return;
         }
 
-        PowerForgeToolReleaseService.ApplyArchiveExecutablePermissions(
+        ZipArchiveUnixPermissionPatcher.ApplyArchiveExecutablePermissions(
             runtime,
             outputRoot,
             archivePath,

@@ -201,7 +201,7 @@ public sealed partial class DotnetPublisher
     {
         var normalizedSources = NormalizeRestoreSources(restoreSources);
         if (normalizedSources.Length > 0)
-            args.Add($"-p:RestoreAdditionalProjectSources={DotNetPublishPipelineRunner.BuildMsBuildListPropertyValue(normalizedSources)}");
+            args.Add($"-p:RestoreAdditionalProjectSources={MsBuildCommandLine.BuildListPropertyValue(normalizedSources)}");
 
         if (useIsolatedArtifacts)
         {

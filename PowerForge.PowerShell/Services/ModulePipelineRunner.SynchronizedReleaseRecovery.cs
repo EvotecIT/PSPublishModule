@@ -33,7 +33,7 @@ public sealed partial class ModulePipelineRunner
         {
             if (!checkpoint.PackageSourceCommitShas.TryGetValue(key, out string? previous) || !GitObjectId.IsFull(previous))
                 return false;
-            string root = ProjectBuildSupportService.ResolveOptionalPath(configuration.RootPath, configDirectory) ?? configDirectory;
+            string root = ProjectBuildConfigurationLoader.ResolveOptionalPath(configuration.RootPath, configDirectory) ?? configDirectory;
             string? current = ReleaseSourceCommit.Capture(root);
             return GitObjectId.IsFull(current) && !string.Equals(previous, current, StringComparison.OrdinalIgnoreCase);
         }

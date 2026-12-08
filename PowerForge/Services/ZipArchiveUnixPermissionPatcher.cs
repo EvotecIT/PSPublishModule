@@ -25,6 +25,27 @@ internal static class ZipArchiveUnixPermissionPatcher
     private const int MaximumZipCommentLength = ushort.MaxValue;
 
     /// <summary>
+    /// Marks the given executables inside a runtime archive as Unix executables; Windows runtimes are left unchanged.
+    /// </summary>
+    internal static void ApplyArchiveExecutablePermissions(
+        string runtime,
+        string outputRoot,
+        string archivePath,
+        params string?[] executablePaths)
+    {
+        if (runtime.StartsWith("win-", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var entryNames = executablePaths
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(path => PathNormalization.GetRelativePath(outputRoot, path!).Replace('\\', '/'))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        ApplyExecutablePermissions(archivePath, entryNames);
+    }
+
+    /// <summary>
     /// Marks the selected archive entries as Unix regular files with mode 0755.
     /// </summary>
     internal static void ApplyExecutablePermissions(string archivePath, IReadOnlyCollection<string> entryNames)

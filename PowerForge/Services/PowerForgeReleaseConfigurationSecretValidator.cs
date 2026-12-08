@@ -25,10 +25,7 @@ internal static class PowerForgeReleaseConfigurationSecretValidator
         "Token"
     };
 
-    internal static void Validate(PowerForgeReleaseSpec spec)
-        => ValidateObject(spec);
-
-    internal static void Validate(DotNetPublishSpec spec)
+    internal static void Validate<T>(T spec)
         => ValidateObject(spec);
 
     internal static void ValidateJson(string json)

@@ -913,7 +913,7 @@ public sealed partial class ModulePipelineRunner
     }
 
     private ProjectBuildConfiguration LoadProjectBuildConfiguration(string configPath)
-        => new ProjectBuildSupportService(_logger).LoadConfig(configPath);
+        => ProjectBuildConfigurationLoader.Load(configPath);
 
     private ProjectBuildConfiguration LoadProjectBuildConfiguration(
         string configPath,

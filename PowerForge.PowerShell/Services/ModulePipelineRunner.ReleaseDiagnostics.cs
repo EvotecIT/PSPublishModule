@@ -114,9 +114,9 @@ public sealed partial class ModulePipelineRunner
         {
             configuration.PublishApiKey,
             configuration.GitHubAccessToken,
-            ReadReleaseDiagnosticSecret(() => ProjectBuildSupportService.ResolveSecret(
+            ReadReleaseDiagnosticSecret(() => ProjectBuildConfigurationLoader.ResolveSecret(
                 configuration.PublishApiKey, configuration.PublishApiKeyFilePath, configuration.PublishApiKeyEnvName, configDirectory)),
-            ReadReleaseDiagnosticSecret(() => ProjectBuildSupportService.ResolveSecret(
+            ReadReleaseDiagnosticSecret(() => ProjectBuildConfigurationLoader.ResolveSecret(
                 configuration.GitHubAccessToken, configuration.GitHubAccessTokenFilePath, configuration.GitHubAccessTokenEnvName, configDirectory)),
             Environment.GetEnvironmentVariable("GITHUB_TOKEN"),
             Environment.GetEnvironmentVariable("GH_TOKEN")

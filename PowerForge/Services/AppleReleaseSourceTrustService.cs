@@ -303,7 +303,7 @@ internal sealed partial class AppleReleaseSourceTrustService
             .SelectMany(app =>
             {
                 var name = string.IsNullOrWhiteSpace(app.Name) ? app.Scheme!.Trim() : app.Name!.Trim();
-                var safeName = PowerForgeReleaseService.SanitizeStageEntryName(name).Replace(' ', '-');
+                var safeName = StageEntryNames.Sanitize(name).Replace(' ', '-');
                 if (string.IsNullOrWhiteSpace(safeName))
                     safeName = "AppleApp";
                 return new[]

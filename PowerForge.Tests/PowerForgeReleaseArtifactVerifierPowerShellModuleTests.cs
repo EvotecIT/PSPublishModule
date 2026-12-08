@@ -26,7 +26,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifierTests
                 StringComparer.Ordinal);
 
             InvalidDataException exception = Assert.Throws<InvalidDataException>(() =>
-                PowerForgeReleaseArtifactVerifier.ValidateModuleArchiveBounds(
+                ReleaseArchiveEntries.ValidateModuleArchiveBounds(
                     entries,
                     maximumEntryBytes: 8,
                     maximumTotalBytes: 16));

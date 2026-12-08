@@ -79,8 +79,7 @@ public sealed partial class ProjectBuildHostService
         if (string.IsNullOrWhiteSpace(configDirectory))
             throw new InvalidOperationException($"Unable to resolve the configuration directory for '{configPath}'.");
 
-        var support = new ProjectBuildSupportService(_logger);
-        var config = support.LoadConfig(configPath);
+        var config = ProjectBuildConfigurationLoader.Load(configPath);
         return ExecuteCore(request, config, configPath, configDirectory, startedAt);
     }
 
@@ -135,7 +134,7 @@ public sealed partial class ProjectBuildHostService
             throw new ArgumentNullException(nameof(reference));
 
         var resolvedConfigPath = PathValueResolver.Resolve(Directory.GetCurrentDirectory(), configPath);
-        var config = new ProjectBuildSupportService(_logger).LoadConfig(resolvedConfigPath);
+        var config = ProjectBuildConfigurationLoader.Load(resolvedConfigPath);
         ProjectBuildConfigurationAdapter.ApplyReference(config, reference);
         return Execute(request, config, resolvedConfigPath);
     }

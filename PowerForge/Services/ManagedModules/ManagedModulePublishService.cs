@@ -41,8 +41,8 @@ public sealed class ManagedModulePublishService
             ? PackModule(request)
             : PrepareExistingPackage(request);
         _logger.Info(packed
-            ? $"Packed {package.Name} {package.Version} into '{package.PackagePath}' ({DotNetRepositoryReleaseService.FormatBytes(package.PackageBytes)}, {package.FileCount} files) in {OperationDisplay.FormatDuration(stopwatch.Elapsed)}."
-            : $"Using package '{package.PackagePath}' ({DotNetRepositoryReleaseService.FormatBytes(package.PackageBytes)}) for {package.Name} {package.Version}.");
+            ? $"Packed {package.Name} {package.Version} into '{package.PackagePath}' ({OperationDisplay.FormatBytes(package.PackageBytes)}, {package.FileCount} files) in {OperationDisplay.FormatDuration(stopwatch.Elapsed)}."
+            : $"Using package '{package.PackagePath}' ({OperationDisplay.FormatBytes(package.PackageBytes)}) for {package.Name} {package.Version}.");
         var metadata = _packageReader.ReadMetadata(package.PackagePath);
         await VerifyDependenciesAsync(request, metadata, cancellationToken).ConfigureAwait(false);
         var publishRepository = request.PublishRepository ?? request.Repository;

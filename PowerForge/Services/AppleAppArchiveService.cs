@@ -290,7 +290,7 @@ public sealed partial class AppleAppArchiveService
                 exportMonitor!.CaptureExpectedProducerOutput(
                     () =>
                     {
-                        exportArtifactPath = PowerForgeReleaseService.ResolveDirectAppleArtifactPath(exportPath);
+                        exportArtifactPath = ResolveDirectAppleArtifactPath(exportPath);
                         exportArtifactSha256 = AppleNotarizationService.ComputeArtifactSha256(exportArtifactPath);
                         return exportArtifactPath + "\n" + exportArtifactSha256;
                     },
@@ -475,5 +475,27 @@ public sealed partial class AppleAppArchiveService
         var chars = value.Trim().Select(ch => invalid.Contains(ch) || char.IsWhiteSpace(ch) ? '-' : ch).ToArray();
         var sanitized = new string(chars).Trim('-');
         return string.IsNullOrWhiteSpace(sanitized) ? "AppleApp" : sanitized;
+    }
+
+    internal static string ResolveDirectAppleArtifactPath(string exportPath)
+    {
+        if (!Directory.Exists(exportPath))
+            throw new DirectoryNotFoundException($"Apple export path was not found: {exportPath}");
+
+        var artifacts = Directory.EnumerateFileSystemEntries(exportPath)
+            .Where(path =>
+                (Directory.Exists(path) && Path.GetExtension(path).Equals(".app", StringComparison.OrdinalIgnoreCase)) ||
+                (File.Exists(path) &&
+                 (Path.GetExtension(path).Equals(".dmg", StringComparison.OrdinalIgnoreCase) ||
+                  Path.GetExtension(path).Equals(".pkg", StringComparison.OrdinalIgnoreCase) ||
+                  Path.GetExtension(path).Equals(".ipa", StringComparison.OrdinalIgnoreCase))))
+            .ToArray();
+        if (artifacts.Length != 1)
+        {
+            throw new InvalidOperationException(
+                $"Apple export '{exportPath}' must contain exactly one .app, .dmg, .pkg, or .ipa artifact; found {artifacts.Length}.");
+        }
+
+        return Path.GetFullPath(artifacts[0]);
     }
 }

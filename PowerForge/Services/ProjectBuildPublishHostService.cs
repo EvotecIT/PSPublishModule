@@ -47,7 +47,7 @@ public sealed class ProjectBuildPublishHostService
         if (string.IsNullOrWhiteSpace(configDirectory))
             throw new InvalidOperationException($"Unable to resolve the configuration directory for '{resolvedConfigPath}'.");
 
-        var config = new ProjectBuildSupportService(_logger).LoadConfig(resolvedConfigPath);
+        var config = ProjectBuildConfigurationLoader.Load(resolvedConfigPath);
         return CreateHostConfiguration(config, resolvedConfigPath, configDirectory);
     }
 
@@ -85,7 +85,7 @@ public sealed class ProjectBuildPublishHostService
         if (string.IsNullOrWhiteSpace(configDirectory))
             throw new InvalidOperationException($"Unable to resolve the configuration directory for '{resolvedConfigPath}'.");
 
-        var config = new ProjectBuildSupportService(_logger).LoadConfig(resolvedConfigPath);
+        var config = ProjectBuildConfigurationLoader.Load(resolvedConfigPath);
         ProjectBuildConfigurationAdapter.ApplyReference(config, reference);
         return CreateHostConfiguration(config, resolvedConfigPath, configDirectory);
     }
@@ -107,7 +107,7 @@ public sealed class ProjectBuildPublishHostService
             : config.GitHubReleaseMode!.Trim();
         return new ProjectBuildPublishHostConfiguration {
             PublicationSpec = new DotNetRepositoryReleaseSpec {
-                RootPath = ProjectBuildSupportService.ResolveOptionalPath(config.RootPath, configDirectory) ?? configDirectory,
+                RootPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(config.RootPath, configDirectory) ?? configDirectory,
                 PublishSource = publishSource,
                 PublishApiKey = feed.PublishApiKey,
                 VersionSources = feed.VersionSources,

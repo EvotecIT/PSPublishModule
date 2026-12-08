@@ -376,7 +376,7 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             if (property.Key.Equals("RuntimeIdentifiers", StringComparison.OrdinalIgnoreCase))
             {
-                arguments.Add("-p:RuntimeIdentifiers=" + BuildMsBuildListPropertyValue(
+                arguments.Add("-p:RuntimeIdentifiers=" + MsBuildCommandLine.BuildListPropertyValue(
                     property.Value.Split(
                         new[] { ';' },
                         StringSplitOptions.RemoveEmptyEntries)

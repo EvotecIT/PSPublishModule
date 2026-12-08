@@ -80,12 +80,12 @@ internal sealed class GitHubReleaseProgressAdapter : IGitHubReleaseProgressRepor
         if (progress.TotalBytes <= 0)
             return "Uploading";
 
-        return $"{DotNetRepositoryReleaseService.FormatBytes(progress.BytesTransferred)} / " +
-               $"{DotNetRepositoryReleaseService.FormatBytes(progress.TotalBytes)}";
+        return $"{OperationDisplay.FormatBytes(progress.BytesTransferred)} / " +
+               $"{OperationDisplay.FormatBytes(progress.TotalBytes)}";
     }
 
     private static string BuildDetail(GitHubReleaseAssetProgress progress, string label)
         => progress.TotalBytes > 0
-            ? $"{label} {DotNetRepositoryReleaseService.FormatBytes(progress.TotalBytes)}"
+            ? $"{label} {OperationDisplay.FormatBytes(progress.TotalBytes)}"
             : label;
 }

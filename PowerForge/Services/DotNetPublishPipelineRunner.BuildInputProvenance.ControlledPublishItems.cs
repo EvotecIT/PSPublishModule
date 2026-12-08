@@ -826,7 +826,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 if (controlledRuntimeIdentifiers.Length > 0)
                 {
                     arguments.Add("-p:RuntimeIdentifiers=" +
-                        BuildMsBuildListPropertyValue(controlledRuntimeIdentifiers));
+                        MsBuildCommandLine.BuildListPropertyValue(controlledRuntimeIdentifiers));
                 }
                 continue;
             }

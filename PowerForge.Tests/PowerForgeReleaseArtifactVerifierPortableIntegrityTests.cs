@@ -106,7 +106,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifierTests
         using var archive = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read);
 
         InvalidDataException exception = Assert.Throws<InvalidDataException>(() =>
-            PowerForgeReleaseArtifactVerifier.ValidateArchiveEntries(archive, maximumEntries: 1));
+            ReleaseArchiveEntries.ValidateArchiveEntries(archive, maximumEntries: 1));
 
         Assert.Contains("entry limit", exception.Message, StringComparison.OrdinalIgnoreCase);
     }

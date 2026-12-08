@@ -1,4 +1,5 @@
 using System.Text.Json;
+using static PowerForge.ReleaseArchiveEntries;
 
 namespace PowerForge;
 
