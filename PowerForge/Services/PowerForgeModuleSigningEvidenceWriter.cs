@@ -32,7 +32,7 @@ public static class PowerForgeModuleSigningEvidenceWriter
         string root = RequireDirectory(moduleRoot, nameof(moduleRoot));
         string name = RequireText(moduleName, nameof(moduleName));
         string normalizedVersion = RequireVersion(version);
-        string revision = DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(sourceRevision, nameof(sourceRevision));
+        string revision = SigningEvidence.RequireFullGitObjectId(sourceRevision, nameof(sourceRevision));
         if (signingResult is null)
             throw new ArgumentNullException(nameof(signingResult));
         if (!signingResult.Success || signingResult.TotalAfterExclude < 1)
@@ -219,7 +219,7 @@ public static class PowerForgeModuleSigningEvidenceWriter
             AppendCanonical(canonical, thirdParty ? "third-party" : "publisher");
             AppendCanonical(canonical, thirdParty ? signature!.Subject.Trim() : string.Empty);
             AppendCanonical(canonical, thirdParty
-                ? DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(signature!.Thumbprint)
+                ? SigningEvidence.NormalizeThumbprint(signature!.Thumbprint)
                 : string.Empty);
             canonical.Append('\n');
         }
@@ -342,7 +342,7 @@ public static class PowerForgeModuleSigningEvidenceWriter
             throw new InvalidOperationException("Preserved third-party signing evidence cannot contain null entries.");
         string path = ResolveFileUnderRoot(root, signature.FilePath, "preserved third-party signing path");
         string subject = RequireText(signature.Subject, "preserved third-party signer subject");
-        string thumbprint = DotNetPublishReleaseArtifactVerifier.NormalizeThumbprint(signature.Thumbprint);
+        string thumbprint = SigningEvidence.NormalizeThumbprint(signature.Thumbprint);
         return new PowerForgeModulePreservedSignature
         {
             Path = NormalizeRelativePath(root, path),

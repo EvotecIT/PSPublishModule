@@ -119,7 +119,7 @@ internal sealed partial class CatalogUpdateService
             throw new InvalidOperationException("Catalog profile requires schema version 1 and ReleaseConfigPath.");
     }
 
-    private static string Hash(string path) => DotNetPublishReleaseArtifactVerifier.ComputeSha256(path);
+    private static string Hash(string path) => SigningEvidence.ComputeSha256(path);
 
     private static void Save(string output, CatalogUpdateReceipt receipt)
     {

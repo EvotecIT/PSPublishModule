@@ -29,7 +29,7 @@ public static class PowerForgeModuleSourceAttestationWriter
 
         string name = RequireSafeValue(moduleName, nameof(moduleName));
         string normalizedVersion = RequireSafeValue(version, nameof(version));
-        string revision = DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(
+        string revision = SigningEvidence.RequireFullGitObjectId(
             sourceRevision,
             nameof(sourceRevision)).ToLowerInvariant();
         string destination = Path.Combine(Path.GetDirectoryName(manifest)!, FileName);
@@ -66,7 +66,7 @@ public static class PowerForgeModuleSourceAttestationWriter
 
         string name = RequireSafeValue(moduleName, nameof(moduleName));
         string normalizedVersion = RequireSafeValue(version, nameof(version));
-        string revision = DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(
+        string revision = SigningEvidence.RequireFullGitObjectId(
             sourceRevision,
             nameof(sourceRevision)).ToLowerInvariant();
         string repository = RequireText(repositoryUrl, nameof(repositoryUrl));
@@ -176,7 +176,7 @@ public static class PowerForgeModuleSourceAttestationWriter
         return new PowerForgeModuleSourceAttestation(
             ReadRequired(text, "ModuleName"),
             ReadRequired(text, "Version"),
-            DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(
+            SigningEvidence.RequireFullGitObjectId(
                 ReadRequired(text, "SourceRevision"),
                 "signed module source revision"),
             sourceDirty,
@@ -199,7 +199,7 @@ public static class PowerForgeModuleSourceAttestationWriter
             "    SchemaVersion = '3'",
             $"    ModuleName = '{RequireSafeValue(moduleName, nameof(moduleName))}'",
             $"    Version = '{RequireSafeValue(version, nameof(version))}'",
-            $"    SourceRevision = '{DotNetPublishReleaseArtifactVerifier.RequireFullGitObjectId(sourceRevision, nameof(sourceRevision)).ToLowerInvariant()}'",
+            $"    SourceRevision = '{SigningEvidence.RequireFullGitObjectId(sourceRevision, nameof(sourceRevision)).ToLowerInvariant()}'",
             $"    SourceDirty = '{FormatSourceDirty(sourceDirty)}'",
             $"    SigningInventorySha256 = '{RequireSha256(signingInventorySha256)}'",
             $"    PayloadInventorySha256 = '{RequireSha256(payloadInventorySha256)}'",

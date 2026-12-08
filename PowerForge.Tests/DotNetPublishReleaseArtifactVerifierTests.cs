@@ -239,7 +239,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifierTests
 
         string target = Path.GetFullPath(@"D:\release\SyncSE.msi");
 
-        string result = DotNetPublishReleaseArtifactVerifier.GetRelativePathViaUri(@"C:\source", target);
+        string result = SigningEvidence.GetRelativePathViaUri(@"C:\source", target);
 
         Assert.Equal(target, result, StringComparer.OrdinalIgnoreCase);
         Assert.True(Path.IsPathRooted(result));
@@ -253,7 +253,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifierTests
 
         const string target = @"\\server\release-share\SyncSE.msi";
 
-        string result = DotNetPublishReleaseArtifactVerifier.GetRelativePathViaUri(
+        string result = SigningEvidence.GetRelativePathViaUri(
             @"\\server\source-share\repo",
             target);
 

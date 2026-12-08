@@ -37,7 +37,7 @@ public sealed class CatalogUpdateServiceTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "manifest.json"), "{\"schemaVersion\":1,\"assetEntries\":" +
             JsonSerializer.Serialize(new[] { asset }, ReleaseCatalogJsonContext.Default.PowerForgeReleaseAssetEntryArray) + "}");
         File.WriteAllLines(Path.Combine(_root, "SHA256SUMS.txt"), new[] { "app.msi", "manifest.json" }.Select(name =>
-            DotNetPublishReleaseArtifactVerifier.ComputeSha256(Path.Combine(_root, name)) + " *" + name));
+            SigningEvidence.ComputeSha256(Path.Combine(_root, name)) + " *" + name));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public sealed class CatalogUpdateServiceTests : IDisposable
         {
             var relative = receipt.Files.Keys.First(); var path = Path.Combine(Output, relative);
             File.AppendAllText(path, "changed input");
-            receipt.Files[relative] = DotNetPublishReleaseArtifactVerifier.ComputeSha256(path);
+            receipt.Files[relative] = SigningEvidence.ComputeSha256(path);
         }
         File.WriteAllText(Path.Combine(Output, "catalog-update.json"),
             JsonSerializer.Serialize(receipt, ReleaseCatalogJsonContext.Default.CatalogUpdateReceipt));

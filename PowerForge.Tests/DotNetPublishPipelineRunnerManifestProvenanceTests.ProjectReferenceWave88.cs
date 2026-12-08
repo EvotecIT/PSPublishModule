@@ -585,8 +585,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             Assert.False(entry.GetProperty("SourceDirty").GetBoolean());
             Assert.Equal(2, entry.GetProperty("EvidencePaths").GetArrayLength());
             string checksums = File.ReadAllText(checksumsPath);
-            Assert.Contains(DotNetPublishReleaseArtifactVerifier.ComputeSha256(inventoryPath) + " *App.zip.release-inventory.json", checksums, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains(DotNetPublishReleaseArtifactVerifier.ComputeSha256(signaturePath) + " *App.zip.release-inventory.p7s", checksums, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(SigningEvidence.ComputeSha256(inventoryPath) + " *App.zip.release-inventory.json", checksums, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(SigningEvidence.ComputeSha256(signaturePath) + " *App.zip.release-inventory.p7s", checksums, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

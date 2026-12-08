@@ -28,7 +28,7 @@ public sealed class ReleaseValidationArtifactBoundaryTests : IDisposable
     public async Task Cancellable_hash_preserves_digest_and_rejects_cancelled_input_before_open()
     {
         var file = Write(_root, "hash-input", new string('x', 200000));
-        Assert.Equal(DotNetPublishReleaseArtifactVerifier.ComputeSha256(file),
+        Assert.Equal(SigningEvidence.ComputeSha256(file),
             await DotNetPublishReleaseArtifactVerifier.ComputeSha256Async(file, CancellationToken.None));
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();

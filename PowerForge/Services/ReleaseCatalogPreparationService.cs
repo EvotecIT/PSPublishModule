@@ -81,7 +81,7 @@ internal sealed class ReleaseCatalogPreparationService
             catalogArtifacts.Add(new CatalogInstaller
             {
                 FileName = fileName, Architecture = entry.Architecture,
-                Sha256 = DotNetPublishReleaseArtifactVerifier.ComputeSha256(localPath),
+                Sha256 = SigningEvidence.ComputeSha256(localPath),
                 Length = new FileInfo(localPath).Length, WingetUrl = entry.InstallerUrl
             });
             desktopPackages.Add(new StoreSubmissionDesktopPackage
@@ -158,7 +158,7 @@ internal sealed class ReleaseCatalogPreparationService
     internal static void VerifyChecksum(string path, IReadOnlyDictionary<string, string> checksums)
     {
         if (!checksums.TryGetValue(Path.GetFileName(path), out var expected) ||
-            !string.Equals(expected, DotNetPublishReleaseArtifactVerifier.ComputeSha256(path), StringComparison.OrdinalIgnoreCase))
+            !string.Equals(expected, SigningEvidence.ComputeSha256(path), StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Missing or mismatched release checksum: " + Path.GetFileName(path));
     }
 

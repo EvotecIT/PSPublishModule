@@ -45,8 +45,8 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
         var installerId = RequireText(request.InstallerId, nameof(request.InstallerId));
         var expected = ReadExpectedInstaller(configurationPath, installerId, request);
 
-        var manifestRelativePath = GetRelativePath(projectRoot, manifestPath).Replace('\\', '/');
-        var manifestDigest = ComputeSha256(manifestPath);
+        var manifestRelativePath = SigningEvidence.GetRelativePath(projectRoot, manifestPath).Replace('\\', '/');
+        var manifestDigest = SigningEvidence.ComputeSha256(manifestPath);
         if (!ChecksumContains(checksumsPath, manifestRelativePath, manifestDigest))
             throw Invalid("PowerForge manifest SHA-256 does not match the checksum manifest.");
 
@@ -75,8 +75,8 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
         if (!TryGet(entry, "SourceDirty", out var sourceDirty) || sourceDirty.ValueKind != JsonValueKind.False)
             throw Invalid("PowerForge manifest must come from a clean source checkout.");
 
-        var sourceRevision = RequireFullGitObjectId(ReadString(entry, "SourceRevision"), "source revision");
-        var expectedRevision = RequireFullGitObjectId(request.ExpectedSourceRevision, "expected source revision");
+        var sourceRevision = SigningEvidence.RequireFullGitObjectId(ReadString(entry, "SourceRevision"), "source revision");
+        var expectedRevision = SigningEvidence.RequireFullGitObjectId(request.ExpectedSourceRevision, "expected source revision");
         if (sourceRevision.Length != expectedRevision.Length ||
             !string.Equals(sourceRevision, expectedRevision, StringComparison.OrdinalIgnoreCase))
         {
@@ -124,7 +124,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
         if (!string.IsNullOrWhiteSpace(ReadString(manifestPackage, "ReadError")))
             throw Invalid("PowerForge manifest reports that MSI package metadata could not be read.");
 
-        var digest = ComputeSha256(artifactPath);
+        var digest = SigningEvidence.ComputeSha256(artifactPath);
         if (!ChecksumContains(checksumsPath, relativePath, digest))
             throw Invalid("Installer SHA-256 does not match the PowerForge checksum manifest.");
 
@@ -139,7 +139,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
             throw Invalid("Installer signature does not use the trusted publisher certificate.");
         if (expected.SignerThumbprint is null &&
             expected.SignerSubjectName is not null &&
-            !CertificateSubjectsEqual(signature.Subject, expected.SignerSubjectName))
+            !SigningEvidence.CertificateSubjectsEqual(signature.Subject, expected.SignerSubjectName))
         {
             throw Invalid("Installer signature does not match the trusted publisher certificate subject.");
         }
@@ -159,32 +159,6 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
             SignerSubject = signature.Subject,
             SignerThumbprint = signature.Thumbprint
         };
-    }
-
-    internal static bool CertificateSubjectsEqual(string actual, string expected)
-    {
-        try
-        {
-            X500DistinguishedName actualName = new(actual);
-            if (expected.IndexOf('=') >= 0)
-            {
-                X500DistinguishedName expectedName = new(expected);
-                return actualName.RawData.SequenceEqual(expectedName.RawData);
-            }
-
-            string expectedValue = expected.Trim();
-            return actualName
-                .Decode(X500DistinguishedNameFlags.UseNewLines)
-                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                .Select(component => component.Split(new[] { '=' }, 2))
-                .Any(component => component.Length == 2 &&
-                                  string.Equals(component[0].Trim(), "CN", StringComparison.OrdinalIgnoreCase) &&
-                                  string.Equals(component[1].Trim().Trim('"'), expectedValue, StringComparison.OrdinalIgnoreCase));
-        }
-        catch (CryptographicException)
-        {
-            return false;
-        }
     }
 
     internal static string RequireCompleteCertificateSubject(string value, string parameterName)
@@ -210,7 +184,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
     {
         var trustedSignerThumbprint = string.IsNullOrWhiteSpace(request.SignThumbprint)
             ? null
-            : NormalizeThumbprint(request.SignThumbprint);
+            : SigningEvidence.NormalizeThumbprint(request.SignThumbprint);
         var trustedSignerSubjectName = trustedSignerThumbprint is not null || string.IsNullOrWhiteSpace(request.SignSubjectName)
             ? null
             : RequireCompleteCertificateSubject(request.SignSubjectName!, nameof(request.SignSubjectName));
@@ -489,19 +463,12 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
                 true,
                 status,
                 certificate.Subject,
-                NormalizeThumbprint(certificate.Thumbprint));
+                SigningEvidence.NormalizeThumbprint(certificate.Thumbprint));
         }
         catch (CryptographicException)
         {
             return new AuthenticodeResult(false, unchecked((int)0x800B0100), string.Empty, string.Empty);
         }
-    }
-
-    internal static string ComputeSha256(string path)
-    {
-        using var input = File.OpenRead(path);
-        using var hash = SHA256.Create();
-        return BitConverter.ToString(hash.ComputeHash(input)).Replace("-", string.Empty);
     }
 
     internal static async Task<string> ComputeSha256Async(string path, CancellationToken cancellationToken)
@@ -525,34 +492,6 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
         return entries
             .Where(entry => Is(entry, propertyName, expected))
             .ToArray();
-    }
-
-    internal static string GetRelativePath(string root, string path)
-    {
-#if NET472
-        return GetRelativePathViaUri(root, path);
-#else
-        return Path.GetRelativePath(root, path);
-#endif
-    }
-
-    internal static string GetRelativePathViaUri(string root, string path)
-    {
-        var fullRoot = Path.GetFullPath(root);
-        var fullPath = Path.GetFullPath(path);
-        if (!string.Equals(Path.GetPathRoot(fullRoot), Path.GetPathRoot(fullPath), StringComparison.OrdinalIgnoreCase))
-            return fullPath;
-
-        var basePath = fullRoot
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
-        var baseUri = new Uri(basePath);
-        var targetUri = new Uri(fullPath);
-        var relativeUri = baseUri.MakeRelativeUri(targetUri);
-        if (relativeUri.IsAbsoluteUri)
-            return fullPath;
-        return Uri.UnescapeDataString(relativeUri.ToString())
-            .Replace('/', Path.DirectorySeparatorChar);
     }
 
     internal static string ResolveArtifactPath(string root, string relativePath, bool allowOutsideProjectRoot)
@@ -587,14 +526,6 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
         return normalized.Length > 0 ? normalized : throw new InvalidDataException($"{name} is required.");
     }
 
-    internal static string RequireFullGitObjectId(string? value, string name)
-    {
-        var normalized = RequireText(value, name);
-        if ((normalized.Length != 40 && normalized.Length != 64) || normalized.Any(ch => !Uri.IsHexDigit(ch)))
-            throw Invalid($"PowerForge manifest does not contain a full valid {name}.");
-        return normalized;
-    }
-
     private static string NormalizeRelativePath(string? value)
     {
         var normalized = RequireText(value, "manifest artifact path").Replace('\\', '/');
@@ -614,16 +545,6 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
         if (!Guid.TryParse(value, out var parsed))
             throw Invalid($"MSI {name} is not a valid GUID.");
         return parsed.ToString("B").ToUpperInvariant();
-    }
-
-    internal static string NormalizeThumbprint(string? value)
-    {
-        var normalized = RequireText(value, "signing certificate thumbprint")
-            .Replace(" ", string.Empty)
-            .ToUpperInvariant();
-        if (normalized.Length < 40 || normalized.Any(ch => !Uri.IsHexDigit(ch)))
-            throw Invalid("PowerForge signing certificate thumbprint is invalid.");
-        return normalized;
     }
 
     private static bool Is(JsonElement element, string name, string expected) =>

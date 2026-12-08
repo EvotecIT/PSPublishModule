@@ -33,7 +33,7 @@ public sealed partial class ModulePublisher
             string name = Path.GetFileName(asset);
             if (!assetNames.Add(name))
                 throw new InvalidOperationException($"GitHub release assets contain duplicate file name '{name}'.");
-            lines.Add($"{DotNetPublishReleaseArtifactVerifier.ComputeSha256(asset)} *{name}");
+            lines.Add($"{SigningEvidence.ComputeSha256(asset)} *{name}");
         }
         if (assetNames.Contains(Path.GetFileName(resolvedCatalogPath)))
             throw new InvalidOperationException("The GitHub checksum catalog file name collides with another release asset.");
