@@ -13,7 +13,6 @@ public sealed partial class CloudflareAnalyticsCollector
     public const string ProviderKind = "cloudflare-analytics";
     private const int ClientMaximumRowsPerDay = 10_000;
     private static readonly Uri DefaultEndpoint = new("https://api.cloudflare.com/client/v4/graphql");
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _httpClient;
     private readonly ICloudflareAnalyticsTokenProvider _tokenProvider;
     private readonly Uri _endpoint;
@@ -410,13 +409,13 @@ public sealed partial class CloudflareAnalyticsCollector
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, _endpoint)
             {
-                Content = JsonContent.Create(new { query, variables }, options: JsonOptions)
+                Content = JsonContent.Create(new { query, variables }, options: PowerForgeJson.WebApi)
             };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 return ApiResult<T>.Failed(MapStatus(response.StatusCode), $"Cloudflare GraphQL returned HTTP {(int)response.StatusCode}.");
-            var envelope = await response.Content.ReadFromJsonAsync<CloudflareGraphQlEnvelope<T>>(JsonOptions, cancellationToken).ConfigureAwait(false);
+            var envelope = await response.Content.ReadFromJsonAsync<CloudflareGraphQlEnvelope<T>>(PowerForgeJson.WebApi, cancellationToken).ConfigureAwait(false);
             if (envelope is null || envelope.Errors is { Length: > 0 } || envelope.Data is null)
                 return ApiResult<T>.Failed("graphql-error", "Cloudflare GraphQL returned errors or omitted data.");
             return ApiResult<T>.Succeeded(envelope.Data);
@@ -449,7 +448,7 @@ public sealed partial class CloudflareAnalyticsCollector
             using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 return ApiResult<CloudflareZoneDetails>.Failed(MapStatus(response.StatusCode), $"Cloudflare zone lookup returned HTTP {(int)response.StatusCode}.");
-            var envelope = await response.Content.ReadFromJsonAsync<CloudflareApiEnvelope<CloudflareZoneDetails>>(JsonOptions, cancellationToken)
+            var envelope = await response.Content.ReadFromJsonAsync<CloudflareApiEnvelope<CloudflareZoneDetails>>(PowerForgeJson.WebApi, cancellationToken)
                 .ConfigureAwait(false);
             if (envelope?.Success != true || envelope.Result is null || envelope.Errors.Length > 0)
                 return ApiResult<CloudflareZoneDetails>.Failed("zone-lookup-error", "Cloudflare zone lookup returned errors or omitted the zone.");

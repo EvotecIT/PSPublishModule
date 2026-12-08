@@ -234,11 +234,7 @@ internal static partial class WebPipelineRunner
             var reportDirectory = Path.GetDirectoryName(resolvedReportPath);
             if (!string.IsNullOrWhiteSpace(reportDirectory))
                 Directory.CreateDirectory(reportDirectory);
-            File.WriteAllText(resolvedReportPath, JsonSerializer.Serialize(result, new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                WriteIndented = true
-            }));
+            File.WriteAllText(resolvedReportPath, JsonSerializer.Serialize(result, PowerForgeJson.ReportCamel));
         }
 
         if (!string.IsNullOrWhiteSpace(summaryPath))

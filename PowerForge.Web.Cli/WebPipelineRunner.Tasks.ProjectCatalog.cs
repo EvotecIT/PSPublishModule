@@ -305,7 +305,7 @@ internal static partial class WebPipelineRunner
                 warnings = findings?.Count(f => f.Level.Equals("warning", StringComparison.OrdinalIgnoreCase)) ?? 0,
                 findings
             };
-            File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, PowerForgeJson.Report));
         }
 
         stepResult.Success = true;

@@ -155,11 +155,7 @@ public static partial class WebApiDocsGenerator
             return JsonSerializer.SerializeToDocument(site, WebJson.Options);
         }
 
-        return JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
-        {
-            CommentHandling = JsonCommentHandling.Skip,
-            AllowTrailingCommas = true
-        });
+        return JsonDocument.Parse(File.ReadAllText(path), PowerForgeJson.DocumentRead);
     }
 
     private static NavConfig? LoadNavConfig(WebApiDocsOptions options)

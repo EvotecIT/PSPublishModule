@@ -127,7 +127,7 @@ public static partial class WebLlmsGenerator
                 ["resources"] = CreateApiResourcePayload(catalog)
             }).ToArray();
 
-        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+        var json = JsonSerializer.Serialize(payload, PowerForgeJson.Report);
         File.WriteAllText(path, json, Encoding.UTF8);
     }
 

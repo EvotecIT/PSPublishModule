@@ -70,12 +70,7 @@ public static class WebSiteSpecLoader
         inputs?.Add(fullPath);
 
         var json = File.ReadAllText(fullPath);
-        var documentOptions = new JsonDocumentOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip
-        };
-        var node = JsonNode.Parse(json, null, documentOptions) as JsonObject;
+        var node = JsonNode.Parse(json, null, PowerForgeJson.DocumentRead) as JsonObject;
         if (node is null)
             throw new InvalidOperationException($"Failed to parse site config: {fullPath}");
 

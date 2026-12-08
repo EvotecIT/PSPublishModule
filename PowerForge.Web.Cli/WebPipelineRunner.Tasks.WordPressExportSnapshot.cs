@@ -656,11 +656,7 @@ internal static partial class WebPipelineRunner
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory);
 
-        var json = JsonSerializer.Serialize(value, new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        });
+        var json = JsonSerializer.Serialize(value, PowerForgeJson.ReportCamel);
         File.WriteAllText(path, json, new UTF8Encoding(false));
     }
 

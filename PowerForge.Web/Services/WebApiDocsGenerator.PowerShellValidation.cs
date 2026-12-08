@@ -204,11 +204,7 @@ public static partial class WebApiDocsGenerator
 
         WritePowerShellExampleExecutionArtifacts(reportPath, result);
         var reportPayload = NormalizePowerShellExampleValidationResultForReport(reportPath, outputPath, result, options);
-        var json = JsonSerializer.Serialize(reportPayload, new JsonSerializerOptions
-        {
-            WriteIndented = true,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        });
+        var json = JsonSerializer.Serialize(reportPayload, PowerForgeJson.ReportCamel);
         File.WriteAllText(reportPath, json, Encoding.UTF8);
         return reportPath;
     }

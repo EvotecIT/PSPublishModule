@@ -421,10 +421,7 @@ public static partial class WebAssetOptimizer
             Trace.TraceWarning($"Hash manifest path is protected by a visual-story manifest: {spec.ManifestPath}");
             return null;
         }
-        var json = System.Text.Json.JsonSerializer.Serialize(map, new System.Text.Json.JsonSerializerOptions
-        {
-            WriteIndented = true
-        });
+        var json = System.Text.Json.JsonSerializer.Serialize(map, PowerForgeJson.Report);
         File.WriteAllText(path, json);
         return path;
     }

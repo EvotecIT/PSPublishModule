@@ -249,10 +249,7 @@ internal static partial class WebPipelineRunner
             entries
         };
 
-        File.WriteAllText(reportPath, JsonSerializer.Serialize(payload, new JsonSerializerOptions
-        {
-            WriteIndented = true
-        }));
+        File.WriteAllText(reportPath, JsonSerializer.Serialize(payload, PowerForgeJson.Report));
     }
 
     private static void WriteCloudflareVerifySummary(

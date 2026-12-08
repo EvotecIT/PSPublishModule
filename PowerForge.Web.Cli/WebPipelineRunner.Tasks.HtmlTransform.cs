@@ -423,10 +423,7 @@ internal static partial class WebPipelineRunner
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory);
 
-        var json = JsonSerializer.Serialize(report, new JsonSerializerOptions
-        {
-            WriteIndented = true
-        });
+        var json = JsonSerializer.Serialize(report, PowerForgeJson.Report);
         File.WriteAllText(reportPath, json);
     }
 

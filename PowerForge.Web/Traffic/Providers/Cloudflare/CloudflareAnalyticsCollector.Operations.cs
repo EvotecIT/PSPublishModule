@@ -217,7 +217,7 @@ public sealed partial class CloudflareAnalyticsCollector
                 using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                     return (FailedRum(MapStatus(response.StatusCode), $"Cloudflare RUM site lookup returned HTTP {(int)response.StatusCode}."), requestCount);
-                var envelope = await response.Content.ReadFromJsonAsync<CloudflareRumSitesEnvelope>(JsonOptions, cancellationToken).ConfigureAwait(false);
+                var envelope = await response.Content.ReadFromJsonAsync<CloudflareRumSitesEnvelope>(PowerForgeJson.WebApi, cancellationToken).ConfigureAwait(false);
                 if (envelope?.Success != true || envelope.Errors is { Length: > 0 } || envelope.Result is null || envelope.Result.Any(value => value is null))
                     return (FailedRum("rum-lookup-error", "Cloudflare RUM site lookup returned errors."), requestCount);
                 var site = envelope.Result.FirstOrDefault(value =>

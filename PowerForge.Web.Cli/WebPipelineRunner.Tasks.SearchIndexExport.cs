@@ -69,11 +69,7 @@ internal static partial class WebPipelineRunner
         if (!string.IsNullOrWhiteSpace(outputDirectory))
             Directory.CreateDirectory(outputDirectory);
 
-        var serializeOptions = new JsonSerializerOptions
-        {
-            WriteIndented = true
-        };
-        File.WriteAllText(outputPath, JsonSerializer.Serialize(exportedEntries, serializeOptions));
+        File.WriteAllText(outputPath, JsonSerializer.Serialize(exportedEntries, PowerForgeJson.Report));
 
         var truncated = sourceCount > takeCount;
         if (!string.IsNullOrWhiteSpace(summaryPath))
@@ -106,6 +102,6 @@ internal static partial class WebPipelineRunner
             items = exportedCount,
             truncated
         };
-        File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(summaryPath, JsonSerializer.Serialize(summary, PowerForgeJson.Report));
     }
 }

@@ -17,7 +17,6 @@ public sealed partial class BingWebmasterCollector
         new HashSet<string>([WebSearchProviderCapabilities.SearchAnalytics], StringComparer.OrdinalIgnoreCase);
 
     private static readonly Uri DefaultApiBaseUri = new("https://ssl.bing.com/webmaster/api.svc/json/");
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _httpClient;
     private readonly IBingWebmasterApiKeyProvider _apiKeyProvider;
     private readonly Uri _apiBaseUri;
@@ -280,7 +279,7 @@ public sealed partial class BingWebmasterCollector
             }
 
             var payload = await response.Content
-                .ReadFromJsonAsync<BingWebmasterEnvelope<T>>(JsonOptions, cancellationToken)
+                .ReadFromJsonAsync<BingWebmasterEnvelope<T>>(PowerForgeJson.WebApi, cancellationToken)
                 .ConfigureAwait(false);
             if (payload?.Values is not { } values || values.Any(static value => value is null))
                 return ApiResponse<T>.Failure("invalid-response", "Bing Webmaster returned an invalid response envelope.");
@@ -416,7 +415,7 @@ public sealed partial class BingWebmasterCollector
     {
         try
         {
-            var error = await response.Content.ReadFromJsonAsync<BingWebmasterError>(JsonOptions, cancellationToken)
+            var error = await response.Content.ReadFromJsonAsync<BingWebmasterError>(PowerForgeJson.WebApi, cancellationToken)
                 .ConfigureAwait(false);
             return string.IsNullOrWhiteSpace(error?.Message) ? null : "Bing Webmaster rejected the request.";
         }

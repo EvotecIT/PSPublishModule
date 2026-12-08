@@ -170,7 +170,7 @@ public static class WebXrefMapMerger
         var outputDir = Path.GetDirectoryName(outputPath);
         if (!string.IsNullOrWhiteSpace(outputDir))
             Directory.CreateDirectory(outputDir);
-        File.WriteAllText(outputPath, JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(outputPath, JsonSerializer.Serialize(payload, PowerForgeJson.Report));
 
         return new WebXrefMergeResult
         {

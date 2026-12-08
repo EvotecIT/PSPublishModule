@@ -810,10 +810,7 @@ internal static partial class WebPipelineRunner
             generatedAtUtc = DateTime.UtcNow.ToString("O"),
             entries = payloadEntries
         };
-        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
-        {
-            WriteIndented = true
-        });
+        var json = JsonSerializer.Serialize(payload, PowerForgeJson.Report);
         File.WriteAllText(path, json);
     }
 
@@ -1161,10 +1158,7 @@ internal static partial class WebPipelineRunner
             entries = payloadEntries
         };
 
-        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
-        {
-            WriteIndented = true
-        });
+        var json = JsonSerializer.Serialize(payload, PowerForgeJson.Report);
         File.WriteAllText(lockPath, json);
     }
 
