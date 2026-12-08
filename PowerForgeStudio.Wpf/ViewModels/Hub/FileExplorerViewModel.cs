@@ -130,7 +130,7 @@ public sealed class FileExplorerViewModel : ViewModelBase, IDisposable
     private void NavigateUp()
     {
         var parent = Path.GetDirectoryName(_currentPath);
-        if (!string.IsNullOrEmpty(parent) && parent.StartsWith(_rootPath, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrEmpty(parent) && PowerForge.PathContainment.IsWithin(_rootPath, parent, comparison: StringComparison.OrdinalIgnoreCase))
         {
             _ = LoadFolderContentsAsync(parent);
         }

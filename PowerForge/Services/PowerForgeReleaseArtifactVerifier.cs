@@ -210,10 +210,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
 
     private static void EnsurePathWithinDirectory(string directory, string path, string label)
     {
-        string root = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string candidate = Path.GetFullPath(path);
-        string prefix = root + Path.DirectorySeparatorChar;
-        if (!candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        if (!PathContainment.IsWithin(directory, path, PathRootMatch.ExcludeRoot, StringComparison.OrdinalIgnoreCase))
             throw Invalid($"{label} resolves outside the selected portable output directory.");
     }
 

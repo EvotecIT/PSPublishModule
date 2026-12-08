@@ -265,14 +265,13 @@ public static class WebStaticServer
 
     private static string? ResolveFilePath(string basePath, string urlPath)
     {
-        var normalizedRoot = NormalizeRootPath(basePath);
         var relative = urlPath.TrimStart('/');
         relative = relative.Replace('/', Path.DirectorySeparatorChar);
         if (string.IsNullOrWhiteSpace(relative))
             relative = "index.html";
 
         var candidate = Path.GetFullPath(Path.Combine(basePath, relative));
-        if (!IsPathWithinRoot(normalizedRoot, candidate))
+        if (!PathContainment.IsWithin(basePath, candidate, PathRootMatch.ExcludeRoot, FileSystemPathComparison))
             return null;
 
         if (Directory.Exists(candidate))
@@ -364,18 +363,6 @@ public static class WebStaticServer
         var trimmed = value.Trim();
         return !ReservedLanguageDirectoryNames.Contains(trimmed) &&
             LanguageDirectoryNameRegex.IsMatch(trimmed);
-    }
-
-    private static string NormalizeRootPath(string path)
-    {
-        var full = Path.GetFullPath(path);
-        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-    }
-
-    private static bool IsPathWithinRoot(string normalizedRoot, string candidatePath)
-    {
-        var full = Path.GetFullPath(candidatePath);
-        return full.StartsWith(normalizedRoot, FileSystemPathComparison);
     }
 
     private static void WriteFile(HttpListenerResponse response, string basePath, string filePath, int statusCode, bool headOnly)

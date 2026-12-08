@@ -22,7 +22,7 @@ internal sealed partial class EmbeddedModuleDependencyService
             return;
 
         string internals = Path.GetFullPath(Path.Combine(root, configured));
-        if (IsPathUnderRoot(root, internals))
+        if (PathContainment.IsWithin(root, internals, PathRootMatch.ExcludeRoot))
             EnsureEmbeddedRefreshWorkspaceAvailable(Path.Combine(internals, "Modules"));
     }
 

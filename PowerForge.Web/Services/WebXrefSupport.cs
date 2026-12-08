@@ -332,12 +332,7 @@ internal static class WebXrefSupport
             ? mapFile
             : Path.Combine(rootPath, mapFile);
         var full = Path.GetFullPath(combined);
-        var normalizedRoot = Path.GetFullPath(rootPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-        if (full.Equals(normalizedRoot, FileSystemPathComparison))
-            return full;
-        return full.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, FileSystemPathComparison)
+        return PathContainment.IsWithin(rootPath, full, comparison: FileSystemPathComparison)
             ? full
             : null;
     }

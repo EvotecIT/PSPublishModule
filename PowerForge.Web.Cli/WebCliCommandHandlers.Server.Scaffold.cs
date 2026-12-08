@@ -287,13 +287,13 @@ internal static partial class WebCliCommandHandlers
 
     private static string ResolveScaffoldPath(string outputRoot, string relativePath)
     {
-        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(outputRoot));
-        var resolved = Path.GetFullPath(Path.Combine(root, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-        var prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!resolved.StartsWith(prefix, comparison))
-            throw new InvalidOperationException($"Generated path escaped the scaffold output root: {relativePath}");
-        return resolved;
+        var root = Path.GetFullPath(outputRoot);
+        var resolved = Path.Combine(root, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        return PathContainment.EnsureWithin(
+            root,
+            resolved,
+            $"Generated path escaped the scaffold output root: {relativePath}",
+            PathRootMatch.ExcludeRoot);
     }
 
     private static string NormalizeGeneratedText(string value)

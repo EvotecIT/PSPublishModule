@@ -353,7 +353,7 @@ public sealed partial class DotNetRepositoryReleaseService
                 return false;
             }
 
-            if (IsPathStrictlyWithin(publishDirectory, allowedRoot, comparison))
+            if (PathContainment.IsWithin(allowedRoot, publishDirectory, PathRootMatch.ExcludeRoot, comparison))
             {
                 containingRoot = allowedRoot;
                 break;
@@ -440,22 +440,6 @@ public sealed partial class DotNetRepositoryReleaseService
         }
     }
 
-    private static bool IsPathStrictlyWithin(string path, string root, StringComparison comparison)
-    {
-        var normalizedPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return !string.Equals(normalizedPath, normalizedRoot, comparison) &&
-               normalizedPath.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, comparison);
-    }
-
-    private static bool IsPathAtOrWithin(string path, string root, StringComparison comparison)
-    {
-        var normalizedPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return string.Equals(normalizedPath, normalizedRoot, comparison) ||
-               normalizedPath.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, comparison);
-    }
-
     /// <summary>Determines whether two staging paths overlap using the case semantics of their actual filesystems.</summary>
     internal static bool TryPackToolPathsOverlap(string left, string right, out bool overlap, out string error)
     {
@@ -466,10 +450,10 @@ public sealed partial class DotNetRepositoryReleaseService
             return false;
         }
 
-        overlap = IsPathAtOrWithin(left, right, leftComparison) ||
-                  IsPathAtOrWithin(right, left, leftComparison) ||
-                  IsPathAtOrWithin(left, right, rightComparison) ||
-                  IsPathAtOrWithin(right, left, rightComparison);
+        overlap = PathContainment.IsWithin(right, left, comparison: leftComparison) ||
+                  PathContainment.IsWithin(left, right, comparison: leftComparison) ||
+                  PathContainment.IsWithin(right, left, comparison: rightComparison) ||
+                  PathContainment.IsWithin(left, right, comparison: rightComparison);
         error = string.Empty;
         return true;
     }

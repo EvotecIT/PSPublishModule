@@ -67,14 +67,9 @@ internal sealed partial class PowerForgeReleaseService
         if (string.IsNullOrWhiteSpace(outputPath))
             return outputPath;
 
-        var fullPrivateRoot = Path.GetFullPath(privateExportPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var fullPrivateRoot = PathNormalization.GetFullDirectoryPath(privateExportPath);
         var fullOutputPath = Path.GetFullPath(outputPath!);
-        var comparison = Path.DirectorySeparatorChar == '\\'
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        if (!fullOutputPath.Equals(fullPrivateRoot, comparison) &&
-            !fullOutputPath.StartsWith(fullPrivateRoot + Path.DirectorySeparatorChar, comparison))
+        if (!PathContainment.IsWithin(fullPrivateRoot, fullOutputPath))
         {
             return outputPath;
         }

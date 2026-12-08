@@ -66,7 +66,7 @@ internal sealed class AboutTopicWriter
         var roots = ResolveSourceRoots(fullStaging, additionalSourcePaths);
         var aboutFiles = roots
             .SelectMany(EnumerateAboutTopicFiles)
-            .Where(file => !IsUnderDirectory(file, fullCulturePath))
+            .Where(file => !PathContainment.IsWithin(fullCulturePath, file, comparison: StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
@@ -250,18 +250,6 @@ internal sealed class AboutTopicWriter
         if (path.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase)) return 200;
         if (path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) return 100;
         return 0;
-    }
-
-    private static bool IsUnderDirectory(string path, string directory)
-    {
-        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(directory))
-            return false;
-
-        var fullPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var fullDirectory = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return fullPath.StartsWith(fullDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
-               fullPath.StartsWith(fullDirectory + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(fullPath, fullDirectory, StringComparison.OrdinalIgnoreCase);
     }
 }
 

@@ -28,9 +28,9 @@ internal static class PowerShellCompilationArtifactBuildCache
         Append(ComputeResolvedRestoreInputsSha256(workspace));
         foreach (var path in Directory.EnumerateFiles(workspace, "*", SearchOption.AllDirectories)
                      .Where(path => !Path.GetFileName(path).Equals(".powerforge-active.lock", StringComparison.OrdinalIgnoreCase))
-                     .Where(path => !IsBelow(path, Path.Combine(workspace, "publish")))
-                     .Where(path => !IsBelow(path, Path.Combine(workspace, "obj")))
-                     .Where(path => !IsBelow(path, Path.Combine(workspace, "bin")))
+                     .Where(path => !PowerShellCompilationPathSafety.IsContained(Path.Combine(workspace, "publish"), path))
+                     .Where(path => !PowerShellCompilationPathSafety.IsContained(Path.Combine(workspace, "obj"), path))
+                     .Where(path => !PowerShellCompilationPathSafety.IsContained(Path.Combine(workspace, "bin"), path))
                      .OrderBy(path => Relative(workspace, path), StringComparer.Ordinal))
         {
             Append(Relative(workspace, path));
@@ -394,12 +394,6 @@ internal static class PowerShellCompilationArtifactBuildCache
             index = value.IndexOf(oldValue, index + newValue.Length, StringComparison.OrdinalIgnoreCase);
         }
         return value;
-    }
-
-    private static bool IsBelow(string path, string root)
-    {
-        var prefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return PowerShellCompilationPathSafety.PathStartsWith(Path.GetFullPath(path), prefix);
     }
 
     private static string Relative(string root, string path)

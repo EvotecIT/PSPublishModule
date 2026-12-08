@@ -482,8 +482,7 @@ public static partial class WebContributionProcessor
             return false;
 
         var candidate = Path.GetFullPath(Path.Combine(bundleRoot, FromSlash(normalized)));
-        var rootPrefix = Path.GetFullPath(bundleRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        if (!candidate.StartsWith(rootPrefix, PathComparison))
+        if (!PathContainment.IsWithin(bundleRoot, candidate, PathRootMatch.ExcludeRoot, PathComparison))
             return false;
 
         fullPath = candidate;
@@ -497,8 +496,7 @@ public static partial class WebContributionProcessor
             return false;
 
         var candidate = Path.GetFullPath(Path.Combine(authorsRoot, FromSlash(normalized)));
-        var rootPrefix = Path.GetFullPath(authorsRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        if (!candidate.StartsWith(rootPrefix, PathComparison))
+        if (!PathContainment.IsWithin(authorsRoot, candidate, PathRootMatch.ExcludeRoot, PathComparison))
             return false;
 
         fullPath = candidate;
@@ -767,17 +765,7 @@ public static partial class WebContributionProcessor
     }
 
     private static string ResolveInside(string root, string relative)
-    {
-        var candidate = Path.GetFullPath(Path.Combine(root, relative));
-        var rootPrefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        if (!candidate.StartsWith(rootPrefix, PathComparison) &&
-            !string.Equals(candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), PathComparison))
-        {
-            throw new InvalidOperationException($"Path escapes root: {relative}");
-        }
-
-        return candidate;
-    }
+        => PathContainment.EnsureWithin(root, Path.Combine(root, relative), $"Path escapes root: {relative}", PathRootMatch.IncludeRoot, PathComparison);
 
     private static bool TryResolveInside(string root, string relative, string optionName, List<string> errors, out string resolved)
     {

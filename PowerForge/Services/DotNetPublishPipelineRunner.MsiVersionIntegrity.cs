@@ -334,12 +334,7 @@ public sealed partial class DotNetPublishPipelineRunner
             string input = Path.GetFullPath(Path.IsPathRooted(inputPath)
                 ? inputPath
                 : Path.Combine(projectRoot, inputPath));
-            if (generated.Any(path =>
-                    string.Equals(path, input, comparison) ||
-                    input.StartsWith(
-                        path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
-                        Path.DirectorySeparatorChar,
-                        comparison)))
+            if (generated.Any(path => PathContainment.IsWithin(path, input, comparison: comparison)))
             {
                 return true;
             }

@@ -271,7 +271,7 @@ public static partial class WebLlmsGenerator
         var relative = Path.GetRelativePath(siteRoot, directory).Replace('\\', '/').Trim('/');
         if (string.IsNullOrWhiteSpace(relative))
             return "/api";
-        if (relative.StartsWith("..", StringComparison.Ordinal))
+        if (PathContainment.IsRelativeEscape(relative))
             throw new InvalidOperationException($"Cannot infer a published API route for external catalog '{apiIndexPath}'. Place multiple API indexes under the site root.");
         return "/" + relative;
     }

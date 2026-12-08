@@ -92,7 +92,7 @@ public static partial class WebSiteBuilder
 
         var normalizedOutputRoot = NormalizeRootPathForSink(outputRoot);
         var fullPath = Path.GetFullPath(Path.Combine(outputRoot, plan.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
-        if (!IsPathWithinRoot(normalizedOutputRoot, fullPath))
+        if (!PathContainment.IsWithin(normalizedOutputRoot, fullPath, comparison: FileSystemPathComparison))
             return string.Empty;
         var route = "/" + plan.RelativePath.Replace('\\', '/');
         var bytes = WebSocialCardGenerator.RenderPng(plan.RenderOptions);
@@ -1204,16 +1204,7 @@ public static partial class WebSiteBuilder
         if (allowedRoots is null || allowedRoots.Count == 0)
             return false;
 
-        foreach (var root in allowedRoots)
-        {
-            if (string.IsNullOrWhiteSpace(root))
-                continue;
-
-            if (IsPathWithinRoot(Path.GetFullPath(root), candidatePath))
-                return true;
-        }
-
-        return false;
+        return PathContainment.IsWithinAny(allowedRoots, candidatePath, comparison: FileSystemPathComparison);
     }
 
     private static string TryExtractFirstBodyImageCandidate(string? sourcePath)

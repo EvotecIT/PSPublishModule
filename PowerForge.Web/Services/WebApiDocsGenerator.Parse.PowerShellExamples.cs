@@ -445,8 +445,7 @@ public static partial class WebApiDocsGenerator
         var target = Path.GetFullPath(filePath);
         var relative = Path.GetRelativePath(root, target);
         if (string.IsNullOrWhiteSpace(relative) ||
-            relative.StartsWith("..", StringComparison.Ordinal) ||
-            Path.IsPathRooted(relative))
+            PathContainment.IsRelativeEscape(relative))
         {
             return null;
         }

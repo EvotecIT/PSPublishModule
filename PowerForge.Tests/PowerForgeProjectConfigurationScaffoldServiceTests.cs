@@ -51,6 +51,36 @@ public sealed class PowerForgeProjectConfigurationScaffoldServiceTests
         }
     }
 
+    [Fact]
+    public void ResolveOutputPath_AcceptsFolderNamesStartingWithDotsButRejectsParentEscape()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var service = new PowerForgeProjectConfigurationScaffoldService();
+
+            var insideRoot = service.ResolveOutputPath(new PowerForgeProjectConfigurationScaffoldRequest
+            {
+                ProjectRoot = tempRoot,
+                OutputPath = Path.Combine("..config", "project.release.json")
+            });
+            var escape = Assert.Throws<InvalidOperationException>(() => service.ResolveOutputPath(
+                new PowerForgeProjectConfigurationScaffoldRequest
+                {
+                    ProjectRoot = tempRoot,
+                    OutputPath = Path.Combine("..", "project.release.json")
+                }));
+
+            Assert.Equal(Path.Combine(tempRoot, "..config", "project.release.json"), insideRoot);
+            Assert.Contains("must stay within project root", escape.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private static string CreateTempDirectory()
     {
         var path = Path.Combine(Path.GetTempPath(), "PowerForgeProjectScaffold-" + Guid.NewGuid().ToString("N"));

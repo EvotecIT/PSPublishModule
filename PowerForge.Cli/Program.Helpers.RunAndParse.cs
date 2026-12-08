@@ -1005,26 +1005,12 @@ internal static partial class Program
     {
         var root = Path.GetFullPath(rootPath);
         var candidate = Path.GetFullPath(path);
-        if (PathsEqual(root, candidate)) return;
-
-        var withSep = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        if (!candidate.StartsWith(withSep, GetPathComparison()))
+        if (!PathContainment.IsWithin(root, candidate))
         {
             throw new InvalidOperationException(
                 $"{label} resolves outside ProjectRoot and is blocked by policy. Path='{candidate}', ProjectRoot='{root}'.");
         }
     }
-
-    static bool PathsEqual(string left, string right)
-    {
-        return string.Equals(
-            (left ?? string.Empty).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            (right ?? string.Empty).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            GetPathComparison());
-    }
-
-    static StringComparison GetPathComparison()
-        => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     static string SanitizeWixIdentifier(string value, string fallback)
     {

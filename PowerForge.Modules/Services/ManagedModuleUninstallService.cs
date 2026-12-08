@@ -536,9 +536,7 @@ public sealed partial class ManagedModuleUninstallService
 
         var normalizedModulePath = NormalizePath(modulePath);
         var normalizedLoadedPath = NormalizePath(loadedPath!);
-        return string.Equals(normalizedModulePath, normalizedLoadedPath, PathStringComparison) ||
-               normalizedLoadedPath.StartsWith(normalizedModulePath + Path.DirectorySeparatorChar, PathStringComparison) ||
-               normalizedLoadedPath.StartsWith(normalizedModulePath + Path.AltDirectorySeparatorChar, PathStringComparison);
+        return PathContainment.IsWithin(normalizedModulePath, normalizedLoadedPath, comparison: PathStringComparison);
     }
 
     private static bool PathsEqual(string left, string right)

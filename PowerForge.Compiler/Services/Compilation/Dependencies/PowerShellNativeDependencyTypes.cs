@@ -113,12 +113,11 @@ internal sealed class PowerShellNativeDependencyTypes
         var root = Path.GetDirectoryName(Path.GetFullPath(manifestPath!))!;
         var graphRoot = Path.GetFullPath(moduleRoot ?? root);
         snapshot ??= new PowerShellSourceSnapshot(graphRoot, null);
-        var rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var candidates = dependencies.Where(dependency =>
             dependency.Kind == PowerShellCompilationDependencyKind.ManagedAssembly && dependency.Exists &&
             (dependency.Disposition is PowerShellCompilationDependencyDisposition.CopiedAdjacent or PowerShellCompilationDependencyDisposition.EmbeddedAndExtracted) &&
             dependency.SourcePath is not null &&
-            PowerShellCompilationPathSafety.PathStartsWith(Path.GetFullPath(dependency.SourcePath), rootPrefix))
+            PowerShellCompilationPathSafety.IsContained(root, dependency.SourcePath))
             .Select(dependency => Path.GetFullPath(dependency.SourcePath!)).ToArray();
         var borrowed = graph.Nodes.Where(static node => node.Exists &&
                 node.Disposition == PowerShellCompilationDependencyGraphDisposition.External &&
@@ -237,7 +236,7 @@ internal sealed class PowerShellNativeDependencyTypes
                 continue;
             var path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(entry)!,
                 PowerShellCompiledModuleManifest.NormalizeManifestRelativePath(fact.RelativePath)));
-            if (PowerShellCompilationPathSafety.PathStartsWith(path, root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar))
+            if (PowerShellCompilationPathSafety.IsContained(root, path))
                 literalDotSources.Add(path);
         }
         paths.UnionWith(literalDotSources);

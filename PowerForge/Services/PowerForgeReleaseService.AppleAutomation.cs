@@ -282,16 +282,9 @@ internal sealed partial class PowerForgeReleaseService
 
     private static void EnsurePathWithinProjectRoot(string projectRoot, string path, string settingName)
     {
-        var root = Path.GetFullPath(projectRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var candidate = Path.GetFullPath(path)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = Path.DirectorySeparatorChar == '\\'
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        if (!candidate.Equals(root, comparison) &&
-            !candidate.StartsWith(root + Path.DirectorySeparatorChar, comparison) &&
-            !candidate.StartsWith(root + Path.AltDirectorySeparatorChar, comparison))
+        var root = PathNormalization.GetFullDirectoryPath(projectRoot);
+        var candidate = PathNormalization.GetFullDirectoryPath(path);
+        if (!PathContainment.IsWithin(root, candidate))
         {
             throw new InvalidOperationException($"{settingName} must remain inside AppleApps.ProjectRoot.");
         }
@@ -311,10 +304,8 @@ internal sealed partial class PowerForgeReleaseService
         string path,
         string settingName)
     {
-        var root = Path.GetFullPath(projectRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var current = Path.GetFullPath(path)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = PathNormalization.GetFullDirectoryPath(projectRoot);
+        var current = PathNormalization.GetFullDirectoryPath(path);
         var comparison = Path.DirectorySeparatorChar == '\\'
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;

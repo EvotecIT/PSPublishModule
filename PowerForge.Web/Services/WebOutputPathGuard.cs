@@ -115,9 +115,5 @@ internal static class WebOutputPathGuard
     }
 
     private static bool Contains(string root, string path)
-    {
-        var normalized = Path.TrimEndingDirectorySeparator(root);
-        return string.Equals(normalized, Path.TrimEndingDirectorySeparator(path), PathComparison) ||
-               path.StartsWith(Path.EndsInDirectorySeparator(normalized) ? normalized : normalized + Path.DirectorySeparatorChar, PathComparison);
-    }
+        => PathContainment.IsWithin(root, path, comparison: PathComparison);
 }

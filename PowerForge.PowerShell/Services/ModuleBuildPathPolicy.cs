@@ -170,19 +170,7 @@ internal static class ModuleBuildPathPolicy
     }
 
     internal static bool IsSameOrChildPath(string rootPath, string candidatePath)
-    {
-        var root = Path.GetFullPath(rootPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var candidate = Path.GetFullPath(candidatePath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-        if (string.Equals(root, candidate, PathStringComparison))
-            return true;
-
-        var rootWithSeparator = root + Path.DirectorySeparatorChar;
-        var candidateWithSeparator = candidate + Path.DirectorySeparatorChar;
-        return candidateWithSeparator.StartsWith(rootWithSeparator, PathStringComparison);
-    }
+        => PathContainment.IsWithin(rootPath, candidatePath, comparison: PathStringComparison);
 
     internal static bool SamePathSegment(string left, string right)
         => string.Equals(left, right, PathStringComparison);

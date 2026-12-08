@@ -15,4 +15,13 @@ public sealed class WebPipelineRunnerWatchTests
         Assert.True(WebPipelineRunner.IsUnderAnyRoot(Path.Combine(file, "child"), [root]));
         Assert.False(WebPipelineRunner.IsUnderAnyRoot(file + ".backup", [root]));
     }
+
+    [Fact]
+    public void WatchIgnoreRootWithoutTrailingSeparatorDoesNotCoverSiblingWithSamePrefix()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "pf-web-watch", "_site");
+
+        Assert.True(WebPipelineRunner.IsUnderAnyRoot(Path.Combine(root, "index.html"), [root]));
+        Assert.False(WebPipelineRunner.IsUnderAnyRoot(Path.Combine(root + "-old", "index.html"), [root]));
+    }
 }

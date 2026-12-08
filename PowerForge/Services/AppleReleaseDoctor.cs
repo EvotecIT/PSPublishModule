@@ -344,7 +344,7 @@ internal static class AppleReleaseDoctor
 
                 var decoded = Uri.UnescapeDataString(pathPart);
                 var candidate = Path.GetFullPath(Path.Combine(workspaceParent, decoded));
-                if (!IsContainedPath(workspaceParent, candidate))
+                if (!PathContainment.IsWithin(workspaceParent, candidate))
                     continue;
                 if (Directory.Exists(candidate) &&
                     candidate.EndsWith(".xcodeproj", StringComparison.OrdinalIgnoreCase))
@@ -359,20 +359,6 @@ internal static class AppleReleaseDoctor
         {
             // Workspace evidence is advisory; malformed workspace XML is diagnosed by Xcode itself.
         }
-    }
-
-    private static bool IsContainedPath(string rootPath, string candidatePath)
-    {
-        var root = Path.GetFullPath(rootPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var candidate = Path.GetFullPath(candidatePath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = Path.DirectorySeparatorChar == '\\'
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        return candidate.Equals(root, comparison) ||
-               candidate.StartsWith(root + Path.DirectorySeparatorChar, comparison) ||
-               candidate.StartsWith(root + Path.AltDirectorySeparatorChar, comparison);
     }
 
     private static bool IsRelevantProjectEvidence(string path)

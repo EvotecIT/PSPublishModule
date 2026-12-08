@@ -282,16 +282,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var root = Path.GetFullPath(rootPath);
         var candidate = Path.GetFullPath(path);
 
-        if (PathsEqual(root, candidate)) return;
-
-        var rootWithSep = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
-
-        var comparison = IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
-        if (!candidate.StartsWith(rootWithSep, comparison))
+        if (!PathContainment.IsWithin(root, candidate))
         {
             throw new InvalidOperationException(
                 $"{label} resolves outside ProjectRoot and is blocked by policy. " +

@@ -851,22 +851,13 @@ public static partial class WebAgentReadiness
         var root = Path.GetFullPath(siteRoot.Trim().Trim('"'));
         var normalized = configuredPath.Trim().Trim('"').Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
         var resolved = Path.GetFullPath(Path.Combine(root, normalized));
-        if (!IsPathInsideRoot(root, resolved))
+        if (!PathContainment.IsWithin(root, resolved, comparison: FileSystemPathComparison))
         {
             warnings.Add($"Could not read project catalog '{configuredPath}' for API catalog titles: path resolves outside the site root.");
             return null;
         }
 
         return resolved;
-    }
-
-    private static bool IsPathInsideRoot(string root, string resolvedPath)
-    {
-        var rootWithSeparator = root.EndsWith(Path.DirectorySeparatorChar)
-            ? root
-            : root + Path.DirectorySeparatorChar;
-        return resolvedPath.Equals(root, FileSystemPathComparison) ||
-               resolvedPath.StartsWith(rootWithSeparator, FileSystemPathComparison);
     }
 
     private static string BuildProjectApiTitle(string slug, ProjectApiCatalogInfo? info)
@@ -2661,12 +2652,7 @@ public static partial class WebAgentReadiness
         var root = Path.GetFullPath(siteRoot.Trim().Trim('"'));
         var normalized = path.Trim().Trim('"').Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
         var resolved = Path.GetFullPath(Path.Combine(root, normalized));
-        var rootWithSeparator = root.EndsWith(Path.DirectorySeparatorChar)
-            ? root
-            : root + Path.DirectorySeparatorChar;
-
-        if (!resolved.Equals(root, FileSystemPathComparison) &&
-            !resolved.StartsWith(rootWithSeparator, FileSystemPathComparison))
+        if (!PathContainment.IsWithin(root, resolved, comparison: FileSystemPathComparison))
         {
             throw new ArgumentException($"Path '{path}' resolves outside the site root.", nameof(path));
         }
@@ -2681,12 +2667,7 @@ public static partial class WebAgentReadiness
     {
         var root = Path.GetFullPath(siteRoot.Trim().Trim('"'));
         var resolved = Path.GetFullPath(path);
-        var rootWithSeparator = root.EndsWith(Path.DirectorySeparatorChar)
-            ? root
-            : root + Path.DirectorySeparatorChar;
-
-        if (!resolved.Equals(root, FileSystemPathComparison) &&
-            !resolved.StartsWith(rootWithSeparator, FileSystemPathComparison))
+        if (!PathContainment.IsWithin(root, resolved, comparison: FileSystemPathComparison))
         {
             throw new ArgumentException($"Path '{path}' resolves outside the site root.", nameof(path));
         }

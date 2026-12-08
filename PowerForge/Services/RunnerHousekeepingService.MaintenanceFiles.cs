@@ -46,7 +46,7 @@ public sealed partial class RunnerHousekeepingService
     }
 
     private static bool MaintenanceContains(string root, string path) =>
-        Path.GetFullPath(path).StartsWith(AppendDirectorySeparator(Path.GetFullPath(root)), GetPathComparison());
+        PathContainment.IsWithin(root, path, PathRootMatch.ExcludeRoot, GetPathComparison());
 
     private static void MaintenancePhysicalPath(string path)
     {

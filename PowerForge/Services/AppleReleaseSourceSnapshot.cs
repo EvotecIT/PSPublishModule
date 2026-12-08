@@ -428,13 +428,8 @@ internal sealed partial class AppleReleaseSourceSnapshot : IDisposable
 
     private static void EnsureContained(string root, string candidate, string name)
     {
-        var normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var normalizedCandidate = Path.GetFullPath(candidate);
-        var comparison = Path.DirectorySeparatorChar == '\\'
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        if (!normalizedCandidate.StartsWith(normalizedRoot, comparison) &&
-            !normalizedCandidate.Equals(normalizedRoot.TrimEnd(Path.DirectorySeparatorChar), comparison))
+        if (!PathContainment.IsWithin(root, normalizedCandidate))
         {
             throw new InvalidOperationException($"{name} must be inside the exact Git repository: {normalizedCandidate}");
         }

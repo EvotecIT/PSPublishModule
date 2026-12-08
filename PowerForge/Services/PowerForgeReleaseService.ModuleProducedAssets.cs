@@ -96,10 +96,8 @@ internal sealed partial class PowerForgeReleaseService
         if (string.IsNullOrWhiteSpace(root))
             return false;
 
-        string fullRoot = Path.GetFullPath(root)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return string.Equals(fullPath, fullRoot, ResolvePathComparison(fullPath, fullRoot)) ||
-               IsModuleReleaseAssetBelowDirectory(fullPath, fullRoot);
+        string fullRoot = PathNormalization.GetFullDirectoryPath(root);
+        return PathContainment.IsWithin(fullRoot, fullPath, comparison: ResolvePathComparison(fullPath, fullRoot));
     }
 
     private static bool IsProducedModuleArtifactForResolvedVersion(

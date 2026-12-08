@@ -278,7 +278,7 @@ public static partial class WebSiteVerifier
             var conventionalOutputRoot = Path.GetFullPath(Path.Combine(plan.RootPath, "_site"));
             var relativeCardPath = cardRoute.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
             var fullCardPath = Path.GetFullPath(Path.Combine(conventionalOutputRoot, relativeCardPath));
-            if (fullCardPath.StartsWith(conventionalOutputRoot + Path.DirectorySeparatorChar, FileSystemPathComparison) &&
+            if (PathContainment.IsWithin(conventionalOutputRoot, fullCardPath, PathRootMatch.ExcludeRoot, FileSystemPathComparison) &&
                 File.Exists(fullCardPath))
             {
                 yield return cardRoute;

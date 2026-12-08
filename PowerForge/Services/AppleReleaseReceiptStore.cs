@@ -233,10 +233,9 @@ internal sealed class AppleReleaseReceiptStore
         if (string.IsNullOrWhiteSpace(receipt.HistoryPath))
             throw new InvalidOperationException("Immutable Apple release receipt is missing its history path.");
 
-        var historyRoot = Path.GetFullPath(plan.ReceiptHistoryPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var historyRoot = PathNormalization.GetFullDirectoryPath(plan.ReceiptHistoryPath);
         var historyPath = Path.GetFullPath(Path.Combine(plan.ProjectRoot, receipt.HistoryPath!));
-        if (!IsWithinRoot(historyPath, historyRoot) || !File.Exists(historyPath))
+        if (!PathContainment.IsWithin(historyRoot, historyPath, comparison: PathComparison) || !File.Exists(historyPath))
         {
             throw new InvalidOperationException(
                 $"Immutable Apple release receipt history entry is missing or outside the configured history directory: {receipt.HistoryPath}");
@@ -560,11 +559,9 @@ internal sealed class AppleReleaseReceiptStore
 
     internal static void EnsureSafeOutputPath(string projectRoot, string path, string settingName)
     {
-        var root = Path.GetFullPath(projectRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var fullPath = Path.GetFullPath(path)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (!IsWithinRoot(fullPath, root))
+        var root = PathNormalization.GetFullDirectoryPath(projectRoot);
+        var fullPath = PathNormalization.GetFullDirectoryPath(path);
+        if (!PathContainment.IsWithin(root, fullPath, comparison: PathComparison))
             throw new InvalidOperationException($"{settingName} must remain inside AppleApps.ProjectRoot.");
 
         var current = fullPath;
@@ -578,11 +575,9 @@ internal sealed class AppleReleaseReceiptStore
 
     private static void EnsureUnlinkedPath(string projectRoot, string path, string description)
     {
-        var root = Path.GetFullPath(projectRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var current = Path.GetFullPath(path)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (!IsWithinRoot(current, root))
+        var root = PathNormalization.GetFullDirectoryPath(projectRoot);
+        var current = PathNormalization.GetFullDirectoryPath(path);
+        if (!PathContainment.IsWithin(root, current, comparison: PathComparison))
             throw new InvalidOperationException($"{description} must remain inside AppleApps.ProjectRoot: {current}");
 
         while (true)
@@ -599,8 +594,4 @@ internal sealed class AppleReleaseReceiptStore
                       ?? throw new InvalidOperationException($"{description} could not be validated inside AppleApps.ProjectRoot.");
         }
     }
-
-    private static bool IsWithinRoot(string path, string root)
-        => path.Equals(root, PathComparison) ||
-           path.StartsWith(root + Path.DirectorySeparatorChar, PathComparison);
 }

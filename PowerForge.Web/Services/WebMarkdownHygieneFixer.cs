@@ -93,7 +93,7 @@ public static class WebMarkdownHygieneFixer
         if (string.IsNullOrWhiteSpace(options.RootPath))
             throw new ArgumentException("RootPath is required.", nameof(options));
 
-        var rootPath = NormalizeRootPath(options.RootPath);
+        var rootPath = PathNormalization.GetFullDirectoryPrefix(options.RootPath);
         if (!Directory.Exists(rootPath))
             throw new DirectoryNotFoundException($"Root path not found: {rootPath}");
 
@@ -244,7 +244,7 @@ public static class WebMarkdownHygieneFixer
                     continue;
                 var resolved = Path.IsPathRooted(file) ? file : Path.Combine(rootPath, file);
                 var full = Path.GetFullPath(resolved);
-                if (!IsPathWithinRoot(rootPath, full))
+                if (!PathContainment.IsWithin(rootPath, full, PathRootMatch.ExcludeRoot, PathComparison))
                 {
                     warnings.Add($"Skipping file outside root: {file}");
                     continue;
@@ -429,19 +429,6 @@ public static class WebMarkdownHygieneFixer
     private static string ToRelative(string root, string path)
     {
         return Path.GetRelativePath(root, path).Replace('\\', '/');
-    }
-
-    private static string NormalizeRootPath(string rootPath)
-    {
-        var full = Path.GetFullPath(rootPath);
-        var trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return trimmed + Path.DirectorySeparatorChar;
-    }
-
-    private static bool IsPathWithinRoot(string rootPath, string path)
-    {
-        var full = Path.GetFullPath(path);
-        return full.StartsWith(rootPath, PathComparison);
     }
 
     private static void AddTagStats(Dictionary<string, int> target, IEnumerable<WebMarkdownFixTagStat> stats)

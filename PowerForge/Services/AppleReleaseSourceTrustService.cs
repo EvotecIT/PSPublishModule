@@ -344,7 +344,7 @@ internal sealed partial class AppleReleaseSourceTrustService
             var pathText = entry.Substring(3);
             var candidate = Path.GetFullPath(Path.Combine(repositoryRoot, pathText.Replace('/', Path.DirectorySeparatorChar)));
             if (statusCode == "??" &&
-                (generatedOutputPaths.Any(output => IsPathAtOrWithin(candidate, output)) ||
+                (generatedOutputPaths.Any(output => PathContainment.IsWithin(output, candidate)) ||
                  IsBenignIgnoredXcodeUserState(pathText.Replace('\\', '/'))))
             {
                 continue;
@@ -362,7 +362,7 @@ internal sealed partial class AppleReleaseSourceTrustService
         string name)
     {
         var overlap = generatedOutputPaths.FirstOrDefault(output =>
-            IsPathAtOrWithin(sourcePath, output) || IsPathAtOrWithin(output, sourcePath));
+            PathContainment.IsWithin(output, sourcePath) || PathContainment.IsWithin(sourcePath, output));
         if (overlap is not null)
         {
             throw new InvalidOperationException(
@@ -509,7 +509,7 @@ internal sealed partial class AppleReleaseSourceTrustService
                 continue;
 
             var fullPath = Path.GetFullPath(Path.Combine(repositoryRoot, normalized));
-            if (generatedOutputPaths.Any(output => IsPathAtOrWithin(fullPath, output)))
+            if (generatedOutputPaths.Any(output => PathContainment.IsWithin(output, fullPath)))
                 continue;
             if (!File.Exists(fullPath) ||
                 !IsPotentialAppleBuildInput(projectRoot, fullPath, metadata, synchronizedRoots))
@@ -542,7 +542,7 @@ internal sealed partial class AppleReleaseSourceTrustService
         var relative = PathNormalization.GetRelativePath(projectRoot, fullPath).Replace('\\', '/');
         var fileName = Path.GetFileName(fullPath);
         var extension = Path.GetExtension(fullPath);
-        if (synchronizedRoots.Any(root => IsPathAtOrWithin(fullPath, root)))
+        if (synchronizedRoots.Any(root => PathContainment.IsWithin(root, fullPath)))
             return true;
         if (AlwaysRejectedIgnoredExtensions.Contains(extension))
             return true;
@@ -655,21 +655,14 @@ internal sealed partial class AppleReleaseSourceTrustService
 
     private static void EnsurePathWithinRepository(string repositoryRoot, string path, string name)
     {
-        var root = Path.GetFullPath(repositoryRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var candidate = Path.GetFullPath(path);
-        var comparison = Path.DirectorySeparatorChar == '\\'
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        if (!candidate.Equals(root, comparison) &&
-            !candidate.StartsWith(root + Path.DirectorySeparatorChar, comparison))
+        if (!PathContainment.IsWithin(repositoryRoot, candidate))
             throw new InvalidOperationException($"{name} must resolve inside the exact checked-out source: {candidate}");
     }
 
     private static void EnsureNoLinkedTraversal(string repositoryRoot, string path, string name)
     {
-        var root = Path.GetFullPath(repositoryRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = PathNormalization.GetFullDirectoryPath(repositoryRoot);
         var current = Path.GetFullPath(path);
         var comparison = Path.DirectorySeparatorChar == '\\'
             ? StringComparison.OrdinalIgnoreCase
@@ -687,18 +680,6 @@ internal sealed partial class AppleReleaseSourceTrustService
 
     private static string ResolvePath(string basePath, string path)
         => Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(basePath, path));
-
-    private static bool IsPathAtOrWithin(string path, string root)
-    {
-        var candidate = Path.GetFullPath(path);
-        var normalizedRoot = Path.GetFullPath(root)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = Path.DirectorySeparatorChar == '\\'
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        return candidate.Equals(normalizedRoot, comparison) ||
-               candidate.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, comparison);
-    }
 
     private string ReadExactHead(string repositoryRoot)
     {

@@ -841,18 +841,18 @@ public static partial class WebSiteBuilder
         if (Path.IsPathRooted(filePath))
         {
             var rootedPath = Path.GetFullPath(filePath);
-            return IsPathWithinAnyRoot(allowedRoots, rootedPath) ? rootedPath : null;
+            return PathContainment.IsWithinAny(allowedRoots, rootedPath, PathRootMatch.ExcludeRoot, FileSystemPathComparison) ? rootedPath : null;
         }
 
         if (!string.IsNullOrWhiteSpace(baseDir))
         {
             var candidate = Path.GetFullPath(Path.Combine(baseDir, filePath));
-            if (IsPathWithinAnyRoot(allowedRoots, candidate) && File.Exists(candidate))
+            if (PathContainment.IsWithinAny(allowedRoots, candidate, PathRootMatch.ExcludeRoot, FileSystemPathComparison) && File.Exists(candidate))
                 return candidate;
         }
 
         var rootCandidate = Path.GetFullPath(Path.Combine(rootPath, filePath));
-        return IsPathWithinAnyRoot(allowedRoots, rootCandidate) ? rootCandidate : null;
+        return PathContainment.IsWithinAny(allowedRoots, rootCandidate, PathRootMatch.ExcludeRoot, FileSystemPathComparison) ? rootCandidate : null;
     }
 
     private static string ResolveAbsoluteUrl(string? baseUrl, string? path)
@@ -1236,7 +1236,7 @@ public static partial class WebSiteBuilder
 
         var combined = Path.GetFullPath(Path.Combine(outputRoot, trimmed.Replace('/', Path.DirectorySeparatorChar)));
         var normalizedRoot = NormalizeRootPathForSink(outputRoot);
-        if (!IsPathWithinRoot(normalizedRoot, combined))
+        if (!PathContainment.IsWithin(normalizedRoot, combined, comparison: FileSystemPathComparison))
             return outputRoot;
         return combined;
     }
@@ -1477,32 +1477,6 @@ public static partial class WebSiteBuilder
             if (GlobMatch(pattern, relative))
                 return true;
         }
-        return false;
-    }
-
-    private static bool IsPathWithinBase(string basePath, string filePath)
-    {
-        var fullBase = Path.GetFullPath(basePath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var fullFile = Path.GetFullPath(filePath);
-
-        if (fullFile.Equals(fullBase, FileSystemPathComparison))
-            return true;
-
-        return fullFile.StartsWith(fullBase + Path.DirectorySeparatorChar, FileSystemPathComparison);
-    }
-
-    private static bool IsPathWithinAnyRoot(IEnumerable<string> normalizedRoots, string candidatePath)
-    {
-        var full = Path.GetFullPath(candidatePath);
-        foreach (var root in normalizedRoots)
-        {
-            if (string.IsNullOrWhiteSpace(root))
-                continue;
-            if (full.StartsWith(root, FileSystemPathComparison))
-                return true;
-        }
-
         return false;
     }
 

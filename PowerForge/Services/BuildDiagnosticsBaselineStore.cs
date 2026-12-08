@@ -7,9 +7,6 @@ namespace PowerForge;
 internal static class BuildDiagnosticsBaselineStore
 {
     private const long MaxBaselineFileSizeBytes = 10 * 1024 * 1024;
-    private static readonly StringComparison PathComparison = Path.DirectorySeparatorChar == '\\'
-        ? StringComparison.OrdinalIgnoreCase
-        : StringComparison.Ordinal;
 
     internal static BuildDiagnosticsBaselineComparison? Evaluate(
         string projectRoot,
@@ -77,11 +74,11 @@ internal static class BuildDiagnosticsBaselineStore
         var candidate = string.IsNullOrWhiteSpace(baselinePath)
             ? ".powerforge/module-diagnostics-baseline.json"
             : baselinePath!.Trim();
-        var normalizedRoot = NormalizeDirectoryPath(projectRoot);
+        var normalizedRoot = PathNormalization.GetFullDirectoryPrefix(projectRoot);
         var resolvedPath = Path.IsPathRooted(candidate)
             ? Path.GetFullPath(candidate)
             : Path.GetFullPath(Path.Combine(normalizedRoot, candidate));
-        if (!IsWithinRoot(normalizedRoot, resolvedPath))
+        if (!PathContainment.IsWithin(normalizedRoot, resolvedPath, PathRootMatch.ExcludeRoot))
             throw new InvalidOperationException($"Baseline path must resolve under project root: {candidate}");
         return resolvedPath;
     }
@@ -167,18 +164,6 @@ internal static class BuildDiagnosticsBaselineStore
             keys = Array.Empty<string>();
             return false;
         }
-    }
-
-    private static string NormalizeDirectoryPath(string path)
-    {
-        var full = Path.GetFullPath(path);
-        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-    }
-
-    private static bool IsWithinRoot(string rootPath, string candidatePath)
-    {
-        var full = Path.GetFullPath(candidatePath);
-        return full.StartsWith(rootPath, PathComparison);
     }
 
     private static bool TryGetPropertyIgnoreCase(JsonElement element, string propertyName, out JsonElement value)

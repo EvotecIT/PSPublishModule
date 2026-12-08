@@ -294,51 +294,26 @@ public static partial class WebSiteVerifier
         if (string.IsNullOrWhiteSpace(metaFilePath))
             return null;
 
-        var allowedRoots = new List<string> { NormalizeVerifierRootPath(rootPath) };
+        var allowedRoots = new List<string> { PathNormalization.GetFullDirectoryPath(rootPath) };
         var baseDir = Path.GetDirectoryName(filePath);
         if (!string.IsNullOrWhiteSpace(baseDir))
-            allowedRoots.Add(NormalizeVerifierRootPath(baseDir));
+            allowedRoots.Add(PathNormalization.GetFullDirectoryPath(baseDir));
 
         if (Path.IsPathRooted(metaFilePath))
         {
             var rootedPath = Path.GetFullPath(metaFilePath);
-            return IsVerifierPathWithinAnyRoot(allowedRoots, rootedPath) ? rootedPath : null;
+            return PathContainment.IsWithinAny(allowedRoots, rootedPath, comparison: FileSystemPathComparison) ? rootedPath : null;
         }
 
         if (!string.IsNullOrWhiteSpace(baseDir))
         {
             var candidate = Path.GetFullPath(Path.Combine(baseDir, metaFilePath));
-            if (IsVerifierPathWithinAnyRoot(allowedRoots, candidate) && File.Exists(candidate))
+            if (PathContainment.IsWithinAny(allowedRoots, candidate, comparison: FileSystemPathComparison) && File.Exists(candidate))
                 return candidate;
         }
 
         var rootCandidate = Path.GetFullPath(Path.Combine(rootPath, metaFilePath));
-        return IsVerifierPathWithinAnyRoot(allowedRoots, rootCandidate) ? rootCandidate : null;
-    }
-
-    private static string NormalizeVerifierRootPath(string path)
-    {
-        var normalized = Path.GetFullPath(path);
-        return normalized.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-    }
-
-    private static bool IsVerifierPathWithinAnyRoot(IEnumerable<string> roots, string path)
-    {
-        var candidate = NormalizeVerifierRootPath(path);
-        foreach (var root in roots)
-        {
-            if (string.IsNullOrWhiteSpace(root))
-                continue;
-
-            if (candidate.Equals(root, FileSystemPathComparison) ||
-                candidate.StartsWith(root + Path.DirectorySeparatorChar, FileSystemPathComparison) ||
-                candidate.StartsWith(root + Path.AltDirectorySeparatorChar, FileSystemPathComparison))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return PathContainment.IsWithinAny(allowedRoots, rootCandidate, comparison: FileSystemPathComparison) ? rootCandidate : null;
     }
 
     private static string ApplySlugOverride(string basePath, string? slugOverride)

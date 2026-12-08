@@ -71,21 +71,21 @@ internal static class IncludePreprocessor
         if (Path.IsPathRooted(path))
         {
             var rooted = Path.GetFullPath(path);
-            return IsWithinAnyRoot(roots, rooted) ? rooted : null;
+            return PathContainment.IsWithinAny(roots, rooted, PathRootMatch.ExcludeRoot, FileSystemPathComparison) ? rooted : null;
         }
 
         var sourceDir = string.IsNullOrWhiteSpace(sourcePath) ? null : Path.GetDirectoryName(Path.GetFullPath(sourcePath));
         if (!string.IsNullOrWhiteSpace(sourceDir))
         {
             var sourceCandidate = Path.GetFullPath(Path.Combine(sourceDir, path));
-            if (IsWithinAnyRoot(roots, sourceCandidate))
+            if (PathContainment.IsWithinAny(roots, sourceCandidate, PathRootMatch.ExcludeRoot, FileSystemPathComparison))
                 return sourceCandidate;
         }
 
         foreach (var root in roots)
         {
             var candidate = Path.GetFullPath(Path.Combine(root, path));
-            if (IsWithinAnyRoot(roots, candidate))
+            if (PathContainment.IsWithinAny(roots, candidate, PathRootMatch.ExcludeRoot, FileSystemPathComparison))
                 return candidate;
         }
 
@@ -95,13 +95,13 @@ internal static class IncludePreprocessor
     private static IReadOnlyList<string> BuildAllowedRoots(string rootPath, string? sourcePath, string? sourceRootPath)
     {
         var roots = new List<string>();
-        var siteRoot = NormalizeRoot(rootPath);
+        var siteRoot = PathNormalization.GetFullDirectoryPrefix(rootPath);
         if (!string.IsNullOrWhiteSpace(siteRoot))
             roots.Add(siteRoot);
 
         if (!string.IsNullOrWhiteSpace(sourceRootPath))
         {
-            var sourceRoot = NormalizeRoot(sourceRootPath);
+            var sourceRoot = PathNormalization.GetFullDirectoryPrefix(sourceRootPath);
             if (!string.IsNullOrWhiteSpace(sourceRoot) &&
                 !roots.Contains(sourceRoot, FileSystemPathComparer))
             {
@@ -114,7 +114,7 @@ internal static class IncludePreprocessor
             var sourceDir = Path.GetDirectoryName(Path.GetFullPath(sourcePath));
             if (!string.IsNullOrWhiteSpace(sourceDir))
             {
-                var normalized = NormalizeRoot(sourceDir);
+                var normalized = PathNormalization.GetFullDirectoryPrefix(sourceDir);
                 if (!string.IsNullOrWhiteSpace(normalized) &&
                     !roots.Contains(normalized, FileSystemPathComparer))
                 {
@@ -124,27 +124,6 @@ internal static class IncludePreprocessor
         }
 
         return roots;
-    }
-
-    private static bool IsWithinAnyRoot(IReadOnlyList<string> roots, string path)
-    {
-        if (roots is null || roots.Count == 0)
-            return false;
-
-        var fullPath = Path.GetFullPath(path);
-        foreach (var root in roots)
-        {
-            if (fullPath.StartsWith(root, FileSystemPathComparison))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static string NormalizeRoot(string path)
-    {
-        var full = Path.GetFullPath(path);
-        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
     }
 
     private readonly record struct IncludeState(IReadOnlyList<string> Roots, string? SourcePath, int MaxDepth);

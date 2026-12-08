@@ -5494,11 +5494,14 @@ internal sealed partial class PowerForgeReleaseService
             .EnumerateFiles(path, "*", SearchOption.TopDirectoryOnly);
         if (produced is not null)
         {
-            string fullDirectory = Path.GetFullPath(path)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string fullDirectory = PathNormalization.GetFullDirectoryPath(path);
             candidateFiles = candidateFiles.Concat(produced.Where(file =>
                 File.Exists(file) &&
-                IsModuleReleaseAssetBelowDirectory(file, fullDirectory)));
+                PathContainment.IsWithin(
+                    fullDirectory,
+                    file,
+                    PathRootMatch.ExcludeRoot,
+                    ResolvePathComparison(Path.GetFullPath(file), fullDirectory))));
         }
 
         foreach (var file in candidateFiles
@@ -5512,14 +5515,6 @@ internal sealed partial class PowerForgeReleaseService
             var fullPath = Path.GetFullPath(file);
             yield return CreateModuleProducedAssetEntry(fullPath, plan, produced);
         }
-    }
-
-    private static bool IsModuleReleaseAssetBelowDirectory(string path, string directory)
-    {
-        string fullPath = Path.GetFullPath(path);
-        StringComparison comparison = ResolvePathComparison(fullPath, directory);
-        return fullPath.StartsWith(directory + Path.DirectorySeparatorChar, comparison) ||
-               fullPath.StartsWith(directory + Path.AltDirectorySeparatorChar, comparison);
     }
 
     internal static IEnumerable<PowerForgeReleaseAssetEntry> StageReleaseAssets(

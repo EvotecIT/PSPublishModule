@@ -107,7 +107,7 @@ public sealed class ManagedModulePackService
             var resolved = Path.GetFullPath(manifestPath!.Trim().Trim('"'));
             if (!File.Exists(resolved))
                 throw new FileNotFoundException($"Module manifest was not found: {resolved}", resolved);
-            if (!IsSameDirectory(resolved, modulePath) && !IsUnderDirectory(resolved, modulePath))
+            if (!PathContainment.IsWithin(modulePath, resolved, comparison: StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"Module manifest '{resolved}' must be inside module folder '{modulePath}'.");
 
             return resolved;
@@ -347,8 +347,8 @@ public sealed class ManagedModulePackService
             if (fullPath.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase))
                 return true;
         }
-        else if (IsUnderDirectory(normalizedOutputDirectory, modulePath) &&
-                 IsUnderDirectory(fullPath, normalizedOutputDirectory))
+        else if (PathContainment.IsWithin(modulePath, normalizedOutputDirectory, PathRootMatch.ExcludeRoot, StringComparison.OrdinalIgnoreCase) &&
+                 PathContainment.IsWithin(normalizedOutputDirectory, fullPath, PathRootMatch.ExcludeRoot, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -371,12 +371,6 @@ public sealed class ManagedModulePackService
         }
 
         return false;
-    }
-
-    private static bool IsUnderDirectory(string fullPath, string directory)
-    {
-        var root = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return Path.GetFullPath(fullPath).StartsWith(root, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsSameDirectory(string left, string right)

@@ -81,13 +81,14 @@ public sealed partial class AppleDeviceDeploymentService
         string appPath,
         string productDirectory)
     {
-        var fullProductDirectory = Path.GetFullPath(productDirectory)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var fullProductDirectory = PathNormalization.GetFullDirectoryPath(productDirectory);
         var fullAppPath = Path.GetFullPath(appPath);
         var comparison = PathComparison.ForPath(
             fullProductDirectory);
-        if (!fullAppPath.StartsWith(
-                EnsureTrailingDirectorySeparator(fullProductDirectory),
+        if (!PathContainment.IsWithin(
+                fullProductDirectory,
+                fullAppPath,
+                PathRootMatch.ExcludeRoot,
                 comparison))
         {
             throw new InvalidOperationException(

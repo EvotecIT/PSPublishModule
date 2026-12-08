@@ -148,7 +148,7 @@ public static partial class WebSiteVerifier
             var leafBundleRoots = BuildLeafBundleRoots(files);
             foreach (var file in files)
             {
-                if (IsUnderAnyRoot(file, leafBundleRoots) && !IsLeafBundleIndex(file))
+                if (PathContainment.IsWithinAny(leafBundleRoots, file, comparison: FileSystemPathComparison) && !IsLeafBundleIndex(file))
                     continue;
 
                 var projectSlug = ResolveProjectSlug(plan, file);

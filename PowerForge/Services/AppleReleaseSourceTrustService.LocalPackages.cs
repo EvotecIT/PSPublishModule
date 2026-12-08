@@ -512,7 +512,7 @@ internal sealed partial class AppleReleaseSourceTrustService
                 }
             }
             var targetRoot = Path.GetFullPath(Path.Combine(packageRoot, relativeTargetRoot));
-            if (!IsPathAtOrWithin(targetRoot, packageRoot))
+            if (!PathContainment.IsWithin(packageRoot, targetRoot))
                 throw new InvalidOperationException($"Swift package resource target path escapes the tracked package root: {targetRoot}");
 
             var resourceSyntax = MaskSwiftStringLiterals(resources);
@@ -558,7 +558,7 @@ internal sealed partial class AppleReleaseSourceTrustService
                 }
 
                 var candidate = Path.GetFullPath(Path.Combine(targetRoot, resourcePath));
-                if (!IsPathAtOrWithin(candidate, packageRoot))
+                if (!PathContainment.IsWithin(packageRoot, candidate))
                     throw new InvalidOperationException($"Swift package resource path escapes the tracked package root: {candidate}");
                 EnsurePathWithinRepository(repositoryRoot, candidate, "Swift package resource input");
                 if (File.Exists(candidate))

@@ -672,11 +672,9 @@ public sealed partial class DotNetPublishPipelineRunner
         var comparison = IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         foreach ((string generatedPath, string name) in generatedDirectories)
         {
-            string output = Path.GetFullPath(generatedPath)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string output = PathNormalization.GetFullDirectoryPath(generatedPath);
             string? coveredInput = sourceInputs.FirstOrDefault(input =>
-                string.Equals(output, input, comparison) ||
-                input.StartsWith(output + Path.DirectorySeparatorChar, comparison));
+                PathContainment.IsWithin(output, input, comparison: comparison));
             if (coveredInput is not null)
             {
                 throw new InvalidOperationException(

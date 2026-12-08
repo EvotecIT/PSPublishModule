@@ -440,10 +440,8 @@ internal static class ArtefactLayoutPathResolver
 
     private static bool IsSameOrChildPath(string rootPath, string candidatePath)
     {
-        var root = Path.GetFullPath(rootPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var candidate = Path.GetFullPath(candidatePath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = PathNormalization.GetFullDirectoryPath(rootPath);
+        var candidate = PathNormalization.GetFullDirectoryPath(candidatePath);
 
         StringComparison comparison =
             PathComparison.ForPath(root) == StringComparison.OrdinalIgnoreCase ||
@@ -451,11 +449,6 @@ internal static class ArtefactLayoutPathResolver
                 ? StringComparison.OrdinalIgnoreCase
                 : StringComparison.Ordinal;
 
-        if (string.Equals(root, candidate, comparison))
-            return true;
-
-        var rootWithSeparator = root + Path.DirectorySeparatorChar;
-        var candidateWithSeparator = candidate + Path.DirectorySeparatorChar;
-        return candidateWithSeparator.StartsWith(rootWithSeparator, comparison);
+        return PathContainment.IsWithin(root, candidate, comparison: comparison);
     }
 }

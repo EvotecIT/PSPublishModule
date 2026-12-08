@@ -366,43 +366,35 @@ internal static class ModuleStateInventoryCommandSupport
     {
         var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         if (!string.IsNullOrWhiteSpace(programFiles) &&
-            (IsPathUnder(path, Path.Combine(programFiles, "PowerShell", "Modules")) ||
-             IsPathUnder(path, Path.Combine(programFiles, "WindowsPowerShell", "Modules"))))
+            (ModuleStatePathIdentity.IsSameOrChild(path, Path.Combine(programFiles, "PowerShell", "Modules")) ||
+             ModuleStatePathIdentity.IsSameOrChild(path, Path.Combine(programFiles, "WindowsPowerShell", "Modules"))))
         {
             return "AllUsers";
         }
 
-        if (IsPathUnder(path, "/usr/local/share/powershell/Modules") ||
-            IsPathUnder(path, "/opt/microsoft/powershell/7/Modules") ||
-            IsPathUnder(path, "/usr/share/powershell/Modules"))
+        if (ModuleStatePathIdentity.IsSameOrChild(path, "/usr/local/share/powershell/Modules") ||
+            ModuleStatePathIdentity.IsSameOrChild(path, "/opt/microsoft/powershell/7/Modules") ||
+            ModuleStatePathIdentity.IsSameOrChild(path, "/usr/share/powershell/Modules"))
         {
             return "AllUsers";
         }
 
         var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         if (!string.IsNullOrWhiteSpace(documents) &&
-            (IsPathUnder(path, Path.Combine(documents, "PowerShell", "Modules")) ||
-             IsPathUnder(path, Path.Combine(documents, "WindowsPowerShell", "Modules"))))
+            (ModuleStatePathIdentity.IsSameOrChild(path, Path.Combine(documents, "PowerShell", "Modules")) ||
+             ModuleStatePathIdentity.IsSameOrChild(path, Path.Combine(documents, "WindowsPowerShell", "Modules"))))
         {
             return "CurrentUser";
         }
 
         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (!string.IsNullOrWhiteSpace(userProfile) &&
-            IsPathUnder(path, Path.Combine(userProfile, ".local", "share", "powershell", "Modules")))
+            ModuleStatePathIdentity.IsSameOrChild(path, Path.Combine(userProfile, ".local", "share", "powershell", "Modules")))
         {
             return "CurrentUser";
         }
 
         return null;
-    }
-
-    private static bool IsPathUnder(string path, string root)
-    {
-        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(root))
-            return false;
-
-        return ModuleStatePathIdentity.IsSameOrChild(path, root);
     }
 
     private static ModuleStateInventory IncludeLoadedModulesCore(

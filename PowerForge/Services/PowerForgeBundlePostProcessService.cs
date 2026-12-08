@@ -211,7 +211,7 @@ public sealed class PowerForgeBundlePostProcessService
             return Array.Empty<string>();
 
         var exactPath = DotNetPublishPipelineRunner.ResolvePath(bundleRoot, normalizedPattern);
-        if ((File.Exists(exactPath) || Directory.Exists(exactPath)) && IsPathInside(bundleRoot, exactPath))
+        if ((File.Exists(exactPath) || Directory.Exists(exactPath)) && PathContainment.IsWithin(bundleRoot, exactPath))
             return new[] { exactPath };
 
         return Directory.EnumerateFileSystemEntries(bundleRoot, "*", SearchOption.AllDirectories)
@@ -285,24 +285,5 @@ public sealed class PowerForgeBundlePostProcessService
         if (long.TryParse(trimmed, out var longValue))
             return longValue;
         return value;
-    }
-
-    private static bool IsPathInside(string rootPath, string candidatePath)
-    {
-        var root = Path.GetFullPath(rootPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
-        var candidate = Path.GetFullPath(candidatePath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-        var comparison = DotNetPublishPipelineRunner.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
-        return string.Equals(
-                candidate,
-                root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                comparison)
-            || candidate.StartsWith(root, comparison);
     }
 }

@@ -12,11 +12,12 @@ public sealed partial class AppleDeviceDeploymentService
     {
         var sourceRoot = ResolveBuildRoot(projectPath, request.BuildRoot);
         var requestedMirrorPath = ResolveBuildMirrorPath(request);
-        var normalizedSourceRoot = EnsureTrailingDirectorySeparator(Path.GetFullPath(sourceRoot));
-        var normalizedMirrorPath = EnsureTrailingDirectorySeparator(Path.GetFullPath(requestedMirrorPath));
-        if (normalizedMirrorPath.StartsWith(
+        var normalizedSourceRoot = PathNormalization.EnsureTrailingSeparator(Path.GetFullPath(sourceRoot));
+        var normalizedMirrorPath = PathNormalization.EnsureTrailingSeparator(Path.GetFullPath(requestedMirrorPath));
+        if (PathContainment.IsWithin(
                 normalizedSourceRoot,
-                sourcePathComparison))
+                normalizedMirrorPath,
+                comparison: sourcePathComparison))
             throw new InvalidOperationException("BuildMirrorPath must not be inside the mirrored build root.");
 
         var physicalSourceRoot = AppleReleaseArtifactService.ResolvePhysicalPath(sourceRoot);
@@ -36,7 +37,7 @@ public sealed partial class AppleDeviceDeploymentService
             .ResolveDirectoryStatus(physicalMirrorPath)
             .Identity;
         var mirrorPath = physicalMirrorPath;
-        normalizedMirrorPath = EnsureTrailingDirectorySeparator(mirrorPath);
+        normalizedMirrorPath = PathNormalization.EnsureTrailingSeparator(mirrorPath);
         var mirroredProjectPath = RewritePath(projectPath, sourceRoot, mirrorPath, sourcePathComparison);
         var mutationMonitor = new AppleReleaseSourceMutationMonitor(
             mirrorPath,
@@ -137,21 +138,6 @@ public sealed partial class AppleDeviceDeploymentService
         return Path.Combine(Path.GetTempPath(), "powerforge-apple-build-mirror", $"{safeScheme}-{uniqueSuffix}");
     }
 
-    private static bool IsSameOrDescendant(
-        string candidate,
-        string root,
-        StringComparison comparison)
-    {
-        var fullCandidate = Path.GetFullPath(candidate)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var fullRoot = Path.GetFullPath(root)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return fullCandidate.Equals(fullRoot, comparison) ||
-            fullCandidate.StartsWith(
-                EnsureTrailingDirectorySeparator(fullRoot),
-                comparison);
-    }
-
     private static bool IsExpectedGeneratedMirrorDirectoryMutation(
         FileSystemEventArgs args,
         string mirrorPath,
@@ -161,10 +147,10 @@ public sealed partial class AppleDeviceDeploymentService
             args.ChangeType != WatcherChangeTypes.Changed)
             return false;
         if (!excludedGeneratedRootPaths.Any(rootPath =>
-                IsSameOrDescendant(
-                    args.FullPath,
+                PathContainment.IsWithin(
                     Path.Combine(mirrorPath, rootPath),
-                    StringComparison.Ordinal)))
+                    args.FullPath,
+                    comparison: StringComparison.Ordinal)))
         {
             return false;
         }
@@ -187,14 +173,14 @@ public sealed partial class AppleDeviceDeploymentService
         string physicalSourceRoot,
         StringComparison comparison)
     {
-        if (IsSameOrDescendant(
-                physicalMirrorPath,
-                physicalSourceRoot,
-                comparison) ||
-            IsSameOrDescendant(
+        if (PathContainment.IsWithin(
                 physicalSourceRoot,
                 physicalMirrorPath,
-                comparison))
+                comparison: comparison) ||
+            PathContainment.IsWithin(
+                physicalMirrorPath,
+                physicalSourceRoot,
+                comparison: comparison))
         {
             throw new InvalidOperationException(
                 "BuildMirrorPath must not physically overlap the mirrored build root through a symbolic-link or path alias.");
@@ -208,7 +194,7 @@ public sealed partial class AppleDeviceDeploymentService
         StringComparison sourcePathComparison)
     {
         var fullPath = Path.GetFullPath(path);
-        var fullSourceRoot = EnsureTrailingDirectorySeparator(Path.GetFullPath(sourceRoot));
+        var fullSourceRoot = PathNormalization.EnsureTrailingSeparator(Path.GetFullPath(sourceRoot));
         if (!fullPath.StartsWith(fullSourceRoot, sourcePathComparison))
             return fullPath;
 

@@ -96,10 +96,8 @@ public sealed partial class DotNetPublishPipelineRunner
         string boundary,
         string description)
     {
-        string current = Path.GetFullPath(path)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string root = Path.GetFullPath(boundary)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string current = PathNormalization.GetFullDirectoryPath(path);
+        string root = PathNormalization.GetFullDirectoryPath(boundary);
         EnsurePathWithinRoot(root, current, description);
         var comparison = IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
@@ -116,7 +114,7 @@ public sealed partial class DotNetPublishPipelineRunner
             string? parent = Path.GetDirectoryName(current);
             if (string.IsNullOrWhiteSpace(parent) || string.Equals(parent, current, comparison))
                 throw new InvalidOperationException($"{description} escapes its boundary: {path}");
-            current = parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            current = PathNormalization.TrimTrailingSeparators(parent);
         }
     }
 }

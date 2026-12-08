@@ -365,7 +365,7 @@ internal static partial class Program
 
     private static void EnsureTrustedScreenshotManifestPath(string outputPath, string writeRoot)
     {
-        var root = Path.GetFullPath(writeRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = PathNormalization.GetFullDirectoryPath(writeRoot);
         var output = Path.GetFullPath(outputPath);
         var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var relative = Path.GetRelativePath(root, output);
@@ -381,7 +381,7 @@ internal static partial class Program
         {
             if (current.LinkTarget is not null || (current.Exists && (current.Attributes & FileAttributes.ReparsePoint) != 0))
                 throw new InvalidOperationException($"Screenshot approval manifest output traverses link or reparse point '{current.FullName}'.");
-            if (string.Equals(Path.GetFullPath(current.FullName).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), root, pathComparison))
+            if (string.Equals(PathNormalization.GetFullDirectoryPath(current.FullName), root, pathComparison))
                 break;
             current = current switch
             {

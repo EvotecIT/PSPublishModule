@@ -39,13 +39,7 @@ internal static class ModuleStatePathIdentity
         if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(root))
             return false;
 
-        var normalizedPath = Normalize(path!);
-        var normalizedRoot = Normalize(root!);
-        var rootPrefix = normalizedRoot.EndsWith("/", StringComparison.Ordinal)
-            ? normalizedRoot
-            : normalizedRoot + "/";
-        return string.Equals(normalizedPath, normalizedRoot, Comparison) ||
-               normalizedPath.StartsWith(rootPrefix, Comparison);
+        return PathContainment.IsWithin(root!.Trim(), path!.Trim(), comparison: Comparison);
     }
 
     internal static string CreatePlacementKey(

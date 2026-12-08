@@ -229,8 +229,8 @@ internal sealed class ExternalAssetPreparationService
                     throw new InvalidOperationException($"External asset file '{second.OutputRelativePath}' resolves to an output path already used by another file entry.");
                 }
 
-                if (IsSameOrChildPath(first.TargetPath, second.TargetPath, pathComparison) ||
-                    IsSameOrChildPath(second.TargetPath, first.TargetPath, pathComparison))
+                if (PathContainment.IsWithin(first.TargetPath, second.TargetPath, comparison: pathComparison) ||
+                    PathContainment.IsWithin(second.TargetPath, first.TargetPath, comparison: pathComparison))
                 {
                     throw new InvalidOperationException($"External asset file '{second.OutputRelativePath}' resolves to a path that overlaps '{first.OutputRelativePath}'. File entries must not contain each other.");
                 }
@@ -316,7 +316,7 @@ internal sealed class ExternalAssetPreparationService
     private static string ResolveOutputPath(string outputRoot, string outputRelativePath, StringComparison pathComparison)
     {
         var full = Path.GetFullPath(Path.Combine(outputRoot, outputRelativePath));
-        if (!IsSameOrChildPath(outputRoot, full, pathComparison))
+        if (!PathContainment.IsWithin(outputRoot, full, comparison: pathComparison))
             throw new InvalidOperationException($"External asset output path '{outputRelativePath}' escapes output root '{outputRoot}'.");
 
         return full;
@@ -389,7 +389,7 @@ internal sealed class ExternalAssetPreparationService
     }
 
     private static string NormalizePathForComparison(string path)
-        => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        => PathNormalization.GetFullDirectoryPath(path);
 
     private static StringComparer GetPathStringComparer(StringComparison pathComparison)
         => pathComparison == StringComparison.OrdinalIgnoreCase
@@ -398,7 +398,7 @@ internal sealed class ExternalAssetPreparationService
 
     private static void EnsureSameOrChildPath(string rootPath, string candidatePath, string label)
     {
-        if (!IsSameOrChildPath(rootPath, candidatePath, PathComparison.ForDirectory(rootPath)))
+        if (!PathContainment.IsWithin(rootPath, candidatePath, comparison: PathComparison.ForDirectory(rootPath)))
             throw new InvalidOperationException($"{label} must resolve inside project root '{rootPath}'.");
     }
 
@@ -427,7 +427,7 @@ internal sealed class ExternalAssetPreparationService
         string label,
         StringComparison pathComparison)
     {
-        if (IsSameOrChildPath(outputRoot, manifestPath, pathComparison))
+        if (PathContainment.IsWithin(outputRoot, manifestPath, comparison: pathComparison))
             return;
 
         if (File.Exists(manifestPath))
@@ -446,23 +446,11 @@ internal sealed class ExternalAssetPreparationService
         if (SamePath(targetPath, manifestPath, pathComparison))
             throw new InvalidOperationException($"External asset file '{outputRelativePath}' cannot use the generated manifest path '{manifestPath}'.");
 
-        if (IsSameOrChildPath(targetPath, manifestPath, pathComparison) ||
-            IsSameOrChildPath(manifestPath, targetPath, pathComparison))
+        if (PathContainment.IsWithin(targetPath, manifestPath, comparison: pathComparison) ||
+            PathContainment.IsWithin(manifestPath, targetPath, comparison: pathComparison))
         {
             throw new InvalidOperationException($"External asset file '{outputRelativePath}' for {assetDescription} overlaps the generated manifest path '{manifestPath}'.");
         }
-    }
-
-    private static bool IsSameOrChildPath(string rootPath, string candidatePath, StringComparison pathComparison)
-    {
-        var root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var candidate = Path.GetFullPath(candidatePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (string.Equals(root, candidate, pathComparison))
-            return true;
-
-        var rootWithSeparator = root + Path.DirectorySeparatorChar;
-        var candidateWithSeparator = candidate + Path.DirectorySeparatorChar;
-        return candidateWithSeparator.StartsWith(rootWithSeparator, pathComparison);
     }
 
     private static void AddOccupiedPath(
@@ -480,7 +468,7 @@ internal sealed class ExternalAssetPreparationService
         foreach (var ownedDirectory in ownedDirectories)
         {
             if (!string.Equals(ownedDirectory.Owner, owner, StringComparison.Ordinal) &&
-                IsSameOrChildPath(ownedDirectory.Path, path, pathComparison))
+                PathContainment.IsWithin(ownedDirectory.Path, path, comparison: pathComparison))
             {
                 throw new InvalidOperationException(
                     $"External asset output collision: {description} resolves to '{path}', which is inside {ownedDirectory.Description}.");
@@ -500,8 +488,8 @@ internal sealed class ExternalAssetPreparationService
     {
         foreach (var ownedDirectory in ownedDirectories)
         {
-            if (IsSameOrChildPath(ownedDirectory.Path, outputDirectory, pathComparison) ||
-                IsSameOrChildPath(outputDirectory, ownedDirectory.Path, pathComparison))
+            if (PathContainment.IsWithin(ownedDirectory.Path, outputDirectory, comparison: pathComparison) ||
+                PathContainment.IsWithin(outputDirectory, ownedDirectory.Path, comparison: pathComparison))
             {
                 throw new InvalidOperationException(
                     $"External asset output collision: {description} resolves to '{outputDirectory}', which overlaps {ownedDirectory.Description}.");
@@ -510,7 +498,7 @@ internal sealed class ExternalAssetPreparationService
 
         foreach (var occupiedPath in occupiedPaths)
         {
-            if (IsSameOrChildPath(outputDirectory, occupiedPath.Key, pathComparison))
+            if (PathContainment.IsWithin(outputDirectory, occupiedPath.Key, comparison: pathComparison))
             {
                 throw new InvalidOperationException(
                     $"External asset output collision: {description} resolves to '{outputDirectory}', which contains {occupiedPath.Value}.");

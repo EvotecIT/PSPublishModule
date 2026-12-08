@@ -62,7 +62,7 @@ public static partial class WebApiDocsGenerator
         var fileName = $"{slug}-{hash}.png";
         var relativePath = $"{cardPath.TrimStart('/')}/{fileName}".TrimStart('/');
         var fullPath = Path.GetFullPath(Path.Combine(siteRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-        if (!IsApiPathWithinRoot(siteRoot, fullPath))
+        if (!PathContainment.IsWithin(siteRoot, fullPath, comparison: StringComparison.OrdinalIgnoreCase))
             return string.Empty;
 
         var bytes = WebSocialCardGenerator.RenderPng(new WebSocialCardGenerator.SocialCardRenderOptions
@@ -158,7 +158,7 @@ public static partial class WebApiDocsGenerator
         var entryName = NormalizeApiSeoText(title.EndsWith(titleSuffix, StringComparison.Ordinal) ? title[..^titleSuffix.Length] : item.Title);
         var plan = WebSiteBuilder.CreateSocialCardGenerationPlan(context.Site, item, title, description, siteName, context.Root, entryName)!;
         var fullPath = Path.GetFullPath(Path.Combine(siteRoot, plan.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
-        if (!IsApiPathWithinRoot(siteRoot, fullPath))
+        if (!PathContainment.IsWithin(siteRoot, fullPath, comparison: StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("API social card output must be within the site output root.");
         var bytes = WebSocialCardGenerator.RenderPng(plan.RenderOptions);
         if (bytes is not { Length: > 0 })
@@ -292,12 +292,4 @@ public static partial class WebApiDocsGenerator
         return true;
     }
 
-    private static bool IsApiPathWithinRoot(string rootPath, string candidatePath)
-    {
-        var root = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var full = Path.GetFullPath(candidatePath);
-        if (string.Equals(root, full, StringComparison.OrdinalIgnoreCase))
-            return true;
-        return full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    }
 }

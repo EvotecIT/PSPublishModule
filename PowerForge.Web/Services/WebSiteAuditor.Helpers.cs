@@ -201,7 +201,7 @@ public static partial class WebSiteAuditor
 
         var candidateBase = isRooted ? siteRoot : baseDir;
         var candidate = Path.GetFullPath(Path.Combine(candidateBase, relative));
-        if (!IsPathWithinRoot(NormalizeRootPath(siteRoot), candidate))
+        if (!PathContainment.IsWithin(siteRoot, candidate, comparison: FileSystemPathComparison))
             return false;
 
         if (isExplicitDir || Directory.Exists(candidate))
@@ -240,7 +240,7 @@ public static partial class WebSiteAuditor
         foreach (var ext in DefaultHtmlExtensions)
         {
             var htmlCandidate = candidate + ext;
-            if (IsPathWithinRoot(NormalizeRootPath(siteRoot), htmlCandidate) && File.Exists(htmlCandidate))
+            if (PathContainment.IsWithin(siteRoot, htmlCandidate, comparison: FileSystemPathComparison) && File.Exists(htmlCandidate))
             {
                 resolvedPath = htmlCandidate;
                 return true;
@@ -273,7 +273,7 @@ public static partial class WebSiteAuditor
 
         var combinedRelative = Path.Combine(languagePrefix, relative.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         var candidate = Path.GetFullPath(Path.Combine(siteRoot, combinedRelative));
-        if (!IsPathWithinRoot(NormalizeRootPath(siteRoot), candidate))
+        if (!PathContainment.IsWithin(siteRoot, candidate, comparison: FileSystemPathComparison))
             return false;
 
         if (isDirectoryHint || Directory.Exists(candidate))
@@ -300,7 +300,7 @@ public static partial class WebSiteAuditor
         foreach (var ext in DefaultHtmlExtensions)
         {
             var htmlCandidate = candidate + ext;
-            if (IsPathWithinRoot(NormalizeRootPath(siteRoot), htmlCandidate) && File.Exists(htmlCandidate))
+            if (PathContainment.IsWithin(siteRoot, htmlCandidate, comparison: FileSystemPathComparison) && File.Exists(htmlCandidate))
             {
                 resolvedPath = htmlCandidate;
                 return true;
@@ -323,7 +323,7 @@ public static partial class WebSiteAuditor
             return null;
 
         var relativeBase = Path.GetRelativePath(siteRoot, baseDir).Replace('\\', '/').Trim('/');
-        if (string.IsNullOrWhiteSpace(relativeBase) || relativeBase.StartsWith("..", StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(relativeBase) || PathContainment.IsRelativeEscape(relativeBase))
             return null;
 
         var slashIndex = relativeBase.IndexOf('/');

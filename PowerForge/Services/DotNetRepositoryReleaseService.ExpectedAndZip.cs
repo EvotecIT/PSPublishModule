@@ -296,7 +296,7 @@ public sealed partial class DotNetRepositoryReleaseService {
             }
 
             var fullPath = Path.GetFullPath(candidate);
-            if (!IsPathAtOrWithin(fullPath, targetDirectory))
+            if (!PathContainment.IsWithin(targetDirectory, fullPath, comparison: StringComparison.OrdinalIgnoreCase))
                 continue;
             if (!File.Exists(fullPath)) {
                 files = Array.Empty<string>();
@@ -325,14 +325,8 @@ public sealed partial class DotNetRepositoryReleaseService {
     }
 
     internal static bool ReleaseZipPathsOverlap(string left, string right)
-        => IsPathAtOrWithin(left, right) || IsPathAtOrWithin(right, left);
-
-    private static bool IsPathAtOrWithin(string path, string root) {
-        var normalizedPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return string.Equals(normalizedPath, normalizedRoot, StringComparison.OrdinalIgnoreCase) ||
-               normalizedPath.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    }
+        => PathContainment.IsWithin(right, left, comparison: StringComparison.OrdinalIgnoreCase) ||
+           PathContainment.IsWithin(left, right, comparison: StringComparison.OrdinalIgnoreCase);
 
     internal static bool TryValidateReleaseZipPath(string path, out string error) {
         try {

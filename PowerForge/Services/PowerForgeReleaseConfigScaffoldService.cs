@@ -197,7 +197,7 @@ public sealed class PowerForgeReleaseConfigScaffoldService
     private static void EnsurePathWithinRoot(string projectRoot, string path, string label)
     {
         var relative = GetRelativePathCompat(projectRoot, path);
-        if (relative.StartsWith("..", StringComparison.OrdinalIgnoreCase) || Path.IsPathRooted(relative))
+        if (PathContainment.IsRelativeEscape(relative))
             throw new InvalidOperationException($"{label} must stay within project root '{projectRoot}'.");
     }
 

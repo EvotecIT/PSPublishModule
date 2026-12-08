@@ -63,12 +63,9 @@ internal sealed class AppleReleaseArtifactService
 
     private static bool PathsOverlap(string first, string second)
     {
-        var left = Path.GetFullPath(first).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var right = Path.GetFullPath(second).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = GetPathComparison(left, right);
-        return left.Equals(right, comparison) ||
-               left.StartsWith(right + Path.DirectorySeparatorChar, comparison) ||
-               right.StartsWith(left + Path.DirectorySeparatorChar, comparison);
+        var comparison = GetPathComparison(first, second);
+        return PathContainment.IsWithin(second, first, comparison: comparison) ||
+               PathContainment.IsWithin(first, second, comparison: comparison);
     }
 
     internal PowerForgeAppleReleaseCleanupReceipt RemoveCurrentArtifacts(
@@ -142,20 +139,12 @@ internal sealed class AppleReleaseArtifactService
 
     /// <summary>Checks path containment using the owning volumes' actual case semantics.</summary>
     internal static bool IsWithinRoot(string path, string root)
-    {
-        var fullPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = GetPathComparison(fullPath, fullRoot);
-        return fullPath.Equals(fullRoot, comparison) ||
-               fullPath.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison);
-    }
+        => PathContainment.IsWithin(root, path, comparison: GetPathComparison(path, root));
 
     private static void EnsureNoReparsePoints(string projectRoot, string path)
     {
-        var root = Path.GetFullPath(projectRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var current = Path.GetFullPath(path)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = PathNormalization.GetFullDirectoryPath(projectRoot);
+        var current = PathNormalization.GetFullDirectoryPath(path);
         if (!IsWithinRoot(current, root))
             throw new InvalidOperationException($"Refusing to inspect Apple release artifact outside project root: {current}");
 
@@ -267,8 +256,7 @@ internal sealed class AppleReleaseArtifactService
 
     private static string? FindContainingFrameworkRoot(string artifactRoot, string linkPath)
     {
-        var root = Path.GetFullPath(artifactRoot)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = PathNormalization.GetFullDirectoryPath(artifactRoot);
         var current = Path.GetDirectoryName(Path.GetFullPath(linkPath));
         while (!string.IsNullOrWhiteSpace(current) && IsWithinRoot(current, root))
         {

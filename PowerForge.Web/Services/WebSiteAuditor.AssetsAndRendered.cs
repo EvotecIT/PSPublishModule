@@ -96,7 +96,7 @@ public static partial class WebSiteAuditor
         if (string.IsNullOrWhiteSpace(path)) return path;
         var fullRoot = Path.GetFullPath(root);
         var fullPath = Path.GetFullPath(path);
-        if (!fullPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
+        if (!PathContainment.IsWithin(fullRoot, fullPath, comparison: StringComparison.OrdinalIgnoreCase))
             return fullPath;
         return Path.GetRelativePath(fullRoot, fullPath).Replace('\\', '/');
     }
@@ -180,13 +180,12 @@ public static partial class WebSiteAuditor
 
     private static string ResolveSummaryPath(string siteRoot, string summaryPath)
     {
-        var normalizedRoot = NormalizeRootPath(siteRoot);
         var trimmed = summaryPath.Trim();
         var full = Path.IsPathRooted(trimmed)
             ? trimmed
             : Path.Combine(siteRoot, trimmed);
         var resolved = Path.GetFullPath(full);
-        if (!IsPathWithinRoot(normalizedRoot, resolved))
+        if (!PathContainment.IsWithin(siteRoot, resolved, comparison: FileSystemPathComparison))
             throw new InvalidOperationException($"Path must resolve under site root: {summaryPath}");
         return resolved;
     }
@@ -198,24 +197,11 @@ public static partial class WebSiteAuditor
             return Path.GetFullPath(trimmed);
 
         var root = string.IsNullOrWhiteSpace(baselineRoot) ? siteRoot : baselineRoot.Trim();
-        var normalizedRoot = NormalizeRootPath(root);
+        var normalizedRoot = PathNormalization.GetFullDirectoryPrefix(root);
         var resolved = Path.GetFullPath(Path.Combine(normalizedRoot, trimmed));
-        if (!IsPathWithinRoot(normalizedRoot, resolved))
+        if (!PathContainment.IsWithin(normalizedRoot, resolved, comparison: FileSystemPathComparison))
             throw new InvalidOperationException($"Baseline path must resolve under baseline root: {baselinePath}");
         return resolved;
-    }
-
-    private static string NormalizeRootPath(string siteRoot)
-    {
-        var full = Path.GetFullPath(siteRoot);
-        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-    }
-
-    private static bool IsPathWithinRoot(string normalizedRoot, string candidatePath)
-    {
-        var full = Path.GetFullPath(candidatePath);
-        return full.Equals(normalizedRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), FileSystemPathComparison) ||
-               full.StartsWith(normalizedRoot, FileSystemPathComparison);
     }
 
     private static string BuildIssueKey(string severity, string category, string? path, string hint)

@@ -110,7 +110,7 @@ public sealed partial class DotNetRepositoryReleaseService
                         retryWaitDuration += deleteDuration;
                     }
                     removedFileCount++;
-                    if (intermediateRootSet.Any(root => IsPathWithinRoot(path, root)))
+                    if (intermediateRootSet.Any(root => PathContainment.IsWithin(root, path, PathRootMatch.ExcludeRoot, StringComparison.OrdinalIgnoreCase)))
                         removedIntermediatePrimaryOutput = true;
                 }
             }
@@ -574,14 +574,6 @@ public sealed partial class DotNetRepositoryReleaseService
         }
 
         return roots.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-    }
-
-    private static bool IsPathWithinRoot(string path, string root)
-    {
-        var normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
-        var normalizedPath = Path.GetFullPath(path);
-        return normalizedPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ResolveConfigurationCleanupRoot(string root, string configuration, string? targetFramework)

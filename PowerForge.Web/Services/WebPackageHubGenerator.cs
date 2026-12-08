@@ -504,7 +504,7 @@ public static class WebPackageHubGenerator
         try
         {
             var relative = Path.GetRelativePath(baseDir, path);
-            if (!relative.StartsWith("..", StringComparison.Ordinal))
+            if (!PathContainment.IsRelativeEscape(relative))
                 return relative.Replace('\\', '/');
         }
         catch
@@ -548,18 +548,9 @@ public static class WebPackageHubGenerator
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(baseDir) && !IsUnderRoot(full, baseDir))
+        if (!string.IsNullOrWhiteSpace(baseDir) && !PathContainment.IsWithin(baseDir, full, comparison: StringComparison.OrdinalIgnoreCase))
             warnings.Add($"{label} resolves outside base directory: {full}");
 
         return full;
-    }
-
-    private static bool IsUnderRoot(string path, string root)
-    {
-        var normalizedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (string.Equals(path, normalizedRoot, StringComparison.OrdinalIgnoreCase))
-            return true;
-        normalizedRoot += Path.DirectorySeparatorChar;
-        return path.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
     }
 }

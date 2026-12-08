@@ -153,10 +153,5 @@ internal sealed partial class PowerForgeReleaseService
     }
 
     private static bool PathIsWithin(string path, string root)
-    {
-        string fullPath = Path.GetFullPath(path);
-        string fullRoot = Path.GetFullPath(root)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        return fullPath.StartsWith(fullRoot, PathComparison.ForDirectory(root));
-    }
+        => PathContainment.IsWithin(root, path, PathRootMatch.ExcludeRoot, PathComparison.ForDirectory(root));
 }

@@ -542,27 +542,18 @@ public static partial class WebAssetOptimizer
 
         var rootFull = Path.GetFullPath(siteRoot);
         var combined = Path.GetFullPath(Path.Combine(rootFull, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-        if (!IsUnderRoot(combined, rootFull))
+        if (!PathContainment.IsWithin(rootFull, combined, comparison: StringComparison.OrdinalIgnoreCase))
             return false;
 
         resolved = combined;
         return true;
     }
 
-    private static bool IsUnderRoot(string path, string root)
-    {
-        var normalizedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (string.Equals(path, normalizedRoot, StringComparison.OrdinalIgnoreCase))
-            return true;
-        normalizedRoot += Path.DirectorySeparatorChar;
-        return path.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
-    }
-
     private static string ToRelative(string root, string path)
     {
         var fullRoot = Path.GetFullPath(root);
         var fullPath = Path.GetFullPath(path);
-        if (!fullPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
+        if (!PathContainment.IsWithin(fullRoot, fullPath, comparison: StringComparison.OrdinalIgnoreCase))
             return fullPath;
         return Path.GetRelativePath(fullRoot, fullPath).Replace('\\', '/');
     }

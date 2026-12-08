@@ -70,7 +70,7 @@ internal static partial class WebPipelineRunner
         if (routeReplacements.Count == 0)
             throw new InvalidOperationException("route-fallbacks requires at least one replacement token.");
 
-        var normalizedSiteRoot = NormalizeRootPath(siteRoot);
+        var normalizedSiteRoot = PathNormalization.GetFullDirectoryPrefix(siteRoot);
         var templateContent = File.ReadAllText(templatePath);
         ValidateRouteFallbackTokens(templateContent, templatePath, routeReplacements, rootReplacements);
 
@@ -296,7 +296,7 @@ internal static partial class WebPipelineRunner
         string content)
     {
         var fullPath = Path.GetFullPath(Path.Combine(siteRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-        if (!IsPathWithinRoot(normalizedSiteRoot, fullPath))
+        if (!PathContainment.IsWithin(normalizedSiteRoot, fullPath, PathRootMatch.ExcludeRoot, FileSystemPathComparison))
             throw new InvalidOperationException($"route-fallbacks output path must stay under siteRoot: {relativePath}");
 
         var directory = Path.GetDirectoryName(fullPath);

@@ -99,9 +99,9 @@ internal static class WebSeoDoctorBaselineStore
         if (Path.IsPathRooted(candidate))
             return Path.GetFullPath(candidate);
 
-        var normalizedRoot = NormalizeDirectoryPath(baselineRoot);
+        var normalizedRoot = PathNormalization.GetFullDirectoryPrefix(baselineRoot);
         var resolvedPath = Path.GetFullPath(Path.Combine(normalizedRoot, candidate));
-        if (!IsWithinRoot(normalizedRoot, resolvedPath))
+        if (!PathContainment.IsWithin(normalizedRoot, resolvedPath, PathRootMatch.ExcludeRoot, PathComparison))
             throw new InvalidOperationException($"Baseline path must resolve under baseline root: {candidate}");
         return resolvedPath;
     }
@@ -165,18 +165,6 @@ internal static class WebSeoDoctorBaselineStore
         }
 
         return hashes;
-    }
-
-    private static string NormalizeDirectoryPath(string path)
-    {
-        var full = Path.GetFullPath(path);
-        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-    }
-
-    private static bool IsWithinRoot(string rootPath, string candidatePath)
-    {
-        var full = Path.GetFullPath(candidatePath);
-        return full.StartsWith(rootPath, PathComparison);
     }
 
     private static bool TryGetPropertyIgnoreCase(JsonElement element, string propertyName, out JsonElement value)

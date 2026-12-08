@@ -417,8 +417,7 @@ public sealed partial class PowerShellCompilationLibraryPackageBuilder
             if (file.Role.StartsWith("Generated", StringComparison.Ordinal))
             {
                 generatedRelativePath = PathNormalization.GetRelativePath(sourceRoot, source).Replace('\\', '/');
-                if (Path.IsPathRooted(generatedRelativePath) || generatedRelativePath.StartsWith("../", StringComparison.Ordinal) ||
-                    generatedRelativePath.Equals("..", StringComparison.Ordinal))
+                if (PathContainment.IsRelativeEscape(generatedRelativePath))
                     throw new InvalidOperationException($"Generated input '{file.Path}' has an unsafe relative path.");
                 destination = Path.Combine(cleanSourceDirectory, generatedRelativePath.Replace('/', Path.DirectorySeparatorChar));
                 PowerShellCompilationPathSafety.EnsureContained(cleanSourceDirectory, destination, "A generated input escaped the clean source snapshot.");

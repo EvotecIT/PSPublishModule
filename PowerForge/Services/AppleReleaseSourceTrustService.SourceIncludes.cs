@@ -133,7 +133,7 @@ internal sealed partial class AppleReleaseSourceTrustService
     private bool IsApprovedAngledInclude(string repositoryRoot, string sourcePath, string include)
     {
         var normalized = include.Replace('\\', '/').TrimStart('/');
-        if (_inactiveRemoteSystemLibraryRoots.Any(root => IsPathAtOrWithin(sourcePath, root)))
+        if (_inactiveRemoteSystemLibraryRoots.Any(root => PathContainment.IsWithin(root, sourcePath)))
             return true;
         var slash = normalized.IndexOf('/');
         if (slash < 0 && ApprovedToolchainHeaders.Contains(normalized))
@@ -143,7 +143,7 @@ internal sealed partial class AppleReleaseSourceTrustService
 
         var roots = new HashSet<string>(_approvedHeaderSearchRoots, GetPathComparer());
         for (var directory = Path.GetDirectoryName(sourcePath);
-             !string.IsNullOrWhiteSpace(directory) && IsPathAtOrWithin(directory, repositoryRoot);
+             !string.IsNullOrWhiteSpace(directory) && PathContainment.IsWithin(repositoryRoot, directory);
              directory = Path.GetDirectoryName(directory))
         {
             roots.Add(Path.Combine(directory, "include"));
@@ -529,7 +529,7 @@ internal sealed partial class AppleReleaseSourceTrustService
             "(?<![A-Za-z0-9_])link\\s+(?:framework\\s+)?\\\"(?<name>(?:\\\\.|[^\\\"\\\\])*)\\\"",
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         if (unboundLink.Success &&
-            !_inactiveRemoteSystemLibraryRoots.Any(root => IsPathAtOrWithin(moduleMapPath, root)))
+            !_inactiveRemoteSystemLibraryRoots.Any(root => PathContainment.IsWithin(root, moduleMapPath)))
         {
             throw new InvalidOperationException(
                 $"Clang module map '{moduleMapPath}' declares unbound autolink '{unboundLink.Value.Trim()}', whose SDK or library bytes cannot be proven at the exact source commit.");

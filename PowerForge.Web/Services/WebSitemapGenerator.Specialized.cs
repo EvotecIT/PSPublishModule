@@ -337,7 +337,7 @@ public static partial class WebSitemapGenerator
         }
 
         var full = Path.GetFullPath(outputPath);
-        if (IsUnderRoot(siteRoot, full))
+        if (PathContainment.IsWithin(siteRoot, full, PathRootMatch.ExcludeRoot, StringComparison.OrdinalIgnoreCase))
         {
             var relative = Path.GetRelativePath(siteRoot, full).Replace('\\', '/');
             return ResolveAbsoluteUrl(baseUrl, "/" + relative.TrimStart('/'));
