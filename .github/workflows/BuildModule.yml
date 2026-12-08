@@ -537,7 +537,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           . ./Benchmarks/PowerShellCompilation/Corpus/Corpus.Runner.Common.ps1
           $gateRoot = Join-Path $env:RUNNER_TEMP 'powerforge-compiler-gate'
-          $pins = Get-Content ./PowerForge/Resources/PowerShellCompilation/SemanticOracle/host-artifact-pins.json -Raw | ConvertFrom-Json
+          $pins = Get-Content ./PowerForge.Compiler.Contracts/Resources/PowerShellCompilation/SemanticOracle/host-artifact-pins.json -Raw | ConvertFrom-Json
           $pin = @($pins.pins | Where-Object profileId -eq 'PowerForge.Oracle.PowerShell/7.6')
           if ($pin.Count -ne 1) { throw 'The compiler gate requires one pinned PowerShell 7.6 host.' }
           $payload = Get-VerifiedCorpusPayload -Uri $pin[0].releaseAssetUri -Sha256 $pin[0].releaseAssetSha256 -CacheRoot (Join-Path $gateRoot 'payloads') -CacheExtension '.zip' -Label 'compiler semantic host'
@@ -646,7 +646,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           . ./Benchmarks/PowerShellCompilation/Corpus/Corpus.Runner.Common.ps1
           $gateRoot = Join-Path $env:RUNNER_TEMP 'powerforge-compiler-gate'
-          $pins = Get-Content ./PowerForge/Resources/PowerShellCompilation/SemanticOracle/host-artifact-pins.json -Raw | ConvertFrom-Json
+          $pins = Get-Content ./PowerForge.Compiler.Contracts/Resources/PowerShellCompilation/SemanticOracle/host-artifact-pins.json -Raw | ConvertFrom-Json
           $pin = @($pins.pins | Where-Object profileId -eq 'PowerForge.Oracle.PowerShell/7.6')
           if ($pin.Count -ne 1) { throw 'The compiler gate requires one pinned PowerShell 7.6 host.' }
           $payload = Get-VerifiedCorpusPayload -Uri $pin[0].releaseAssetUri -Sha256 $pin[0].releaseAssetSha256 -CacheRoot (Join-Path $gateRoot 'payloads') -CacheExtension '.zip' -Label 'compiler semantic host'

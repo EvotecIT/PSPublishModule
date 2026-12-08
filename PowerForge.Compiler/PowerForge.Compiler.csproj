@@ -58,7 +58,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\PowerForge\PowerForge.csproj" />
+    <ProjectReference Include="..\PowerForge.Abstractions\PowerForge.Abstractions.csproj" />
+    <ProjectReference Include="..\PowerForge.Compiler.Contracts\PowerForge.Compiler.Contracts.csproj" />
+    <ProjectReference Include="..\PowerForge.Modules\PowerForge.Modules.csproj" />
+    <ProjectReference Include="..\PowerForge.Signing\PowerForge.Signing.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition=" '$(TargetFramework)' == 'net472' ">

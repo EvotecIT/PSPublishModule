@@ -165,7 +165,7 @@ Test requires a clean module import on the selected PowerShell host. Windows Pow
 `recommend` is advisory only. Without a supplied boundary profile it reports static eligibility and suggests the next measurement. With `--boundary-profile <profile.json>`, it can recommend coarsening an expensive typed/hosted boundary, retaining hosted execution, or evaluating a Strict candidate. It never edits source, changes the project target, or describes eligible units as PowerShell language coverage.
 
 Use `--workload-profile <profile.json>` with the target that produced a
-tested artifact. Run `project test` first. The [workload profile contract](../PowerForge/Models/PowerShellCompilation/PowerShellCompilationWorkloadProfile.cs)
+tested artifact. Run `project test` first. The [workload profile contract](../PowerForge.Compiler.Contracts/Models/PowerShellCompilation/PowerShellCompilationWorkloadProfile.cs)
 uses the `targetContractSha256`, `artifactSetSha256` and `evidenceSha256`
 from `.powerforge/test/<target>.json`. Supply the receipt's `evidenceSha256`
 as `testEvidenceSha256`. PowerForge verifies the current project, lock,

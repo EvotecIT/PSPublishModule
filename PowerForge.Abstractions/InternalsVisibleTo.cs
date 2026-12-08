@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("PowerForge.ConsoleUi.Terminal")]
 [assembly: InternalsVisibleTo("PowerForge.Net472SmokeTests")]
 [assembly: InternalsVisibleTo("PowerForge.PowerShell")]
+[assembly: InternalsVisibleTo("PowerForge.Signing")]
 [assembly: InternalsVisibleTo("PowerForge.Tests")]
 [assembly: InternalsVisibleTo("PowerForge.Web")]
 [assembly: InternalsVisibleTo("PowerForgeStudio.Orchestrator")]

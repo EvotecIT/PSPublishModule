@@ -14,6 +14,9 @@ package when your application only needs the module engine. Existing
 - `ManagedModulePackService` creates a local NuGet package.
 - `ManagedModuleRestoreService` resolves a dependency lock or restores from
   one. A frozen restore verifies each package against its SHA-256 pin.
+- `IModuleManifestMutator` is the contract for editing selected module manifest
+  fields. The core engine uses it, and `PowerForge.Compiler` supplies the
+  PowerShell AST implementation.
 
 See the [PowerForge repository](https://github.com/EvotecIT/PSPublishModule) for
 the native CLI and its managed companion.

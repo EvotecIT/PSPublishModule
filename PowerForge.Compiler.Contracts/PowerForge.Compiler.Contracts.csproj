@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net472;net8.0;net10.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(PublishAot)' == 'true'">net8.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>PowerForge</RootNamespace>
+    <PackageId>PowerForge.Compiler.Contracts</PackageId>
+    <PackageVersion>3.0.202</PackageVersion>
+    <VersionPrefix>3.0.202</VersionPrefix>
+    <Description>PowerShell compiler models, configuration, diagnostics and provider package contracts that do not need a PowerShell host.</Description>
+    <PackageTags>powershell;compiler;contracts;module</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/EvotecIT/PSPublishModule</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Remove="README.md" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <ProjectReference Include="..\PowerForge.Abstractions\PowerForge.Abstractions.csproj" />
+    <ProjectReference Include="..\PowerForge.Signing\PowerForge.Signing.csproj" />
+    <PackageReference Include="NuGet.Packaging" Version="7.9.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="System.Reflection.Metadata" Version="10.0.15" />
+    <PackageReference Include="System.Text.Json" Version="10.0.15" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\PowerShellCompilation\SemanticOracle\Cases\*.ps1"
+                      LogicalName="PowerForge.PowerShellCompilation.SemanticOracle.Cases.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\PowerShellCompilation\SemanticOracle\host-artifact-pins.json"
+                      LogicalName="PowerForge.PowerShellCompilation.SemanticOracle.HostArtifactPins.json" />
+  </ItemGroup>
+</Project>

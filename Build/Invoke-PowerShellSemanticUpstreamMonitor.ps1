@@ -10,7 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($PinPath)) {
-    $PinPath = Join-Path $repositoryRoot 'PowerForge/Resources/PowerShellCompilation/SemanticOracle/host-artifact-pins.json'
+    $PinPath = Join-Path $repositoryRoot 'PowerForge.Compiler.Contracts/Resources/PowerShellCompilation/SemanticOracle/host-artifact-pins.json'
 }
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {
     $OutputPath = Join-Path $repositoryRoot 'artifacts/powershell-semantic-upstream-review.json'

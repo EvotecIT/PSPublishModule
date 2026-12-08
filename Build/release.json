@@ -31,6 +31,8 @@
           "PowerForge.Modules",
           "PowerForge.Versioning",
           "PowerForge.PowerShell",
+          "PowerForge.Signing",
+          "PowerForge.Compiler.Contracts",
           "PowerForge.Compiler",
           "PowerForge.PowerShell.ProviderSdk",
           "PowerForge.PowerShell.Provider.Directory",

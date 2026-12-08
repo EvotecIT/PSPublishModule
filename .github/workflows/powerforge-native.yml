@@ -18,6 +18,8 @@ on:
       - 'PowerForge.Modules/**'
       - 'PowerForge.Versioning/**'
       - 'PowerForge.PowerShell/**'
+      - 'PowerForge.Compiler.Contracts/**'
+      - 'PowerForge.Signing/**'
   workflow_dispatch:
 
 permissions:

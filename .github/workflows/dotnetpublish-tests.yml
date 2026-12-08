@@ -17,6 +17,8 @@ on:
       - PowerForge.Cli/**
       - PowerForge.PowerShell/**
       - PowerForge.Compiler/**
+      - PowerForge.Compiler.Contracts/**
+      - PowerForge.Signing/**
       - PowerForge.Tests/**
       - PSPublishModule/**
       - Schemas/**
