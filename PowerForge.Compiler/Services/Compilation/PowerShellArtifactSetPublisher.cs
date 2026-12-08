@@ -19,10 +19,9 @@ internal static class PowerShellArtifactSetPublisher
 
     internal static string RebasePath(string path, string stagingDirectory, string outputDirectory)
     {
-        var relativePath = PathNormalization.GetRelativePath(stagingDirectory, path);
-        if (PathContainment.IsRelativeEscape(relativePath))
+        if (!PowerShellCompilationPathSafety.IsContained(stagingDirectory, path))
             throw new InvalidOperationException("A staged artifact path escaped its publication directory.");
-        return Path.Combine(outputDirectory, relativePath);
+        return Path.Combine(outputDirectory, PathNormalization.GetRelativePath(stagingDirectory, path));
     }
 
     internal static PowerShellCompilationArtifactFile[] RebaseFiles(

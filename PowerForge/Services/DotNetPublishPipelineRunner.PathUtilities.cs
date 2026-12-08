@@ -114,7 +114,7 @@ public sealed partial class DotNetPublishPipelineRunner
             string? parent = Path.GetDirectoryName(current);
             if (string.IsNullOrWhiteSpace(parent) || string.Equals(parent, current, comparison))
                 throw new InvalidOperationException($"{description} escapes its boundary: {path}");
-            current = parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            current = PathNormalization.TrimTrailingSeparators(parent);
         }
     }
 }

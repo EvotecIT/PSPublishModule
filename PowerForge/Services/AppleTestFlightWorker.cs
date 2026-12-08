@@ -227,10 +227,12 @@ internal sealed partial class AppleTestFlightWorker
     }
 
     private static bool IsWithin(string root, string path)
-    {
-        var relative = Path.GetRelativePath(Path.GetFullPath(root), Path.GetFullPath(path));
-        return !PathContainment.IsRelativeEscape(relative);
-    }
+        => PathContainment.IsWithin(
+            root,
+            path,
+            comparison: OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal);
 
     private static string ContainedPath(string root, string path)
     {
