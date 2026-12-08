@@ -34,6 +34,14 @@ public sealed class BenchmarkEvidenceDataSpec
     /// it and loads it when an area is opened. Off by default, so JSON-only publication renders nothing extra.
     /// </summary>
     public bool AreaFragments { get; set; }
+
+    /// <summary>
+    /// How pages get the component stylesheet and script. <c>inject</c> (the default) links
+    /// <c>assets/powerforge/benchmarks.v1.css</c> and <c>.js</c> into every page that renders a component;
+    /// <c>none</c> leaves pages alone so the site serves them through its own bundle. The files are written and the
+    /// area pages link them either way. Every entry must use the same value.
+    /// </summary>
+    public string? ComponentAssets { get; set; }
 }
 
 /// <summary>Template engine limits.</summary>

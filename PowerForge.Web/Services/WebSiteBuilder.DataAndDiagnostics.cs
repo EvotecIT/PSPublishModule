@@ -31,6 +31,7 @@ public static partial class WebSiteBuilder
 
     private static void LoadBenchmarkEvidence(SiteSpec spec, string rootPath, Dictionary<string, object?> data)
     {
+        InjectsBenchmarkComponentAssets(spec);
         foreach (var evidence in spec.BenchmarkEvidence ?? Array.Empty<BenchmarkEvidenceDataSpec>())
         {
             if (string.IsNullOrWhiteSpace(evidence.Name) || string.IsNullOrWhiteSpace(evidence.Catalog))

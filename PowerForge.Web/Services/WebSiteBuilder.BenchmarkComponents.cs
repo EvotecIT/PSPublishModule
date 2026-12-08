@@ -46,6 +46,28 @@ public static partial class WebSiteBuilder
     private static bool HasBenchmarkEvidence(SiteSpec spec)
         => spec.BenchmarkEvidence is { Length: > 0 };
 
+    // Whether pages that render a component get the stylesheet and script linked by the build. The links are
+    // page-wide rather than per entry, so entries that disagree fail the build instead of one silently winning.
+    internal static bool InjectsBenchmarkComponentAssets(SiteSpec spec)
+    {
+        bool? inject = null;
+        string? first = null;
+        foreach (var evidence in spec.BenchmarkEvidence ?? Array.Empty<BenchmarkEvidenceDataSpec>())
+        {
+            var value = string.IsNullOrWhiteSpace(evidence.ComponentAssets) ? "inject" : evidence.ComponentAssets!.Trim().ToLowerInvariant();
+            if (value is not ("inject" or "none"))
+                throw new InvalidOperationException(
+                    $"BenchmarkEvidence '{evidence.Name}' ComponentAssets must be 'inject' or 'none', not '{evidence.ComponentAssets}'.");
+            var current = value == "inject";
+            if (inject is bool previous && previous != current)
+                throw new InvalidOperationException(
+                    $"BenchmarkEvidence '{first}' and '{evidence.Name}' use different ComponentAssets; the stylesheet and script are linked for the whole page, so every entry must use the same value.");
+            inject = current;
+            first ??= evidence.Name;
+        }
+        return inject ?? true;
+    }
+
     private static void EnsureBenchmarkComponentAssets(SiteSpec spec, string outputRoot)
     {
         if (!HasBenchmarkEvidence(spec)) return;
@@ -64,19 +86,21 @@ public static partial class WebSiteBuilder
         WriteAllTextIfChanged(path, content);
     }
 
-    // Pages that render a component get its stylesheet and script; other pages are left alone.
+    // Pages that render a component get its stylesheet and script, unless the site serves them through its own
+    // bundle; other pages are left alone. Component links are made relative to the page either way.
     private static string EnsureBenchmarkComponentReferences(string html, SiteSpec spec, string route)
     {
         if (!HasBenchmarkEvidence(spec) || string.IsNullOrEmpty(html) ||
             html.IndexOf(BenchmarkComponentMarker, StringComparison.Ordinal) < 0)
             return html;
 
-        if (html.IndexOf(BenchmarkCssRoute, StringComparison.Ordinal) < 0)
+        var inject = InjectsBenchmarkComponentAssets(spec);
+        if (inject && html.IndexOf(BenchmarkCssRoute, StringComparison.Ordinal) < 0)
         {
             var css = System.Web.HttpUtility.HtmlEncode(ResolveRouteRelativeAssetHref(BenchmarkCssRoute, route));
             html = InsertBefore(html, "</head>", $"<link rel=\"stylesheet\" href=\"{css}\" />");
         }
-        if (html.IndexOf(BenchmarkJsRoute, StringComparison.Ordinal) < 0)
+        if (inject && html.IndexOf(BenchmarkJsRoute, StringComparison.Ordinal) < 0)
         {
             var js = System.Web.HttpUtility.HtmlEncode(ResolveRouteRelativeAssetHref(BenchmarkJsRoute, route));
             html = InsertBefore(html, "</body>", $"<script src=\"{js}\" defer></script>");
