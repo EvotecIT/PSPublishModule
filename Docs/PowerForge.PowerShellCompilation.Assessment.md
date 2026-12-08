@@ -245,7 +245,7 @@ Ten publication cases cover cancellation during/after writing, creation/replacem
 
 ### R2 — P3: invalid NuGet metadata — corrected, including provider siblings
 
-Owner: [shared compiler package identity policy](../PowerForge/Services/PowerShellCompilation/PowerShellCompilationPackageIdentity.cs), used by the library packer and provider reader.
+Owner: [shared compiler package identity policy](../PowerForge.Compiler.Contracts/Services/PowerShellCompilation/PowerShellCompilationPackageIdentity.cs), used by the library packer and provider reader.
 
 Live probes showed the baseline library validator accepting `1.+2.3`, `1. 2.3`, `1.2.-0`, and `Valid..Package` while NuGet rejected them. The sibling provider/dependency validator used `Version.TryParse`, which accepted the same malformed version components.
 

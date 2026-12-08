@@ -140,7 +140,7 @@ public sealed class PowerShellCompilationSemanticUpstreamMonitorTests
             var pins = Path.Combine(root, "pins.json");
             File.WriteAllText(observed, observedRefs);
             File.Copy(
-                Path.Combine(repositoryRoot, "PowerForge", "Resources", "PowerShellCompilation", "SemanticOracle", "host-artifact-pins.json"),
+                Path.Combine(repositoryRoot, "PowerForge.Compiler.Contracts", "Resources", "PowerShellCompilation", "SemanticOracle", "host-artifact-pins.json"),
                 pins);
             return new MonitorFixture(
                 root,

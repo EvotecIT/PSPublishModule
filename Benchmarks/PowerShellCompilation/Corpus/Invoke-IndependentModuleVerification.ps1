@@ -61,7 +61,7 @@ if ($EvidencePath.Equals($run, (Get-PathComparison)) -or
     (Test-Path -LiteralPath $EvidencePath)) { throw 'Use a new evidence path outside the temporary run directory.' }
 
 $packet = Read-AssessmentPacket (Join-Path $PSScriptRoot 'independent-readiness.net10.json')
-$pinsPath = Join-Path $repository 'PowerForge/Resources/PowerShellCompilation/SemanticOracle/host-artifact-pins.json'
+$pinsPath = Join-Path $repository 'PowerForge.Compiler.Contracts/Resources/PowerShellCompilation/SemanticOracle/host-artifact-pins.json'
 $pins = Get-Content -LiteralPath $pinsPath -Raw | ConvertFrom-Json
 $pin = ($pins.pins | Where-Object profileId -CEQ $packet.Packet.semanticProfile).hostArtifact
 if (-not $env:POWERFORGE_PWSH76_PATH) { throw 'Set POWERFORGE_PWSH76_PATH to the pinned pwsh executable.' }
