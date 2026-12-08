@@ -33,8 +33,4 @@
     <PackageReference Include="OfficeIMO.Markdown" Version="0.5.0" />
   </ItemGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\PowerForge\PowerForge.csproj" />
-  </ItemGroup>
-
 </Project>
