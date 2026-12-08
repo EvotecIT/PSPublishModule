@@ -76,6 +76,12 @@ public sealed class FluentCmdletFactoryTests {
                 public static string Join(string[] values, params int[] options) => "params";
 
                 public static int Cells(int[,] cells) => cells.Length;
+
+                public static string Span(int? columns) => columns?.ToString() ?? "auto";
+
+                public static string Tags(params IEnumerable<string> tags) => string.Join(",", tags) + ";";
+
+                public static string Steps(params List<int> steps) => steps.Count + " steps";
             }
 
             public sealed class Notice {
@@ -132,6 +138,25 @@ public sealed class FluentCmdletFactoryTests {
                 private protected abstract T NewModel();
 
                 protected override void EndProcessing() => WriteObject(NewModel());
+            }
+
+            public abstract class GenericHelperCommand<T> : ModelCommand<T> {
+                protected object? NewModel<TOther>() => null;
+            }
+
+            [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Span))]
+            [Cmdlet(VerbsCommon.New, "Span")]
+            public sealed partial class NewSpanCommand : GenericHelperCommand<string> {
+            }
+
+            [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Tags))]
+            [Cmdlet(VerbsCommon.New, "Tags")]
+            public sealed partial class NewTagsCommand : ModelCommand<string> {
+            }
+
+            [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Steps))]
+            [Cmdlet(VerbsCommon.New, "Steps")]
+            public sealed partial class NewStepsCommand : ModelCommand<string> {
             }
 
             [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Size))]
@@ -257,12 +282,17 @@ public sealed class FluentCmdletFactoryTests {
             (New-Notice Off -Enabled:$false).Enabled
             (New-Chip 'x').Value.Text
             (New-Chip -Value 'y' -Note n).Value.Text
+            New-Span -Columns $null
+            New-Span 4
+            New-Tags
+            New-Tags a, b
+            New-Steps
             """);
 
         string[] output = powerShell.Invoke().Select(item => item.ToString()).ToArray();
 
         Assert.Empty(powerShell.Streams.Error);
-        Assert.Equal(new[] { "a:none", "b:3", "three", "True", "False", "<x>", "<y>" }, output);
+        Assert.Equal(new[] { "a:none", "b:3", "three", "True", "False", "<x>", "<y>", "auto", "4", ";", "a,b;", "0 steps" }, output);
     }
 
     [Fact]

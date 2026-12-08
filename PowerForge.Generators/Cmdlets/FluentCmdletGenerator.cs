@@ -371,7 +371,7 @@ namespace PowerForge.Generators.Cmdlets {
 
             // The nearest NewModel() a base class declares; the generated one overrides it when it is abstract or virtual.
             private IMethodSymbol? BaseNewModel() =>
-                BaseTypes(_cmdlet).Skip(1).Select(type => type.GetMembers("NewModel").OfType<IMethodSymbol>().FirstOrDefault(method => method.Parameters.Length == 0))
+                BaseTypes(_cmdlet).Skip(1).Select(type => type.GetMembers("NewModel").OfType<IMethodSymbol>().FirstOrDefault(method => method.Parameters.Length == 0 && !method.IsGenericMethod))
                     .FirstOrDefault(method => method != null);
 
             private bool SetsRequiredMembers(IMethodSymbol constructor) =>
@@ -442,12 +442,14 @@ namespace PowerForge.Generators.Cmdlets {
                             value = Escape(name);
                         } else {
                             // A nullable value type stays nullable, so -Width $null reaches the factory as null.
-                            parameterType = (parameter.Type.IsValueType ? parameter.Type : Underlying(parameter.Type)).ToDisplayString(Format);
+                            parameterType = (IsNullableValue(parameter.Type) ? parameter.Type : Underlying(parameter.Type)).ToDisplayString(Format);
                             value = Escape(name);
                         }
                         string help = DocText(factory, "param", parameter.Name, _documentation.For) ?? "The " + parameter.Name + " argument of " + (factory.MethodKind == MethodKind.Constructor ? "the constructor" : factory.Name) + ".";
                         _parameters.Append("        /// <summary>").Append(help).Append("</summary>\n")
                             .Append("        [").Append(Automation).Append("Parameter(Position = ").Append(index).Append(optional ? string.Empty : ", Mandatory = true").Append(")]\n")
+                            // PowerShell refuses $null for a mandatory parameter unless it allows it.
+                            .Append(IsNullableValue(parameter.Type) ? "        [" + Automation + "AllowNull]\n" : string.Empty)
                             .Append("        public ").Append(parameterType).Append(' ').Append(Escape(name)).Append(" { get; set; }\n\n");
                     }
                     // Each argument is cast to the factory's own parameter type, so the call reaches the chosen overload and a
@@ -552,10 +554,20 @@ namespace PowerForge.Generators.Cmdlets {
             }
 
             // The parameter's default value as a C# expression, for an argument the caller did not bind.
-            private static string Default(IParameterSymbol parameter) {
+            private string Default(IParameterSymbol parameter) {
                 string type = parameter.Type.ToDisplayString(Format);
                 if (parameter.IsParams && parameter.Type is IArrayTypeSymbol array) {
                     return "new " + array.ElementType.ToDisplayString(Format) + "[0]";
+                }
+                // A params collection, such as params IEnumerable<T> or params List<T>, gets an empty one, as a call without
+                // arguments does.
+                if (parameter.IsParams) {
+                    if (Sequence(parameter.Type) is ITypeSymbol element) {
+                        return "new " + element.ToDisplayString(Format) + "[0]";
+                    }
+                    if (parameter.Type is INamedTypeSymbol { IsAbstract: false } collection && collection.InstanceConstructors.Any(c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public)) {
+                        return "new " + type + "()";
+                    }
                 }
                 if (!parameter.HasExplicitDefaultValue || parameter.ExplicitDefaultValue == null) {
                     return "default(" + type + ")";
@@ -595,6 +607,8 @@ namespace PowerForge.Generators.Cmdlets {
                 || BaseTypes(_cmdlet).Where(InPowerShell).Any(type => type.GetMembers().Any(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)));
 
             private static bool InPowerShell(INamedTypeSymbol type) => type.ContainingNamespace.ToDisplayString() == "System.Management.Automation" || type.SpecialType == SpecialType.System_Object;
+
+            private static bool IsNullableValue(ITypeSymbol type) => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
 
             private static bool IsBool(ITypeSymbol type) => Underlying(type).SpecialType == SpecialType.System_Boolean;
 

@@ -45,8 +45,9 @@ namespace PowerForge.Vocabulary {
         }
 
         /// <summary>
-        /// Reads an icon key, ignoring case. A name written in PascalCase, such as <c>FileText</c>, reads as the key
-        /// <c>file-text</c>, so catalog names work where keys do; a key with hyphens is only lowercased. An empty value is <see cref="None"/>.
+        /// Reads an icon key, ignoring case. A catalog name in PascalCase, such as <c>FileText</c> or <c>my-pack:FileText</c>,
+        /// reads as the key <c>file-text</c>, so catalog names work where keys do; an icon that starts lowercase or has a
+        /// hyphen, such as <c>macOS</c>, is a key and is only lowercased. An empty value is <see cref="None"/>.
         /// </summary>
         /// <param name="value">The key.</param>
         /// <param name="icon">The icon, when the key is valid.</param>
@@ -56,9 +57,15 @@ namespace PowerForge.Vocabulary {
             if (string.IsNullOrWhiteSpace(value)) {
                 return value != null;
             }
-            // A key that already has hyphens is a key: only a name without them, such as FileText, is split into words.
+            // The pack before ':' is only lowercased. The icon after it is a catalog name, split into words, when it starts
+            // with a capital letter and has no hyphen (FileText); any other icon is a key, only lowercased (macOS, fiLe-text).
             string trimmed = value.Trim();
-            string key = (trimmed.IndexOf('-') >= 0 ? trimmed : Kebab(trimmed)).ToLowerInvariant();
+            int start = trimmed.IndexOf(':') + 1;
+            string name = trimmed.Substring(start);
+            if (name.Length > 0 && char.IsUpper(name[0]) && name.IndexOf('-') < 0) {
+                trimmed = trimmed.Substring(0, start) + Kebab(name);
+            }
+            string key = trimmed.ToLowerInvariant();
             int separator = key.IndexOf(':');
             if (separator != key.LastIndexOf(':') || separator == 0 || separator == key.Length - 1) {
                 return false;
