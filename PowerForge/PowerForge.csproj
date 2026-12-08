@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PowerForge.Abstractions\PowerForge.Abstractions.csproj" />
+    <ProjectReference Include="..\PowerForge.Compiler.Contracts\PowerForge.Compiler.Contracts.csproj" />
     <ProjectReference Include="..\PowerForge.Modules\PowerForge.Modules.csproj" />
     <ProjectReference Include="..\PowerForge.Signing\PowerForge.Signing.csproj" />
     <ProjectReference Include="..\PowerForge.Versioning\PowerForge.Versioning.csproj" />
@@ -93,10 +94,6 @@
   <ItemGroup>
     <EmbeddedResource Include="Scripts\\**\\*.ps1"
                       LogicalName="PowerForge.$([System.String]::Copy('%(Identity)').Replace('\', '.').Replace('/', '.'))" />
-    <EmbeddedResource Include="Resources\\PowerShellCompilation\\SemanticOracle\\Cases\\*.ps1"
-                      LogicalName="PowerForge.PowerShellCompilation.SemanticOracle.Cases.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Resources\\PowerShellCompilation\\SemanticOracle\\host-artifact-pins.json"
-                      LogicalName="PowerForge.PowerShellCompilation.SemanticOracle.HostArtifactPins.json" />
     <EmbeddedResource Include="..\\Module\\Data\\Example-*.*"
                       Link="Templates\\ModuleScaffold\\%(Filename)%(Extension)"
                       LogicalName="PowerForge.Templates.ModuleScaffold.%(Filename)%(Extension)" />

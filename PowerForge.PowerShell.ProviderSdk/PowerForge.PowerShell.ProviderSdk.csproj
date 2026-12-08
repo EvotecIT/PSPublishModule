@@ -20,7 +20,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\PowerForge\PowerForge.csproj" />
+    <ProjectReference Include="..\PowerForge.Compiler.Contracts\PowerForge.Compiler.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition=" '$(TargetFramework)' == 'net472' ">

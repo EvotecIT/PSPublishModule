@@ -15,6 +15,7 @@ on:
       - 'PowerForge/**'
       - 'PowerForge.PowerShell/**'
       - 'PowerForge.Compiler/**'
+      - 'PowerForge.Compiler.Contracts/**'
       - 'PowerForge.Signing/**'
       - 'PowerForge.Cli/**'
       - 'PSPublishModule/**'
