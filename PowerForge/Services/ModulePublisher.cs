@@ -771,6 +771,8 @@ public sealed partial class ModulePublisher
         _logger.Info($"Publishing GitHub release {owner}/{repo} tag '{tag}' with {assets.Length} asset(s)");
         remotePublishAttempted?.Invoke();
         var created = gitHub.PublishRelease(CreateGitHubReleaseRequest(publish, plan, assets, gitHubProgress));
+        if (created is null || !created.Succeeded)
+            throw new InvalidOperationException($"GitHub release publisher reported that release {owner}/{repo} tag '{tag}' did not complete.");
 
         var releaseUrl = string.IsNullOrWhiteSpace(created.HtmlUrl)
             ? $"https://github.com/{owner}/{repo}/releases/tag/{tag}"
