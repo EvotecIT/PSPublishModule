@@ -2,7 +2,8 @@
 
 Small, dependency-free primitives shared by the PowerForge packages:
 
-- `ILogger` and `NullLogger`.
+- `ILogger`, `NullLogger` and `BufferedLogger`.
+- `ProcessRunner`, `IProcessRunner`, `ProcessRunRequest` and `ProcessRunResult`: running external tools with timeouts, bounded output capture and process-tree ownership on Windows and on 64-bit Linux and macOS. On other platforms a run with `ownProcessTree: true` throws `PlatformNotSupportedException`. On Linux and macOS the `net472` build can't start an owned process, and on Linux a `RequireDirectStart` request needs libc's `posix_spawn_file_actions_addchdir_np`; both cases return a result with `StartFailed` set and exit code 127.
 - `PathComparison`: the platform path comparison and file-system-aware case probing.
 - `PathNormalization`: separator trimming that keeps drive and volume roots intact, full directory prefixes and relative paths.
 - `PathContainment`: lexical checks that a path stays inside a root, with the root's own inclusion stated explicitly.
