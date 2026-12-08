@@ -7,8 +7,8 @@
     <LangVersion>latest</LangVersion>
     <IsAotCompatible Condition="'$(TargetFramework)' != 'net472'">true</IsAotCompatible>
     <PackageId>PowerForge.Versioning</PackageId>
-    <PackageVersion>3.0.200</PackageVersion>
-    <VersionPrefix>3.0.200</VersionPrefix>
+    <PackageVersion>3.0.202</PackageVersion>
+    <VersionPrefix>3.0.202</VersionPrefix>
     <Description>Discover and update versions declared in PowerForge project files.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
