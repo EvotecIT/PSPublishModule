@@ -1006,6 +1006,18 @@ To adopt them in a site:
    The script resolves these files from the site root it was loaded from, so a site
    served from a sub-path works unchanged.
 
+A site that already bundles its own stylesheets and scripts, for example to stay
+within a render-blocking limit, can set `"ComponentAssets": "none"` on its
+`BenchmarkEvidence` entries (the default is `"inject"`). The build then adds no
+links to its pages; it still writes `assets/powerforge/benchmarks.v1.css` and
+`benchmarks.v1.js` on every build, and the area pages, being complete pages,
+still link both. The site either lists those two routes in an `AssetRegistry`
+bundle or copies the built files into its own stylesheet and script; a copy
+should be refreshed after updating PowerForge, since the build output follows the
+components. Every entry must use the same
+value, because the links are added per page rather than per entry; entries that
+disagree, or an unknown value, fail the build.
+
 Without the script, the platform switcher stays hidden, every published run is
 shown in turn and "Show results" opens a link to the area page, which has its own
 styles; without `AreaFragments`, an index over the full view renders areas

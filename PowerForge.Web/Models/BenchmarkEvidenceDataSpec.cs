@@ -34,6 +34,25 @@ public sealed class BenchmarkEvidenceDataSpec
     /// it and loads it when an area is opened. Off by default, so JSON-only publication renders nothing extra.
     /// </summary>
     public bool AreaFragments { get; set; }
+
+    /// <summary>
+    /// How pages get the component stylesheet and script. Defaults to <see cref="BenchmarkComponentAssets.Inject"/>.
+    /// Every entry must use the same value.
+    /// </summary>
+    public BenchmarkComponentAssets? ComponentAssets { get; set; }
+}
+
+/// <summary>How pages that render a benchmark component get its stylesheet and script.</summary>
+public enum BenchmarkComponentAssets
+{
+    /// <summary>The build links <c>assets/powerforge/benchmarks.v1.css</c> and <c>.js</c> into every page that renders a component.</summary>
+    Inject,
+
+    /// <summary>
+    /// The build leaves pages alone so the site serves the files through its own bundle. The files are still written
+    /// and area pages still link them.
+    /// </summary>
+    None,
 }
 
 /// <summary>Template engine limits.</summary>

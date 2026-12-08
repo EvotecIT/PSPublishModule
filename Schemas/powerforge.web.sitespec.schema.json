@@ -553,7 +553,8 @@
           "Catalog": { "type": "string", "description": "Path to the evidence catalog (index.json), relative to the site root." },
           "Output": { "type": "string", "description": "Optional directory inside the site output, such as data/benchmarks. The build writes index.json there plus one file per area for on-demand loading." },
           "IndexOnly": { "type": "boolean", "description": "Give templates only the index (areas and comparison summaries); pages load full area data from Output. Requires Output." },
-          "AreaFragments": { "type": "boolean", "description": "Render each area with the benchmark components as a small page under _powerforge/fragments/benchmarks/<name>-<hash>/<area>.html, which the index component links to and loads when an area is opened." }
+          "AreaFragments": { "type": "boolean", "description": "Render each area with the benchmark components as a small page under _powerforge/fragments/benchmarks/<name>-<hash>/<area>.html, which the index component links to and loads when an area is opened." },
+          "ComponentAssets": { "type": "string", "enum": ["inject", "none"], "default": "inject", "description": "inject links assets/powerforge/benchmarks.v1.css and .js into every page that renders a benchmark component; none leaves pages alone so the site serves them through its own bundle. The files are written and area pages link them either way. Every entry must use the same value." }
         }
       },
       "TemplateLimitsSpec": {

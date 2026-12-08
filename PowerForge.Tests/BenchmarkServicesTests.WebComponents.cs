@@ -187,6 +187,76 @@ public sealed partial class BenchmarkServicesTests
         Assert.False(Directory.Exists(Path.Combine(root, "_site", "_powerforge", "fragments", "benchmarks")));
     }
 
+    [Fact]
+    public void WebComponents_ComponentAssetsNoneLeavesPagesToTheSiteBundle()
+    {
+        string root = CreateTempRoot();
+        RecordComponentCatalog(root);
+        WebSiteBuilderBenchmarkEvidenceTests.WritePage(root, "---\ntitle: Home\nslug: index\n---\n\nHome\n");
+        File.WriteAllText(Path.Combine(root, "content", "pages", "results.md"), "---\ntitle: Results\nslug: results\n---\n\nResults\n");
+        WebSiteBuilderBenchmarkEvidenceTests.WriteTheme(root,
+            "<html><head></head><body>{{ include \"powerforge/benchmarks/index\" data.benchmarks }}</body></html>");
+        SiteSpec spec = WebSiteBuilderBenchmarkEvidenceTests.BuildSpec();
+        spec.BenchmarkEvidence = [new BenchmarkEvidenceDataSpec { Name = "benchmarks", Catalog = "evidence/index.json", AreaFragments = true, ComponentAssets = BenchmarkComponentAssets.None }];
+
+        WebSiteBuilderBenchmarkEvidenceTests.BuildAndRead(root, spec);
+
+        string results = File.ReadAllText(Path.Combine(root, "_site", "results", "index.html"));
+        string folder = WebSiteBuilder.BenchmarkFragmentFolder("benchmarks");
+        Assert.DoesNotContain("benchmarks.v1.", results, StringComparison.Ordinal);
+        Assert.Contains($"href=\"../_powerforge/fragments/benchmarks/{folder}/csv.html\"", results, StringComparison.Ordinal);
+        // The site serves the files from its own bundle, so they are still written, and the area pages link them.
+        Assert.True(File.Exists(Path.Combine(root, "_site", "assets", "powerforge", "benchmarks.v1.css")));
+        Assert.True(File.Exists(Path.Combine(root, "_site", "assets", "powerforge", "benchmarks.v1.js")));
+        string area = File.ReadAllText(Path.Combine(root, "_site", "_powerforge", "fragments", "benchmarks", folder, "csv.html"));
+        Assert.Contains("href=\"../../../../assets/powerforge/benchmarks.v1.css\"", area, StringComparison.Ordinal);
+        Assert.Contains("src=\"../../../../assets/powerforge/benchmarks.v1.js\"", area, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("none", BenchmarkComponentAssets.None)]
+    [InlineData("Inject", BenchmarkComponentAssets.Inject)]
+    public void WebComponents_ComponentAssetsReadsFromSiteJsonInAnyCase(string value, BenchmarkComponentAssets expected)
+    {
+        var (spec, _) = LoadSiteWithComponentAssets(value);
+
+        Assert.Equal(expected, spec.BenchmarkEvidence![0].ComponentAssets);
+    }
+
+    [Fact]
+    public void WebComponents_UnknownComponentAssetsFailsWhenSiteJsonLoads()
+        => Assert.ThrowsAny<System.Text.Json.JsonException>(() => LoadSiteWithComponentAssets("bundle"));
+
+    private static (SiteSpec Spec, string FullPath) LoadSiteWithComponentAssets(string value)
+    {
+        string root = CreateTempRoot();
+        string config = Path.Combine(root, "site.json");
+        File.WriteAllText(config, "{ \"Name\": \"site\", \"BenchmarkEvidence\": [ { \"Name\": \"benchmarks\", \"Catalog\": \"evidence/index.json\", \"ComponentAssets\": \"" + value + "\" } ] }");
+        return WebSiteSpecLoader.LoadWithPath(config);
+    }
+
+    [Theory]
+    [InlineData(BenchmarkComponentAssets.None, BenchmarkComponentAssets.Inject, "use different ComponentAssets")]
+    [InlineData(BenchmarkComponentAssets.None, null, "use different ComponentAssets")]
+    [InlineData((BenchmarkComponentAssets)7, (BenchmarkComponentAssets)7, "must be 'inject' or 'none'")]
+    public void WebComponents_ComponentAssetsMustBeKnownAndAgree(BenchmarkComponentAssets first, BenchmarkComponentAssets? second, string message)
+    {
+        string root = CreateTempRoot();
+        RecordComponentCatalog(root);
+        WebSiteBuilderBenchmarkEvidenceTests.WritePage(root, "---\ntitle: Home\nslug: index\n---\n\nHome\n");
+        WebSiteBuilderBenchmarkEvidenceTests.WriteTheme(root, "<html><head></head><body>{{ content }}</body></html>");
+        SiteSpec spec = WebSiteBuilderBenchmarkEvidenceTests.BuildSpec();
+        spec.BenchmarkEvidence =
+        [
+            new BenchmarkEvidenceDataSpec { Name = "benchmarks", Catalog = "evidence/index.json", ComponentAssets = first },
+            new BenchmarkEvidenceDataSpec { Name = "more", Catalog = "evidence/index.json", ComponentAssets = second }
+        ];
+
+        var error = Assert.Throws<InvalidOperationException>(() => WebSiteBuilderBenchmarkEvidenceTests.BuildAndRead(root, spec));
+
+        Assert.Contains(message, error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
