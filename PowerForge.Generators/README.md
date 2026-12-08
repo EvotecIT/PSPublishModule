@@ -256,6 +256,9 @@ public sealed partial class NewQRCodeWiFiCommand : ModelCommand<QrPayloadData> {
 
 - Factory parameters come first, in order, as positional parameters, documented with their `<param>` text. Required ones
   are mandatory; optional ones keep their default when not bound. Bools are switches, and `IEnumerable<T>` takes an array.
+- When the model also has a public parameterless constructor and every constructor argument has a settable property of
+  the same name, the arguments are optional: with all of them bound the constructor is called, otherwise the model comes
+  from the parameterless constructor and the bound ones are set as properties.
 - A constructor parameter replaces the property parameter with the same name. A static method builds its result from its
   parameters only, so the type's properties don't become parameters.
 - The generator writes `NewModel()`, which calls the factory (and, for a constructor, applies the other bound

@@ -44,6 +44,22 @@ public sealed class FluentCmdletFactoryTests {
                 public string? Style { get; set; }
             }
 
+            public sealed class Banner {
+                public Banner() { }
+
+                /// <summary>Creates a banner.</summary>
+                /// <param name="title">The banner title.</param>
+                /// <param name="level">The heading level.</param>
+                public Banner(string title, int level) {
+                    Title = "[" + title + "]";
+                    Level = level;
+                }
+
+                public string? Title { get; set; }
+                public int Level { get; set; } = 1;
+                public bool Wide { get; set; }
+            }
+
             public static class Payloads {
                 /// <summary>A Wi-Fi joining payload.</summary>
                 /// <param name="ssid">The network name.</param>
@@ -63,6 +79,11 @@ public sealed class FluentCmdletFactoryTests {
             [FluentCmdlet(typeof(Card), Constructor = true)]
             [Cmdlet(VerbsCommon.New, "Card")]
             public sealed partial class NewCardCommand : ModelCommand<Card> {
+            }
+
+            [FluentCmdlet(typeof(Banner), Constructor = true)]
+            [Cmdlet(VerbsCommon.New, "Banner")]
+            public sealed partial class NewBannerCommand : ModelCommand<Banner> {
             }
 
             [FluentCmdlet(typeof(Payloads), Method = nameof(Payloads.Wifi))]
@@ -116,6 +137,30 @@ public sealed class FluentCmdletFactoryTests {
         Assert.Equal(new[] { "Title:0:True", "Width:1:False", "Tags:2:False" }, shape);
         Assert.Contains("/// <summary>The card title.</summary>", generated);
         Assert.Contains("/// <summary>Columns the card spans.</summary>", generated);
+    }
+
+    [Fact]
+    public void ConstructorArgumentsAreOptionalWhenAParameterlessConstructorAndTheirPropertiesCanStandIn() {
+        using PowerShell powerShell = Import(Compile(Module));
+        powerShell.AddScript("""
+            New-Banner 'Outage' 2
+            New-Banner -Level 3 -Wide
+            New-Banner -Title 'Notice'
+            ((Get-Command New-Banner).Parameters['Title'].Attributes | Where-Object { $_ -is [System.Management.Automation.ParameterAttribute] }).Mandatory
+            """);
+
+        PSObject[] output = powerShell.Invoke().ToArray();
+
+        Assert.Empty(powerShell.Streams.Error);
+        dynamic both = output[0].BaseObject, level = output[1].BaseObject, title = output[2].BaseObject;
+        Assert.Equal("[Outage]", (string)both.Title);
+        Assert.Equal(2, (int)both.Level);
+        Assert.Null((string?)level.Title);
+        Assert.Equal(3, (int)level.Level);
+        Assert.True((bool)level.Wide);
+        Assert.Equal("Notice", (string)title.Title);
+        Assert.Equal(1, (int)title.Level);
+        Assert.False((bool)output[3].BaseObject);
     }
 
     [Fact]

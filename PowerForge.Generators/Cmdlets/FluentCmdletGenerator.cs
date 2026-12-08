@@ -375,12 +375,18 @@ namespace PowerForge.Generators.Cmdlets {
             // Factory parameters become positional parameters; NewModel() calls the factory with them.
             private void AppendFactory(IMethodSymbol factory, HashSet<string> names) {
                 List<string> arguments = new List<string>();
+                // A model that also has a public parameterless constructor, and keeps each constructor argument in a settable
+                // property of the same name, can be made without them: the arguments are optional, and when a required one
+                // isn't bound the model comes from the parameterless constructor with the bound ones set as properties.
+                Dictionary<IParameterSymbol, IPropertySymbol>? fallback = Fallback(factory);
+                List<string> required = new List<string>();
+                List<string> assignments = new List<string>();
                 bool failed = false;
                 for (int index = 0; index < factory.Parameters.Length; index++) {
                     IParameterSymbol parameter = factory.Parameters[index];
                     string name = parameter.Name.Length == 0 ? parameter.Name : char.ToUpperInvariant(parameter.Name[0]) + parameter.Name.Substring(1);
                     names.Add(name);
-                    bool optional = parameter.HasExplicitDefaultValue || parameter.IsParams;
+                    bool optional = parameter.HasExplicitDefaultValue || parameter.IsParams || fallback != null;
                     string value;
                     string bound;
                     IPropertySymbol? declared = DeclaredParameter(name);
@@ -425,7 +431,14 @@ namespace PowerForge.Generators.Cmdlets {
                             .Append("        [").Append(Automation).Append("Parameter(Position = ").Append(index).Append(optional ? string.Empty : ", Mandatory = true").Append(")]\n")
                             .Append("        public ").Append(parameterType).Append(' ').Append(Escape(name)).Append(" { get; set; }\n\n");
                     }
-                    arguments.Add(optional ? "bound.ContainsKey(\"" + bound + "\") ? " + value + " : " + Default(parameter) : value);
+                    bool defaulted = parameter.HasExplicitDefaultValue || parameter.IsParams;
+                    if (fallback != null && !defaulted && !IsBool(parameter.Type)) {
+                        required.Add("bound.ContainsKey(\"" + bound + "\")");
+                    }
+                    if (fallback != null) {
+                        assignments.Add("                if (bound.ContainsKey(\"" + bound + "\")) { model." + Escape(fallback[parameter].Name) + " = " + value + "; }\n");
+                    }
+                    arguments.Add(optional && (defaulted || IsBool(parameter.Type)) ? "bound.ContainsKey(\"" + bound + "\") ? " + value + " : " + Default(parameter) : value);
                 }
                 if (failed) {
                     return;
@@ -446,7 +459,20 @@ namespace PowerForge.Generators.Cmdlets {
                 _factory.Append("\n        /// <summary>Creates the model from the bound parameters").Append(factory.MethodKind == MethodKind.Constructor ? " and applies the rest" : string.Empty).Append(".</summary>\n")
                     .Append("        ").Append(modifiers).Append(' ').Append(returnType).Append(" NewModel() {\n")
                     .Append("            global::System.Collections.Generic.Dictionary<string, object> bound = MyInvocation.BoundParameters;\n");
-                if (factory.MethodKind == MethodKind.Constructor) {
+                if (fallback != null && required.Count > 0) {
+                    string type = _model.ToDisplayString(Format);
+                    _factory.Append("            ").Append(type).Append(" model;\n")
+                        .Append("            if (").Append(string.Join(" && ", required)).Append(") {\n")
+                        .Append("                model = ").Append(call).Append(";\n")
+                        .Append("            } else {\n")
+                        .Append("                model = new ").Append(type).Append("();\n");
+                    foreach (string assignment in assignments) {
+                        _factory.Append(assignment);
+                    }
+                    _factory.Append("            }\n")
+                        .Append("            ApplyParameters(model, bound);\n")
+                        .Append("            return model;\n");
+                } else if (factory.MethodKind == MethodKind.Constructor) {
                     _factory.Append("            ").Append(_model.ToDisplayString(Format)).Append(" model = ").Append(call).Append(";\n")
                         .Append("            ApplyParameters(model, bound);\n")
                         .Append("            return model;\n");
@@ -454,6 +480,25 @@ namespace PowerForge.Generators.Cmdlets {
                     _factory.Append("            return ").Append(call).Append(";\n");
                 }
                 _factory.Append("        }\n");
+            }
+
+            // The settable property that keeps each argument of a constructor whose model also has a public parameterless
+            // constructor; null when there is no such constructor or an argument has no property of its name and type.
+            private Dictionary<IParameterSymbol, IPropertySymbol>? Fallback(IMethodSymbol factory) {
+                if (factory.MethodKind != MethodKind.Constructor || factory.Parameters.Length == 0
+                    || !_model.InstanceConstructors.Any(c => c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 0)) {
+                    return null;
+                }
+                Dictionary<IParameterSymbol, IPropertySymbol> properties = new Dictionary<IParameterSymbol, IPropertySymbol>(SymbolEqualityComparer.Default);
+                foreach (IParameterSymbol parameter in factory.Parameters) {
+                    IPropertySymbol? property = Properties(_model).FirstOrDefault(p => string.Equals(p.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)
+                        && IsSettable(p) && _compilation.ClassifyConversion(parameter.Type, p.Type).IsImplicit);
+                    if (property == null) {
+                        return null;
+                    }
+                    properties[parameter] = property;
+                }
+                return properties;
             }
 
             private string Modifier(IMethodSymbol method) {
