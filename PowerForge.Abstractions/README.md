@@ -2,7 +2,9 @@
 
 Small, dependency-free primitives shared by the PowerForge packages:
 
-- `ILogger` and `NullLogger`.
+- `ILogger`, `NullLogger` and `BufferedLogger`.
+- `ProcessRunner`, `IProcessRunner`, `ProcessRunRequest` and `ProcessRunResult`: running external tools with timeouts, bounded output capture and process-tree ownership on Windows and Unix.
+- `FileSystemPathSafety` and the Windows path helpers: link-aware and identity-aware path checks.
 - `PathComparison`: the platform path comparison and file-system-aware case probing.
 - `PathNormalization`: separator trimming that keeps drive and volume roots intact, full directory prefixes and relative paths.
 - `PathContainment`: lexical checks that a path stays inside a root, with the root's own inclusion stated explicitly.
