@@ -33,7 +33,7 @@ public sealed class AppleReleaseSourceTrustPerformanceTests
         var runner = new GitAttributeRunner();
         var gitClient = new GitClient(runner);
         var service = new AppleReleaseSourceTrustService(
-            new HomeAssistantReleaseGitService(gitClient),
+            new GitWorkingTreeService(gitClient),
             gitClient);
         var paths = Enumerable.Range(0, 600).Select(index => $"Sources/File{index:D4}.swift").ToArray();
 
@@ -73,7 +73,7 @@ public sealed class AppleReleaseSourceTrustPerformanceTests
             var runner = new CountingProcessRunner();
             var git = new GitClient(runner, defaultTimeout: TimeSpan.FromSeconds(30));
             var service = new AppleReleaseSourceTrustService(
-                new HomeAssistantReleaseGitService(git, runner),
+                new GitWorkingTreeService(git),
                 git);
 
             service.EnsureTrackedFile(root, header, "shared package header");
@@ -122,7 +122,7 @@ public sealed class AppleReleaseSourceTrustPerformanceTests
             var runner = new CountingProcessRunner();
             var git = new GitClient(runner, defaultTimeout: TimeSpan.FromSeconds(30));
             var service = new AppleReleaseSourceTrustService(
-                new HomeAssistantReleaseGitService(git, runner),
+                new GitWorkingTreeService(git),
                 git);
 
             foreach (var path in paths)
@@ -179,7 +179,7 @@ public sealed class AppleReleaseSourceTrustPerformanceTests
             var runner = new CountingProcessRunner();
             var git = new GitClient(runner, defaultTimeout: TimeSpan.FromSeconds(30));
             var service = new AppleReleaseSourceTrustService(
-                new HomeAssistantReleaseGitService(git, runner),
+                new GitWorkingTreeService(git),
                 git);
 
             service.EnsureTrackedFile(root, paths[511], "Swift source input");

@@ -8,28 +8,23 @@ namespace PowerForge;
 
 internal sealed class HomeAssistantReleaseGitService {
     private readonly ReleaseGitRunner _git;
+    private readonly GitWorkingTreeService _workingTree;
     private readonly IProcessRunner _processRunner;
 
     internal HomeAssistantReleaseGitService(GitClient? git = null, IProcessRunner? processRunner = null) {
         _git = new ReleaseGitRunner(git);
+        _workingTree = new GitWorkingTreeService(git);
         _processRunner = processRunner ?? new ProcessRunner();
     }
 
-    internal void EnsureClean(string repositoryRoot) {
-        var result = Run(repositoryRoot, "status", "--porcelain", "--untracked-files=normal");
-        if (!string.IsNullOrWhiteSpace(result.StdOut))
-            throw new InvalidOperationException("The release checkout must be clean before PowerForge changes version metadata.\n" + result.StdOut.Trim());
-    }
+    internal void EnsureClean(string repositoryRoot)
+        => _workingTree.EnsureClean(repositoryRoot);
 
-    internal void EnsureContainsMerge(string repositoryRoot, string mergeCommitSha) {
-        if (string.IsNullOrWhiteSpace(mergeCommitSha)) return;
-        var result = RunAllowFailure(repositoryRoot, "merge-base", "--is-ancestor", mergeCommitSha, "HEAD");
-        if (result.ExitCode != 0)
-            throw new InvalidOperationException($"The checked-out default branch does not contain merge commit {mergeCommitSha}.");
-    }
+    internal void EnsureContainsMerge(string repositoryRoot, string mergeCommitSha)
+        => _workingTree.EnsureContainsMerge(repositoryRoot, mergeCommitSha);
 
     internal string GetHeadSha(string repositoryRoot)
-        => _git.GetHeadSha(repositoryRoot);
+        => _workingTree.GetHeadSha(repositoryRoot);
 
     internal string? FindPreparedReleaseCommit(
         string repositoryRoot,

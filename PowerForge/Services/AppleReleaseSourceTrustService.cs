@@ -21,7 +21,7 @@ internal sealed partial class AppleReleaseSourceTrustService
         ".xcfilelist", ".modulemap", ".s", ".a", ".dylib"
     };
 
-    private readonly HomeAssistantReleaseGitService _git;
+    private readonly GitWorkingTreeService _git;
     private readonly GitClient _gitClient;
     private readonly Func<string, string, string>? _remotePackageCheckoutResolver;
     private readonly object _validationGate = new();
@@ -40,12 +40,12 @@ internal sealed partial class AppleReleaseSourceTrustService
     private readonly Dictionary<string, List<string>> _approvedAssemblerSearchRoots = new(GetPathComparer());
 
     internal AppleReleaseSourceTrustService(
-        HomeAssistantReleaseGitService? git = null,
+        GitWorkingTreeService? git = null,
         GitClient? gitClient = null,
         Func<string, string, string>? remotePackageCheckoutResolver = null)
     {
         _gitClient = gitClient ?? GitClient.CreateTrustedSystemClient(defaultTimeout: TimeSpan.FromMinutes(2));
-        _git = git ?? new HomeAssistantReleaseGitService(_gitClient);
+        _git = git ?? new GitWorkingTreeService(_gitClient);
         _remotePackageCheckoutResolver = remotePackageCheckoutResolver;
     }
 
