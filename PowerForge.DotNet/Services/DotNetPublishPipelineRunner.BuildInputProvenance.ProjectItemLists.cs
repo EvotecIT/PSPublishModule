@@ -569,7 +569,7 @@ public sealed partial class DotNetPublishPipelineRunner
         out string key)
     {
         key = string.Empty;
-        StringComparison comparison = IsWindows()
+        StringComparison comparison = DotNetPublishPaths.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         string[] matches = resolvedCandidates
@@ -600,7 +600,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 ? Path.GetDirectoryName(projectPath)!
                 : gitRoot!);
         foreach (string path in executableMsBuildInputs.Distinct(
-                     IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
+                     DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
         {
             if (!IsSameOrBelowBuildInputPath(path, controlledRoot) ||
                 IsTrustedExternalBuildInfrastructurePath(path, trustedBuildInfrastructureRoots) ||

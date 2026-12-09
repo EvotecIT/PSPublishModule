@@ -141,7 +141,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         try
         {
-            DirectoryCopy(sourceDirectory, workingDirectory);
+            DotNetPublishPaths.DirectoryCopy(sourceDirectory, workingDirectory);
             CopyGeneratedInstallerBuildConfiguration(workingDirectory, projectRoot, sourcePath);
             var projectPath = Path.Combine(workingDirectory, Path.GetFileName(sourcePath));
             if (!File.Exists(projectPath))
@@ -181,7 +181,7 @@ public sealed partial class DotNetPublishPipelineRunner
             Directory.Exists(prepare.StagingDir))
         {
             payloadDirectory = Path.Combine(inputsDirectory, "Payload");
-            DirectoryCopy(prepare.StagingDir, payloadDirectory);
+            DotNetPublishPaths.DirectoryCopy(prepare.StagingDir, payloadDirectory);
             RewriteWixProjectDefineConstants(
                 projectPath,
                 new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

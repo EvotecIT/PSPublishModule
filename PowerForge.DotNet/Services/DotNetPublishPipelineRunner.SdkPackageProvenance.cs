@@ -768,7 +768,7 @@ public sealed partial class DotNetPublishPipelineRunner
             }
             if (!candidatePath.Equals(
                     fullProjectPath,
-                    IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             {
                 continue;
             }

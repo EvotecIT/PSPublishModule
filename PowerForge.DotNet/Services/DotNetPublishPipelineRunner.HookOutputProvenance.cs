@@ -89,7 +89,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (plan is null || string.IsNullOrWhiteSpace(plan.ProjectRoot))
             return Array.Empty<string>();
 
-        var comparison = IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var comparison = DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var outputs = new HashSet<string>(comparison);
         foreach (DotNetPublishStep step in (plan.Steps ?? Array.Empty<DotNetPublishStep>())
                      .Where(step => step is not null &&
@@ -112,14 +112,14 @@ public sealed partial class DotNetPublishPipelineRunner
             {
                 if (string.IsNullOrWhiteSpace(path))
                     continue;
-                string output = ResolvePath(plan.ProjectRoot, ApplyTemplate(path, tokens));
-                EnsurePathWithinRoot(plan.ProjectRoot, output, $"Hook '{step.HookId}' generated output");
-                if (PathsEqual(plan.ProjectRoot, output))
+                string output = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(path, tokens));
+                DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, output, $"Hook '{step.HookId}' generated output");
+                if (DotNetPublishPaths.PathsEqual(plan.ProjectRoot, output))
                 {
                     throw new InvalidOperationException(
                         $"Hook '{step.HookId}' generated output cannot be the project root.");
                 }
-                if (requireValidated && !PathEntryExists(output))
+                if (requireValidated && !DotNetPublishPaths.PathEntryExists(output))
                 {
                     throw new InvalidOperationException(
                         $"Hook '{step.HookId}' validated generated output no longer exists: {output}");
@@ -141,11 +141,11 @@ public sealed partial class DotNetPublishPipelineRunner
         string fullPath = Path.GetFullPath(Path.IsPathRooted(path)
             ? path
             : Path.Combine(projectRoot, path));
-        StringComparison comparison = IsWindows()
+        StringComparison comparison = DotNetPublishPaths.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         return declaredOutputs.Any(output =>
-            (!PathEntryExists(output) || validatedOutputs.Any(validated =>
+            (!DotNetPublishPaths.PathEntryExists(output) || validatedOutputs.Any(validated =>
                 string.Equals(validated, output, comparison))) &&
             IsSameOrBelowBuildInputPath(fullPath, output));
     }

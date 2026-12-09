@@ -25,7 +25,7 @@ internal sealed partial class PowerForgeReleaseService
         var configuredRoot = resolved.DotNet.ProjectRoot;
         return string.IsNullOrWhiteSpace(configuredRoot)
             ? configDirectory
-            : DotNetPublishPipelineRunner.ResolvePath(configDirectory, configuredRoot!);
+            : DotNetPublishPaths.ResolvePath(configDirectory, configuredRoot!);
     }
 
     internal static void BindBuiltDotNetSourceCommit(

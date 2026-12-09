@@ -66,13 +66,13 @@ public sealed partial class DotNetPublishPipelineRunner
 
         if (!plan.AllowOutputOutsideProjectRoot)
         {
-            EnsurePathWithinRoot(plan.ProjectRoot, stagingPath, $"Installer '{installerId}' staging path");
-            EnsurePathWithinRoot(plan.ProjectRoot, manifestPath, $"Installer '{installerId}' manifest path");
+            DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, stagingPath, $"Installer '{installerId}' staging path");
+            DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, manifestPath, $"Installer '{installerId}' manifest path");
             if (!string.IsNullOrWhiteSpace(harvestPath))
-                EnsurePathWithinRoot(plan.ProjectRoot, harvestPath!, $"Installer '{installerId}' harvest path");
+                DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, harvestPath!, $"Installer '{installerId}' harvest path");
         }
 
-        if (PathsEqual(sourceOutputDir, stagingPath))
+        if (DotNetPublishPaths.PathsEqual(sourceOutputDir, stagingPath))
         {
             throw new InvalidOperationException(
                 $"Installer '{installerId}' staging path resolves to the source output directory. " +
@@ -86,7 +86,7 @@ public sealed partial class DotNetPublishPipelineRunner
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(stagingPath)!);
-        DirectoryCopy(sourceOutputDir, stagingPath);
+        DotNetPublishPaths.DirectoryCopy(sourceOutputDir, stagingPath);
         RemoveCopiedPortableEvidence(plan, sourceArtefact, stagingPath);
 
         string? resolvedHarvestPath = null;

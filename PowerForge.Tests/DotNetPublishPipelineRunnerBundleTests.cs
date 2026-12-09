@@ -473,7 +473,7 @@ public sealed class DotNetPublishPipelineRunnerBundleTests
     [Fact]
     public void BuildBundle_SignedZipEmitsPublisherBoundCompletePayloadInventory()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows()) return;
+        if (!DotNetPublishPaths.IsWindows()) return;
         var root = CreateTempRoot();
         try
         {
@@ -665,7 +665,7 @@ public sealed class DotNetPublishPipelineRunnerBundleTests
     [InlineData(true)]
     public void BuildBundle_SignedDirectOutputEmitsPublisherBoundMatrixAndSourceEvidence(bool stalePlannedRevision)
     {
-        if (!DotNetPublishPipelineRunner.IsWindows()) return;
+        if (!DotNetPublishPaths.IsWindows()) return;
         var root = CreateTempRoot();
         try
         {

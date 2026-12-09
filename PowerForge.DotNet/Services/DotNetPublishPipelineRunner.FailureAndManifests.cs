@@ -76,23 +76,6 @@ public sealed partial class DotNetPublishPipelineRunner
         return line.Contains("failed", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string ToSafeFileName(string? input, string fallback)
-    {
-        var s = string.IsNullOrWhiteSpace(input) ? fallback : input!.Trim();
-        if (string.IsNullOrWhiteSpace(s)) s = fallback;
-
-        var invalid = Path.GetInvalidFileNameChars();
-        var sb = new StringBuilder(s.Length);
-        foreach (var ch in s)
-        {
-            var c = ch == ':' ? '_' : ch;
-            if (Array.IndexOf(invalid, c) >= 0) sb.Append('_');
-            else sb.Append(c);
-        }
-
-        return sb.ToString();
-    }
-
     private static DotNetPublishFailure? BuildFailure(DotNetPublishPlan plan, Exception ex, out string errorMessage)
     {
         errorMessage = ex?.Message ?? "dotnet publish failed.";
@@ -211,7 +194,7 @@ public sealed partial class DotNetPublishPipelineRunner
             Directory.CreateDirectory(logDir);
 
             var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-            var safeKey = ToSafeFileName(step?.Key, "step");
+            var safeKey = DotNetPublishPaths.ToSafeFileName(step?.Key, "step");
             var fileName = $"dotnetpublish-failure-{stamp}-{safeKey}.log";
             var fullPath = Path.Combine(logDir, fileName);
 
@@ -260,47 +243,6 @@ public sealed partial class DotNetPublishPipelineRunner
             .Replace("=", "%3D")
             .Replace("$", "%24")
             .Replace("@", "%40");
-
-    internal static string ResolvePath(string baseDir, string path)
-    {
-        var p = (path ?? string.Empty).Trim();
-        if (!IsWindows())
-            p = p.Replace('\\', Path.DirectorySeparatorChar);
-        if (string.IsNullOrWhiteSpace(p)) return Path.GetFullPath(baseDir);
-        if (Path.IsPathRooted(p)) return Path.GetFullPath(p);
-        return Path.GetFullPath(Path.Combine(baseDir, p));
-    }
-
-    internal static void EnsurePathWithinRoot(string rootPath, string path, string label)
-    {
-        if (string.IsNullOrWhiteSpace(rootPath))
-            throw new InvalidOperationException("ProjectRoot is required for path safety checks.");
-
-        if (string.IsNullOrWhiteSpace(path))
-            throw new InvalidOperationException($"{label} must not be empty.");
-
-        var root = Path.GetFullPath(rootPath);
-        var candidate = Path.GetFullPath(path);
-
-        if (!PathContainment.IsWithin(root, candidate))
-        {
-            throw new InvalidOperationException(
-                $"{label} resolves outside ProjectRoot and is blocked by policy. " +
-                $"Path='{candidate}', ProjectRoot='{root}'. " +
-                "Set DotNet.AllowOutputOutsideProjectRoot or DotNet.AllowManifestOutsideProjectRoot to true if this is intentional.");
-        }
-    }
-
-    private static bool PathsEqual(string left, string right)
-    {
-        var comparison = IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        return string.Equals(
-            left.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            right.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            comparison);
-    }
 
     private static (string? ManifestJson, string? ManifestText, string? ChecksumsPath) WriteManifests(
         DotNetPublishPlan plan,
@@ -390,11 +332,11 @@ public sealed partial class DotNetPublishPipelineRunner
         if (!plan.AllowManifestOutsideProjectRoot)
         {
             if (!string.IsNullOrWhiteSpace(jsonPath))
-                EnsurePathWithinRoot(plan.ProjectRoot, jsonPath!, "ManifestJsonPath");
+                DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, jsonPath!, "ManifestJsonPath");
             if (!string.IsNullOrWhiteSpace(txtPath))
-                EnsurePathWithinRoot(plan.ProjectRoot, txtPath!, "ManifestTextPath");
+                DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, txtPath!, "ManifestTextPath");
             if (!string.IsNullOrWhiteSpace(checksumsPath))
-                EnsurePathWithinRoot(plan.ProjectRoot, checksumsPath!, "ChecksumsPath");
+                DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, checksumsPath!, "ChecksumsPath");
         }
 
         if (!string.IsNullOrWhiteSpace(jsonPath))
@@ -783,25 +725,10 @@ public sealed partial class DotNetPublishPipelineRunner
     {
         var root = Path.GetFullPath(projectRoot);
         var file = Path.GetFullPath(fullPath);
-        var relative = GetRelativePath(root, file);
+        var relative = DotNetPublishPaths.GetRelativePath(root, file);
         if (string.IsNullOrWhiteSpace(relative))
             relative = Path.GetFileName(file);
         return relative.Replace('\\', '/');
-    }
-
-    internal static string GetRelativePath(string relativeTo, string path)
-    {
-#if NET472
-        var basePath = Path.GetFullPath(relativeTo)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
-        var baseUri = new Uri(basePath);
-        var targetUri = new Uri(Path.GetFullPath(path));
-        return Uri.UnescapeDataString(baseUri.MakeRelativeUri(targetUri).ToString())
-            .Replace('/', Path.DirectorySeparatorChar);
-#else
-        return Path.GetRelativePath(relativeTo, path);
-#endif
     }
 
     private static string ComputeSha256(string filePath)

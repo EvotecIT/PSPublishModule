@@ -37,7 +37,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (sign is null || !sign.Enabled)
             return Array.Empty<string>();
 
-        if (!IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
         {
             HandlePolicy(
                 sign.OnMissingTool,
@@ -335,7 +335,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (string.IsNullOrWhiteSpace(path)) return null;
         string raw = path!.Trim().Trim('"');
         if (File.Exists(raw)) return Path.GetFullPath(raw);
-        return ResolveOnPath(raw);
+        return DotNetPublishPaths.ResolveOnPath(raw);
     }
 
     private static void WriteAzureArtifactSigningMetadata(
@@ -467,7 +467,7 @@ public sealed partial class DotNetPublishPipelineRunner
             var raw = toolPath!.Trim().Trim('\"');
             if (File.Exists(raw)) return Path.GetFullPath(raw);
 
-            var onPath = ResolveOnPath(raw);
+            var onPath = DotNetPublishPaths.ResolveOnPath(raw);
             if (!string.IsNullOrWhiteSpace(onPath)) return onPath;
         }
 
@@ -630,7 +630,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 !string.Equals(
                     candidate,
                     configuredTool,
-                    IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
                     $"POWERFORGE_DOTNET_PATH does not identify a trusted dotnet installation: {configuredPath}.");
@@ -693,7 +693,7 @@ public sealed partial class DotNetPublishPipelineRunner
             !string.Equals(
                 Path.GetFullPath(fileName),
                 Path.GetFullPath(activePath),
-                IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
         {
             return;
         }
@@ -721,7 +721,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 !string.Equals(
                     candidate,
                     configuredTool,
-                    IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
                     $"POWERFORGE_GIT_PATH does not identify a trusted Git executable: {configuredPath}.");

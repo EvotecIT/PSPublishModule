@@ -279,13 +279,13 @@ public sealed partial class DotNetPublishPipelineRunner
                     ? path
                     : Path.Combine(projectRoot, path)))
                 .Where(File.Exists))
-            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-            .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .OrderBy(path => path, DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
         string[] dirtyPaths = (trackedSourceChanges ?? Array.Empty<string>())
             .Concat(untrackedSourceFiles)
-            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-            .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .OrderBy(path => path, DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
         // Local changes present now are allowed; later checks reject only changes made after this point.
         var localChanges = buildPlan is { UseControlledSourceProvenance: false }
@@ -319,13 +319,13 @@ public sealed partial class DotNetPublishPipelineRunner
         IEnumerable<string>? generatedPaths,
         IEnumerable<string>? inputPaths)
     {
-        var comparison = IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         string[] generated = (generatedPaths ?? Array.Empty<string>())
             .Where(path => !string.IsNullOrWhiteSpace(path))
             .Select(path => Path.GetFullPath(Path.IsPathRooted(path)
                 ? path
                 : Path.Combine(projectRoot, path)))
-            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
         foreach (string inputPath in inputPaths ?? Array.Empty<string>())
         {
@@ -353,7 +353,7 @@ public sealed partial class DotNetPublishPipelineRunner
             (trustedExternalInputPaths ?? Array.Empty<string>())
                 .Where(path => !string.IsNullOrWhiteSpace(path))
                 .Select(Path.GetFullPath),
-            IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (string path in explicitInputPaths ?? Array.Empty<string>())
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -394,7 +394,7 @@ public sealed partial class DotNetPublishPipelineRunner
         HashSet<string> buildInputs = dirtyScope.BuildInputs;
         HashSet<string> sourceInputs = dirtyScope.SourceInputs;
         var reparsePointCache = new Dictionary<string, bool>(
-            IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         if (HasGeneratedOutputInputOverlap(projectRoot, generatedPaths, buildInputs))
             return new[] { "a generated output overlaps an evaluated build input" };
         string[] untrustedProjectDirectories = projectDirectories
@@ -403,7 +403,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 projectRoot,
                 gitRoot,
                 reparsePointCache))
-            .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .OrderBy(path => path, DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
         if (untrustedProjectDirectories.Length > 0)
         {
@@ -415,7 +415,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 projectRoot,
                 gitRoot,
                 reparsePointCache))
-            .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .OrderBy(path => path, DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
         if (untrustedSourceInputs.Length > 0)
         {
@@ -429,8 +429,8 @@ public sealed partial class DotNetPublishPipelineRunner
         if (ignoredPaths is null)
             return new[] { "Git ignored-input query failed" };
         return ignoredPaths
-            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-            .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .OrderBy(path => path, DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
     }
 
@@ -444,7 +444,7 @@ public sealed partial class DotNetPublishPipelineRunner
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         string fullGitRoot = Path.GetFullPath(gitRoot)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (!string.Equals(fullDirectory, fullGitRoot, comparison) &&
             ToGitRelativeExclusion(projectRoot, gitRoot, fullDirectory) is null)
         {
@@ -590,7 +590,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var writes = MsiVersionStateWrites.GetOrAdd(
             reservationOwner,
             _ => new ConcurrentDictionary<string, MsiVersionStateWrite>(
-                IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
+                DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
         writes.AddOrUpdate(
             Path.GetFullPath(statePath),
             _ => new MsiVersionStateWrite(previousContentHash, contentHash, isContinuous: true),
@@ -666,7 +666,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string gitRelativePath,
         string expectedStatus)
     {
-        var comparison = IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var records = trackedStatus.Split(new[] { '\0' }, StringSplitOptions.RemoveEmptyEntries);
         for (var index = 0; index < records.Length; index++)
         {
@@ -708,7 +708,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string projectRoot,
         IEnumerable<string>? generatedPaths)
     {
-        var comparison = IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var comparison = DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var state = new Dictionary<string, string>(comparison);
         foreach (var candidate in CaptureCleanTrackedGeneratedProvenancePaths(projectRoot, generatedPaths))
         {
@@ -753,7 +753,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (trackedOutput is null || !TryParseTrackedStatusPaths(trackedOutput, out var changedPaths))
             return Array.Empty<string>();
 
-        var comparison = IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         return (generatedPaths ?? Array.Empty<string>())
             .Where(path => !string.IsNullOrWhiteSpace(path))
             .Select(path => Path.GetFullPath(
@@ -772,7 +772,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     new[] { candidate.GitRelativePath! },
                     comparison)))
             .Select(candidate => candidate.FullPath)
-            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
     }
 
@@ -815,7 +815,7 @@ public sealed partial class DotNetPublishPipelineRunner
         => (generatedPaths ?? Array.Empty<string>())
             .Select(path => ToGitRelativeExclusion(projectRoot, gitRoot, path))
             .Where(path => !string.IsNullOrWhiteSpace(path))
-            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray()!;
 
     private static bool IsGeneratedPath(
@@ -835,7 +835,7 @@ public sealed partial class DotNetPublishPipelineRunner
             Path.IsPathRooted(path)
                 ? path
                 : Path.Combine(projectRoot, path));
-        var comparison = IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         var root = Path.GetFullPath(gitRoot)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);

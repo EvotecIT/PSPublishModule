@@ -137,7 +137,7 @@ public sealed partial class DotNetPublishPipelineRunner
                                 out HashSet<string>? packageInputs))
                         {
                             packageInputs = new HashSet<string>(
-                                IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                                DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
                             _controlledBuildInputsByArchive.Add(fullArchivePath, packageInputs);
                         }
                         packageInputs.Add(string.Join("/", segments.Skip(2)));
@@ -341,7 +341,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     return false;
                 var executableSeedNames = new HashSet<string>(
                     executableBuildInputs.Select(input => input.Replace('\\', '/').TrimStart('/')),
-                    IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                    DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
                 var documents = new List<(
                     string Name,
                     string DeclaringPath,
@@ -399,14 +399,14 @@ public sealed partial class DotNetPublishPipelineRunner
                 if (executableSeedNames.Any(seed => !documents.Any(document =>
                         document.Name.Equals(
                             seed,
-                            IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))))
+                            DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))))
                 {
                     return false;
                 }
 
                 var executableNames = new HashSet<string>(
                     documents.Where(candidate => candidate.ExecutableSeed).Select(candidate => candidate.Name),
-                    IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                    DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
                 var controlledDocuments = new List<XDocument>();
                 var controlledDocumentSources = new List<(XDocument Document, string DeclaringPath)>();
@@ -478,7 +478,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
             return _entries.Keys.Any(entry => entry.StartsWith(
                 name,
-                IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+                DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
         }
 
         private bool IsControlledPackageOrProjectInput(string path, string controlledSourceRoot)

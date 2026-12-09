@@ -8,10 +8,10 @@ public sealed partial class DotNetPublishPipelineRunner
     {
         string dotNetDirectory = Path.GetDirectoryName(Path.GetFullPath(dotNetExecutablePath))
             ?? throw new InvalidOperationException("The trusted dotnet executable has no containing directory.");
-        StringComparer comparer = IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        StringComparer comparer = DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var trustedRoots = new HashSet<string>(comparer);
         var requiredDirectories = new List<string>();
-        if (IsWindows())
+        if (DotNetPublishPaths.IsWindows())
         {
             AddTrustedNativeToolchainRoot(
                 trustedRoots,
@@ -111,7 +111,7 @@ public sealed partial class DotNetPublishPipelineRunner
             try
             {
                 var files = new Dictionary<string, NativeToolFileSnapshot>(
-                    IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                    DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
                 snapshot = new TrustedNativeAotPathSnapshot(path, directories, files);
                 snapshot.StartWatchers();
                 Dictionary<string, NativeToolFileSnapshot> second = CaptureFiles(directories);
@@ -133,7 +133,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (!string.Equals(
                     path,
                     _path,
-                    IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
                     "The NativeAOT tool search path changed after its executables were admitted.");
@@ -219,7 +219,7 @@ public sealed partial class DotNetPublishPipelineRunner
             string fullPath = Path.GetFullPath(path);
             if (_files.ContainsKey(fullPath))
                 return true;
-            if (!IsWindows())
+            if (!DotNetPublishPaths.IsWindows())
                 return true;
             return IsNativeToolCandidate(fullPath);
         }
@@ -231,14 +231,14 @@ public sealed partial class DotNetPublishPipelineRunner
             => path.Split(new[] { Path.PathSeparator }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(value => Path.GetFullPath(value.Trim().Trim('"')))
                 .Where(Directory.Exists)
-                .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+                .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
                 .ToArray();
 
         private static Dictionary<string, NativeToolFileSnapshot> CaptureFiles(
             IEnumerable<string> directories)
         {
             var files = new Dictionary<string, NativeToolFileSnapshot>(
-                IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             foreach (string path in EnumerateNativeToolFiles(directories))
             {
                 var info = new FileInfo(path);
@@ -252,7 +252,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         private static IEnumerable<string> EnumerateNativeToolFiles(IEnumerable<string> directories)
         {
-            StringComparer comparer = IsWindows()
+            StringComparer comparer = DotNetPublishPaths.IsWindows()
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal;
             return directories
@@ -265,7 +265,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         private static bool IsNativeToolCandidate(string path)
         {
-            if (IsWindows())
+            if (DotNetPublishPaths.IsWindows())
             {
                 string extension = Path.GetExtension(path);
                 return extension.Equals(".com", StringComparison.OrdinalIgnoreCase) ||

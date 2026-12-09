@@ -31,7 +31,7 @@ public sealed partial class DotNetPublishPipelineRunner
             .ToArray();
         var workingDirectory = string.IsNullOrWhiteSpace(step.HookWorkingDirectory)
             ? plan.ProjectRoot
-            : ResolvePath(plan.ProjectRoot, ApplyTemplate(step.HookWorkingDirectory!, tokens));
+            : DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(step.HookWorkingDirectory!, tokens));
         var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in step.HookEnvironment ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase))
         {
@@ -71,7 +71,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (string.IsNullOrWhiteSpace(message))
             message = $"Hook '{step.HookId}' failed with exit code {result.ExitCode}.";
 
-        string? partialOutput = generatedOutputs.FirstOrDefault(PathEntryExists);
+        string? partialOutput = generatedOutputs.FirstOrDefault(DotNetPublishPaths.PathEntryExists);
         if (!string.IsNullOrWhiteSpace(partialOutput))
         {
             message += $" The failed hook left a declared generated output: {partialOutput}";
@@ -98,10 +98,10 @@ public sealed partial class DotNetPublishPipelineRunner
         DotNetPublishStep step,
         IReadOnlyDictionary<string, string> tokens)
     {
-        var comparison = IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var comparison = DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         return (step.HookGeneratedOutputs ?? Array.Empty<string>())
             .Where(path => !string.IsNullOrWhiteSpace(path))
-            .Select(path => ResolvePath(plan.ProjectRoot, ApplyTemplate(path, tokens)))
+            .Select(path => DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(path, tokens)))
             .Distinct(comparison)
             .ToArray();
     }
@@ -194,30 +194,13 @@ public sealed partial class DotNetPublishPipelineRunner
         }
     }
 
-    private static bool PathEntryExists(string path)
-    {
-        try
-        {
-            _ = File.GetAttributes(path);
-            return true;
-        }
-        catch (FileNotFoundException)
-        {
-            return false;
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return false;
-        }
-    }
-
     private static void EnsureHookGeneratedOutputPath(
         string projectRoot,
         DotNetPublishStep step,
         string output)
     {
-        EnsurePathWithinRoot(projectRoot, output, $"Hook '{step.HookId}' generated output");
-        if (PathsEqual(projectRoot, output))
+        DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, output, $"Hook '{step.HookId}' generated output");
+        if (DotNetPublishPaths.PathsEqual(projectRoot, output))
         {
             throw new InvalidOperationException(
                 $"Hook '{step.HookId}' generated output cannot be the project root.");
@@ -232,7 +215,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (Path.IsPathRooted(raw))
             return Path.GetFullPath(raw);
         if (raw.Contains(Path.DirectorySeparatorChar) || raw.Contains(Path.AltDirectorySeparatorChar))
-            return ResolvePath(projectRoot, raw);
+            return DotNetPublishPaths.ResolvePath(projectRoot, raw);
         return raw;
     }
 

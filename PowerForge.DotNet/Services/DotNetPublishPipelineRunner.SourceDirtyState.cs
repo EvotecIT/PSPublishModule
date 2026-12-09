@@ -120,7 +120,7 @@ public sealed partial class DotNetPublishPipelineRunner
             : Path.Combine(projectRoot, path));
         string fullGitRoot = Path.GetFullPath(gitRoot)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        StringComparison comparison = IsWindows()
+        StringComparison comparison = DotNetPublishPaths.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         if (string.Equals(
@@ -170,7 +170,7 @@ public sealed partial class DotNetPublishPipelineRunner
         IEnumerable<string>? generatedPaths,
         SourceDirtyScope scope)
     {
-        StringComparison comparison = IsWindows()
+        StringComparison comparison = DotNetPublishPaths.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         string[] exclusions = BuildGeneratedPathExclusions(projectRoot, gitRoot, generatedPaths);
@@ -178,21 +178,21 @@ public sealed partial class DotNetPublishPipelineRunner
             .Select(SourceTreeLocalChanges.NormalizeGitPath)
             .Where(path => !IsGeneratedPath(path, exclusions, comparison))
             .Where(path => !scope.IsScoped || scope.Contains(path, gitRoot, comparison))
-            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
-            .OrderBy(path => path, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .OrderBy(path => path, DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
     }
 
     private sealed class SourceDirtyScope
     {
         internal HashSet<string> FilePaths { get; } = new(
-            IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         internal HashSet<string> DirectoryPaths { get; } = new(
-            IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         internal HashSet<string> ProjectDirectoryPaths { get; } = new(
-            IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         internal bool BuildInputsResolved { get; set; }
 
@@ -201,10 +201,10 @@ public sealed partial class DotNetPublishPipelineRunner
         internal string[] ProjectDirectories { get; set; } = Array.Empty<string>();
 
         internal HashSet<string> BuildInputs { get; set; } = new(
-            IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         internal HashSet<string> SourceInputs { get; set; } = new(
-            IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
         internal NoBuildPublishInput[] NoBuildPublishInputs { get; set; } =
             Array.Empty<NoBuildPublishInput>();

@@ -54,7 +54,7 @@ public sealed partial class DotNetPublishPipelineRunner
             try
             {
                 var files = new Dictionary<string, FileSnapshot>(
-                    IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                    DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
                 snapshot = new TrustedDotNetInstallationSnapshot(
                     fullExecutablePath,
                     installationRoot,
@@ -87,7 +87,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (!string.Equals(
                     Path.GetFullPath(executablePath),
                     _executablePath,
-                    IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
                     "The selected dotnet executable changed after its SDK/runtime closure was admitted.");
@@ -101,7 +101,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (!string.Equals(
                     selectedSdkDirectory,
                     _selectedSdkDirectory,
-                    IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
                     "A dotnet child selected an SDK outside the admitted SDK/runtime closure.");
@@ -151,7 +151,7 @@ public sealed partial class DotNetPublishPipelineRunner
         private void StartWatchers()
         {
             var watched = new HashSet<string>(
-                IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             foreach (string root in _observedRoots)
             {
                 if (Directory.Exists(root))
@@ -222,7 +222,7 @@ public sealed partial class DotNetPublishPipelineRunner
         private bool AffectsCapturedClosure(string path)
         {
             string fullPath = Path.GetFullPath(path);
-            StringComparison comparison = IsWindows()
+            StringComparison comparison = DotNetPublishPaths.IsWindows()
                 ? StringComparison.OrdinalIgnoreCase
                 : StringComparison.Ordinal;
             return _observedRoots.Any(root =>
@@ -420,7 +420,7 @@ public sealed partial class DotNetPublishPipelineRunner
         private static string[] NormalizeCapturedRoots(IEnumerable<string> roots)
             => roots
                 .Select(Path.GetFullPath)
-                .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+                .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
                 .ToArray();
 
         private static string ComputeFileSha256(string path)
@@ -437,7 +437,7 @@ public sealed partial class DotNetPublishPipelineRunner
         private static Dictionary<string, FileSnapshot> CaptureFiles(IEnumerable<string> roots)
         {
             var files = new Dictionary<string, FileSnapshot>(
-                IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             foreach (string path in EnumerateCapturedFiles(roots))
             {
                 var info = new FileInfo(path);
@@ -451,7 +451,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         private static IEnumerable<string> EnumerateCapturedFiles(IEnumerable<string> roots)
         {
-            StringComparer comparer = IsWindows()
+            StringComparer comparer = DotNetPublishPaths.IsWindows()
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal;
             return roots

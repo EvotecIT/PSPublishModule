@@ -41,7 +41,7 @@ public sealed partial class DotNetPublishPipelineRunner
             .Select(input => input.CustomAfterMicrosoftCommonTargets)
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .Select(value => value!)
-            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
         if (evaluatedCustomAfterTargets.Length > 1)
         {
@@ -161,9 +161,9 @@ public sealed partial class DotNetPublishPipelineRunner
             string inputRoot = Path.Combine(root, "inputs");
             var leases = new List<FileStream>();
             var leasedFiles = new Dictionary<string, FileStream>(
-                IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             var expectedStates = new Dictionary<string, SnapshotFileState>(
-                IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             try
             {
                 Directory.CreateDirectory(inputRoot);
@@ -171,7 +171,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 int index = 0;
                 foreach (IGrouping<string, NoBuildPublishInput> inputGroup in inputs.GroupBy(
                              input => Path.GetFullPath(input.FullPath),
-                             IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
+                             DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
                 {
                     NoBuildPublishInput[] groupedInputs = inputGroup.ToArray();
                     NoBuildPublishInput input = groupedInputs[0];

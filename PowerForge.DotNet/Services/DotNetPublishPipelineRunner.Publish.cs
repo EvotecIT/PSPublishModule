@@ -30,8 +30,8 @@ public sealed partial class DotNetPublishPipelineRunner
             Runtime = rid,
             Style = style
         };
-        var tokens = BuildPublishOutputTokens(plan, target, tfm, rid, style);
-        string outputDir = ResolvePublishOutputDirectory(plan, target, tfm, rid, style);
+        var tokens = DotNetPublishPaths.BuildPublishOutputTokens(plan, target, tfm, rid, style);
+        string outputDir = DotNetPublishPaths.ResolvePublishOutputDirectory(plan, target, tfm, rid, style);
 
         string[] evidencePaths = Array.Empty<string>();
         SourceProvenance? signingProvenance = null;
@@ -102,7 +102,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 Directory.CreateDirectory(outputDir);
             }
 
-            DirectoryCopy(publishDir, outputDir);
+            DotNetPublishPaths.DirectoryCopy(publishDir, outputDir);
         }
 
         if (stateTransfer is not null)
@@ -168,7 +168,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     outputDir,
                     executable,
                     target.Publish.Zip,
-                    target.Publish.Zip ? ResolvePublishZipPath(outputDir, plan, target, tokens) : null);
+                    target.Publish.Zip ? DotNetPublishPaths.ResolvePublishZipPath(outputDir, plan, target, tokens) : null);
                 if (target.Publish.Zip)
                     Directory.CreateDirectory(Path.GetDirectoryName(inventoryPath)!);
                 else

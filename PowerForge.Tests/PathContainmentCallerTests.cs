@@ -33,6 +33,6 @@ public sealed class PathContainmentCallerTests
         var root = Path.GetPathRoot(Path.GetTempPath())!;
         var path = Path.Combine(root, "pf-missing-" + Guid.NewGuid().ToString("N"), "app");
 
-        DotNetPublishPipelineRunner.EnsureNoReparsePointsInExistingPath(path, root, "Bundle output");
+        DotNetPublishPaths.EnsureNoReparsePointsInExistingPath(path, root, "Bundle output");
     }
 }

@@ -65,7 +65,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         var outputDir = Path.GetFullPath(step.BundleOutputPath!);
         if (!plan.AllowOutputOutsideProjectRoot)
-            EnsurePathWithinRoot(plan.ProjectRoot, outputDir, $"Bundle '{bundleId}' output path");
+            DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, outputDir, $"Bundle '{bundleId}' output path");
 
         if (sign?.Enabled == true)
         {
@@ -82,7 +82,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string outputBoundary = plan.AllowOutputOutsideProjectRoot
             ? outputDir
             : plan.ProjectRoot;
-        EnsureNoReparsePointsInExistingPath(outputDir, outputBoundary, $"Bundle '{bundleId}' output path");
+        DotNetPublishPaths.EnsureNoReparsePointsInExistingPath(outputDir, outputBoundary, $"Bundle '{bundleId}' output path");
 
         if (bundle.ClearOutput && Directory.Exists(outputDir))
         {
@@ -93,14 +93,14 @@ public sealed partial class DotNetPublishPipelineRunner
         Directory.CreateDirectory(outputDir);
         var primaryDestination = string.IsNullOrWhiteSpace(bundle.PrimarySubdirectory)
             ? outputDir
-            : ResolvePath(outputDir, bundle.PrimarySubdirectory!);
-        EnsurePathWithinRoot(outputDir, primaryDestination, $"Bundle '{bundleId}' primary destination");
-        EnsureNoReparsePointsInExistingPath(
+            : DotNetPublishPaths.ResolvePath(outputDir, bundle.PrimarySubdirectory!);
+        DotNetPublishPaths.EnsurePathWithinRoot(outputDir, primaryDestination, $"Bundle '{bundleId}' primary destination");
+        DotNetPublishPaths.EnsureNoReparsePointsInExistingPath(
             primaryDestination,
             outputDir,
             $"Bundle '{bundleId}' primary destination");
         Directory.CreateDirectory(primaryDestination);
-        DirectoryCopy(sourceArtefact.OutputDir, primaryDestination, outputDir);
+        DotNetPublishPaths.DirectoryCopy(sourceArtefact.OutputDir, primaryDestination, outputDir);
         RemoveCopiedPortableEvidence(plan, sourceArtefact, primaryDestination);
         var bundleExecutables = new List<(string Runtime, string Path)>();
         AddCopiedBundleExecutable(plan, sourceArtefact, primaryDestination, bundleExecutables);
@@ -133,14 +133,14 @@ public sealed partial class DotNetPublishPipelineRunner
 
             var includeDestination = string.IsNullOrWhiteSpace(include.Subdirectory)
                 ? outputDir
-                : ResolvePath(outputDir, include.Subdirectory!);
-            EnsurePathWithinRoot(outputDir, includeDestination, $"Bundle '{bundleId}' include destination");
-            EnsureNoReparsePointsInExistingPath(
+                : DotNetPublishPaths.ResolvePath(outputDir, include.Subdirectory!);
+            DotNetPublishPaths.EnsurePathWithinRoot(outputDir, includeDestination, $"Bundle '{bundleId}' include destination");
+            DotNetPublishPaths.EnsureNoReparsePointsInExistingPath(
                 includeDestination,
                 outputDir,
                 $"Bundle '{bundleId}' include destination");
             Directory.CreateDirectory(includeDestination);
-            DirectoryCopy(includeArtefact.OutputDir, includeDestination, outputDir);
+            DotNetPublishPaths.DirectoryCopy(includeArtefact.OutputDir, includeDestination, outputDir);
             RemoveCopiedPortableEvidence(plan, includeArtefact, includeDestination);
             AddCopiedBundleExecutable(plan, includeArtefact, includeDestination, bundleExecutables);
         }
@@ -338,7 +338,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 relativePath.StartsWith("..\\", StringComparison.Ordinal) || Path.IsPathRooted(relativePath))
                 continue;
             string copiedPath = Path.GetFullPath(Path.Combine(destinationRoot, relativePath));
-            EnsurePathWithinRoot(destinationRoot, copiedPath, "Copied portable release-inventory evidence");
+            DotNetPublishPaths.EnsurePathWithinRoot(destinationRoot, copiedPath, "Copied portable release-inventory evidence");
             if (!File.Exists(copiedPath) ||
                 !string.Equals(
                     SigningEvidence.ComputeSha256(sourceEvidencePath),
@@ -492,7 +492,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 .ToArray();
             var workingDirectory = string.IsNullOrWhiteSpace(script.WorkingDirectory)
                 ? plan.ProjectRoot
-                : ResolvePath(plan.ProjectRoot, ApplyTemplate(script.WorkingDirectory!, tokens));
+                : DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(script.WorkingDirectory!, tokens));
 
             try
             {
@@ -521,9 +521,9 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             if (item is null) continue;
 
-            var source = ResolvePath(plan.ProjectRoot, ApplyTemplate(item.SourcePath, tokens));
-            var destination = ResolvePath(outputDir, ApplyTemplate(item.DestinationPath, tokens));
-            EnsurePathWithinRoot(outputDir, destination, $"Bundle '{bundle.Id}' copy destination");
+            var source = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(item.SourcePath, tokens));
+            var destination = DotNetPublishPaths.ResolvePath(outputDir, ApplyTemplate(item.DestinationPath, tokens));
+            DotNetPublishPaths.EnsurePathWithinRoot(outputDir, destination, $"Bundle '{bundle.Id}' copy destination");
 
             CopyBundlePath(
                 source,
@@ -550,9 +550,9 @@ public sealed partial class DotNetPublishPipelineRunner
                 token => token.Value,
                 StringComparer.OrdinalIgnoreCase);
             moduleTokens["moduleName"] = module.ModuleName;
-            var source = ResolvePath(plan.ProjectRoot, ApplyTemplate(module.SourcePath, moduleTokens));
-            var destination = ResolvePath(outputDir, ApplyTemplate(module.DestinationPath, moduleTokens));
-            EnsurePathWithinRoot(outputDir, destination, $"Bundle '{bundle.Id}' module include destination");
+            var source = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(module.SourcePath, moduleTokens));
+            var destination = DotNetPublishPaths.ResolvePath(outputDir, ApplyTemplate(module.DestinationPath, moduleTokens));
+            DotNetPublishPaths.EnsurePathWithinRoot(outputDir, destination, $"Bundle '{bundle.Id}' module include destination");
 
             CopyBundlePath(
                 source,
@@ -577,9 +577,9 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             if (script is null) continue;
 
-            var outputPath = ResolvePath(outputDir, ApplyTemplate(script.OutputPath, tokens));
-            EnsurePathWithinRoot(outputDir, outputPath, $"Bundle '{bundle.Id}' generated script output path");
-            EnsureNoReparsePointsInExistingPath(
+            var outputPath = DotNetPublishPaths.ResolvePath(outputDir, ApplyTemplate(script.OutputPath, tokens));
+            DotNetPublishPaths.EnsurePathWithinRoot(outputDir, outputPath, $"Bundle '{bundle.Id}' generated script output path");
+            DotNetPublishPaths.EnsureNoReparsePointsInExistingPath(
                 outputPath,
                 outputDir,
                 $"Bundle '{bundle.Id}' generated script output path");
@@ -590,8 +590,8 @@ public sealed partial class DotNetPublishPipelineRunner
             var template = script.Template;
             if (!string.IsNullOrWhiteSpace(script.TemplatePath))
             {
-                var templatePath = ResolvePath(plan.ProjectRoot, ApplyTemplate(script.TemplatePath!, tokens));
-                EnsurePathWithinRoot(plan.ProjectRoot, templatePath, $"Bundle '{bundle.Id}' generated script template path");
+                var templatePath = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(script.TemplatePath!, tokens));
+                DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, templatePath, $"Bundle '{bundle.Id}' generated script template path");
                 if (!File.Exists(templatePath))
                     throw new FileNotFoundException($"Generated script template not found for bundle '{bundle.Id}': {templatePath}", templatePath);
                 templateName = templatePath;
@@ -630,7 +630,7 @@ public sealed partial class DotNetPublishPipelineRunner
     {
         source = Path.GetFullPath(source);
         destination = Path.GetFullPath(destination);
-        EnsureNoReparsePointsInExistingPath(destination, destinationBoundary, description + " destination");
+        DotNetPublishPaths.EnsureNoReparsePointsInExistingPath(destination, destinationBoundary, description + " destination");
 
         if (Directory.Exists(source))
         {
@@ -641,7 +641,7 @@ public sealed partial class DotNetPublishPipelineRunner
             else if (!clearDestination && (Directory.Exists(destination) || File.Exists(destination)))
                 throw new IOException($"{description}: destination already exists and ClearDestination=false: {destination}");
 
-            DirectoryCopy(source, destination, destinationBoundary);
+            DotNetPublishPaths.DirectoryCopy(source, destination, destinationBoundary);
             return;
         }
 
@@ -651,7 +651,7 @@ public sealed partial class DotNetPublishPipelineRunner
             var destinationFile = destinationWasDirectory
                 ? Path.Combine(destination, Path.GetFileName(source))
                 : destination;
-            EnsureNoReparsePointsInExistingPath(
+            DotNetPublishPaths.EnsureNoReparsePointsInExistingPath(
                 destinationFile,
                 destinationBoundary,
                 description + " destination");
@@ -692,7 +692,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 throw new InvalidOperationException($"Bundle '{bundle.Id}' zip path was not resolved.");
 
             if (!plan.AllowOutputOutsideProjectRoot)
-                EnsurePathWithinRoot(plan.ProjectRoot, zipPath!, $"Bundle '{bundle.Id}' zip path");
+                DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, zipPath!, $"Bundle '{bundle.Id}' zip path");
 
             Directory.CreateDirectory(Path.GetDirectoryName(zipPath!)!);
             if (File.Exists(zipPath!))
@@ -809,17 +809,17 @@ public sealed partial class DotNetPublishPipelineRunner
             if (normalizedPattern.Length == 0)
                 continue;
 
-            var exactPath = ResolvePath(root, normalizedPattern);
+            var exactPath = DotNetPublishPaths.ResolvePath(root, normalizedPattern);
             if (File.Exists(exactPath))
             {
-                EnsurePathWithinRoot(root, exactPath, "Bundle signing target");
+                DotNetPublishPaths.EnsurePathWithinRoot(root, exactPath, "Bundle signing target");
                 matches.Add(exactPath);
                 continue;
             }
 
             foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
             {
-                var relative = GetRelativePath(root, file).Replace('\\', '/');
+                var relative = DotNetPublishPaths.GetRelativePath(root, file).Replace('\\', '/');
                 if (BundleSignPatternMatches(relative, normalizedPattern))
                     matches.Add(Path.GetFullPath(file));
             }

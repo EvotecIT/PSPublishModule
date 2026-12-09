@@ -264,7 +264,7 @@ public sealed partial class DotNetPublishPipelineRunner
         => name.ToUpperInvariant();
 
     private static string NormalizeEnvironmentIdentityName(string name)
-        => IsWindows() ? name.ToUpperInvariant() : name;
+        => DotNetPublishPaths.IsWindows() ? name.ToUpperInvariant() : name;
 
     private static HashSet<string> ReadProjectReferenceOutputKeys(
         JsonElement items,

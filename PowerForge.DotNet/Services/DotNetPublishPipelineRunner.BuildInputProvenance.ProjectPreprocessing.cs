@@ -61,7 +61,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (process.ExitCode != 0 || process.TimedOut || !File.Exists(outputPath))
                 return false;
 
-            StringComparer importComparer = IsWindows()
+            StringComparer importComparer = DotNetPublishPaths.IsWindows()
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal;
             var resolved = new List<string>();

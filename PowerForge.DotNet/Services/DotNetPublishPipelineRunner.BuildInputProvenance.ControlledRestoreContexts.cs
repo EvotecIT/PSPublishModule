@@ -75,7 +75,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string actualOutputProperty = "_PowerForgeActualOutput_" + nonce;
         string actualOutDirProperty = "_PowerForgeActualOutDir_" + nonce;
         string actualTargetProperty = "_PowerForgeActualTarget_" + nonce;
-        string pathComparison = IsWindows() ? "OrdinalIgnoreCase" : "Ordinal";
+        string pathComparison = DotNetPublishPaths.IsWindows() ? "OrdinalIgnoreCase" : "Ordinal";
         var isolatedProjectConditions = new List<string>();
 
         // The wrapper is supplied as a global property. Restore the original observable
@@ -442,12 +442,12 @@ public sealed partial class DotNetPublishPipelineRunner
 
     private static string BuildControlledProjectPathCondition(string path)
         => "$(MSBuildProjectFullPath.Equals('" + EscapeControlledMsBuildConditionLiteral(path) +
-           "', System.StringComparison." + (IsWindows() ? "OrdinalIgnoreCase" : "Ordinal") + "))";
+           "', System.StringComparison." + (DotNetPublishPaths.IsWindows() ? "OrdinalIgnoreCase" : "Ordinal") + "))";
 
     private static string BuildControlledExactExclusionCondition(string expectedProperty)
         => "$([System.String]::Concat(';', $(DefaultItemExcludes), ';').IndexOf(" +
            "$([System.String]::Concat(';', $(" + expectedProperty + "), ';')), " +
-           "System.StringComparison." + (IsWindows() ? "OrdinalIgnoreCase" : "Ordinal") + ")) == -1";
+           "System.StringComparison." + (DotNetPublishPaths.IsWindows() ? "OrdinalIgnoreCase" : "Ordinal") + ")) == -1";
 
     internal static string ComputeControlledRestoreContextDirectoryName(string controlledProjectPath, string contextKey)
         => ComputeSha256Hex(Encoding.UTF8.GetBytes(

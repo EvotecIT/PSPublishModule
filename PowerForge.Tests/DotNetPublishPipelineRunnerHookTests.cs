@@ -454,7 +454,7 @@ public sealed class DotNetPublishPipelineRunnerHookTests
             }
 
             var ex = Assert.Throws<InvalidOperationException>(() =>
-                DotNetPublishPipelineRunner.DirectoryCopy(source, destination));
+                DotNetPublishPaths.DirectoryCopy(source, destination));
 
             Assert.Contains("reparse point", ex.Message, StringComparison.OrdinalIgnoreCase);
         }
@@ -489,7 +489,7 @@ public sealed class DotNetPublishPipelineRunnerHookTests
             }
 
             var ex = Assert.Throws<InvalidOperationException>(() =>
-                DotNetPublishPipelineRunner.DirectoryCopy(source, destination));
+                DotNetPublishPaths.DirectoryCopy(source, destination));
 
             Assert.Contains("destination contains a reparse point", ex.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Equal("outside", File.ReadAllText(externalFile));
@@ -525,7 +525,7 @@ public sealed class DotNetPublishPipelineRunnerHookTests
 
             string destination = Path.Combine(linkedDirectory, "TierBridge");
             var ex = Assert.Throws<InvalidOperationException>(() =>
-                DotNetPublishPipelineRunner.DirectoryCopy(source, destination, output));
+                DotNetPublishPaths.DirectoryCopy(source, destination, output));
 
             Assert.Contains("traverses a reparse point", ex.Message, StringComparison.OrdinalIgnoreCase);
             Assert.False(Directory.Exists(Path.Combine(externalRoot, "TierBridge")));

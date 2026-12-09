@@ -7,8 +7,8 @@ public sealed partial class DotNetPublishPipelineRunner
     internal static void PrepareMacStorePayload(
         DotNetPublishMacAppOptions options, string codeRoot, string resourcesRoot, string projectRoot)
     {
-        string entitlements = ResolvePath(projectRoot, options.EntitlementsPath!);
-        EnsurePathWithinRoot(projectRoot, entitlements, "Mac App Store entitlements");
+        string entitlements = DotNetPublishPaths.ResolvePath(projectRoot, options.EntitlementsPath!);
+        DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, entitlements, "Mac App Store entitlements");
         var values = XDocument.Load(entitlements).Root?.Element("dict")?.Elements().ToArray()
             ?? throw new InvalidOperationException("Mac App Store entitlements must be a plist dictionary.");
         int sandbox = Array.FindIndex(values, element => element.Name == "key" && element.Value == "com.apple.security.app-sandbox");
@@ -18,16 +18,16 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             if (string.IsNullOrWhiteSpace(options.DependenciesPath))
                 throw new InvalidOperationException("DependenciesPath is required when generating third-party notices.");
-            string manifest = ResolvePath(projectRoot, options.ThirdPartyNoticesManifestPath!);
-            EnsurePathWithinRoot(projectRoot, manifest, "Third-party notice manifest");
-            DotNetPublishThirdPartyNotices.Generate(projectRoot, ResolvePath(projectRoot, options.DependenciesPath!),
+            string manifest = DotNetPublishPaths.ResolvePath(projectRoot, options.ThirdPartyNoticesManifestPath!);
+            DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, manifest, "Third-party notice manifest");
+            DotNetPublishThirdPartyNotices.Generate(projectRoot, DotNetPublishPaths.ResolvePath(projectRoot, options.DependenciesPath!),
                 manifest, Path.Combine(resourcesRoot, "Licenses"));
         }
         PrepareMacSignedPayload(codeRoot, resourcesRoot);
         if (!string.IsNullOrWhiteSpace(options.ProvisioningProfilePath))
         {
-            string profile = ResolvePath(projectRoot, options.ProvisioningProfilePath!);
-            EnsurePathWithinRoot(projectRoot, profile, "Mac App Store provisioning profile");
+            string profile = DotNetPublishPaths.ResolvePath(projectRoot, options.ProvisioningProfilePath!);
+            DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, profile, "Mac App Store provisioning profile");
             var (exitCode, decoded, error) = RunProcess("/usr/bin/security", projectRoot, new[] { "cms", "-D", "-i", profile });
             if (exitCode != 0) throw new InvalidOperationException("Cannot decode the provisioning profile: " + error);
             ValidateMacStoreProvisioningProfile(options, XDocument.Parse(decoded));
