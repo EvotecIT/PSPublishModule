@@ -2,7 +2,7 @@ using System.Text;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebProjectDocsSyncTask
 {
     private static void MaterializeProjectExampleDocs(string targetExamplesRoot, ProjectDocsCatalogItem project)
     {

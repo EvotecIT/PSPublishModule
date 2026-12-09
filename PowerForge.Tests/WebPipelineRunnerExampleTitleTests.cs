@@ -23,6 +23,6 @@ public sealed class WebPipelineRunnerExampleTitleTests
     [InlineData("", "Example")]
     public void HumanizeExampleTitle_KeepsCapitalsAndDropsRedundantPrefix(string input, string expected)
     {
-        Assert.Equal(expected, WebPipelineRunner.HumanizeExampleTitle(input));
+        Assert.Equal(expected, WebProjectDocsSyncTask.HumanizeExampleTitle(input));
     }
 }

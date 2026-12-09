@@ -91,7 +91,7 @@ internal static partial class WebProjectApiDocsTask
 
         if (!string.IsNullOrWhiteSpace(sourcesRoot) && Directory.Exists(sourcesRoot))
         {
-            var resolved = WebPipelineRunner.ResolveExistingProjectSourcePath(sourcesRoot, slug, sourceApiCandidates);
+            var resolved = WebProjectDocsSyncTask.ResolveExistingProjectSourcePath(sourcesRoot, slug, sourceApiCandidates);
             if (!string.IsNullOrWhiteSpace(resolved))
             {
                 var full = Path.GetFullPath(resolved);
@@ -109,7 +109,7 @@ internal static partial class WebProjectApiDocsTask
     {
         if (!string.IsNullOrWhiteSpace(apiRoot))
             return Path.GetFullPath(Path.Combine(apiRoot, slug));
-        return WebPipelineRunner.ResolveExistingProjectSourcePath(sourcesRoot, slug, sourceApiCandidates);
+        return WebProjectDocsSyncTask.ResolveExistingProjectSourcePath(sourcesRoot, slug, sourceApiCandidates);
     }
 
     private static bool TryBuildPowerShellProjectApiInput(

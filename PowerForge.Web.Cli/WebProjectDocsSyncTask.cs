@@ -13,9 +13,9 @@ using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebProjectDocsSyncTask
 {
-    private static void ExecuteProjectDocsSync(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
+    internal static void Execute(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
         var strict = GetBool(step, "strict") ?? true;
         var generateToc = GetBool(step, "generateToc") ?? GetBool(step, "generate-toc") ?? true;
