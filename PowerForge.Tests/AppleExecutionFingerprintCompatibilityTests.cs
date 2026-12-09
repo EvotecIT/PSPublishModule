@@ -24,13 +24,13 @@ public sealed class AppleExecutionFingerprintCompatibilityTests
             ExportPath = Path.Combine(root, "export")
         };
         app.DistributionRoute = direct ? AppleDistributionRoute.DirectNotarized : AppleDistributionRoute.AppStore;
-        var actual = direct ? PowerForgeReleaseService.ComputeDirectExecutionSha256(plan, app)
-            : PowerForgeReleaseService.ComputeAppleUploadExecutionSha256(plan, app);
+        var actual = direct ? AppleReleaseCoordinator.ComputeDirectExecutionSha256(plan, app)
+            : AppleReleaseCoordinator.ComputeAppleUploadExecutionSha256(plan, app);
         Assert.Equal(legacySha256, actual);
 
         app.RequiredEntitlementKeys = ["com.apple.security.application-groups"];
-        var required = direct ? PowerForgeReleaseService.ComputeDirectExecutionSha256(plan, app)
-            : PowerForgeReleaseService.ComputeAppleUploadExecutionSha256(plan, app);
+        var required = direct ? AppleReleaseCoordinator.ComputeDirectExecutionSha256(plan, app)
+            : AppleReleaseCoordinator.ComputeAppleUploadExecutionSha256(plan, app);
         Assert.NotEqual(legacySha256, required);
     }
 }

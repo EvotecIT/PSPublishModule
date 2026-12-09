@@ -155,7 +155,7 @@ internal sealed class AppleReleaseAppState : IDisposable
     private static string[] Directories(PowerForgeAppleReleasePlan plan, string? stateRoot = null)
     {
         var apps = plan.Apps;
-        if (apps.Any(app => PowerForgeReleaseService.ShouldExecuteAppleTarget(plan.Action, app) && string.IsNullOrWhiteSpace(app.BundleId)))
+        if (apps.Any(app => AppleReleaseCoordinator.ShouldExecuteAppleTarget(plan.Action, app) && string.IsNullOrWhiteSpace(app.BundleId)))
             throw new InvalidOperationException("Every mutating Apple target requires BundleId for its shared cross-checkout app lease.");
         return apps.Where(app => !string.IsNullOrWhiteSpace(app.BundleId)).Select(app => app.BundleId!.Trim().ToLowerInvariant()).Distinct(StringComparer.Ordinal)
             .Select(value => Path.Combine(stateRoot ?? Root, "apps", Hash(value)))

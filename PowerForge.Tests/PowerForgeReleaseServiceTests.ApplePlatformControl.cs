@@ -20,7 +20,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             TestFlightPolicy = AppleTestFlightPolicy.Internal
         };
 
-        Assert.Equal(expected, PowerForgeReleaseService.ShouldExecuteAppleTarget(action, app));
+        Assert.Equal(expected, AppleReleaseCoordinator.ShouldExecuteAppleTarget(action, app));
     }
 
     [Theory]
@@ -38,7 +38,7 @@ public sealed partial class PowerForgeReleaseServiceTests
 
         Assert.Equal(
             expected,
-            PowerForgeReleaseService.ShouldExecuteAppleTarget(
+            AppleReleaseCoordinator.ShouldExecuteAppleTarget(
                 PowerForgeAppleReleaseAction.SubmitTestFlightReview,
                 app));
     }
@@ -638,23 +638,23 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
         };
 
-        Assert.False(PowerForgeReleaseService.RequiresDirectNotarizationCredentials(
+        Assert.False(AppleReleaseCoordinator.RequiresDirectNotarizationCredentials(
             PowerForgeAppleReleaseAction.Archive,
             configuredUpload: false,
             apps));
-        Assert.False(PowerForgeReleaseService.RequiresDirectNotarizationCredentials(
+        Assert.False(AppleReleaseCoordinator.RequiresDirectNotarizationCredentials(
             PowerForgeAppleReleaseAction.Doctor,
             configuredUpload: false,
             apps));
-        Assert.True(PowerForgeReleaseService.RequiresDirectNotarizationCredentials(
+        Assert.True(AppleReleaseCoordinator.RequiresDirectNotarizationCredentials(
             PowerForgeAppleReleaseAction.Upload,
             configuredUpload: false,
             apps));
-        Assert.True(PowerForgeReleaseService.RequiresDirectNotarizationCredentials(
+        Assert.True(AppleReleaseCoordinator.RequiresDirectNotarizationCredentials(
             PowerForgeAppleReleaseAction.Advance,
             configuredUpload: false,
             apps));
-        Assert.True(PowerForgeReleaseService.RequiresDirectNotarizationCredentials(
+        Assert.True(AppleReleaseCoordinator.RequiresDirectNotarizationCredentials(
             PowerForgeAppleReleaseAction.Configured,
             configuredUpload: true,
             apps));

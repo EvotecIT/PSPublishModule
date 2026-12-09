@@ -19,7 +19,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             StapleValidated = stapleValidated
         };
 
-        Assert.Equal(expected, PowerForgeReleaseService.HasDurablePublishedStaple(receipt));
+        Assert.Equal(expected, AppleReleaseCoordinator.HasDurablePublishedStaple(receipt));
     }
 
     [Fact]
@@ -58,10 +58,10 @@ public sealed partial class PowerForgeReleaseServiceTests
         receipt.Scheme = app.Scheme;
         receipt.Configuration = app.Configuration;
         receipt.Destination = app.Destination;
-        receipt.DirectExecutionSha256 = PowerForgeReleaseService.ComputeDirectExecutionSha256(plan, app);
-        Assert.False(PowerForgeReleaseService.IsMatchingDirectReceiptTarget(plan, receipt, app));
+        receipt.DirectExecutionSha256 = AppleReleaseCoordinator.ComputeDirectExecutionSha256(plan, app);
+        Assert.False(AppleReleaseCoordinator.IsMatchingDirectReceiptTarget(plan, receipt, app));
         receipt.ArchiveSha256 = app.ExpectedArchiveSha256;
-        Assert.True(PowerForgeReleaseService.IsMatchingDirectReceiptTarget(plan, receipt, app));
+        Assert.True(AppleReleaseCoordinator.IsMatchingDirectReceiptTarget(plan, receipt, app));
     }
 
     [Fact]
@@ -97,9 +97,9 @@ public sealed partial class PowerForgeReleaseServiceTests
             Version = app.MarketingVersion,
             Build = app.BuildNumber
         };
-        receipt.DirectExecutionSha256 = PowerForgeReleaseService.ComputeDirectExecutionSha256(plan, app);
+        receipt.DirectExecutionSha256 = AppleReleaseCoordinator.ComputeDirectExecutionSha256(plan, app);
 
-        var matches = PowerForgeReleaseService.IsMatchingDirectReceiptTarget(plan, receipt, app);
+        var matches = AppleReleaseCoordinator.IsMatchingDirectReceiptTarget(plan, receipt, app);
 
         Assert.Equal(
             PathComparison.ForPath(plan.ProjectRoot) == StringComparison.OrdinalIgnoreCase,
@@ -155,7 +155,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             Destination = app.Destination,
             Version = app.MarketingVersion,
             Build = app.BuildNumber,
-            DirectExecutionSha256 = PowerForgeReleaseService.ComputeDirectExecutionSha256(plan, app)
+            DirectExecutionSha256 = AppleReleaseCoordinator.ComputeDirectExecutionSha256(plan, app)
         };
 
         switch (changedControl)
@@ -186,14 +186,14 @@ public sealed partial class PowerForgeReleaseServiceTests
                 break;
         }
 
-        Assert.False(PowerForgeReleaseService.IsMatchingDirectReceiptTarget(plan, receipt, app));
+        Assert.False(AppleReleaseCoordinator.IsMatchingDirectReceiptTarget(plan, receipt, app));
     }
 
     [Fact]
     public void UploadAttestationResume_UsesOwningVolumeProjectPathIdentity()
     {
         var root = Directory.GetCurrentDirectory();
-        var matches = PowerForgeReleaseService.AppleReleasePathsEqual(
+        var matches = AppleReleaseCoordinator.AppleReleasePathsEqual(
             "CasaRay.xcodeproj",
             "casaray.xcodeproj",
             root);

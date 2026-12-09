@@ -15,7 +15,7 @@ internal static partial class AppleReleaseSpecInputs
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(path =>
             {
-                var json = PowerForgeReleaseService.ReadApprovedMutationInputText(plan, path);
+                var json = AppleReleaseCoordinator.ReadApprovedMutationInputText(plan, path);
                 var spec = JsonSerializer.Deserialize<AppStoreConnectVersionMetadataSpec>(json, PowerForgeJson.ConfigRead)
                     ?? throw new InvalidOperationException($"Unable to deserialize App Store version metadata config: {path}");
                 return (spec, path);

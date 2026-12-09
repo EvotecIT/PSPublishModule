@@ -41,7 +41,7 @@ internal static partial class AppleReleaseSpecInputs
             }
 
             if (app.DistributionRoute == AppleDistributionRoute.EmbeddedCompanion &&
-                !PowerForgeReleaseService.IsIndependentReleaseTarget(current))
+                !AppleReleaseCoordinator.IsIndependentReleaseTarget(current))
             {
                 throw new InvalidOperationException(
                     $"Embedded Apple target '{app.Name}' must ultimately reference an App Store, TestFlight-only, or direct-notarized archive owner.");

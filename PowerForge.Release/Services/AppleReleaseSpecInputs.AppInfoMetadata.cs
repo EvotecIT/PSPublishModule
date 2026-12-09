@@ -59,7 +59,7 @@ internal static partial class AppleReleaseSpecInputs
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(path =>
             {
-                var json = PowerForgeReleaseService.ReadApprovedMutationInputText(plan, path);
+                var json = AppleReleaseCoordinator.ReadApprovedMutationInputText(plan, path);
                 var spec = JsonSerializer.Deserialize<AppStoreConnectAppInfoMetadataSpec>(json, PowerForgeJson.ConfigRead)
                     ?? throw new InvalidOperationException($"Unable to deserialize App Information metadata config: {path}");
                 if (string.IsNullOrWhiteSpace(spec.AppId))

@@ -1,6 +1,6 @@
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class AppleReleaseCoordinator
 {
     private static (string? MarketingVersion, string? BuildNumber) ResolveAppleArchiveValidationValues(
         PowerForgeAppleReleasePlan plan,
@@ -49,7 +49,7 @@ internal sealed partial class PowerForgeReleaseService
         return generated;
     }
 
-    private void ResolveAppleValidationTargetIdentities(PowerForgeAppleReleasePlan plan)
+    internal void ResolveAppleValidationTargetIdentities(PowerForgeAppleReleasePlan plan)
     {
         if (!RequiresAppleReleaseIdentity(plan))
             return;

@@ -1,6 +1,8 @@
+using static PowerForge.PowerForgeReleaseService;
+
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class AppleReleaseCoordinator
 {
     /// <summary>
     /// Validates existing local release evidence without executing a release action,

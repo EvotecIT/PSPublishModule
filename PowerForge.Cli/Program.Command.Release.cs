@@ -639,9 +639,9 @@ internal static partial class Program
                 AppId = app.AppStoreConnectAppId,
                 AppIdDiscovered = app.AppStoreConnectAppIdDiscovered,
                 Scheme = app.Scheme,
-                MarketingVersion = PowerForgeReleaseService.IsExplicitAppleVersionObservation(plan, app)
+                MarketingVersion = AppleReleaseCoordinator.IsExplicitAppleVersionObservation(plan, app)
                     ? plan.ObservedMarketingVersion : result.AppleReceipt?.Versioning?.MarketingVersion ?? app.MarketingVersion,
-                BuildNumber = PowerForgeReleaseService.IsExplicitAppleVersionObservation(plan, app)
+                BuildNumber = AppleReleaseCoordinator.IsExplicitAppleVersionObservation(plan, app)
                     ? null : result.AppleReceipt?.Versioning?.BuildNumber ?? app.BuildNumber,
                 GenerateProjectIfMissing = app.GenerateProjectIfMissing
             }).ToArray()

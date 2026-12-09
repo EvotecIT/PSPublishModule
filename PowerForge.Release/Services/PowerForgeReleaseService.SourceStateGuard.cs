@@ -72,7 +72,7 @@ internal sealed partial class PowerForgeReleaseService
             throw new InvalidOperationException("The post-build source-state guard requires a Git checkout.");
 
         string actualTopLevel = Path.GetFullPath(topLevel.StdOut.Trim());
-        if (!AppleReleasePathsEqual(actualTopLevel, repositoryRoot))
+        if (!AppleReleaseCoordinator.AppleReleasePathsEqual(actualTopLevel, repositoryRoot))
         {
             throw new InvalidOperationException(
                 "SourceRepositoryRoot must identify the actual Git top-level checkout.");

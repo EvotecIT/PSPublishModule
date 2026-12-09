@@ -297,12 +297,12 @@ public sealed partial class PowerForgeReleaseServiceTests
                 }
             };
 
-            PowerForgeReleaseService.CaptureApprovedMutationInputContents(plan);
+            AppleReleaseCoordinator.CaptureApprovedMutationInputContents(plan);
             File.WriteAllText(metadataPath, "{ \"value\": \"replaced\" }");
 
             Assert.Equal(
                 "{ \"value\": \"approved\" }",
-                PowerForgeReleaseService.ReadApprovedMutationInputText(plan, metadataPath));
+                AppleReleaseCoordinator.ReadApprovedMutationInputText(plan, metadataPath));
         }
         finally
         {
@@ -325,7 +325,7 @@ public sealed partial class PowerForgeReleaseServiceTests
         };
         try
         {
-            PowerForgeReleaseService.CaptureApprovedMutationInputContents(plan);
+            AppleReleaseCoordinator.CaptureApprovedMutationInputContents(plan);
 
             Assert.Empty(plan.ApprovedMutationInputContents);
         }
@@ -361,12 +361,12 @@ public sealed partial class PowerForgeReleaseServiceTests
                 }
             };
 
-            PowerForgeReleaseService.CaptureApprovedMutationInputContents(plan);
+            AppleReleaseCoordinator.CaptureApprovedMutationInputContents(plan);
 
             Assert.Single(plan.ApprovedMutationInputContents);
             Assert.Equal(
                 "{ \"appId\": \"111\" }",
-                PowerForgeReleaseService.ReadApprovedMutationInputText(plan, selectedPath));
+                AppleReleaseCoordinator.ReadApprovedMutationInputText(plan, selectedPath));
         }
         finally
         {
@@ -397,9 +397,9 @@ public sealed partial class PowerForgeReleaseServiceTests
                 }
             };
 
-            PowerForgeReleaseService.CaptureApprovedMutationInputContents(plan);
+            AppleReleaseCoordinator.CaptureApprovedMutationInputContents(plan);
 
-            Assert.Equal("{ \"value\": \"approved\" }", PowerForgeReleaseService.ReadApprovedMutationInputText(plan, metadataPath));
+            Assert.Equal("{ \"value\": \"approved\" }", AppleReleaseCoordinator.ReadApprovedMutationInputText(plan, metadataPath));
             Assert.Equal(
                 Path.DirectorySeparatorChar == '\\',
                 plan.ApprovedMutationInputContents.ContainsKey(Path.Combine(root, "metadata.json")));
@@ -638,7 +638,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             DistributionRoute = AppleDistributionRoute.AppStore
         };
 
-        Assert.True(PowerForgeReleaseService.RequiresObservedApplePlanState(plan, app));
+        Assert.True(AppleReleaseCoordinator.RequiresObservedApplePlanState(plan, app));
     }
 
     [Fact]
