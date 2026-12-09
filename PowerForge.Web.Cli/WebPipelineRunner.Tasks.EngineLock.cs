@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using PowerForge.Web;
+using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
