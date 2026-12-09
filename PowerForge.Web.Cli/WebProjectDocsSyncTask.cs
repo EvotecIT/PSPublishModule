@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using static PowerForge.Web.Cli.WebPipelineStepArgs;
+using static PowerForge.Web.Cli.WebProjectSourcePaths;
 
 namespace PowerForge.Web.Cli;
 
