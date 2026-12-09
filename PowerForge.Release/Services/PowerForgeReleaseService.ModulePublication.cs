@@ -96,7 +96,7 @@ internal sealed partial class PowerForgeReleaseService
         return result;
     }
 
-    private sealed class TemporaryReleaseDirectory : IDisposable
+    internal sealed class TemporaryReleaseDirectory : IDisposable
     {
         private readonly ILogger _logger;
         private string? _path;
