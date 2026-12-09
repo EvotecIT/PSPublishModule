@@ -57,7 +57,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public void SignPortableInventory_AzureArtifactSigningRejectsUntrustedCertificateChain()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows()) return;
+        if (!DotNetPublishPaths.IsWindows()) return;
         string root = CreateTempRoot();
         try
         {
@@ -224,7 +224,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public void TrySignOutput_AzureArtifactSigningUsesDlibMetadataWithoutLocalCertificateSelectors()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows()) return;
+        if (!DotNetPublishPaths.IsWindows()) return;
         string root = CreateTempRoot();
         try
         {
@@ -285,7 +285,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public void TrySignOutput_AzureSubjectMismatchUsesSignFailurePolicy()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows()) return;
+        if (!DotNetPublishPaths.IsWindows()) return;
         string root = CreateTempRoot();
         try
         {
@@ -319,7 +319,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public void SignPortableInventory_AzureArtifactSigningProducesDetachedPkcs7AndCleansMetadata()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows()) return;
+        if (!DotNetPublishPaths.IsWindows()) return;
         string root = CreateTempRoot();
         string? metadataRoot = null;
         try
@@ -369,7 +369,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [InlineData("wrong-subject")]
     public void SignPortableInventory_AzureArtifactSigningRejectsUnverifiedDetachedSignature(string failure)
     {
-        if (!DotNetPublishPipelineRunner.IsWindows()) return;
+        if (!DotNetPublishPaths.IsWindows()) return;
         string root = CreateTempRoot();
         string? metadataRoot = null;
         try
@@ -509,7 +509,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [InlineData(true, 2)]
     public void TrySignOutput_SelectsExpectedPublishFiles(bool includeDlls, int expectedTargets)
     {
-        if (!DotNetPublishPipelineRunner.IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
             return;
 
         var root = CreateTempRoot();
@@ -545,7 +545,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public void TrySignOutput_DefaultPreservesExistingValidSignature()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
             return;
 
         var root = CreateTempRoot();
@@ -589,7 +589,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public void TrySignOutput_PreservedForeignSignature_IsNotClaimedAsPublisherOwned()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
             return;
 
         var root = CreateTempRoot();
@@ -803,7 +803,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public void TrySignOutput_OverwriteOptInSkipsExistingSignatureCheck()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
             return;
 
         var root = CreateTempRoot();
@@ -842,7 +842,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public void TrySignOutput_WhenDllOnlyAndIncludeDllsDisabled_HonorsFailurePolicy()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
             return;
 
         var root = CreateTempRoot();

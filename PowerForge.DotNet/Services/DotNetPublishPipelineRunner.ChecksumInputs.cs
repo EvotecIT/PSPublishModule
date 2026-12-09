@@ -13,7 +13,7 @@ public sealed partial class DotNetPublishPipelineRunner
         DotNetPublishServicePackageResult? servicePackage)
     {
         var files = Directory.EnumerateFiles(publishDir, "*", SearchOption.AllDirectories)
-            .Select(path => Path.Combine(outputDir, GetRelativePath(publishDir, path)))
+            .Select(path => Path.Combine(outputDir, DotNetPublishPaths.GetRelativePath(publishDir, path)))
             .ToList();
         if (servicePackage is not null)
         {
@@ -27,10 +27,10 @@ public sealed partial class DotNetPublishPipelineRunner
             {
                 if (!string.IsNullOrWhiteSpace(path)) files.Add(path!);
             }
-            files.AddRange(servicePackage.ConfigBootstrapFiles.Select(path => ResolvePath(outputDir, path)));
+            files.AddRange(servicePackage.ConfigBootstrapFiles.Select(path => DotNetPublishPaths.ResolvePath(outputDir, path)));
         }
 
-        return files.Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+        return files.Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .OrderBy(path => path, StringComparer.Ordinal)
             .ToArray();
     }

@@ -197,7 +197,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 candidate,
                 inputs,
                 sourceInputs,
-                new HashSet<string>(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
+                new HashSet<string>(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
 
         string? evaluatedLockFile = ReadEvaluatedPath(
             properties,
@@ -208,7 +208,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 evaluatedLockFile!,
                 inputs,
                 sourceInputs,
-                new HashSet<string>(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
+                new HashSet<string>(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
 
         string? sdkPackageLockFile = ReadEvaluatedPath(
             properties,
@@ -219,7 +219,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 sdkPackageLockFile!,
                 inputs,
                 sourceInputs,
-                new HashSet<string>(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
+                new HashSet<string>(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
 
         string? msBuildToolsPath = ReadEvaluatedPath(properties, "MSBuildToolsPath", projectDirectory);
         if (!string.IsNullOrWhiteSpace(msBuildToolsPath))
@@ -227,7 +227,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 Path.Combine(msBuildToolsPath!, "MSBuild.rsp"),
                 inputs,
                 sourceInputs,
-                new HashSet<string>(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
+                new HashSet<string>(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
     }
 
     internal static IEnumerable<string> EnumerateAncestorBuildControlCandidatePaths(string projectPath)
@@ -247,7 +247,7 @@ public sealed partial class DotNetPublishPipelineRunner
             "MSBuild.rsp"
         ];
         string current = projectDirectory;
-        StringComparison comparison = IsWindows()
+        StringComparison comparison = DotNetPublishPaths.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         while (true)
@@ -300,7 +300,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string projectPath,
         IEnumerable<string> evaluatedImports)
     {
-        var comparison = IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var comparison = DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var candidates = new HashSet<string>(comparison);
         var pending = new Queue<string>();
         var visited = new HashSet<string>(comparison);
@@ -463,7 +463,7 @@ public sealed partial class DotNetPublishPipelineRunner
         private readonly Dictionary<string, string> _archivePathsByPackageKey;
         private readonly HashSet<string> _sdkManagedArchivePaths;
         private readonly Dictionary<string, HashSet<string>> _controlledBuildInputsByArchive = new(
-            IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         private string? _sdkEvidenceFailureReason;
 
         internal IEnumerable<VerifiedSdkManagedPackageEvidence> SdkManagedPackageEvidence =>
@@ -483,7 +483,7 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             _packageRoots = packageRoots
                 .Select(Path.GetFullPath)
-                .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+                .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
                 .ToArray();
             _lockedPackageHashes = lockedPackageHashes.ToDictionary(
                 package => package.Key,
@@ -497,7 +497,7 @@ public sealed partial class DotNetPublishPipelineRunner
             _sdkManagedArchivePaths = new HashSet<string>(
                 sdkManagedPackageKeys.Where(archivePathsByPackageKey.ContainsKey)
                     .Select(packageKey => archivePathsByPackageKey[packageKey]),
-                IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         }
 
         internal bool TryInheritSdkManagedPackageEvidence(
@@ -618,7 +618,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 .Select(Path.GetFullPath)
                 .Where(root => !IsSameOrBelowBuildInputPath(projectDirectory, root))
                 .ToArray();
-            var allRoots = new HashSet<string>(roots, IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            var allRoots = new HashSet<string>(roots, DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             string? environmentPackages = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
             if (!string.IsNullOrWhiteSpace(environmentPackages) && Directory.Exists(environmentPackages))
                 allRoots.Add(Path.GetFullPath(environmentPackages));
@@ -708,7 +708,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     if (archivePathsByPackageKey.TryGetValue(entry.Key, out string? existingPath) &&
                         !Path.GetFullPath(existingPath).Equals(
                             Path.GetFullPath(entry.Value),
-                            IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                            DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                     {
                         if (HaveSameVerifiedPackageHash(
                                 entry.Key,
@@ -1083,7 +1083,7 @@ public sealed partial class DotNetPublishPipelineRunner
     private sealed partial class VerifiedPackageArchiveCache : IDisposable
     {
         private readonly Dictionary<string, CacheEntry> _archives = new(
-            IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         private readonly Dictionary<string, CacheEntry> _archivesByContentHash = new(StringComparer.Ordinal);
 
         internal VerifiedPackageArchive? TryGetOrOpen(string path, string expectedContentHash)
@@ -1157,9 +1157,9 @@ public sealed partial class DotNetPublishPipelineRunner
             _archive = archive;
             _entries = entries;
             _entryHashes = new Dictionary<string, byte[]>(
-                IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             _extractedFileHashes = new Dictionary<string, ExtractedFileHash>(
-                IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         }
 
         internal static VerifiedPackageArchive? TryOpen(string path, string expectedContentHash)
@@ -1213,7 +1213,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 stream.Position = 0;
                 archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
                 var entries = new Dictionary<string, ZipArchiveEntry>(
-                    IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                    DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
                 foreach (ZipArchiveEntry entry in archive.Entries.Where(entry => !string.IsNullOrEmpty(entry.Name)))
                 {
                     string name = entry.FullName.Replace('\\', '/').TrimStart('/');
@@ -1282,7 +1282,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 string[] expectedEntries = _entries.Keys
                     .Where(name => name.StartsWith(
                         normalizedPrefix,
-                        IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                        DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                     .ToArray();
                 if (expectedEntries.Length == 0 || !Directory.Exists(extractedPath))
                     return false;
@@ -1297,7 +1297,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
                 var expected = new HashSet<string>(
                     expectedEntries,
-                    IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                    DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
                 foreach (string actualFile in actualFiles)
                 {
                     string entryName = normalizedPrefix + PathNormalization.GetRelativePath(

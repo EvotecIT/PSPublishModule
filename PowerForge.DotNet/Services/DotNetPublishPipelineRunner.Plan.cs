@@ -63,14 +63,14 @@ public sealed partial class DotNetPublishPipelineRunner
 
         var projectRoot = string.IsNullOrWhiteSpace(spec.DotNet.ProjectRoot)
             ? configDir
-            : ResolvePath(configDir, spec.DotNet.ProjectRoot!);
+            : DotNetPublishPaths.ResolvePath(configDir, spec.DotNet.ProjectRoot!);
 
         if (!Directory.Exists(projectRoot))
             throw new DirectoryNotFoundException($"ProjectRoot not found: {projectRoot}");
 
         var solutionPath = string.IsNullOrWhiteSpace(spec.DotNet.SolutionPath)
             ? null
-            : ResolvePath(projectRoot, spec.DotNet.SolutionPath!);
+            : DotNetPublishPaths.ResolvePath(projectRoot, spec.DotNet.SolutionPath!);
 
         if (!string.IsNullOrWhiteSpace(solutionPath) && !File.Exists(solutionPath))
             throw new FileNotFoundException($"SolutionPath not found: {solutionPath}");
@@ -90,7 +90,7 @@ public sealed partial class DotNetPublishPipelineRunner
         }
 
         if (msbuildProps.TryGetValue("ArtifactsPath", out var artifactsPath) && !string.IsNullOrWhiteSpace(artifactsPath))
-            msbuildProps["ArtifactsPath"] = ResolvePath(projectRoot, artifactsPath);
+            msbuildProps["ArtifactsPath"] = DotNetPublishPaths.ResolvePath(projectRoot, artifactsPath);
 
         var targets = new List<DotNetPublishTargetPlan>();
         foreach (var t in spec.Targets)
@@ -188,20 +188,20 @@ public sealed partial class DotNetPublishPipelineRunner
         var outputs = new DotNetPublishOutputs
         {
             ManifestJsonPath = string.IsNullOrWhiteSpace(spec.Outputs.ManifestJsonPath)
-                ? ResolvePath(projectRoot, Path.Combine("Artifacts", "DotNetPublish", "manifest.json"))
-                : ResolvePath(projectRoot, spec.Outputs.ManifestJsonPath!),
+                ? DotNetPublishPaths.ResolvePath(projectRoot, Path.Combine("Artifacts", "DotNetPublish", "manifest.json"))
+                : DotNetPublishPaths.ResolvePath(projectRoot, spec.Outputs.ManifestJsonPath!),
             ManifestTextPath = string.IsNullOrWhiteSpace(spec.Outputs.ManifestTextPath)
-                ? ResolvePath(projectRoot, Path.Combine("Artifacts", "DotNetPublish", "manifest.txt"))
-                : ResolvePath(projectRoot, spec.Outputs.ManifestTextPath!),
+                ? DotNetPublishPaths.ResolvePath(projectRoot, Path.Combine("Artifacts", "DotNetPublish", "manifest.txt"))
+                : DotNetPublishPaths.ResolvePath(projectRoot, spec.Outputs.ManifestTextPath!),
             ChecksumsPath = string.IsNullOrWhiteSpace(spec.Outputs.ChecksumsPath)
                 ? null
-                : ResolvePath(projectRoot, spec.Outputs.ChecksumsPath!),
+                : DotNetPublishPaths.ResolvePath(projectRoot, spec.Outputs.ChecksumsPath!),
             RunReportPath = string.IsNullOrWhiteSpace(spec.Outputs.RunReportPath)
                 ? null
-                : ResolvePath(projectRoot, spec.Outputs.RunReportPath!),
+                : DotNetPublishPaths.ResolvePath(projectRoot, spec.Outputs.RunReportPath!),
             RunReportMarkdownPath = string.IsNullOrWhiteSpace(spec.Outputs.RunReportMarkdownPath)
                 ? null
-                : ResolvePath(projectRoot, spec.Outputs.RunReportMarkdownPath!)
+                : DotNetPublishPaths.ResolvePath(projectRoot, spec.Outputs.RunReportMarkdownPath!)
         };
 
         var benchmarkGates = BuildBenchmarkGatePlans(spec.BenchmarkGates, projectRoot);
@@ -210,15 +210,15 @@ public sealed partial class DotNetPublishPipelineRunner
         if (!spec.DotNet.AllowManifestOutsideProjectRoot)
         {
             if (!string.IsNullOrWhiteSpace(outputs.ManifestJsonPath))
-                EnsurePathWithinRoot(projectRoot, outputs.ManifestJsonPath!, "ManifestJsonPath");
+                DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, outputs.ManifestJsonPath!, "ManifestJsonPath");
             if (!string.IsNullOrWhiteSpace(outputs.ManifestTextPath))
-                EnsurePathWithinRoot(projectRoot, outputs.ManifestTextPath!, "ManifestTextPath");
+                DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, outputs.ManifestTextPath!, "ManifestTextPath");
             if (!string.IsNullOrWhiteSpace(outputs.ChecksumsPath))
-                EnsurePathWithinRoot(projectRoot, outputs.ChecksumsPath!, "ChecksumsPath");
+                DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, outputs.ChecksumsPath!, "ChecksumsPath");
             if (!string.IsNullOrWhiteSpace(outputs.RunReportPath))
-                EnsurePathWithinRoot(projectRoot, outputs.RunReportPath!, "RunReportPath");
+                DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, outputs.RunReportPath!, "RunReportPath");
             if (!string.IsNullOrWhiteSpace(outputs.RunReportMarkdownPath))
-                EnsurePathWithinRoot(projectRoot, outputs.RunReportMarkdownPath!, "RunReportMarkdownPath");
+                DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, outputs.RunReportMarkdownPath!, "RunReportMarkdownPath");
         }
 
         if (!spec.DotNet.AllowOutputOutsideProjectRoot)
@@ -240,8 +240,8 @@ public sealed partial class DotNetPublishPipelineRunner
                         ? Path.Combine("Artifacts", "DotNetPublish", "{target}", "{rid}", "{framework}", "{style}")
                         : target.Publish.OutputPath!;
 
-                    var outputPath = ResolvePath(projectRoot, ApplyTemplate(outputTemplate, tokens));
-                    EnsurePathWithinRoot(projectRoot, outputPath, $"Target '{target.Name}' output path");
+                    var outputPath = DotNetPublishPaths.ResolvePath(projectRoot, ApplyTemplate(outputTemplate, tokens));
+                    DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, outputPath, $"Target '{target.Name}' output path");
 
                     var zipNameTemplate = string.IsNullOrWhiteSpace(target.Publish.ZipNameTemplate)
                         ? "{target}-{framework}-{rid}-{style}.zip"
@@ -252,8 +252,8 @@ public sealed partial class DotNetPublishPipelineRunner
 
                     var zipPath = string.IsNullOrWhiteSpace(target.Publish.ZipPath)
                         ? Path.Combine(Path.GetDirectoryName(outputPath)!, zipName)
-                        : ResolvePath(projectRoot, ApplyTemplate(target.Publish.ZipPath!, tokens));
-                    EnsurePathWithinRoot(projectRoot, zipPath, $"Target '{target.Name}' zip path");
+                        : DotNetPublishPaths.ResolvePath(projectRoot, ApplyTemplate(target.Publish.ZipPath!, tokens));
+                    DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, zipPath, $"Target '{target.Name}' zip path");
                 }
             }
 
@@ -269,9 +269,9 @@ public sealed partial class DotNetPublishPipelineRunner
                         continue;
 
                     var bundleStep = CreateBundleStep(projectRoot, cfg, bundle, sourceTarget.Name, combo);
-                    EnsurePathWithinRoot(projectRoot, bundleStep.BundleOutputPath!, $"Bundle '{bundle.Id}' output path");
+                    DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, bundleStep.BundleOutputPath!, $"Bundle '{bundle.Id}' output path");
                     if (!string.IsNullOrWhiteSpace(bundleStep.BundleZipPath))
-                        EnsurePathWithinRoot(projectRoot, bundleStep.BundleZipPath!, $"Bundle '{bundle.Id}' zip path");
+                        DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, bundleStep.BundleZipPath!, $"Bundle '{bundle.Id}' zip path");
                 }
             }
 
@@ -287,7 +287,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         continue;
 
                     var storeStep = CreateStorePackageStep(projectRoot, cfg, storePackage, sourceTarget.Name, combo);
-                    EnsurePathWithinRoot(projectRoot, storeStep.StorePackageOutputPath!, $"Store package '{storePackage.Id}' output path");
+                    DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, storeStep.StorePackageOutputPath!, $"Store package '{storePackage.Id}' output path");
                 }
             }
         }
@@ -408,9 +408,9 @@ public sealed partial class DotNetPublishPipelineRunner
                     var bundleStep = CreateBundleStep(projectRoot, cfg, bundle, t.Name, combo);
                     if (!spec.DotNet.AllowOutputOutsideProjectRoot)
                     {
-                        EnsurePathWithinRoot(projectRoot, bundleStep.BundleOutputPath!, $"Bundle '{bundle.Id}' output path");
+                        DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, bundleStep.BundleOutputPath!, $"Bundle '{bundle.Id}' output path");
                         if (!string.IsNullOrWhiteSpace(bundleStep.BundleZipPath))
-                            EnsurePathWithinRoot(projectRoot, bundleStep.BundleZipPath!, $"Bundle '{bundle.Id}' zip path");
+                            DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, bundleStep.BundleZipPath!, $"Bundle '{bundle.Id}' zip path");
                     }
 
                     if (!bundleOutputPaths.Add(bundleStep.BundleOutputPath!))
@@ -441,7 +441,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     {
                         var debianStep = CreateDebianPackageStep(projectRoot, cfg, installer, t.Name, combo);
                         if (!spec.DotNet.AllowOutputOutsideProjectRoot)
-                            EnsurePathWithinRoot(projectRoot, debianStep.InstallerOutputPath!, $"Installer '{installer.Id}' output path");
+                            DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, debianStep.InstallerOutputPath!, $"Installer '{installer.Id}' output path");
                         if (!installerOutputPaths.Add(debianStep.InstallerOutputPath!))
                         {
                             throw new InvalidOperationException(
@@ -457,7 +457,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     {
                         var macAppStep = CreateMacAppPackageStep(projectRoot, cfg, installer, t.Name, combo);
                         if (!spec.DotNet.AllowOutputOutsideProjectRoot)
-                            EnsurePathWithinRoot(projectRoot, macAppStep.InstallerOutputPath!, $"Installer '{installer.Id}' output path");
+                            DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, macAppStep.InstallerOutputPath!, $"Installer '{installer.Id}' output path");
                         if (!installerOutputPaths.Add(macAppStep.InstallerOutputPath!))
                         {
                             throw new InvalidOperationException(
@@ -472,10 +472,10 @@ public sealed partial class DotNetPublishPipelineRunner
                     var msiStep = CreateMsiPrepareStep(projectRoot, cfg, installer, t.Name, combo);
                     if (!spec.DotNet.AllowOutputOutsideProjectRoot)
                     {
-                        EnsurePathWithinRoot(projectRoot, msiStep.StagingPath!, $"Installer '{installer.Id}' staging path");
-                        EnsurePathWithinRoot(projectRoot, msiStep.ManifestPath!, $"Installer '{installer.Id}' manifest path");
+                        DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, msiStep.StagingPath!, $"Installer '{installer.Id}' staging path");
+                        DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, msiStep.ManifestPath!, $"Installer '{installer.Id}' manifest path");
                         if (!string.IsNullOrWhiteSpace(msiStep.HarvestPath))
-                            EnsurePathWithinRoot(projectRoot, msiStep.HarvestPath!, $"Installer '{installer.Id}' harvest path");
+                            DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, msiStep.HarvestPath!, $"Installer '{installer.Id}' harvest path");
                     }
 
                     if (!msiStagingPaths.Add(msiStep.StagingPath!))
@@ -519,7 +519,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
                     var storeStep = CreateStorePackageStep(projectRoot, cfg, storePackage, t.Name, combo);
                     if (!spec.DotNet.AllowOutputOutsideProjectRoot)
-                        EnsurePathWithinRoot(projectRoot, storeStep.StorePackageOutputPath!, $"Store package '{storePackage.Id}' output path");
+                        DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, storeStep.StorePackageOutputPath!, $"Store package '{storePackage.Id}' output path");
 
                     if (!storeOutputPaths.Add(storeStep.StorePackageOutputPath!))
                     {
@@ -621,7 +621,7 @@ public sealed partial class DotNetPublishPipelineRunner
             .Concat(EnumerateBundleSourceInputs(plan))
             .Where(path => !string.IsNullOrWhiteSpace(path))
             .Select(Path.GetFullPath)
-            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
         var generatedDirectories = new List<(string Path, string Name)>();
         foreach (DotNetPublishTargetPlan target in plan.Targets ?? Array.Empty<DotNetPublishTargetPlan>())
@@ -655,7 +655,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     tokens["version"] = releaseVersion!;
                 }
                 generatedDirectories.Add((
-                    ResolvePath(plan.ProjectRoot, ApplyTemplate(outputTemplate, tokens)),
+                    DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(outputTemplate, tokens)),
                     $"Target '{target.Name}' output path"));
             }
         }
@@ -669,7 +669,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 generatedDirectories.Add((step.StorePackageOutputPath!, $"Store package '{step.StorePackageId}' output path"));
         }
 
-        var comparison = IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var comparison = DotNetPublishPaths.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         foreach ((string generatedPath, string name) in generatedDirectories)
         {
             string output = PathNormalization.GetFullDirectoryPath(generatedPath);
@@ -947,7 +947,7 @@ public sealed partial class DotNetPublishPipelineRunner
             }
 
             if (value is not null && definition.ResolvePathRelativeToProjectRoot)
-                value = ResolvePath(projectRoot, value);
+                value = DotNetPublishPaths.ResolvePath(projectRoot, value);
 
             if (value is not null)
                 resolved[targetName] = value;
@@ -2013,7 +2013,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 throw new ArgumentException($"Project catalog entry '{p.Id}' is missing Path.");
 
             var id = p.Id.Trim();
-            var path = ResolvePath(projectRoot, p.Path);
+            var path = DotNetPublishPaths.ResolvePath(projectRoot, p.Path);
             if (map.ContainsKey(id))
                 throw new ArgumentException($"Duplicate project ID in Projects catalog: {id}");
 
@@ -2032,7 +2032,7 @@ public sealed partial class DotNetPublishPipelineRunner
             throw new ArgumentException($"Target '{target.Name}' requires ProjectPath or ProjectId.");
 
         if (hasProjectPath)
-            return ResolvePath(projectRoot, target.ProjectPath);
+            return DotNetPublishPaths.ResolvePath(projectRoot, target.ProjectPath);
 
         var id = target.ProjectId!.Trim();
         if (!catalog.TryGetValue(id, out var path) || string.IsNullOrWhiteSpace(path))
@@ -2175,7 +2175,7 @@ public sealed partial class DotNetPublishPipelineRunner
             foreach (var script in bundle.Scripts ?? Array.Empty<DotNetPublishBundleScript>())
             {
                 if (script is null) continue;
-                var scriptPath = ResolvePath(projectRoot, script.Path ?? string.Empty);
+                var scriptPath = DotNetPublishPaths.ResolvePath(projectRoot, script.Path ?? string.Empty);
                 if (string.IsNullOrWhiteSpace(script.Path))
                     throw new ArgumentException($"Bundle '{id}' script Path is required.");
                 if (!File.Exists(scriptPath))
@@ -3239,7 +3239,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         if (hasProjectPath)
         {
-            var resolvedPath = ResolvePath(projectRoot, storePackage.PackagingProjectPath!);
+            var resolvedPath = DotNetPublishPaths.ResolvePath(projectRoot, storePackage.PackagingProjectPath!);
             if (!File.Exists(resolvedPath))
             {
                 throw new FileNotFoundException(
@@ -3281,11 +3281,11 @@ public sealed partial class DotNetPublishPipelineRunner
             if (!ids.Add(id))
                 throw new ArgumentException($"Duplicate benchmark gate ID detected: {id}");
 
-            var sourcePath = ResolvePath(projectRoot, gate.SourcePath ?? string.Empty);
+            var sourcePath = DotNetPublishPaths.ResolvePath(projectRoot, gate.SourcePath ?? string.Empty);
             if (string.IsNullOrWhiteSpace(gate.SourcePath))
                 throw new ArgumentException($"Benchmark gate '{id}' SourcePath is required.");
 
-            var baselinePath = ResolvePath(projectRoot, gate.BaselinePath ?? string.Empty);
+            var baselinePath = DotNetPublishPaths.ResolvePath(projectRoot, gate.BaselinePath ?? string.Empty);
             if (string.IsNullOrWhiteSpace(gate.BaselinePath))
                 throw new ArgumentException($"Benchmark gate '{id}' BaselinePath is required.");
 
@@ -3389,10 +3389,10 @@ public sealed partial class DotNetPublishPipelineRunner
             ? DefaultMsiHarvestPathTemplate
             : installer.HarvestPath!;
 
-        var stagingPath = ResolvePath(projectRoot, ApplyTemplate(stagingTemplate, tokens));
-        var manifestPath = ResolvePath(projectRoot, ApplyTemplate(manifestTemplate, tokens));
+        var stagingPath = DotNetPublishPaths.ResolvePath(projectRoot, ApplyTemplate(stagingTemplate, tokens));
+        var manifestPath = DotNetPublishPaths.ResolvePath(projectRoot, ApplyTemplate(manifestTemplate, tokens));
         var harvestPath = installer.Harvest == DotNetPublishMsiHarvestMode.Auto
-            ? ResolvePath(projectRoot, ApplyTemplate(harvestTemplate, tokens))
+            ? DotNetPublishPaths.ResolvePath(projectRoot, ApplyTemplate(harvestTemplate, tokens))
             : null;
         var harvestDirectoryRefId = installer.Harvest == DotNetPublishMsiHarvestMode.Auto
             ? SanitizeWixIdentifier(
@@ -3460,7 +3460,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string outputNameTemplate = string.IsNullOrWhiteSpace(installer.OutputName)
             ? "{package}_{version}_{architecture}.deb"
             : installer.OutputName!;
-        string outputDirectory = ResolvePath(projectRoot, ApplyTemplate(outputDirectoryTemplate, tokens));
+        string outputDirectory = DotNetPublishPaths.ResolvePath(projectRoot, ApplyTemplate(outputDirectoryTemplate, tokens));
         string outputName = ApplyTemplate(outputNameTemplate, tokens);
         if (!outputName.EndsWith(".deb", StringComparison.OrdinalIgnoreCase))
             outputName += ".deb";
@@ -3508,7 +3508,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string outputNameTemplate = string.IsNullOrWhiteSpace(installer.OutputName)
             ? "{bundle}-{version}-{rid}" + (macApp.AppStore ? ".pkg" : ".zip")
             : installer.OutputName!;
-        string outputDirectory = ResolvePath(projectRoot, ApplyTemplate(outputDirectoryTemplate, tokens));
+        string outputDirectory = DotNetPublishPaths.ResolvePath(projectRoot, ApplyTemplate(outputDirectoryTemplate, tokens));
         string outputName = ApplyTemplate(outputNameTemplate, tokens);
         if (macApp.AppStore && !outputName.EndsWith(".pkg", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException($"Mac App Store installer '{installer.Id}' OutputName must end in .pkg.");
@@ -3565,7 +3565,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var outputTemplate = string.IsNullOrWhiteSpace(bundle.OutputPath)
             ? Path.Combine("Artifacts", "DotNetPublish", "Bundles", "{bundle}", "{rid}", "{framework}", "{style}")
             : bundle.OutputPath!;
-        var outputPath = ResolvePath(projectRoot, ApplyTemplate(outputTemplate, tokens));
+        var outputPath = DotNetPublishPaths.ResolvePath(projectRoot, ApplyTemplate(outputTemplate, tokens));
 
         string? zipPath = null;
         if (bundle.Zip)
@@ -3579,7 +3579,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
             zipPath = string.IsNullOrWhiteSpace(bundle.ZipPath)
                 ? Path.Combine(Path.GetDirectoryName(outputPath)!, zipName)
-                : ResolvePath(projectRoot, ApplyTemplate(bundle.ZipPath!, tokens));
+                : DotNetPublishPaths.ResolvePath(projectRoot, ApplyTemplate(bundle.ZipPath!, tokens));
         }
 
         return new DotNetPublishStep
@@ -3660,7 +3660,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var outputTemplate = string.IsNullOrWhiteSpace(storePackage.OutputPath)
             ? DefaultStorePackageOutputPathTemplate
             : storePackage.OutputPath!;
-        var outputPath = ResolvePath(projectRoot, ApplyTemplate(outputTemplate, tokens));
+        var outputPath = DotNetPublishPaths.ResolvePath(projectRoot, ApplyTemplate(outputTemplate, tokens));
 
         return new DotNetPublishStep
         {
@@ -3778,7 +3778,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string resolvedPath;
         if (hasPath)
         {
-            resolvedPath = ResolvePath(projectRoot, installer.InstallerProjectPath!);
+            resolvedPath = DotNetPublishPaths.ResolvePath(projectRoot, installer.InstallerProjectPath!);
         }
         else
         {
@@ -3928,7 +3928,7 @@ public sealed partial class DotNetPublishPipelineRunner
                                 || dlibPath.IndexOf(Path.DirectorySeparatorChar) >= 0
                                 || dlibPath.IndexOf(Path.AltDirectorySeparatorChar) >= 0;
             sign.AzureArtifactSigning.DlibPath = !Path.IsPathRooted(dlibPath) && hasDirectory
-                ? ResolvePath(projectRoot, dlibPath)
+                ? DotNetPublishPaths.ResolvePath(projectRoot, dlibPath)
                 : dlibPath;
         }
 

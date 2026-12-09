@@ -454,7 +454,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public void RunProcessWithTimeout_KillsLongRunningProcess()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
             return;
 
         var method = typeof(DotNetPublishPipelineRunner).GetMethod(
@@ -487,7 +487,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public void RunProcessWithTimeout_CancellationKillsLongRunningProcess()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
             return;
 
         var method = typeof(DotNetPublishPipelineRunner).GetMethod(
@@ -526,7 +526,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
         var stopwatch = Stopwatch.StartNew();
         string fileName;
         string[] arguments;
-        if (DotNetPublishPipelineRunner.IsWindows())
+        if (DotNetPublishPaths.IsWindows())
         {
             fileName = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
@@ -615,7 +615,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Trait("Category", "DotNetPublishPrGate")]
     public void RunProcessWithTimeout_TimesOutContinuouslyWritingUnixProcess()
     {
-        if (DotNetPublishPipelineRunner.IsWindows())
+        if (DotNetPublishPaths.IsWindows())
             return;
 
         var method = typeof(DotNetPublishPipelineRunner).GetMethod(
@@ -655,7 +655,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public void RunProcessWithTimeout_SafelyCapturesNoisyTimedOutProcess()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
             return;
 
         var method = typeof(DotNetPublishPipelineRunner).GetMethod(
@@ -707,7 +707,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
             },
             modifiers: null);
         Assert.NotNull(method);
-        bool isWindows = DotNetPublishPipelineRunner.IsWindows();
+        bool isWindows = DotNetPublishPaths.IsWindows();
         string executable = isWindows
             ? Path.Combine(Environment.SystemDirectory, "cmd.exe")
             : "/bin/sh";
@@ -1478,7 +1478,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public void Run_CommandFailure_ReturnsTroubleshootingDetails()
     {
-        if (!DotNetPublishPipelineRunner.IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
             return;
 
         var root = CreateTempRoot();

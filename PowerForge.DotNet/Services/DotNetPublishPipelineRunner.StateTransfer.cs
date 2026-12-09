@@ -27,9 +27,9 @@ public sealed partial class DotNetPublishPipelineRunner
         var storageTemplate = string.IsNullOrWhiteSpace(state.StoragePath)
             ? DefaultStateStoragePathTemplate
             : state.StoragePath!;
-        var storagePath = ResolvePath(plan.ProjectRoot, ApplyTemplate(storageTemplate, tokens));
+        var storagePath = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(storageTemplate, tokens));
         if (!plan.AllowOutputOutsideProjectRoot)
-            EnsurePathWithinRoot(plan.ProjectRoot, storagePath, "State storage path");
+            DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, storagePath, "State storage path");
 
         if (state.ClearStorage && Directory.Exists(storagePath))
         {
@@ -61,10 +61,10 @@ public sealed partial class DotNetPublishPipelineRunner
 
         foreach (var entry in result.Entries)
         {
-            var sourcePath = ResolvePath(outputDir, entry.SourcePath);
-            var storageEntryPath = ResolvePath(storagePath, entry.DestinationPath);
-            EnsurePathWithinRoot(outputDir, sourcePath, $"State source '{entry.SourcePath}'");
-            EnsurePathWithinRoot(storagePath, storageEntryPath, $"State storage destination '{entry.DestinationPath}'");
+            var sourcePath = DotNetPublishPaths.ResolvePath(outputDir, entry.SourcePath);
+            var storageEntryPath = DotNetPublishPaths.ResolvePath(storagePath, entry.DestinationPath);
+            DotNetPublishPaths.EnsurePathWithinRoot(outputDir, sourcePath, $"State source '{entry.SourcePath}'");
+            DotNetPublishPaths.EnsurePathWithinRoot(storagePath, storageEntryPath, $"State storage destination '{entry.DestinationPath}'");
 
             if (!File.Exists(sourcePath) && !Directory.Exists(sourcePath))
             {
@@ -96,10 +96,10 @@ public sealed partial class DotNetPublishPipelineRunner
             if (entry is null || string.IsNullOrWhiteSpace(entry.DestinationPath))
                 continue;
 
-            var sourcePath = ResolvePath(state.StoragePath, entry.DestinationPath);
-            var destinationPath = ResolvePath(outputDir, entry.DestinationPath);
-            EnsurePathWithinRoot(state.StoragePath, sourcePath, $"State restore source '{entry.DestinationPath}'");
-            EnsurePathWithinRoot(outputDir, destinationPath, $"State restore destination '{entry.DestinationPath}'");
+            var sourcePath = DotNetPublishPaths.ResolvePath(state.StoragePath, entry.DestinationPath);
+            var destinationPath = DotNetPublishPaths.ResolvePath(outputDir, entry.DestinationPath);
+            DotNetPublishPaths.EnsurePathWithinRoot(state.StoragePath, sourcePath, $"State restore source '{entry.DestinationPath}'");
+            DotNetPublishPaths.EnsurePathWithinRoot(outputDir, destinationPath, $"State restore destination '{entry.DestinationPath}'");
 
             if (!File.Exists(sourcePath) && !Directory.Exists(sourcePath))
                 continue;
@@ -140,7 +140,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var copied = 0;
         foreach (var file in files)
         {
-            var relative = GetRelativePath(sourcePath, file);
+            var relative = DotNetPublishPaths.GetRelativePath(sourcePath, file);
             var destinationFile = Path.Combine(destinationPath, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(destinationFile)!);
             if (!overwrite && File.Exists(destinationFile))

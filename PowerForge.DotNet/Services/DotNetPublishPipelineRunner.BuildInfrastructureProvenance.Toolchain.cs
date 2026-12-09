@@ -13,7 +13,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 ? EnumerateGitCandidates()
                 : Array.Empty<string>();
         var seen = new HashSet<string>(
-            IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (string candidate in candidates)
         {
             try
@@ -108,7 +108,7 @@ public sealed partial class DotNetPublishPipelineRunner
             new("core.fsmonitor", "false"),
             new("core.safecrlf", "false")
         };
-        if (IsWindows())
+        if (DotNetPublishPaths.IsWindows())
             configuration.Add(new KeyValuePair<string, string>("core.longpaths", "true"));
         if (controlledConfiguration is not null)
             configuration.AddRange(controlledConfiguration);
@@ -135,7 +135,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
     private static IEnumerable<string> EnumerateDotNetCandidates()
     {
-        string executableName = IsWindows() ? "dotnet.exe" : "dotnet";
+        string executableName = DotNetPublishPaths.IsWindows() ? "dotnet.exe" : "dotnet";
         string? configuredPath = Environment.GetEnvironmentVariable("POWERFORGE_DOTNET_PATH");
         if (!string.IsNullOrWhiteSpace(configuredPath) && Path.IsPathRooted(configuredPath))
             yield return configuredPath!;
@@ -170,7 +170,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (!string.IsNullOrWhiteSpace(runtimeRoot))
             yield return Path.Combine(runtimeRoot!, executableName);
 
-        if (IsWindows())
+        if (DotNetPublishPaths.IsWindows())
         {
             string? programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             if (!string.IsNullOrWhiteSpace(programFiles))
@@ -215,12 +215,12 @@ public sealed partial class DotNetPublishPipelineRunner
             string hostFxrRoot = Path.Combine(root, "host", "fxr");
             string runtimeRoot = Path.Combine(root, "shared", "Microsoft.NETCore.App");
             string sdkRoot = Path.Combine(root, "sdk");
-            string hostFxrName = IsWindows()
+            string hostFxrName = DotNetPublishPaths.IsWindows()
                 ? "hostfxr.dll"
                 : RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
                     ? "libhostfxr.dylib"
                     : "libhostfxr.so";
-            string coreClrName = IsWindows()
+            string coreClrName = DotNetPublishPaths.IsWindows()
                 ? "coreclr.dll"
                 : RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
                     ? "libcoreclr.dylib"
@@ -243,7 +243,7 @@ public sealed partial class DotNetPublishPipelineRunner
         try
         {
             string fullPath = Path.GetFullPath(executablePath);
-            if (IsWindows())
+            if (DotNetPublishPaths.IsWindows())
             {
                 DotNetPublishReleaseArtifactVerifier.AuthenticodeResult signature =
                     DotNetPublishReleaseArtifactVerifier.VerifyAuthenticode(fullPath);
@@ -267,7 +267,7 @@ public sealed partial class DotNetPublishPipelineRunner
         try
         {
             string fullPath = Path.GetFullPath(executablePath);
-            if (IsWindows())
+            if (DotNetPublishPaths.IsWindows())
             {
                 DotNetPublishReleaseArtifactVerifier.AuthenticodeResult signature =
                     DotNetPublishReleaseArtifactVerifier.VerifyAuthenticode(fullPath);
@@ -293,7 +293,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
     private static IEnumerable<string> EnumeratePlatformDotNetCandidates()
     {
-        string executableName = IsWindows() ? "dotnet.exe" : "dotnet";
+        string executableName = DotNetPublishPaths.IsWindows() ? "dotnet.exe" : "dotnet";
         string? processPath = null;
         try
         {
@@ -324,7 +324,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (!string.IsNullOrWhiteSpace(runtimeRoot))
             yield return Path.Combine(runtimeRoot!, executableName);
 
-        if (IsWindows())
+        if (DotNetPublishPaths.IsWindows())
         {
             string? programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             if (!string.IsNullOrWhiteSpace(programFiles))
@@ -348,7 +348,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (!string.IsNullOrWhiteSpace(configuredPath) && Path.IsPathRooted(configuredPath))
             yield return configuredPath!;
 
-        if (IsWindows())
+        if (DotNetPublishPaths.IsWindows())
         {
             string? programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             if (!string.IsNullOrWhiteSpace(programFiles))
@@ -370,7 +370,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
     private static IEnumerable<string> EnumeratePlatformGitCandidates()
     {
-        if (IsWindows())
+        if (DotNetPublishPaths.IsWindows())
         {
             string? programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             if (!string.IsNullOrWhiteSpace(programFiles))

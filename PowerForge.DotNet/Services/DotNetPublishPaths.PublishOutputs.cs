@@ -1,6 +1,6 @@
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal static partial class DotNetPublishPaths
 {
     internal static string[] ResolvePlannedPublishGeneratedPaths(DotNetPublishPlan plan)
     {
@@ -45,7 +45,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return paths.OrderBy(path => path, comparer).ToArray();
     }
 
-    private static string ResolvePublishOutputDirectory(
+    internal static string ResolvePublishOutputDirectory(
         DotNetPublishPlan plan,
         DotNetPublishTargetPlan target,
         string framework,
@@ -63,13 +63,13 @@ public sealed partial class DotNetPublishPipelineRunner
             : target.Publish.OutputPath!;
         string outputDir = ResolvePath(
             plan.ProjectRoot,
-            ApplyTemplate(outputDirTemplate, tokens));
+            DotNetPublishPipelineRunner.ApplyTemplate(outputDirTemplate, tokens));
         if (!plan.AllowOutputOutsideProjectRoot)
             EnsurePathWithinRoot(plan.ProjectRoot, outputDir, $"Target '{target.Name}' output path");
         return outputDir;
     }
 
-    private static IReadOnlyDictionary<string, string> BuildPublishOutputTokens(
+    internal static IReadOnlyDictionary<string, string> BuildPublishOutputTokens(
         DotNetPublishPlan plan,
         DotNetPublishTargetPlan target,
         string framework,
@@ -82,7 +82,7 @@ public sealed partial class DotNetPublishPipelineRunner
             ["framework"] = framework,
             ["style"] = style.ToString(),
             ["configuration"] = plan.Configuration,
-            ["version"] = ResolvePublishReleaseVersion(
+            ["version"] = DotNetPublishPipelineRunner.ResolvePublishReleaseVersion(
                 plan,
                 target.Name,
                 framework,
@@ -90,7 +90,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 style) ?? target.Version ?? string.Empty
         };
 
-    private static string ResolvePublishZipPath(
+    internal static string ResolvePublishZipPath(
         string outputDirectory,
         DotNetPublishPlan plan,
         DotNetPublishTargetPlan target,
@@ -99,13 +99,13 @@ public sealed partial class DotNetPublishPipelineRunner
         string nameTemplate = string.IsNullOrWhiteSpace(target.Publish.ZipNameTemplate)
             ? "{target}-{framework}-{rid}-{style}.zip"
             : target.Publish.ZipNameTemplate!;
-        string zipName = ApplyTemplate(nameTemplate, tokens);
+        string zipName = DotNetPublishPipelineRunner.ApplyTemplate(nameTemplate, tokens);
         if (!zipName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             zipName += ".zip";
 
         string zipPath = string.IsNullOrWhiteSpace(target.Publish.ZipPath)
             ? Path.Combine(Path.GetDirectoryName(outputDirectory)!, zipName)
-            : ResolvePath(plan.ProjectRoot, ApplyTemplate(target.Publish.ZipPath!, tokens));
+            : ResolvePath(plan.ProjectRoot, DotNetPublishPipelineRunner.ApplyTemplate(target.Publish.ZipPath!, tokens));
         if (!plan.AllowOutputOutsideProjectRoot)
             EnsurePathWithinRoot(plan.ProjectRoot, zipPath, $"Target '{target.Name}' zip path");
         return Path.GetFullPath(zipPath);

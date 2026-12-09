@@ -8,7 +8,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string projectPath,
         IReadOnlyCollection<string> importPaths)
     {
-        StringComparer comparer = IsWindows()
+        StringComparer comparer = DotNetPublishPaths.IsWindows()
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
         var results = new List<string>();

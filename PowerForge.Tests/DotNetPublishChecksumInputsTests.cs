@@ -64,7 +64,7 @@ public sealed class DotNetPublishChecksumInputsTests
             Directory.CreateDirectory(Path.Combine(stage, "assets"));
             File.WriteAllText(Path.Combine(stage, "app.exe"), "new executable");
             File.WriteAllText(Path.Combine(stage, "assets", "config.json"), "packaged content");
-            DotNetPublishPipelineRunner.DirectoryCopy(stage, output);
+            DotNetPublishPaths.DirectoryCopy(stage, output);
             string metadata = Path.Combine(output, "ServicePackage.json");
             string install = Path.Combine(output, "Install-Service.ps1");
             Directory.CreateDirectory(Path.Combine(output, "config"));

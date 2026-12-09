@@ -103,7 +103,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 }]
             };
 
-            string[] outputs = DotNetPublishPipelineRunner.ResolvePlannedPublishGeneratedPaths(plan);
+            string[] outputs = DotNetPublishPaths.ResolvePlannedPublishGeneratedPaths(plan);
             Assert.Contains(outputs, path => path.EndsWith(
                 Path.Combine("Studio.Windows", expectedVersion, "win-x64"),
                 StringComparison.OrdinalIgnoreCase));

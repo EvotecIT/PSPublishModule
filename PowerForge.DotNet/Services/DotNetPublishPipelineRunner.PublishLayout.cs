@@ -242,7 +242,7 @@ public sealed partial class DotNetPublishPipelineRunner
     {
         try
         {
-            string zipPath = ResolvePublishZipPath(outputDir, plan, target, tokens);
+            string zipPath = DotNetPublishPaths.ResolvePublishZipPath(outputDir, plan, target, tokens);
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(zipPath))!);
             if (File.Exists(zipPath)) File.Delete(zipPath);
@@ -384,8 +384,8 @@ public sealed partial class DotNetPublishPipelineRunner
             : service.Arguments!.Trim();
 
         var executablePath = ResolveServiceExecutablePath(outputDir, rid, service);
-        EnsurePathWithinRoot(outputDir, executablePath, "Service executable path");
-        var executableRelativePath = GetRelativePath(outputDir, executablePath)
+        DotNetPublishPaths.EnsurePathWithinRoot(outputDir, executablePath, "Service executable path");
+        var executableRelativePath = DotNetPublishPaths.GetRelativePath(outputDir, executablePath)
             .Replace('/', '\\');
 
         var generateInstall = service.GenerateInstallScript || service.GenerateRunOnceScript;
@@ -465,11 +465,11 @@ public sealed partial class DotNetPublishPipelineRunner
             if (string.IsNullOrWhiteSpace(sourceRel) || string.IsNullOrWhiteSpace(destinationRel))
                 continue;
 
-            var source = ResolvePath(outputDir, sourceRel);
-            var destination = ResolvePath(outputDir, destinationRel);
+            var source = DotNetPublishPaths.ResolvePath(outputDir, sourceRel);
+            var destination = DotNetPublishPaths.ResolvePath(outputDir, destinationRel);
 
-            EnsurePathWithinRoot(outputDir, source, $"Config bootstrap source '{sourceRel}'");
-            EnsurePathWithinRoot(outputDir, destination, $"Config bootstrap destination '{destinationRel}'");
+            DotNetPublishPaths.EnsurePathWithinRoot(outputDir, source, $"Config bootstrap source '{sourceRel}'");
+            DotNetPublishPaths.EnsurePathWithinRoot(outputDir, destination, $"Config bootstrap destination '{destinationRel}'");
 
             if (!File.Exists(source))
             {
@@ -488,7 +488,7 @@ public sealed partial class DotNetPublishPipelineRunner
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(source, destination, overwrite: rule.Overwrite);
 
-            var relative = GetRelativePath(outputDir, destination).Replace('/', '\\');
+            var relative = DotNetPublishPaths.GetRelativePath(outputDir, destination).Replace('/', '\\');
             applied.Add(relative);
             _logger.Info($"Config bootstrap applied: {sourceRel} -> {relative}");
         }
@@ -503,7 +503,7 @@ public sealed partial class DotNetPublishPipelineRunner
     {
         if (!string.IsNullOrWhiteSpace(service.ExecutablePath))
         {
-            var resolved = ResolvePath(outputDir, service.ExecutablePath!);
+            var resolved = DotNetPublishPaths.ResolvePath(outputDir, service.ExecutablePath!);
             if (!File.Exists(resolved))
                 throw new FileNotFoundException(
                     $"Service executable path not found: {resolved}. " +

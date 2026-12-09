@@ -18,7 +18,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         private PublishProvenanceLease(IEnumerable<string> paths)
         {
-            StringComparer comparer = IsWindows()
+            StringComparer comparer = DotNetPublishPaths.IsWindows()
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal;
             _guardedPaths = new HashSet<string>(
@@ -74,7 +74,7 @@ public sealed partial class DotNetPublishPipelineRunner
             string[] missing = paths
                 .Select(Path.GetFullPath)
                 .Where(path => !_guardedPaths.Contains(path))
-                .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+                .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
                 .ToArray();
             if (missing.Length > 0)
             {
@@ -143,7 +143,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         private void StartWatchers()
         {
-            StringComparer comparer = IsWindows()
+            StringComparer comparer = DotNetPublishPaths.IsWindows()
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal;
             string[] directories = _guardedPaths
@@ -191,7 +191,7 @@ public sealed partial class DotNetPublishPipelineRunner
             var snapshottedPaths = new HashSet<string>(
                 SelectPublishInputSnapshotCandidates(noBuildInPublish, inputs)
                     .Select(input => Path.GetFullPath(input.FullPath)),
-                IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
             return publishInputFiles
                 .Where(path => !string.IsNullOrWhiteSpace(path))
                 .Where(path => !noBuildInPublish || !snapshottedPaths.Contains(Path.GetFullPath(path)))
@@ -199,7 +199,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     .Select(input => input.FullPath)
                     .Where(path => !snapshottedPaths.Contains(Path.GetFullPath(path))))
                 .Select(Path.GetFullPath)
-                .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+                .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
                 .ToArray();
         }
 

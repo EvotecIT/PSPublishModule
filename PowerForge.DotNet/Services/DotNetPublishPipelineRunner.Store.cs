@@ -18,7 +18,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 return Path.GetFullPath(candidate);
         }
 
-        var onPath = ResolveOnPath("msbuild.exe");
+        var onPath = DotNetPublishPaths.ResolveOnPath("msbuild.exe");
         if (!string.IsNullOrWhiteSpace(onPath))
             return onPath;
 
@@ -70,7 +70,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         var outputDir = Path.GetFullPath(step.StorePackageOutputPath!);
         if (!plan.AllowOutputOutsideProjectRoot)
-            EnsurePathWithinRoot(plan.ProjectRoot, outputDir, $"Store package '{storePackageId}' output path");
+            DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, outputDir, $"Store package '{storePackageId}' output path");
 
         var defaultAppPackagesDir = Path.Combine(Path.GetDirectoryName(projectPath) ?? plan.ProjectRoot, "AppPackages");
         var searchRoots = new[] { outputDir, defaultAppPackagesDir }

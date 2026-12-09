@@ -67,7 +67,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 if (script is not null && !string.IsNullOrWhiteSpace(script.Path))
                     AddBundleSourceInput(
                         inputs,
-                        ResolvePath(plan.ProjectRoot, script.Path),
+                        DotNetPublishPaths.ResolvePath(plan.ProjectRoot, script.Path),
                         required: true);
             }
 
@@ -106,7 +106,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         continue;
                     string workingDirectory = string.IsNullOrWhiteSpace(script.WorkingDirectory)
                         ? plan.ProjectRoot
-                        : ResolvePath(plan.ProjectRoot, ApplyTemplate(script.WorkingDirectory!, tokens));
+                        : DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(script.WorkingDirectory!, tokens));
                     foreach (string argument in script.Arguments ?? Array.Empty<string>())
                     {
                         AddFileBackedCommandValueSourceInput(
@@ -121,7 +121,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         continue;
                     AddBundleSourceInput(
                         inputs,
-                        ResolvePath(plan.ProjectRoot, ApplyTemplate(item.SourcePath, tokens)),
+                        DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(item.SourcePath, tokens)),
                         item.Required);
                 }
                 foreach (DotNetPublishBundleModuleIncludePlan module in bundle.ModuleIncludes ?? Array.Empty<DotNetPublishBundleModuleIncludePlan>())
@@ -135,7 +135,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     moduleTokens["moduleName"] = module.ModuleName;
                     AddBundleSourceInput(
                         inputs,
-                        ResolvePath(plan.ProjectRoot, ApplyTemplate(module.SourcePath, moduleTokens)),
+                        DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(module.SourcePath, moduleTokens)),
                         module.Required);
                 }
                 foreach (DotNetPublishBundleGeneratedScriptPlan generated in bundle.GeneratedScripts ?? Array.Empty<DotNetPublishBundleGeneratedScriptPlan>())
@@ -144,7 +144,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         continue;
                     AddBundleSourceInput(
                         inputs,
-                        ResolvePath(plan.ProjectRoot, ApplyTemplate(generated.TemplatePath!, tokens)),
+                        DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(generated.TemplatePath!, tokens)),
                         required: true);
                 }
             }
@@ -182,7 +182,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
             string workingDirectory = string.IsNullOrWhiteSpace(step.HookWorkingDirectory)
                 ? plan.ProjectRoot
-                : ResolvePath(plan.ProjectRoot, ApplyTemplate(step.HookWorkingDirectory!, tokens));
+                : DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(step.HookWorkingDirectory!, tokens));
             foreach (string argument in step.HookArguments ?? Array.Empty<string>())
             {
                 AddFileBackedCommandValueSourceInput(
@@ -265,11 +265,11 @@ public sealed partial class DotNetPublishPipelineRunner
         string sourceOutputTemplate = string.IsNullOrWhiteSpace(sourceTarget?.Publish?.OutputPath)
             ? Path.Combine("Artifacts", "DotNetPublish", "{target}", "{rid}", "{framework}", "{style}")
             : sourceTarget!.Publish.OutputPath!;
-        tokens["sourceOutput"] = ResolvePath(plan.ProjectRoot, ApplyTemplate(sourceOutputTemplate, tokens));
+        tokens["sourceOutput"] = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(sourceOutputTemplate, tokens));
         tokens["primaryOutput"] = string.IsNullOrWhiteSpace(tokens["output"]) ||
                                   string.IsNullOrWhiteSpace(bundle.PrimarySubdirectory)
             ? tokens["output"]
-            : ResolvePath(tokens["output"], bundle.PrimarySubdirectory!);
+            : DotNetPublishPaths.ResolvePath(tokens["output"], bundle.PrimarySubdirectory!);
         return tokens;
     }
 
@@ -796,7 +796,7 @@ public sealed partial class DotNetPublishPipelineRunner
         DotNetPublishTargetPlan[] matchingTargets = (plan.Targets ?? Array.Empty<DotNetPublishTargetPlan>())
             .Where(target => !string.IsNullOrWhiteSpace(target.ProjectPath) &&
                 FileSystemPathSafety.ExistingPathComparer.Equals(
-                    Path.GetFullPath(ResolvePath(plan.ProjectRoot, target.ProjectPath)),
+                    Path.GetFullPath(DotNetPublishPaths.ResolvePath(plan.ProjectRoot, target.ProjectPath)),
                     fullProjectPath))
             .ToArray();
         if (matchingTargets.Length == 0)

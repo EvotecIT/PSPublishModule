@@ -127,7 +127,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                     }
                 ]
             };
-            string[] outputs = DotNetPublishPipelineRunner.ResolvePlannedPublishGeneratedPaths(plan);
+            string[] outputs = DotNetPublishPaths.ResolvePlannedPublishGeneratedPaths(plan);
             Assert.Equal(12, outputs.Length);
             string[] archives = outputs.Where(path => path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToArray();
             Assert.Equal(3, archives.Length);

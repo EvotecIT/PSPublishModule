@@ -286,7 +286,7 @@ public sealed partial class DotNetPublishPipelineRunner
             return;
         }
 
-        licenseAgreement.Path = ResolvePath(plan.ProjectRoot, licenseAgreement.Path);
+        licenseAgreement.Path = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, licenseAgreement.Path);
     }
 
     private static bool IsGeneratedInstallerProject(
@@ -307,7 +307,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var artifactDir = ResolveGeneratedInstallerArtifactDirectory(plan, installerId, step, prepare);
         var path = Path.Combine(artifactDir, "generated");
         if (!plan.AllowOutputOutsideProjectRoot)
-            EnsurePathWithinRoot(plan.ProjectRoot, path, $"Installer '{installerId}' generated WiX project path");
+            DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, path, $"Installer '{installerId}' generated WiX project path");
         return path;
     }
 
@@ -320,7 +320,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var artifactDir = ResolveGeneratedInstallerArtifactDirectory(plan, installerId, step, prepare);
         var path = Path.Combine(artifactDir, "output");
         if (!plan.AllowOutputOutsideProjectRoot)
-            EnsurePathWithinRoot(plan.ProjectRoot, path, $"Installer '{installerId}' generated MSI output path");
+            DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, path, $"Installer '{installerId}' generated MSI output path");
         return path;
     }
 
@@ -337,9 +337,9 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             var tokens = BuildInstallerOutputTokens(plan, installerId, step, version);
             var outputPath = installer.OutputPath!;
-            var path = ResolvePath(plan.ProjectRoot, ApplyTemplate(outputPath, tokens));
+            var path = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(outputPath, tokens));
             if (!plan.AllowOutputOutsideProjectRoot)
-                EnsurePathWithinRoot(plan.ProjectRoot, path, $"Installer '{installerId}' MSI output path");
+                DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, path, $"Installer '{installerId}' MSI output path");
             return path;
         }
 
@@ -383,13 +383,13 @@ public sealed partial class DotNetPublishPipelineRunner
         if (string.IsNullOrWhiteSpace(name))
             return null;
 
-        name = ToSafeFileName(name, "installer");
+        name = DotNetPublishPaths.ToSafeFileName(name, "installer");
         name = name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)
             ? Path.GetFileNameWithoutExtension(name)
             : name;
 
         if (hasVersion && !ContainsCompleteVersionToken(name, version!))
-            name = ToSafeFileName($"{name}-{version}", "installer");
+            name = DotNetPublishPaths.ToSafeFileName($"{name}-{version}", "installer");
 
         return name;
     }
@@ -454,7 +454,7 @@ public sealed partial class DotNetPublishPipelineRunner
             var manifestDirectory = Path.GetDirectoryName(manifestPath);
             if (!string.IsNullOrWhiteSpace(manifestDirectory))
             {
-                var manifestName = ToSafeFileName(
+                var manifestName = DotNetPublishPaths.ToSafeFileName(
                     Path.GetFileNameWithoutExtension(manifestPath),
                     "manifest");
                 return Path.Combine(manifestDirectory, manifestName);
@@ -473,7 +473,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var relativePath = ApplyTemplate(
             "Artifacts/DotNetPublish/Msi/{installer}/{target}/{rid}/{framework}/{style}",
             tokens);
-        var path = ResolvePath(plan.ProjectRoot, relativePath);
+        var path = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, relativePath);
         return path;
     }
 
@@ -736,10 +736,10 @@ public sealed partial class DotNetPublishPipelineRunner
         var stateTemplate = string.IsNullOrWhiteSpace(installer.Versioning?.StatePath)
             ? "Artifacts/DotNetPublish/Msi/{installer}/version.state.json"
             : installer.Versioning!.StatePath!;
-        var statePath = ResolvePath(plan.ProjectRoot, ApplyTemplate(stateTemplate, tokens));
+        var statePath = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(stateTemplate, tokens));
 
         if (!plan.AllowOutputOutsideProjectRoot)
-            EnsurePathWithinRoot(plan.ProjectRoot, statePath, $"Installer '{installer.Id}' version state path");
+            DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, statePath, $"Installer '{installer.Id}' version state path");
 
         return statePath;
     }
@@ -1035,7 +1035,7 @@ public sealed partial class DotNetPublishPipelineRunner
             : (string.IsNullOrWhiteSpace(options.PathTemplate)
                 ? "Installer/Clients/{clientId}/{target}.txlic"
                 : options.PathTemplate!);
-        var resolvedPath = ResolvePath(plan.ProjectRoot, ApplyTemplate(pathTemplate, tokens));
+        var resolvedPath = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(pathTemplate, tokens));
         if (File.Exists(resolvedPath))
             return new MsiClientLicenseResolution(resolvedPath, propertyName, clientId);
 

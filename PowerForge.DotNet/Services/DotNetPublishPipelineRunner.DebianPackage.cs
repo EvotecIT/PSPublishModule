@@ -50,14 +50,14 @@ public sealed partial class DotNetPublishPipelineRunner
             throw new DirectoryNotFoundException($"Published payload directory was not found: {sourceRoot}");
         string outputPath = Path.GetFullPath(step.InstallerOutputPath!);
         if (!plan.AllowOutputOutsideProjectRoot)
-            EnsurePathWithinRoot(plan.ProjectRoot, outputPath, $"Installer '{installerId}' output path");
+            DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, outputPath, $"Installer '{installerId}' output path");
         EnsureNativeInstallerOutputDoesNotOverlapSource(sourceRoot, outputPath, installerId);
         string outputDirectory = Path.GetDirectoryName(outputPath)!;
         Directory.CreateDirectory(outputDirectory);
-        EnsureNoReparsePointsInExistingPath(outputDirectory, plan.AllowOutputOutsideProjectRoot ? outputDirectory : plan.ProjectRoot, $"Installer '{installerId}' output path");
+        DotNetPublishPaths.EnsureNoReparsePointsInExistingPath(outputDirectory, plan.AllowOutputOutsideProjectRoot ? outputDirectory : plan.ProjectRoot, $"Installer '{installerId}' output path");
 
         string stagingRoot = Path.Combine(outputDirectory, ".powerforge-debian-" + Guid.NewGuid().ToString("N"));
-        EnsurePathWithinRoot(outputDirectory, stagingRoot, $"Installer '{installerId}' staging path");
+        DotNetPublishPaths.EnsurePathWithinRoot(outputDirectory, stagingRoot, $"Installer '{installerId}' staging path");
         try
         {
             string packageRoot = Path.Combine(stagingRoot, "opt", debian.InstallDirectoryName);
@@ -66,11 +66,11 @@ public sealed partial class DotNetPublishPipelineRunner
             Directory.CreateDirectory(packageRoot);
             Directory.CreateDirectory(controlDirectory);
             Directory.CreateDirectory(commandDirectory);
-            DirectoryCopy(sourceRoot, packageRoot, stagingRoot);
+            DotNetPublishPaths.DirectoryCopy(sourceRoot, packageRoot, stagingRoot);
             RemoveCopiedPortableEvidence(plan, source, packageRoot);
 
             string executablePath = Path.GetFullPath(Path.Combine(packageRoot, debian.Executable.Replace('/', Path.DirectorySeparatorChar)));
-            EnsurePathWithinRoot(packageRoot, executablePath, $"Debian installer '{installerId}' executable");
+            DotNetPublishPaths.EnsurePathWithinRoot(packageRoot, executablePath, $"Debian installer '{installerId}' executable");
             if (!File.Exists(executablePath))
                 throw new FileNotFoundException($"Debian installer executable was not found in the published payload: {debian.Executable}", executablePath);
 
@@ -89,8 +89,8 @@ public sealed partial class DotNetPublishPipelineRunner
 
                 if (!string.IsNullOrWhiteSpace(debian.IconPath))
                 {
-                    string sourceIcon = ResolvePath(plan.ProjectRoot, debian.IconPath!);
-                    EnsurePathWithinRoot(plan.ProjectRoot, sourceIcon, $"Debian installer '{installerId}' icon source");
+                    string sourceIcon = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, debian.IconPath!);
+                    DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, sourceIcon, $"Debian installer '{installerId}' icon source");
                     if (!File.Exists(sourceIcon))
                         throw new FileNotFoundException("Debian desktop icon was not found.", sourceIcon);
                     string iconDirectory = Path.Combine(

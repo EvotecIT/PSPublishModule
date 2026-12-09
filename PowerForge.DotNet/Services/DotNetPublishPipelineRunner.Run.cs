@@ -79,7 +79,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         try
         {
-            plannedPublishGeneratedPaths = ResolvePlannedPublishGeneratedPaths(plan);
+            plannedPublishGeneratedPaths = DotNetPublishPaths.ResolvePlannedPublishGeneratedPaths(plan);
             ValidateExplicitDotNetEnvironmentVariables(plan.EnvironmentVariables);
             ValidateNativeAotEnvironmentVariables(plan);
             ValidateTrackedGeneratedProvenancePaths(plan);
@@ -559,7 +559,7 @@ public sealed partial class DotNetPublishPipelineRunner
         IReadOnlyDictionary<string, string> cleanTrackedGeneratedProvenanceState,
         params string?[] outputPaths)
     {
-        StringComparer comparer = IsWindows()
+        StringComparer comparer = DotNetPublishPaths.IsWindows()
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
         var outputState = new Dictionary<string, string>(comparer);
@@ -645,7 +645,7 @@ public sealed partial class DotNetPublishPipelineRunner
             revisions.SingleOrDefault(),
             dirty,
             provenances.SelectMany(static provenance => provenance.DirtyPaths)
-                .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+                .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
                 .ToArray(),
             provenances.SelectMany(static provenance => provenance.DirtyReasons)
                 .Distinct(StringComparer.Ordinal)
@@ -657,7 +657,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 .Select(static group => group.First())
                 .ToArray(),
             provenances.SelectMany(static provenance => provenance.PublishInputFiles)
-                .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+                .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
                 .ToArray(),
             validateCurrentSourceWithTrackedGeneratedPaths: additionalTrackedGeneratedPaths =>
             {

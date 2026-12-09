@@ -50,11 +50,11 @@ public sealed partial class DotNetPublishPipelineRunner
             throw new DirectoryNotFoundException($"Published payload directory was not found: {sourceRoot}");
         string zipPath = Path.GetFullPath(step.InstallerOutputPath!);
         if (!plan.AllowOutputOutsideProjectRoot)
-            EnsurePathWithinRoot(plan.ProjectRoot, zipPath, $"Installer '{installerId}' output path");
+            DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, zipPath, $"Installer '{installerId}' output path");
         EnsureNativeInstallerOutputDoesNotOverlapSource(sourceRoot, zipPath, installerId);
         string outputDirectory = Path.GetDirectoryName(zipPath)!;
         Directory.CreateDirectory(outputDirectory);
-        EnsureNoReparsePointsInExistingPath(
+        DotNetPublishPaths.EnsureNoReparsePointsInExistingPath(
             outputDirectory,
             plan.AllowOutputOutsideProjectRoot ? outputDirectory : plan.ProjectRoot,
             $"Installer '{installerId}' output path");
@@ -65,7 +65,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string stagedAppPath = Path.Combine(stagingRoot, appFileName);
         string stagedZipPath = Path.Combine(stagingRoot, Path.GetFileName(zipPath));
         string validationRoot = Path.Combine(stagingRoot, "validated");
-        EnsurePathWithinRoot(outputDirectory, stagingRoot, $"Installer '{installerId}' staging path");
+        DotNetPublishPaths.EnsurePathWithinRoot(outputDirectory, stagingRoot, $"Installer '{installerId}' staging path");
         try
         {
             string contentsPath = Path.Combine(stagedAppPath, "Contents");
@@ -73,7 +73,7 @@ public sealed partial class DotNetPublishPipelineRunner
             string resourcesPath = Path.Combine(contentsPath, "Resources");
             Directory.CreateDirectory(macOsPath);
             Directory.CreateDirectory(resourcesPath);
-            DirectoryCopy(sourceRoot, macOsPath, stagingRoot);
+            DotNetPublishPaths.DirectoryCopy(sourceRoot, macOsPath, stagingRoot);
             if (options.AppStore)
                 PrepareMacStorePayload(options, macOsPath, resourcesPath, plan.ProjectRoot);
             else if (options.DevelopmentOnly)
@@ -81,7 +81,7 @@ public sealed partial class DotNetPublishPipelineRunner
             RemoveCopiedPortableEvidence(plan, source, macOsPath);
 
             string executablePath = Path.GetFullPath(Path.Combine(macOsPath, options.Executable.Replace('/', Path.DirectorySeparatorChar)));
-            EnsurePathWithinRoot(macOsPath, executablePath, $"MacApp installer '{installerId}' executable");
+            DotNetPublishPaths.EnsurePathWithinRoot(macOsPath, executablePath, $"MacApp installer '{installerId}' executable");
             if (!File.Exists(executablePath))
                 throw new FileNotFoundException($"MacApp executable was not found in the published payload: {options.Executable}", executablePath);
             RunRequiredMacTool("/bin/chmod", stagingRoot, new[] { "0755", executablePath });
@@ -111,8 +111,8 @@ public sealed partial class DotNetPublishPipelineRunner
                 signArguments.Add("--timestamp=none");
             if (!string.IsNullOrWhiteSpace(options.EntitlementsPath))
             {
-                string entitlementsPath = ResolvePath(plan.ProjectRoot, options.EntitlementsPath!);
-                EnsurePathWithinRoot(plan.ProjectRoot, entitlementsPath, $"MacApp installer '{installerId}' entitlements source");
+                string entitlementsPath = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, options.EntitlementsPath!);
+                DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, entitlementsPath, $"MacApp installer '{installerId}' entitlements source");
                 if (!File.Exists(entitlementsPath))
                     throw new FileNotFoundException("MacApp entitlements file was not found.", entitlementsPath);
                 signArguments.Add("--entitlements");
@@ -294,8 +294,8 @@ public sealed partial class DotNetPublishPipelineRunner
         if (string.IsNullOrWhiteSpace(options.IconPath))
             return null;
 
-        string sourceIcon = ResolvePath(plan.ProjectRoot, options.IconPath!);
-        EnsurePathWithinRoot(plan.ProjectRoot, sourceIcon, $"MacApp installer '{installerId}' icon source");
+        string sourceIcon = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, options.IconPath!);
+        DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, sourceIcon, $"MacApp installer '{installerId}' icon source");
         if (!File.Exists(sourceIcon))
             throw new FileNotFoundException("MacApp icon was not found.", sourceIcon);
         string destinationIcon = Path.Combine(resourcesPath, "AppIcon.icns");

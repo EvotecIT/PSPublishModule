@@ -40,7 +40,7 @@ public sealed class PowerForgeBundlePostProcessService
         var bundleRoot = ResolveBundleRoot(request.BundleRoot);
 
         if (!request.AllowOutputOutsideProjectRoot)
-            DotNetPublishPipelineRunner.EnsurePathWithinRoot(projectRoot, bundleRoot, "BundleRoot");
+            DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, bundleRoot, "BundleRoot");
 
         var createdUtc = DateTimeOffset.UtcNow.ToString("o");
         var tokens = BuildTokens(request, projectRoot, bundleRoot, createdUtc);
@@ -124,8 +124,8 @@ public sealed class PowerForgeBundlePostProcessService
             if (rule is null || string.IsNullOrWhiteSpace(rule.Path))
                 continue;
 
-            var rootPath = DotNetPublishPipelineRunner.ResolvePath(bundleRoot, DotNetPublishPipelineRunner.ApplyTemplate(rule.Path!, tokens));
-            DotNetPublishPipelineRunner.EnsurePathWithinRoot(bundleRoot, rootPath, $"Bundle '{bundleId ?? string.Empty}' archive path");
+            var rootPath = DotNetPublishPaths.ResolvePath(bundleRoot, DotNetPublishPipelineRunner.ApplyTemplate(rule.Path!, tokens));
+            DotNetPublishPaths.EnsurePathWithinRoot(bundleRoot, rootPath, $"Bundle '{bundleId ?? string.Empty}' archive path");
 
             if (!Directory.Exists(rootPath))
             {
@@ -152,7 +152,7 @@ public sealed class PowerForgeBundlePostProcessService
                     archiveName += ".zip";
 
                 var archivePath = Path.Combine(Path.GetDirectoryName(directory)!, archiveName);
-                DotNetPublishPipelineRunner.EnsurePathWithinRoot(bundleRoot, archivePath, $"Bundle '{bundleId ?? string.Empty}' archive output path");
+                DotNetPublishPaths.EnsurePathWithinRoot(bundleRoot, archivePath, $"Bundle '{bundleId ?? string.Empty}' archive output path");
 
                 if (File.Exists(archivePath))
                     File.Delete(archivePath);
@@ -210,14 +210,14 @@ public sealed class PowerForgeBundlePostProcessService
         if (normalizedPattern.Length == 0)
             return Array.Empty<string>();
 
-        var exactPath = DotNetPublishPipelineRunner.ResolvePath(bundleRoot, normalizedPattern);
+        var exactPath = DotNetPublishPaths.ResolvePath(bundleRoot, normalizedPattern);
         if ((File.Exists(exactPath) || Directory.Exists(exactPath)) && PathContainment.IsWithin(bundleRoot, exactPath))
             return new[] { exactPath };
 
         return Directory.EnumerateFileSystemEntries(bundleRoot, "*", SearchOption.AllDirectories)
             .Where(path =>
             {
-                var relative = DotNetPublishPipelineRunner.GetRelativePath(bundleRoot, path).Replace('\\', '/');
+                var relative = DotNetPublishPaths.GetRelativePath(bundleRoot, path).Replace('\\', '/');
                 return PatternMatches(relative, normalizedPattern);
             })
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -246,8 +246,8 @@ public sealed class PowerForgeBundlePostProcessService
         if (metadata is null || string.IsNullOrWhiteSpace(metadata.Path))
             return null;
 
-        var metadataPath = DotNetPublishPipelineRunner.ResolvePath(bundleRoot, DotNetPublishPipelineRunner.ApplyTemplate(metadata.Path!, tokens));
-        DotNetPublishPipelineRunner.EnsurePathWithinRoot(bundleRoot, metadataPath, $"Bundle '{request.BundleId ?? string.Empty}' metadata path");
+        var metadataPath = DotNetPublishPaths.ResolvePath(bundleRoot, DotNetPublishPipelineRunner.ApplyTemplate(metadata.Path!, tokens));
+        DotNetPublishPaths.EnsurePathWithinRoot(bundleRoot, metadataPath, $"Bundle '{request.BundleId ?? string.Empty}' metadata path");
         Directory.CreateDirectory(Path.GetDirectoryName(metadataPath)!);
 
         var payload = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);

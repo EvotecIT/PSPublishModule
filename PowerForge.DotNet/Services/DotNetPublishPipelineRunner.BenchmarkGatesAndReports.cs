@@ -242,7 +242,7 @@ public sealed partial class DotNetPublishPipelineRunner
         try
         {
             if (!plan.AllowManifestOutsideProjectRoot)
-                EnsurePathWithinRoot(plan.ProjectRoot, reportPath, "RunReportPath");
+                DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, reportPath, "RunReportPath");
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath))!);
             var report = BuildRunReport(result, steps, runStartedUtc, runDuration);
@@ -273,7 +273,7 @@ public sealed partial class DotNetPublishPipelineRunner
         try
         {
             if (!plan.AllowManifestOutsideProjectRoot)
-                EnsurePathWithinRoot(plan.ProjectRoot, reportPath, "RunReportMarkdownPath");
+                DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, reportPath, "RunReportMarkdownPath");
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(reportPath))!);
             var report = BuildRunReport(result, steps, runStartedUtc, runDuration);

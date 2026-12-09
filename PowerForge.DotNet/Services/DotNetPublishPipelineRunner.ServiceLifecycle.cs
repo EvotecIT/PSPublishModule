@@ -56,7 +56,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (package is null)
             throw new ArgumentNullException(nameof(package));
 
-        if (!IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
         {
             HandlePolicy(
                 lifecycle.OnUnsupportedPlatform,
@@ -75,8 +75,8 @@ public sealed partial class DotNetPublishPipelineRunner
         if (string.IsNullOrWhiteSpace(serviceName))
             throw new InvalidOperationException("Service lifecycle requires a non-empty service name.");
 
-        var executableFullPath = ResolvePath(outputDir, package.ExecutablePath);
-        EnsurePathWithinRoot(outputDir, executableFullPath, $"Service executable path for '{serviceName}'");
+        var executableFullPath = DotNetPublishPaths.ResolvePath(outputDir, package.ExecutablePath);
+        DotNetPublishPaths.EnsurePathWithinRoot(outputDir, executableFullPath, $"Service executable path for '{serviceName}'");
         if (!File.Exists(executableFullPath))
             throw new FileNotFoundException($"Service executable not found: {executableFullPath}", executableFullPath);
 
@@ -125,7 +125,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (!lifecycle.Enabled || lifecycle.Mode != DotNetPublishServiceLifecycleMode.InlineRebuild) return;
 
         var serviceName = ResolveServiceLifecycleName(targetName, service.ServiceName);
-        if (!IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
         {
             HandlePolicy(
                 lifecycle.OnUnsupportedPlatform,
@@ -159,7 +159,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (!lifecycle.Enabled || lifecycle.Mode != DotNetPublishServiceLifecycleMode.InlineRebuild) return;
 
         var serviceName = ResolveServiceLifecycleName(null, package.ServiceName);
-        if (!IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
         {
             HandlePolicy(
                 lifecycle.OnUnsupportedPlatform,
@@ -177,8 +177,8 @@ public sealed partial class DotNetPublishPipelineRunner
         var timeoutSeconds = lifecycle.StopTimeoutSeconds <= 0 ? 30 : lifecycle.StopTimeoutSeconds;
         if (lifecycle.Install)
         {
-            var executableFullPath = ResolvePath(outputDir, package.ExecutablePath);
-            EnsurePathWithinRoot(outputDir, executableFullPath, $"Service executable path for '{serviceName}'");
+            var executableFullPath = DotNetPublishPaths.ResolvePath(outputDir, package.ExecutablePath);
+            DotNetPublishPaths.EnsurePathWithinRoot(outputDir, executableFullPath, $"Service executable path for '{serviceName}'");
             if (!File.Exists(executableFullPath))
                 throw new FileNotFoundException($"Service executable not found: {executableFullPath}", executableFullPath);
 
@@ -201,7 +201,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (lifecycle.Verify)
         {
             VerifyService(outputDir, serviceName, lifecycle.Start, lifecycle);
-            var executableFullPath = ResolvePath(outputDir, package.ExecutablePath);
+            var executableFullPath = DotNetPublishPaths.ResolvePath(outputDir, package.ExecutablePath);
             VerifyServiceHealthChecks(serviceName, outputDir, executableFullPath, lifecycle);
         }
     }

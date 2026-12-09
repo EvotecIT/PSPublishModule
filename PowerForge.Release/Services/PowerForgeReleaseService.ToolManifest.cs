@@ -149,7 +149,7 @@ internal sealed partial class PowerForgeReleaseService
 
     private static void VerifyNativePowerForgeSigner(ZipArchiveEntry entry, string directory, DotNetPublishSignOptions sign)
     {
-        if (!DotNetPublishPipelineRunner.IsWindows())
+        if (!DotNetPublishPaths.IsWindows())
             throw new InvalidOperationException("Verify signed Windows native PowerForge archives on a Windows host.");
         var path = Path.Combine(directory, entry.Name);
         entry.ExtractToFile(path, overwrite: true);

@@ -96,7 +96,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string[] changedDuringRun = localChangesAtStart
             .FindChangedSince(trackedSourceChanges.Concat(untrackedSourceFiles), trackedGeneratedPaths)
             .Concat(newUntrackedProjectFiles)
-            .Distinct(IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .Distinct(DotNetPublishPaths.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
         if (changedDuringRun.Length == 0)
             return;
@@ -114,10 +114,10 @@ public sealed partial class DotNetPublishPipelineRunner
         IEnumerable<string> generatedPaths,
         SourceDirtyScope dirtyScope)
     {
-        StringComparer comparer = IsWindows()
+        StringComparer comparer = DotNetPublishPaths.IsWindows()
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
-        StringComparison comparison = IsWindows()
+        StringComparison comparison = DotNetPublishPaths.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         var verifiedPaths = new HashSet<string>(

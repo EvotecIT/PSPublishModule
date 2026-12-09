@@ -29,7 +29,7 @@ internal sealed class SourceTreeLocalChanges
         Paths = fingerprints.Keys.OrderBy(static path => path, PathComparer).ToArray();
     }
 
-    internal static StringComparer PathComparer { get; } = DotNetPublishPipelineRunner.IsWindows()
+    internal static StringComparer PathComparer { get; } = DotNetPublishPaths.IsWindows()
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal;
 
@@ -195,7 +195,7 @@ internal sealed class SourceTreeLocalChanges
     }
 
     internal static string NormalizeGitPath(string path)
-        => DotNetPublishPipelineRunner.IsWindows() ? path.Replace('\\', '/') : path;
+        => DotNetPublishPaths.IsWindows() ? path.Replace('\\', '/') : path;
 
     private static string Fingerprint(string fullPath)
     {

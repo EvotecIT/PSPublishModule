@@ -8,7 +8,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string gitRoot,
         IEnumerable<string> buildInputs)
     {
-        StringComparer comparer = IsWindows()
+        StringComparer comparer = DotNetPublishPaths.IsWindows()
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
         string fullGitRoot = Path.GetFullPath(gitRoot);
@@ -83,7 +83,7 @@ public sealed partial class DotNetPublishPipelineRunner
         repositoryRoot = string.Empty;
         string current = NormalizeBuildInputPathRoot(inputDirectory);
         string outerRoot = NormalizeBuildInputPathRoot(outerGitRoot);
-        StringComparison comparison = IsWindows()
+        StringComparison comparison = DotNetPublishPaths.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         var traversed = new List<string>();
