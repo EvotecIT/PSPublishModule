@@ -42,7 +42,7 @@ public sealed partial class ModulePublisher
     }
 
     /// <summary>
-    /// Creates a new publisher that can also publish GitHub releases, for example with <see cref="GitHubReleasePublisher"/>.
+    /// Creates a new publisher that can also publish GitHub releases, for example with <c>GitHubReleasePublisher</c> from the PowerForge.Integrations package.
     /// </summary>
     public ModulePublisher(ILogger logger, IPowerShellRunner runner, IGitHubReleasePublisher gitHubPublisher)
         : this(logger, runner, client: null, gitHubPublisher: gitHubPublisher ?? throw new ArgumentNullException(nameof(gitHubPublisher)))
