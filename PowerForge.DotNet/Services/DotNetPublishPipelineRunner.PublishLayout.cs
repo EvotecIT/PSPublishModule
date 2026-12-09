@@ -154,6 +154,18 @@ public sealed partial class DotNetPublishPipelineRunner
         }
         catch { /* best effort */ }
     }
+    internal static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch
+        {
+            // A temporary index contains no repository content or secrets and can be reclaimed later.
+        }
+    }
+
 
     private void TryRenameMainExecutable(
         string publishDir,

@@ -142,7 +142,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
             File.WriteAllText(output, "signed-release-a");
 
             var exception = Assert.Throws<InvalidOperationException>(() =>
-                DotNetPublishPipelineRunner.EnsureVersionedOutputDoesNotExist(
+                MsiVersionStateLedger.EnsureVersionedOutputDoesNotExist(
                     root,
                     "SyncSE-26.6.9677-win-x64",
                     "26.6.9677",
@@ -166,7 +166,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
         {
             File.WriteAllText(Path.Combine(root, "app-1.0.1.msi"), "existing");
 
-            DotNetPublishPipelineRunner.EnsureVersionedOutputDoesNotExist(
+            MsiVersionStateLedger.EnsureVersionedOutputDoesNotExist(
                 root,
                 "app-1.0.1",
                 "1.0.1",
@@ -186,7 +186,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
         try
         {
             File.WriteAllText(Path.Combine(root, "app-1.0.1.msi"), "existing");
-            using var first = DotNetPublishPipelineRunner.ReserveVersionedOutput(
+            using var first = MsiVersionStateLedger.ReserveVersionedOutput(
                 root,
                 "app-1.0.1",
                 "1.0.1",
@@ -195,7 +195,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
                 "publisher-a");
 
             var exception = Assert.Throws<InvalidOperationException>(() =>
-                DotNetPublishPipelineRunner.ReserveVersionedOutput(
+                MsiVersionStateLedger.ReserveVersionedOutput(
                     root,
                     "app-1.0.1",
                     "1.0.1",
@@ -217,7 +217,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
         var root = CreateTempRoot();
         try
         {
-            using var first = DotNetPublishPipelineRunner.ReserveVersionedOutput(
+            using var first = MsiVersionStateLedger.ReserveVersionedOutput(
                 root,
                 "app-1.0.1",
                 "1.0.1",
@@ -226,7 +226,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
                 "publisher-a");
 
             var exception = Assert.Throws<InvalidOperationException>(() =>
-                DotNetPublishPipelineRunner.ReserveVersionedOutput(
+                MsiVersionStateLedger.ReserveVersionedOutput(
                     root,
                     "app-1.0.1",
                     "1.0.1",
@@ -264,7 +264,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
                     start.Wait();
                     try
                     {
-                        DotNetPublishPipelineRunner.ReserveMsiVersionState(
+                        MsiVersionStateLedger.ReserveMsiVersionState(
                             version,
                             "concurrency test",
                             owner);
@@ -309,27 +309,27 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
                 AllowOutputOverwrite = true
             };
 
-            DotNetPublishPipelineRunner.ReserveMsiVersionState(
+            MsiVersionStateLedger.ReserveMsiVersionState(
                 version,
                 "overwrite test",
                 "publisher-a",
                 allowOutputOverwrite: true);
 
             var exception = Assert.Throws<InvalidOperationException>(() =>
-                DotNetPublishPipelineRunner.ReserveMsiVersionState(
+                MsiVersionStateLedger.ReserveMsiVersionState(
                     version,
                     "overwrite test",
                     "publisher-b",
                     allowOutputOverwrite: true));
             Assert.Contains("already reserved by another publish", exception.Message, StringComparison.Ordinal);
 
-            Assert.True(DotNetPublishPipelineRunner.ReleaseMsiVersionStateReservation(version, "publisher-a"));
-            DotNetPublishPipelineRunner.ReserveMsiVersionState(
+            Assert.True(MsiVersionStateLedger.ReleaseMsiVersionStateReservation(version, "publisher-a"));
+            MsiVersionStateLedger.ReserveMsiVersionState(
                 version,
                 "overwrite retry",
                 "publisher-b",
                 allowOutputOverwrite: true);
-            Assert.True(DotNetPublishPipelineRunner.ReleaseMsiVersionStateReservation(version, "publisher-b"));
+            Assert.True(MsiVersionStateLedger.ReleaseMsiVersionStateReservation(version, "publisher-b"));
 
             string state = File.ReadAllText(statePath);
             Assert.Contains("\"LastPatch\": 101", state, StringComparison.Ordinal);
@@ -375,7 +375,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
             var plan = runner.Plan(spec, null);
             var version = Assert.Single(plan.MsiVersions.Values);
             const string reservationOwner = "publisher-run-cleanup";
-            DotNetPublishPipelineRunner.ReserveMsiVersionState(
+            MsiVersionStateLedger.ReserveMsiVersionState(
                 version,
                 "run cleanup test",
                 reservationOwner,
@@ -420,10 +420,10 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
                 },
                 Steps = Array.Empty<DotNetPublishStep>()
             };
-            var ownerA = DotNetPublishPipelineRunner.CreateMsiReservationOwner();
-            var ownerB = DotNetPublishPipelineRunner.CreateMsiReservationOwner();
+            var ownerA = MsiVersionStateLedger.CreateMsiReservationOwner();
+            var ownerB = MsiVersionStateLedger.CreateMsiReservationOwner();
             Assert.NotEqual(ownerA, ownerB);
-            DotNetPublishPipelineRunner.ReserveMsiVersionState(
+            MsiVersionStateLedger.ReserveMsiVersionState(
                 version,
                 "first run",
                 ownerA,
@@ -434,7 +434,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
 
             Assert.True(otherRun.Succeeded);
             Assert.Contains($"\"ReservationOwner\": \"{ownerA}\"", File.ReadAllText(statePath), StringComparison.Ordinal);
-            Assert.True(DotNetPublishPipelineRunner.ReleaseMsiVersionStateReservation(version, ownerA));
+            Assert.True(MsiVersionStateLedger.ReleaseMsiVersionStateReservation(version, ownerA));
         }
         finally
         {
@@ -563,7 +563,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
             const string reservationOwner = "shared-release-owner";
             foreach (var version in versions)
             {
-                DotNetPublishPipelineRunner.ReserveMsiVersionState(
+                MsiVersionStateLedger.ReserveMsiVersionState(
                     version,
                     "shared release group test",
                     reservationOwner);
@@ -571,7 +571,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
 
             var state = File.ReadAllText(versions[0].StatePath!);
             Assert.Contains($"\"ReservationOwner\": \"{reservationOwner}\"", state, StringComparison.Ordinal);
-            Assert.True(DotNetPublishPipelineRunner.ReleaseMsiVersionStateReservation(versions[0], reservationOwner));
+            Assert.True(MsiVersionStateLedger.ReleaseMsiVersionStateReservation(versions[0], reservationOwner));
         }
         finally
         {
@@ -1033,7 +1033,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
     public void VersionedMsiOutput_RequiresUnambiguousTarget(string? outputDirectory, string? outputName)
     {
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            DotNetPublishPipelineRunner.EnsureVersionedOutputDoesNotExist(
+            MsiVersionStateLedger.EnsureVersionedOutputDoesNotExist(
                 outputDirectory,
                 outputName,
                 "1.0.1",
@@ -3056,20 +3056,9 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
         DotNetPublishInstallerPlan installer,
         DotNetPublishStep step)
     {
-        var runner = new DotNetPublishPipelineRunner(new NullLogger());
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod("ResolveMsiVersion", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(method);
+        var resolved = MsiVersionAuthority.ResolveMsiVersion(new NullLogger(), plan, installer, step);
 
-        var raw = method!.Invoke(runner, new object?[] { plan, installer, step, null });
-        Assert.NotNull(raw);
-
-        var t = raw!.GetType();
-        var version = t.GetProperty("Version", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(raw) as string;
-        var propertyName = t.GetProperty("PropertyName", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(raw) as string;
-        var patchObj = t.GetProperty("Patch", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(raw);
-        var statePath = t.GetProperty("StatePath", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(raw) as string;
-
-        return (version, propertyName, patchObj as int?, statePath);
+        return (resolved.Version, resolved.PropertyName, resolved.Patch, resolved.StatePath);
     }
 
     private static (string? Path, string? PropertyName, string? ClientId) InvokeResolveInstallerClientLicense(

@@ -20,7 +20,7 @@ public sealed partial class DotNetPublishPipelineRunner
         DotNetPublishPlan plan,
         IDotNetPublishProgressReporter? progress,
         CancellationToken cancellationToken)
-        => RunWithReservationOwner(plan, progress, CreateMsiReservationOwner(), cancellationToken);
+        => RunWithReservationOwner(plan, progress, MsiVersionStateLedger.CreateMsiReservationOwner(), cancellationToken);
 
     internal DotNetPublishResult RunWithReservationOwner(
         DotNetPublishPlan plan,
@@ -82,7 +82,7 @@ public sealed partial class DotNetPublishPipelineRunner
             plannedPublishGeneratedPaths = DotNetPublishPaths.ResolvePlannedPublishGeneratedPaths(plan);
             ValidateExplicitDotNetEnvironmentVariables(plan.EnvironmentVariables);
             ValidateNativeAotEnvironmentVariables(plan);
-            ValidateTrackedGeneratedProvenancePaths(plan);
+            MsiVersionStateLedger.ValidateTrackedGeneratedProvenancePaths(plan);
             ActiveNativeAotPublish.Value = PlanUsesNativeAot(plan);
             ActiveStrictDotNetEnvironment.Value = UsesExplicitNoBuildPublish(plan) ||
                 (plan.Targets ?? Array.Empty<DotNetPublishTargetPlan>())
@@ -90,9 +90,9 @@ public sealed partial class DotNetPublishPipelineRunner
             if ((plan.Steps ?? Array.Empty<DotNetPublishStep>())
                 .Any(step => step.Kind == DotNetPublishStepKind.Manifest))
             {
-                cleanTrackedGeneratedProvenanceState = CaptureCleanTrackedGeneratedProvenanceState(
+                cleanTrackedGeneratedProvenanceState = MsiVersionStateLedger.CaptureCleanTrackedGeneratedProvenanceState(
                     plan.ProjectRoot,
-                    EnumerateTrackedGeneratedProvenancePaths(
+                    MsiVersionStateLedger.EnumerateTrackedGeneratedProvenancePaths(
                         plan,
                         Array.Empty<DotNetPublishMsiBuildResult>()));
             }
@@ -286,7 +286,7 @@ public sealed partial class DotNetPublishPipelineRunner
                             ValidateManifestProvenance(
                                 manifestProvenanceLease,
                                 sharedPublishProvenance,
-                                GetVerifiedMsiVersionStateWrites(
+                                MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                                     plan.ProjectRoot,
                                     cleanTrackedGeneratedProvenanceState,
                                     msiReservationOwner));
@@ -296,7 +296,7 @@ public sealed partial class DotNetPublishPipelineRunner
                             ValidateManifestProvenance(
                                 manifestProvenanceLease,
                                 sharedPublishProvenance,
-                                GetVerifiedMsiVersionStateWrites(
+                                MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                                     plan.ProjectRoot,
                                     cleanTrackedGeneratedProvenanceState,
                                     msiReservationOwner));
@@ -323,7 +323,7 @@ public sealed partial class DotNetPublishPipelineRunner
                             ValidateManifestProvenance(
                                 manifestProvenanceLease,
                                 sharedPublishProvenance,
-                                GetVerifiedMsiVersionStateWrites(
+                                MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                                     plan.ProjectRoot,
                                     cleanTrackedGeneratedProvenanceState,
                                     msiReservationOwner)
@@ -443,7 +443,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 manifestProvenanceLease?.Dispose();
                 foreach (var version in plan.MsiVersions.Values)
                 {
-                    if (!ReleaseMsiVersionStateReservation(version, msiReservationOwner))
+                    if (!MsiVersionStateLedger.ReleaseMsiVersionStateReservation(version, msiReservationOwner))
                     {
                         _logger.Warn(
                             $"MSI version reservation for '{version.Version}' in '{version.StatePath}' " +
@@ -505,7 +505,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     }
                     finally
                     {
-                        ClearMsiVersionStateWrites(msiReservationOwner);
+                        MsiVersionStateLedger.ClearMsiVersionStateWrites(msiReservationOwner);
                         _cancellationToken.Value = previousCancellationToken;
                         ActiveDotNetExecutablePath.Value = previousDotNetExecutablePath;
                         ActiveDotNetExecutableSha256.Value = previousDotNetExecutableSha256;

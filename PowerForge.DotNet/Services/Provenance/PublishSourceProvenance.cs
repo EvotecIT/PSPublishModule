@@ -42,7 +42,7 @@ internal static partial class PublishSourceProvenance
             && !string.IsNullOrWhiteSpace(msiReservationOwner);
         if (hasWriterContext && trackedStatus is not null)
         {
-            trackedGeneratedPaths = GetVerifiedMsiVersionStateWrites(
+            trackedGeneratedPaths = MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                 projectRoot,
                 cleanTrackedGeneratedProvenanceState!,
                 msiReservationOwner!,

@@ -2235,7 +2235,7 @@ public sealed partial class DotNetPublishPipelineRunner
             AllowOutputOutsideProjectRoot = allowOutputOutsideProjectRoot,
             Configuration = configuration
         };
-        var plannedStates = new Dictionary<string, MsiVersionState>(MsiVersionCoordinationKeyComparer.Instance);
+        var plannedStates = new Dictionary<string, MsiVersionStateLedger.MsiVersionState>(MsiVersionCoordinationKeyComparer.Instance);
         var releaseGroups = new Dictionary<string, MsiReleaseGroupPlan>(StringComparer.OrdinalIgnoreCase);
         var authorityReleaseGroups = new List<MsiVersionAuthorityUsage>();
         var statePathAuthorities = new List<MsiVersionAuthorityUsage>();
@@ -2264,10 +2264,10 @@ public sealed partial class DotNetPublishPipelineRunner
                         ? null
                         : installer.Versioning!.ReleaseGroup!.Trim();
                     var isFirstPlanForInstallerInReleaseGroup = false;
-                    MsiVersionResolution resolved;
+                    MsiVersionAuthority.MsiVersionResolution resolved;
                     if (string.IsNullOrWhiteSpace(releaseGroup))
                     {
-                        resolved = ResolveMsiVersion(probePlan, installer, step, plannedStates);
+                        resolved = MsiVersionAuthority.ResolveMsiVersion(_logger, probePlan, installer, step, plannedStates);
                     }
                     else
                     {
@@ -2288,7 +2288,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         }
                         else
                         {
-                            resolved = ResolveMsiVersion(probePlan, installer, step, plannedStates);
+                            resolved = MsiVersionAuthority.ResolveMsiVersion(_logger, probePlan, installer, step, plannedStates);
                             releaseGroups[normalizedGroup] = new MsiReleaseGroupPlan(
                                 installer.Id,
                                 compatibility,
@@ -2333,12 +2333,12 @@ public sealed partial class DotNetPublishPipelineRunner
                             authorityReleaseGroups.Add(new MsiVersionAuthorityUsage(resolved, authorityOwner));
                     }
 
-                    var key = BuildMsiVersionKey(installer.Id, target.Name, combo.Framework, combo.Runtime, combo.Style);
+                    var key = MsiVersionAuthority.BuildMsiVersionKey(installer.Id, target.Name, combo.Framework, combo.Runtime, combo.Style);
                     versions[key] = new DotNetPublishMsiVersionPlan
                     {
                         Version = resolved.Version!,
                         VersionPropertyName = resolved.PropertyName,
-                        AssemblyVersion = BuildFourPartVersion(resolved.Version!),
+                        AssemblyVersion = MsiVersionAuthority.BuildFourPartVersion(resolved.Version!),
                         Patch = resolved.Patch,
                         StatePath = resolved.StatePath,
                         Authority = resolved.Authority,
@@ -2362,14 +2362,14 @@ public sealed partial class DotNetPublishPipelineRunner
                                 "or Versioning.AuthorityKey so every completed output has an authoritative version to reuse.");
                         }
 
-                        var candidateState = new MsiVersionState
+                        var candidateState = new MsiVersionStateLedger.MsiVersionState
                         {
                             LastPatch = resolved.Patch.Value,
                             Version = resolved.Version!,
                             UpdatedUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
                         };
                         plannedStates.TryGetValue(resolved.CoordinationKey!, out var currentState);
-                        plannedStates[resolved.CoordinationKey!] = SelectLatestMsiVersionState(currentState, candidateState)!;
+                        plannedStates[resolved.CoordinationKey!] = MsiVersionAuthority.SelectLatestMsiVersionState(currentState, candidateState)!;
                     }
                 }
             }
@@ -2406,7 +2406,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     throw new InvalidOperationException(
                         $"Installer '{installer.Id}' cannot share its release version because source publish target '{installer.PrepareFromTarget}' was not found.");
                 DotNetPublishMsiVersionPlan[] sourcePlans = sourceTarget.Combinations
-                    .Select(combination => FindResolvedMsiVersion(
+                    .Select(combination => MsiVersionAuthority.FindResolvedMsiVersion(
                         lookupPlan,
                         installer.Id,
                         installer.PrepareFromTarget,
@@ -2420,12 +2420,12 @@ public sealed partial class DotNetPublishPipelineRunner
                     throw new InvalidOperationException(
                         $"Installer '{installer.Id}' cannot share its release version because its source publish target did not resolve a version plan.");
                 DotNetPublishMsiVersionPlan source = sourcePlans[0];
-                string? sourceCoordinationKey = BuildMsiVersionCoordinationKey(source);
+                string? sourceCoordinationKey = MsiVersionAuthority.BuildMsiVersionCoordinationKey(source);
                 if (sourcePlans.Skip(1).Any(candidate =>
                     !string.Equals(candidate.Version, source.Version, StringComparison.OrdinalIgnoreCase) ||
                     !string.Equals(candidate.AssemblyVersion, source.AssemblyVersion, StringComparison.OrdinalIgnoreCase) ||
                     !MsiVersionCoordinationKeyComparer.Instance.Equals(
-                        BuildMsiVersionCoordinationKey(candidate),
+                        MsiVersionAuthority.BuildMsiVersionCoordinationKey(candidate),
                         sourceCoordinationKey)))
                 {
                     throw new InvalidOperationException(
@@ -2444,7 +2444,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     DotNetPublishMsiVersionPlan[] primaryVersions = installerPlans
                         .Where(owner => owner.Versioning is { Enabled: true, ApplyToPublish: true } &&
                                         string.Equals(owner.PrepareFromTarget, additionalTarget.Name, StringComparison.OrdinalIgnoreCase))
-                        .Select(owner => FindResolvedMsiVersion(
+                        .Select(owner => MsiVersionAuthority.FindResolvedMsiVersion(
                             lookupPlan,
                             owner.Id,
                             additionalTarget.Name,
@@ -2475,7 +2475,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     }
                     companionVersions[companionKey] = source;
 
-                    string key = BuildMsiVersionKey(
+                    string key = MsiVersionAuthority.BuildMsiVersionKey(
                         installer.Id,
                         additionalTarget.Name,
                         combination.Framework,
@@ -2500,8 +2500,8 @@ public sealed partial class DotNetPublishPipelineRunner
         => string.Equals(first.Version, second.Version, StringComparison.OrdinalIgnoreCase)
            && string.Equals(first.AssemblyVersion, second.AssemblyVersion, StringComparison.OrdinalIgnoreCase)
            && MsiVersionCoordinationKeyComparer.Instance.Equals(
-               BuildMsiVersionCoordinationKey(first),
-               BuildMsiVersionCoordinationKey(second));
+               MsiVersionAuthority.BuildMsiVersionCoordinationKey(first),
+               MsiVersionAuthority.BuildMsiVersionCoordinationKey(second));
 
     private static DotNetPublishMsiVersionPlan CloneMsiVersionPlan(DotNetPublishMsiVersionPlan source) => new()
     {
@@ -2525,22 +2525,22 @@ public sealed partial class DotNetPublishPipelineRunner
     {
         var versioning = installer.Versioning
             ?? throw new InvalidOperationException($"Installer '{installer.Id}' has no MSI version policy.");
-        var tokens = BuildMsiVersionTemplateTokens(plan, installer, step);
+        var tokens = MsiVersionAuthority.BuildMsiVersionTemplateTokens(plan, installer, step);
         var statePath = versioning.Monotonic
-            ? ResolveMsiVersionStatePath(plan, installer, tokens)
+            ? MsiVersionAuthority.ResolveMsiVersionStatePath(plan, installer, tokens)
             : string.Empty;
         var authorityKey = versioning.Authority == DotNetPublishMsiVersionAuthorityKind.GitTags
-            ? NormalizeMsiGitRefPath(
+            ? MsiVersionAuthority.NormalizeMsiGitRefPath(
                 ApplyTemplate(
                     string.IsNullOrWhiteSpace(versioning.AuthorityKey) ? installer.Id : versioning.AuthorityKey!,
                     tokens),
                 "MSI version authority key")
             : string.Empty;
         var remote = versioning.Authority == DotNetPublishMsiVersionAuthorityKind.GitTags
-            ? NormalizeMsiGitRemote(versioning.GitRemote)
+            ? MsiVersionAuthority.NormalizeMsiGitRemote(versioning.GitRemote)
             : string.Empty;
         var tagPrefix = versioning.Authority == DotNetPublishMsiVersionAuthorityKind.GitTags
-            ? NormalizeMsiGitRefPath(versioning.GitTagPrefix, "MSI version Git tag prefix", "powerforge-msi")
+            ? MsiVersionAuthority.NormalizeMsiGitRefPath(versioning.GitTagPrefix, "MSI version Git tag prefix", "powerforge-msi")
             : string.Empty;
         var floorDate = string.Empty;
         if (!string.IsNullOrWhiteSpace(versioning.FloorDateUtc))
@@ -2621,12 +2621,12 @@ public sealed partial class DotNetPublishPipelineRunner
         public string InstallerId { get; }
         public HashSet<string> InstallerIds { get; }
         public MsiReleaseGroupCompatibility Compatibility { get; }
-        public MsiVersionResolution Resolution { get; }
+        public MsiVersionAuthority.MsiVersionResolution Resolution { get; }
 
         public MsiReleaseGroupPlan(
             string installerId,
             MsiReleaseGroupCompatibility compatibility,
-            MsiVersionResolution resolution)
+            MsiVersionAuthority.MsiVersionResolution resolution)
         {
             InstallerId = installerId;
             InstallerIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { installerId };
@@ -2642,7 +2642,7 @@ public sealed partial class DotNetPublishPipelineRunner
         public string ReleaseGroup { get; }
         public string? StatePath { get; }
 
-        public MsiVersionAuthorityUsage(MsiVersionResolution resolution, string releaseGroup)
+        public MsiVersionAuthorityUsage(MsiVersionAuthority.MsiVersionResolution resolution, string releaseGroup)
         {
             Authority = resolution.Authority;
             CoordinationKey = resolution.CoordinationKey!;
@@ -2650,7 +2650,7 @@ public sealed partial class DotNetPublishPipelineRunner
             StatePath = resolution.StatePath;
         }
 
-        public bool Matches(MsiVersionResolution resolution)
+        public bool Matches(MsiVersionAuthority.MsiVersionResolution resolution)
         {
             if (Authority != resolution.Authority || string.IsNullOrWhiteSpace(resolution.CoordinationKey))
                 return false;

@@ -892,7 +892,7 @@ internal sealed partial class PowerForgeReleaseService
                         }
 
                         IncludeReleaseOutputsInSourceGuard(request, dotNetPlan.ProjectRoot,
-                            DotNetPublishPipelineRunner.EnumerateGeneratedProvenancePaths(
+                            MsiVersionStateLedger.EnumerateGeneratedProvenancePaths(
                                 dotNetPlan, dotNetTools.Artefacts, dotNetTools.StorePackages, dotNetTools.MsiBuilds),
                             dotNetTools.Artefacts.Select(static artefact => artefact.ZipPath)
                                 .Concat(new[] { dotNetTools.ManifestJsonPath, dotNetTools.ManifestTextPath, dotNetTools.ChecksumsPath,

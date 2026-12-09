@@ -290,7 +290,7 @@ public sealed partial class DotNetPublishPipelineRunner
             .ToList();
         var provenance = verifiedSourceProvenance ?? PublishSourceProvenance.ReadSourceProvenance(
             plan.ProjectRoot,
-            EnumerateGeneratedProvenancePaths(
+            MsiVersionStateLedger.EnumerateGeneratedProvenancePaths(
                 plan,
                 orderedArtefacts,
                 orderedStorePackages,
@@ -671,7 +671,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return metadata.Length == 0 ? null : metadata;
     }
 
-    private static IEnumerable<string> EnumerateStorePackageFiles(DotNetPublishStorePackageResult store)
+    internal static IEnumerable<string> EnumerateStorePackageFiles(DotNetPublishStorePackageResult store)
     {
         return EnumerateExistingFiles((store.OutputFiles ?? Array.Empty<string>())
             .Concat(store.UploadFiles ?? Array.Empty<string>())

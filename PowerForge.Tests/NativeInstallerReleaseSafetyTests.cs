@@ -110,7 +110,7 @@ public sealed class NativeInstallerReleaseSafetyTests
     [InlineData("studio.msi", "studio", "net10.0", "win|x64")]
     public void MsiVersionKey_RejectsDelimitersInEveryComponent(string installerId, string target, string framework, string runtime)
     {
-        Assert.Throws<ArgumentException>(() => DotNetPublishPipelineRunner.BuildMsiVersionKey(
+        Assert.Throws<ArgumentException>(() => MsiVersionAuthority.BuildMsiVersionKey(
             installerId, target, framework, runtime, DotNetPublishStyle.PortableCompat));
     }
 
@@ -144,7 +144,7 @@ public sealed class NativeInstallerReleaseSafetyTests
             }],
             MsiVersions = new Dictionary<string, DotNetPublishMsiVersionPlan>
             {
-                [DotNetPublishPipelineRunner.BuildMsiVersionKey("studio.msi", "studio", "", "", DotNetPublishStyle.PortableCompat)] =
+                [MsiVersionAuthority.BuildMsiVersionKey("studio.msi", "studio", "", "", DotNetPublishStyle.PortableCompat)] =
                     new() { Version = "0.1.9759" }
             }
         };

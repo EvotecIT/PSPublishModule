@@ -1,9 +1,16 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using static PowerForge.DotNetPublishPipelineRunner;
+using static PowerForge.MsiVersionAuthority;
 
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+/// <summary>
+/// Reserves, records and verifies MSI version state writes and immutable MSI output reservations for a publish run.
+/// </summary>
+internal static class MsiVersionStateLedger
 {
     private static readonly ConcurrentDictionary<string, ConcurrentDictionary<string, MsiVersionStateWrite>>
         MsiVersionStateWrites = new(StringComparer.Ordinal);
@@ -166,7 +173,7 @@ public sealed partial class DotNetPublishPipelineRunner
         }
     }
 
-    private static IEnumerable<string> EnumerateTrackedGeneratedProvenancePaths(
+    internal static IEnumerable<string> EnumerateTrackedGeneratedProvenancePaths(
         DotNetPublishPlan plan,
         IEnumerable<DotNetPublishMsiBuildResult> msiBuilds)
     {
@@ -184,7 +191,7 @@ public sealed partial class DotNetPublishPipelineRunner
             yield return msiBuild.VersionStatePath ?? string.Empty;
     }
 
-    private static void ValidateTrackedGeneratedProvenancePaths(DotNetPublishPlan plan)
+    internal static void ValidateTrackedGeneratedProvenancePaths(DotNetPublishPlan plan)
     {
         foreach (var candidate in EnumerateTrackedGeneratedProvenancePaths(
                      plan,
@@ -458,5 +465,191 @@ public sealed partial class DotNetPublishPipelineRunner
         public void Dispose()
         {
         }
+    }
+
+    internal static void ReserveMsiVersionState(
+        DotNetPublishMsiVersionPlan version,
+        string context,
+        string reservationOwner,
+        bool allowOutputOverwrite = false)
+    {
+        if (version is null || string.IsNullOrWhiteSpace(version.StatePath) || !version.Patch.HasValue)
+            return;
+
+        if (!TryParseMsiVersion(version.Version, out var major, out var minor, out var patch))
+            return;
+
+        Directory.CreateDirectory(Path.GetDirectoryName(version.StatePath!)!);
+        FileStream stateStream;
+        try
+        {
+            stateStream = new FileStream(
+                version.StatePath!,
+                FileMode.OpenOrCreate,
+                FileAccess.ReadWrite,
+                FileShare.None);
+        }
+        catch (IOException ex)
+        {
+            throw new InvalidOperationException(
+                $"MSI version state '{version.StatePath}' is being reserved by another publish.",
+                ex);
+        }
+
+        using (stateStream)
+        {
+            var previous = ReadMsiVersionState(stateStream);
+            if (previous is not null
+                && previous.LastPatch == patch
+                && string.Equals(previous.Version, version.Version, StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(previous.ReservationOwner, reservationOwner, StringComparison.Ordinal))
+                    return;
+
+                if (allowOutputOverwrite && string.IsNullOrWhiteSpace(previous.ReservationOwner))
+                {
+                    var overwriteTransition = WriteMsiVersionState(
+                        stateStream,
+                        patch,
+                        version.Version,
+                        reservationOwner);
+                    RecordMsiVersionStateWrite(
+                        reservationOwner,
+                        version.StatePath!,
+                        overwriteTransition.PreviousContentHash,
+                        overwriteTransition.ContentHash);
+                    return;
+                }
+
+                throw new InvalidOperationException(
+                    $"MSI version '{version.Version}' in state '{version.StatePath}' is already reserved " +
+                    "by another publish. Re-plan or rerun to allocate the next version.");
+            }
+
+            if (ShouldBumpMsiPatch(previous, major, minor, patch))
+            {
+                var previousVersion = string.IsNullOrWhiteSpace(previous?.Version)
+                    ? previous?.LastPatch.ToString(CultureInfo.InvariantCulture)
+                    : previous!.Version;
+                throw new InvalidOperationException(
+                    $"MSI version state '{version.StatePath}' advanced to '{previousVersion}' before {context} could reserve '{version.Version}'. Re-plan or rerun the publish to avoid duplicate MSI versions.");
+            }
+
+            ReserveMsiGitTagVersion(version, context, reservationOwner);
+
+            var transition = WriteMsiVersionState(stateStream, patch, version.Version, reservationOwner);
+            RecordMsiVersionStateWrite(
+                reservationOwner,
+                version.StatePath!,
+                transition.PreviousContentHash,
+                transition.ContentHash);
+        }
+    }
+
+    internal static bool ReleaseMsiVersionStateReservation(
+        DotNetPublishMsiVersionPlan version,
+        string reservationOwner)
+    {
+        if (version is null || string.IsNullOrWhiteSpace(version.StatePath) || !version.Patch.HasValue)
+            return true;
+
+        try
+        {
+            using var stateStream = new FileStream(
+                version.StatePath!,
+                FileMode.Open,
+                FileAccess.ReadWrite,
+                FileShare.None);
+            var current = ReadMsiVersionState(stateStream);
+            if (current is null
+                || current.LastPatch != version.Patch.Value
+                || !string.Equals(current.Version, version.Version, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(current.ReservationOwner, reservationOwner, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            _ = WriteMsiVersionState(stateStream, version.Patch.Value, version.Version, reservationOwner: null);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    internal static MsiVersionState? ReadMsiVersionState(string statePath)
+    {
+        try
+        {
+            if (!File.Exists(statePath)) return null;
+            var json = File.ReadAllText(statePath);
+            return JsonSerializer.Deserialize<MsiVersionState>(
+                json,
+                new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                });
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static MsiVersionState? ReadMsiVersionState(Stream stream)
+    {
+        if (stream.Length == 0)
+            return null;
+
+        stream.Position = 0;
+        return JsonSerializer.Deserialize<MsiVersionState>(
+            stream,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+    }
+
+    private static (string PreviousContentHash, string ContentHash) WriteMsiVersionState(
+        Stream stream,
+        int patch,
+        string version,
+        string? reservationOwner)
+    {
+        stream.Position = 0;
+        var previousContentHash = PublishSourceProvenance.ComputeSha256Hex(stream);
+        var state = new MsiVersionState
+        {
+            LastPatch = patch,
+            Version = version,
+            UpdatedUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
+            ReservationOwner = reservationOwner
+        };
+
+        var json = JsonSerializer.Serialize(state, PowerForgeJson.Report);
+        var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json);
+        stream.SetLength(0);
+        stream.Position = 0;
+        stream.Write(bytes, 0, bytes.Length);
+        stream.Flush();
+        if (stream is FileStream fileStream)
+            fileStream.Flush(flushToDisk: true);
+        return (
+            previousContentHash,
+            PublishSourceProvenance.ComputeSha256Hex(bytes));
+    }
+
+    internal sealed class MsiVersionState
+    {
+        public int LastPatch { get; set; }
+        public string? Version { get; set; }
+        public string? UpdatedUtc { get; set; }
+        public string? ReservationOwner { get; set; }
     }
 }
