@@ -1741,13 +1741,13 @@ public sealed partial class DotNetPublishPipelineRunner
             fileName.Equals("git", StringComparison.OrdinalIgnoreCase))
         {
             if (fileName.Equals("dotnet", StringComparison.OrdinalIgnoreCase) &&
-                (ActiveToolSnapshotScope.Value ||
-                 !string.IsNullOrWhiteSpace(ActiveDotNetExecutablePath.Value)))
+                (DotNetToolchainScope.ActiveToolSnapshotScope ||
+                 !string.IsNullOrWhiteSpace(DotNetToolchainScope.ActiveDotNetExecutablePath)))
             {
                 effectiveFileName = ResolveDotNetChildExecutable("dotnet", workingDirectory);
             }
             else if (fileName.Equals("git", StringComparison.OrdinalIgnoreCase) &&
-                     !string.IsNullOrWhiteSpace(ActiveGitExecutablePath.Value))
+                     !string.IsNullOrWhiteSpace(DotNetToolchainScope.ActiveGitExecutablePath))
             {
                 effectiveFileName = ResolveGitChildExecutable("git");
             }
