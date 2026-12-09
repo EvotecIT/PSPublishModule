@@ -7538,8 +7538,8 @@ public sealed partial class PowerForgeReleaseServiceTests : IDisposable
                 ToolOutputs = new[] { PowerForgeReleaseToolOutputKind.Installer }
             };
 
-            var selectedOutputs = PowerForgeReleaseService.ResolveSelectedToolOutputs(request);
-            PowerForgeReleaseService.ApplyDotNetToolOutputSelection(spec, selectedOutputs);
+            var selectedOutputs = ReleaseToolPlanner.ResolveSelectedToolOutputs(request);
+            ReleaseToolPlanner.ApplyDotNetToolOutputSelection(spec, selectedOutputs);
 
             var bundle = Assert.Single(spec.Bundles ?? Array.Empty<DotNetPublishBundle>());
             Assert.Equal("portable", bundle.Id);

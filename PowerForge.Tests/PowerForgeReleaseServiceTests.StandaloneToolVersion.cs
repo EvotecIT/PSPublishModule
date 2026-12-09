@@ -623,7 +623,7 @@ public sealed partial class PowerForgeReleaseServiceTests
         };
 
         var error = Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ValidatePowerForgeToolManifestStaging(spec));
+            ReleaseToolPlanner.ValidatePowerForgeToolManifestStaging(spec));
 
         Assert.Contains("exact published tool archive", error.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -644,7 +644,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
         };
 
-        PowerForgeReleaseService.ValidatePowerForgeToolManifestStaging(spec);
+        ReleaseToolPlanner.ValidatePowerForgeToolManifestStaging(spec);
     }
 
     [Fact]
@@ -800,7 +800,7 @@ public sealed partial class PowerForgeReleaseServiceTests
     [InlineData("FrameworkDependent", false)]
     [InlineData(null, false)]
     public void ToolManifest_accepts_only_self_contained_styles(string? style, bool expected)
-        => Assert.Equal(expected, PowerForgeReleaseService.IsStandalonePowerForgeArtifactStyle(style));
+        => Assert.Equal(expected, ReleaseToolPlanner.IsStandalonePowerForgeArtifactStyle(style));
 
     [Theory]
     [InlineData("win-x64", true)]
@@ -813,7 +813,7 @@ public sealed partial class PowerForgeReleaseServiceTests
     [InlineData("win-x86", false)]
     [InlineData(null, false)]
     public void ToolManifest_accepts_only_installer_supported_runtimes(string? runtime, bool expected)
-        => Assert.Equal(expected, PowerForgeReleaseService.IsSupportedPowerForgeToolManifestRuntime(runtime));
+        => Assert.Equal(expected, ReleaseToolPlanner.IsSupportedPowerForgeToolManifestRuntime(runtime));
 
     [Theory]
     [InlineData("v{Version}", true)]
@@ -823,7 +823,7 @@ public sealed partial class PowerForgeReleaseServiceTests
     [InlineData("v{Version}-{Timestamp}", false)]
     [InlineData("v{Version}-{UtcTimestamp}", false)]
     public void ToolManifest_requires_a_deterministic_release_tag(string template, bool expected)
-        => Assert.Equal(expected, PowerForgeReleaseService.IsDeterministicPowerForgeToolManifestTagTemplate(template));
+        => Assert.Equal(expected, ReleaseToolPlanner.IsDeterministicPowerForgeToolManifestTagTemplate(template));
 
     [Theory]
     [InlineData("v3.0.110", true)]
@@ -832,7 +832,7 @@ public sealed partial class PowerForgeReleaseServiceTests
     [InlineData("PowerForge v3.0.110", false)]
     [InlineData("", false)]
     public void ToolManifest_accepts_only_installer_safe_release_tags(string? releaseTag, bool expected)
-        => Assert.Equal(expected, PowerForgeReleaseService.IsSupportedPowerForgeToolManifestReleaseTag(releaseTag));
+        => Assert.Equal(expected, ReleaseToolPlanner.IsSupportedPowerForgeToolManifestReleaseTag(releaseTag));
 
     [Theory]
     [InlineData("EvotecIT/PSPublishModule", true)]
@@ -841,7 +841,7 @@ public sealed partial class PowerForgeReleaseServiceTests
     [InlineData("EvotecIT/PowerForge/CLI", false)]
     [InlineData("", false)]
     public void ToolManifest_accepts_only_installer_safe_repositories(string? repository, bool expected)
-        => Assert.Equal(expected, PowerForgeReleaseService.IsSupportedPowerForgeToolManifestRepository(repository));
+        => Assert.Equal(expected, ReleaseToolPlanner.IsSupportedPowerForgeToolManifestRepository(repository));
 
     [Theory]
     [InlineData("PowerForge-3.0.110-win-x64.zip", true)]
@@ -850,20 +850,20 @@ public sealed partial class PowerForgeReleaseServiceTests
     [InlineData("../PowerForge.zip", false)]
     [InlineData("", false)]
     public void ToolManifest_accepts_only_installer_safe_archive_names(string? archiveName, bool expected)
-        => Assert.Equal(expected, PowerForgeReleaseService.IsSupportedPowerForgeToolManifestArchiveName(archiveName));
+        => Assert.Equal(expected, ReleaseToolPlanner.IsSupportedPowerForgeToolManifestArchiveName(archiveName));
 
     [Fact]
     public void ToolManifest_normalizes_exact_commit_and_rejects_symbolic_commitish()
     {
         Assert.Equal(
             "abcdef0123456789abcdef0123456789abcdef01",
-            PowerForgeReleaseService.NormalizePowerForgeToolManifestCommit(
+            ReleaseToolPlanner.NormalizePowerForgeToolManifestCommit(
                 "  ABCDEF0123456789ABCDEF0123456789ABCDEF01  "));
-        Assert.Null(PowerForgeReleaseService.NormalizePowerForgeToolManifestCommit(" "));
+        Assert.Null(ReleaseToolPlanner.NormalizePowerForgeToolManifestCommit(" "));
         Assert.Throws<InvalidOperationException>(
-            () => PowerForgeReleaseService.NormalizePowerForgeToolManifestCommit("main"));
+            () => ReleaseToolPlanner.NormalizePowerForgeToolManifestCommit("main"));
         Assert.Throws<InvalidOperationException>(
-            () => PowerForgeReleaseService.NormalizePowerForgeToolManifestCommit("abcdef0"));
+            () => ReleaseToolPlanner.NormalizePowerForgeToolManifestCommit("abcdef0"));
     }
 
     private static PowerForgeReleaseService CreateService(

@@ -84,8 +84,8 @@ internal static partial class PowerForgeReleaseManifestWriter
             Directory.CreateDirectory(Path.GetDirectoryName(plannedEntry.DestinationFullPath)!);
             if (plannedEntry.SourceIsFile)
             {
-                if (plannedEntry.Asset.Source == PowerForgeReleaseService.NativePowerForgeArchiveSource)
-                    PowerForgeReleaseService.StageNativePowerForgeArchive(plannedEntry.Asset, plannedEntry.SourceFullPath, plannedEntry.DestinationFullPath);
+                if (plannedEntry.Asset.Source == ReleaseToolPlanner.NativePowerForgeArchiveSource)
+                    ReleaseToolPlanner.StageNativePowerForgeArchive(plannedEntry.Asset, plannedEntry.SourceFullPath, plannedEntry.DestinationFullPath);
                 else
                     File.Copy(plannedEntry.SourceFullPath, plannedEntry.DestinationFullPath, overwrite: true);
             }
@@ -102,8 +102,8 @@ internal static partial class PowerForgeReleaseManifestWriter
             var stagedSha256 = !string.IsNullOrWhiteSpace(entry.StagedPath) && File.Exists(entry.StagedPath)
                 ? PowerForgeReleaseService.ComputeSha256(entry.StagedPath!)
                 : null;
-            if (entry.Source == PowerForgeReleaseService.NativePowerForgeArchiveSource)
-                PowerForgeReleaseService.VerifyNativePowerForgeStagingDigest(entry, stagedSha256);
+            if (entry.Source == ReleaseToolPlanner.NativePowerForgeArchiveSource)
+                ReleaseToolPlanner.VerifyNativePowerForgeStagingDigest(entry, stagedSha256);
             if (stagedSha256 is not null)
                 entry.StagedSha256 = stagedSha256;
         }

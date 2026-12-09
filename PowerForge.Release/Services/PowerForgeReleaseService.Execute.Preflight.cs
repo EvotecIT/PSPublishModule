@@ -1,3 +1,5 @@
+using static PowerForge.ReleaseToolPlanner;
+
 namespace PowerForge;
 
 internal sealed partial class PowerForgeReleaseService
@@ -44,7 +46,7 @@ internal sealed partial class PowerForgeReleaseService
                  (selectedTargets.Length == 0 || toolTargetMatches.Contains("PowerForge", StringComparer.OrdinalIgnoreCase)))
         {
             var targets = GetSectionSelectedTargets(selectedTargets, toolTargetMatches, runAppleApps, appleTargetMatches);
-            var toolPlan = WithRequestTargets(request, targets, () => _planTools(spec.Tools!, configPath, request));
+            var toolPlan = WithRequestTargets(request, targets, () => _tools.PlanTools(spec.Tools!, configPath, request));
             if (IsStandalonePowerForgeToolSelected(toolPlan))
             {
                 string? verified = VerifySharedReleaseSourceCommit(toolPlan.ProjectRoot, configuredCommit,
@@ -166,7 +168,7 @@ internal sealed partial class PowerForgeReleaseService
         if (nativeToolLaneSelected && (explicitNativeArchives || spec.Outputs?.NativePowerForgeArchivePaths?.Count > 0))
         {
             var legacyTargets = GetSectionSelectedTargets(selectedTargets, toolTargetMatches, runAppleApps, appleTargetMatches);
-            var plan = WithRequestTargets(request, legacyTargets, () => _planTools(spec.Tools!, configPath, request));
+            var plan = WithRequestTargets(request, legacyTargets, () => _tools.PlanTools(spec.Tools!, configPath, request));
             var powerForgeTarget = plan.Targets.SingleOrDefault(target =>
                 target.Name.Equals("PowerForge", StringComparison.OrdinalIgnoreCase));
             if (explicitNativeArchives && powerForgeTarget is null)

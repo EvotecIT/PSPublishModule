@@ -167,7 +167,7 @@ internal sealed partial class PowerForgeToolReleaseService
                 throw new InvalidOperationException("Named signing profiles require Tools.DotNetPublish or Tools.DotNetPublishConfigPath; simple tool targets use Sign directly.");
             var sign = request is null
                 ? DotNetPublishSigningProfileResolver.CloneSignOptions(target.Sign)
-                : PowerForgeReleaseService.ApplySigningOverrides(target.Sign, request);
+                : ReleaseToolPlanner.ApplySigningOverrides(target.Sign, request);
 
             plans.Add(new PowerForgeToolReleaseTargetPlan
             {

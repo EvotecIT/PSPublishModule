@@ -1,3 +1,5 @@
+using static PowerForge.ReleaseToolPlanner;
+
 namespace PowerForge;
 
 internal sealed partial class PowerForgeReleaseService
@@ -118,7 +120,7 @@ internal sealed partial class PowerForgeReleaseService
                                            externalConfigExists && appleTargetsNeedDotNetDisambiguation;
                 if (shouldLoadDotNetSpec)
                 {
-                    var dotNetSource = _loadDotNetToolsSpec(spec.Tools!, expectedLoadedConfigurationPath);
+                    var dotNetSource = _tools.LoadConfiguredDotNetToolsSpec(spec.Tools!, expectedLoadedConfigurationPath);
                     dotNetSpecForTools = dotNetSource.Spec;
                     dotNetSourcePathForTools = ResolveDotNetPlanningConfigurationPath(
                         dotNetSource.SourceConfigPath,

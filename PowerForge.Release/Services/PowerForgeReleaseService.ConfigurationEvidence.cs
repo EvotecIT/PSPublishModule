@@ -7,11 +7,11 @@ internal sealed partial class PowerForgeReleaseService
     internal static readonly Regex AuthorizedConfigurationFileName = new(
         @"^\.release\.authorized\.(?<version>\d+\.\d+\.\d+)\.(?<commit>[0-9a-f]{40}|[0-9a-f]{64})\.json$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-    private static readonly Regex StagedDotNetPublishConfigurationFileName = new(
+    internal static readonly Regex StagedDotNetPublishConfigurationFileName = new(
         @"^\.release\.dotnetpublish\.(?<sha256>[0-9a-f]{64})\.json$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
-    private static void BindGeneratedConfigurationInput(
+    internal static void BindGeneratedConfigurationInput(
         DotNetPublishPlan plan,
         PowerForgeReleaseRequest request)
     {

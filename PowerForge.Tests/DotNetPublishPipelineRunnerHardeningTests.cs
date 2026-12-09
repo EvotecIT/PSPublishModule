@@ -1267,7 +1267,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
             }
         };
 
-        PowerForgeReleaseService.RetainConfiguredRestoreCombinations(selectedPlan, configuredPlan);
+        ReleaseToolPlanner.RetainConfiguredRestoreCombinations(selectedPlan, configuredPlan);
 
         Assert.Collection(
             selectedPlan.Targets[0].RestoreCombinations,
@@ -1329,7 +1329,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
             ]
         };
 
-        PowerForgeReleaseService.RetainConfiguredRestoreCombinations(selectedPlan, configuredPlan);
+        ReleaseToolPlanner.RetainConfiguredRestoreCombinations(selectedPlan, configuredPlan);
 
         Assert.Contains(
             selectedPlan.Targets[0].RestoreCombinations,
