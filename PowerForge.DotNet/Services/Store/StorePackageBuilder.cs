@@ -1,9 +1,26 @@
 using System.Xml.Linq;
 
+using static PowerForge.DotNetPublishPipelineRunner;
+
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+/// <summary>
+/// Builds MSIX/APPX Store packages for a publish run: resolves <c>dotnet</c> or MSBuild, builds the packaging project,
+/// collects package, upload, symbol and App Installer outputs and normalizes App Installer files.
+/// </summary>
+internal sealed class StorePackageBuilder
 {
+    private readonly ILogger _logger;
+    private readonly DotNetPublishProcessExecutor _processExecutor;
+
+    /// <param name="logger">Logger for Store package progress.</param>
+    /// <param name="processExecutor">The runner's process executor, used to run the packaging build.</param>
+    internal StorePackageBuilder(ILogger logger, DotNetPublishProcessExecutor processExecutor)
+    {
+        _logger = logger;
+        _processExecutor = processExecutor;
+    }
+
     internal static string? ResolveStoreBuildExecutable(string projectPath)
     {
         var fullPath = Path.GetFullPath(FrameworkCompatibility.NotNullOrWhiteSpace(projectPath, nameof(projectPath)).Trim());
@@ -35,7 +52,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return null;
     }
 
-    private DotNetPublishStorePackageResult BuildStorePackage(
+    internal DotNetPublishStorePackageResult BuildStorePackage(
         DotNetPublishPlan plan,
         DotNetPublishStep step)
     {
@@ -456,16 +473,6 @@ public sealed partial class DotNetPublishPipelineRunner
             return "ARM";
         throw new InvalidOperationException(
             $"Store packaging runtime '{runtime}' does not map to a supported Store platform. Expected a RID ending in x86, x64, arm, or arm64.");
-    }
-
-    internal static string EnsureTrailingDirectorySeparator(string path)
-    {
-        var fullPath = Path.GetFullPath(path);
-        if (fullPath.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
-            || fullPath.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal))
-            return fullPath;
-
-        return fullPath + Path.DirectorySeparatorChar;
     }
 
     private static string? TryResolveMsBuildFromVsWhere()

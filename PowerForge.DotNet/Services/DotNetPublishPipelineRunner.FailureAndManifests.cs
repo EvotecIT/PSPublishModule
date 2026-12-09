@@ -9,7 +9,7 @@ namespace PowerForge;
 
 public sealed partial class DotNetPublishPipelineRunner
 {
-    private static string ExtractLastNonEmptyLine(string? text)
+    internal static string ExtractLastNonEmptyLine(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return string.Empty;
 
@@ -731,7 +731,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return relative.Replace('\\', '/');
     }
 
-    private static string ComputeSha256(string filePath)
+    internal static string ComputeSha256(string filePath)
     {
         using var stream = File.OpenRead(filePath);
         using var sha = SHA256.Create();

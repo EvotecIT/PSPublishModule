@@ -2963,7 +2963,7 @@ public sealed partial class DotNetPublishPipelineRunner
         ValidateOptionalMacText(result.Category, "Category", installerId);
         ValidateOptionalMacText(result.Copyright, "Copyright", installerId);
         ValidateRequiredMacText(result.CodesignIdentity, "CodesignIdentity", installerId);
-        ValidateMacAppExecutionBoundary(result, installerId);
+        MacAppPackageBuilder.ValidateMacAppExecutionBoundary(result, installerId);
         ValidateOptionalMacText(result.EntitlementsPath, "EntitlementsPath", installerId);
         foreach (string extension in result.DocumentExtensions)
         {
@@ -3532,7 +3532,7 @@ public sealed partial class DotNetPublishPipelineRunner
         };
     }
 
-    private static string ResolveDebianArchitecture(string runtime, string? configured)
+    internal static string ResolveDebianArchitecture(string runtime, string? configured)
     {
         if (!string.IsNullOrWhiteSpace(configured))
             return configured!.Trim();
