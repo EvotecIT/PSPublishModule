@@ -2,7 +2,7 @@ using System.Xml.Linq;
 
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal sealed partial class MacAppPackageBuilder
 {
     internal static void PrepareMacStorePayload(
         DotNetPublishMacAppOptions options, string codeRoot, string resourcesRoot, string projectRoot)

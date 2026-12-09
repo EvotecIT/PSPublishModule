@@ -15,6 +15,9 @@ public sealed partial class DotNetPublishPipelineRunner
     private readonly DotNetPublishSigner _signer;
     private readonly DotNetServicePackager _servicePackager;
     private readonly MsiInstallerBuilder _msiBuilder;
+    private readonly DebianPackageBuilder _debianBuilder;
+    private readonly MacAppPackageBuilder _macAppBuilder;
+    private readonly StorePackageBuilder _storeBuilder;
     private readonly Func<string, DotNetPublishReleaseArtifactVerifier.AuthenticodeResult> _readAuthenticodeSignature;
     private readonly AsyncLocal<CancellationToken> _cancellationToken = new();
 
@@ -48,6 +51,9 @@ public sealed partial class DotNetPublishPipelineRunner
             verifyPortableInventory);
         _servicePackager = new DotNetServicePackager(_logger, HandlePolicy);
         _msiBuilder = new MsiInstallerBuilder(_logger, _processExecutor, _signer, HandlePolicy);
+        _debianBuilder = new DebianPackageBuilder(_logger);
+        _macAppBuilder = new MacAppPackageBuilder(_logger);
+        _storeBuilder = new StorePackageBuilder(_logger, _processExecutor);
         _readAuthenticodeSignature = readAuthenticodeSignature ?? DotNetPublishReleaseArtifactVerifier.VerifyAuthenticode;
     }
 
@@ -65,5 +71,20 @@ public sealed partial class DotNetPublishPipelineRunner
     /// Prepares, builds and signs MSI installers with this runner's process executor, signer and failure policies.
     /// </summary>
     internal MsiInstallerBuilder MsiBuilder => _msiBuilder;
+
+    /// <summary>
+    /// Builds Debian packages with this runner's logger.
+    /// </summary>
+    internal DebianPackageBuilder DebianBuilder => _debianBuilder;
+
+    /// <summary>
+    /// Builds macOS application bundles and Mac App Store packages with this runner's logger.
+    /// </summary>
+    internal MacAppPackageBuilder MacAppBuilder => _macAppBuilder;
+
+    /// <summary>
+    /// Builds MSIX/APPX Store packages with this runner's process executor.
+    /// </summary>
+    internal StorePackageBuilder StoreBuilder => _storeBuilder;
 
 }

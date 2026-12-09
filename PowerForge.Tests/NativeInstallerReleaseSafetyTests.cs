@@ -162,7 +162,7 @@ public sealed class NativeInstallerReleaseSafetyTests
         };
 
         ArgumentException exception = Assert.Throws<ArgumentException>(
-            () => DotNetPublishPipelineRunner.ValidateMacAppExecutionBoundary(options, "sample.macapp"));
+            () => MacAppPackageBuilder.ValidateMacAppExecutionBoundary(options, "sample.macapp"));
 
         Assert.Contains("ad-hoc", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -179,7 +179,7 @@ public sealed class NativeInstallerReleaseSafetyTests
         };
 
         ArgumentException exception = Assert.Throws<ArgumentException>(
-            () => DotNetPublishPipelineRunner.ValidateMacAppExecutionBoundary(options, "sample.macapp"));
+            () => MacAppPackageBuilder.ValidateMacAppExecutionBoundary(options, "sample.macapp"));
 
         Assert.Contains("file name", exception.Message, StringComparison.OrdinalIgnoreCase);
     }

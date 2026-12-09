@@ -1,6 +1,6 @@
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal sealed partial class MacAppPackageBuilder
 {
     internal static void PrepareMacSignedPayload(string codeRoot, string resourcesRoot)
     {

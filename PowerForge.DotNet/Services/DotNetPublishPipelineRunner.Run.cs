@@ -251,13 +251,13 @@ public sealed partial class DotNetPublishPipelineRunner
                                 detail => DotNetPublishSigner.ReportSigningProgress(progress, step, detail));
                             break;
                         case DotNetPublishStepKind.DebianPackage:
-                            artefacts.Add(BuildDebianPackage(plan, artefacts, step));
+                            artefacts.Add(_debianBuilder.BuildDebianPackage(plan, artefacts, step));
                             break;
                         case DotNetPublishStepKind.MacAppPackage:
-                            artefacts.Add(BuildMacAppPackage(plan, artefacts, step));
+                            artefacts.Add(_macAppBuilder.BuildMacAppPackage(plan, artefacts, step));
                             break;
                         case DotNetPublishStepKind.StorePackage:
-                            storePackages.Add(BuildStorePackage(plan, step));
+                            storePackages.Add(_storeBuilder.BuildStorePackage(plan, step));
                             break;
                         case DotNetPublishStepKind.BenchmarkExtract:
                             RunBenchmarkExtractStep(plan, benchmarkExtracts, step);

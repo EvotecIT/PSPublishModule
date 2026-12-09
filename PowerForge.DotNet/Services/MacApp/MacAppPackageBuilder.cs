@@ -2,10 +2,24 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Text;
 
+using static PowerForge.DotNetPublishPipelineRunner;
+
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+/// <summary>
+/// Builds macOS application bundles for a publish run: stages the payload into an <c>.app</c>, writes Info.plist and
+/// the icon, signs and verifies the bundle and packs it as a zip, or as a Mac App Store installer package.
+/// </summary>
+internal sealed partial class MacAppPackageBuilder
 {
+    private readonly ILogger _logger;
+
+    /// <param name="logger">Logger for macOS package progress and signing warnings.</param>
+    internal MacAppPackageBuilder(ILogger logger)
+    {
+        _logger = logger;
+    }
+
     internal DotNetPublishArtefactResult BuildMacAppPackage(
         DotNetPublishPlan plan,
         IReadOnlyList<DotNetPublishArtefactResult> artefacts,

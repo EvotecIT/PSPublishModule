@@ -1,10 +1,24 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
+using static PowerForge.DotNetPublishPipelineRunner;
+
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+/// <summary>
+/// Builds Debian packages for a publish run: stages the published payload under <c>/opt</c>, writes the control file
+/// and desktop entry and packs the result with <c>dpkg-deb</c> using deterministic timestamps.
+/// </summary>
+internal sealed class DebianPackageBuilder
 {
+    private readonly ILogger _logger;
+
+    /// <param name="logger">Logger for Debian package progress.</param>
+    internal DebianPackageBuilder(ILogger logger)
+    {
+        _logger = logger;
+    }
+
     internal DotNetPublishArtefactResult BuildDebianPackage(
         DotNetPublishPlan plan,
         IReadOnlyList<DotNetPublishArtefactResult> artefacts,

@@ -128,8 +128,8 @@ public sealed class DotNetPublishPipelineRunnerDebianPackageTests
     {
         DotNetPublishDebianOptions options = CreateDebianOptions();
 
-        string control = DotNetPublishPipelineRunner.BuildDebianControl(options, "amd64");
-        string desktop = DotNetPublishPipelineRunner.BuildDesktopEntry(options);
+        string control = DebianPackageBuilder.BuildDebianControl(options, "amd64");
+        string desktop = DebianPackageBuilder.BuildDesktopEntry(options);
 
         Assert.Contains("Package: officeimo-studio\n", control, StringComparison.Ordinal);
         Assert.Contains("Version: 0.1.0\n", control, StringComparison.Ordinal);
@@ -229,7 +229,7 @@ public sealed class DotNetPublishPipelineRunnerDebianPackageTests
             };
 
             DotNetPublishArtefactResult result = new DotNetPublishPipelineRunner(new NullLogger())
-                .BuildDebianPackage(plan, new[] { source }, step);
+                .DebianBuilder.BuildDebianPackage(plan, new[] { source }, step);
 
             Assert.True(File.Exists(package));
             Assert.Equal(DotNetPublishArtefactCategory.Installer, result.Category);
@@ -311,7 +311,7 @@ public sealed class DotNetPublishPipelineRunnerDebianPackageTests
             InstallerOutputPath = package
         };
 
-        new DotNetPublishPipelineRunner(new NullLogger()).BuildDebianPackage(plan, new[] { source }, step);
+        new DotNetPublishPipelineRunner(new NullLogger()).DebianBuilder.BuildDebianPackage(plan, new[] { source }, step);
         return package;
     }
 

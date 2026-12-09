@@ -95,12 +95,12 @@ public sealed class DotNetPublishPipelineRunnerMacAppPackageTests
             var mac = CreateMacOptions();
             mac.EntitlementsPath = "AppStore.entitlements";
             File.WriteAllText(Path.Combine(root, mac.EntitlementsPath), "<plist><dict><key>com.apple.security.app-sandbox</key><false/></dict></plist>");
-            Assert.Throws<InvalidOperationException>(() => DotNetPublishPipelineRunner.PrepareMacStorePayload(mac, code, resources, root));
+            Assert.Throws<InvalidOperationException>(() => MacAppPackageBuilder.PrepareMacStorePayload(mac, code, resources, root));
             File.WriteAllText(Path.Combine(root, mac.EntitlementsPath), "<plist><dict><key>com.apple.security.app-sandbox</key><true/></dict></plist>");
             File.WriteAllText(Path.Combine(code, "managed.dll"), "managed assembly");
-            Assert.Throws<InvalidOperationException>(() => DotNetPublishPipelineRunner.PrepareMacStorePayload(mac, code, resources, root));
+            Assert.Throws<InvalidOperationException>(() => MacAppPackageBuilder.PrepareMacStorePayload(mac, code, resources, root));
             File.Delete(Path.Combine(code, "managed.dll"));
-            DotNetPublishPipelineRunner.PrepareMacStorePayload(mac, code, resources, root);
+            MacAppPackageBuilder.PrepareMacStorePayload(mac, code, resources, root);
             Assert.True(File.Exists(Path.Combine(code, "OfficeIMO.Studio")));
             Assert.Equal("Copyright notice", File.ReadAllText(Path.Combine(resources, "Licenses", "NOTICE.txt")));
         }
@@ -117,8 +117,8 @@ public sealed class DotNetPublishPipelineRunnerMacAppPackageTests
         var mac = CreateMacOptions();
         mac.TeamId = "ABCDE12345";
         var profile = System.Xml.Linq.XDocument.Parse($"<plist><dict><key>TeamIdentifier</key><array><string>{team}</string></array><key>ExpirationDate</key><date>{expiry}</date><key>Entitlements</key><dict><key>com.apple.application-identifier</key><string>{team}.{mac.BundleIdentifier}</string><key>get-task-allow</key><{(development ? "true" : "false")}/></dict></dict></plist>");
-        if (valid) DotNetPublishPipelineRunner.ValidateMacStoreProvisioningProfile(mac, profile);
-        else Assert.Throws<InvalidOperationException>(() => DotNetPublishPipelineRunner.ValidateMacStoreProvisioningProfile(mac, profile));
+        if (valid) MacAppPackageBuilder.ValidateMacStoreProvisioningProfile(mac, profile);
+        else Assert.Throws<InvalidOperationException>(() => MacAppPackageBuilder.ValidateMacStoreProvisioningProfile(mac, profile));
     }
 
     [Fact]
@@ -134,11 +134,11 @@ public sealed class DotNetPublishPipelineRunnerMacAppPackageTests
         var mac = CreateMacOptions();
         mac.TeamId = "ABCDE12345";
         var profile = System.Xml.Linq.XDocument.Parse($"<plist><dict><key>TeamIdentifier</key><array><string>{mac.TeamId}</string></array><key>ExpirationDate</key><date>2099-01-01T00:00:00Z</date><key>Entitlements</key><dict><key>com.apple.application-identifier</key><string>{mac.TeamId}.{mac.BundleIdentifier}</string></dict><key>DeveloperCertificates</key><array><data>{Convert.ToBase64String(authorized.RawData)}</data></array></dict></plist>");
-        DotNetPublishPipelineRunner.ValidateMacStoreProvisioningProfile(mac, profile);
-        DotNetPublishPipelineRunner.ValidateMacStoreProvisioningCertificate(profile, authorized.RawData);
-        Assert.Throws<InvalidOperationException>(() => DotNetPublishPipelineRunner.ValidateMacStoreProvisioningCertificate(profile, replacement.RawData));
+        MacAppPackageBuilder.ValidateMacStoreProvisioningProfile(mac, profile);
+        MacAppPackageBuilder.ValidateMacStoreProvisioningCertificate(profile, authorized.RawData);
+        Assert.Throws<InvalidOperationException>(() => MacAppPackageBuilder.ValidateMacStoreProvisioningCertificate(profile, replacement.RawData));
         profile.Root!.Element("dict")!.Elements("array").Last().RemoveNodes();
-        Assert.Throws<InvalidOperationException>(() => DotNetPublishPipelineRunner.ValidateMacStoreProvisioningCertificate(profile, authorized.RawData));
+        Assert.Throws<InvalidOperationException>(() => MacAppPackageBuilder.ValidateMacStoreProvisioningCertificate(profile, authorized.RawData));
     }
 
     [Fact]
@@ -252,7 +252,7 @@ public sealed class DotNetPublishPipelineRunnerMacAppPackageTests
     {
         DotNetPublishMacAppOptions options = CreateMacOptions();
 
-        string plist = DotNetPublishPipelineRunner.BuildMacInfoPlist(options, "OfficeIMO.Studio", "AppIcon.icns");
+        string plist = MacAppPackageBuilder.BuildMacInfoPlist(options, "OfficeIMO.Studio", "AppIcon.icns");
 
         Assert.Contains("<string>com.evotec.officeimo.studio</string>", plist, StringComparison.Ordinal);
         Assert.Contains("<key>CFBundleShortVersionString</key>", plist, StringComparison.Ordinal);
@@ -271,7 +271,7 @@ public sealed class DotNetPublishPipelineRunnerMacAppPackageTests
         DotNetPublishMacAppOptions options = CreateMacOptions();
         options.CodesignIdentity = identity;
 
-        Assert.Equal(expected, DotNetPublishPipelineRunner.ShouldEnableMacHardenedRuntime(options));
+        Assert.Equal(expected, MacAppPackageBuilder.ShouldEnableMacHardenedRuntime(options));
     }
 
     [Fact]
@@ -324,7 +324,7 @@ public sealed class DotNetPublishPipelineRunnerMacAppPackageTests
             };
 
             DotNetPublishArtefactResult result = new DotNetPublishPipelineRunner(new NullLogger())
-                .BuildMacAppPackage(plan, new[] { source }, step);
+                .MacAppBuilder.BuildMacAppPackage(plan, new[] { source }, step);
 
             string app = Path.Combine(root, "artifacts", "OfficeIMO Studio.app");
             Assert.True(File.Exists(package));

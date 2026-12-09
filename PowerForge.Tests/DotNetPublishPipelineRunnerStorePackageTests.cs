@@ -59,7 +59,7 @@ public sealed partial class DotNetPublishPipelineRunnerStorePackageTests
         {
             var project = CreateProject(root, "App/App.csproj");
 
-            var executable = DotNetPublishPipelineRunner.ResolveStoreBuildExecutable(project);
+            var executable = StorePackageBuilder.ResolveStoreBuildExecutable(project);
 
             Assert.Equal("dotnet", executable);
         }
@@ -82,7 +82,7 @@ public sealed partial class DotNetPublishPipelineRunnerStorePackageTests
             File.WriteAllText(fakeMsBuild, "fake", new UTF8Encoding(false));
             Environment.SetEnvironmentVariable("MSBUILD_EXE_PATH", fakeMsBuild);
 
-            var executable = DotNetPublishPipelineRunner.ResolveStoreBuildExecutable(project);
+            var executable = StorePackageBuilder.ResolveStoreBuildExecutable(project);
 
             Assert.Equal(Path.GetFullPath(fakeMsBuild), executable);
         }
@@ -601,7 +601,7 @@ public sealed partial class DotNetPublishPipelineRunnerStorePackageTests
 </AppInstaller>
 """, new UTF8Encoding(false));
 
-            DotNetPublishPipelineRunner.NormalizeAppInstallerFile(
+            StorePackageBuilder.NormalizeAppInstallerFile(
                 appInstaller,
                 new DotNetPublishAppInstallerOptions
                 {
@@ -648,7 +648,7 @@ public sealed partial class DotNetPublishPipelineRunnerStorePackageTests
 </AppInstaller>
 """, new UTF8Encoding(false));
 
-            DotNetPublishPipelineRunner.NormalizeAppInstallerFile(
+            StorePackageBuilder.NormalizeAppInstallerFile(
                 appInstaller,
                 new DotNetPublishAppInstallerOptions
                 {
@@ -764,7 +764,7 @@ public sealed partial class DotNetPublishPipelineRunnerStorePackageTests
             File.WriteAllText(upload, "upload", new UTF8Encoding(false));
             File.WriteAllText(symbol, "sym", new UTF8Encoding(false));
 
-            var detected = DotNetPublishPipelineRunner.DetermineStoreOutputDir(
+            var detected = StorePackageBuilder.DetermineStoreOutputDir(
                 Path.Combine(root, "Artifacts", "Store", "unused"),
                 new[] { package },
                 new[] { upload },
@@ -784,7 +784,7 @@ public sealed partial class DotNetPublishPipelineRunnerStorePackageTests
         if (!OperatingSystem.IsWindows())
             return;
 
-        var detected = DotNetPublishPipelineRunner.DetermineStoreOutputDir(
+        var detected = StorePackageBuilder.DetermineStoreOutputDir(
             @"C:\Build\Artifacts\Store\unused",
             new[] { @"C:\Build\Store\AppPackages\Contoso_1.0.0.0_Test\Contoso.msixbundle" },
             new[] { @"C:\Build\Store\AppPackages\Contoso_1.0.0.0_x64_bundle.msixupload" });
