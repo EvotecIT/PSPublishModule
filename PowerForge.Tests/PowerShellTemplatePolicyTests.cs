@@ -11,7 +11,10 @@ public class PowerShellTemplatePolicyTests
         var servicesRoots = new[]
         {
             Path.Combine(repoRoot, "PowerForge", "Services"),
-            Path.Combine(repoRoot, "PowerForge.Release", "Services")
+            Path.Combine(repoRoot, "PowerForge.Release", "Services"),
+            Path.Combine(repoRoot, "PowerForge.Integrations", "Services"),
+            Path.Combine(repoRoot, "PowerForge.Signing", "Services"),
+            Path.Combine(repoRoot, "PowerForge.Compiler.Contracts", "Services")
         };
         foreach (var servicesRoot in servicesRoots)
             Assert.True(Directory.Exists(servicesRoot), $"Services folder not found: {servicesRoot}");
