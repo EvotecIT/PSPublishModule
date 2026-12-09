@@ -126,7 +126,7 @@ internal static partial class WebPipelineRunner
             : $"exec ok: {command} ({preview})";
     }
 
-    private static string? FirstNonEmptyLine(params string[] candidates)
+    internal static string? FirstNonEmptyLine(params string[] candidates)
     {
         foreach (var candidate in candidates)
         {

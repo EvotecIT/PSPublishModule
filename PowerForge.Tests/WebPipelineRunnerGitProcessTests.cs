@@ -34,7 +34,7 @@ public sealed class WebPipelineRunnerGitProcessTests
                 """);
 
             var portableScriptPath = scriptPath.Replace('\\', '/');
-            var result = WebPipelineRunner.RunGitCommand(
+            var result = WebGitSyncTask.RunGitCommand(
                 root,
                 new[]
                 {

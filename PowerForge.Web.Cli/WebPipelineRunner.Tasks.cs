@@ -151,7 +151,7 @@ internal static partial class WebPipelineRunner
                 ExecuteVisualStory(step, baseDir, stepResult);
                 break;
             case "git-sync":
-                ExecuteGitSync(step, baseDir, logger, stepResult);
+                WebGitSyncTask.Execute(step, baseDir, logger, stepResult);
                 break;
             case "sources-sync":
                 ExecuteSourcesSync(step, baseDir, logger, stepResult);

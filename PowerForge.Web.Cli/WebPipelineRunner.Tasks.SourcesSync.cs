@@ -118,7 +118,7 @@ internal static partial class WebPipelineRunner
         var json = JsonSerializer.Serialize(gitSyncStep);
         using var doc = JsonDocument.Parse(json);
 
-        ExecuteGitSync(doc.RootElement, plan.RootPath, logger, stepResult);
+        WebGitSyncTask.Execute(doc.RootElement, plan.RootPath, logger, stepResult);
         stepResult.Task = "sources-sync";
     }
 

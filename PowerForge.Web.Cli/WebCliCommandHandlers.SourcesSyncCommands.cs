@@ -29,7 +29,7 @@ internal static partial class WebCliCommandHandlers
         {
             var defaults = ParseSourceDefaultsFromArgs(subArgs);
             var gitSyncStep = BuildGitSyncStepFromSources(spec, plan, sources, defaults);
-            stepResult = WebPipelineRunner.RunGitSyncStepForCli(gitSyncStep, plan.RootPath, logger);
+            stepResult = WebGitSyncTask.RunGitSyncStepForCli(gitSyncStep, plan.RootPath, logger);
         }
         catch (Exception ex)
         {

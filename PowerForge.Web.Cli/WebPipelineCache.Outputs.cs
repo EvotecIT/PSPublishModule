@@ -147,11 +147,11 @@ internal static partial class WebPipelineCache
                         outputs.AddRange(ResolveOutputCandidates(baseDir, GetString(repo, "destination") ?? GetString(repo, "dest") ?? GetString(repo, "path")));
                 }
 
-                var manifestPath = WebPipelineRunner.ResolveGitSyncManifestPath(step, baseDir);
+                var manifestPath = WebGitSyncTask.ResolveGitSyncManifestPath(step, baseDir);
                 if (!string.IsNullOrWhiteSpace(manifestPath))
                     outputs.Add(manifestPath);
-                var lockMode = WebPipelineRunner.NormalizeGitLockMode(GetString(step, "lockMode") ?? GetString(step, "lock-mode"));
-                var lockPath = WebPipelineRunner.ResolveGitSyncLockPath(step, baseDir, lockMode);
+                var lockMode = WebGitSyncTask.NormalizeGitLockMode(GetString(step, "lockMode") ?? GetString(step, "lock-mode"));
+                var lockPath = WebGitSyncTask.ResolveGitSyncLockPath(step, baseDir, lockMode);
                 if (!string.IsNullOrWhiteSpace(lockPath))
                     outputs.Add(lockPath);
 
