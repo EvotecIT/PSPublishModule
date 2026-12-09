@@ -1482,7 +1482,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
             File.WriteAllText(Path.Combine(stagingDir, "am-ET", "Microsoft.ui.xaml.dll.mui"), "b");
             File.WriteAllText(Path.Combine(stagingDir, "root.txt"), "root");
 
-            var fragment = DotNetPublishPipelineRunner.BuildWixHarvestFragment(
+            var fragment = MsiInstallerBuilder.BuildWixHarvestFragment(
                 stagingDir,
                 "INSTALLFOLDER",
                 "ProductFiles");

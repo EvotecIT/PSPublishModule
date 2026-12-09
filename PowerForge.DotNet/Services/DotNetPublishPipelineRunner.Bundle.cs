@@ -311,7 +311,7 @@ public sealed partial class DotNetPublishPipelineRunner
         };
     }
 
-    private static void RemoveCopiedPortableEvidence(
+    internal static void RemoveCopiedPortableEvidence(
         DotNetPublishPlan plan,
         DotNetPublishArtefactResult sourceArtefact,
         string destinationRoot)

@@ -458,7 +458,7 @@ public sealed partial class DotNetPublishPipelineRunner
             $"Store packaging runtime '{runtime}' does not map to a supported Store platform. Expected a RID ending in x86, x64, arm, or arm64.");
     }
 
-    private static string EnsureTrailingDirectorySeparator(string path)
+    internal static string EnsureTrailingDirectorySeparator(string path)
     {
         var fullPath = Path.GetFullPath(path);
         if (fullPath.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)

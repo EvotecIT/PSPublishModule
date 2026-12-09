@@ -1125,7 +1125,7 @@ public sealed partial class DotNetPublishPipelineRunner
         };
     }
 
-    private static PowerForgeInstallerDefinition? CloneInstallerDefinition(PowerForgeInstallerDefinition? definition)
+    internal static PowerForgeInstallerDefinition? CloneInstallerDefinition(PowerForgeInstallerDefinition? definition)
     {
         if (definition is null)
             return null;
@@ -4059,7 +4059,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return Regex.IsMatch(value ?? string.Empty, pat, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
-    private static string SanitizeWixIdentifier(string? value, string fallback)
+    internal static string SanitizeWixIdentifier(string? value, string fallback)
     {
         var candidate = string.IsNullOrWhiteSpace(value) ? fallback : value!.Trim();
         if (string.IsNullOrWhiteSpace(candidate)) candidate = fallback;

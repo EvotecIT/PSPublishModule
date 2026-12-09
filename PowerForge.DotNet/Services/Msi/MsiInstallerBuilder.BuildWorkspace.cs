@@ -4,9 +4,11 @@ using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 
+using static PowerForge.DotNetPublishPipelineRunner;
+
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal sealed partial class MsiInstallerBuilder
 {
     private static List<string> BuildMsiBuildArguments(
         DotNetPublishPlan plan,

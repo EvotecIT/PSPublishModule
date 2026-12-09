@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Xml.Linq;
 using Xunit;
 
@@ -40,7 +39,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
             Style = DotNetPublishStyle.PortableCompat
         };
 
-        var outputName = DotNetPublishPipelineRunner.ResolveInstallerOutputName(
+        var outputName = MsiInstallerBuilder.ResolveInstallerOutputName(
             plan,
             installer,
             step,
@@ -61,12 +60,12 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
             Style = DotNetPublishStyle.PortableCompat
         };
 
-        var perUser = DotNetPublishPipelineRunner.ResolveInstallerOutputName(
+        var perUser = MsiInstallerBuilder.ResolveInstallerOutputName(
             plan,
             new DotNetPublishInstallerPlan { Id = "per-user" },
             step,
             "1.0.9638");
-        var perMachine = DotNetPublishPipelineRunner.ResolveInstallerOutputName(
+        var perMachine = MsiInstallerBuilder.ResolveInstallerOutputName(
             plan,
             new DotNetPublishInstallerPlan { Id = "per-machine" },
             step,
@@ -88,7 +87,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
             Runtime = "win-x64"
         };
 
-        var outputName = DotNetPublishPipelineRunner.ResolveInstallerOutputName(
+        var outputName = MsiInstallerBuilder.ResolveInstallerOutputName(
             plan,
             installer,
             step,
@@ -107,7 +106,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
             OutputName = "app.msi"
         };
 
-        var outputName = DotNetPublishPipelineRunner.ResolveInstallerOutputName(
+        var outputName = MsiInstallerBuilder.ResolveInstallerOutputName(
             plan,
             installer,
             new DotNetPublishStep(),
@@ -119,7 +118,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
     [Fact]
     public void ResolveInstallerOutputName_DoesNotAcceptVersionPrefixCollision()
     {
-        var outputName = DotNetPublishPipelineRunner.ResolveInstallerOutputName(
+        var outputName = MsiInstallerBuilder.ResolveInstallerOutputName(
             new DotNetPublishPlan { Configuration = "Release" },
             new DotNetPublishInstallerPlan
             {
@@ -1195,7 +1194,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
                 "</Package></Wix>");
             File.WriteAllText(Path.Combine(sourceDir, "Fragments", "Payload.wxs"), "<Wix />");
 
-            var workspace = DotNetPublishPipelineRunner.PrepareGeneratedInstallerBuildWorkspace(
+            var workspace = MsiInstallerBuilder.PrepareGeneratedInstallerBuildWorkspace(
                 "DesktopManager.App.MSI",
                 sourceDir,
                 sourceProjectPath,
@@ -1881,7 +1880,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
             };
             var prepare = new DotNetPublishMsiPrepareResult { ManifestPath = string.Empty };
 
-            var outputPath = DotNetPublishPipelineRunner.ResolveInstallerOutputDirectory(
+            var outputPath = MsiInstallerBuilder.ResolveInstallerOutputDirectory(
                 plan,
                 installer,
                 "syncse",
@@ -1925,7 +1924,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
             };
             var prepare = new DotNetPublishMsiPrepareResult { ManifestPath = string.Empty };
 
-            var outputPath = DotNetPublishPipelineRunner.ResolveInstallerOutputDirectory(
+            var outputPath = MsiInstallerBuilder.ResolveInstallerOutputDirectory(
                 plan,
                 installer,
                 "syncse",
@@ -2906,10 +2905,9 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
                 Style = DotNetPublishStyle.Portable
             };
 
-            var ex = Assert.Throws<TargetInvocationException>(
+            var ex = Assert.Throws<InvalidOperationException>(
                 () => InvokeResolveInstallerClientLicense(plan, installer, step));
-            Assert.NotNull(ex.InnerException);
-            Assert.Contains("client license file was not found", ex.InnerException!.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("client license file was not found", ex.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -3067,18 +3065,10 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
         DotNetPublishStep step)
     {
         var runner = new DotNetPublishPipelineRunner(new NullLogger());
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod("ResolveInstallerClientLicense", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(method);
+        var resolution = runner.MsiBuilder.ResolveInstallerClientLicense(plan, installer, step);
+        Assert.NotNull(resolution);
 
-        var raw = method!.Invoke(runner, new object?[] { plan, installer, step });
-        Assert.NotNull(raw);
-
-        var t = raw!.GetType();
-        var path = t.GetProperty("Path", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(raw) as string;
-        var propertyName = t.GetProperty("PropertyName", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(raw) as string;
-        var clientId = t.GetProperty("ClientId", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(raw) as string;
-
-        return (path, propertyName, clientId);
+        return (resolution.Path, resolution.PropertyName, resolution.ClientId);
     }
 
     private static string InvokeResolveOrPrepareInstallerProjectPath(
@@ -3089,12 +3079,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
         string productVersion)
     {
         var runner = new DotNetPublishPipelineRunner(new NullLogger());
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod("ResolveOrPrepareInstallerProjectPath", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-
-        var raw = method!.Invoke(runner, new object?[] { plan, step, installer, prepare, productVersion });
-        Assert.NotNull(raw);
-        return Assert.IsType<string>(raw);
+        return runner.MsiBuilder.ResolveOrPrepareInstallerProjectPath(plan, step, installer, prepare, productVersion);
     }
 
     private static string InvokeResolveGeneratedInstallerOutputDirectory(
@@ -3102,12 +3087,7 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
         DotNetPublishStep step,
         DotNetPublishMsiPrepareResult prepare)
     {
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod("ResolveGeneratedInstallerOutputDirectory", BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-
-        var raw = method!.Invoke(null, new object?[] { plan, step.InstallerId!, step, prepare });
-        Assert.NotNull(raw);
-        return Assert.IsType<string>(raw);
+        return MsiInstallerBuilder.ResolveGeneratedInstallerOutputDirectory(plan, step.InstallerId!, step, prepare);
     }
 
     private static int DaysSince20000101(DateTime utcDate)
@@ -3221,17 +3201,10 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
 
     private static string[] InvokeFindChangedMsiOutputs(string root, bool skipBinDirectoryFilter)
     {
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod("FindChangedMsiOutputs", BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-        object? raw = method!.Invoke(
-            null,
-            new object?[]
-            {
-                root,
-                new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase),
-                skipBinDirectoryFilter
-            });
-        return Assert.IsType<string[]>(raw);
+        return MsiInstallerBuilder.FindChangedMsiOutputs(
+            root,
+            new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase),
+            skipBinDirectoryFilter);
     }
 
     private static void TryDelete(string path)
