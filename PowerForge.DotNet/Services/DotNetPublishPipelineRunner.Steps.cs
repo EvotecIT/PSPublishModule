@@ -576,7 +576,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (versioning is null || !versioning.Enabled || !versioning.ApplyToPublish)
                 continue;
 
-            var resolved = FindResolvedMsiVersion(plan, installer.Id, targetName, framework, runtime, style);
+            var resolved = MsiVersionAuthority.FindResolvedMsiVersion(plan, installer.Id, targetName, framework, runtime, style);
             if (resolved is null)
                 continue;
 
@@ -585,7 +585,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 if (string.IsNullOrWhiteSpace(reservationOwner))
                     throw new InvalidOperationException("A per-run MSI reservation owner is required before publishing.");
 
-                ReserveMsiVersionState(
+                MsiVersionStateLedger.ReserveMsiVersionState(
                     resolved,
                     $"publish for installer '{installer.Id}'",
                     reservationOwner!,
@@ -692,7 +692,7 @@ public sealed partial class DotNetPublishPipelineRunner
             .Any(installer =>
                 installer.Versioning?.Enabled == true
                 && installer.Versioning.ApplyToPublish
-                && msiVersions.ContainsKey(BuildMsiVersionKey(installer.Id, targetName, framework, runtime, style)));
+                && msiVersions.ContainsKey(MsiVersionAuthority.BuildMsiVersionKey(installer.Id, targetName, framework, runtime, style)));
     }
 
     internal static string? ResolvePublishReleaseVersion(
@@ -709,7 +709,7 @@ public sealed partial class DotNetPublishPipelineRunner
                  (installer.Versioning.AdditionalPublishTargets ?? Array.Empty<string>()).Contains(
                      targetName,
                      StringComparer.OrdinalIgnoreCase)))
-            .Select(installer => FindResolvedMsiVersion(
+            .Select(installer => MsiVersionAuthority.FindResolvedMsiVersion(
                 plan,
                 installer.Id,
                 targetName,

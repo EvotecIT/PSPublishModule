@@ -1,9 +1,14 @@
 using System.Globalization;
 using System.Text;
+using static PowerForge.DotNetPublishPipelineRunner;
+using static PowerForge.MsiVersionStateLedger;
 
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+/// <summary>
+/// Resolves MSI versions and coordinates the shared Git-tag MSI version authority.
+/// </summary>
+internal static class MsiVersionAuthority
 {
     internal static string NormalizeMsiGitRemote(string? value)
     {
@@ -30,7 +35,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return remote;
     }
 
-    private static string NormalizeMsiGitRefPath(string? value, string label, string? defaultValue = null)
+    internal static string NormalizeMsiGitRefPath(string? value, string label, string? defaultValue = null)
     {
         var candidate = string.IsNullOrWhiteSpace(value) ? defaultValue : value;
         if (string.IsNullOrWhiteSpace(candidate))
@@ -121,7 +126,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return latest;
     }
 
-    private static void ReserveMsiGitTagVersion(
+    internal static void ReserveMsiGitTagVersion(
         DotNetPublishMsiVersionPlan version,
         string context,
         string reservationOwner)
@@ -247,18 +252,6 @@ public sealed partial class DotNetPublishPipelineRunner
         }
     }
 
-    private static void TryDeleteFile(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch
-        {
-            // A temporary index contains no repository content or secrets and can be reclaimed later.
-        }
-    }
-
     private static string RunRequiredGit(string workingDirectory, params string[] arguments)
     {
         var result = RunProcessCore(
@@ -276,7 +269,7 @@ public sealed partial class DotNetPublishPipelineRunner
     private static string BuildMsiGitTagRefPrefix(string tagPrefix, string authorityKey)
         => $"refs/tags/{tagPrefix}/{authorityKey}/";
 
-    private static string? BuildMsiVersionAuthorityReference(MsiVersionResolution version)
+    internal static string? BuildMsiVersionAuthorityReference(MsiVersionResolution version)
     {
         if (version.Authority != DotNetPublishMsiVersionAuthorityKind.GitTags
             || string.IsNullOrWhiteSpace(version.GitTagPrefix)
@@ -289,7 +282,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return BuildMsiGitTagRefPrefix(version.GitTagPrefix!, version.AuthorityKey!) + version.Version;
     }
 
-    private static string? BuildMsiVersionCoordinationKey(DotNetPublishMsiVersionPlan version)
+    internal static string? BuildMsiVersionCoordinationKey(DotNetPublishMsiVersionPlan version)
     {
         if (version.Authority != DotNetPublishMsiVersionAuthorityKind.GitTags)
             return version.StatePath;
@@ -297,7 +290,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return $"git:{version.GitRemote}:{version.GitTagPrefix}:{version.AuthorityKey}";
     }
 
-    private static MsiVersionState? SelectLatestMsiVersionState(params MsiVersionState?[] candidates)
+    internal static MsiVersionState? SelectLatestMsiVersionState(params MsiVersionState?[] candidates)
     {
         MsiVersionState? latest = null;
         foreach (var candidate in candidates)
@@ -370,5 +363,352 @@ public sealed partial class DotNetPublishPipelineRunner
                 $"Installer '{installerId}' resolved MSI version '{major}.{minor}.{patch}', but the authority " +
                 $"already contains '{previous.Version}'. Increase the version line or patch cap instead of regressing or reusing a release identity.");
         }
+    }
+
+    internal static MsiVersionResolution ResolveMsiVersion(
+        ILogger logger,
+        DotNetPublishPlan plan,
+        DotNetPublishInstallerPlan? installer,
+        DotNetPublishStep step,
+        IReadOnlyDictionary<string, MsiVersionState>? stateOverrides = null)
+    {
+        if (installer?.Versioning is null || !installer.Versioning.Enabled)
+            return MsiVersionResolution.None();
+
+        var v = installer.Versioning;
+        var major = Clamp(v.Major, 0, 255);
+        var minor = Clamp(v.Minor, 0, 255);
+        var patchCap = Clamp(v.PatchCap, 1, 65535);
+
+        var basePatch = ResolveMsiVersionSegments(v, ref major, ref minor);
+        var patch = Clamp(basePatch, 0, patchCap);
+        var propertyName = string.IsNullOrWhiteSpace(v.PropertyName) ? "ProductVersion" : v.PropertyName!.Trim();
+        string? statePath = null;
+        string? coordinationKey = null;
+        string? authorityKey = null;
+        string? gitRemote = null;
+        string? gitTagPrefix = null;
+
+        if (v.Monotonic)
+        {
+            var tokens = BuildMsiVersionTemplateTokens(plan, installer, step);
+            statePath = ResolveMsiVersionStatePath(plan, installer, tokens);
+
+            MsiVersionState? authorityState = null;
+            if (v.Authority == DotNetPublishMsiVersionAuthorityKind.GitTags)
+            {
+                if (v.AllowOutputOverwrite)
+                {
+                    throw new InvalidOperationException(
+                        $"Installer '{installer.Id}' cannot combine Versioning.Authority=GitTags with " +
+                        "Versioning.AllowOutputOverwrite. Shared release identities are immutable.");
+                }
+
+                var authorityTemplate = string.IsNullOrWhiteSpace(v.AuthorityKey)
+                    ? installer.Id
+                    : v.AuthorityKey!;
+                authorityKey = NormalizeMsiGitRefPath(
+                    ApplyTemplate(authorityTemplate, tokens),
+                    "MSI version authority key");
+                gitRemote = NormalizeMsiGitRemote(v.GitRemote);
+                gitTagPrefix = NormalizeMsiGitRefPath(v.GitTagPrefix, "MSI version Git tag prefix", "powerforge-msi");
+                coordinationKey = $"git:{gitRemote}:{gitTagPrefix}:{authorityKey}";
+                authorityState = ReadMsiGitTagVersionState(
+                    plan.ProjectRoot,
+                    gitRemote,
+                    gitTagPrefix,
+                    authorityKey);
+            }
+            else
+            {
+                coordinationKey = statePath;
+            }
+
+            MsiVersionState? plannedState = null;
+            var hasPlannedState = stateOverrides is not null
+                                  && stateOverrides.TryGetValue(coordinationKey, out plannedState);
+            var previous = SelectLatestMsiVersionState(
+                plannedState,
+                ReadMsiVersionState(statePath),
+                authorityState);
+            ThrowIfMsiVersionLineRegresses(previous, major, minor, installer.Id);
+            if (!hasPlannedState
+                && v.AllowOutputOverwrite
+                && TryResolveReusableMsiPatch(previous, major, minor, patch, patchCap, out var reusablePatch))
+            {
+                patch = reusablePatch;
+            }
+            else if (ShouldBumpMsiPatch(previous, major, minor, patch))
+            {
+                if (previous!.LastPatch >= patchCap)
+                {
+                    throw new InvalidOperationException(
+                        $"Installer '{installer.Id}' cannot advance beyond MSI patch '{previous.LastPatch}' " +
+                        $"because Versioning.PatchCap is '{patchCap}'. Increase the version line or patch cap.");
+                }
+
+                patch = previous.LastPatch + 1;
+            }
+
+            ThrowIfMsiVersionRegresses(
+                previous,
+                major,
+                minor,
+                patch,
+                allowEqual: v.AllowOutputOverwrite,
+                installer.Id);
+        }
+
+        if (patch >= patchCap && basePatch > patchCap)
+        {
+            logger.Warn(
+                $"MSI version patch exceeded cap ({patchCap}) for installer '{installer.Id}'. " +
+                $"Using capped patch value {patchCap}.");
+        }
+
+        var version = $"{major}.{minor}.{patch}";
+        return new MsiVersionResolution(
+            version,
+            propertyName,
+            patch,
+            statePath,
+            coordinationKey,
+            v.Authority,
+            authorityKey,
+            gitRemote,
+            gitTagPrefix);
+    }
+
+    internal static Dictionary<string, string> BuildMsiVersionTemplateTokens(
+        DotNetPublishPlan plan,
+        DotNetPublishInstallerPlan installer,
+        DotNetPublishStep step)
+        => new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["installer"] = installer.Id,
+            ["target"] = step.TargetName ?? string.Empty,
+            ["rid"] = step.Runtime ?? string.Empty,
+            ["framework"] = step.Framework ?? string.Empty,
+            ["style"] = step.Style?.ToString() ?? string.Empty,
+            ["configuration"] = plan.Configuration ?? "Release"
+        };
+
+    internal static string ResolveMsiVersionStatePath(
+        DotNetPublishPlan plan,
+        DotNetPublishInstallerPlan installer,
+        IReadOnlyDictionary<string, string> tokens)
+    {
+        var stateTemplate = string.IsNullOrWhiteSpace(installer.Versioning?.StatePath)
+            ? "Artifacts/DotNetPublish/Msi/{installer}/version.state.json"
+            : installer.Versioning!.StatePath!;
+        var statePath = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, ApplyTemplate(stateTemplate, tokens));
+
+        if (!plan.AllowOutputOutsideProjectRoot)
+            DotNetPublishPaths.EnsurePathWithinRoot(plan.ProjectRoot, statePath, $"Installer '{installer.Id}' version state path");
+
+        return statePath;
+    }
+
+    internal static DotNetPublishMsiVersionPlan? FindResolvedMsiVersion(
+        DotNetPublishPlan plan,
+        string? installerId,
+        string? targetName,
+        string? framework,
+        string? runtime,
+        DotNetPublishStyle? style)
+    {
+        if (plan.MsiVersions is null || plan.MsiVersions.Count == 0 || !style.HasValue)
+            return null;
+
+        var key = BuildMsiVersionKey(installerId, targetName, framework, runtime, style.Value);
+        return plan.MsiVersions.TryGetValue(key, out var version) ? version : null;
+    }
+
+    internal static string BuildMsiVersionKey(
+        string? installerId,
+        string? targetName,
+        string? framework,
+        string? runtime,
+        DotNetPublishStyle style)
+    {
+        if (new[] { installerId, targetName, framework, runtime }
+            .Any(static part => part?.Contains('|') == true))
+            throw new ArgumentException("MSI version key components cannot contain '|'.");
+        return string.Join(
+            "|",
+            installerId?.Trim() ?? string.Empty,
+            targetName?.Trim() ?? string.Empty,
+            framework?.Trim() ?? string.Empty,
+            runtime?.Trim() ?? string.Empty,
+            style.ToString());
+    }
+
+    internal static string BuildFourPartVersion(string version)
+    {
+        var parts = (version ?? string.Empty)
+            .Split(new[] { '.' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(static part => part.Trim())
+            .Where(static part => part.Length > 0)
+            .Take(4)
+            .ToList();
+        while (parts.Count < 4)
+            parts.Add("0");
+
+        return string.Join(".", parts);
+    }
+
+    private static int ResolveMsiVersionSegments(DotNetPublishMsiVersionOptions options, ref int major, ref int minor)
+    {
+        switch (options.Pattern)
+        {
+            case DotNetPublishMsiVersionPattern.UtcShortYearMonthDayMinute:
+                var stamp = DateTime.UtcNow;
+                if (!string.IsNullOrWhiteSpace(options.FloorDateUtc))
+                {
+                    var floor = ParseUtcDate(options.FloorDateUtc!);
+                    if (floor > stamp)
+                        stamp = floor;
+                }
+
+                major = Clamp(stamp.Year - 2000, 0, 255);
+                minor = Clamp(stamp.Month, 0, 255);
+                return (stamp.Day * 1440) + (stamp.Hour * 60) + stamp.Minute;
+            case DotNetPublishMsiVersionPattern.FixedMajorMinorDatePatch:
+            default:
+                var floorDate = string.IsNullOrWhiteSpace(options.FloorDateUtc)
+                    ? DateTime.UtcNow.Date
+                    : ParseUtcDate(options.FloorDateUtc!);
+                return DaysSince20000101(floorDate);
+        }
+    }
+
+    internal static bool ShouldBumpMsiPatch(MsiVersionState? previous, int major, int minor, int patch)
+    {
+        if (previous is null || previous.LastPatch < patch)
+            return false;
+
+        if (TryParseMsiVersion(previous.Version, out var previousMajor, out var previousMinor, out _)
+            && (previousMajor < major || (previousMajor == major && previousMinor < minor)))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryResolveReusableMsiPatch(
+        MsiVersionState? previous,
+        int major,
+        int minor,
+        int candidatePatch,
+        int patchCap,
+        out int patch)
+    {
+        patch = candidatePatch;
+        if (previous is null
+            || !TryParseMsiVersion(previous.Version, out var previousMajor, out var previousMinor, out var previousPatch)
+            || previousMajor != major
+            || previousMinor != minor
+            || previous.LastPatch != previousPatch
+            || previousPatch < candidatePatch
+            || previousPatch > patchCap)
+        {
+            return false;
+        }
+
+        patch = previousPatch;
+        return true;
+    }
+
+    internal static bool TryParseMsiVersion(string? version, out int major, out int minor, out int patch)
+    {
+        major = 0;
+        minor = 0;
+        patch = 0;
+        if (string.IsNullOrWhiteSpace(version))
+            return false;
+
+        var parts = version!.Split('.');
+        return parts.Length >= 3
+            && int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out major)
+            && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out minor)
+            && int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out patch);
+    }
+
+    private static DateTime ParseUtcDate(string value)
+    {
+        var formats = new[] { "yyyy-MM-dd", "yyyyMMdd" };
+        if (DateTime.TryParseExact(
+            value.Trim(),
+            formats,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var parsed))
+        {
+            return parsed.Date;
+        }
+
+        throw new InvalidOperationException($"Invalid MSI floor date '{value}'. Expected yyyy-MM-dd or yyyyMMdd.");
+    }
+
+    private static int DaysSince20000101(DateTime utcDate)
+    {
+        var floor = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var candidate = utcDate.Kind == DateTimeKind.Utc ? utcDate.Date : utcDate.ToUniversalTime().Date;
+        return (int)(candidate - floor).TotalDays;
+    }
+
+    private static int Clamp(int value, int min, int max)
+    {
+        if (value < min) return min;
+        if (value > max) return max;
+        return value;
+    }
+
+    internal sealed class MsiVersionResolution
+    {
+        public string? Version { get; }
+        public string? PropertyName { get; }
+        public int? Patch { get; }
+        public string? StatePath { get; }
+        public string? CoordinationKey { get; }
+        public DotNetPublishMsiVersionAuthorityKind Authority { get; }
+        public string? AuthorityKey { get; }
+        public string? GitRemote { get; }
+        public string? GitTagPrefix { get; }
+
+        public MsiVersionResolution(
+            string? version,
+            string? propertyName,
+            int? patch,
+            string? statePath,
+            string? coordinationKey,
+            DotNetPublishMsiVersionAuthorityKind authority,
+            string? authorityKey,
+            string? gitRemote,
+            string? gitTagPrefix)
+        {
+            Version = version;
+            PropertyName = propertyName;
+            Patch = patch;
+            StatePath = statePath;
+            CoordinationKey = coordinationKey;
+            Authority = authority;
+            AuthorityKey = authorityKey;
+            GitRemote = gitRemote;
+            GitTagPrefix = gitTagPrefix;
+        }
+
+        public static MsiVersionResolution None()
+            => new(
+                version: null,
+                propertyName: null,
+                patch: null,
+                statePath: null,
+                coordinationKey: null,
+                authority: DotNetPublishMsiVersionAuthorityKind.LocalFile,
+                authorityKey: null,
+                gitRemote: null,
+                gitTagPrefix: null);
     }
 }

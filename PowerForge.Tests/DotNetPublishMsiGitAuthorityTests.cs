@@ -77,7 +77,7 @@ public sealed class DotNetPublishMsiGitAuthorityTests
                 start.Wait();
                 try
                 {
-                    DotNetPublishPipelineRunner.ReserveMsiVersionState(
+                    MsiVersionStateLedger.ReserveMsiVersionState(
                         versionA,
                         "publisher A",
                         "publisher-a");
@@ -92,7 +92,7 @@ public sealed class DotNetPublishMsiGitAuthorityTests
                 start.Wait();
                 try
                 {
-                    DotNetPublishPipelineRunner.ReserveMsiVersionState(
+                    MsiVersionStateLedger.ReserveMsiVersionState(
                         versionB,
                         "publisher B",
                         "publisher-b");
@@ -108,9 +108,9 @@ public sealed class DotNetPublishMsiGitAuthorityTests
             var collision = Assert.Single(new[] { failureA, failureB }.OfType<Exception>());
             Assert.Contains("already reserved", collision.Message, StringComparison.OrdinalIgnoreCase);
             if (failureA is null)
-                Assert.True(DotNetPublishPipelineRunner.ReleaseMsiVersionStateReservation(versionA, "publisher-a"));
+                Assert.True(MsiVersionStateLedger.ReleaseMsiVersionStateReservation(versionA, "publisher-a"));
             if (failureB is null)
-                Assert.True(DotNetPublishPipelineRunner.ReleaseMsiVersionStateReservation(versionB, "publisher-b"));
+                Assert.True(MsiVersionStateLedger.ReleaseMsiVersionStateReservation(versionB, "publisher-b"));
 
             var replanned = runner.Plan(CreateSpec(cloneB), Path.Combine(cloneB, "powerforge.json"));
             Assert.Equal("26.6.9678", Assert.Single(replanned.MsiVersions.Values).Version);
@@ -256,8 +256,8 @@ public sealed class DotNetPublishMsiGitAuthorityTests
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
             var initial = runner.Plan(CreateSpec(seed), Path.Combine(seed, "powerforge.json"));
             var initialVersion = Assert.Single(initial.MsiVersions.Values);
-            DotNetPublishPipelineRunner.ReserveMsiVersionState(initialVersion, "initial publisher", "initial-owner");
-            Assert.True(DotNetPublishPipelineRunner.ReleaseMsiVersionStateReservation(initialVersion, "initial-owner"));
+            MsiVersionStateLedger.ReserveMsiVersionState(initialVersion, "initial publisher", "initial-owner");
+            Assert.True(MsiVersionStateLedger.ReleaseMsiVersionStateReservation(initialVersion, "initial-owner"));
 
             var regressing = CreateSpec(clone);
             regressing.Installers[0].Versioning!.PatchCap = patchCap;
@@ -305,7 +305,7 @@ public sealed class DotNetPublishMsiGitAuthorityTests
     {
         const string remote = "ssh://git@github.com/EvotecIT/PSPublishModule.git";
 
-        Assert.Equal(remote, DotNetPublishPipelineRunner.NormalizeMsiGitRemote(remote));
+        Assert.Equal(remote, MsiVersionAuthority.NormalizeMsiGitRemote(remote));
     }
 
     [Fact]
@@ -313,7 +313,7 @@ public sealed class DotNetPublishMsiGitAuthorityTests
     {
         const string secret = "super-secret-value";
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            DotNetPublishPipelineRunner.NormalizeMsiGitRemote($"ssh://git:{secret}@github.com/EvotecIT/PSPublishModule.git"));
+            MsiVersionAuthority.NormalizeMsiGitRemote($"ssh://git:{secret}@github.com/EvotecIT/PSPublishModule.git"));
 
         Assert.Contains("embedded credentials", exception.Message, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(secret, exception.Message, StringComparison.Ordinal);

@@ -1004,7 +1004,7 @@ public sealed partial class DotNetPublishPipelineRunner
             environmentVariables: null,
             cancellationToken);
 
-    private static (int ExitCode, string StdOut, string StdErr, bool TimedOut) RunProcessCore(
+    internal static (int ExitCode, string StdOut, string StdErr, bool TimedOut) RunProcessCore(
         string fileName,
         string workingDir,
         IReadOnlyList<string> args,

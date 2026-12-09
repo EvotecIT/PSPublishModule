@@ -25,7 +25,7 @@ public sealed partial class DotNetPublishPipelineRunner
             .ToArray();
         string[] hookGeneratedOutputs = EnumerateCommandHookGeneratedOutputs(plan);
         string[] hookDeclaredOutputs = EnumerateCommandHookDeclaredOutputs(plan);
-        IEnumerable<string> generatedPaths = EnumerateGeneratedProvenancePaths(
+        IEnumerable<string> generatedPaths = MsiVersionStateLedger.EnumerateGeneratedProvenancePaths(
                 plan,
                 Array.Empty<DotNetPublishArtefactResult>(),
                 Array.Empty<DotNetPublishStorePackageResult>(),

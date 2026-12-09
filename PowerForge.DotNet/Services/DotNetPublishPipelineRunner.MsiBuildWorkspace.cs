@@ -17,7 +17,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string? configuredOutputDir,
         string? configuredOutputName,
         IReadOnlyDictionary<string, string> installerMsBuildProperties,
-        MsiVersionResolution versionResolution,
+        MsiVersionAuthority.MsiVersionResolution versionResolution,
         MsiClientLicenseResolution licenseResolution,
         bool isGeneratedInstallerProject,
         string? payloadDirectoryOverride = null,

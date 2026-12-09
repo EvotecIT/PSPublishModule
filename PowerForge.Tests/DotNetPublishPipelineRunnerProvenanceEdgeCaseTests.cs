@@ -27,7 +27,7 @@ public sealed class DotNetPublishPipelineRunnerProvenanceEdgeCaseTests
             var result = new DotNetPublishPipelineRunner(new NullLogger()).Run(plan, progress: null);
 
             Assert.True(result.Succeeded, result.ErrorMessage);
-            Assert.Empty(DotNetPublishPipelineRunner.EnumeratePlannedMsiVersionStatePaths(plan));
+            Assert.Empty(MsiVersionStateLedger.EnumeratePlannedMsiVersionStatePaths(plan));
         }
         finally
         {
@@ -72,12 +72,12 @@ public sealed class DotNetPublishPipelineRunnerProvenanceEdgeCaseTests
                 "versioning",
                 "app.msi.state.json");
             var initiallyCleanState =
-                DotNetPublishPipelineRunner.CaptureCleanTrackedGeneratedProvenanceState(
+                MsiVersionStateLedger.CaptureCleanTrackedGeneratedProvenanceState(
                     linkedProjectRoot,
                     new[] { linkedStatePath });
             var writerBytes = Encoding.UTF8.GetBytes("{\"Version\":\"1.0.1\"}");
             File.WriteAllBytes(linkedStatePath, writerBytes);
-            DotNetPublishPipelineRunner.RecordMsiVersionStateWrite(
+            MsiVersionStateLedger.RecordMsiVersionStateWrite(
                 reservationOwner,
                 linkedStatePath,
                 Convert.ToHexString(SHA256.HashData(initialBytes)),
@@ -85,14 +85,14 @@ public sealed class DotNetPublishPipelineRunnerProvenanceEdgeCaseTests
 
             Assert.Equal(
                 new[] { linkedStatePath },
-                DotNetPublishPipelineRunner.GetVerifiedMsiVersionStateWrites(
+                MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                     linkedProjectRoot,
                     initiallyCleanState,
                     reservationOwner));
         }
         finally
         {
-            DotNetPublishPipelineRunner.ClearMsiVersionStateWrites(reservationOwner);
+            MsiVersionStateLedger.ClearMsiVersionStateWrites(reservationOwner);
             if (Directory.Exists(linkedProjectRoot))
                 Directory.Delete(linkedProjectRoot);
             if (Directory.Exists(testRoot))
@@ -122,12 +122,12 @@ public sealed class DotNetPublishPipelineRunnerProvenanceEdgeCaseTests
             RunGit(root, "commit -m \"test source\"");
 
             var initiallyCleanState =
-                DotNetPublishPipelineRunner.CaptureCleanTrackedGeneratedProvenanceState(
+                MsiVersionStateLedger.CaptureCleanTrackedGeneratedProvenanceState(
                     root,
                     new[] { versionStatePath });
             var writerBytes = Encoding.UTF8.GetBytes("{\"Version\":\"1.0.1\"}");
             File.WriteAllBytes(versionStatePath, writerBytes);
-            DotNetPublishPipelineRunner.RecordMsiVersionStateWrite(
+            MsiVersionStateLedger.RecordMsiVersionStateWrite(
                 reservationOwner,
                 versionStatePath,
                 Convert.ToHexString(SHA256.HashData(initialBytes)),
@@ -135,7 +135,7 @@ public sealed class DotNetPublishPipelineRunnerProvenanceEdgeCaseTests
 
             Assert.Equal(
                 new[] { versionStatePath },
-                DotNetPublishPipelineRunner.GetVerifiedMsiVersionStateWrites(
+                MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                     root,
                     initiallyCleanState,
                     reservationOwner));
@@ -144,14 +144,14 @@ public sealed class DotNetPublishPipelineRunnerProvenanceEdgeCaseTests
             File.WriteAllBytes(versionStatePath, stagedBytes);
             RunGit(root, "add -- ./:state.json");
             File.WriteAllBytes(versionStatePath, writerBytes);
-            Assert.Empty(DotNetPublishPipelineRunner.GetVerifiedMsiVersionStateWrites(
+            Assert.Empty(MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                 root,
                 initiallyCleanState,
                 reservationOwner));
         }
         finally
         {
-            DotNetPublishPipelineRunner.ClearMsiVersionStateWrites(reservationOwner);
+            MsiVersionStateLedger.ClearMsiVersionStateWrites(reservationOwner);
             if (Directory.Exists(root))
                 DeleteTestDirectory(root);
         }
@@ -190,25 +190,25 @@ public sealed class DotNetPublishPipelineRunnerProvenanceEdgeCaseTests
             RunGit(repositoryRoot, "commit -m \"test source\"");
 
             var initiallyCleanState =
-                DotNetPublishPipelineRunner.CaptureCleanTrackedGeneratedProvenanceState(
+                MsiVersionStateLedger.CaptureCleanTrackedGeneratedProvenanceState(
                     repositoryRoot,
                     new[] { versionStatePath });
             File.Delete(versionStatePath);
             File.CreateSymbolicLink(versionStatePath, secondTarget);
-            DotNetPublishPipelineRunner.RecordMsiVersionStateWrite(
+            MsiVersionStateLedger.RecordMsiVersionStateWrite(
                 reservationOwner,
                 versionStatePath,
                 Convert.ToHexString(SHA256.HashData(initialBytes)),
                 Convert.ToHexString(SHA256.HashData(writerBytes)));
 
-            Assert.Empty(DotNetPublishPipelineRunner.GetVerifiedMsiVersionStateWrites(
+            Assert.Empty(MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                 repositoryRoot,
                 initiallyCleanState,
                 reservationOwner));
         }
         finally
         {
-            DotNetPublishPipelineRunner.ClearMsiVersionStateWrites(reservationOwner);
+            MsiVersionStateLedger.ClearMsiVersionStateWrites(reservationOwner);
             if (Directory.Exists(testRoot))
                 DeleteTestDirectory(testRoot);
         }
@@ -234,7 +234,7 @@ public sealed class DotNetPublishPipelineRunnerProvenanceEdgeCaseTests
             RunGit(root, "add version.json");
             RunGit(root, "commit -m \"test source\"");
             File.WriteAllBytes(versionStatePath, writerBytes);
-            DotNetPublishPipelineRunner.RecordMsiVersionStateWrite(
+            MsiVersionStateLedger.RecordMsiVersionStateWrite(
                 reservationOwner,
                 versionStatePath,
                 Convert.ToHexString(SHA256.HashData(initialBytes)),
@@ -261,7 +261,7 @@ public sealed class DotNetPublishPipelineRunnerProvenanceEdgeCaseTests
         }
         finally
         {
-            DotNetPublishPipelineRunner.ClearMsiVersionStateWrites(reservationOwner);
+            MsiVersionStateLedger.ClearMsiVersionStateWrites(reservationOwner);
             if (Directory.Exists(root))
                 DeleteTestDirectory(root);
         }

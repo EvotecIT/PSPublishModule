@@ -25,7 +25,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
 
             IReadOnlyDictionary<string, string> cleanState =
-                DotNetPublishPipelineRunner.CaptureCleanTrackedGeneratedProvenanceState(
+                MsiVersionStateLedger.CaptureCleanTrackedGeneratedProvenanceState(
                     root,
                     [manifestJson, manifestText, checksums]);
             PublishSourceProvenance.SourceProvenance provenance =

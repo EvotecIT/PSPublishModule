@@ -341,7 +341,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 }
             };
             var cleanTrackedGeneratedPaths =
-                DotNetPublishPipelineRunner.CaptureCleanTrackedGeneratedProvenancePaths(
+                MsiVersionStateLedger.CaptureCleanTrackedGeneratedProvenancePaths(
                     root,
                     new[] { versionStatePath });
             File.WriteAllText(versionStatePath, "{\"Version\":\"1.0.1\"}");
@@ -404,7 +404,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             File.WriteAllText(versionStatePath, "{\"Version\":\"9.9.9\"}");
             var cleanTrackedGeneratedPaths =
-                DotNetPublishPipelineRunner.CaptureCleanTrackedGeneratedProvenancePaths(
+                MsiVersionStateLedger.CaptureCleanTrackedGeneratedProvenancePaths(
                     root,
                     new[] { versionStatePath });
             Assert.Empty(cleanTrackedGeneratedPaths);
@@ -523,7 +523,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"test source\"");
 
             var initiallyCleanState =
-                DotNetPublishPipelineRunner.CaptureCleanTrackedGeneratedProvenanceState(
+                MsiVersionStateLedger.CaptureCleanTrackedGeneratedProvenanceState(
                     root,
                     new[] { versionStatePath });
             var initialState = Assert.Single(initiallyCleanState);
@@ -535,21 +535,21 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             var writerBytes = Encoding.UTF8.GetBytes(
                 "{\"Version\":\"1.0.1\",\"Source\":\"powerforge\"}");
             File.WriteAllBytes(versionStatePath, writerBytes);
-            DotNetPublishPipelineRunner.RecordMsiVersionStateWrite(
+            MsiVersionStateLedger.RecordMsiVersionStateWrite(
                 reservationOwner,
                 versionStatePath,
                 Convert.ToHexString(SHA256.HashData(hookBytes)),
                 Convert.ToHexString(SHA256.HashData(writerBytes)));
 
-            Assert.Empty(DotNetPublishPipelineRunner.GetVerifiedMsiVersionStateWrites(
+            Assert.Empty(MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                 root,
                 initiallyCleanState,
                 reservationOwner));
 
-            DotNetPublishPipelineRunner.ClearMsiVersionStateWrites(reservationOwner);
+            MsiVersionStateLedger.ClearMsiVersionStateWrites(reservationOwner);
             File.WriteAllText(versionStatePath, "{\"Version\":\"1.0.0\"}");
             File.WriteAllBytes(versionStatePath, writerBytes);
-            DotNetPublishPipelineRunner.RecordMsiVersionStateWrite(
+            MsiVersionStateLedger.RecordMsiVersionStateWrite(
                 reservationOwner,
                 versionStatePath,
                 initialState.Value,
@@ -557,13 +557,13 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             Assert.Equal(
                 new[] { initialState.Key },
-                DotNetPublishPipelineRunner.GetVerifiedMsiVersionStateWrites(
+                MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                     root,
                     initiallyCleanState,
                     reservationOwner));
 
             File.AppendAllText(versionStatePath, Environment.NewLine);
-            Assert.Empty(DotNetPublishPipelineRunner.GetVerifiedMsiVersionStateWrites(
+            Assert.Empty(MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                 root,
                 initiallyCleanState,
                 reservationOwner));
@@ -572,14 +572,14 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             var secondWriterBytes = Encoding.UTF8.GetBytes(
                 "{\"Version\":\"1.0.2\",\"Source\":\"powerforge\"}");
             File.WriteAllBytes(versionStatePath, secondWriterBytes);
-            DotNetPublishPipelineRunner.RecordMsiVersionStateWrite(
+            MsiVersionStateLedger.RecordMsiVersionStateWrite(
                 reservationOwner,
                 versionStatePath,
                 Convert.ToHexString(SHA256.HashData(writerBytes)),
                 Convert.ToHexString(SHA256.HashData(secondWriterBytes)));
             Assert.Equal(
                 new[] { initialState.Key },
-                DotNetPublishPipelineRunner.GetVerifiedMsiVersionStateWrites(
+                MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                     root,
                     initiallyCleanState,
                     reservationOwner));
@@ -587,20 +587,20 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             var thirdWriterBytes = Encoding.UTF8.GetBytes(
                 "{\"Version\":\"1.0.3\",\"Source\":\"powerforge\"}");
             File.WriteAllBytes(versionStatePath, thirdWriterBytes);
-            DotNetPublishPipelineRunner.RecordMsiVersionStateWrite(
+            MsiVersionStateLedger.RecordMsiVersionStateWrite(
                 reservationOwner,
                 versionStatePath,
                 Convert.ToHexString(SHA256.HashData(hookBytes)),
                 Convert.ToHexString(SHA256.HashData(thirdWriterBytes)));
-            Assert.Empty(DotNetPublishPipelineRunner.GetVerifiedMsiVersionStateWrites(
+            Assert.Empty(MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                 root,
                 initiallyCleanState,
                 reservationOwner));
 
-            DotNetPublishPipelineRunner.ClearMsiVersionStateWrites(reservationOwner);
+            MsiVersionStateLedger.ClearMsiVersionStateWrites(reservationOwner);
             File.WriteAllText(versionStatePath, "{\"Version\":\"1.0.0\"}");
             File.WriteAllBytes(versionStatePath, writerBytes);
-            DotNetPublishPipelineRunner.RecordMsiVersionStateWrite(
+            MsiVersionStateLedger.RecordMsiVersionStateWrite(
                 reservationOwner,
                 versionStatePath,
                 initialState.Value,
@@ -608,21 +608,21 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllBytes(versionStatePath, hookBytes);
             RunGit(root, "add Build/versioning/app.msi.state.json");
             File.WriteAllBytes(versionStatePath, writerBytes);
-            Assert.Empty(DotNetPublishPipelineRunner.GetVerifiedMsiVersionStateWrites(
+            Assert.Empty(MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                 root,
                 initiallyCleanState,
                 reservationOwner));
 
             RunGit(root, "reset HEAD -- Build/versioning/app.msi.state.json");
             RunGit(root, "update-index --chmod=+x Build/versioning/app.msi.state.json");
-            Assert.Empty(DotNetPublishPipelineRunner.GetVerifiedMsiVersionStateWrites(
+            Assert.Empty(MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                 root,
                 initiallyCleanState,
                 reservationOwner));
         }
         finally
         {
-            DotNetPublishPipelineRunner.ClearMsiVersionStateWrites(reservationOwner);
+            MsiVersionStateLedger.ClearMsiVersionStateWrites(reservationOwner);
             if (Directory.Exists(root))
             {
                 foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories))
@@ -693,7 +693,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"test source\"");
 
             var initiallyCleanState =
-                DotNetPublishPipelineRunner.CaptureCleanTrackedGeneratedProvenanceState(
+                MsiVersionStateLedger.CaptureCleanTrackedGeneratedProvenanceState(
                     projectRoot,
                     new[] { versionStatePath });
             var initialState = Assert.Single(initiallyCleanState);
@@ -701,7 +701,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             var writerBytes = Encoding.UTF8.GetBytes("{\"Version\":\"1.0.1\"}");
             File.WriteAllBytes(versionStatePath, writerBytes);
-            DotNetPublishPipelineRunner.RecordMsiVersionStateWrite(
+            MsiVersionStateLedger.RecordMsiVersionStateWrite(
                 reservationOwner,
                 versionStatePath,
                 Convert.ToHexString(SHA256.HashData(initialBytes)),
@@ -709,14 +709,14 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             Assert.Equal(
                 new[] { versionStatePath },
-                DotNetPublishPipelineRunner.GetVerifiedMsiVersionStateWrites(
+                MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
                     projectRoot,
                     initiallyCleanState,
                     reservationOwner));
         }
         finally
         {
-            DotNetPublishPipelineRunner.ClearMsiVersionStateWrites(reservationOwner);
+            MsiVersionStateLedger.ClearMsiVersionStateWrites(reservationOwner);
             if (Directory.Exists(root))
             {
                 foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories))
@@ -765,7 +765,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             Assert.Equal(
                 new[] { versionStatePath },
-                DotNetPublishPipelineRunner.EnumeratePlannedMsiVersionStatePaths(plan));
+                MsiVersionStateLedger.EnumeratePlannedMsiVersionStatePaths(plan));
             Assert.Empty(plan.MsiVersions);
         }
         finally
