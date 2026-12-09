@@ -5,20 +5,22 @@ using System.Linq;
 using System.Management.Automation.Language;
 using System.Xml;
 using System.Xml.Linq;
+using static PowerForge.ModulePipelineRunner;
 
 namespace PowerForge;
 
-public sealed partial class ModulePipelineRunner
+internal sealed partial class ModuleDependencyResolver
 {
     /// <summary>
     /// Keeps dependencies referenced by manifest-loaded files that remain separate from the merged
     /// root module. Their functions are not inlined into those runtime hooks or nested modules.
     /// </summary>
-    private string[] ResolveApprovedModulesSatisfiedByFinalPayload(
+    internal static string[] ResolveApprovedModulesSatisfiedByFinalPayload(
         ModulePipelinePlan plan,
         ModuleBuildResult result,
         string mergedRootPath,
-        string[] satisfiedByRoot)
+        string[] satisfiedByRoot,
+        Func<string?, string?, ModulePipelinePlan, string[], MissingFunctionAnalysisResult?> analyzeMissingFunctions)
     {
         if (satisfiedByRoot.Length == 0)
             return satisfiedByRoot;
@@ -92,7 +94,7 @@ public sealed partial class ModulePipelineRunner
                          !extension.Equals(".psm1", StringComparison.OrdinalIgnoreCase))
                     continue;
                 visited.Add(path);
-                var analysis = AnalyzeMissingFunctions(code is null ? path : null, code, plan, Array.Empty<string>());
+                var analysis = analyzeMissingFunctions(code is null ? path : null, code, plan, Array.Empty<string>());
                 if (analysis is null || analysis.Summary.Any(command => string.IsNullOrWhiteSpace(command.Source)))
                     return Array.Empty<string>();
                 // A retained script can inspect aliases, providers, and other runtime state through

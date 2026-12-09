@@ -107,7 +107,7 @@ public sealed partial class ModulePipelineRunner
             state.MergeExecution = plan.BuildSpec.RefreshManifestOnly || IsReusingCompiledPowerShellModule(plan)
                 ? MergeExecutionResult.None
                 : ApplyMerge(plan, buildResult);
-            manifestRequiredModules = ResolveOutputRequiredModules(
+            manifestRequiredModules = ModuleDependencyResolver.ResolveOutputRequiredModules(
                 plan.RequiredModules,
                 plan.ApprovedModules);
             if (!plan.BuildSpec.RefreshManifestOnly && !IsReusingCompiledPowerShellModule(plan))
@@ -709,13 +709,13 @@ public sealed partial class ModulePipelineRunner
             (plan.ImportModules.Self == true || plan.ImportModules.RequiredModules == true))
         {
             if (plan.ImportModules.RequiredModules == true &&
-                ShouldAnalyzeBinaryConflicts(plan.ImportModules, importRequired: true))
+                DependencyResolver.ShouldAnalyzeBinaryConflicts(plan.ImportModules, importRequired: true))
             {
                 session.Start(session.BinaryConflictAnalysisStep);
                 try
                 {
-                    state.AutomaticBinaryConflictDiagnostics = AnalyzeAutomaticBinaryConflicts(plan, buildResult);
-                    LogAutomaticBinaryConflictDiagnostics(state.AutomaticBinaryConflictDiagnostics);
+                    state.AutomaticBinaryConflictDiagnostics = DependencyResolver.AnalyzeAutomaticBinaryConflicts(plan, buildResult);
+                    DependencyResolver.LogAutomaticBinaryConflictDiagnostics(state.AutomaticBinaryConflictDiagnostics);
                     session.Done(session.BinaryConflictAnalysisStep);
                 }
                 catch (Exception ex)

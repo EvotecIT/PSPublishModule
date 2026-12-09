@@ -3126,16 +3126,16 @@ public sealed partial class ModulePipelineHostedOperationsTests
 
     private static void InvokeEnsureRequiredModuleOnlineResolutionToolInstalledIfNeededForRun(ModulePipelineRunner runner, ModulePipelineSpec spec)
     {
-        var method = typeof(ModulePipelineRunner).GetMethod("EnsureRequiredModuleOnlineResolutionToolInstalledIfNeededForRun", BindingFlags.Instance | BindingFlags.NonPublic);
+        var method = typeof(ModuleDependencyResolver).GetMethod("EnsureRequiredModuleOnlineResolutionToolInstalledIfNeededForRun", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.True(method is not null, "EnsureRequiredModuleOnlineResolutionToolInstalledIfNeededForRun method signature may have changed.");
-        method!.Invoke(runner, new object?[] { spec });
+        method!.Invoke(runner.DependencyResolver, new object?[] { spec });
     }
 
     private static bool InvokeShouldRefreshPrecomputedPlanAfterOnlineRequiredModulePreflight(ModulePipelineRunner runner, ModulePipelineSpec spec, ModulePipelinePlan plan)
     {
-        var method = typeof(ModulePipelineRunner).GetMethod("ShouldRefreshPrecomputedPlanAfterOnlineRequiredModulePreflight", BindingFlags.Instance | BindingFlags.NonPublic);
+        var method = typeof(ModuleDependencyResolver).GetMethod("ShouldRefreshPrecomputedPlanAfterOnlineRequiredModulePreflight", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.True(method is not null, "ShouldRefreshPrecomputedPlanAfterOnlineRequiredModulePreflight method signature may have changed.");
-        return (bool)method!.Invoke(runner, new object?[] { spec, plan })!;
+        return (bool)method!.Invoke(runner.DependencyResolver, new object?[] { spec, plan })!;
     }
 
     private static void InvokeRunTestsAfterMerge(ModulePipelineRunner runner, ModulePipelinePlan plan, ModuleBuildResult buildResult, TestConfiguration configuration)

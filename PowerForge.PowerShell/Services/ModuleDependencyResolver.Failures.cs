@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace PowerForge;
 
-public sealed partial class ModulePipelineRunner
+internal sealed partial class ModuleDependencyResolver
 {
     /// <summary>Names every module that failed and why, so the thrown error carries the real cause.</summary>
     internal static string DescribeDependencyInstallFailures(string operation, IReadOnlyList<ModuleDependencyInstallResult> failures)

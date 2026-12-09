@@ -1,12 +1,13 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using static PowerForge.ModulePipelineRunner;
 
 namespace PowerForge;
 
-public sealed partial class ModulePipelineRunner
+internal sealed partial class ModuleDependencyResolver
 {
-    private ApprovedModuleResolution[] ResolveApprovedModuleResolutions(
+    internal ApprovedModuleResolution[] ResolveApprovedModuleResolutions(
         IReadOnlyList<RequiredModuleDraft> approvedDrafts,
         IReadOnlyList<RequiredModuleDraft> requiredDrafts,
         IReadOnlyList<RequiredModuleReference> resolvedRequiredModules,
@@ -105,7 +106,7 @@ public sealed partial class ModulePipelineRunner
            (value!.Trim().Equals("Auto", StringComparison.OrdinalIgnoreCase) ||
             value.Trim().Equals("Latest", StringComparison.OrdinalIgnoreCase));
 
-    private static ModuleDependencySourceResolution[] ResolveDependencySourceResolutions(
+    internal static ModuleDependencySourceResolution[] ResolveDependencySourceResolutions(
         IEnumerable<RequiredModuleDraft> drafts,
         DependencyVersionSourceRepository? publishVersionSource)
     {
@@ -129,7 +130,7 @@ public sealed partial class ModulePipelineRunner
             .ToArray();
     }
 
-    private static RequiredModuleDraft[] CreateResolvedDependencyDrafts(
+    internal static RequiredModuleDraft[] CreateResolvedDependencyDrafts(
         IEnumerable<RequiredModuleReference> modules,
         IReadOnlyDictionary<string, ModuleDependencyVersionSource> versionSources)
     {
@@ -155,7 +156,7 @@ public sealed partial class ModulePipelineRunner
             .ToArray();
     }
 
-    private ApprovedModuleSourceLease ResolveApprovedModuleSources(ModulePipelinePlan plan)
+    internal ApprovedModuleSourceLease ResolveApprovedModuleSources(ModulePipelinePlan plan)
     {
         var resolutions = plan.ApprovedModuleResolutions ?? Array.Empty<ApprovedModuleResolution>();
         if (resolutions.Length == 0)
@@ -342,7 +343,7 @@ public sealed partial class ModulePipelineRunner
                candidate == required;
     }
 
-    private sealed class ApprovedModuleSourceLease : IDisposable
+    internal sealed class ApprovedModuleSourceLease : IDisposable
     {
         private readonly string[] _temporaryRoots;
         private readonly ILogger _leaseLogger;

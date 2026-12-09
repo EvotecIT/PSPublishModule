@@ -169,7 +169,7 @@ public sealed partial class ModulePipelineRunner
         _manifestMutator.TryRemoveTopLevelKey(manifestPath, "CommandModuleDependencies");
     }
 
-    private static string? ResolveManifestScriptPath(string stagingPath, string path)
+    internal static string? ResolveManifestScriptPath(string stagingPath, string path)
     {
         var normalized = (path ?? string.Empty)
             .Trim()
@@ -216,7 +216,7 @@ public sealed partial class ModulePipelineRunner
             _manifestMutator.TryRemovePsDataKey(manifestPath, key);
     }
 
-    private static string[] NormalizeStringArray(IEnumerable<string>? values)
+    internal static string[] NormalizeStringArray(IEnumerable<string>? values)
     {
         return (values ?? Array.Empty<string>())
             .Where(v => !string.IsNullOrWhiteSpace(v))

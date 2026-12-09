@@ -17,7 +17,7 @@ public sealed partial class ModulePipelineRunner
             return null;
 
         var approved = plan.ApprovedModules ?? Array.Empty<string>();
-        using var sources = ResolveApprovedModuleSources(plan);
+        using var sources = DependencyResolver.ResolveApprovedModuleSources(plan);
         var runtimeSources = ResolveRuntimeRequiredModuleSources(plan);
         try
         {

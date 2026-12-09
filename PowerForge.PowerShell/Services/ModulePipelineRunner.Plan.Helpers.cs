@@ -139,7 +139,7 @@ public sealed partial class ModulePipelineRunner
         => values is { Length: > 0 } &&
            values.Any(static value => !string.IsNullOrWhiteSpace(value));
 
-    private static string[] NormalizeStringArray(string[]? values)
+    internal static string[] NormalizeStringArray(string[]? values)
         => values is { Length: > 0 }
             ? values
                 .Where(static value => !string.IsNullOrWhiteSpace(value))

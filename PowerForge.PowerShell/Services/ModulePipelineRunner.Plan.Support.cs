@@ -655,7 +655,7 @@ public sealed partial class ModulePipelineRunner
                 .ToArray()
         };
 
-    private static ConfigurationPublishSegment[] ResolveDependencyVersionSourcePublishes(
+    internal static ConfigurationPublishSegment[] ResolveDependencyVersionSourcePublishes(
         ConfigurationGateMode? gateMode,
         IEnumerable<ConfigurationPublishSegment> publishes)
         => gateMode switch
@@ -708,34 +708,5 @@ public sealed partial class ModulePipelineRunner
             or ModulePipelineActionStage.AfterManifest
             or ModulePipelineActionStage.BeforeDocumentation
             or ModulePipelineActionStage.AfterDocumentation;
-
-    private DependencyVersionSourceRepository? ResolvePublishDependencyVersionSource(ConfigurationPublishSegment[] enabledPublishes)
-    {
-        var candidates = (enabledPublishes ?? Array.Empty<ConfigurationPublishSegment>())
-            .Select(static publish => publish.Configuration)
-            .Where(static publish => publish.UseAsDependencyVersionSource)
-            .ToArray();
-
-        if (candidates.Length == 0)
-            return null;
-
-        if (candidates.Length > 1)
-            throw new InvalidOperationException("Only one effective New-ConfigurationPublish segment can use -UseAsDependencyVersionSource.");
-
-        var publish = candidates[0];
-        if (publish.Destination != PublishDestination.PowerShellGallery)
-            throw new InvalidOperationException("-UseAsDependencyVersionSource can only be used with PowerShell repository publish destinations.");
-
-        var repository = publish.Repository?.Name ?? publish.RepositoryName;
-        if (string.IsNullOrWhiteSpace(repository))
-            repository = "PSGallery";
-
-        _logger.Info($"Dependency version source: resolving Auto/Latest module dependencies from repository '{repository}'.");
-        return new DependencyVersionSourceRepository(
-            repository,
-            publish.Repository?.Credential,
-            preferOnlineMetadata: true,
-            allowOnlineLookup: true);
-    }
 
 }

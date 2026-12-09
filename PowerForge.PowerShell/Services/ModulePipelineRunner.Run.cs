@@ -8,7 +8,7 @@ public sealed partial class ModulePipelineRunner
     public ModulePipelineResult Run(ModulePipelineSpec spec)
     {
         EnsureDocumentationGateConfigured(spec);
-        EnsureRequiredModuleOnlineResolutionToolInstalledIfNeededForRun(spec);
+        DependencyResolver.EnsureRequiredModuleOnlineResolutionToolInstalledIfNeededForRun(spec);
         var plan = Plan(spec);
         return Run(spec, plan, progress: null, preflightPrecomputedPlan: false);
     }
@@ -135,9 +135,9 @@ public sealed partial class ModulePipelineRunner
         if (plan.GateMode == ConfigurationGateMode.Documentation)
             EnsureDocumentationGateConfigured(plan);
 
-        if (preflightPrecomputedPlan && ShouldRefreshPrecomputedPlanAfterOnlineRequiredModulePreflight(spec, plan))
+        if (preflightPrecomputedPlan && DependencyResolver.ShouldRefreshPrecomputedPlanAfterOnlineRequiredModulePreflight(spec, plan))
         {
-            EnsureRequiredModuleOnlineResolutionToolInstalledIfNeededForRun(spec);
+            DependencyResolver.EnsureRequiredModuleOnlineResolutionToolInstalledIfNeededForRun(spec);
             plan = Plan(spec);
             if (plan.GateMode == ConfigurationGateMode.Documentation)
                 EnsureDocumentationGateConfigured(plan);
@@ -175,16 +175,16 @@ public sealed partial class ModulePipelineRunner
             ExecutePreparationAndBuildPhases(plan, session, manifestRequiredModules, manifestExternalModuleDependencies, pipeline, state);
             var approvedForOutput = plan.ApprovedModules ?? Array.Empty<string>();
             var retainedApprovedModules = approvedForOutput.Except(
-                ResolveApprovedModulesSatisfiedByFinalPayload(plan, state.BuildResult!,
-                    Path.Combine(state.BuildResult!.StagingPath, $"{plan.ModuleName}.psm1"), approvedForOutput),
+                ModuleDependencyResolver.ResolveApprovedModulesSatisfiedByFinalPayload(plan, state.BuildResult!,
+                    Path.Combine(state.BuildResult!.StagingPath, $"{plan.ModuleName}.psm1"), approvedForOutput, AnalyzeMissingFunctions),
                 StringComparer.OrdinalIgnoreCase).ToArray();
             if (retainedApprovedModules.Length > 0)
                 throw new InvalidOperationException($"Approved modules cannot remain runtime dependencies of retained manifest-loaded files: {string.Join(", ", retainedApprovedModules)}. Merge those files into the root module or declare their runtime modules only as RequiredModule.");
 
-            manifestRequiredModules = ResolveOutputRequiredModules(
+            manifestRequiredModules = ModuleDependencyResolver.ResolveOutputRequiredModules(
                 plan.RequiredModules,
                 approvedForOutput);
-            packagingRequiredModules = ResolveOutputRequiredModules(
+            packagingRequiredModules = ModuleDependencyResolver.ResolveOutputRequiredModules(
                 plan.RequiredModulesForPackaging,
                 approvedForOutput);
             if (plan.GateMode == ConfigurationGateMode.Documentation)
