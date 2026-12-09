@@ -9,7 +9,7 @@ using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebGitSyncTask
 {
     private sealed class GitSyncRequest
     {
@@ -60,7 +60,7 @@ internal static partial class WebPipelineRunner
         public string Commit { get; init; } = string.Empty;
     }
 
-    private static void ExecuteGitSync(
+    internal static void Execute(
         JsonElement step,
         string baseDir,
         WebConsoleLogger? logger,
@@ -168,7 +168,7 @@ internal static partial class WebPipelineRunner
     internal static WebPipelineStepResult RunGitSyncStepForCli(JsonElement step, string baseDir, WebConsoleLogger? logger)
     {
         var stepResult = new WebPipelineStepResult { Task = "git-sync" };
-        ExecuteGitSync(step, baseDir, logger, stepResult);
+        Execute(step, baseDir, logger, stepResult);
         return stepResult;
     }
 
@@ -404,7 +404,7 @@ internal static partial class WebPipelineRunner
 
             if (addOrigin.ExitCode != 0)
             {
-                var preview = FirstNonEmptyLine(addOrigin.Error, setOrigin.Error, addOrigin.Output, setOrigin.Output) ?? "unknown error";
+                var preview = WebPipelineRunner.FirstNonEmptyLine(addOrigin.Error, setOrigin.Error, addOrigin.Output, setOrigin.Output) ?? "unknown error";
                 throw new InvalidOperationException($"git-sync remote origin update failed: {preview}");
             }
         }
@@ -867,7 +867,7 @@ internal static partial class WebPipelineRunner
             init = RunGitCommandWithRetry(destination, new[] { "sparse-checkout", "init" }, authHeader, timeoutSeconds, retry, retryDelayMs);
             if (init.ExitCode != 0)
             {
-                var preview = FirstNonEmptyLine(init.Error, init.Output) ?? "unknown error";
+                var preview = WebPipelineRunner.FirstNonEmptyLine(init.Error, init.Output) ?? "unknown error";
                 throw new InvalidOperationException($"git-sync sparse-checkout init failed: {preview}");
             }
         }
@@ -882,7 +882,7 @@ internal static partial class WebPipelineRunner
         var set = RunGitCommandWithRetry(destination, setArgs, authHeader, timeoutSeconds, retry, retryDelayMs);
         if (set.ExitCode != 0)
         {
-            var preview = FirstNonEmptyLine(set.Error, set.Output) ?? "unknown error";
+            var preview = WebPipelineRunner.FirstNonEmptyLine(set.Error, set.Output) ?? "unknown error";
             throw new InvalidOperationException($"git-sync sparse-checkout set failed: {preview}");
         }
     }
@@ -896,14 +896,14 @@ internal static partial class WebPipelineRunner
         var fetch = RunGitCommandWithRetry(destination, new[] { "fetch", "origin", reference }, authHeader, timeoutSeconds, retry, retryDelayMs);
         if (fetch.ExitCode != 0)
         {
-            var preview = FirstNonEmptyLine(fetch.Error, checkout.Error, fetch.Output, checkout.Output) ?? "unknown error";
+            var preview = WebPipelineRunner.FirstNonEmptyLine(fetch.Error, checkout.Error, fetch.Output, checkout.Output) ?? "unknown error";
             throw new InvalidOperationException($"git-sync checkout failed for ref '{reference}': {preview}");
         }
 
         var checkoutFetched = RunGitCommandWithRetry(destination, new[] { "checkout", "--force", "FETCH_HEAD" }, authHeader, timeoutSeconds, retry, retryDelayMs);
         if (checkoutFetched.ExitCode != 0)
         {
-            var preview = FirstNonEmptyLine(checkoutFetched.Error, checkoutFetched.Output) ?? "unknown error";
+            var preview = WebPipelineRunner.FirstNonEmptyLine(checkoutFetched.Error, checkoutFetched.Output) ?? "unknown error";
             throw new InvalidOperationException($"git-sync checkout FETCH_HEAD failed for ref '{reference}': {preview}");
         }
     }
@@ -934,7 +934,7 @@ internal static partial class WebPipelineRunner
         if (updateWithProtocol.ExitCode == 0)
             return;
 
-        var preview = FirstNonEmptyLine(updateWithProtocol.Error, update.Error, updateWithProtocol.Output, update.Output) ?? "unknown error";
+        var preview = WebPipelineRunner.FirstNonEmptyLine(updateWithProtocol.Error, update.Error, updateWithProtocol.Output, update.Output) ?? "unknown error";
         throw new InvalidOperationException($"git-sync submodule update failed: {preview}");
     }
 
@@ -1026,7 +1026,7 @@ internal static partial class WebPipelineRunner
             }
         }
 
-        return FirstNonEmptyLine(candidates);
+        return WebPipelineRunner.FirstNonEmptyLine(candidates);
     }
 
     private static void ClearGitAuthConfigForAnonymousRetry(string workingDirectory, IReadOnlyList<string> args)

@@ -70,7 +70,7 @@ internal static partial class WebCliCommandHandlers
         WebPipelineStepResult stepResult;
         try
         {
-            stepResult = WebPipelineRunner.RunGitSyncStepForCli(stepElement, baseDir, logger);
+            stepResult = WebGitSyncTask.RunGitSyncStepForCli(stepElement, baseDir, logger);
         }
         catch (Exception ex)
         {

@@ -16,14 +16,14 @@ public class WebPipelineRunnerGitSyncTests
     [InlineData("fatal: could not read Username for 'https://github.com': No such device or address")]
     public void IsGitAuthenticationFailure_DetectsCommonGitAuthFailures(string message)
     {
-        Assert.True(WebPipelineRunner.IsGitAuthenticationFailure((1, string.Empty, message)));
+        Assert.True(WebGitSyncTask.IsGitAuthenticationFailure((1, string.Empty, message)));
     }
 
     [Fact]
     public void ResolveGitCommandWorkingDirectory_UsesGitCPath_WhenPresent()
     {
-        Assert.Equal("/tmp/repo", WebPipelineRunner.ResolveGitCommandWorkingDirectory("/tmp/base", new[] { "-C", "/tmp/repo", "fetch" }));
-        Assert.Equal("/tmp/base", WebPipelineRunner.ResolveGitCommandWorkingDirectory("/tmp/base", new[] { "clone", "repo", "dest" }));
+        Assert.Equal("/tmp/repo", WebGitSyncTask.ResolveGitCommandWorkingDirectory("/tmp/base", new[] { "-C", "/tmp/repo", "fetch" }));
+        Assert.Equal("/tmp/base", WebGitSyncTask.ResolveGitCommandWorkingDirectory("/tmp/base", new[] { "clone", "repo", "dest" }));
     }
 
     [Fact]
@@ -972,7 +972,7 @@ public class WebPipelineRunnerGitSyncTests
     public void RunPipeline_GitSync_LockModeVerify_AcceptsAbbreviatedResolvedCommit()
     {
         const string lockedCommit = "e8fa9063d718d13f50ce8a03142c1746d036c723";
-        var method = typeof(WebPipelineRunner).GetMethod("CommitMatchesLockedCommit", BindingFlags.Static | BindingFlags.NonPublic);
+        var method = typeof(WebGitSyncTask).GetMethod("CommitMatchesLockedCommit", BindingFlags.Static | BindingFlags.NonPublic);
         Assert.NotNull(method);
 
         var matches = (bool)method!.Invoke(null, new object?[] { lockedCommit[..16], lockedCommit })!;
@@ -986,7 +986,7 @@ public class WebPipelineRunnerGitSyncTests
     public void RunPipeline_GitSync_PrefersCheckedOutFullCommitWhenHeadIsAbbreviated()
     {
         const string checkedOutCommit = "e8fa9063d718d13f50ce8a03142c1746d036c723";
-        var method = typeof(WebPipelineRunner).GetMethod("SelectResolvedCommit", BindingFlags.Static | BindingFlags.NonPublic);
+        var method = typeof(WebGitSyncTask).GetMethod("SelectResolvedCommit", BindingFlags.Static | BindingFlags.NonPublic);
         Assert.NotNull(method);
 
         var selected = (string?)method!.Invoke(null, new object?[] { checkedOutCommit[..16], checkedOutCommit });
