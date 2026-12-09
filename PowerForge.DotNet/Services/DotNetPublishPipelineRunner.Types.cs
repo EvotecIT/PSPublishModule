@@ -27,7 +27,7 @@ public sealed partial class DotNetPublishPipelineRunner
         }
     }
 
-    private sealed class DotNetPublishCommandException : Exception
+    internal sealed class DotNetPublishCommandException : Exception
     {
         public int ExitCode { get; }
         public string FileName { get; }
@@ -41,7 +41,7 @@ public sealed partial class DotNetPublishPipelineRunner
             get
             {
 #if NET472
-                return FileName + " " + BuildWindowsArgumentString(Args);
+                return FileName + " " + DotNetPublishProcessExecutor.BuildWindowsArgumentString(Args);
 #else
                 return FileName + " " + string.Join(" ", Args.Select(EscapeForCommandLine));
 #endif

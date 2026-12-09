@@ -104,8 +104,8 @@ public sealed partial class DotNetPublishPipelineRunner
         failure.ExitCode = cmdEx.ExitCode;
         failure.CommandLine = cmdEx.CommandLine;
         failure.WorkingDirectory = cmdEx.WorkingDirectory;
-        failure.StdOutTail = TailLines(cmdEx.StdOut, maxLines: 80, maxChars: 8000);
-        failure.StdErrTail = TailLines(cmdEx.StdErr, maxLines: 80, maxChars: 8000);
+        failure.StdOutTail = DotNetPublishProcessExecutor.TailLines(cmdEx.StdOut, maxLines: 80, maxChars: 8000);
+        failure.StdErrTail = DotNetPublishProcessExecutor.TailLines(cmdEx.StdErr, maxLines: 80, maxChars: 8000);
         failure.LogPath = TryWriteFailureLog(plan, stepEx.Step, cmdEx);
         errorMessage = BuildCommandFailureMessage(stepEx.Step, cmdEx, failure);
 

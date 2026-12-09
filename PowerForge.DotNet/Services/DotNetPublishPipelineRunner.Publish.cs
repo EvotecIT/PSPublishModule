@@ -84,7 +84,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         _logger.Info($"Publishing {target.Name} ({rid}) -> {publishDir}");
         provenanceLease?.ValidateUnchanged();
-        RunDotnet(plan.ProjectRoot, publishArgs, plan.EnvironmentVariables);
+        _processExecutor.RunDotnet(plan.ProjectRoot, publishArgs, plan.EnvironmentVariables);
         inputSnapshot?.ValidateUnchanged();
         provenanceLease?.ValidateUnchanged();
 
@@ -125,7 +125,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (!plan.UseControlledSourceProvenance)
                 signingProvenance = ReadPortableInventorySourceProvenance(
                     plan, outputDir, plannedPublishGeneratedPaths, publishStep);
-            signedFilePaths = TrySignOutput(outputDir, target.Publish.Sign, signingProgress);
+            signedFilePaths = _signer.TrySignOutput(outputDir, target.Publish.Sign, signingProgress);
             if (signedFilePaths.Length > 0)
             {
                 signingProvenance = ReadPortableInventorySourceProvenance(
@@ -194,7 +194,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     includeCompleteOutput: target.Publish.Zip);
                 inventory.BuildInputMode = DescribeBuildInputMode(plan);
                 byte[] inventoryBytes = PowerForgePortablePayloadInventoryCms.Serialize(inventory);
-                byte[] signatureBytes = SignPortableInventoryWithProgress(
+                byte[] signatureBytes = _signer.SignPortableInventoryWithProgress(
                     inventoryBytes,
                     ResolvePortableInventorySigningOptions(signedFilePaths, target.Publish.Sign),
                     signingProgress, target.Name);

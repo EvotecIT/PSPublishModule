@@ -221,14 +221,14 @@ public sealed partial class DotNetPublishPipelineRunner
 
     private static bool ServiceExists(string workingDir, string serviceName)
     {
-        var result = RunProcess("sc.exe", workingDir, new[] { "query", serviceName });
+        var result = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "query", serviceName });
         return result.ExitCode == 0;
     }
 
     private void StopService(string workingDir, string serviceName, int timeoutSeconds, DotNetPublishServiceLifecycleOptions lifecycle)
     {
         _logger.Info($"Service lifecycle: stopping '{serviceName}'");
-        var result = RunProcess("sc.exe", workingDir, new[] { "stop", serviceName });
+        var result = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "stop", serviceName });
         if (result.ExitCode != 0 && !ContainsServiceMessage(result, "1062", "SERVICE_NOT_ACTIVE"))
         {
             HandlePolicy(
@@ -248,7 +248,7 @@ public sealed partial class DotNetPublishPipelineRunner
     private void DeleteService(string workingDir, string serviceName, int timeoutSeconds, DotNetPublishServiceLifecycleOptions lifecycle)
     {
         _logger.Info($"Service lifecycle: deleting '{serviceName}'");
-        var result = RunProcess("sc.exe", workingDir, new[] { "delete", serviceName });
+        var result = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "delete", serviceName });
         if (result.ExitCode != 0 && !ContainsServiceMessage(result, "1060", "does not exist"))
         {
             HandlePolicy(
@@ -296,7 +296,7 @@ public sealed partial class DotNetPublishPipelineRunner
             string.IsNullOrWhiteSpace(package.DisplayName) ? serviceName : package.DisplayName
         };
 
-        var create = RunProcess("sc.exe", workingDir, createArgs);
+        var create = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, createArgs);
         if (create.ExitCode != 0)
         {
             HandlePolicy(
@@ -307,7 +307,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         if (!string.IsNullOrWhiteSpace(package.Description))
         {
-            var desc = RunProcess("sc.exe", workingDir, new[] { "description", serviceName, package.Description! });
+            var desc = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "description", serviceName, package.Description! });
             if (desc.ExitCode != 0)
             {
                 HandlePolicy(
@@ -335,7 +335,7 @@ public sealed partial class DotNetPublishPipelineRunner
             : string.Empty;
 
         _logger.Info($"Service lifecycle: {(recovery.Enabled ? "configuring" : "clearing")} recovery for '{serviceName}'");
-        var failure = RunProcess("sc.exe", workingDir, new[] { "failure", serviceName, "reset=", reset.ToString(), "actions=", actions });
+        var failure = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "failure", serviceName, "reset=", reset.ToString(), "actions=", actions });
         if (failure.ExitCode != 0)
         {
             HandlePolicy(
@@ -344,7 +344,7 @@ public sealed partial class DotNetPublishPipelineRunner
             return;
         }
 
-        var failureFlag = RunProcess("sc.exe", workingDir, new[] { "failureflag", serviceName, recovery.Enabled && recovery.ApplyToNonCrashFailures ? "1" : "0" });
+        var failureFlag = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "failureflag", serviceName, recovery.Enabled && recovery.ApplyToNonCrashFailures ? "1" : "0" });
         if (failureFlag.ExitCode != 0)
         {
             HandlePolicy(
@@ -366,7 +366,7 @@ public sealed partial class DotNetPublishPipelineRunner
     private void StartService(string workingDir, string serviceName, int timeoutSeconds, DotNetPublishServiceLifecycleOptions lifecycle)
     {
         _logger.Info($"Service lifecycle: starting '{serviceName}'");
-        var start = RunProcess("sc.exe", workingDir, new[] { "start", serviceName });
+        var start = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "start", serviceName });
         if (start.ExitCode != 0 && !ContainsServiceMessage(start, "1056", "already running"))
         {
             HandlePolicy(
@@ -558,7 +558,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
     private static string? QueryServiceState(string workingDir, string serviceName)
     {
-        var query = RunProcess("sc.exe", workingDir, new[] { "query", serviceName });
+        var query = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "query", serviceName });
         if (query.ExitCode != 0) return null;
 
         var text = ((query.StdOut ?? string.Empty) + "\n" + (query.StdErr ?? string.Empty)).ToUpperInvariant();
@@ -585,7 +585,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
     private static string SummarizeServiceError((int ExitCode, string StdOut, string StdErr) result)
     {
-        var tail = TailLines(string.IsNullOrWhiteSpace(result.StdErr) ? result.StdOut : result.StdErr, maxLines: 10, maxChars: 2000);
+        var tail = DotNetPublishProcessExecutor.TailLines(string.IsNullOrWhiteSpace(result.StdErr) ? result.StdOut : result.StdErr, maxLines: 10, maxChars: 2000);
         return string.IsNullOrWhiteSpace(tail) ? string.Empty : (tail ?? string.Empty).Trim();
     }
 }

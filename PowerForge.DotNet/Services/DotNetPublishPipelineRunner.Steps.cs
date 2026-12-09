@@ -36,7 +36,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 var label = string.IsNullOrWhiteSpace(framework) ? runtimeValue : $"{runtimeValue}, {framework}";
                 _logger.Info($"Restore ({label}) -> {request.ProjectPath}");
 
-                RunDotnet(workDir, BuildRestoreArguments(plan, request.ProjectPath, runtimeValue, framework), plan.EnvironmentVariables);
+                _processExecutor.RunDotnet(workDir, BuildRestoreArguments(plan, request.ProjectPath, runtimeValue, framework), plan.EnvironmentVariables);
             }
 
             return;
@@ -46,14 +46,14 @@ public sealed partial class DotNetPublishPipelineRunner
         if (!string.IsNullOrWhiteSpace(plan.SolutionPath))
         {
             _logger.Info($"Restore -> {plan.SolutionPath}");
-            RunDotnet(workDir, new[] { "restore", plan.SolutionPath!, "--nologo" }.Concat(props).ToArray(), plan.EnvironmentVariables);
+            _processExecutor.RunDotnet(workDir, new[] { "restore", plan.SolutionPath!, "--nologo" }.Concat(props).ToArray(), plan.EnvironmentVariables);
             return;
         }
 
         foreach (var p in plan.Targets.Select(t => t.ProjectPath).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             _logger.Info($"Restore -> {p}");
-            RunDotnet(workDir, new[] { "restore", p, "--nologo" }.Concat(props).ToArray(), plan.EnvironmentVariables);
+            _processExecutor.RunDotnet(workDir, new[] { "restore", p, "--nologo" }.Concat(props).ToArray(), plan.EnvironmentVariables);
         }
     }
 
@@ -232,14 +232,14 @@ public sealed partial class DotNetPublishPipelineRunner
         if (!string.IsNullOrWhiteSpace(plan.SolutionPath))
         {
             _logger.Info($"Clean -> {plan.SolutionPath}");
-            RunDotnet(workDir, new[] { "clean", plan.SolutionPath!, "-c", plan.Configuration, "--nologo" }, plan.EnvironmentVariables);
+            _processExecutor.RunDotnet(workDir, new[] { "clean", plan.SolutionPath!, "-c", plan.Configuration, "--nologo" }, plan.EnvironmentVariables);
             return;
         }
 
         foreach (var p in plan.Targets.Select(t => t.ProjectPath).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             _logger.Info($"Clean -> {p}");
-            RunDotnet(workDir, new[] { "clean", p, "-c", plan.Configuration, "--nologo" }, plan.EnvironmentVariables);
+            _processExecutor.RunDotnet(workDir, new[] { "clean", p, "-c", plan.Configuration, "--nologo" }, plan.EnvironmentVariables);
         }
     }
 
@@ -270,7 +270,7 @@ public sealed partial class DotNetPublishPipelineRunner
         }
 
         _logger.Info($"Build {target.Name} ({framework}, {runtime}, {style}) -> {target.ProjectPath}");
-        RunDotnet(
+        _processExecutor.RunDotnet(
             plan.ProjectRoot,
             BuildPreBuildArguments(plan, target, framework, runtime, style),
             plan.EnvironmentVariables);
@@ -285,7 +285,7 @@ public sealed partial class DotNetPublishPipelineRunner
             _logger.Info($"Build{label} -> {path}");
 
             var args = BuildGlobalBuildArguments(plan, path, runtime);
-            RunDotnet(workDir, args, plan.EnvironmentVariables);
+            _processExecutor.RunDotnet(workDir, args, plan.EnvironmentVariables);
         }
     }
 

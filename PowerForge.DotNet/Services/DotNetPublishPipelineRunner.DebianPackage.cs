@@ -216,7 +216,7 @@ public sealed partial class DotNetPublishPipelineRunner
     {
         try
         {
-            (int exitCode, string stdOut, string stdErr) = RunProcess(tool, workingDirectory, arguments);
+            (int exitCode, string stdOut, string stdErr) = DotNetPublishProcessExecutor.RunProcess(tool, workingDirectory, arguments);
             if (exitCode != 0)
             {
                 string detail = string.IsNullOrWhiteSpace(stdErr) ? stdOut : stdErr;

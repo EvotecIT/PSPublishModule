@@ -1,6 +1,6 @@
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal sealed partial class DotNetPublishProcessExecutor
 {
     private static void DrainRedirectedOutputReads(
         RedirectedProcessOutput stdout,

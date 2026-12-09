@@ -75,7 +75,7 @@ public sealed partial class DotNetPublishPipelineRunner
             cleanTrackedGeneratedProvenanceState: cleanTrackedGeneratedProvenanceState,
             msiReservationOwner: msiReservationOwner);
 
-        var signed = TrySignFiles(
+        var signed = _signer.TrySignFiles(
             files: outputs,
             workingDirectory: plan.ProjectRoot,
             sign: installer.Sign,

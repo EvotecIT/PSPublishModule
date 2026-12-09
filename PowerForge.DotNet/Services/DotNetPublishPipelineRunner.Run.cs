@@ -221,7 +221,7 @@ public sealed partial class DotNetPublishPipelineRunner
                                 publishProvenance,
                                 plannedPublishGeneratedPaths,
                                 out PublishSourceProvenance.SourceProvenance? finalPublishProvenance,
-                                detail => ReportSigningProgress(progress, step, detail));
+                                detail => DotNetPublishSigner.ReportSigningProgress(progress, step, detail));
                             artefacts.Add(publishedArtefact);
                             if (finalPublishProvenance is not null)
                             {
@@ -233,7 +233,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         }
                         case DotNetPublishStepKind.Bundle:
                             artefacts.Add(BuildBundle(plan, artefacts, step,
-                                detail => ReportSigningProgress(progress, step, detail)));
+                                detail => DotNetPublishSigner.ReportSigningProgress(progress, step, detail)));
                             break;
                         case DotNetPublishStepKind.ServiceLifecycle:
                             RunServiceLifecycleStep(plan, artefacts, step);
@@ -248,7 +248,7 @@ public sealed partial class DotNetPublishPipelineRunner
                             SignMsiPackage(
                                 plan, msiBuilds, step,
                                 cleanTrackedGeneratedProvenanceState, msiReservationOwner,
-                                detail => ReportSigningProgress(progress, step, detail));
+                                detail => DotNetPublishSigner.ReportSigningProgress(progress, step, detail));
                             break;
                         case DotNetPublishStepKind.DebianPackage:
                             artefacts.Add(BuildDebianPackage(plan, artefacts, step));
@@ -276,7 +276,7 @@ public sealed partial class DotNetPublishPipelineRunner
                                     msiReservationOwner));
                             ValidatePublishProvenanceEntries(publishProvenanceByArtifact);
                             FinalizePortableEvidence(plan, artefacts, publishProvenanceByArtifact,
-                                detail => ReportSigningProgress(progress, step, detail));
+                                detail => DotNetPublishSigner.ReportSigningProgress(progress, step, detail));
                             ValidateManifestProvenance(
                                 manifestProvenanceLease,
                                 sharedPublishProvenance,

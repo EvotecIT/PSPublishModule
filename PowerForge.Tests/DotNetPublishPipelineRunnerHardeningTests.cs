@@ -457,7 +457,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
         if (!DotNetPublishPaths.IsWindows())
             return;
 
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod(
+        var method = typeof(DotNetPublishProcessExecutor).GetMethod(
             "RunProcessWithTimeout",
             BindingFlags.Static | BindingFlags.NonPublic);
         Assert.NotNull(method);
@@ -490,7 +490,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
         if (!DotNetPublishPaths.IsWindows())
             return;
 
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod(
+        var method = typeof(DotNetPublishProcessExecutor).GetMethod(
             "RunProcessWithTimeout",
             BindingFlags.Static | BindingFlags.NonPublic);
         Assert.NotNull(method);
@@ -519,7 +519,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Trait("Category", "DotNetPublishPrGate")]
     public void RunProcessWithTimeout_PreservesUnterminatedOutputWithInheritedHandles(bool useStandardError)
     {
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod(
+        var method = typeof(DotNetPublishProcessExecutor).GetMethod(
             "RunProcessWithTimeout",
             BindingFlags.Static | BindingFlags.NonPublic);
         Assert.NotNull(method);
@@ -618,7 +618,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
         if (DotNetPublishPaths.IsWindows())
             return;
 
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod(
+        var method = typeof(DotNetPublishProcessExecutor).GetMethod(
             "RunProcessWithTimeout",
             BindingFlags.Static | BindingFlags.NonPublic);
         Assert.NotNull(method);
@@ -658,7 +658,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
         if (!DotNetPublishPaths.IsWindows())
             return;
 
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod(
+        var method = typeof(DotNetPublishProcessExecutor).GetMethod(
             "RunProcessWithTimeout",
             BindingFlags.Static | BindingFlags.NonPublic);
         Assert.NotNull(method);
@@ -694,7 +694,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Fact]
     public async Task RunProcess_ConcurrentlyDrainsNoisyOutputAndErrorStreams()
     {
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod(
+        var method = typeof(DotNetPublishProcessExecutor).GetMethod(
             "RunProcess",
             BindingFlags.Static | BindingFlags.NonPublic,
             binder: null,
@@ -1695,7 +1695,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
 
     private static MethodInfo GetTrySignOutputMethod()
     {
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod(
+        var method = typeof(DotNetPublishSigner).GetMethod(
             "TrySignOutput",
             BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.True(method is not null, "TrySignOutput private method not found. Was it renamed or made public?");

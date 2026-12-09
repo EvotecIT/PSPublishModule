@@ -1,6 +1,6 @@
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal sealed partial class DotNetPublishSigner
 {
     /// <summary>
     /// Signs finalized simple-tool outputs with the same provider, policies and cancellation
@@ -16,7 +16,7 @@ public sealed partial class DotNetPublishPipelineRunner
             TrySignOutput(outputDirectory, sign);
             cancellationToken.ThrowIfCancellationRequested();
             if (!_signatureMatchesPublisher(executablePath, GetPublisherMatchOptions(sign)))
-                HandlePolicy(sign.OnSignFailure, $"Tool output does not have a valid signature from the configured publisher: {executablePath}");
+                _handlePolicy(sign.OnSignFailure, $"Tool output does not have a valid signature from the configured publisher: {executablePath}");
         }
         finally
         {

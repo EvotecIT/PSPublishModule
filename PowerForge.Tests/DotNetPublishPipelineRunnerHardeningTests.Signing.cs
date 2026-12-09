@@ -75,7 +75,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
             var runner = new DotNetPublishPipelineRunner(new NullLogger(), processRunner);
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
-                runner.SignPortableInventory(content, AzureSign(dlib)));
+                runner.Signer.SignPortableInventory(content, AzureSign(dlib)));
 
             Assert.Contains("trusted code-signing certificate chain", exception.Message, StringComparison.OrdinalIgnoreCase);
         }
@@ -257,7 +257,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                     {
                         publisherMatch = options;
                         return true;
-                    }),
+                    }).Signer,
                 new object[] { output, sign, new Action<string>(signingProgress.Add) }));
 
             Assert.Equal(executable, Assert.Single(signed));
@@ -304,7 +304,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                         new NullLogger(),
                         processRunner,
                         _ => false,
-                        signatureMatchesPublisher: (_, _) => false),
+                        signatureMatchesPublisher: (_, _) => false).Signer,
                     new object?[] { output, sign, null }));
 
             Assert.IsType<InvalidOperationException>(exception.InnerException);
@@ -349,7 +349,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                     return new PowerForgePayloadInventorySignature(parsed.Subject, parsed.Thumbprint, certificateTrusted: true);
                 });
 
-            byte[] signature = runner.SignPortableInventory(content, AzureSign(dlib));
+            byte[] signature = runner.Signer.SignPortableInventory(content, AzureSign(dlib));
 
             PowerForgePayloadInventorySignature verified = PowerForgePortablePayloadInventoryCms.Verify(content, signature);
             Assert.Equal("CN=Evotec Artifact Signing", verified.Subject);
@@ -401,7 +401,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                 });
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
-                runner.SignPortableInventory(content, AzureSign(dlib)));
+                runner.Signer.SignPortableInventory(content, AzureSign(dlib)));
 
             Assert.Contains(
                 failure == "wrong-subject" ? "publisher subject" : "invalid detached",
@@ -490,7 +490,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
 
             var ex = Assert.Throws<TargetInvocationException>(() =>
                 GetTrySignOutputMethod().Invoke(
-                    new DotNetPublishPipelineRunner(new NullLogger()),
+                    new DotNetPublishPipelineRunner(new NullLogger()).Signer,
                     new object?[] { outputDir, sign, null }));
             Assert.IsType<InvalidOperationException>(ex.InnerException);
             Assert.True(
@@ -529,7 +529,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
             };
 
             _ = GetTrySignOutputMethod().Invoke(
-                new DotNetPublishPipelineRunner(logger),
+                new DotNetPublishPipelineRunner(logger).Signer,
                 new object?[] { outputDir, sign, null });
 
             Assert.Contains(
@@ -574,7 +574,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                     new NullLogger(),
                     processRunner,
                     _ => true,
-                    signatureMatchesPublisher: (_, _) => true),
+                    signatureMatchesPublisher: (_, _) => true).Signer,
                 new object?[] { outputDir, sign, null }));
 
             Assert.Equal(executable, Assert.Single(signedFiles));
@@ -626,7 +626,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                     new NullLogger(),
                     processRunner,
                     path => string.Equals(path, dependency, StringComparison.OrdinalIgnoreCase),
-                    signatureMatchesPublisher: (_, _) => false),
+                    signatureMatchesPublisher: (_, _) => false).Signer,
                 new object?[] { outputDir, sign, null }));
 
             Assert.Equal(executable, Assert.Single(signedFiles));
@@ -827,7 +827,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
             };
 
             string[] signedFiles = Assert.IsType<string[]>(GetTrySignOutputMethod().Invoke(
-                new DotNetPublishPipelineRunner(new NullLogger(), processRunner, _ => true),
+                new DotNetPublishPipelineRunner(new NullLogger(), processRunner, _ => true).Signer,
                 new object?[] { outputDir, sign, null }));
 
             Assert.Equal(Path.Combine(outputDir, "app.exe"), Assert.Single(signedFiles));
@@ -860,7 +860,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
 
             var ex = Assert.Throws<TargetInvocationException>(() =>
                 GetTrySignOutputMethod().Invoke(
-                    new DotNetPublishPipelineRunner(new NullLogger()),
+                    new DotNetPublishPipelineRunner(new NullLogger()).Signer,
                     new object?[] { outputDir, sign, null }));
             Assert.IsType<InvalidOperationException>(ex.InnerException);
             Assert.Contains("no matching files were found", ex.InnerException!.Message, StringComparison.OrdinalIgnoreCase);

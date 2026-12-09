@@ -3933,7 +3933,7 @@ public sealed partial class DotNetPublishPipelineRunner
         }
 
         if (sign is { Enabled: true, Provider: DotNetPublishSigningProvider.AzureArtifactSigning })
-            ValidateAzureArtifactSigningOptions(sign);
+            DotNetPublishSigner.ValidateAzureArtifactSigningOptions(sign);
 
         return sign;
     }

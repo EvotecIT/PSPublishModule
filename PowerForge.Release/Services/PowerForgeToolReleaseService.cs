@@ -363,7 +363,7 @@ internal sealed partial class PowerForgeToolReleaseService
             var executablePath = RenameMainExecutable(target, publishDir, combination.Runtime);
 
             if (target.Sign?.Enabled == true && combination.Runtime.StartsWith("win-", StringComparison.OrdinalIgnoreCase))
-                _signingRunner.SignToolOutput(publishDir, executablePath, target.Sign, cancellationToken);
+                _signingRunner.Signer.SignToolOutput(publishDir, executablePath, target.Sign, cancellationToken);
 
             if (target.ClearOutput && target.UseStaging)
                 ClearDirectory(combination.OutputPath);

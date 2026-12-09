@@ -1777,7 +1777,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 controlledGitConfiguration,
                 controlledGitIndexFile);
         }
-        (int ExitCode, string StdOut, string StdErr, bool TimedOut) result = RunProcessCore(
+        (int ExitCode, string StdOut, string StdErr, bool TimedOut) result = DotNetPublishProcessExecutor.RunProcessCore(
             effectiveFileName,
             workingDirectory,
             effectiveArguments,

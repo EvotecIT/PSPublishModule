@@ -129,7 +129,7 @@ public sealed partial class DotNetPublishPipelineRunner
             inventory.BuildInputMode = DescribeBuildInputMode(plan);
 
             byte[] inventoryBytes = PowerForgePortablePayloadInventoryCms.Serialize(inventory);
-            byte[] signatureBytes = SignPortableInventoryWithProgress(inventoryBytes, inventorySign, signingProgress, artefact.Target);
+            byte[] signatureBytes = _signer.SignPortableInventoryWithProgress(inventoryBytes, inventorySign, signingProgress, artefact.Target);
             (string inventoryPath, string signaturePath) =
                 PowerForgePortablePayloadInventoryCms.ResolveEvidencePaths(
                     outputDirectory,

@@ -138,7 +138,7 @@ public sealed partial class DotNetPublishPipelineRunner
             _logger.Info($"MSI output directory for '{installerId}' -> {configuredOutputDir}");
         if (!string.IsNullOrWhiteSpace(configuredOutputName))
             _logger.Info($"MSI output name for '{installerId}' -> {configuredOutputName}.msi");
-        RunDotnet(plan.ProjectRoot, args, plan.EnvironmentVariables);
+        _processExecutor.RunDotnet(plan.ProjectRoot, args, plan.EnvironmentVariables);
 
         var outputs = FindChangedMsiOutputs(outputSearchDir, before, skipBinDirectoryFilter: skipOutputBinDirectoryFilter);
         if (outputs.Length == 0)

@@ -257,8 +257,8 @@ public sealed partial class DotNetPublishPipelineRunner
 
         string? detail = string.Join(" ", new[]
         {
-            TailLines(process.StdOut, maxLines: 8, maxChars: 2000),
-            TailLines(process.StdErr, maxLines: 4, maxChars: 500)
+            DotNetPublishProcessExecutor.TailLines(process.StdOut, maxLines: 8, maxChars: 2000),
+            DotNetPublishProcessExecutor.TailLines(process.StdErr, maxLines: 4, maxChars: 500)
         }.Where(value => !string.IsNullOrWhiteSpace(value)));
         failureReason = process.TimedOut
             ? $"project '{originalProjectPath}' timed out."
