@@ -43,13 +43,13 @@ public sealed class AppStoreConnectScreenshotApprovalService
         var entries = validation.ScreenshotSets.SelectMany(set => set.Files.Select(file =>
         {
             EnsureWithinAllowedRoot(file, allowedRoot);
-            if (!AppStoreConnectScreenshotSyncConfigValidator.TryReadPngDimensions(file, out var width, out var height))
+            if (!PngFileIdentity.TryReadDimensions(file, out var width, out var height))
                 throw new InvalidOperationException($"Screenshot is not a readable PNG: {file}");
             return new AppStoreConnectScreenshotApprovalEntry
             {
                 ScreenshotDisplayType = set.ScreenshotDisplayType,
                 File = PathNormalization.GetRelativePath(request.BaseDirectory, file).Replace('\\', '/'),
-                Sha256 = AppStoreConnectScreenshotSyncConfigValidator.ComputeSha256(file),
+                Sha256 = PngFileIdentity.ComputeSha256(file),
                 Width = width,
                 Height = height
             };

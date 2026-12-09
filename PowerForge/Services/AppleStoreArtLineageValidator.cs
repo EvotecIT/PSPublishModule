@@ -65,8 +65,8 @@ public static class AppleStoreArtLineageValidator
             if (current == fullRoot) break;
             current = Path.GetDirectoryName(current) ?? throw new InvalidOperationException("Store art path escaped capture root.");
         }
-        if (!EqualHash(AppStoreConnectScreenshotSyncConfigValidator.ComputeSha256(full), hash) ||
-            !AppStoreConnectScreenshotSyncConfigValidator.TryReadPngDimensions(full, out var actualWidth, out var actualHeight) ||
+        if (!EqualHash(PngFileIdentity.ComputeSha256(full), hash) ||
+            !PngFileIdentity.TryReadDimensions(full, out var actualWidth, out var actualHeight) ||
             width != actualWidth || height != actualHeight)
             throw new InvalidOperationException($"Store art lineage bytes or dimensions changed: {path}");
     }
