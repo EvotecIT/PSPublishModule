@@ -83,7 +83,7 @@ internal static partial class WebProjectApiDocsTask
                          "Project APIs";
         var suiteHomeUrl = GetString(step, "suiteHomeUrl") ?? GetString(step, "suite-home-url");
         var suiteHomeLabel = GetString(step, "suiteHomeLabel") ?? GetString(step, "suite-home-label");
-        var suiteNarrativeManifestPaths = WebPipelineRunner.ResolvePathCandidates(
+        var suiteNarrativeManifestPaths = WebProjectSourcePaths.ResolvePathCandidates(
             step,
             arrayKeys: new[] { "suiteNarrativeManifests", "suite-narrative-manifests" },
             scalarKeys: new[] { "suiteNarrativeManifest", "suite-narrative-manifest" },
@@ -156,7 +156,7 @@ internal static partial class WebProjectApiDocsTask
             GetString(step, "project") ??
             GetString(step, "slugs") ??
             GetString(step, "slug"));
-        var sourceApiCandidates = WebPipelineRunner.ResolvePathCandidates(
+        var sourceApiCandidates = WebProjectSourcePaths.ResolvePathCandidates(
             step,
             arrayKeys: new[] { "sourceApiPaths", "source-api-paths" },
             scalarKeys: new[] { "sourceApiPath", "source-api-path", "sourceApiFolder", "source-api-folder" },

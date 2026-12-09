@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebProjectDocsSyncTask
 {
     private static Dictionary<string, IReadOnlyDictionary<string, string>> ReadProjectDocsLinkMappings(JsonElement step)
     {

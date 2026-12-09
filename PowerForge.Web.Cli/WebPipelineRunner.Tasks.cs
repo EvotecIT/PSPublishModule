@@ -168,7 +168,7 @@ internal static partial class WebPipelineRunner
             case "project-docs-sync":
             case "sync-project-docs":
             case "project-docs":
-                ExecuteProjectDocsSync(step, baseDir, stepResult);
+                WebProjectDocsSyncTask.Execute(step, baseDir, stepResult);
                 break;
             case "project-catalog":
             case "projectcatalog":

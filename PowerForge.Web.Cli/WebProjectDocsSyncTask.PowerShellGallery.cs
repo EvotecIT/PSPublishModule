@@ -4,7 +4,7 @@ using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebProjectDocsSyncTask
 {
     private const string DefaultPowerShellGalleryPackageBaseUrl = "https://www.powershellgallery.com/api/v2/package";
 
