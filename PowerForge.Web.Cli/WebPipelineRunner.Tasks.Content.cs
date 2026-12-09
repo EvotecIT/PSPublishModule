@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using PowerForge;
 using PowerForge.Web;
+using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 

@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using PowerForge.Web;
+using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
@@ -15,7 +16,7 @@ internal static partial class WebPipelineRunner
 {
     private const long MaxStateFileSizeBytes = 10 * 1024 * 1024;
     private static readonly TimeSpan DefaultWatchDebounce = TimeSpan.FromMilliseconds(250);
-    private static readonly StringComparison FileSystemPathComparison = OperatingSystem.IsWindows()
+    internal static readonly StringComparison FileSystemPathComparison = OperatingSystem.IsWindows()
         ? StringComparison.OrdinalIgnoreCase
         : StringComparison.Ordinal;
     private static readonly string PipelineToolFingerprint = BuildPipelineToolFingerprint();

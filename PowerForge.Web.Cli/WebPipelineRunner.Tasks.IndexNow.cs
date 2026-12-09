@@ -8,6 +8,7 @@ using System.Text.Json;
 using PowerForge.Web;
 
 using PowerForge.Web.Protocols.IndexNow;
+using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
