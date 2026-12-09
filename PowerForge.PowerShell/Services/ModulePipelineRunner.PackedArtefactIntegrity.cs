@@ -59,7 +59,7 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private static void RefreshFinalizedReleasePayloadIntegrity(
+    internal static void RefreshFinalizedReleasePayloadIntegrity(
         ModulePipelinePlan plan,
         ModulePipelineRunState state)
     {
@@ -206,7 +206,7 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private static IEnumerable<string> EnumerateOwnedArtefactPaths(ArtefactBuildResult artefact)
+    internal static IEnumerable<string> EnumerateOwnedArtefactPaths(ArtefactBuildResult artefact)
         => (artefact.Type is ArtefactType.Script or ArtefactType.Unpacked
                 ? artefact.Modules.Select(static module => module.Path)
                     .Concat(artefact.CopiedItems.Select(static item => item.Destination))
@@ -223,12 +223,12 @@ public sealed partial class ModulePipelineRunner
             ThrowFinalizedArtefactChanged(path, signed);
     }
 
-    private static void ThrowFinalizedArtefactChanged(string path, bool signed)
+    internal static void ThrowFinalizedArtefactChanged(string path, bool signed)
         => throw new InvalidOperationException(
             $"The finalized artefact or its evidence changed after {(signed ? "signing" : "package validation")}: '{path}'. " +
             "Artifact actions must not mutate release outputs after finalization.");
 
-    private static int? ReadFinalizedArtefactUnixMode(string path)
+    internal static int? ReadFinalizedArtefactUnixMode(string path)
     {
 #if NET472
         return null;

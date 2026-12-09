@@ -3,10 +3,11 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using static PowerForge.ModulePipelineRunner;
 
 namespace PowerForge;
 
-public sealed partial class ModulePipelineRunner
+internal static partial class SynchronizedReleaseCheckpointStore
 {
     internal static string ResolveSynchronizedReleaseCheckpointPath(ModulePipelinePlan plan)
     {
@@ -76,49 +77,13 @@ public sealed partial class ModulePipelineRunner
         return CreateSynchronizedReleaseFingerprint("ProjectRoot", canonicalProjectRoot);
     }
 
-    private void EnterSynchronizedReleaseCheckpointScope(
-        ModulePipelinePlan plan,
-        ModulePipelineRunState state)
-    {
-        state.PlannedSynchronizedOperationCount = ResolvePlannedSynchronizedPublishOperationKeys(plan).Length;
-        var checkpointPath = ResolveSynchronizedReleaseCheckpointPath(plan);
-        if (state.PlannedSynchronizedOperationCount == 0 &&
-            !HasSynchronizedReleaseCheckpoint(checkpointPath) &&
-            !HasSynchronizedReleaseCheckpointArchiveTransaction(checkpointPath))
-            return;
-
-        var lockPath = checkpointPath + ".lock";
-        var directory = Path.GetDirectoryName(lockPath) ?? throw new InvalidOperationException(
-            $"Coordinated release lock path '{lockPath}' has no parent directory.");
-        Directory.CreateDirectory(directory);
-        try
-        {
-            state.SynchronizedReleaseCheckpointLock = new FileStream(
-                lockPath,
-                FileMode.OpenOrCreate,
-                FileAccess.ReadWrite,
-                FileShare.None);
-        }
-        catch (IOException ex)
-        {
-            throw new InvalidOperationException(
-                $"Another coordinated release is already active for module '{plan.ModuleName}' and project '{plan.ProjectRoot}'.",
-                ex);
-        }
-        if (state.PlannedSynchronizedOperationCount > 0)
-        {
-            state.CoordinatedReleaseLogPath = Path.ChangeExtension(checkpointPath, ".log");
-            AppendCoordinatedReleaseLog(state, $"Run started for {plan.ModuleName}.");
-        }
-    }
-
-    private static void ExitSynchronizedReleaseCheckpointScope(ModulePipelineRunState state)
+    internal static void ExitSynchronizedReleaseCheckpointScope(ModulePipelineRunState state)
     {
         state.SynchronizedReleaseCheckpointLock?.Dispose();
         state.SynchronizedReleaseCheckpointLock = null;
     }
 
-    private static void SaveSynchronizedReleaseCheckpoint(ModulePipelineRunState state)
+    internal static void SaveSynchronizedReleaseCheckpoint(ModulePipelineRunState state)
     {
         var checkpoint = state.SynchronizedReleaseCheckpoint ?? throw new InvalidOperationException(
             "Coordinated release checkpoint is not initialized.");
@@ -134,10 +99,10 @@ public sealed partial class ModulePipelineRunner
         PromoteSynchronizedReleaseCheckpointFile(temporaryPath, path);
     }
 
-    private static bool HasSynchronizedReleaseCheckpoint(string path)
+    internal static bool HasSynchronizedReleaseCheckpoint(string path)
         => File.Exists(path) || File.Exists(path + ".tmp");
 
-    private static SynchronizedReleaseCheckpointRead ReadSynchronizedReleaseCheckpoint(string path)
+    internal static SynchronizedReleaseCheckpointRead ReadSynchronizedReleaseCheckpoint(string path)
     {
         var temporaryPath = path + ".tmp";
         var primaryExists = File.Exists(path);
@@ -279,7 +244,7 @@ public sealed partial class ModulePipelineRunner
         return true;
     }
 
-    private static bool IsValidSynchronizedGitHubReleaseCheckpoints(SynchronizedReleaseCheckpoint checkpoint)
+    internal static bool IsValidSynchronizedGitHubReleaseCheckpoints(SynchronizedReleaseCheckpoint checkpoint)
         => checkpoint.GitHubReleases.All(release =>
                release is not null &&
                release.ReleaseId > 0 &&
@@ -303,7 +268,7 @@ public sealed partial class ModulePipelineRunner
         return subset.All(release => identities.Contains(CreateSynchronizedGitHubReleaseCheckpointIdentity(release)));
     }
 
-    private static string CreateSynchronizedGitHubReleaseCheckpointIdentity(SynchronizedGitHubReleaseCheckpoint release)
+    internal static string CreateSynchronizedGitHubReleaseCheckpointIdentity(SynchronizedGitHubReleaseCheckpoint release)
         => $"{release.OperationKey}\n{release.ProjectName}\n{release.Owner}\n{release.Repository}\n{release.TagName}\n{release.ReleaseId}";
 
     private static bool CanAdvanceSynchronizedReleaseVersion(string? previous, string? candidate)
@@ -358,7 +323,7 @@ public sealed partial class ModulePipelineRunner
         stream.Flush(flushToDisk: true);
     }
 
-    private static void PromoteSynchronizedReleaseCheckpointFile(string temporaryPath, string path)
+    internal static void PromoteSynchronizedReleaseCheckpointFile(string temporaryPath, string path)
     {
         RequireNormalSynchronizedReleaseCheckpointFile(temporaryPath);
         if (File.Exists(path))
@@ -397,7 +362,7 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private sealed class SynchronizedReleaseCheckpointRead
+    internal sealed class SynchronizedReleaseCheckpointRead
     {
         internal SynchronizedReleaseCheckpointRead(
             SynchronizedReleaseCheckpoint checkpoint,
@@ -438,7 +403,7 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private sealed class SynchronizedReleaseCheckpoint
+    internal sealed class SynchronizedReleaseCheckpoint
     {
         public int SchemaVersion { get; set; } = 5;
         public string ModuleName { get; set; } = string.Empty;
@@ -475,7 +440,7 @@ public sealed partial class ModulePipelineRunner
         public DateTimeOffset CreatedUtc { get; set; }
     }
 
-    private sealed class SynchronizedGitHubReleaseCheckpoint
+    internal sealed class SynchronizedGitHubReleaseCheckpoint
     {
         public string OperationKey { get; set; } = string.Empty;
         public string ProjectName { get; set; } = string.Empty;
@@ -485,7 +450,7 @@ public sealed partial class ModulePipelineRunner
         public long ReleaseId { get; set; }
     }
 
-    private sealed class SynchronizedReleaseLaneCheckpoint
+    internal sealed class SynchronizedReleaseLaneCheckpoint
     {
         public ReleaseVersionSource Source { get; set; }
         public string Label { get; set; } = string.Empty;

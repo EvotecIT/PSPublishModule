@@ -44,13 +44,13 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private static void CaptureSynchronizedReleaseSourceCommits(
+    internal static void CaptureSynchronizedReleaseSourceCommits(
         ModulePipelinePlan plan,
         ModulePipelineRunState state,
-        SynchronizedReleaseCheckpoint checkpoint)
+        SynchronizedReleaseCheckpointStore.SynchronizedReleaseCheckpoint checkpoint)
     {
         checkpoint.SourceCommitSha = plan.SourceCommitSha;
-        checkpoint.PackageSourceCommitShas = ResolveSynchronizedReleasePayloadLanes(state)
+        checkpoint.PackageSourceCommitShas = SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleasePayloadLanes(state)
             .ToDictionary(
                 static lane => lane.CheckpointKey,
                 static lane => lane.Execution.Result.Release?.SourceCommitSha,
@@ -58,15 +58,15 @@ public sealed partial class ModulePipelineRunner
         checkpoint.CapturedSourceCommits = true;
     }
 
-    private static void RestoreSynchronizedReleaseSourceCommits(
+    internal static void RestoreSynchronizedReleaseSourceCommits(
         ModulePipelinePlan plan,
         ModulePipelineRunState state,
-        SynchronizedReleaseCheckpoint checkpoint)
+        SynchronizedReleaseCheckpointStore.SynchronizedReleaseCheckpoint checkpoint)
     {
         // Older checkpoints have no commit context. Never label their cached payload
         // using the checkout observed by the retry's fresh build.
         plan.SourceCommitSha = checkpoint.CapturedSourceCommits ? checkpoint.SourceCommitSha : null;
-        foreach (var lane in ResolveSynchronizedReleasePayloadLanes(state))
+        foreach (var lane in SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleasePayloadLanes(state))
         {
             if (lane.Execution.Result.Release is not { } release)
                 continue;
@@ -85,9 +85,9 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private static bool CanAdvanceSynchronizedReleaseSourceCommits(
-        SynchronizedReleaseCheckpoint previous,
-        SynchronizedReleaseCheckpoint candidate)
+    internal static bool CanAdvanceSynchronizedReleaseSourceCommits(
+        SynchronizedReleaseCheckpointStore.SynchronizedReleaseCheckpoint previous,
+        SynchronizedReleaseCheckpointStore.SynchronizedReleaseCheckpoint candidate)
     {
         if (string.IsNullOrWhiteSpace(previous.PayloadFingerprint))
             return true;

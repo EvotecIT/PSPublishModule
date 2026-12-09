@@ -2,10 +2,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using static PowerForge.ModulePipelineRunner;
 
 namespace PowerForge;
 
-public sealed partial class ModulePipelineRunner
+internal static partial class SynchronizedReleaseCheckpointStore
 {
     private const string PayloadCachePromotionFailure =
         "The exact signed coordinated release payload could not be committed to its durable cache before any remote publish attempt. Resolve the local filesystem lock and retry; the release checkpoint will resume without duplicating publication.";
@@ -13,7 +14,8 @@ public sealed partial class ModulePipelineRunner
     private const string PayloadRestoreFailure =
         "The exact signed coordinated release payload could not be restored from its durable cache. Resolve the local filesystem lock and retry the incomplete release.";
 
-    private ModuleBuildResult BindSynchronizedReleasePayload(
+    internal static ModuleBuildResult BindSynchronizedReleasePayload(
+        ILogger logger,
         ModulePipelinePlan plan,
         ModuleBuildResult buildResult,
         ModulePipelineRunState state)
@@ -39,7 +41,7 @@ public sealed partial class ModulePipelineRunner
             checkpoint.PayloadFingerprint = CreateSynchronizedReleaseFingerprint(payloadComponents);
             checkpoint.PayloadComponents = payloadComponents;
             SaveSynchronizedReleaseCheckpoint(state);
-            _logger.Verbose($"Exact coordinated release payload cached at '{cachePath}'.");
+            logger.Verbose($"Exact coordinated release payload cached at '{cachePath}'.");
             return buildResult;
         }
 
@@ -69,7 +71,7 @@ public sealed partial class ModulePipelineRunner
         RestoreSynchronizedReleaseSourceCommits(plan, state, checkpoint);
         RestoreCachedSynchronizedReleasePayloadPaths(cachePath, buildResult, state);
         RefreshFinalizedReleasePayloadIntegrity(plan, state);
-        _logger.Verbose($"Using the cached payload at '{cachePath}'.");
+        logger.Verbose($"Using the cached payload at '{cachePath}'.");
         return buildResult;
     }
 
@@ -93,14 +95,14 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private static string ResolveSynchronizedReleasePayloadCachePath(ModulePipelineRunState state)
+    internal static string ResolveSynchronizedReleasePayloadCachePath(ModulePipelineRunState state)
     {
         var checkpointPath = state.SynchronizedReleaseCheckpointPath ?? throw new InvalidOperationException(
             "Coordinated release checkpoint path is not initialized.");
         return ResolveSynchronizedReleasePayloadCachePath(checkpointPath);
     }
 
-    private static string ResolveSynchronizedReleasePayloadCachePath(string checkpointPath)
+    internal static string ResolveSynchronizedReleasePayloadCachePath(string checkpointPath)
         => Path.Combine(
             Path.GetDirectoryName(checkpointPath) ?? throw new InvalidOperationException(
                 $"Coordinated release checkpoint path '{checkpointPath}' has no parent directory."),
