@@ -113,7 +113,7 @@ internal sealed partial class PowerForgeReleaseService
             _logger.Warn(SourceTreeLocalChanges.FormatWarning("The release checkout", localChanges.Paths));
     }
 
-    private static void ValidateExpectedSourceSnapshot(
+    internal static void ValidateExpectedSourceSnapshot(
         PublishSourceProvenance.SourceProvenance source,
         string expectedRevision,
         SourceTreeLocalChanges? localChangesAtStart)

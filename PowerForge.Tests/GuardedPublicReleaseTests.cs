@@ -45,7 +45,9 @@ public sealed class GuardedPublicReleaseTests
         var request = new PowerForgeReleaseRequest { PublishNuget = true };
         var recovery = new GuardedReleaseRecovery { PublishedPackages = published };
 
-        new PowerForgeReleaseService(new NullLogger()).ApplyGuardedNuGetReadback(
+        var logger = new NullLogger();
+        new GuardedReleaseExecutor(new PowerForgeReleaseService(logger), logger,
+            (_, _, _) => throw new NotSupportedException()).ApplyGuardedNuGetReadback(
             packages, request, recovery, ["Sample.Core", "Sample.Cli", "Sample.Cli.linux-x64"]);
 
         Assert.Equal(!skipUploads, request.PublishNuget);

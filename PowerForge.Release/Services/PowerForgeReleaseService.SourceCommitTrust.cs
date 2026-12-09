@@ -211,7 +211,7 @@ internal sealed partial class PowerForgeReleaseService
             moduleDirectory);
         if (guardedReceiptPath is not null && PathIsWithin(guardedReceiptPath, Path.Combine(root, "release-receipts")))
         {
-            AssertGuardedReceiptPathIsOrdinary(guardedReceiptPath);
+            GuardedReleaseExecutor.AssertGuardedReceiptPathIsOrdinary(guardedReceiptPath);
             allowedGeneratedPaths.Add(ToGitPath(root, guardedReceiptPath));
         }
         var localChanges = ParseGitStatusPaths(status.StdOut)
@@ -390,10 +390,10 @@ internal sealed partial class PowerForgeReleaseService
         }
     }
 
-    private static string ToGitPath(string root, string path)
+    internal static string ToGitPath(string root, string path)
         => GetRelativePathCompat(root, path).Replace('\\', '/');
 
-    private static bool PathEquals(string? left, string right)
+    internal static bool PathEquals(string? left, string right)
         => !string.IsNullOrWhiteSpace(left) &&
            string.Equals(
                Path.GetFullPath(left).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),

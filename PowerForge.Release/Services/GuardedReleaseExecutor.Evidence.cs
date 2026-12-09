@@ -2,10 +2,11 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using static PowerForge.PowerForgeReleaseService;
 
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class GuardedReleaseExecutor
 {
     private static string ResolveGuardedReleaseRoot(string configPath, string? requestedRoot, CancellationToken cancellationToken)
     {
@@ -39,7 +40,7 @@ internal sealed partial class PowerForgeReleaseService
         return receipt;
     }
 
-    private static void AssertGuardedReceiptPathIsOrdinary(string receipt)
+    internal static void AssertGuardedReceiptPathIsOrdinary(string receipt)
     {
         for (string? path = receipt; path is not null; path = Path.GetDirectoryName(path))
         {

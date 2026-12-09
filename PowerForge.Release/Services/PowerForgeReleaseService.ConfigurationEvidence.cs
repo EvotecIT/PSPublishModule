@@ -4,7 +4,7 @@ namespace PowerForge;
 
 internal sealed partial class PowerForgeReleaseService
 {
-    private static readonly Regex AuthorizedConfigurationFileName = new(
+    internal static readonly Regex AuthorizedConfigurationFileName = new(
         @"^\.release\.authorized\.(?<version>\d+\.\d+\.\d+)\.(?<commit>[0-9a-f]{40}|[0-9a-f]{64})\.json$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static readonly Regex StagedDotNetPublishConfigurationFileName = new(
@@ -122,6 +122,6 @@ internal sealed partial class PowerForgeReleaseService
             : Path.Combine(directory, reference));
     }
 
-    private static bool PathIsWithin(string path, string root)
+    internal static bool PathIsWithin(string path, string root)
         => PathContainment.IsWithin(root, path, PathRootMatch.ExcludeRoot, PathComparison.ForDirectory(root));
 }
