@@ -13,7 +13,7 @@ public sealed partial class PowerForgeReleaseServiceTests
     [InlineData("COM¹.Tool", false)]
     [InlineData("EvotecIT.OfficeIMO.Studio", true)]
     public void WingetManifestVersion_AcceptsOnlyPortablePathSegments(string version, bool expected)
-        => Assert.Equal(expected, PowerForgeReleaseService.IsSafeWingetManifestPathSegment(version));
+        => Assert.Equal(expected, PowerForgeWingetReleaseOutputs.IsSafeWingetManifestPathSegment(version));
 
     [Theory]
     [InlineData("Microsoft.VCRedist.2015+.x64", true)]
@@ -27,7 +27,7 @@ public sealed partial class PowerForgeReleaseServiceTests
     [InlineData("Vendor..App", false)]
     [InlineData("Vendor/App", false)]
     public void WingetPackageIdentifier_UsesWingetGrammarAndSafePathSegments(string identifier, bool expected)
-        => Assert.Equal(expected, PowerForgeReleaseService.IsValidWingetPackageIdentifier(identifier));
+        => Assert.Equal(expected, PowerForgeWingetReleaseOutputs.IsValidWingetPackageIdentifier(identifier));
 
     [Fact]
     public void WingetPackageVersion_RejectsMixedInstallerVersions()
@@ -40,7 +40,7 @@ public sealed partial class PowerForgeReleaseServiceTests
         };
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ResolveWingetPackageVersion(package, installers));
+            PowerForgeWingetReleaseOutputs.ResolveWingetPackageVersion(package, installers));
 
         Assert.Contains("different versions", exception.Message, StringComparison.Ordinal);
     }
@@ -58,7 +58,7 @@ public sealed partial class PowerForgeReleaseServiceTests
         };
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ResolveWingetPackageVersion(package, installers));
+            PowerForgeWingetReleaseOutputs.ResolveWingetPackageVersion(package, installers));
 
         Assert.Contains("does not match", exception.Message, StringComparison.Ordinal);
     }

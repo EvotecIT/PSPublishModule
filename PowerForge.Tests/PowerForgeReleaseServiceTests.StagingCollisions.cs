@@ -23,7 +23,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             };
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
-                PowerForgeReleaseService.ValidateReleaseOutputDestinations(
+                PowerForgeReleaseManifestWriter.ValidateReleaseOutputDestinations(
                     [entry],
                     manifestPath: Path.Combine(root, "release", "release-manifest.json"),
                     checksumsPath: destination));

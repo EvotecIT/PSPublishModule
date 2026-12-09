@@ -3,7 +3,7 @@ using System.Xml.Linq;
 
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal static partial class PowerForgeReleaseManifestWriter
 {
     private static PowerForgeReleaseAssetEntry CreateModuleProducedAssetEntry(
         string fullPath,
@@ -16,7 +16,7 @@ internal sealed partial class PowerForgeReleaseService
                 fullPath,
                 out string? packageId,
                 out string? packageVersion);
-            string? releaseVersion = ResolveModuleReleaseVersion(plan);
+            string? releaseVersion = PowerForgeReleaseService.ResolveModuleReleaseVersion(plan);
             bool versionMatches = string.IsNullOrWhiteSpace(releaseVersion) ||
                                   string.Equals(packageVersion, releaseVersion, StringComparison.OrdinalIgnoreCase);
             return new PowerForgeReleaseAssetEntry
@@ -38,7 +38,7 @@ internal sealed partial class PowerForgeReleaseService
             Path = fullPath,
             Category = PowerForgeReleaseAssetCategory.Module,
             Source = "Module",
-            Version = ResolveModuleReleaseVersion(plan),
+            Version = PowerForgeReleaseService.ResolveModuleReleaseVersion(plan),
             IsFinalPackageOutput = ContainsProducedModuleArtifact(producedArtifactPaths, fullPath) &&
                                    IsFinalPowerShellProducedAsset(fullPath, plan)
         };
@@ -51,7 +51,7 @@ internal sealed partial class PowerForgeReleaseService
         PowerForgeModuleArtefactOutputSummary[] matchingOutputs =
             ResolveMatchingModuleArtefactOutputs(path, plan);
         if (matchingOutputs.Length == 0)
-            return IsFinalPowerShellModulePackage(path, plan);
+            return PowerForgeReleaseService.IsFinalPowerShellModulePackage(path, plan);
 
         ArtefactType[] producerTypes = matchingOutputs
             .Select(static output => output.Type)
@@ -62,8 +62,8 @@ internal sealed partial class PowerForgeReleaseService
 
         return producerTypes[0] switch
         {
-            ArtefactType.Packed => IsModuleArtifactForResolvedVersion(path, plan) &&
-                                   IsFinalPowerShellModulePackage(path, plan),
+            ArtefactType.Packed => PowerForgeReleaseService.IsModuleArtifactForResolvedVersion(path, plan) &&
+                                   PowerForgeReleaseService.IsFinalPowerShellModulePackage(path, plan),
             ArtefactType.Script => IsFinalPowerShellScript(path, plan) ||
                                    IsFinalPowerShellScriptPackage(path, plan, ArtefactType.Script),
             ArtefactType.ScriptPacked => IsFinalPowerShellScriptPackage(path, plan, ArtefactType.ScriptPacked),
@@ -114,7 +114,7 @@ internal sealed partial class PowerForgeReleaseService
             return true;
         }
 
-        return IsModuleArtifactForResolvedVersion(path, plan);
+        return PowerForgeReleaseService.IsModuleArtifactForResolvedVersion(path, plan);
     }
 
     private static bool IsFinalPowerShellScript(
@@ -277,11 +277,11 @@ internal sealed partial class PowerForgeReleaseService
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
-    private static bool IsNuGetPackagePath(string path)
+    internal static bool IsNuGetPackagePath(string path)
         => path.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase) ||
            path.EndsWith(".snupkg", StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryReadNuGetPackageIdentity(
+    internal static bool TryReadNuGetPackageIdentity(
         string path,
         out string? packageId,
         out string? packageVersion)

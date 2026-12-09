@@ -1,6 +1,6 @@
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal static partial class PowerForgeReleaseManifestWriter
 {
     // Detached evidence follows the runnable artifact's name and directory, even
     // when the release has separate metadata paths or filename templates.

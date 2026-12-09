@@ -1,8 +1,8 @@
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal static partial class PowerForgeWingetReleaseOutputs
 {
-    private static PowerForgeToolGitHubReleaseResult[] BuildToolGitHubReleasePlans(
+    internal static PowerForgeToolGitHubReleaseResult[] BuildToolGitHubReleasePlans(
         PowerForgeReleaseSpec spec,
         PowerForgeReleaseResult result)
     {
@@ -43,12 +43,12 @@ internal sealed partial class PowerForgeReleaseService
                     Repository = repository!,
                     Target = first.Target!,
                     Version = first.Version!,
-                    TagName = ApplyGitHubTemplate(
+                    TagName = PowerForgeReleaseService.ApplyGitHubTemplate(
                         tagTemplate,
                         first.Target!,
                         first.Version!,
                         repository!),
-                    ReleaseName = ApplyGitHubTemplate(
+                    ReleaseName = PowerForgeReleaseService.ApplyGitHubTemplate(
                         releaseNameTemplate,
                         first.Target!,
                         first.Version!,

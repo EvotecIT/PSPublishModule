@@ -122,36 +122,6 @@ internal sealed partial class PowerForgeReleaseService
             : Path.Combine(directory, reference));
     }
 
-    internal static IEnumerable<PowerForgeReleaseAssetEntry> CreateConfigurationAssetEntries(
-        DotNetPublishPlan? plan,
-        string? checksumsPath)
-    {
-        DotNetPublishPipelineRunner.ValidateGeneratedConfigurationInputs(plan);
-        if (plan is null)
-            yield break;
-
-        string stagingDirectory = !string.IsNullOrWhiteSpace(checksumsPath)
-            ? Path.Combine(
-                Path.GetDirectoryName(Path.GetFullPath(checksumsPath!))!,
-                "release.configuration-assets")
-            : Path.Combine(
-                Path.GetTempPath(),
-                "PowerForge.ReleaseConfigurationAssets",
-                Guid.NewGuid().ToString("N"));
-        foreach (string path in GetDotNetGitHubConfigurationAssets(plan, stagingDirectory))
-        {
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-                continue;
-
-            yield return new PowerForgeReleaseAssetEntry
-            {
-                Path = Path.GetFullPath(path),
-                Category = PowerForgeReleaseAssetCategory.Metadata,
-                Source = "AuthorizedConfiguration"
-            };
-        }
-    }
-
     private static bool PathIsWithin(string path, string root)
         => PathContainment.IsWithin(root, path, PathRootMatch.ExcludeRoot, PathComparison.ForDirectory(root));
 }

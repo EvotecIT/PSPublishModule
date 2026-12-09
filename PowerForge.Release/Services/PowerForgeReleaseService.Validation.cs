@@ -256,7 +256,7 @@ internal sealed partial class PowerForgeReleaseService
             ? path
             : Path.Combine(baseDirectory, path));
 
-    private static StringComparer PathComparer => Path.DirectorySeparatorChar == '\\'
+    internal static StringComparer PathComparer => Path.DirectorySeparatorChar == '\\'
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal;
 }

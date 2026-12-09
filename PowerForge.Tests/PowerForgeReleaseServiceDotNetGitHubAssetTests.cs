@@ -56,7 +56,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 ConfigurationInputPaths = new[] { releaseConfig, publishConfig }
             };
 
-            PowerForgeReleaseAssetEntry[] assets = PowerForgeReleaseService.CreateConfigurationAssetEntries(
+            PowerForgeReleaseAssetEntry[] assets = PowerForgeReleaseManifestWriter.CreateConfigurationAssetEntries(
                 plan,
                 checksums).ToArray();
 
@@ -88,7 +88,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 ReleaseAssets = new[] { configuration, artifact }
             };
 
-            PowerForgeReleaseService.WriteReleaseChecksums(result, checksums);
+            PowerForgeReleaseManifestWriter.WriteReleaseChecksums(result, checksums);
 
             string[] lines = File.ReadAllLines(checksums);
             Assert.Contains(lines, line => line.EndsWith(" *release.json", StringComparison.Ordinal));
@@ -116,7 +116,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             var result = new PowerForgeReleaseResult { ReleaseAssets = new[] { asset } };
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
-                PowerForgeReleaseService.WriteReleaseChecksums(result, checksums));
+                PowerForgeReleaseManifestWriter.WriteReleaseChecksums(result, checksums));
 
             Assert.Contains(
                 samePath ? "collides" : "unique file names",
