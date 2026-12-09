@@ -9,6 +9,7 @@
       "PowerForge.ModuleLoader\\PowerForge.ModuleLoader.csproj",
       "PowerForge.Net472SmokeTests\\PowerForge.Net472SmokeTests.csproj",
       "PowerForge.PowerShell\\PowerForge.PowerShell.csproj",
+      "PowerForge.Release\\PowerForge.Release.csproj",
       "PowerForge.Signing\\PowerForge.Signing.csproj",
       "PowerForge.Tests\\PowerForge.Tests.csproj",
       "PowerForge.Web.Cli\\PowerForge.Web.Cli.csproj",

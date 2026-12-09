@@ -8,10 +8,19 @@ public class PowerShellTemplatePolicyTests
     public void Services_ShouldNotContainInlinePowerShellHereStrings()
     {
         var repoRoot = FindRepoRoot();
-        var servicesRoot = Path.Combine(repoRoot, "PowerForge", "Services");
-        Assert.True(Directory.Exists(servicesRoot), $"Services folder not found: {servicesRoot}");
+        var servicesRoots = new[]
+        {
+            Path.Combine(repoRoot, "PowerForge", "Services"),
+            Path.Combine(repoRoot, "PowerForge.Release", "Services"),
+            Path.Combine(repoRoot, "PowerForge.Integrations", "Services"),
+            Path.Combine(repoRoot, "PowerForge.Signing", "Services"),
+            Path.Combine(repoRoot, "PowerForge.Compiler.Contracts", "Services")
+        };
+        foreach (var servicesRoot in servicesRoots)
+            Assert.True(Directory.Exists(servicesRoot), $"Services folder not found: {servicesRoot}");
 
-        var candidates = Directory.EnumerateFiles(servicesRoot, "*.cs", SearchOption.AllDirectories)
+        var candidates = servicesRoots
+            .SelectMany(servicesRoot => Directory.EnumerateFiles(servicesRoot, "*.cs", SearchOption.AllDirectories))
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 

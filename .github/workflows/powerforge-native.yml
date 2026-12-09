@@ -21,6 +21,7 @@ on:
       - 'PowerForge.Compiler.Contracts/**'
       - 'PowerForge.Signing/**'
       - 'PowerForge.Integrations/**'
+      - 'PowerForge.Release/**'
   workflow_dispatch:
 
 permissions:

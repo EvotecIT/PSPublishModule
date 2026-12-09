@@ -105,8 +105,7 @@ internal sealed partial class AppleReleaseSourceTrustService
             ComputeRawGitBlobId(root, releaseConfigBytes),
             releaseConfigBytes);
         var releaseConfigContent = DecodeTrackedText(releaseConfigBytes);
-        var spec = PowerForgeReleaseService.LoadConfigurationContent(releaseConfigContent, releaseConfigPath);
-        var options = spec.AppleApps
+        var options = AppleReleaseConfigurationReader.LoadAppleApps(releaseConfigContent, releaseConfigPath)
             ?? throw new InvalidOperationException("The release configuration does not contain an AppleApps contract.");
         var generatedOutputs = ResolveGeneratedOutputPaths(releaseConfigPath, options);
         ValidateAppleInputs(root, releaseConfigPath, options, generatedOutputs);
@@ -166,9 +165,9 @@ internal sealed partial class AppleReleaseSourceTrustService
         }
 
         EnsureTrackedFile(root, releaseConfigPath, "Apple release configuration");
-        var options = PowerForgeReleaseService.LoadConfigurationContent(
+        var options = AppleReleaseConfigurationReader.LoadAppleApps(
                 snapshot.ExactConfigurationContent ?? File.ReadAllText(releaseConfigPath),
-                releaseConfigPath).AppleApps
+                releaseConfigPath)
             ?? throw new InvalidOperationException("The release configuration does not contain an AppleApps contract.");
         var generatedOutputs = ResolveGeneratedOutputPaths(releaseConfigPath, options);
         if (!PathsEqual(snapshot.GeneratedOutputPaths, generatedOutputs))

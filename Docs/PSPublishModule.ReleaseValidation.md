@@ -116,7 +116,7 @@ An explicit release target filter also skips a `CliArtifacts` contract whose tar
 
 JSON actions retain their own `ProjectRoot`, resolved relative to the validation file, just as standalone validation does. Script context uses the resolved root of the first executed module, package, tool, or Apple lane, falling back to the release configuration directory.
 
-The action's `TimeoutSeconds` budget starts before preparation and configuration loading, and continues through artifact checks and probes. Caller cancellation stays distinct from an action timeout. C# callers can use `ReleaseValidationService.LoadAsync(path, cancellationToken)` for cancellable configuration loading; `Load(path)` remains available for synchronous callers.
+The action's `TimeoutSeconds` budget starts before preparation and configuration loading, and continues through artifact checks and probes. Caller cancellation stays distinct from an action timeout. C# callers reference the `PowerForge.Release` package and can use `ReleaseValidationService.LoadAsync(path, cancellationToken)` for cancellable configuration loading; `Load(path)` remains available for synchronous callers.
 
 The shared validation version includes the module's prerelease label. For a tools-only release whose tool artifacts share one version, PowerForge supplies that version to script context, `POWERFORGE_RELEASE_VERSION`, and JSON command `{Version}` variables. If tool targets have different versions, the shared version is empty; scripts can inspect each asset's version, and a `CliArtifacts` contract selects its named target's version.
 

@@ -33,6 +33,7 @@
           "PowerForge.PowerShell",
           "PowerForge.Signing",
           "PowerForge.Integrations",
+          "PowerForge.Release",
           "PowerForge.Compiler.Contracts",
           "PowerForge.Compiler",
           "PowerForge.PowerShell.ProviderSdk",
