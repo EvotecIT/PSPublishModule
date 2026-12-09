@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("PowerForge.Tests")]
 [assembly: InternalsVisibleTo("PowerForge.Net472SmokeTests")]
 [assembly: InternalsVisibleTo("PowerForge.PowerShell")]
+[assembly: InternalsVisibleTo("PowerForge.Release")]
 [assembly: InternalsVisibleTo("PSPublishModule")]
 [assembly: InternalsVisibleTo("PowerForge.Web")]
 [assembly: InternalsVisibleTo("PowerForge.ConsoleUi.Terminal")]

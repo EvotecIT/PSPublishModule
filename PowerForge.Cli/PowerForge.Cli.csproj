@@ -31,6 +31,9 @@
     <ProjectReference Include="..\PowerForge.Integrations\PowerForge.Integrations.csproj">
       <GlobalPropertiesToRemove>PublishAot;RuntimeIdentifier;SelfContained</GlobalPropertiesToRemove>
     </ProjectReference>
+    <ProjectReference Include="..\PowerForge.Release\PowerForge.Release.csproj">
+      <GlobalPropertiesToRemove>PublishAot;RuntimeIdentifier;SelfContained</GlobalPropertiesToRemove>
+    </ProjectReference>
     <ProjectReference Include="..\PowerForge.PowerShell\PowerForge.PowerShell.csproj" />
     <ProjectReference Include="..\PowerForge.ConsoleUi\PowerForge.ConsoleUi.csproj">
       <GlobalPropertiesToRemove>PublishAot;RuntimeIdentifier;SelfContained</GlobalPropertiesToRemove>
