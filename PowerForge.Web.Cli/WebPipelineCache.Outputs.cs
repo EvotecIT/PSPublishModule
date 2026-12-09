@@ -296,7 +296,7 @@ internal static partial class WebPipelineCache
                     GetString(step, "newsOut") ??
                     GetString(step, "news-output") ??
                     GetString(step, "news-out"));
-                var newsEnabled = WebPipelineRunner.IsSitemapNewsEnabled(step);
+                var newsEnabled = WebApiDocsTask.IsSitemapNewsEnabled(step);
                 if (newsEnabled)
                 {
                     if (string.IsNullOrWhiteSpace(newsOutput) && !string.IsNullOrWhiteSpace(siteRoot))
@@ -352,7 +352,7 @@ internal static partial class WebPipelineCache
                 {
                     var config = ResolvePath(baseDir, GetString(step, "config"));
                     if (string.IsNullOrWhiteSpace(baseUrl) && !string.IsNullOrWhiteSpace(config) && File.Exists(config))
-                        baseUrl = WebPipelineRunner.ResolveSitemapBaseUrl(WebSiteSpecLoader.LoadWithPath(config).Spec,
+                        baseUrl = WebApiDocsTask.ResolveSitemapBaseUrl(WebSiteSpecLoader.LoadWithPath(config).Spec,
                             GetString(step, "language") ?? GetString(step, "lang"));
                     foreach (var xml in xmlOutputs.Where(File.Exists))
                         outputs.AddRange(WebLocalSitemapReader.Read(xml, baseUrl, siteRoot, allowMissing: true).InputPaths);

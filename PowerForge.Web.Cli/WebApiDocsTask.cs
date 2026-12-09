@@ -11,7 +11,7 @@ using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebApiDocsTask
 {
     internal static void ExecuteApiDocs(
         JsonElement step,
@@ -157,7 +157,7 @@ internal static partial class WebPipelineRunner
         var brandIcon = GetString(step, "brandIcon") ?? GetString(step, "brand-icon");
         var suppressWarnings = GetArrayOfStrings(step, "suppressWarnings");
         var isDev = string.Equals(effectiveMode, "dev", StringComparison.OrdinalIgnoreCase) || fast;
-        var ciStrictDefaults = UseCiStrictDefaults(effectiveMode, fast);
+        var ciStrictDefaults = WebPipelineRunner.UseCiStrictDefaults(effectiveMode, fast);
         var failOnWarnings = GetBool(step, "failOnWarnings") ?? ciStrictDefaults;
         var warningPreviewCount = GetInt(step, "warningPreviewCount") ?? GetInt(step, "warning-preview") ?? (isDev ? 2 : 5);
         var coveragePreviewCount = GetInt(step, "coveragePreviewCount") ?? GetInt(step, "coverage-preview") ?? (isDev ? 2 : 5);
@@ -276,7 +276,7 @@ internal static partial class WebPipelineRunner
                     }
                 }
 
-                TryResolveApiFragmentsFromTheme(configPath, ref head, ref header, ref footer);
+                WebPipelineRunner.TryResolveApiFragmentsFromTheme(configPath, ref head, ref header, ref footer);
 
                 if (injectCriticalCss)
                 {
@@ -609,7 +609,7 @@ internal static partial class WebPipelineRunner
         catch (Exception ex)
         {
             throw new InvalidOperationException(
-                BuildApiDocsFailureMessage(label, apiType, xml, help, assembly, outPath, configPath, nav, sourceRoot, ex),
+                WebPipelineRunner.BuildApiDocsFailureMessage(label, apiType, xml, help, assembly, outPath, configPath, nav, sourceRoot, ex),
                 ex);
         }
     }
@@ -666,11 +666,11 @@ internal static partial class WebPipelineRunner
         }
 
         // A split pipeline shard runs only its inputs; suite navigation above still lists every input.
-        var selectedIndexes = CurrentApiDocsInputSelection.Value ?? Enumerable.Range(0, inputs.Length).ToArray();
+        var selectedIndexes = WebPipelineRunner.CurrentApiDocsInputSelection.Value ?? Enumerable.Range(0, inputs.Length).ToArray();
 
         // Inputs that neither share outputs nor read each other's are independent; parallel runs replay their logs in input order.
-        var ranInParallel = AreIndependentApiDocsInputs(baseDir, parentStep) &&
-                            TryRunInParallelWithOrderedOutput(selectedIndexes, (index, _) => RunInput(inputs[index], index));
+        var ranInParallel = WebPipelineRunner.AreIndependentApiDocsInputs(baseDir, parentStep) &&
+                            WebPipelineRunner.TryRunInParallelWithOrderedOutput(selectedIndexes, (index, _) => RunInput(inputs[index], index));
         if (!ranInParallel)
         {
             foreach (var index in selectedIndexes)
@@ -1341,7 +1341,7 @@ internal static partial class WebPipelineRunner
         return sb.ToString();
     }
 
-    private static void ExecuteChangelog(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
+    internal static void ExecuteChangelog(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
         var outPath = ResolvePath(baseDir, GetString(step, "out") ?? GetString(step, "output"));
         var sourceText = GetString(step, "source");
@@ -1389,7 +1389,7 @@ internal static partial class WebPipelineRunner
         stepResult.Message = $"Changelog {res.ReleaseCount} releases{note}";
     }
 
-    private static void ExecuteReleaseHub(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
+    internal static void ExecuteReleaseHub(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
         var outPath = ResolvePath(baseDir, GetString(step, "out") ?? GetString(step, "output"));
         if (string.IsNullOrWhiteSpace(outPath))
@@ -1430,8 +1430,8 @@ internal static partial class WebPipelineRunner
             IncludeDraft = GetBool(step, "includeDraft") ?? GetBool(step, "include-draft") ?? false,
             IncludePrerelease = GetBool(step, "includePrerelease") ?? GetBool(step, "include-prerelease") ?? true,
             MaxReleases = maxReleases is > 0 ? maxReleases : null,
-            RetainLatestStableTagPrefixes = ReadStringList(step, "retainLatestStableTagPrefixes", "retain-latest-stable-tag-prefixes").ToList(),
-            RetainAllStableTagPrefixes = ReadStringList(step, "retainAllStableTagPrefixes", "retain-all-stable-tag-prefixes").ToList(),
+            RetainLatestStableTagPrefixes = WebPipelineRunner.ReadStringList(step, "retainLatestStableTagPrefixes", "retain-latest-stable-tag-prefixes").ToList(),
+            RetainAllStableTagPrefixes = WebPipelineRunner.ReadStringList(step, "retainAllStableTagPrefixes", "retain-all-stable-tag-prefixes").ToList(),
             PageSize = pageSize is > 0 ? pageSize.Value : 100,
             MaxPages = maxPages is > 0 ? maxPages.Value : 5
         };
@@ -1539,7 +1539,7 @@ internal static partial class WebPipelineRunner
         return parsed;
     }
 
-    private static void ExecuteVersionHub(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
+    internal static void ExecuteVersionHub(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
         var outPath = ResolvePath(baseDir, GetString(step, "out") ?? GetString(step, "output"));
         if (string.IsNullOrWhiteSpace(outPath))
@@ -1611,7 +1611,7 @@ internal static partial class WebPipelineRunner
         return parsed;
     }
 
-    private static void ExecutePackageHub(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
+    internal static void ExecutePackageHub(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
         var outPath = ResolvePath(baseDir, GetString(step, "out") ?? GetString(step, "output"));
         if (string.IsNullOrWhiteSpace(outPath))
@@ -1651,7 +1651,7 @@ internal static partial class WebPipelineRunner
         stepResult.Message = $"Package hub {result.LibraryCount} libraries, {result.ModuleCount} modules{warningNote}";
     }
 
-    private static void ExecuteLlms(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
+    internal static void ExecuteLlms(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
         var siteRoot = ResolvePath(baseDir, GetString(step, "siteRoot") ?? GetString(step, "site-root"));
         if (string.IsNullOrWhiteSpace(siteRoot))
@@ -1710,7 +1710,7 @@ internal static partial class WebPipelineRunner
             stepResult.Message += $"; {res.Warnings.Length} warnings: {string.Join(" | ", res.Warnings)}";
     }
 
-    private static void ExecuteCompatibilityMatrix(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
+    internal static void ExecuteCompatibilityMatrix(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
         var outputPath = ResolvePath(baseDir, GetString(step, "out") ?? GetString(step, "output"));
         if (string.IsNullOrWhiteSpace(outputPath))
@@ -1812,7 +1812,7 @@ internal static partial class WebPipelineRunner
         }
     }
 
-    private static void ExecuteSitemap(JsonElement step, string baseDir, string lastBuildOutPath, WebPipelineStepResult stepResult)
+    internal static void ExecuteSitemap(JsonElement step, string baseDir, string lastBuildOutPath, WebPipelineStepResult stepResult)
     {
         var siteRoot = ResolvePath(baseDir, GetString(step, "siteRoot") ?? GetString(step, "site-root"));
         var baseUrl = GetString(step, "baseUrl") ?? GetString(step, "base-url");
@@ -2065,7 +2065,7 @@ internal static partial class WebPipelineRunner
         return false;
     }
 
-    private static void ExecuteXrefMerge(
+    internal static void ExecuteXrefMerge(
         JsonElement step,
         string label,
         string baseDir,
@@ -2109,7 +2109,7 @@ internal static partial class WebPipelineRunner
         var maxReferenceGrowthCount = GetInt(step, "maxReferenceGrowthCount") ?? GetInt(step, "max-reference-growth-count") ?? 0;
         var maxReferenceGrowthPercent = GetDouble(step, "maxReferenceGrowthPercent") ?? GetDouble(step, "max-reference-growth-percent") ?? 0;
         var isDev = string.Equals(effectiveMode, "dev", StringComparison.OrdinalIgnoreCase) || fast;
-        var ciStrictDefaults = UseCiStrictDefaults(effectiveMode, fast);
+        var ciStrictDefaults = WebPipelineRunner.UseCiStrictDefaults(effectiveMode, fast);
         var failOnWarnings = GetBool(step, "failOnWarnings") ?? ciStrictDefaults;
         var warningPreviewCount = GetInt(step, "warningPreviewCount") ?? GetInt(step, "warning-preview") ?? (isDev ? 2 : 5);
 

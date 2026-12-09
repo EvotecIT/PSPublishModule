@@ -94,7 +94,7 @@ internal static partial class WebPipelineRunner
     private const string SplitFileEntryPrefix = "files/";
 
     // Set while one apidocs batch step runs a shard's subset of its inputs (original input indexes).
-    private static readonly AsyncLocal<int[]?> CurrentApiDocsInputSelection = new();
+    internal static readonly AsyncLocal<int[]?> CurrentApiDocsInputSelection = new();
 
     /// <summary>One generator run of the apidocs block: a whole step or one independent batch input.</summary>
     private sealed class SplitUnit

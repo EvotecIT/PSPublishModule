@@ -14,7 +14,7 @@ namespace PowerForge.Web.Cli;
 
 internal static partial class WebPipelineRunner
 {
-    private static void TryResolveApiFragmentsFromTheme(string siteConfigPath, ref string? head, ref string? header, ref string? footer)
+    internal static void TryResolveApiFragmentsFromTheme(string siteConfigPath, ref string? head, ref string? header, ref string? footer)
     {
         if (string.IsNullOrWhiteSpace(siteConfigPath))
             return;

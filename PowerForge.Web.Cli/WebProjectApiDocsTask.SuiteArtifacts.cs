@@ -606,7 +606,7 @@ internal static partial class WebProjectApiDocsTask
             ["homeUrl"] = suiteHomeUrl,
             ["homeLabel"] = suiteHomeLabel,
             ["entryCount"] = suiteEntries?.Count ?? 0,
-            ["entries"] = WebPipelineRunner.BuildApiSuiteEntriesNode(suiteEntries ?? Array.Empty<WebApiDocsSuiteEntry>())
+            ["entries"] = WebApiDocsTask.BuildApiSuiteEntriesNode(suiteEntries ?? Array.Empty<WebApiDocsSuiteEntry>())
         };
     }
 }

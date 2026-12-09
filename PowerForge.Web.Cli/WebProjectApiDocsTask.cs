@@ -288,9 +288,9 @@ internal static partial class WebProjectApiDocsTask
                 Directory.Delete(prepared.OutputPath, recursive: true);
 
             using var inputDocument = JsonDocument.Parse(prepared.InputNode.ToJsonString());
-            using var merged = WebPipelineRunner.CreateMergedApiDocsStepDocument(step, inputDocument.RootElement);
+            using var merged = WebApiDocsTask.CreateMergedApiDocsStepDocument(step, inputDocument.RootElement);
             var nestedResult = new WebPipelineStepResult { Task = "apidocs" };
-            WebPipelineRunner.ExecuteApiDocs(
+            WebApiDocsTask.ExecuteApiDocs(
                 merged.RootElement,
                 $"{label}/{prepared.Slug}",
                 baseDir,
@@ -368,7 +368,7 @@ internal static partial class WebProjectApiDocsTask
         var suiteCoverageIssues = 0;
         if (suiteCoverageThresholds.Count > 0)
         {
-            var suiteCoverageFailures = WebPipelineRunner.EvaluateApiDocsCoverageThresholds(
+            var suiteCoverageFailures = WebApiDocsTask.EvaluateApiDocsCoverageThresholds(
                 suiteEntries.Length > 1 && generateSuiteCoverageReport ? suiteCoveragePath : null,
                 suiteCoverageThresholds,
                 out var suiteCoverageHeadline);

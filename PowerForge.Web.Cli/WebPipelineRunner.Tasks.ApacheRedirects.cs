@@ -241,8 +241,8 @@ internal static partial class WebPipelineRunner
 
     private static Dictionary<string, string> GetApacheLanguageHostMap(JsonElement step)
     {
-        if (!TryGetObject(step, "languageHostMap", out var mapElement) &&
-            !TryGetObject(step, "language-host-map", out mapElement))
+        if (!WebApiDocsTask.TryGetObject(step, "languageHostMap", out var mapElement) &&
+            !WebApiDocsTask.TryGetObject(step, "language-host-map", out mapElement))
             return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

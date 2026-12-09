@@ -292,7 +292,7 @@ internal static partial class WebPipelineRunner
         File.WriteAllText(summaryPath, builder.ToString());
     }
 
-    private static IEnumerable<string> ReadStringList(JsonElement step, params string[] names)
+    internal static IEnumerable<string> ReadStringList(JsonElement step, params string[] names)
     {
         foreach (var name in names)
         {

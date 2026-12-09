@@ -151,7 +151,7 @@ internal static partial class WebPipelineRunner
 
             foreach (var input in inputs)
             {
-                using var merged = CreateMergedApiDocsStepDocument(step, input);
+                using var merged = WebApiDocsTask.CreateMergedApiDocsStepDocument(step, input);
                 if (!TryAddApiDocsFootprint(baseDir, merged.RootElement, owner, footprints))
                     return null;
             }
@@ -232,7 +232,7 @@ internal static partial class WebPipelineRunner
     }
 
     /// <summary>True when batch inputs can run concurrently without seeing each other's files.</summary>
-    private static bool AreIndependentApiDocsInputs(string baseDir, JsonElement step)
+    internal static bool AreIndependentApiDocsInputs(string baseDir, JsonElement step)
     {
         var footprints = TryGetApiDocsFootprints(baseDir, step, owner: 0);
         if (footprints is null)
@@ -366,7 +366,7 @@ internal static partial class WebPipelineRunner
     /// Runs independent work items in parallel when the pipeline enabled parallelism, replaying each
     /// item's console output in item order. Returns false when the caller should run sequentially.
     /// </summary>
-    private static bool TryRunInParallelWithOrderedOutput<T>(IReadOnlyList<T> items, Action<T, int> body)
+    internal static bool TryRunInParallelWithOrderedOutput<T>(IReadOnlyList<T> items, Action<T, int> body)
     {
         var maxParallelism = CurrentPipelineMaxParallelism.Value;
         // Only set while RunStepsInParallelGroups has the console router installed.
