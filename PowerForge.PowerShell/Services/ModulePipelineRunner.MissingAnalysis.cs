@@ -633,7 +633,7 @@ public sealed partial class ModulePipelineRunner
     private static bool IsBuiltInCommand(string name)
         => BuiltInCommandNames.Contains(name) || DefaultPowerShellCommandNames.Contains(name);
 
-    private sealed class MergeExecutionResult
+    internal sealed class MergeExecutionResult
     {
         internal static readonly MergeExecutionResult None = new(
             mergedModule: false,

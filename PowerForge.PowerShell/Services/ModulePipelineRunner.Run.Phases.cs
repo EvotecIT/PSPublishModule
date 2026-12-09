@@ -32,7 +32,7 @@ public sealed partial class ModulePipelineRunner
             if (plan.RequireReleaseSourceUnchanged)
                 ValidateReleaseSourceUnchanged(plan, generatedOutputPaths: null, trackedGeneratedOutputPaths: null);
         }
-        ValidatePreparedPackageRecovery(plan, state);
+        SynchronizedReleaseCheckpointStore.ValidatePreparedPackageRecovery(plan, state);
         PreflightSynchronizedPackageGitHubConfigurationRetrySafety(plan, state);
         var synchronizeVersionBeforeLifecycleActions = ShouldSynchronizeModuleVersionForRun(
             plan.Release,
@@ -54,7 +54,7 @@ public sealed partial class ModulePipelineRunner
             SynchronizeModuleVersionAndCheckpoint(plan, session, state);
         }
 
-        PrepareCoordinatedChangelog(plan, state);
+        SynchronizedReleaseCheckpointStore.PrepareCoordinatedChangelog(plan, state);
         ExecuteActions(ModulePipelineActionStage.BeforeVersioning, plan, session, state);
         SyncSourceProjectVersionIfRequested(plan);
         ExecuteAppleVersioningPhase(plan, session, state);

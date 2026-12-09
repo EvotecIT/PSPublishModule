@@ -232,15 +232,15 @@ public sealed partial class ModulePipelineRunner
             // Save the retry input before retiring the durable publication evidence.
             if (TrySavePublishedVerificationReport(plan, result, state))
             {
-                CompleteCoordinatedChangelog(state);
-                CompleteSynchronizedReleaseCheckpoint(state);
+                SynchronizedReleaseCheckpointStore.CompleteCoordinatedChangelog(_logger, state);
+                SynchronizedReleaseCheckpointStore.CompleteSynchronizedReleaseCheckpoint(_logger, state);
             }
             else if (state.SynchronizedReleaseCheckpoint is not null)
             {
                 coordinatedReleaseFinalized = false;
             }
             if (plan.ReleaseCheckpoint && !plan.DeleteGeneratedStagingAfterRun)
-                SavePublicationCheckpoint(plan, state);
+                SynchronizedReleaseCheckpointStore.SavePublicationCheckpoint(plan, state);
             return result;
         }
         catch (Exception ex)
@@ -249,11 +249,11 @@ public sealed partial class ModulePipelineRunner
             if (state.CoordinatedReleaseLogPath is not null)
             {
                 if (ex is ReleasePreflightException preflight)
-                    AppendCoordinatedReleaseLog(state, $"Run blocked · {preflight.Message}");
+                    SynchronizedReleaseCheckpointStore.AppendCoordinatedReleaseLog(_logger, state, $"Run blocked · {preflight.Message}");
                 else if (ReferenceEquals(state.RecordedOperationFailure, ex))
-                    AppendCoordinatedReleaseLog(state, "Run stopped · see the failed operation above.");
+                    SynchronizedReleaseCheckpointStore.AppendCoordinatedReleaseLog(_logger, state, "Run stopped · see the failed operation above.");
                 else
-                    AppendCoordinatedReleaseLog(state, $"Run stopped during {ex.GetType().Name}.");
+                    SynchronizedReleaseCheckpointStore.AppendCoordinatedReleaseLog(_logger, state, $"Run stopped during {ex.GetType().Name}.");
             }
             throw;
         }
@@ -271,7 +271,7 @@ public sealed partial class ModulePipelineRunner
             if (state.PipelineFailure is not null)
                 session.NotifySkippedOnFailure();
 
-            ExitSynchronizedReleaseCheckpointScope(state);
+            SynchronizedReleaseCheckpointStore.ExitSynchronizedReleaseCheckpointScope(state);
         }
     }
 

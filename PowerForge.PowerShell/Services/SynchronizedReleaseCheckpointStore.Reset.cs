@@ -2,14 +2,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using static PowerForge.ModulePipelineRunner;
 
 namespace PowerForge;
 
-public sealed partial class ModulePipelineRunner
+internal static partial class SynchronizedReleaseCheckpointStore
 {
     private const string SynchronizedReleaseArchiveTransactionSuffix = ".archive.json";
 
-    private void ArchiveSynchronizedReleaseCheckpoint(string path, string reason)
+    internal static void ArchiveSynchronizedReleaseCheckpoint(ILogger logger, string path, string reason)
     {
         var temporaryPath = path + ".tmp";
         var payloadCachePath = ResolveSynchronizedReleasePayloadCachePath(path);
@@ -56,7 +57,7 @@ public sealed partial class ModulePipelineRunner
             }
             RequireCompleteSynchronizedReleaseArchive(finalArchivePath, transaction);
             File.Delete(transactionPath);
-            ReportArchivedCheckpoint(path, finalArchivePath, reason);
+            ReportArchivedCheckpoint(logger, path, finalArchivePath, reason);
             return;
         }
 
@@ -84,17 +85,17 @@ public sealed partial class ModulePipelineRunner
         RequireCompleteSynchronizedReleaseArchive(pendingArchivePath, transaction);
         Directory.Move(pendingArchivePath, finalArchivePath);
         File.Delete(transactionPath);
-        ReportArchivedCheckpoint(path, finalArchivePath, reason);
+        ReportArchivedCheckpoint(logger, path, finalArchivePath, reason);
     }
 
-    private void ReportArchivedCheckpoint(string checkpointPath, string archivePath, string reason)
+    private static void ReportArchivedCheckpoint(ILogger logger, string checkpointPath, string archivePath, string reason)
     {
-        _logger.Info($"Archived the incomplete release checkpoint. {reason}");
-        _logger.Info("Continuing with a fresh release.");
-        _logger.Verbose($"Checkpoint: {checkpointPath}{Environment.NewLine}Archive: {archivePath}");
+        logger.Info($"Archived the incomplete release checkpoint. {reason}");
+        logger.Info("Continuing with a fresh release.");
+        logger.Verbose($"Checkpoint: {checkpointPath}{Environment.NewLine}Archive: {archivePath}");
     }
 
-    private static bool HasSynchronizedReleaseCheckpointArchiveTransaction(string path)
+    internal static bool HasSynchronizedReleaseCheckpointArchiveTransaction(string path)
         => File.Exists(path + SynchronizedReleaseArchiveTransactionSuffix);
 
     private static void DeleteStaleSynchronizedReleaseArchiveTransactionWrites(string transactionPath)
@@ -296,7 +297,7 @@ public sealed partial class ModulePipelineRunner
         public string PayloadKind { get; set; } = "none";
     }
 
-    private void DeleteResettableSynchronizedReleaseCheckpoint(string path, string reason)
+    internal static void DeleteResettableSynchronizedReleaseCheckpoint(ILogger logger, string path, string reason)
     {
         var payloadCachePath = ResolveSynchronizedReleasePayloadCachePath(path);
         if (Directory.Exists(payloadCachePath))
@@ -312,11 +313,11 @@ public sealed partial class ModulePipelineRunner
         File.Delete(path);
         File.Delete(path + ".tmp");
         DeleteEmptySynchronizedReleaseCheckpointDirectories(path);
-        _logger.Info($"Discarded an unused release checkpoint {reason}.");
-        _logger.Verbose($"Discarded checkpoint: {path}");
+        logger.Info($"Discarded an unused release checkpoint {reason}.");
+        logger.Verbose($"Discarded checkpoint: {path}");
     }
 
-    private static bool IsResettableSynchronizedReleaseCheckpoint(
+    internal static bool IsResettableSynchronizedReleaseCheckpoint(
         SynchronizedReleaseCheckpoint checkpoint,
         string checkpointPath)
     {
@@ -615,7 +616,7 @@ public sealed partial class ModulePipelineRunner
         => value?.Length == 64 && value.All(static character =>
             character is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F');
 
-    private static bool IsValidSynchronizedReleaseFingerprintState(
+    internal static bool IsValidSynchronizedReleaseFingerprintState(
         string? fingerprint,
         string[] components)
         => IsSynchronizedReleaseFingerprint(fingerprint) &&

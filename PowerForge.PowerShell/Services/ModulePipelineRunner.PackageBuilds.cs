@@ -74,7 +74,7 @@ public sealed partial class ModulePipelineRunner
                 continue;
 
             var operationKey = CreateProjectBuildPublishOperationFingerprint(plan, segment, destination);
-            if (ShouldSkipSynchronizedReleaseOperation(state, operationKey))
+            if (SynchronizedReleaseCheckpointStore.ShouldSkipSynchronizedReleaseOperation(state, operationKey))
             {
                 RestoreSynchronizedGitHubReleaseResults(state, segment, destination, operationKey);
                 continue;
@@ -82,8 +82,8 @@ public sealed partial class ModulePipelineRunner
 
             var useDuplicateTolerantNuGetRetry = destination == PackageBuildPublishDestination.NuGet &&
                 state.IsResumingSynchronizedRelease &&
-                WasSynchronizedReleaseOperationAttempted(state, operationKey);
-            Action remotePublishAttempted = () => MarkSynchronizedReleaseOperationAttempted(state, operationKey, destinationName);
+                SynchronizedReleaseCheckpointStore.WasSynchronizedReleaseOperationAttempted(state, operationKey);
+            Action remotePublishAttempted = () => SynchronizedReleaseCheckpointStore.MarkSynchronizedReleaseOperationAttempted(_logger, state, operationKey, destinationName);
             try
             {
                 if (!plan.GenerateReleaseProvenance &&
@@ -119,13 +119,13 @@ public sealed partial class ModulePipelineRunner
             {
                 if (state.SynchronizedReleaseCheckpoint?.OperationAttempts.ContainsKey(operationKey) == true)
                 {
-                    var secrets = ReadPackageDiagnosticSecrets(() =>
+                    var secrets = SynchronizedReleaseCheckpointStore.ReadPackageDiagnosticSecrets(() =>
                     {
                         var configPath = ResolvePackageBuildPath(plan.ProjectRoot, segment.Configuration.ConfigPath);
                         var configuration = LoadProjectBuildConfiguration(configPath, segment.Configuration);
-                        return PackageDiagnosticSecrets(configuration, Path.GetDirectoryName(configPath) ?? plan.ProjectRoot);
+                        return SynchronizedReleaseCheckpointStore.PackageDiagnosticSecrets(configuration, Path.GetDirectoryName(configPath) ?? plan.ProjectRoot);
                     });
-                    RecordCoordinatedOperationFailure(state, operationKey, destinationName, error, secrets);
+                    SynchronizedReleaseCheckpointStore.RecordCoordinatedOperationFailure(_logger, state, operationKey, destinationName, error, secrets);
                 }
                 throw;
             }
@@ -136,8 +136,8 @@ public sealed partial class ModulePipelineRunner
             if (segment?.Configuration is null || !ShouldExecutePackageBuildPublish(plan, segment, destination))
                 continue;
 
-            var operationKey = CreatePackageBuildPublishOperationFingerprint(plan, segment, destination);
-            if (ShouldSkipSynchronizedReleaseOperation(state, operationKey))
+            var operationKey = SynchronizedReleaseCheckpointStore.CreatePackageBuildPublishOperationFingerprint(plan, segment, destination);
+            if (SynchronizedReleaseCheckpointStore.ShouldSkipSynchronizedReleaseOperation(state, operationKey))
             {
                 RestoreSynchronizedGitHubReleaseResults(state, segment, destination, operationKey);
                 continue;
@@ -145,8 +145,8 @@ public sealed partial class ModulePipelineRunner
 
             var useDuplicateTolerantNuGetRetry = destination == PackageBuildPublishDestination.NuGet &&
                 state.IsResumingSynchronizedRelease &&
-                WasSynchronizedReleaseOperationAttempted(state, operationKey);
-            Action remotePublishAttempted = () => MarkSynchronizedReleaseOperationAttempted(state, operationKey, destinationName);
+                SynchronizedReleaseCheckpointStore.WasSynchronizedReleaseOperationAttempted(state, operationKey);
+            Action remotePublishAttempted = () => SynchronizedReleaseCheckpointStore.MarkSynchronizedReleaseOperationAttempted(_logger, state, operationKey, destinationName);
             try
             {
                 if (!plan.GenerateReleaseProvenance &&
@@ -182,19 +182,19 @@ public sealed partial class ModulePipelineRunner
             {
                 if (state.SynchronizedReleaseCheckpoint?.OperationAttempts.ContainsKey(operationKey) == true)
                 {
-                    var secrets = ReadPackageDiagnosticSecrets(() =>
+                    var secrets = SynchronizedReleaseCheckpointStore.ReadPackageDiagnosticSecrets(() =>
                     {
                         var configuration = MapPackageBuildConfiguration(segment.Configuration, plan.ProjectRoot);
-                        return PackageDiagnosticSecrets(configuration, plan.ProjectRoot);
+                        return SynchronizedReleaseCheckpointStore.PackageDiagnosticSecrets(configuration, plan.ProjectRoot);
                     });
-                    RecordCoordinatedOperationFailure(state, operationKey, destinationName, error, secrets);
+                    SynchronizedReleaseCheckpointStore.RecordCoordinatedOperationFailure(_logger, state, operationKey, destinationName, error, secrets);
                 }
                 throw;
             }
         }
     }
 
-    private static SynchronizedGitHubReleaseCheckpoint[] ResolveSynchronizedGitHubReleaseCheckpoints(
+    private static SynchronizedReleaseCheckpointStore.SynchronizedGitHubReleaseCheckpoint[] ResolveSynchronizedGitHubReleaseCheckpoints(
         ModulePipelineRunState state,
         object segment,
         PackageBuildPublishDestination destination,
@@ -203,7 +203,7 @@ public sealed partial class ModulePipelineRunner
         if (destination != PackageBuildPublishDestination.GitHub ||
             state.SynchronizedReleaseCheckpoint is null)
         {
-            return Array.Empty<SynchronizedGitHubReleaseCheckpoint>();
+            return Array.Empty<SynchronizedReleaseCheckpointStore.SynchronizedGitHubReleaseCheckpoint>();
         }
 
         if (!state.PackageBuildResultsBySegment.TryGetValue(segment, out var result))
@@ -226,7 +226,7 @@ public sealed partial class ModulePipelineRunner
         }
 
         return publishedReleases
-            .Select(release => new SynchronizedGitHubReleaseCheckpoint
+            .Select(release => new SynchronizedReleaseCheckpointStore.SynchronizedGitHubReleaseCheckpoint
             {
                 OperationKey = operationKey,
                 ProjectName = release.ProjectName,
@@ -235,7 +235,7 @@ public sealed partial class ModulePipelineRunner
                 TagName = release.TagName!.Trim(),
                 ReleaseId = release.ReleaseId
             })
-            .GroupBy(CreateSynchronizedGitHubReleaseCheckpointIdentity, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(SynchronizedReleaseCheckpointStore.CreateSynchronizedGitHubReleaseCheckpointIdentity, StringComparer.OrdinalIgnoreCase)
             .Select(static group => group.First())
             .ToArray();
     }
@@ -251,7 +251,7 @@ public sealed partial class ModulePipelineRunner
 
         var releases = state.SynchronizedReleaseCheckpoint?.GitHubReleases
             .Where(release => string.Equals(release.OperationKey, operationKey, StringComparison.OrdinalIgnoreCase))
-            .ToArray() ?? Array.Empty<SynchronizedGitHubReleaseCheckpoint>();
+            .ToArray() ?? Array.Empty<SynchronizedReleaseCheckpointStore.SynchronizedGitHubReleaseCheckpoint>();
         if (releases.Length == 0)
         {
             throw new InvalidOperationException(
@@ -639,7 +639,7 @@ public sealed partial class ModulePipelineRunner
                 remotePublishAttempted,
                 coordinatedReleaseCheckpointActive);
             var laneLabel = segment.Configuration.Name ?? result.ConfigPath;
-            var checkpointKey = ResolveSynchronizedReleaseLaneKey(
+            var checkpointKey = SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseLaneKey(
                 plan,
                 ReleaseVersionSource.ProjectBuild,
                 segment,
@@ -690,7 +690,7 @@ public sealed partial class ModulePipelineRunner
                 remotePublishAttempted,
                 coordinatedReleaseCheckpointActive);
             var laneLabel = segment.Configuration.Name ?? result.ConfigPath;
-            var checkpointKey = ResolveSynchronizedReleaseLaneKey(
+            var checkpointKey = SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseLaneKey(
                 plan,
                 ReleaseVersionSource.PackageBuild,
                 segment,
@@ -731,7 +731,7 @@ public sealed partial class ModulePipelineRunner
         string failurePrefix)
     {
         if (mode is not PackageBuildExecutionMode.PublishNuGet and not PackageBuildExecutionMode.PublishGitHub)
-            RecordSynchronizedReleaseLaneCheckpoint(state, source, laneLabel, checkpointKey, result);
+            SynchronizedReleaseCheckpointStore.RecordSynchronizedReleaseLaneCheckpoint(state, source, laneLabel, checkpointKey, result);
 
         if (!result.Success)
             throw new InvalidOperationException(result.ErrorMessage ?? $"{failurePrefix} failed for '{result.ConfigPath}'.");
@@ -796,14 +796,14 @@ public sealed partial class ModulePipelineRunner
             useDuplicateTolerantNuGetRetry,
             coordinatedReleaseCheckpointActive);
         var laneLabel = cfg.Name ?? configPath;
-        var checkpointKey = ResolveSynchronizedReleaseLaneKey(
+        var checkpointKey = SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseLaneKey(
             plan,
             ReleaseVersionSource.ProjectBuild,
             segment,
             laneLabel);
-        if (ShouldReusePreparedPackageLane(plan, mode))
+        if (SynchronizedReleaseCheckpointStore.ShouldReusePreparedPackageLane(plan, mode))
             return RestorePreparedPackageLane(plan, state, configuration, configPath, checkpointKey);
-        ApplySynchronizedReleaseCheckpointVersion(
+        SynchronizedReleaseCheckpointStore.ApplySynchronizedReleaseCheckpointVersion(
             plan,
             state,
             ReleaseVersionSource.ProjectBuild,
@@ -817,7 +817,7 @@ public sealed partial class ModulePipelineRunner
             checkpointKey,
             cfg.UseAsReleaseVersionSource);
         if (mode is not PackageBuildExecutionMode.PublishNuGet and not PackageBuildExecutionMode.PublishGitHub)
-            MarkSynchronizedReleaseLaneAttempted(state, checkpointKey);
+            SynchronizedReleaseCheckpointStore.MarkSynchronizedReleaseLaneAttempted(state, checkpointKey);
         ApplyProjectBuildGateDefaults(configuration, mode, plan.GateMode, plan.ReleaseCheckpoint);
         var actions = ProjectBuildPreparationService.ResolveActions(configuration);
         var request = new ProjectBuildHostRequest
@@ -862,15 +862,15 @@ public sealed partial class ModulePipelineRunner
             useDuplicateTolerantNuGetRetry,
             coordinatedReleaseCheckpointActive);
         var laneLabel = cfg.Name ?? Path.Combine(plan.ProjectRoot, "module.packagebuild.inline.json");
-        var checkpointKey = ResolveSynchronizedReleaseLaneKey(
+        var checkpointKey = SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseLaneKey(
             plan,
             ReleaseVersionSource.PackageBuild,
             segment,
             laneLabel);
-        if (ShouldReusePreparedPackageLane(plan, mode))
+        if (SynchronizedReleaseCheckpointStore.ShouldReusePreparedPackageLane(plan, mode))
             return RestorePreparedPackageLane(plan, state, projectBuildConfig,
                 Path.Combine(plan.ProjectRoot, "module.packagebuild.inline.json"), checkpointKey);
-        ApplySynchronizedReleaseCheckpointVersion(
+        SynchronizedReleaseCheckpointStore.ApplySynchronizedReleaseCheckpointVersion(
             plan,
             state,
             ReleaseVersionSource.PackageBuild,
@@ -884,7 +884,7 @@ public sealed partial class ModulePipelineRunner
             checkpointKey,
             cfg.UseAsReleaseVersionSource);
         if (mode is not PackageBuildExecutionMode.PublishNuGet and not PackageBuildExecutionMode.PublishGitHub)
-            MarkSynchronizedReleaseLaneAttempted(state, checkpointKey);
+            SynchronizedReleaseCheckpointStore.MarkSynchronizedReleaseLaneAttempted(state, checkpointKey);
         ApplyProjectBuildGateDefaults(projectBuildConfig, mode, plan.GateMode, plan.ReleaseCheckpoint);
         var actions = ProjectBuildPreparationService.ResolveActions(projectBuildConfig);
         var configPath = Path.Combine(plan.ProjectRoot, "module.packagebuild.inline.json");
@@ -1077,7 +1077,7 @@ public sealed partial class ModulePipelineRunner
             _ => mode.ToString()
         };
 
-    private static ProjectBuildConfiguration MapPackageBuildConfiguration(PackageBuildConfiguration source, string? projectRoot = null)
+    internal static ProjectBuildConfiguration MapPackageBuildConfiguration(PackageBuildConfiguration source, string? projectRoot = null)
     {
         var target = ProjectBuildConfigurationAdapter.FromPackageBuild(source);
         ResolveInlinePackageBuildPaths(target, projectRoot);
@@ -1177,12 +1177,12 @@ public sealed partial class ModulePipelineRunner
         => path.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase) &&
            !path.EndsWith(".symbols.nupkg", StringComparison.OrdinalIgnoreCase);
 
-    private static string ResolvePackageBuildPath(string projectRoot, string path)
+    internal static string ResolvePackageBuildPath(string projectRoot, string path)
     {
         return PathValueResolver.Resolve(projectRoot, path);
     }
 
-    private enum PackageBuildExecutionMode
+    internal enum PackageBuildExecutionMode
     {
         DependencyBuild,
         BuildOnly,
@@ -1190,7 +1190,7 @@ public sealed partial class ModulePipelineRunner
         PublishGitHub
     }
 
-    private enum PackageBuildPublishDestination
+    internal enum PackageBuildPublishDestination
     {
         NuGet,
         GitHub

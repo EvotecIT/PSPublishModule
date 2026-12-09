@@ -225,7 +225,7 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private static string? ResolveReleaseStageRoot(ModulePipelinePlan plan, ReleaseConfiguration release)
+    internal static string? ResolveReleaseStageRoot(ModulePipelinePlan plan, ReleaseConfiguration release)
     {
         if (string.IsNullOrWhiteSpace(release.StageRoot))
             return null;
@@ -263,7 +263,7 @@ public sealed partial class ModulePipelineRunner
         }
 
         return Path.Combine(
-            ResolveSynchronizedReleaseStateRoot(plan.ProjectRoot),
+            SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseStateRoot(plan.ProjectRoot),
             "release-assets",
             plan.ModuleName,
             ModulePathTokenFormatter.FormatVersionWithPreRelease(plan.ResolvedVersion, plan.PreRelease));
@@ -284,7 +284,7 @@ public sealed partial class ModulePipelineRunner
         }
 
         return Path.Combine(
-            ResolveSynchronizedReleaseStateRoot(plan.ProjectRoot),
+            SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseStateRoot(plan.ProjectRoot),
             "release-assets",
             plan.ModuleName,
             ModulePathTokenFormatter.FormatVersionWithPreRelease(plan.ResolvedVersion, plan.PreRelease),

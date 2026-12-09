@@ -40,7 +40,7 @@ public sealed partial class ModulePipelineRunner
             RecordVerificationTargets(state, operationKey, targets.Length > 0 ? targets : [UnrecordedVerificationTarget()]);
         }
 
-        MarkSynchronizedReleaseOperationCompleted(state, operationKey,
+        SynchronizedReleaseCheckpointStore.MarkSynchronizedReleaseOperationCompleted(_logger, state, operationKey,
             ResolveSynchronizedGitHubReleaseCheckpoints(state, segment, destination, operationKey),
             destination == PackageBuildPublishDestination.NuGet ? "NuGet" : "GitHub");
     }
@@ -146,7 +146,7 @@ public sealed partial class ModulePipelineRunner
         var recorded = state.SynchronizedReleaseCheckpoint?.VerificationTargets ?? state.VerificationTargets;
         IEnumerable<PublishVerificationRequest> targets = recorded.Values.SelectMany(static entries => entries);
         if (state.SynchronizedReleaseCheckpoint is { } checkpoint &&
-            checkpoint.CompletedOperations.Any(operation => operation != ChangelogOperationKey && !recorded.ContainsKey(operation)))
+            checkpoint.CompletedOperations.Any(operation => operation != SynchronizedReleaseCheckpointStore.ChangelogOperationKey && !recorded.ContainsKey(operation)))
             targets = targets.Append(UnrecordedVerificationTarget());
 
         var checks = targets.GroupBy(static target => (target.TargetKind, target.Destination, target.TargetName))
@@ -189,8 +189,8 @@ public sealed partial class ModulePipelineRunner
         {
             if (state.SynchronizedReleaseCheckpoint is not null)
             {
-                AppendCoordinatedReleaseLog(state, $"Release verification · {ex.Message}");
-                ReportCoordinatedReleaseStatus(state, ReleaseStatusKind.Warning, "Release verification",
+                SynchronizedReleaseCheckpointStore.AppendCoordinatedReleaseLog(_logger, state, $"Release verification · {ex.Message}");
+                SynchronizedReleaseCheckpointStore.ReportCoordinatedReleaseStatus(_logger, state, ReleaseStatusKind.Warning, "Release verification",
                     "Could not save the verification report · fix the report directory and run Publish again.");
                 _logger.Verbose(ex.Message);
             }

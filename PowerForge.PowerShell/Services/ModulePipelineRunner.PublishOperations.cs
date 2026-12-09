@@ -17,7 +17,7 @@ public sealed partial class ModulePipelineRunner
         }
 
         state.ReleaseChangelog?.VerifyUnchangedForPublication(state.SynchronizedReleaseCheckpoint?.ChangelogOriginalHash);
-        var publishBuildResult = BindSynchronizedReleasePayload(plan, buildResult, state);
+        var publishBuildResult = SynchronizedReleaseCheckpointStore.BindSynchronizedReleasePayload(_logger, plan, buildResult, state);
         ValidateSelectedModuleReleaseProvenanceSourceContext(plan, state);
         var publishOrder = ResolvePublishOrder(plan);
         var packageNuGetPublished = false;
@@ -28,7 +28,7 @@ public sealed partial class ModulePipelineRunner
         {
             foreach (var github in plan.Publishes.Where(p => p.Configuration.Destination == PublishDestination.GitHub))
             {
-                if (!ShouldSkipSynchronizedReleaseOperation(state, CreateModulePublishOperationFingerprint(plan, github)))
+                if (!SynchronizedReleaseCheckpointStore.ShouldSkipSynchronizedReleaseOperation(state, SynchronizedReleaseCheckpointStore.CreateModulePublishOperationFingerprint(plan, github)))
                     _ = ResolveUnifiedGitHubPublishKey(plan, github.Configuration);
             }
         }
@@ -81,7 +81,7 @@ public sealed partial class ModulePipelineRunner
             !(plan.Publishes?.Any(publish =>
                 publish?.Configuration is { Enabled: true, Destination: PublishDestination.PowerShellGallery } &&
                 !completed.Contains(publish) &&
-                !ShouldSkipSynchronizedReleaseOperation(state, CreateModulePublishOperationFingerprint(plan, publish))) ?? false))
+                !SynchronizedReleaseCheckpointStore.ShouldSkipSynchronizedReleaseOperation(state, SynchronizedReleaseCheckpointStore.CreateModulePublishOperationFingerprint(plan, publish))) ?? false))
         {
             return;
         }
@@ -114,7 +114,7 @@ public sealed partial class ModulePipelineRunner
         ValidateDeliveredBinaryDependencies(plan, moduleRoot);
         if (state.PublicationIntegrity is not null)
         {
-            return ValidateFinalizedRepositoryPayload(state, moduleRoot);
+            return SynchronizedReleaseCheckpointStore.ValidateFinalizedRepositoryPayload(state, moduleRoot);
         }
         // Preflight validates the derived layout without invoking either signing path.
         SigningOptionsConfiguration? signing = finalizeSignatures && plan.SignModule ? plan.Signing : null;
@@ -158,7 +158,7 @@ public sealed partial class ModulePipelineRunner
                 plan,
                 segment,
                 PackageBuildPublishDestination.GitHub);
-            if (ShouldSkipSynchronizedReleaseOperation(state, operationKey))
+            if (SynchronizedReleaseCheckpointStore.ShouldSkipSynchronizedReleaseOperation(state, operationKey))
                 continue;
 
             if (!TryGetProjectBuildReleaseForCoordinatedGitHubPreflight(state, segment, out var release))
@@ -182,11 +182,11 @@ public sealed partial class ModulePipelineRunner
                 continue;
             }
 
-            var operationKey = CreatePackageBuildPublishOperationFingerprint(
+            var operationKey = SynchronizedReleaseCheckpointStore.CreatePackageBuildPublishOperationFingerprint(
                 plan,
                 segment,
                 PackageBuildPublishDestination.GitHub);
-            if (ShouldSkipSynchronizedReleaseOperation(state, operationKey))
+            if (SynchronizedReleaseCheckpointStore.ShouldSkipSynchronizedReleaseOperation(state, operationKey))
                 continue;
 
             if (!TryGetProjectBuildReleaseForCoordinatedGitHubPreflight(state, segment, out var release))
@@ -206,7 +206,7 @@ public sealed partial class ModulePipelineRunner
         ModulePipelinePlan plan,
         ModulePipelineRunState state)
     {
-        if (!ShouldUseSynchronizedReleaseCheckpoint(plan, state))
+        if (!SynchronizedReleaseCheckpointStore.ShouldUseSynchronizedReleaseCheckpoint(plan, state))
             return;
 
         foreach (var segment in plan.ProjectBuilds ?? Array.Empty<ConfigurationProjectBuildSegment>())
@@ -221,7 +221,7 @@ public sealed partial class ModulePipelineRunner
                 plan,
                 segment,
                 PackageBuildPublishDestination.GitHub);
-            if (ShouldSkipSynchronizedReleaseOperation(state, operationKey))
+            if (SynchronizedReleaseCheckpointStore.ShouldSkipSynchronizedReleaseOperation(state, operationKey))
                 continue;
 
             var configPath = ResolvePackageBuildPath(plan.ProjectRoot, segment.Configuration.ConfigPath);
@@ -237,11 +237,11 @@ public sealed partial class ModulePipelineRunner
                 continue;
             }
 
-            var operationKey = CreatePackageBuildPublishOperationFingerprint(
+            var operationKey = SynchronizedReleaseCheckpointStore.CreatePackageBuildPublishOperationFingerprint(
                 plan,
                 segment,
                 PackageBuildPublishDestination.GitHub);
-            if (ShouldSkipSynchronizedReleaseOperation(state, operationKey))
+            if (SynchronizedReleaseCheckpointStore.ShouldSkipSynchronizedReleaseOperation(state, operationKey))
                 continue;
 
             ValidateCoordinatedProjectBuildGitHubConfigurationRetrySafety(
@@ -312,14 +312,14 @@ public sealed partial class ModulePipelineRunner
 
         foreach (var publish in modulePublishes)
         {
-            var operationKey = CreateModulePublishOperationFingerprint(plan, publish);
-            if (ShouldSkipSynchronizedReleaseOperation(state, operationKey))
+            var operationKey = SynchronizedReleaseCheckpointStore.CreateModulePublishOperationFingerprint(plan, publish);
+            if (SynchronizedReleaseCheckpointStore.ShouldSkipSynchronizedReleaseOperation(state, operationKey))
             {
                 completed.Add(publish);
                 continue;
             }
 
-            var allowExistingExactVersion = WasSynchronizedReleaseOperationAttempted(state, operationKey);
+            var allowExistingExactVersion = SynchronizedReleaseCheckpointStore.WasSynchronizedReleaseOperationAttempted(state, operationKey);
             string? earlierPayloadHash = null;
             bool earlierUploadVerified = state.SynchronizedReleaseCheckpoint?.RepositoryUploadPayloads
                 .TryGetValue(operationKey, out earlierPayloadHash) == true;
@@ -331,7 +331,7 @@ public sealed partial class ModulePipelineRunner
                     RecordVerificationTargets(state, operationKey, [GalleryVerificationTarget(
                         plan.ModuleName, version, PublishedModuleAssetRecoveryService.PublicGallerySource)]);
                 completed.Add(publish);
-                MarkSynchronizedReleaseOperationCompleted(state, operationKey, destination: "PowerShell Gallery");
+                SynchronizedReleaseCheckpointStore.MarkSynchronizedReleaseOperationCompleted(_logger, state, operationKey, destination: "PowerShell Gallery");
                 continue;
             }
             var availability = preflight.ValidateModulePublishVersion(
@@ -355,7 +355,7 @@ public sealed partial class ModulePipelineRunner
                         "Check the repository registration before resuming the release.");
 
                 completed.Add(publish);
-                MarkSynchronizedReleaseOperationCompleted(state, operationKey, destination: "PowerShell Gallery");
+                SynchronizedReleaseCheckpointStore.MarkSynchronizedReleaseOperationCompleted(_logger, state, operationKey, destination: "PowerShell Gallery");
             }
         }
     }
@@ -377,8 +377,8 @@ public sealed partial class ModulePipelineRunner
                 continue;
             }
 
-            var operationKey = CreateModulePublishOperationFingerprint(plan, publish);
-            if (ShouldSkipSynchronizedReleaseOperation(state, operationKey))
+            var operationKey = SynchronizedReleaseCheckpointStore.CreateModulePublishOperationFingerprint(plan, publish);
+            if (SynchronizedReleaseCheckpointStore.ShouldSkipSynchronizedReleaseOperation(state, operationKey))
             {
                 completed.Add(publish);
                 continue;
@@ -393,7 +393,7 @@ public sealed partial class ModulePipelineRunner
                 operationKey);
             RecordModuleVerification(plan, state, operationKey, result);
             completed.Add(publish);
-            MarkSynchronizedReleaseOperationCompleted(state, operationKey, destination: DescribeModulePublishDestination(destination));
+            SynchronizedReleaseCheckpointStore.MarkSynchronizedReleaseOperationCompleted(_logger, state, operationKey, destination: DescribeModulePublishDestination(destination));
         }
     }
 
@@ -429,13 +429,13 @@ public sealed partial class ModulePipelineRunner
             {
                 ValidateModuleReleaseSourceUnchangedBeforePublish(plan, state, buildResult);
                 ValidatePreparedRepositoryPayload();
-                MarkSynchronizedReleaseOperationAttempted(state, operationKey, destination, galleryPayloadHash, uploadDestinationVerified);
+                SynchronizedReleaseCheckpointStore.MarkSynchronizedReleaseOperationAttempted(_logger, state, operationKey, destination, galleryPayloadHash, uploadDestinationVerified);
             };
             Action guardedRemoteSideEffectObserved = () =>
             {
                 ValidateModuleReleaseSourceUnchangedBeforePublish(plan, state, buildResult);
                 ValidatePreparedRepositoryPayload();
-                MarkSynchronizedReleaseRemoteSideEffectObserved(state);
+                SynchronizedReleaseCheckpointStore.MarkSynchronizedReleaseRemoteSideEffectObserved(state);
             };
             var result = ShouldPublishUnifiedGitHubRelease(plan, publish.Configuration)
                 ? PublishUnifiedGitHubRelease(publish.Configuration, plan, state, guardedRemotePublishAttempted, gitHubProgress)
@@ -454,8 +454,8 @@ public sealed partial class ModulePipelineRunner
                     },
                     gitHubProgress: gitHubProgress,
                     uploadFailed: state.SynchronizedReleaseCheckpoint is not null
-                        ? error => RecordCoordinatedOperationFailure(
-                            state, operationKey, destination, error, ModuleDiagnosticSecrets(plan, publish.Configuration))
+                        ? error => SynchronizedReleaseCheckpointStore.RecordCoordinatedOperationFailure(
+                            _logger, state, operationKey, destination, error, SynchronizedReleaseCheckpointStore.ModuleDiagnosticSecrets(plan, publish.Configuration))
                         : null,
                     galleryPayloadPrepared: state.SynchronizedReleaseCheckpoint is not null
                         ? hash => { galleryPayloadHash = hash; uploadDestinationVerified = true; }
@@ -469,11 +469,11 @@ public sealed partial class ModulePipelineRunner
         catch (Exception ex)
         {
             string? detail = state.SynchronizedReleaseCheckpoint is not null
-                ? RecordCoordinatedOperationFailure(state, operationKey, destination, ex, ModuleDiagnosticSecrets(plan, publish.Configuration))
+                ? SynchronizedReleaseCheckpointStore.RecordCoordinatedOperationFailure(_logger, state, operationKey, destination, ex, SynchronizedReleaseCheckpointStore.ModuleDiagnosticSecrets(plan, publish.Configuration))
                 : null;
             if (ex is RepositoryPublishDiagnosticException upload)
             {
-                string message = detail ?? SanitizeReleaseDiagnostic(upload.PublishDetail ?? upload.Message);
+                string message = detail ?? SynchronizedReleaseCheckpointStore.SanitizeReleaseDiagnostic(upload.PublishDetail ?? upload.Message);
                 session.Fail(step, new InvalidOperationException(message));
             }
             else
@@ -489,7 +489,7 @@ public sealed partial class ModulePipelineRunner
         ModulePipelineRunState state,
         ModuleBuildResult buildResult)
     {
-        ValidatePublicationCheckpointIntegrity(state);
+        SynchronizedReleaseCheckpointStore.ValidatePublicationCheckpointIntegrity(state);
         if (!plan.RequireReleaseSourceUnchanged)
             return;
 
@@ -562,7 +562,7 @@ public sealed partial class ModulePipelineRunner
         return false;
     }
 
-    private enum ReleasePublishDestination
+    internal enum ReleasePublishDestination
     {
         NuGet,
         PowerShellGallery,

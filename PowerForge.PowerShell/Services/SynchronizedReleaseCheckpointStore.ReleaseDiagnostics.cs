@@ -2,10 +2,11 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using static PowerForge.ModulePipelineRunner;
 
 namespace PowerForge;
 
-public sealed partial class ModulePipelineRunner
+internal static partial class SynchronizedReleaseCheckpointStore
 {
     private const int OperationErrorLimit = 2000;
     private static readonly Regex EscapeSequence = new(@"\x1B\[[0-?]*[ -/]*[@-~]", RegexOptions.CultureInvariant);
@@ -13,7 +14,7 @@ public sealed partial class ModulePipelineRunner
         @"(?ix)(?<label>\b(?:authorization|x-nuget-apikey|api[_\s-]*key|access[_\s-]*token|password|credential|secret|token)\b[""']?\s*[:=]\s*|\b(?:Bearer|Basic)\s+)(?:""[^""\r\n]*""|'[^'\r\n]*'|(?:Bearer|Basic)\s+\S+|[^\s,;]+)",
         RegexOptions.CultureInvariant);
 
-    private sealed class CoordinatedOperationFailure
+    internal sealed class CoordinatedOperationFailure
     {
         public string Destination { get; set; } = string.Empty;
         public int AttemptCount { get; set; }
@@ -21,7 +22,7 @@ public sealed partial class ModulePipelineRunner
         public string Message { get; set; } = string.Empty;
     }
 
-    private static bool HasValidOperationDiagnostics(SynchronizedReleaseCheckpoint checkpoint)
+    internal static bool HasValidOperationDiagnostics(SynchronizedReleaseCheckpoint checkpoint)
         => checkpoint.OperationAttempts is not null && checkpoint.OperationFailures is not null &&
            checkpoint.RepositoryUploadPayloads is not null && checkpoint.RepositoryUploadPayloads.All(entry =>
                (entry.Value is null || entry.Value is { Length: 64 } && entry.Value.All(Uri.IsHexDigit)) &&
@@ -43,7 +44,8 @@ public sealed partial class ModulePipelineRunner
            previous.OperationFailures.All(entry => candidate.OperationFailures.TryGetValue(entry.Key, out var failure) &&
                failure.AttemptCount >= entry.Value.AttemptCount && failure.Destination == entry.Value.Destination);
 
-    private string? RecordCoordinatedOperationFailure(
+    internal static string? RecordCoordinatedOperationFailure(
+        ILogger logger,
         ModulePipelineRunState state, string operationKey, string destination, Exception error, params string?[] secrets)
     {
         if (state.SynchronizedReleaseCheckpoint is not { } checkpoint ||
@@ -70,14 +72,14 @@ public sealed partial class ModulePipelineRunner
         }
         catch (Exception persistenceError) when (persistenceError is IOException or UnauthorizedAccessException)
         {
-            AppendCoordinatedReleaseLog(state, "The release checkpoint could not save the latest publication failure.");
+            AppendCoordinatedReleaseLog(logger, state, "The release checkpoint could not save the latest publication failure.");
         }
-        AppendCoordinatedReleaseLog(state, $"{destination} · attempt {attempt} failed · {message}");
+        AppendCoordinatedReleaseLog(logger, state, $"{destination} · attempt {attempt} failed · {message}");
         state.RecordedOperationFailure = error;
         return message;
     }
 
-    private static string SanitizeReleaseDiagnostic(string? message, IEnumerable<string?>? secrets = null)
+    internal static string SanitizeReleaseDiagnostic(string? message, IEnumerable<string?>? secrets = null)
     {
         string safe = new RepositoryDiagnosticRedactor((secrets ?? Array.Empty<string?>()).ToArray()).Text(message);
         safe = SecretAssignment.Replace(EscapeSequence.Replace(safe, ""), match => match.Groups["label"].Value + "<redacted>");
@@ -96,11 +98,11 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private static string?[] ModuleDiagnosticSecrets(ModulePipelinePlan plan, PublishConfiguration publish)
+    internal static string?[] ModuleDiagnosticSecrets(ModulePipelinePlan plan, PublishConfiguration publish)
         => new[] { publish.ApiKey, publish.Repository?.Credential?.Secret,
             ReadReleaseDiagnosticSecret(() => ModulePublisher.ResolvePublishApiKey(publish, plan.ProjectRoot)) };
 
-    private static string?[] ReadPackageDiagnosticSecrets(Func<string?[]> read)
+    internal static string?[] ReadPackageDiagnosticSecrets(Func<string?[]> read)
     {
         try { return read(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
@@ -109,7 +111,7 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private static string?[] PackageDiagnosticSecrets(ProjectBuildConfiguration configuration, string configDirectory)
+    internal static string?[] PackageDiagnosticSecrets(ProjectBuildConfiguration configuration, string configDirectory)
         => new[]
         {
             configuration.PublishApiKey,
@@ -122,13 +124,13 @@ public sealed partial class ModulePipelineRunner
             Environment.GetEnvironmentVariable("GH_TOKEN")
         };
 
-    private void ReportCoordinatedReleaseStatus(ModulePipelineRunState state, ReleaseStatusKind kind, string destination, string detail)
+    internal static void ReportCoordinatedReleaseStatus(ILogger logger, ModulePipelineRunState state, ReleaseStatusKind kind, string destination, string detail)
     {
-        AppendCoordinatedReleaseLog(state, $"{destination} · {detail}");
-        _logger.ReleaseStatus(kind, destination, detail);
+        AppendCoordinatedReleaseLog(logger, state, $"{destination} · {detail}");
+        logger.ReleaseStatus(kind, destination, detail);
     }
 
-    private void AppendCoordinatedReleaseLog(ModulePipelineRunState state, string detail)
+    internal static void AppendCoordinatedReleaseLog(ILogger logger, ModulePipelineRunState state, string detail)
     {
         if (state.CoordinatedReleaseLogPath is not { } path)
             return;
@@ -140,7 +142,7 @@ public sealed partial class ModulePipelineRunner
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logger.Verbose($"Could not append the release log: {ex.Message}");
+            logger.Verbose($"Could not append the release log: {ex.Message}");
         }
     }
 }

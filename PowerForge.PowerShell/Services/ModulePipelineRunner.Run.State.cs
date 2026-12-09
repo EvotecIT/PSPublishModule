@@ -4,7 +4,7 @@ namespace PowerForge;
 
 public sealed partial class ModulePipelineRunner
 {
-    private sealed class ModulePipelineRunState
+    internal sealed class ModulePipelineRunState
     {
         public ModulePipelineRunState(string? stagingPathForCleanup)
         {
@@ -53,7 +53,7 @@ public sealed partial class ModulePipelineRunner
         public List<ReleaseVersionCandidate> ReleaseVersionCandidates { get; } = new();
         public string? CoordinatedVersionFloor { get; set; }
         public ModuleReleaseCoordinationResult? ReleaseCoordinationResult { get; set; }
-        public SynchronizedReleaseCheckpoint? SynchronizedReleaseCheckpoint { get; set; }
+        public SynchronizedReleaseCheckpointStore.SynchronizedReleaseCheckpoint? SynchronizedReleaseCheckpoint { get; set; }
         public ReleaseChangelog? ReleaseChangelog { get; set; }
         public string? CoordinatedReleaseLogPath { get; set; }
         public Exception? RecordedOperationFailure { get; set; }
@@ -89,7 +89,7 @@ public sealed partial class ModulePipelineRunner
             => Staged ?? throw new InvalidOperationException("Staging result is not available for the current pipeline state.");
     }
 
-    private sealed class ReleaseVersionCandidate
+    internal sealed class ReleaseVersionCandidate
     {
         public ReleaseVersionCandidate(
             ReleaseVersionSource source,

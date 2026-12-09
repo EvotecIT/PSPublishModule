@@ -6,7 +6,7 @@ namespace PowerForge;
 public sealed partial class ModulePipelineRunner
 {
     private string? GetReleaseCheckpointIdentityChange(
-        ModulePipelinePlan plan, ReleaseConfiguration release, SynchronizedReleaseCheckpoint checkpoint)
+        ModulePipelinePlan plan, ReleaseConfiguration release, SynchronizedReleaseCheckpointStore.SynchronizedReleaseCheckpoint checkpoint)
     {
         if (GitObjectId.IsFull(checkpoint.SourceCommitSha) && GitObjectId.IsFull(plan.SourceCommitSha) &&
             !string.Equals(checkpoint.SourceCommitSha, plan.SourceCommitSha, StringComparison.OrdinalIgnoreCase))
@@ -24,7 +24,7 @@ public sealed partial class ModulePipelineRunner
             : null;
     }
 
-    private bool HasCoordinatedPackageSourceChanged(ModulePipelinePlan plan, SynchronizedReleaseCheckpoint checkpoint)
+    private bool HasCoordinatedPackageSourceChanged(ModulePipelinePlan plan, SynchronizedReleaseCheckpointStore.SynchronizedReleaseCheckpoint checkpoint)
     {
         if (!checkpoint.CapturedSourceCommits || checkpoint.PackageSourceCommitShas is not { Count: > 0 })
             return false;
@@ -44,7 +44,7 @@ public sealed partial class ModulePipelineRunner
             if (!IsSynchronizedReleaseLaneActive(plan.GateMode, reference.Enabled))
                 continue;
             string path = ResolvePackageBuildPath(plan.ProjectRoot, reference.ConfigPath);
-            string key = ResolveSynchronizedReleaseLaneKey(plan, ReleaseVersionSource.ProjectBuild, segment, reference.Name ?? path);
+            string key = SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseLaneKey(plan, ReleaseVersionSource.ProjectBuild, segment, reference.Name ?? path);
             if (SourceChanged(key, LoadProjectBuildConfiguration(path, reference), System.IO.Path.GetDirectoryName(path)!))
                 return true;
         }
@@ -55,7 +55,7 @@ public sealed partial class ModulePipelineRunner
             if (!IsSynchronizedReleaseLaneActive(plan.GateMode, configuration.Enabled))
                 continue;
             string label = configuration.Name ?? System.IO.Path.Combine(plan.ProjectRoot, "module.packagebuild.inline.json");
-            string key = ResolveSynchronizedReleaseLaneKey(plan, ReleaseVersionSource.PackageBuild, segment, label);
+            string key = SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseLaneKey(plan, ReleaseVersionSource.PackageBuild, segment, label);
             if (SourceChanged(key, MapPackageBuildConfiguration(configuration, plan.ProjectRoot), plan.ProjectRoot))
                 return true;
         }
@@ -98,7 +98,7 @@ public sealed partial class ModulePipelineRunner
     }
 
     private void CaptureRequestedCoordinatedVersion(
-        ModulePipelinePlan plan, ModulePipelineRunState state, SynchronizedReleaseCheckpoint checkpoint)
+        ModulePipelinePlan plan, ModulePipelineRunState state, SynchronizedReleaseCheckpointStore.SynchronizedReleaseCheckpoint checkpoint)
     {
         if (checkpoint.PrimaryVersionProjectName is not null)
             return;
@@ -121,7 +121,7 @@ public sealed partial class ModulePipelineRunner
         checkpoint.RequestedVersion = ResolveExplicitCoordinatedVersion(plan, release, primary.ProjectName) ?? string.Empty;
     }
 
-    private string DescribeReleaseProgress(ModulePipelinePlan plan, SynchronizedReleaseCheckpoint checkpoint)
+    private string DescribeReleaseProgress(ModulePipelinePlan plan, SynchronizedReleaseCheckpointStore.SynchronizedReleaseCheckpoint checkpoint)
     {
         var destinations = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         void Add(string name, string key)
@@ -142,17 +142,17 @@ public sealed partial class ModulePipelineRunner
         }
         foreach (var publish in plan.Publishes)
             Add(publish.Configuration.Destination == PublishDestination.GitHub ? "GitHub" : "PowerShell Gallery",
-                CreateModulePublishOperationFingerprint(plan, publish));
+                SynchronizedReleaseCheckpointStore.CreateModulePublishOperationFingerprint(plan, publish));
         foreach (var destination in new[] { PackageBuildPublishDestination.NuGet, PackageBuildPublishDestination.GitHub })
         {
             string label = destination == PackageBuildPublishDestination.NuGet ? "NuGet" : "GitHub";
             foreach (var segment in plan.ProjectBuilds.Where(s => ShouldExecuteProjectBuildPublish(plan, s, destination)))
                 Add(label, CreateProjectBuildPublishOperationFingerprint(plan, segment, destination));
             foreach (var segment in plan.PackageBuilds.Where(s => ShouldExecutePackageBuildPublish(plan, s, destination)))
-                Add(label, CreatePackageBuildPublishOperationFingerprint(plan, segment, destination));
+                Add(label, SynchronizedReleaseCheckpointStore.CreatePackageBuildPublishOperationFingerprint(plan, segment, destination));
         }
         if (plan.Changelog is not null)
-            Add("changelog", ChangelogOperationKey);
+            Add("changelog", SynchronizedReleaseCheckpointStore.ChangelogOperationKey);
 
         var done = new List<string>();
         var remaining = new List<string>();

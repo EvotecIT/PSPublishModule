@@ -1588,7 +1588,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
 
     private static string GetCoordinatedReleaseCheckpointRoot(string projectRoot)
         => Path.Combine(
-            ModulePipelineRunner.ResolveSynchronizedReleaseStateRoot(projectRoot),
+            SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseStateRoot(projectRoot),
             "coordinated-release");
 
     private static void AssertNoCoordinatedReleaseCheckpoint(string projectRoot)

@@ -2,12 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using static PowerForge.ModulePipelineRunner;
 
 namespace PowerForge;
 
-public sealed partial class ModulePipelineRunner
+internal static partial class SynchronizedReleaseCheckpointStore
 {
-    private static SynchronizedReleasePayloadLane[] ResolveSynchronizedReleasePayloadLanes(
+    internal static SynchronizedReleasePayloadLane[] ResolveSynchronizedReleasePayloadLanes(
         ModulePipelineRunState state)
     {
         var lanes = new List<SynchronizedReleasePayloadLane>();
@@ -290,7 +291,7 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private sealed class SynchronizedReleasePayloadLane
+    internal sealed class SynchronizedReleasePayloadLane
     {
         public SynchronizedReleasePayloadLane(
             ProjectBuildHostExecutionResult execution,

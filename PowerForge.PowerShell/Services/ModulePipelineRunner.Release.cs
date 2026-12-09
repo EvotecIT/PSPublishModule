@@ -489,14 +489,14 @@ public sealed partial class ModulePipelineRunner
         var currentReleases = state.PackageBuildResultsBySegment.Values
             .SelectMany(static result => result.Result.GitHub)
             .Where(static release => release.Success && release.CreatedRelease)
-            .Select(static release => new SynchronizedGitHubReleaseCheckpoint
+            .Select(static release => new SynchronizedReleaseCheckpointStore.SynchronizedGitHubReleaseCheckpoint
             {
                 Owner = release.Owner,
                 Repository = release.Repository,
                 TagName = release.TagName ?? string.Empty,
                 ReleaseId = release.ReleaseId
             });
-        var releaseIds = (state.SynchronizedReleaseCheckpoint?.GitHubReleases ?? Array.Empty<SynchronizedGitHubReleaseCheckpoint>())
+        var releaseIds = (state.SynchronizedReleaseCheckpoint?.GitHubReleases ?? Array.Empty<SynchronizedReleaseCheckpointStore.SynchronizedGitHubReleaseCheckpoint>())
             .Concat(currentReleases)
             .Where(release =>
                 string.Equals(release.Owner, owner, StringComparison.OrdinalIgnoreCase) &&

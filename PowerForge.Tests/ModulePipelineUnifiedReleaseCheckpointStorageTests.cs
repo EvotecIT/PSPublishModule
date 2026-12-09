@@ -476,8 +476,8 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
         try
         {
-            var stateRoot = ModulePipelineRunner.ResolveSynchronizedReleaseStateRoot(root.FullName);
-            var aliasStateRoot = ModulePipelineRunner.ResolveSynchronizedReleaseStateRoot(
+            var stateRoot = SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseStateRoot(root.FullName);
+            var aliasStateRoot = SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseStateRoot(
                 root.FullName + Path.DirectorySeparatorChar);
             var projectPrefix = Path.GetFullPath(root.FullName)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -520,8 +520,8 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                 Path.Combine(repositoryRoot.FullName, "staging", "Second"),
                 moduleName));
 
-            var firstPath = ModulePipelineRunner.ResolveSynchronizedReleaseCheckpointPath(firstPlan);
-            var secondPath = ModulePipelineRunner.ResolveSynchronizedReleaseCheckpointPath(secondPlan);
+            var firstPath = SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseCheckpointPath(firstPlan);
+            var secondPath = SynchronizedReleaseCheckpointStore.ResolveSynchronizedReleaseCheckpointPath(secondPlan);
 
             Assert.Equal(Path.GetDirectoryName(firstPath), Path.GetDirectoryName(secondPath));
             Assert.NotEqual(firstPath, secondPath, ModuleStatePathIdentity.Comparer);
