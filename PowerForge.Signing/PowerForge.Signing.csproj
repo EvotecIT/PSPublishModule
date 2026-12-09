@@ -6,8 +6,8 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <PackageId>PowerForge.Signing</PackageId>
-    <PackageVersion>3.0.202</PackageVersion>
-    <VersionPrefix>3.0.202</VersionPrefix>
+    <PackageVersion>3.0.203</PackageVersion>
+    <VersionPrefix>3.0.203</VersionPrefix>
     <Description>Code-signing certificate selection, signing scheduling and signed payload evidence shared by the PowerForge packages.</Description>
     <PackageTags>powershell;signing;authenticode;cms;evidence</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
