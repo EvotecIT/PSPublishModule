@@ -20,19 +20,6 @@ internal static partial class WebPipelineRunner
         : StringComparison.Ordinal;
     private static readonly string PipelineToolFingerprint = BuildPipelineToolFingerprint();
 
-    internal sealed class WebPipelineCacheState
-    {
-        public int Version { get; set; } = 1;
-        public Dictionary<string, WebPipelineCacheEntry> Entries { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    }
-
-    internal sealed class WebPipelineCacheEntry
-    {
-        public string Fingerprint { get; set; } = string.Empty;
-        public string? OutputStamp { get; set; }
-        public string? Message { get; set; }
-    }
-
     private sealed class PipelineStepDefinition
     {
         public int Index { get; set; }

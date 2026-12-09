@@ -34,7 +34,7 @@ internal static partial class WebPipelineCache
         if (!string.IsNullOrWhiteSpace(rootOutput))
         {
             var rootRelativePath = WebPipelineRunner.NormalizeRouteFallbackRelativePath(rootOutput);
-            outputs.Add(GetRouteFallbackOutputFullPath(siteRoot, normalizedSiteRoot, rootRelativePath));
+            outputs.Add(WebPipelineRunner.ResolveRouteFallbackOutputPath(siteRoot, normalizedSiteRoot, rootRelativePath));
         }
 
         var destinationTemplate = GetString(step, "destinationTemplate") ??
@@ -65,7 +65,7 @@ internal static partial class WebPipelineCache
                     var values = WebPipelineRunner.BuildRouteFallbackValueMap(item);
                     var relativePath = WebPipelineRunner.NormalizeRouteFallbackRelativePath(
                         WebPipelineRunner.ExpandRouteFallbackTemplate(destinationTemplate, values, "destinationTemplate"));
-                    outputs.Add(GetRouteFallbackOutputFullPath(siteRoot, normalizedSiteRoot, relativePath));
+                    outputs.Add(WebPipelineRunner.ResolveRouteFallbackOutputPath(siteRoot, normalizedSiteRoot, relativePath));
                 }
             }
             catch
@@ -77,13 +77,5 @@ internal static partial class WebPipelineCache
         return outputs
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-    }
-
-    private static string GetRouteFallbackOutputFullPath(string siteRoot, string normalizedSiteRoot, string relativePath)
-    {
-        var fullPath = Path.GetFullPath(Path.Combine(siteRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-        if (!PathContainment.IsWithin(normalizedSiteRoot, fullPath, PathRootMatch.ExcludeRoot, WebPipelineRunner.FileSystemPathComparison))
-            throw new InvalidOperationException($"route-fallbacks output path must stay under siteRoot: {relativePath}");
-        return fullPath;
     }
 }

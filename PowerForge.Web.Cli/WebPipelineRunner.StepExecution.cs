@@ -26,7 +26,7 @@ internal static partial class WebPipelineRunner
         public string? ProfilePath { get; init; }
         public required bool CacheEnabled { get; init; }
         public string? CachePath { get; init; }
-        public WebPipelineCacheState? CacheState { get; init; }
+        public WebPipelineCache.WebPipelineCacheState? CacheState { get; init; }
         public required HashSet<string> PipelineSourcePaths { get; init; }
         public required JsonElement[] EnabledIndexNowSteps { get; init; }
         public required WebPipelineResult Result { get; init; }
@@ -188,7 +188,7 @@ internal static partial class WebPipelineRunner
                 // so its normal validation reports the actionable configuration error.
                 cacheable = false;
             }
-            WebPipelineCacheEntry? cacheEntry = null;
+            WebPipelineCache.WebPipelineCacheEntry? cacheEntry = null;
             var cacheEntryFound = false;
             if (cacheable)
             {
@@ -281,7 +281,7 @@ internal static partial class WebPipelineRunner
                 ? WebPipelineCache.GetExpectedStepOutputs(task, step, baseDir, currentLastBuildOutPath) : expectedOutputs;
             lock (state.Gate)
             {
-                cacheStateLocal!.Entries[cacheKey] = new WebPipelineCacheEntry
+                cacheStateLocal!.Entries[cacheKey] = new WebPipelineCache.WebPipelineCacheEntry
                 {
                     Fingerprint = stepFingerprint,
                     Message = stepResult.Message

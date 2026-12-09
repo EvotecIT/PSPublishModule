@@ -290,15 +290,21 @@ internal static partial class WebPipelineRunner
         return normalized;
     }
 
+    internal static string ResolveRouteFallbackOutputPath(string siteRoot, string normalizedSiteRoot, string relativePath)
+    {
+        var fullPath = Path.GetFullPath(Path.Combine(siteRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+        if (!PathContainment.IsWithin(normalizedSiteRoot, fullPath, PathRootMatch.ExcludeRoot, FileSystemPathComparison))
+            throw new InvalidOperationException($"route-fallbacks output path must stay under siteRoot: {relativePath}");
+        return fullPath;
+    }
+
     private static bool WriteRouteFallbackFile(
         string siteRoot,
         string normalizedSiteRoot,
         string relativePath,
         string content)
     {
-        var fullPath = Path.GetFullPath(Path.Combine(siteRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-        if (!PathContainment.IsWithin(normalizedSiteRoot, fullPath, PathRootMatch.ExcludeRoot, FileSystemPathComparison))
-            throw new InvalidOperationException($"route-fallbacks output path must stay under siteRoot: {relativePath}");
+        var fullPath = ResolveRouteFallbackOutputPath(siteRoot, normalizedSiteRoot, relativePath);
 
         var directory = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrWhiteSpace(directory))

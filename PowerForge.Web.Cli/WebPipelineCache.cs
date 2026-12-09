@@ -15,6 +15,19 @@ internal static partial class WebPipelineCache
 {
     private const long MaxStateFileSizeBytes = 10 * 1024 * 1024;
 
+    internal sealed class WebPipelineCacheState
+    {
+        public int Version { get; set; } = 1;
+        public Dictionary<string, WebPipelineCacheEntry> Entries { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal sealed class WebPipelineCacheEntry
+    {
+        public string Fingerprint { get; set; } = string.Empty;
+        public string? OutputStamp { get; set; }
+        public string? Message { get; set; }
+    }
+
     private static bool IsCacheableTask(string task)
     {
         if (string.IsNullOrWhiteSpace(task))
@@ -125,35 +138,35 @@ internal static partial class WebPipelineCache
         return true;
     }
 
-    internal static WebPipelineRunner.WebPipelineCacheState LoadPipelineCache(string cachePath, WebConsoleLogger? logger)
+    internal static WebPipelineCacheState LoadPipelineCache(string cachePath, WebConsoleLogger? logger)
     {
         try
         {
             if (!File.Exists(cachePath))
-                return new WebPipelineRunner.WebPipelineCacheState();
+                return new WebPipelineCacheState();
 
             var fileInfo = new FileInfo(cachePath);
             if (fileInfo.Length > MaxStateFileSizeBytes)
             {
                 logger?.Warn($"Pipeline cache file too large ({fileInfo.Length} bytes), ignoring cache.");
-                return new WebPipelineRunner.WebPipelineCacheState();
+                return new WebPipelineCacheState();
             }
 
             using var stream = File.OpenRead(cachePath);
-            var state = JsonSerializer.Deserialize<WebPipelineRunner.WebPipelineCacheState>(stream, new JsonSerializerOptions
+            var state = JsonSerializer.Deserialize<WebPipelineCacheState>(stream, new JsonSerializerOptions
             {
                 PropertyNameCaseInsensitive = true
             });
-            return state ?? new WebPipelineRunner.WebPipelineCacheState();
+            return state ?? new WebPipelineCacheState();
         }
         catch (Exception ex)
         {
             logger?.Warn($"Pipeline cache load failed: {ex.Message}");
-            return new WebPipelineRunner.WebPipelineCacheState();
+            return new WebPipelineCacheState();
         }
     }
 
-    internal static void SavePipelineCache(string cachePath, WebPipelineRunner.WebPipelineCacheState state, WebConsoleLogger? logger)
+    internal static void SavePipelineCache(string cachePath, WebPipelineCacheState state, WebConsoleLogger? logger)
     {
         try
         {
