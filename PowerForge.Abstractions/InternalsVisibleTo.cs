@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("PSPublishModule")]
 [assembly: InternalsVisibleTo("PowerForge")]
+[assembly: InternalsVisibleTo("PowerForge.Apple")]
 [assembly: InternalsVisibleTo("PowerForge.Cli")]
 [assembly: InternalsVisibleTo("PowerForge.Cli.Native")]
 [assembly: InternalsVisibleTo("PowerForge.Compiler")]

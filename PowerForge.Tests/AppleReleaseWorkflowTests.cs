@@ -158,7 +158,7 @@ public sealed partial class AppleReleaseWorkflowTests
         var root = FindRepoRoot();
         var command = Read(root, "PSPublishModule", "Cmdlets", "ExportAppStoreConnectGovernanceCommand.cs");
         var cli = Read(root, "PowerForge.Cli", "Program.Command.AppleGovernance.cs");
-        var service = Read(root, "PowerForge", "Services", "AppStoreConnectGovernanceDocumentService.cs");
+        var service = Read(root, "PowerForge.Apple", "Services", "AppStoreConnectGovernanceDocumentService.cs");
 
         Assert.Contains("AppStoreConnectGovernanceDocumentService", command, StringComparison.Ordinal);
         Assert.Contains("AppStoreConnectGovernanceDocumentService", cli, StringComparison.Ordinal);

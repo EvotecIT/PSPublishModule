@@ -85,6 +85,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerForge.Integrations", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerForge.Release", "PowerForge.Release\PowerForge.Release.csproj", "{F30F5C93-F873-4990-9064-37D7338ECCA6}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PowerForge.Apple", "PowerForge.Apple\PowerForge.Apple.csproj", "{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -575,6 +577,18 @@ Global
 		{F30F5C93-F873-4990-9064-37D7338ECCA6}.Release|x64.Build.0 = Release|Any CPU
 		{F30F5C93-F873-4990-9064-37D7338ECCA6}.Release|x86.ActiveCfg = Release|Any CPU
 		{F30F5C93-F873-4990-9064-37D7338ECCA6}.Release|x86.Build.0 = Release|Any CPU
+		{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}.Debug|x64.Build.0 = Debug|Any CPU
+		{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}.Debug|x86.Build.0 = Debug|Any CPU
+		{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}.Release|x64.ActiveCfg = Release|Any CPU
+		{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}.Release|x64.Build.0 = Release|Any CPU
+		{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}.Release|x86.ActiveCfg = Release|Any CPU
+		{A7E4C1D2-5B3F-4E8A-9C6D-2F1B0E7A4D93}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

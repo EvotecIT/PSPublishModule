@@ -54,6 +54,7 @@
     <EmbeddedResource Include="Services\ModuleDocumentation\DocumentationRenderWorker.ps1" LogicalName="PSPublishModule.DocumentationRenderWorker.ps1" />
     <ProjectReference Include="..\PowerForge\PowerForge.csproj" />
     <ProjectReference Include="..\PowerForge.Integrations\PowerForge.Integrations.csproj" />
+    <ProjectReference Include="..\PowerForge.Apple\PowerForge.Apple.csproj" />
     <ProjectReference Include="..\PowerForge.Release\PowerForge.Release.csproj" />
     <ProjectReference Include="..\PowerForge.PowerShell\PowerForge.PowerShell.csproj" />
     <ProjectReference Include="..\PowerForge.ConsoleUi\PowerForge.ConsoleUi.csproj" />

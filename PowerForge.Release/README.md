@@ -1,6 +1,6 @@
 # PowerForge.Release
 
-The release layer of the PowerForge packages. It sits on top of `PowerForge` and `PowerForge.Integrations` and is used only by hosts (the `powerforge` CLI, PSPublishModule, PowerForge Studio):
+The release layer of the PowerForge packages. It sits on top of `PowerForge`, `PowerForge.Integrations` and `PowerForge.Apple` and is used only by hosts (the `powerforge` CLI, PSPublishModule, PowerForge Studio):
 
 - The unified release service: one `release.json` driving module, package, tool, Apple and catalog outputs, guarded releases, recovery, signing, VirusTotal, winget and Scoop publication, and release receipts.
 - Project build and publish workflows: build plans, the host and command services, GitHub publishing and the publish checkpoint.
