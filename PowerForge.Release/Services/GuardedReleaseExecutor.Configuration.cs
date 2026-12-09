@@ -2,10 +2,11 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
+using static PowerForge.PowerForgeReleaseService;
 
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class GuardedReleaseExecutor
 {
     private static ModulePipelineConfigurationContext LoadGuardedModule(
         PowerForgeReleaseSpec spec, string source, string repositoryRoot, Func<string, string>? readCommitted = null)

@@ -82,6 +82,7 @@ internal sealed partial class PowerForgeReleaseService
     private readonly AppleReleaseArtifactService _appleArtifactService;
     private readonly AppleReleaseReceiptStore _appleReceiptStore;
     private readonly VirusTotalReleaseMonitor _virusTotalMonitor;
+    private readonly GuardedReleaseExecutor _guardedRelease;
 
     /// <summary>
     /// Creates a new unified release service.
@@ -260,7 +261,18 @@ internal sealed partial class PowerForgeReleaseService
                     context,
                     configurationDirectory,
                     cancellationToken));
+        _guardedRelease = new GuardedReleaseExecutor(this, _logger, _executePackages);
     }
+
+    /// <summary>Runs a version of the unified release bound to one exact Git checkout and writes its receipt.</summary>
+    internal PowerForgeGuardedReleaseResult ExecuteGuarded(
+        PowerForgeGuardedReleaseRequest operation,
+        Func<PowerForgeModuleMetadataRequest, ModulePipelineResult>? prepareManifest = null)
+        => _guardedRelease.ExecuteGuarded(operation, prepareManifest);
+
+    internal object PrepareReleaseMetadata(string sourcePath, string? effectivePath, string version,
+        Func<PowerForgeModuleMetadataRequest, ModulePipelineResult> prepareManifest)
+        => _guardedRelease.PrepareReleaseMetadata(sourcePath, effectivePath, version, prepareManifest);
 
     /// <summary>
     /// Executes the unified release workflow without the version commit step.
@@ -1325,7 +1337,7 @@ internal sealed partial class PowerForgeReleaseService
         return spec ?? throw new InvalidOperationException($"Unable to deserialize unified release config: {sourcePath}");
     }
 
-    private static string ComputeConfigurationSha256(byte[] bytes)
+    internal static string ComputeConfigurationSha256(byte[] bytes)
     {
         using var algorithm = SHA256.Create();
         return BitConverter.ToString(algorithm.ComputeHash(bytes)).Replace("-", string.Empty).ToLowerInvariant();
@@ -3577,7 +3589,7 @@ internal sealed partial class PowerForgeReleaseService
         return (spec, fullPath);
     }
 
-    private static JsonSerializerOptions CreateJsonOptions()
+    internal static JsonSerializerOptions CreateJsonOptions()
     {
         var options = new JsonSerializerOptions
         {
@@ -5113,7 +5125,7 @@ internal sealed partial class PowerForgeReleaseService
             .Replace("{UtcTimestamp}", utcNow.ToString("yyyyMMddHHmmss"));
     }
 
-    private static string ApplyUnifiedGitHubTemplate(string template, string repository, string version)
+    internal static string ApplyUnifiedGitHubTemplate(string template, string repository, string version)
     {
         var now = DateTime.Now;
         var utcNow = DateTime.UtcNow;
@@ -5131,7 +5143,7 @@ internal sealed partial class PowerForgeReleaseService
             .Replace("{UtcTimestamp}", utcNow.ToString("yyyyMMddHHmmss"));
     }
 
-    private static (string? Owner, string? Repository, string? Token, PowerForgeUnifiedGitHubReleaseResult? Error) ResolveUnifiedGitHubConfiguration(
+    internal static (string? Owner, string? Repository, string? Token, PowerForgeUnifiedGitHubReleaseResult? Error) ResolveUnifiedGitHubConfiguration(
         PowerForgeReleaseSpec spec,
         PowerForgeReleaseGitHubOptions gitHub,
         string configDirectory)

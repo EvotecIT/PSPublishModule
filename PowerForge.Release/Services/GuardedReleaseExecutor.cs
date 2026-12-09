@@ -3,11 +3,29 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using static PowerForge.PowerForgeReleaseService;
 
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+/// <summary>
+/// Runs the guarded public release bound to one exact Git checkout and writes its receipt.
+/// </summary>
+internal sealed partial class GuardedReleaseExecutor
 {
+    private readonly PowerForgeReleaseService _service;
+    private readonly ILogger _logger;
+    private readonly Func<ProjectBuildHostRequest, ProjectBuildConfiguration, string, ProjectBuildHostExecutionResult> _executePackages;
+
+    internal GuardedReleaseExecutor(
+        PowerForgeReleaseService service,
+        ILogger logger,
+        Func<ProjectBuildHostRequest, ProjectBuildConfiguration, string, ProjectBuildHostExecutionResult> executePackages)
+    {
+        _service = service;
+        _logger = logger;
+        _executePackages = executePackages;
+    }
+
     /// <summary>Runs a version of the unified release bound to one exact Git checkout and writes its receipt.</summary>
     internal PowerForgeGuardedReleaseResult ExecuteGuarded(
         PowerForgeGuardedReleaseRequest operation,
@@ -147,7 +165,7 @@ internal sealed partial class PowerForgeReleaseService
             }
             else
             {
-                var result = Execute(spec, request);
+                var result = _service.Execute(spec, request);
                 outcome = result;
                 summary.Success = result.Success;
                 summary.ErrorMessage = result.ErrorMessage;

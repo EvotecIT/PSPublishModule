@@ -1,10 +1,11 @@
 using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
+using static PowerForge.PowerForgeReleaseService;
 
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class GuardedReleaseExecutor
 {
     private const string GuardedGallerySource = "https://www.powershellgallery.com/api/v2";
     private const string GuardedNuGetSource = "https://api.nuget.org/v3/index.json";
