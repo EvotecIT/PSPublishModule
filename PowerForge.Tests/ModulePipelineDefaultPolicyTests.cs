@@ -228,12 +228,12 @@ public sealed class ModulePipelineDefaultPolicyTests
             description: null,
             guid: expectedGuid);
 
-        var selected = ModulePipelineRunner.SelectApprovedModuleRepositoryCandidate(
+        var selected = ModuleDependencyResolver.SelectApprovedModuleRepositoryCandidate(
             constraint,
             new[] { wrongIdentity, expectedIdentity });
 
         Assert.Same(expectedIdentity, selected);
-        Assert.Null(ModulePipelineRunner.SelectApprovedModuleRepositoryCandidate(
+        Assert.Null(ModuleDependencyResolver.SelectApprovedModuleRepositoryCandidate(
             constraint,
             new[] { wrongIdentity }));
     }
@@ -245,7 +245,7 @@ public sealed class ModulePipelineDefaultPolicyTests
         var stable = new PSResourceInfo("Approved.Donor", "2.0.0", "PSGallery", null, null, null);
         var preview = new PSResourceInfo("Approved.Donor", "3.0.0-beta.1", "PSGallery", null, null, null);
 
-        var selected = ModulePipelineRunner.SelectApprovedModuleRepositoryCandidate(
+        var selected = ModuleDependencyResolver.SelectApprovedModuleRepositoryCandidate(
             constraint,
             new[] { stable, preview },
             allowPrerelease: true);
@@ -259,7 +259,7 @@ public sealed class ModulePipelineDefaultPolicyTests
         var constraint = new RequiredModuleReference("Approved.Donor", requiredVersion: "2.0.0");
         var preview = new PSResourceInfo("Approved.Donor", "2.0.0-beta.1", "PSGallery", null, null, null);
 
-        var selected = ModulePipelineRunner.SelectApprovedModuleRepositoryCandidate(
+        var selected = ModuleDependencyResolver.SelectApprovedModuleRepositoryCandidate(
             constraint,
             new[] { preview },
             allowPrerelease: true,
@@ -273,12 +273,12 @@ public sealed class ModulePipelineDefaultPolicyTests
     {
         var constraint = new RequiredModuleReference("Approved.Donor", requiredVersion: "2.0.0");
 
-        Assert.Null(ModulePipelineRunner.BuildApprovedModuleRepositoryQueryVersion(
+        Assert.Null(ModuleDependencyResolver.BuildApprovedModuleRepositoryQueryVersion(
             constraint,
             matchPrereleaseByBaseVersion: true));
         Assert.Equal(
             "[2.0.0]",
-            ModulePipelineRunner.BuildApprovedModuleRepositoryQueryVersion(
+            ModuleDependencyResolver.BuildApprovedModuleRepositoryQueryVersion(
                 constraint,
                 matchPrereleaseByBaseVersion: false));
     }

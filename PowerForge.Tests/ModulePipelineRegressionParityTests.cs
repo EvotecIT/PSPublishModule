@@ -1075,7 +1075,7 @@ public sealed class ModulePipelineRegressionParityTests
         var draftType = runnerType.GetNestedType("RequiredModuleDraft", BindingFlags.NonPublic);
         Assert.True(draftType is not null, "RequiredModuleDraft nested type may have changed.");
 
-        var method = runnerType.GetMethod("AreRequiredModuleDraftListsEquivalent", BindingFlags.Static | BindingFlags.NonPublic);
+        var method = typeof(ModuleDependencyResolver).GetMethod("AreRequiredModuleDraftListsEquivalent", BindingFlags.Static | BindingFlags.NonPublic);
         Assert.True(method is not null, "AreRequiredModuleDraftListsEquivalent method signature may have changed.");
 
         var leftArray = CreateDraftArray(draftType!, left);

@@ -161,7 +161,7 @@ public sealed partial class ModulePipelineRunner
 
             expectedVersion = documentationManifestVersion;
         }
-        else if (IsAutoVersion(expectedVersion))
+        else if (ModuleDependencyResolver.IsAutoVersion(expectedVersion))
         {
             try
             {
@@ -387,19 +387,19 @@ public sealed partial class ModulePipelineRunner
         if (roots.Length == 0 && compatible is { Length: > 0 })
             roots = ModulePipelinePlanningHelpers.ResolveInstallRootsFromCompatiblePSEditions(compatible);
 
-        if (!resolveMissingModulesOnlineSet && HasOnlineResolvableAutoRequiredModules(
+        if (!resolveMissingModulesOnlineSet && ModuleDependencyResolver.HasOnlineResolvableAutoRequiredModules(
                 requiredModulesDraft.Concat(embeddedModulesDraft).Concat(externalModulesDraft)))
         {
             resolveMissingModulesOnline = true;
             _logger.Info("ResolveMissingModulesOnline not explicitly set; enabling because module dependencies use Auto/Latest/Guid Auto.");
         }
 
-        var dependencyVersionSourceRepository = ResolvePublishDependencyVersionSource(
+        var dependencyVersionSourceRepository = DependencyResolver.ResolvePublishDependencyVersionSource(
             ResolveDependencyVersionSourcePublishes(gateMode, publishes));
 
-        var approved = NormalizeApprovedModules(approvedModules);
+        var approved = ModuleDependencyResolver.NormalizeApprovedModules(approvedModules);
         var ignoredModules = NormalizeStringArray(moduleSkipIgnoreModules);
-        ApplyMergeDefaultsForPlan(
+        DependencyResolver.ApplyMergeDefaultsForPlan(
             refreshPsd1Only,
             csproj,
             approved,
@@ -408,7 +408,7 @@ public sealed partial class ModulePipelineRunner
             ref mergeModule,
             ref mergeMissing);
 
-        var requiredModuleSets = ResolveRequiredModuleSets(
+        var requiredModuleSets = DependencyResolver.ResolveRequiredModuleSets(
             requiredModulesDraft,
             requiredModulesDraftForPackaging,
             approved,
@@ -424,7 +424,7 @@ public sealed partial class ModulePipelineRunner
             dependencyVersionSourceRepository);
         var requiredModules = requiredModuleSets.RequiredModules;
         var requiredModulesForPackaging = requiredModuleSets.RequiredModulesForPackaging;
-        var approvedModuleResolutions = ResolveApprovedModuleResolutions(
+        var approvedModuleResolutions = DependencyResolver.ResolveApprovedModuleResolutions(
             approvedModulesDraft,
             requiredModulesDraft,
             requiredModules,
@@ -434,7 +434,7 @@ public sealed partial class ModulePipelineRunner
             installMissingModulesRepository,
             installMissingModulesCredential,
             dependencyVersionSourceRepository);
-        var embeddedModules = ResolveRequiredModules(
+        var embeddedModules = DependencyResolver.ResolveRequiredModules(
             embeddedModulesDraft,
             resolveMissingModulesOnline,
             warnIfRequiredModulesOutdated,
@@ -442,7 +442,7 @@ public sealed partial class ModulePipelineRunner
             installMissingModulesRepository,
             installMissingModulesCredential,
             dependencyVersionSourceRepository);
-        var embeddedSourceDrafts = BuildRequiredModuleDraftMap(embeddedModulesDraft);
+        var embeddedSourceDrafts = ModuleDependencyResolver.BuildRequiredModuleDraftMap(embeddedModulesDraft);
         var embeddedVersionSources = embeddedModulesDraft
             .Where(static draft => draft is not null && !string.IsNullOrWhiteSpace(draft.ModuleName))
             .GroupBy(static draft => draft.ModuleName, StringComparer.OrdinalIgnoreCase)
@@ -452,7 +452,7 @@ public sealed partial class ModulePipelineRunner
             .Where(static name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        embeddedModules = IncludeTransitiveRequiredModules(
+        embeddedModules = DependencyResolver.IncludeTransitiveRequiredModules(
             embeddedModules,
             embeddedRoots,
             embeddedSourceDrafts,
@@ -464,8 +464,8 @@ public sealed partial class ModulePipelineRunner
             installMissingModulesCredential,
             dependencyVersionSourceRepository,
             embeddedVersionSources);
-        embeddedModules = OrderRequiredModulesByDependenciesFirst(embeddedModules);
-        var resolvedExternalModules = ResolveRequiredModules(
+        embeddedModules = DependencyResolver.OrderRequiredModulesByDependenciesFirst(embeddedModules);
+        var resolvedExternalModules = DependencyResolver.ResolveRequiredModules(
             externalModulesDraft,
             resolveMissingModulesOnline,
             warnIfRequiredModulesOutdated,
@@ -477,11 +477,11 @@ public sealed partial class ModulePipelineRunner
             .Where(static draft => draft is not null && !string.IsNullOrWhiteSpace(draft.ModuleName))
             .GroupBy(static draft => draft.ModuleName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(static group => group.Key, static group => group.Last().VersionSource, StringComparer.OrdinalIgnoreCase);
-        var dependencySourceResolutions = ResolveDependencySourceResolutions(
-            CreateResolvedDependencyDrafts(requiredModules, requiredModuleSets.DependencyVersionSources)
-                .Concat(CreateResolvedDependencyDrafts(requiredModulesForPackaging, requiredModuleSets.DependencyVersionSources))
-                .Concat(CreateResolvedDependencyDrafts(embeddedModules, embeddedVersionSources))
-                .Concat(CreateResolvedDependencyDrafts(resolvedExternalModules, externalVersionSources)),
+        var dependencySourceResolutions = ModuleDependencyResolver.ResolveDependencySourceResolutions(
+            ModuleDependencyResolver.CreateResolvedDependencyDrafts(requiredModules, requiredModuleSets.DependencyVersionSources)
+                .Concat(ModuleDependencyResolver.CreateResolvedDependencyDrafts(requiredModulesForPackaging, requiredModuleSets.DependencyVersionSources))
+                .Concat(ModuleDependencyResolver.CreateResolvedDependencyDrafts(embeddedModules, embeddedVersionSources))
+                .Concat(ModuleDependencyResolver.CreateResolvedDependencyDrafts(resolvedExternalModules, externalVersionSources)),
             dependencyVersionSourceRepository);
 
         var executionSurface = FinalizePlanExecutionSurface(new ModulePlanExecutionSurface

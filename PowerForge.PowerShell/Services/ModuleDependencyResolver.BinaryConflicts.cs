@@ -5,9 +5,9 @@ using System.Linq;
 
 namespace PowerForge;
 
-public sealed partial class ModulePipelineRunner
+internal sealed partial class ModuleDependencyResolver
 {
-    private bool ShouldAnalyzeBinaryConflicts(ImportModulesConfiguration cfg, bool importRequired)
+    internal bool ShouldAnalyzeBinaryConflicts(ImportModulesConfiguration cfg, bool importRequired)
     {
         if (!importRequired)
             return false;
@@ -18,7 +18,7 @@ public sealed partial class ModulePipelineRunner
         return true;
     }
 
-    private BuildDiagnostic[] AnalyzeAutomaticBinaryConflicts(ModulePipelinePlan plan, ModuleBuildResult buildResult)
+    internal BuildDiagnostic[] AnalyzeAutomaticBinaryConflicts(ModulePipelinePlan plan, ModuleBuildResult buildResult)
     {
         try
         {
@@ -33,7 +33,7 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private void LogAutomaticBinaryConflictDiagnostics(IEnumerable<BuildDiagnostic>? diagnostics)
+    internal void LogAutomaticBinaryConflictDiagnostics(IEnumerable<BuildDiagnostic>? diagnostics)
     {
         foreach (var diagnostic in diagnostics ?? Array.Empty<BuildDiagnostic>())
         {
@@ -84,7 +84,7 @@ public sealed partial class ModulePipelineRunner
         return diagnostics.ToArray();
     }
 
-    private RequiredModuleReference[] ReorderRequiredModulesForBinaryConflicts(
+    internal RequiredModuleReference[] ReorderRequiredModulesForBinaryConflicts(
         RequiredModuleReference[] requiredModules,
         IReadOnlyList<string>? compatiblePSEditions)
     {

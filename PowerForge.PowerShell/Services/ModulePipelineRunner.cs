@@ -45,7 +45,9 @@ public sealed partial class ModulePipelineRunner
     private readonly ModulePipelineRunnerDefaults.ModuleVersionStepResolver _moduleVersionStepResolver;
     private readonly ModulePipelineRunnerDefaults.ModuleGitHubVersionAvailabilityResolver _gitHubVersionAvailabilityResolver;
 
-    private sealed class RequiredModuleDraft
+    internal ModuleDependencyResolver DependencyResolver { get; }
+
+    internal sealed class RequiredModuleDraft
     {
         public string ModuleName { get; }
         public string? ModuleVersion { get; }
@@ -125,6 +127,7 @@ public sealed partial class ModulePipelineRunner
         _gitHubReleasePublisher = services.GitHubReleasePublisher;
         _moduleVersionStepResolver = services.ModuleVersionStepResolver;
         _gitHubVersionAvailabilityResolver = services.GitHubVersionAvailabilityResolver;
+        DependencyResolver = new ModuleDependencyResolver(_logger, _powerShellRunner, _moduleDependencyMetadataProvider, _hostedOperations);
     }
 
 }

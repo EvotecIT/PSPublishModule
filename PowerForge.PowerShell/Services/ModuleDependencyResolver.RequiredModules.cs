@@ -5,12 +5,13 @@ using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using System.Text;
 using System.Text.Json;
+using static PowerForge.ModulePipelineRunner;
 
 namespace PowerForge;
 
-public sealed partial class ModulePipelineRunner
+internal sealed partial class ModuleDependencyResolver
 {
-    private static bool IsAutoVersion(string? value)
+    internal static bool IsAutoVersion(string? value)
         => string.IsNullOrWhiteSpace(value) ||
            value!.Trim().Equals("Auto", StringComparison.OrdinalIgnoreCase);
 
@@ -18,7 +19,7 @@ public sealed partial class ModulePipelineRunner
         => new RequiredModuleResolutionEngine(new NullLogger())
             .HasAutoRequiredModules(ToRequiredModuleDraftDescriptors(drafts));
 
-    private static bool HasOnlineResolvableAutoRequiredModules(IEnumerable<RequiredModuleDraft> drafts)
+    internal static bool HasOnlineResolvableAutoRequiredModules(IEnumerable<RequiredModuleDraft> drafts)
         => HasAutoRequiredModules((drafts ?? Array.Empty<RequiredModuleDraft>())
             .Where(static draft => draft?.VersionSource != ModuleDependencyVersionSource.Installed));
 
@@ -29,7 +30,7 @@ public sealed partial class ModulePipelineRunner
             ToRequiredModuleDraftDescriptors(left),
             ToRequiredModuleDraftDescriptors(right));
 
-    private RequiredModuleReference[] ResolveRequiredModules(
+    internal RequiredModuleReference[] ResolveRequiredModules(
         IReadOnlyList<RequiredModuleDraft> drafts,
         bool resolveMissingModulesOnline,
         bool warnIfRequiredModulesOutdated,
@@ -101,14 +102,14 @@ public sealed partial class ModulePipelineRunner
             preferOnlineMetadata: false);
     }
 
-    private static string[] NormalizeApprovedModules(IEnumerable<string> approvedModules)
+    internal static string[] NormalizeApprovedModules(IEnumerable<string> approvedModules)
         => (approvedModules ?? Array.Empty<string>())
             .Where(static module => !string.IsNullOrWhiteSpace(module))
             .Select(static module => module.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-    private void ApplyMergeDefaultsForPlan(
+    internal void ApplyMergeDefaultsForPlan(
         bool refreshPsd1Only,
         string? csproj,
         IReadOnlyCollection<string> approved,
@@ -143,7 +144,7 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private RequiredModuleSetResolution ResolveRequiredModuleSets(
+    internal RequiredModuleSetResolution ResolveRequiredModuleSets(
         IReadOnlyList<RequiredModuleDraft> requiredModulesDraft,
         IReadOnlyList<RequiredModuleDraft> requiredModulesDraftForPackaging,
         string[] approved,
@@ -228,13 +229,13 @@ public sealed partial class ModulePipelineRunner
         return new RequiredModuleSetResolution(requiredModules, requiredModulesForPackaging, dependencyVersionSources);
     }
 
-    private static Dictionary<string, RequiredModuleDraft> BuildRequiredModuleDraftMap(IEnumerable<RequiredModuleDraft> drafts)
+    internal static Dictionary<string, RequiredModuleDraft> BuildRequiredModuleDraftMap(IEnumerable<RequiredModuleDraft> drafts)
         => (drafts ?? Array.Empty<RequiredModuleDraft>())
             .Where(static draft => draft is not null && !string.IsNullOrWhiteSpace(draft.ModuleName))
             .GroupBy(static draft => draft.ModuleName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(static group => group.Key, static group => group.Last(), StringComparer.OrdinalIgnoreCase);
 
-    private RequiredModuleReference[] IncludeTransitiveRequiredModules(
+    internal RequiredModuleReference[] IncludeTransitiveRequiredModules(
         RequiredModuleReference[] modules,
         IEnumerable<string> rootModules,
         IReadOnlyDictionary<string, RequiredModuleDraft> sourceDrafts,
@@ -388,7 +389,7 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private RequiredModuleReference[] OrderRequiredModulesByDependenciesFirst(IEnumerable<RequiredModuleReference> modules)
+    internal RequiredModuleReference[] OrderRequiredModulesByDependenciesFirst(IEnumerable<RequiredModuleReference> modules)
     {
         var byName = (modules ?? Array.Empty<RequiredModuleReference>())
             .Where(static module => module is not null && !string.IsNullOrWhiteSpace(module.ModuleName))
@@ -498,7 +499,7 @@ public sealed partial class ModulePipelineRunner
                !trimmed.Equals("Latest", StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed class RequiredModuleSetResolution
+    internal sealed class RequiredModuleSetResolution
     {
         public RequiredModuleReference[] RequiredModules { get; }
         public RequiredModuleReference[] RequiredModulesForPackaging { get; }
@@ -542,7 +543,7 @@ public sealed partial class ModulePipelineRunner
             preferOnlineMetadata);
     }
 
-    private static RequiredModuleReference[] ResolveOutputRequiredModules(
+    internal static RequiredModuleReference[] ResolveOutputRequiredModules(
         RequiredModuleReference[]? modules,
         IReadOnlyCollection<string> approvedModules)
         => RequiredModuleResolutionEngine.ResolveOutputRequiredModules(modules, approvedModules);
@@ -559,6 +560,35 @@ public sealed partial class ModulePipelineRunner
                 draft.Guid,
                 draft.VersionSource))
             .ToArray();
+    }
+
+    internal DependencyVersionSourceRepository? ResolvePublishDependencyVersionSource(ConfigurationPublishSegment[] enabledPublishes)
+    {
+        var candidates = (enabledPublishes ?? Array.Empty<ConfigurationPublishSegment>())
+            .Select(static publish => publish.Configuration)
+            .Where(static publish => publish.UseAsDependencyVersionSource)
+            .ToArray();
+
+        if (candidates.Length == 0)
+            return null;
+
+        if (candidates.Length > 1)
+            throw new InvalidOperationException("Only one effective New-ConfigurationPublish segment can use -UseAsDependencyVersionSource.");
+
+        var publish = candidates[0];
+        if (publish.Destination != PublishDestination.PowerShellGallery)
+            throw new InvalidOperationException("-UseAsDependencyVersionSource can only be used with PowerShell repository publish destinations.");
+
+        var repository = publish.Repository?.Name ?? publish.RepositoryName;
+        if (string.IsNullOrWhiteSpace(repository))
+            repository = "PSGallery";
+
+        _logger.Info($"Dependency version source: resolving Auto/Latest module dependencies from repository '{repository}'.");
+        return new DependencyVersionSourceRepository(
+            repository,
+            publish.Repository?.Credential,
+            preferOnlineMetadata: true,
+            allowOnlineLookup: true);
     }
 
     private static DependencyVersionSourceRepository ResolveDependencyVersionSource(
@@ -580,7 +610,7 @@ public sealed partial class ModulePipelineRunner
         };
     }
 
-    private readonly struct DependencyVersionSourceRepository : IEquatable<DependencyVersionSourceRepository>
+    internal readonly struct DependencyVersionSourceRepository : IEquatable<DependencyVersionSourceRepository>
     {
         public string? Repository { get; }
         public RepositoryCredential? Credential { get; }

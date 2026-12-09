@@ -13,7 +13,7 @@ public sealed class ApprovedModuleRepositoryIdentityTests
             "Approved.Donor", requiredVersion: "2.0.0", guid: "11111111-1111-1111-1111-111111111111");
         var candidate = new PSResourceInfo("Approved.Donor", "2.0.0", "PSGallery", null, null);
 
-        Assert.Same(candidate, ModulePipelineRunner.SelectApprovedModuleRepositoryCandidate(constraint, new[] { candidate }));
+        Assert.Same(candidate, ModuleDependencyResolver.SelectApprovedModuleRepositoryCandidate(constraint, new[] { candidate }));
     }
 
     [Fact]
@@ -24,7 +24,7 @@ public sealed class ApprovedModuleRepositoryIdentityTests
         var known = new PSResourceInfo("Approved.Donor", "2.0.0", "PSGallery", null, null, guid: donorGuid);
         var unknown = new PSResourceInfo("Approved.Donor", "3.0.0", "PSGallery", null, null);
 
-        Assert.Same(known, ModulePipelineRunner.SelectApprovedModuleRepositoryCandidate(constraint, new[] { known, unknown }));
+        Assert.Same(known, ModuleDependencyResolver.SelectApprovedModuleRepositoryCandidate(constraint, new[] { known, unknown }));
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public sealed class ApprovedModuleRepositoryIdentityTests
         var known = new PSResourceInfo("Approved.Donor", "2.0.0", "PSGallery", null, null, guid: donorGuid);
         var unknown = new PSResourceInfo("Approved.Donor", "3.0.0", "PSGallery", null, null);
 
-        Assert.Same(unknown, ModulePipelineRunner.SelectApprovedModuleRepositoryCandidate(constraint, new[] { known, unknown }));
+        Assert.Same(unknown, ModuleDependencyResolver.SelectApprovedModuleRepositoryCandidate(constraint, new[] { known, unknown }));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class ApprovedModuleRepositoryIdentityTests
         var known = new PSResourceInfo("Approved.Donor", "2.0.0", "PSGallery", null, null, guid: donorGuid);
         var latest = new PSResourceInfo("Approved.Donor", "3.0.0", "PSGallery", null, null);
 
-        Assert.Same(latest, ModulePipelineRunner.SelectApprovedModuleRepositoryCandidate(constraint, new[] { known, latest }));
+        Assert.Same(latest, ModuleDependencyResolver.SelectApprovedModuleRepositoryCandidate(constraint, new[] { known, latest }));
     }
 
     [Theory]
@@ -67,12 +67,12 @@ public sealed class ApprovedModuleRepositoryIdentityTests
 
             if (accepted)
             {
-                Assert.Equal(manifestGuid, ModulePipelineRunner.ValidateApprovedModuleManifestIdentity(root.FullName, constraint).Guid);
+                Assert.Equal(manifestGuid, ModuleDependencyResolver.ValidateApprovedModuleManifestIdentity(root.FullName, constraint).Guid);
             }
             else
             {
                 var error = Assert.Throws<InvalidOperationException>(() =>
-                    ModulePipelineRunner.ValidateApprovedModuleManifestIdentity(root.FullName, constraint));
+                    ModuleDependencyResolver.ValidateApprovedModuleManifestIdentity(root.FullName, constraint));
                 Assert.Contains("Approved.Donor", error.Message);
                 Assert.Contains(requiredGuid!, error.Message);
             }
@@ -94,7 +94,7 @@ public sealed class ApprovedModuleRepositoryIdentityTests
                 $"@{{ RootModule = 'Approved.Donor.psm1'; ModuleVersion = '2.0.0'; GUID = '{expectedGuid}' }}");
             var constraint = new RequiredModuleReference("approved.donor", requiredVersion: "2.0.0", guid: expectedGuid);
 
-            var identity = ModulePipelineRunner.ValidateApprovedModuleManifestIdentity(root.FullName, constraint);
+            var identity = ModuleDependencyResolver.ValidateApprovedModuleManifestIdentity(root.FullName, constraint);
 
             Assert.Equal("Approved.Donor", identity.Name);
             Assert.Equal(expectedGuid, identity.Guid);
