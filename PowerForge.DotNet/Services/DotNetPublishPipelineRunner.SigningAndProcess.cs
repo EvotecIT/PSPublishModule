@@ -549,7 +549,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
             throw new DotNetPublishCommandException(
                 message: msg,
-                fileName: ActiveDotNetExecutablePath.Value ?? "dotnet",
+                fileName: DotNetToolchainScope.ActiveDotNetExecutablePath ?? "dotnet",
                 workingDirectory: string.IsNullOrWhiteSpace(workingDir) ? Environment.CurrentDirectory : workingDir,
                 args: args,
                 exitCode: result.ExitCode,
@@ -582,13 +582,13 @@ public sealed partial class DotNetPublishPipelineRunner
             ? CreateSafeDotNetChildEnvironment(
                 environmentVariables,
                 inheritedVariableNames,
-                removeUnapprovedAmbient: ActiveStrictDotNetEnvironment.Value,
+                removeUnapprovedAmbient: DotNetToolchainScope.ActiveStrictDotNetEnvironment,
                 resolvedDotNetExecutablePath: fileName)
             : CreateSafeMsBuildChildEnvironment(
                 environmentVariables,
                 inheritedVariableNames,
-                removeUnapprovedAmbient: ActiveStrictDotNetEnvironment.Value);
-        var lineReceived = ActiveProcessLineReceived.Value;
+                removeUnapprovedAmbient: DotNetToolchainScope.ActiveStrictDotNetEnvironment);
+        var lineReceived = DotNetToolchainScope.ActiveProcessLineReceived;
         var result = _processRunner.RunAsync(
                 new ProcessRunRequest(
                     fileName,
@@ -604,7 +604,7 @@ public sealed partial class DotNetPublishPipelineRunner
             .GetAwaiter()
             .GetResult();
         ValidateActiveDotNetInstallationSnapshot(fileName, verifyHashes: false);
-        ActiveNativeAotPathSnapshot.Value?.ValidateUnchanged(verifyHashes: false);
+        DotNetToolchainScope.ActiveNativeAotPathSnapshot?.ValidateUnchanged(verifyHashes: false);
         _cancellationToken.Value.ThrowIfCancellationRequested();
         return (result.ExitCode, result.StdOut, result.StdErr);
     }
@@ -653,28 +653,28 @@ public sealed partial class DotNetPublishPipelineRunner
         if (!fileName.Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             return fileName;
 
-        string? path = ActiveDotNetExecutablePath.Value;
-        string? expectedSha256 = ActiveDotNetExecutableSha256.Value;
+        string? path = DotNetToolchainScope.ActiveDotNetExecutablePath;
+        string? expectedSha256 = DotNetToolchainScope.ActiveDotNetExecutableSha256;
         if (string.IsNullOrWhiteSpace(path))
         {
             path = ResolveRunDotNetExecutablePath();
             string sha256 = PublishSourceProvenance.ComputeSha256Hex(File.ReadAllBytes(path));
             ValidateDotNetExecutableSnapshot(path, sha256);
             expectedSha256 = sha256;
-            if (ActiveToolSnapshotScope.Value)
+            if (DotNetToolchainScope.ActiveToolSnapshotScope)
             {
-                ActiveDotNetExecutablePath.Value = path;
-                ActiveDotNetExecutableSha256.Value = sha256;
+                DotNetToolchainScope.ActiveDotNetExecutablePath = path;
+                DotNetToolchainScope.ActiveDotNetExecutableSha256 = sha256;
             }
         }
         string resolvedPath = path!;
         ValidateDotNetExecutableSnapshot(resolvedPath, expectedSha256);
-        if (ActiveToolSnapshotScope.Value && ActiveStrictDotNetEnvironment.Value)
+        if (DotNetToolchainScope.ActiveToolSnapshotScope && DotNetToolchainScope.ActiveStrictDotNetEnvironment)
         {
             string effectiveWorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory)
                 ? Environment.CurrentDirectory
                 : workingDirectory!;
-            TrustedDotNetInstallationSnapshot snapshot = ActiveDotNetInstallationSnapshot.Value ??=
+            TrustedDotNetInstallationSnapshot snapshot = DotNetToolchainScope.ActiveDotNetInstallationSnapshot ??=
                 TrustedDotNetInstallationSnapshot.Create(
                     resolvedPath,
                     effectiveWorkingDirectory);
@@ -688,7 +688,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
     private static void ValidateActiveDotNetInstallationSnapshot(string fileName, bool verifyHashes)
     {
-        string? activePath = ActiveDotNetExecutablePath.Value;
+        string? activePath = DotNetToolchainScope.ActiveDotNetExecutablePath;
         if (string.IsNullOrWhiteSpace(activePath) ||
             !string.Equals(
                 Path.GetFullPath(fileName),
@@ -697,7 +697,7 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             return;
         }
-        ActiveDotNetInstallationSnapshot.Value?.ValidateUnchanged(verifyHashes);
+        DotNetToolchainScope.ActiveDotNetInstallationSnapshot?.ValidateUnchanged(verifyHashes);
     }
 
     internal static string ResolveRunGitExecutablePath()
@@ -739,23 +739,23 @@ public sealed partial class DotNetPublishPipelineRunner
         if (!fileName.Equals("git", StringComparison.OrdinalIgnoreCase))
             return fileName;
 
-        string? path = ActiveGitExecutablePath.Value;
-        string? expectedSha256 = ActiveGitExecutableSha256.Value;
+        string? path = DotNetToolchainScope.ActiveGitExecutablePath;
+        string? expectedSha256 = DotNetToolchainScope.ActiveGitExecutableSha256;
         if (string.IsNullOrWhiteSpace(path))
         {
             path = ResolveRunGitExecutablePath();
             string sha256 = PublishSourceProvenance.ComputeSha256Hex(File.ReadAllBytes(path));
             ValidateGitExecutableSnapshot(path, sha256);
             expectedSha256 = sha256;
-            if (ActiveToolSnapshotScope.Value)
+            if (DotNetToolchainScope.ActiveToolSnapshotScope)
             {
                 PublishProvenanceLease gitExecutableLease = PublishProvenanceLease.Create(new[] { path });
                 try
                 {
                     ValidateGitExecutableSnapshot(path, sha256);
-                    ActiveGitExecutablePath.Value = path;
-                    ActiveGitExecutableSha256.Value = sha256;
-                    ActiveGitExecutableLease.Value = gitExecutableLease;
+                    DotNetToolchainScope.ActiveGitExecutablePath = path;
+                    DotNetToolchainScope.ActiveGitExecutableSha256 = sha256;
+                    DotNetToolchainScope.ActiveGitExecutableLease = gitExecutableLease;
                 }
                 catch
                 {
@@ -765,8 +765,8 @@ public sealed partial class DotNetPublishPipelineRunner
             }
         }
         string resolvedPath = path!;
-        PublishProvenanceLease? lease = ActiveGitExecutableLease.Value;
-        if (ActiveToolSnapshotScope.Value && lease is not null)
+        PublishProvenanceLease? lease = DotNetToolchainScope.ActiveGitExecutableLease;
+        if (DotNetToolchainScope.ActiveToolSnapshotScope && lease is not null)
             lease.ValidateUnchanged();
         else
             ValidateGitExecutableSnapshot(resolvedPath, expectedSha256);
@@ -928,15 +928,15 @@ public sealed partial class DotNetPublishPipelineRunner
         values["DOTNET_MULTILEVEL_LOOKUP"] = configureDotNetRuntime ? "0" : null;
         foreach (string name in DisabledUserMsBuildImportEnvironmentVariables)
             values[name] = "false";
-        if (configureDotNetRuntime && ActiveNativeAotPublish.Value)
+        if (configureDotNetRuntime && DotNetToolchainScope.ActiveNativeAotPublish)
         {
             string dotNetPath = resolvedDotNetPath!;
             string trustedNativeAotPath = BuildTrustedNativeAotPath(
                 dotNetPath,
                 Environment.GetEnvironmentVariable("PATH"));
-            if (ActiveToolSnapshotScope.Value)
+            if (DotNetToolchainScope.ActiveToolSnapshotScope)
             {
-                TrustedNativeAotPathSnapshot snapshot = ActiveNativeAotPathSnapshot.Value ??=
+                TrustedNativeAotPathSnapshot snapshot = DotNetToolchainScope.ActiveNativeAotPathSnapshot ??=
                     TrustedNativeAotPathSnapshot.Create(trustedNativeAotPath);
                 snapshot.EnsurePath(trustedNativeAotPath);
                 snapshot.ValidateUnchanged(verifyHashes: false);

@@ -34,24 +34,8 @@ public sealed partial class DotNetPublishPipelineRunner
         ValidateRequestedBuildModes(plan);
         cancellationToken.ThrowIfCancellationRequested();
         var previousCancellationToken = _cancellationToken.Value;
-        string? previousDotNetExecutablePath = ActiveDotNetExecutablePath.Value;
-        string? previousDotNetExecutableSha256 = ActiveDotNetExecutableSha256.Value;
-        TrustedDotNetInstallationSnapshot? previousDotNetInstallationSnapshot = ActiveDotNetInstallationSnapshot.Value;
-        TrustedNativeAotPathSnapshot? previousNativeAotPathSnapshot = ActiveNativeAotPathSnapshot.Value;
-        string? previousGitExecutablePath = ActiveGitExecutablePath.Value;
-        string? previousGitExecutableSha256 = ActiveGitExecutableSha256.Value;
-        PublishProvenanceLease? previousGitExecutableLease = ActiveGitExecutableLease.Value;
-        bool previousNativeAotPublish = ActiveNativeAotPublish.Value;
-        bool previousStrictDotNetEnvironment = ActiveStrictDotNetEnvironment.Value;
-        bool previousToolSnapshotScope = ActiveToolSnapshotScope.Value;
-        ActiveDotNetExecutablePath.Value = null;
-        ActiveDotNetExecutableSha256.Value = null;
-        ActiveDotNetInstallationSnapshot.Value = null;
-        ActiveNativeAotPathSnapshot.Value = null;
-        ActiveGitExecutablePath.Value = null;
-        ActiveGitExecutableSha256.Value = null;
-        ActiveGitExecutableLease.Value = null;
-        ActiveToolSnapshotScope.Value = true;
+        // Restored explicitly in the innermost finally below, after the run's snapshots are validated.
+        DotNetToolchainScope toolchainScope = DotNetToolchainScope.Enter();
         _cancellationToken.Value = cancellationToken;
         progress ??= NullDotNetPublishProgressReporter.Instance;
 
@@ -83,8 +67,8 @@ public sealed partial class DotNetPublishPipelineRunner
             ValidateExplicitDotNetEnvironmentVariables(plan.EnvironmentVariables);
             ValidateNativeAotEnvironmentVariables(plan);
             MsiVersionStateLedger.ValidateTrackedGeneratedProvenancePaths(plan);
-            ActiveNativeAotPublish.Value = PlanUsesNativeAot(plan);
-            ActiveStrictDotNetEnvironment.Value = UsesExplicitNoBuildPublish(plan) ||
+            DotNetToolchainScope.ActiveNativeAotPublish = PlanUsesNativeAot(plan);
+            DotNetToolchainScope.ActiveStrictDotNetEnvironment = UsesExplicitNoBuildPublish(plan) ||
                 (plan.Targets ?? Array.Empty<DotNetPublishTargetPlan>())
                 .Any(static target => target?.Publish?.Sign?.Enabled == true);
             if ((plan.Steps ?? Array.Empty<DotNetPublishStep>())
@@ -101,7 +85,7 @@ public sealed partial class DotNetPublishPipelineRunner
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 progress.StepStarting(step);
-                ActiveProcessLineReceived.Value = CreateProcessLineSink(progress, step);
+                DotNetToolchainScope.ActiveProcessLineReceived = CreateProcessLineSink(progress, step);
                 var stepStartedUtc = DateTimeOffset.UtcNow;
                 var stepStopwatch = Stopwatch.StartNew();
                 string? stepError = null;
@@ -348,7 +332,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 }
                 finally
                 {
-                    ActiveProcessLineReceived.Value = null;
+                    DotNetToolchainScope.ActiveProcessLineReceived = null;
                     stepStopwatch.Stop();
                     stepReports.Add(new DotNetPublishRunReportStep
                     {
@@ -453,9 +437,9 @@ public sealed partial class DotNetPublishPipelineRunner
             }
             finally
             {
-                TrustedDotNetInstallationSnapshot? dotNetInstallationSnapshot = ActiveDotNetInstallationSnapshot.Value;
-                TrustedNativeAotPathSnapshot? nativeAotPathSnapshot = ActiveNativeAotPathSnapshot.Value;
-                PublishProvenanceLease? gitExecutableLease = ActiveGitExecutableLease.Value;
+                TrustedDotNetInstallationSnapshot? dotNetInstallationSnapshot = DotNetToolchainScope.ActiveDotNetInstallationSnapshot;
+                TrustedNativeAotPathSnapshot? nativeAotPathSnapshot = DotNetToolchainScope.ActiveNativeAotPathSnapshot;
+                PublishProvenanceLease? gitExecutableLease = DotNetToolchainScope.ActiveGitExecutableLease;
                 try
                 {
                     try
@@ -507,16 +491,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     {
                         MsiVersionStateLedger.ClearMsiVersionStateWrites(msiReservationOwner);
                         _cancellationToken.Value = previousCancellationToken;
-                        ActiveDotNetExecutablePath.Value = previousDotNetExecutablePath;
-                        ActiveDotNetExecutableSha256.Value = previousDotNetExecutableSha256;
-                        ActiveDotNetInstallationSnapshot.Value = previousDotNetInstallationSnapshot;
-                        ActiveNativeAotPathSnapshot.Value = previousNativeAotPathSnapshot;
-                        ActiveGitExecutablePath.Value = previousGitExecutablePath;
-                        ActiveGitExecutableSha256.Value = previousGitExecutableSha256;
-                        ActiveGitExecutableLease.Value = previousGitExecutableLease;
-                        ActiveNativeAotPublish.Value = previousNativeAotPublish;
-                        ActiveStrictDotNetEnvironment.Value = previousStrictDotNetEnvironment;
-                        ActiveToolSnapshotScope.Value = previousToolSnapshotScope;
+                        toolchainScope.Dispose();
                     }
                 }
             }
