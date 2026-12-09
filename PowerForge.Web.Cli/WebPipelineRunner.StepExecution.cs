@@ -26,7 +26,7 @@ internal static partial class WebPipelineRunner
         public string? ProfilePath { get; init; }
         public required bool CacheEnabled { get; init; }
         public string? CachePath { get; init; }
-        public WebPipelineCacheState? CacheState { get; init; }
+        public WebPipelineCache.WebPipelineCacheState? CacheState { get; init; }
         public required HashSet<string> PipelineSourcePaths { get; init; }
         public required JsonElement[] EnabledIndexNowSteps { get; init; }
         public required WebPipelineResult Result { get; init; }
@@ -140,7 +140,7 @@ internal static partial class WebPipelineRunner
             lastBuildOutPath = state.LastBuildOutPath;
             lastBuildUpdatedFiles = state.LastBuildUpdatedFiles;
         }
-        var expectedOutputs = GetExpectedStepOutputs(task, step, baseDir, lastBuildOutPath);
+        var expectedOutputs = WebPipelineCache.GetExpectedStepOutputs(task, step, baseDir, lastBuildOutPath);
         bool dependencyMiss;
         lock (state.Gate)
         {
@@ -173,14 +173,14 @@ internal static partial class WebPipelineRunner
         var cacheStateLocal = state.CacheState;
         // A shard's apidocs output must come from this run so its archive records it, and a partial
         // batch must never satisfy a later full run.
-        var cacheable = state.CacheEnabled && cacheStateLocal is not null && IsCacheableStep(task, step) &&
+        var cacheable = state.CacheEnabled && cacheStateLocal is not null && WebPipelineCache.IsCacheableStep(task, step) &&
                         !(state.Split is not null && task.Equals("apidocs", StringComparison.OrdinalIgnoreCase));
         if (cacheable)
         {
             var fingerprintSalt = state.Fast ? $"fast|{PipelineToolFingerprint}" : PipelineToolFingerprint;
             try
             {
-                stepFingerprint = ComputeStepFingerprint(baseDir, step, fingerprintSalt);
+                stepFingerprint = WebPipelineCache.ComputeStepFingerprint(baseDir, step, fingerprintSalt);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException or BadImageFormatException)
             {
@@ -188,7 +188,7 @@ internal static partial class WebPipelineRunner
                 // so its normal validation reports the actionable configuration error.
                 cacheable = false;
             }
-            WebPipelineCacheEntry? cacheEntry = null;
+            WebPipelineCache.WebPipelineCacheEntry? cacheEntry = null;
             var cacheEntryFound = false;
             if (cacheable)
             {
@@ -198,9 +198,9 @@ internal static partial class WebPipelineRunner
             if (cacheable && cacheEntryFound &&
                 string.Equals(cacheEntry!.Fingerprint, stepFingerprint, StringComparison.Ordinal) &&
                 !dependencyMiss &&
-                AreExpectedOutputsPresent(expectedOutputs) &&
+                WebPipelineCache.AreExpectedOutputsPresent(expectedOutputs) &&
                 (expectedOutputs.Length == 0 ||
-                 (ComputeOutputStamp(expectedOutputs) is { } currentOutputStamp &&
+                 (WebPipelineCache.ComputeOutputStamp(expectedOutputs) is { } currentOutputStamp &&
                   string.Equals(cacheEntry.OutputStamp, currentOutputStamp, StringComparison.Ordinal))))
             {
                 stepResult.Success = true;
@@ -278,10 +278,10 @@ internal static partial class WebPipelineRunner
             lock (state.Gate)
                 currentLastBuildOutPath = state.LastBuildOutPath;
             var outputs = task.Equals("sitemap", StringComparison.OrdinalIgnoreCase)
-                ? GetExpectedStepOutputs(task, step, baseDir, currentLastBuildOutPath) : expectedOutputs;
+                ? WebPipelineCache.GetExpectedStepOutputs(task, step, baseDir, currentLastBuildOutPath) : expectedOutputs;
             lock (state.Gate)
             {
-                cacheStateLocal!.Entries[cacheKey] = new WebPipelineCacheEntry
+                cacheStateLocal!.Entries[cacheKey] = new WebPipelineCache.WebPipelineCacheEntry
                 {
                     Fingerprint = stepFingerprint,
                     Message = stepResult.Message

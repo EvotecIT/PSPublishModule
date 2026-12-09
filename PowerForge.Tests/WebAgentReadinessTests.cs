@@ -1219,7 +1219,7 @@ public partial class WebAgentReadinessTests
         {
             var siteRoot = Path.Combine(root, "site");
             var step = JsonDocument.Parse("""{ "task": "agent-ready", "config": "./site.json" }""").RootElement.Clone();
-            var method = typeof(WebPipelineRunner).GetMethod("GetExpectedStepOutputs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var method = typeof(WebPipelineCache).GetMethod("GetExpectedStepOutputs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
 
             Assert.NotNull(method);
 
@@ -1263,7 +1263,7 @@ public partial class WebAgentReadinessTests
                 }
                 """);
             var step = JsonDocument.Parse("""{ "task": "agent-ready", "operation": "prepare", "config": "./site.json" }""").RootElement.Clone();
-            var method = typeof(WebPipelineRunner).GetMethod("GetExpectedStepOutputs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var method = typeof(WebPipelineCache).GetMethod("GetExpectedStepOutputs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
 
             Assert.NotNull(method);
             var outputs = Assert.IsType<string[]>(method.Invoke(null, new object[] { "agent-ready", step, root, siteRoot }));
@@ -1280,7 +1280,7 @@ public partial class WebAgentReadinessTests
     public void AgentReadyScanStepsAreNotCacheable()
     {
         var step = JsonDocument.Parse("""{ "task": "agent-ready", "operation": "scan", "url": "https://example.test" }""").RootElement.Clone();
-        var method = typeof(WebPipelineRunner).GetMethod("IsCacheableStep", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        var method = typeof(WebPipelineCache).GetMethod("IsCacheableStep", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
 
         Assert.NotNull(method);
 
@@ -1293,7 +1293,7 @@ public partial class WebAgentReadinessTests
     public void AgentReadyExerciseStepsAreNotCacheable()
     {
         var step = JsonDocument.Parse("""{ "task": "agent-ready", "operation": "exercise", "url": "https://example.test/search/", "query": "docs" }""").RootElement.Clone();
-        var method = typeof(WebPipelineRunner).GetMethod("IsCacheableStep", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        var method = typeof(WebPipelineCache).GetMethod("IsCacheableStep", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
 
         Assert.NotNull(method);
 
@@ -1331,7 +1331,7 @@ public partial class WebAgentReadinessTests
                 }
                 """);
             var step = JsonDocument.Parse("""{ "task": "agent-ready", "operation": "prepare", "config": "./site.json" }""").RootElement.Clone();
-            var method = typeof(WebPipelineRunner).GetMethod("GetExpectedStepOutputs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var method = typeof(WebPipelineCache).GetMethod("GetExpectedStepOutputs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
 
             Assert.NotNull(method);
 

@@ -54,7 +54,7 @@ public sealed class WebApiDocsGeneratorFrameworkInheritDocTests
             {
                 task = "apidocs", type = "PowerShell", help, @out = Path.Combine(root, "api")
             }));
-            var method = typeof(WebPipelineRunner).GetMethod("ComputeStepFingerprint", BindingFlags.NonPublic | BindingFlags.Static);
+            var method = typeof(WebPipelineCache).GetMethod("ComputeStepFingerprint", BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
 
             var first = (string)method!.Invoke(null, new object?[] { root, step.RootElement, null })!;
@@ -84,7 +84,7 @@ public sealed class WebApiDocsGeneratorFrameworkInheritDocTests
                 type = "PowerShell",
                 inputs = new[] { new { help = "CacheModule-help.xml", @out = Path.Combine(root, "api") } }
             }));
-            var method = typeof(WebPipelineRunner).GetMethod("ComputeStepFingerprint", BindingFlags.NonPublic | BindingFlags.Static);
+            var method = typeof(WebPipelineCache).GetMethod("ComputeStepFingerprint", BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
 
             var first = (string)method!.Invoke(null, new object?[] { root, step.RootElement, null })!;
@@ -112,7 +112,7 @@ public sealed class WebApiDocsGeneratorFrameworkInheritDocTests
             {
                 task = "apidocs", assemblies = new[] { assembly }, xml = dependencyXml, @out = Path.Combine(root, "api")
             }));
-            var method = typeof(WebPipelineRunner).GetMethod("ComputeStepFingerprint", BindingFlags.NonPublic | BindingFlags.Static);
+            var method = typeof(WebPipelineCache).GetMethod("ComputeStepFingerprint", BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
 
             var first = (string)method!.Invoke(null, new object?[] { root, step.RootElement, null })!;

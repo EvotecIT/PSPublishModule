@@ -1983,7 +1983,7 @@ internal static partial class WebPipelineRunner
             stepResult.Message += $"; warnings: {string.Join(" | ", res.Warnings)}";
     }
 
-    private static string ResolveSitemapBaseUrl(SiteSpec spec, string? language)
+    internal static string ResolveSitemapBaseUrl(SiteSpec spec, string? language)
     {
         if (spec is null)
             return string.Empty;
@@ -2023,7 +2023,7 @@ internal static partial class WebPipelineRunner
         return value.Trim().Replace('_', '-').Trim('/').ToLowerInvariant();
     }
 
-    private static bool IsSitemapNewsEnabled(JsonElement step) =>
+    internal static bool IsSitemapNewsEnabled(JsonElement step) =>
         !string.IsNullOrWhiteSpace(GetString(step, "newsOutput") ?? GetString(step, "newsOut") ??
             GetString(step, "news-output") ?? GetString(step, "news-out")) ||
         (GetArrayOfStrings(step, "newsPaths") ?? GetArrayOfStrings(step, "news-paths")) is { Length: > 0 } ||

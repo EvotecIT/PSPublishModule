@@ -769,7 +769,7 @@ internal static partial class WebPipelineRunner
         return null;
     }
 
-    private static string? ResolveGitSyncManifestPath(JsonElement step, string baseDir)
+    internal static string? ResolveGitSyncManifestPath(JsonElement step, string baseDir)
     {
         var writeManifest = GetBool(step, "writeManifest") ?? GetBool(step, "write-manifest") ?? false;
         var manifestPath = GetString(step, "manifestPath") ?? GetString(step, "manifest-path") ?? GetString(step, "manifest");
@@ -1049,7 +1049,7 @@ internal static partial class WebPipelineRunner
         return workingDirectory;
     }
 
-    private static string NormalizeGitLockMode(string? value)
+    internal static string NormalizeGitLockMode(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
             return "off";
@@ -1064,7 +1064,7 @@ internal static partial class WebPipelineRunner
         };
     }
 
-    private static string? ResolveGitSyncLockPath(JsonElement step, string baseDir, string lockMode)
+    internal static string? ResolveGitSyncLockPath(JsonElement step, string baseDir, string lockMode)
     {
         var lockPath = GetString(step, "lockPath") ?? GetString(step, "lock-path") ?? GetString(step, "lock");
         if (string.IsNullOrWhiteSpace(lockPath))

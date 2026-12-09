@@ -450,7 +450,7 @@ internal static partial class WebPipelineRunner
             : $"links-apply-review ok: {string.Join("; ", parts)}";
     }
 
-    private static WebLinkLoadOptions BuildLinkLoadOptions(
+    internal static WebLinkLoadOptions BuildLinkLoadOptions(
         JsonElement step,
         string baseDir,
         (LinkServiceSpec? Spec, string? BaseDir)? loadedSpec = null)
@@ -524,7 +524,7 @@ internal static partial class WebPipelineRunner
         };
     }
 
-    private static (LinkServiceSpec? Spec, string? BaseDir) LoadLinksSpec(JsonElement step, string baseDir)
+    internal static (LinkServiceSpec? Spec, string? BaseDir) LoadLinksSpec(JsonElement step, string baseDir)
     {
         var configValue = GetString(step, "config");
         var configPath = ResolvePath(baseDir, configValue);

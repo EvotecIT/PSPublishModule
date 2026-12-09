@@ -216,7 +216,7 @@ public sealed class WebPipelineLlmsContractTests
                   "publicationCatalog": "publication.json"
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
@@ -270,7 +270,7 @@ public sealed class WebPipelineLlmsContractTests
                   "{{propertyName}}": ["Module.psd1"]
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
@@ -311,7 +311,7 @@ public sealed class WebPipelineLlmsContractTests
                   "{{propertyName}}": {{value}}
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
@@ -349,7 +349,7 @@ public sealed class WebPipelineLlmsContractTests
                   "packageFiles": ["Example.csproj"]
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
@@ -384,7 +384,7 @@ public sealed class WebPipelineLlmsContractTests
                   "packageFiles": ["Example.csproj"]
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
@@ -423,7 +423,7 @@ public sealed class WebPipelineLlmsContractTests
                   "packageFiles": ["Example.csproj"]
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
@@ -461,7 +461,7 @@ public sealed class WebPipelineLlmsContractTests
                   "packageFiles": ["{{projectName}}"]
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
@@ -498,7 +498,7 @@ public sealed class WebPipelineLlmsContractTests
                   "packageFiles": ["Obsolete.csproj"]
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
@@ -534,7 +534,7 @@ public sealed class WebPipelineLlmsContractTests
                   "packageFiles": ["Example.csproj"]
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
@@ -574,7 +574,7 @@ public sealed class WebPipelineLlmsContractTests
                   "packageFiles": ["Example.csproj"]
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
@@ -612,7 +612,7 @@ public sealed class WebPipelineLlmsContractTests
                   "packageFiles": ["Example.csproj"]
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);

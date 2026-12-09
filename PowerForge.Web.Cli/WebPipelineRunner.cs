@@ -14,81 +14,11 @@ namespace PowerForge.Web.Cli;
 
 internal static partial class WebPipelineRunner
 {
-    private const long MaxStateFileSizeBytes = 10 * 1024 * 1024;
     private static readonly TimeSpan DefaultWatchDebounce = TimeSpan.FromMilliseconds(250);
     internal static readonly StringComparison FileSystemPathComparison = OperatingSystem.IsWindows()
         ? StringComparison.OrdinalIgnoreCase
         : StringComparison.Ordinal;
     private static readonly string PipelineToolFingerprint = BuildPipelineToolFingerprint();
-    private static readonly HashSet<string> FingerprintPathKeys = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "config", "siteRoot", "site-root", "project", "solution", "path",
-        "repos", "repositories",
-        "repoBaseUrl", "repo-base-url", "repositoryBaseUrl", "repository-base-url", "baseUrl", "base-url", "repoHost", "repo-host",
-        "lockPath", "lock-path", "lock", "lockMode", "lock-mode",
-        "retry", "retries", "retryCount", "retry-count", "retryDelayMs", "retry-delay-ms", "retryDelay", "retry-delay",
-        "contextPath", "context-path", "context", "stdoutPath", "stdout-path", "stdout", "stderrPath", "stderr-path", "stderr",
-        "projects", "projectFiles", "project-files",
-        "module", "modules", "moduleFiles", "module-files",
-        "out", "output", "source", "sourcesFile", "sources-file", "destination", "dest",
-        "privateGallery", "private-gallery", "privateGalleryFeed", "private-gallery-feed", "gallery",
-        "portalDocs", "portal-docs", "portalDocsIndex", "portal-docs-index", "docs",
-        "map", "maps", "input", "inputs", "sources", "mapFiles", "map-files",
-        "xml", "xmls", "xmlPaths", "help", "helpPath", "assembly", "assemblies", "assemblyPaths", "entries",
-        "siteOut", "site-out", "outRoot", "out-root", "projectsOut", "projects-out",
-        "changelog", "changelogPath", "changelog-path", "releasesPath", "releases-path",
-        "discoverRoot", "discover-root",
-        "apiIndex", "api-index", "apiIndexes", "api-indexes", "apiSitemap", "criticalCss", "hashManifest", "reportPath", "report-path",
-        "summaryPath", "sarifPath", "baselinePath", "navCanonicalPath", "navProfiles", "reviewCsv", "reviewCsvPath", "csvReport",
-        "summary-path", "sarif-path", "baseline-path", "nav-canonical-path", "nav-profiles", "review-csv", "review-csv-path", "csv-report",
-        "targets", "paths", "roots",
-        "template", "templatePath", "template-path",
-        "templateRoot", "templateIndex", "templateType",
-        "templateDocsIndex", "templateDocsType",
-        "docsScript", "searchScript",
-        "items", "itemsPath", "items-path", "manifest", "manifestPath", "manifest-path", "data",
-        "coverageReport", "coverage-report", "coverageReportPath", "coverage-report-path",
-        "xrefMap", "xref-map", "xrefMapPath", "xref-map-path",
-        "psExamplesPath", "ps-examples-path", "powerShellExamplesPath", "powershell-examples-path",
-        "psManifestPath", "ps-manifest-path", "powerShellManifestPath", "powershell-manifest-path",
-        "psCommandMetadataPath", "ps-command-metadata-path", "powerShellCommandMetadataPath", "powershell-command-metadata-path",
-        "catalog", "catalogPath", "catalog-path",
-        "publicationCatalog", "publication-catalog", "agentPublicationCatalog", "agent-publication-catalog",
-        "sourcesRoot", "sources-root", "contentRoot", "content-root",
-        "apiRoot", "api-root", "examplesRoot", "examples-root",
-        "sourceDocsPaths", "source-docs-paths", "sourceApiPaths", "source-api-paths",
-        "sourceExamplesPaths", "source-examples-paths",
-        "sourceDocsPath", "source-docs-path", "sourceApiPath", "source-api-path",
-        "sourceExamplesPath", "source-examples-path",
-        "artifactWorkRoot", "artifact-work-root",
-        "publishPath", "publish-path", "curationCsv", "curation-csv",
-        "statsPath", "stats-path",
-        "sources", "sourcePaths", "source-paths", "redirectCsvPaths", "redirect-csv-paths",
-        "redirects", "redirectsPath", "redirects-path", "shortlinks", "shortlinksPath", "shortlinks-path",
-        "shortlinkSources", "shortlink-sources", "shortlinkOverlays", "shortlink-overlays",
-        "csvSources", "csv-sources", "apacheOut", "apache-out",
-        "csproj", "csprojFiles", "csproj-files", "psd1", "psd1Files", "psd1-files",
-        "markdownOut", "markdown-out", "markdownOutput", "markdown-output",
-        "headerHtml", "footerHtml", "quickstart", "extra", "discovery",
-        "packageFiles", "package-files",
-        "htmlOutput", "htmlTemplate",
-        "entriesJson", "entriesFile", "entries-json", "entries-file",
-        "jsonOutput", "jsonOut", "json-output", "json-out",
-        "cachePath", "profilePath"
-    };
-
-    private sealed class WebPipelineCacheState
-    {
-        public int Version { get; set; } = 1;
-        public Dictionary<string, WebPipelineCacheEntry> Entries { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    }
-
-    private sealed class WebPipelineCacheEntry
-    {
-        public string Fingerprint { get; set; } = string.Empty;
-        public string? OutputStamp { get; set; }
-        public string? Message { get; set; }
-    }
 
     private sealed class PipelineStepDefinition
     {
@@ -136,7 +66,7 @@ internal static partial class WebPipelineRunner
         var profilePath = ResolvePathWithinRoot(baseDir, GetString(root, "profilePath") ?? GetString(root, "profile-path"), Path.Combine(".powerforge", "pipeline-profile.json"));
         var cacheEnabled = GetBool(root, "cache") ?? false;
         var cachePath = ResolvePathWithinRoot(baseDir, GetString(root, "cachePath") ?? GetString(root, "cache-path"), Path.Combine(".powerforge", "pipeline-cache.json"));
-        var cacheState = cacheEnabled ? LoadPipelineCache(cachePath, logger) : null;
+        var cacheState = cacheEnabled ? WebPipelineCache.LoadPipelineCache(cachePath, logger) : null;
         var runStopwatch = Stopwatch.StartNew();
 
         var result = new WebPipelineResult
@@ -240,7 +170,7 @@ internal static partial class WebPipelineRunner
             //   so CI failures still produce actionable artifacts.
             if (failure.FailureProfileOutputIsSafe && !string.IsNullOrWhiteSpace(profilePath) && (profileEnabled || profileWriteOnFail))
             {
-                WritePipelineProfile(profilePath, result, logger);
+                WebPipelineCache.WritePipelineProfile(profilePath, result, logger);
                 result.ProfilePath = profilePath;
             }
             return result;
@@ -267,14 +197,14 @@ internal static partial class WebPipelineRunner
             foreach (var output in cacheOutputs)
             {
                 if (cacheState.Entries.TryGetValue(output.Key, out var entry))
-                    entry.OutputStamp = ComputeOutputStamp(output.Value);
+                    entry.OutputStamp = WebPipelineCache.ComputeOutputStamp(output.Value);
             }
-            SavePipelineCache(cachePath, cacheState, logger);
+            WebPipelineCache.SavePipelineCache(cachePath, cacheState, logger);
         }
         if (!string.IsNullOrWhiteSpace(profilePath) && profileEnabled)
         {
             MergeSplitPrepareProfile(state);
-            WritePipelineProfile(profilePath, result, logger);
+            WebPipelineCache.WritePipelineProfile(profilePath, result, logger);
             result.ProfilePath = profilePath;
         }
         return result;

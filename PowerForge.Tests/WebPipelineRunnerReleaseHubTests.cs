@@ -53,9 +53,9 @@ public class WebPipelineRunnerReleaseHubTests
             for (var index = 0; index < 1002; index++)
                 File.WriteAllText(Path.Combine(root, $"page-{index:D4}.html"), "page");
 
-            var before = WebPipelineRunner.ComputeOutputStamp([root]);
+            var before = WebPipelineCache.ComputeOutputStamp([root]);
             File.Delete(Path.Combine(root, "page-1001.html"));
-            var after = WebPipelineRunner.ComputeOutputStamp([root]);
+            var after = WebPipelineCache.ComputeOutputStamp([root]);
             Assert.NotNull(before);
             Assert.NotNull(after);
             Assert.NotEqual(before, after);
@@ -64,7 +64,7 @@ public class WebPipelineRunnerReleaseHubTests
             var originalTime = File.GetLastWriteTimeUtc(unchangedMetadataPath);
             File.WriteAllText(unchangedMetadataPath, "PAGE");
             File.SetLastWriteTimeUtc(unchangedMetadataPath, originalTime);
-            var afterCorruption = WebPipelineRunner.ComputeOutputStamp([root]);
+            var afterCorruption = WebPipelineCache.ComputeOutputStamp([root]);
             Assert.NotEqual(after, afterCorruption);
         }
         finally
