@@ -287,8 +287,11 @@ internal static class MsiVersionAuthority
         if (version.Authority != DotNetPublishMsiVersionAuthorityKind.GitTags)
             return version.StatePath;
 
-        return $"git:{version.GitRemote}:{version.GitTagPrefix}:{version.AuthorityKey}";
+        return FormatMsiGitCoordinationKey(version.GitRemote, version.GitTagPrefix, version.AuthorityKey);
     }
+
+    private static string FormatMsiGitCoordinationKey(string? gitRemote, string? gitTagPrefix, string? authorityKey)
+        => $"git:{gitRemote}:{gitTagPrefix}:{authorityKey}";
 
     internal static MsiVersionState? SelectLatestMsiVersionState(params MsiVersionState?[] candidates)
     {
@@ -412,7 +415,7 @@ internal static class MsiVersionAuthority
                     "MSI version authority key");
                 gitRemote = NormalizeMsiGitRemote(v.GitRemote);
                 gitTagPrefix = NormalizeMsiGitRefPath(v.GitTagPrefix, "MSI version Git tag prefix", "powerforge-msi");
-                coordinationKey = $"git:{gitRemote}:{gitTagPrefix}:{authorityKey}";
+                coordinationKey = FormatMsiGitCoordinationKey(gitRemote, gitTagPrefix, authorityKey);
                 authorityState = ReadMsiGitTagVersionState(
                     plan.ProjectRoot,
                     gitRemote,

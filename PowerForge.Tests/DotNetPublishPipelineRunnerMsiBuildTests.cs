@@ -3056,19 +3056,9 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
         DotNetPublishInstallerPlan installer,
         DotNetPublishStep step)
     {
-        var method = typeof(MsiVersionAuthority).GetMethod("ResolveMsiVersion", BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(method);
+        var resolved = MsiVersionAuthority.ResolveMsiVersion(new NullLogger(), plan, installer, step);
 
-        var raw = method!.Invoke(null, new object?[] { new NullLogger(), plan, installer, step, null });
-        Assert.NotNull(raw);
-
-        var t = raw!.GetType();
-        var version = t.GetProperty("Version", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(raw) as string;
-        var propertyName = t.GetProperty("PropertyName", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(raw) as string;
-        var patchObj = t.GetProperty("Patch", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(raw);
-        var statePath = t.GetProperty("StatePath", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(raw) as string;
-
-        return (version, propertyName, patchObj as int?, statePath);
+        return (resolved.Version, resolved.PropertyName, resolved.Patch, resolved.StatePath);
     }
 
     private static (string? Path, string? PropertyName, string? ClientId) InvokeResolveInstallerClientLicense(
