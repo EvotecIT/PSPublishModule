@@ -46,7 +46,7 @@ internal sealed partial class PowerForgeReleaseService
             .ToArray();
         if (apps.Length == 0 || apps.GroupBy(static app => app.Name, StringComparer.OrdinalIgnoreCase).Any(static group => group.Count() > 1))
             throw new InvalidOperationException("Local Apple evidence requires enabled targets with unique names.");
-        ValidateAppleProductTopology(apps);
+        AppleReleaseSpecInputs.ValidateAppleProductTopology(apps);
         ValidateUniqueAppleArtifactPaths(apps, static app => app.ArchivePath, "archive");
         var automation = options.Automation ?? new PowerForgeAppleReleaseAutomationOptions();
         return new PowerForgeAppleReleasePlan

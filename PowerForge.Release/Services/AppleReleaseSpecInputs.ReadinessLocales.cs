@@ -1,11 +1,11 @@
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal static partial class AppleReleaseSpecInputs
 {
-    private static bool RequiresAppleMetadataSpecs(PowerForgeAppleReleasePlan plan)
+    internal static bool RequiresAppleMetadataSpecs(PowerForgeAppleReleasePlan plan)
         => plan.SyncMetadata || plan.CheckReleaseReadiness || (plan.SubmitForReview && !plan.SkipReviewReadinessCheck);
 
-    private static AppStoreConnectReleaseReadinessRequest CreateAppleReadinessRequest(
+    internal static AppStoreConnectReleaseReadinessRequest CreateAppleReadinessRequest(
         (AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)[] metadata,
         (AppStoreConnectScreenshotSyncSpec Spec, string ConfigPath)[] screenshots)
     {

@@ -53,7 +53,7 @@ internal sealed partial class AppleTestFlightWorker
     {
         ValidatePlan(plan, job, policy);
         if (job.Stage != AppleTestFlightJobStage.CheckpointReady || plan.ShipPhase != PowerForgeAppleShipPhase.VersionCheckpoint ||
-            plan.PlanSha256 != job.PlanSha256 || PowerForgeReleaseService.ComputeApplePlanSha256(plan) != job.PlanSha256 || !completed.Success || completed.PlanOnly ||
+            plan.PlanSha256 != job.PlanSha256 || AppleReleaseSpecInputs.ComputeApplePlanSha256(plan) != job.PlanSha256 || !completed.Success || completed.PlanOnly ||
             completed.OperationPhase != "Completed" || completed.Action != PowerForgeAppleReleaseAction.Ship || completed.ShipPhase != PowerForgeAppleShipPhase.VersionCheckpoint ||
             completed.SourceCommit != job.OriginalSource || completed.PlanSha256 != job.PlanSha256 ||
             completed.Versioning?.BuildNumber != job.Build || completed.Versioning?.MarketingVersion != job.Version ||

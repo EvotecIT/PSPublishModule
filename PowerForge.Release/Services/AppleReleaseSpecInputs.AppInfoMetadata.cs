@@ -2,9 +2,9 @@ using System.Text.Json;
 
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal static partial class AppleReleaseSpecInputs
 {
-    private static void ValidateAppleAppInfoMutationResults(
+    internal static void ValidateAppleAppInfoMutationResults(
         IReadOnlyCollection<AppStoreConnectAppInfoMetadataSpec> requested,
         IReadOnlyCollection<AppStoreConnectAppInfoMetadataSyncResult> observed)
     {
@@ -47,7 +47,7 @@ internal sealed partial class PowerForgeReleaseService
             $"App Store Connect did not confirm App Information field '{field}' for locale '{locale}'.");
     }
 
-    private static (AppStoreConnectAppInfoMetadataSpec Spec, string ConfigPath)[] LoadAppleAppInfoSpecs(
+    internal static (AppStoreConnectAppInfoMetadataSpec Spec, string ConfigPath)[] LoadAppleAppInfoSpecs(
         PowerForgeAppleReleasePlan plan)
     {
         var paths = new List<string>();
@@ -59,7 +59,7 @@ internal sealed partial class PowerForgeReleaseService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(path =>
             {
-                var json = ReadApprovedMutationInputText(plan, path);
+                var json = PowerForgeReleaseService.ReadApprovedMutationInputText(plan, path);
                 var spec = JsonSerializer.Deserialize<AppStoreConnectAppInfoMetadataSpec>(json, PowerForgeJson.ConfigRead)
                     ?? throw new InvalidOperationException($"Unable to deserialize App Information metadata config: {path}");
                 if (string.IsNullOrWhiteSpace(spec.AppId))
@@ -106,7 +106,7 @@ internal sealed partial class PowerForgeReleaseService
         }
     }
 
-    private static Dictionary<string, AppStoreConnectAppInfoMetadataSpec[]> IndexAppInfoSpecsByAppId(
+    internal static Dictionary<string, AppStoreConnectAppInfoMetadataSpec[]> IndexAppInfoSpecsByAppId(
         (AppStoreConnectAppInfoMetadataSpec Spec, string ConfigPath)[] specs,
         PowerForgeAppleAppReleaseTargetPlan[] apps)
     {

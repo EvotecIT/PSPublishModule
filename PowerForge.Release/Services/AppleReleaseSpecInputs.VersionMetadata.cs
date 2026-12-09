@@ -2,9 +2,9 @@ using System.Text.Json;
 
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal static partial class AppleReleaseSpecInputs
 {
-    private static (AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)[] LoadAppleMetadataSpecs(PowerForgeAppleReleasePlan plan)
+    internal static (AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)[] LoadAppleMetadataSpecs(PowerForgeAppleReleasePlan plan)
     {
         var paths = new List<string>();
         if (!string.IsNullOrWhiteSpace(plan.MetadataConfigPath))
@@ -15,7 +15,7 @@ internal sealed partial class PowerForgeReleaseService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(path =>
             {
-                var json = ReadApprovedMutationInputText(plan, path);
+                var json = PowerForgeReleaseService.ReadApprovedMutationInputText(plan, path);
                 var spec = JsonSerializer.Deserialize<AppStoreConnectVersionMetadataSpec>(json, PowerForgeJson.ConfigRead)
                     ?? throw new InvalidOperationException($"Unable to deserialize App Store version metadata config: {path}");
                 return (spec, path);
@@ -23,7 +23,7 @@ internal sealed partial class PowerForgeReleaseService
             .ToArray();
     }
 
-    private static void ValidateAppleMetadataPreflight(
+    internal static void ValidateAppleMetadataPreflight(
         (AppStoreConnectVersionMetadataSpec Spec, string ConfigPath) configured)
     {
         var localized = configured.Spec.Metadata is not null &&
@@ -42,7 +42,7 @@ internal sealed partial class PowerForgeReleaseService
             throw new InvalidOperationException($"App Store version metadata copyright cannot be empty: {configured.ConfigPath}");
     }
 
-    private static (AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)[] ResolveMatchingMetadataSpecs(
+    internal static (AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)[] ResolveMatchingMetadataSpecs(
         (AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)[] specs,
         PowerForgeAppleAppReleaseTargetPlan app,
         string marketingVersion,

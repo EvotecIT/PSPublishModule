@@ -265,7 +265,7 @@ public sealed partial class AppleTestFlightReadinessTests : IDisposable
         var target = Assert.Single(preview.AppleReceipt!.Targets);
         target.BuildExpired = true;
         Assert.NotEqual(preview.AppleReceipt.PlanSha256,
-            PowerForgeReleaseService.ComputeApplePlanSha256(preview.AppleReceipt));
+            AppleReleaseSpecInputs.ComputeApplePlanSha256(preview.AppleReceipt));
         target.BuildExpired = false;
         expired = true;
         var request = Request(action);
