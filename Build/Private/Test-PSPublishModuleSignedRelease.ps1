@@ -54,7 +54,7 @@ function Get-PrimaryAssembly([string] $PackageId) {
 }
 
 function Assert-SignedModule($Archives, [string] $ModuleRoot) {
-    $assemblies = @('PSPublishModule', 'PowerForge', 'PowerForge.Abstractions', 'PowerForge.Apple', 'PowerForge.Compiler', 'PowerForge.Compiler.Contracts',
+    $assemblies = @('PSPublishModule', 'PowerForge', 'PowerForge.Abstractions', 'PowerForge.Apple', 'PowerForge.Compiler', 'PowerForge.Compiler.Contracts', 'PowerForge.DotNet',
         'PowerForge.Integrations', 'PowerForge.Modules', 'PowerForge.PowerShell', 'PowerForge.Release', 'PowerForge.Signing', 'PowerForge.Versioning')
     $paths = [ordered]@{}
     foreach ($name in $assemblies + @($internalAssemblyVersions.Keys)) {

@@ -11,6 +11,7 @@ public class PowerShellTemplatePolicyTests
         var servicesRoots = new[]
         {
             Path.Combine(repoRoot, "PowerForge", "Services"),
+            Path.Combine(repoRoot, "PowerForge.DotNet", "Services"),
             Path.Combine(repoRoot, "PowerForge.Apple", "Services"),
             Path.Combine(repoRoot, "PowerForge.Release", "Services"),
             Path.Combine(repoRoot, "PowerForge.Integrations", "Services"),

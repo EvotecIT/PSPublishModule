@@ -32,6 +32,7 @@
           "PowerForge.Versioning",
           "PowerForge.PowerShell",
           "PowerForge.Signing",
+          "PowerForge.DotNet",
           "PowerForge.Integrations",
           "PowerForge.Apple",
           "PowerForge.Release",

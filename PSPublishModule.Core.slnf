@@ -6,6 +6,7 @@
       "PowerForge.Cli\\PowerForge.Cli.csproj",
       "PowerForge.Compiler.Contracts\\PowerForge.Compiler.Contracts.csproj",
       "PowerForge.Compiler\\PowerForge.Compiler.csproj",
+      "PowerForge.DotNet\\PowerForge.DotNet.csproj",
       "PowerForge.Integrations\\PowerForge.Integrations.csproj",
       "PowerForge.ModuleLoader\\PowerForge.ModuleLoader.csproj",
       "PowerForge.Net472SmokeTests\\PowerForge.Net472SmokeTests.csproj",
