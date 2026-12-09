@@ -182,7 +182,7 @@ internal static partial class WebPipelineRunner
         if (selectedProjectSlugs.Count > 0)
         {
             projects = projects
-                .Where(project => selectedProjectSlugs.Contains(NormalizeSlug(project.Slug)))
+                .Where(project => selectedProjectSlugs.Contains(WebProjectCatalogTask.NormalizeSlug(project.Slug)))
                 .ToList();
         }
         var docsProjects = syncDocs
@@ -599,7 +599,7 @@ internal static partial class WebPipelineRunner
                 allLines = new List<string>
                 {
                     "---",
-                    $"title: {YamlQuote(GetMarkdownHeadingTitle(normalizedContent) ?? HumanizeExampleTitle(Path.GetFileNameWithoutExtension(markdownPath)))}",
+                    $"title: {WebProjectCatalogTask.YamlQuote(GetMarkdownHeadingTitle(normalizedContent) ?? HumanizeExampleTitle(Path.GetFileNameWithoutExtension(markdownPath)))}",
                     "layout: docs",
                     "---",
                     string.Empty
@@ -1594,7 +1594,7 @@ internal static partial class WebPipelineRunner
 
     private static HashSet<string> ResolveProjectDocsProjectFilter(JsonElement step)
     {
-        var selected = ParseTokenSet(
+        var selected = WebProjectCatalogTask.ParseTokenSet(
             GetString(step, "projects") ??
             GetString(step, "project") ??
             GetString(step, "projectSlugs") ??
@@ -1617,7 +1617,7 @@ internal static partial class WebPipelineRunner
             return selected;
 
         return selected
-            .Select(NormalizeSlug)
+            .Select(WebProjectCatalogTask.NormalizeSlug)
             .Where(static slug => !string.IsNullOrWhiteSpace(slug))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }

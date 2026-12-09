@@ -83,7 +83,7 @@ public class WebPipelineRunnerProjectCatalogTests
     [Fact]
     public void SplitCsvLine_ParsesQuotedEmptyCells()
     {
-        var splitMethod = typeof(WebPipelineRunner)
+        var splitMethod = typeof(WebProjectCatalogTask)
             .GetMethod("SplitCsvLine", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
         Assert.NotNull(splitMethod);
 

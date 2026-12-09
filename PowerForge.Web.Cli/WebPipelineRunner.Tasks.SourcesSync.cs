@@ -42,7 +42,7 @@ internal static partial class WebPipelineRunner
             if (string.IsNullOrWhiteSpace(slug))
                 slug = "repo";
 
-            var normalizedSlug = NormalizeSlug(slug);
+            var normalizedSlug = WebProjectCatalogTask.NormalizeSlug(slug);
             if (selectedSourceSlugs.Count > 0 && !selectedSourceSlugs.Contains(normalizedSlug))
                 continue;
 
@@ -124,7 +124,7 @@ internal static partial class WebPipelineRunner
 
     private static HashSet<string> ResolveSourcesSyncSourceFilter(JsonElement step)
     {
-        var selected = ParseTokenSet(
+        var selected = WebProjectCatalogTask.ParseTokenSet(
             GetString(step, "projects") ??
             GetString(step, "project") ??
             GetString(step, "sourceSlugs") ??
@@ -148,7 +148,7 @@ internal static partial class WebPipelineRunner
             return selected;
 
         return selected
-            .Select(NormalizeSlug)
+            .Select(WebProjectCatalogTask.NormalizeSlug)
             .Where(static slug => !string.IsNullOrWhiteSpace(slug))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }

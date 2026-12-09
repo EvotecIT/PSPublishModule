@@ -172,7 +172,7 @@ internal static partial class WebPipelineRunner
                 break;
             case "project-catalog":
             case "projectcatalog":
-                ExecuteProjectCatalog(step, baseDir, stepResult);
+                WebProjectCatalogTask.Execute(step, baseDir, stepResult);
                 break;
             case "apache-redirects":
             case "apache-redirect":

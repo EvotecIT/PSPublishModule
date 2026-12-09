@@ -864,7 +864,7 @@ internal static partial class WebPipelineRunner
 
         id = GetString(input, "name") ?? GetString(input, "title");
         if (!string.IsNullOrWhiteSpace(id))
-            return NormalizeSlug(id) ?? $"api-{index + 1}";
+            return WebProjectCatalogTask.NormalizeSlug(id) ?? $"api-{index + 1}";
 
         return $"api-{index + 1}";
     }

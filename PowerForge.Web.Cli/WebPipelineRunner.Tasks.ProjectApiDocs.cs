@@ -164,7 +164,7 @@ internal static partial class WebPipelineRunner
         var placeholderMarkers = ResolveProjectApiPlaceholderMarkers(step);
         var defaultCssHref = ResolveProjectApiCssHref(step, baseDir, logger);
         var siteConfigPath = ResolveProjectApiSiteConfigPath(step, baseDir);
-        var apiLanguage = NormalizeOptionalString(
+        var apiLanguage = WebProjectCatalogTask.NormalizeOptionalString(
             GetString(step, "language") ??
             GetString(step, "lang") ??
             GetString(step, "languageCode") ??
@@ -184,30 +184,30 @@ internal static partial class WebPipelineRunner
         var siteSpec = TryLoadProjectApiSiteSpec(siteConfigPath, logger);
         var apiSiteBaseUrl = ResolveProjectApiSiteBaseUrl(siteSpec, apiLanguage);
 
-        var catalog = JsonSerializer.Deserialize<ProjectCatalogDocument>(File.ReadAllText(catalogPath), serializerOptions)
-                      ?? new ProjectCatalogDocument();
+        var catalog = JsonSerializer.Deserialize<WebProjectCatalogTask.ProjectCatalogDocument>(File.ReadAllText(catalogPath), serializerOptions)
+                      ?? new WebProjectCatalogTask.ProjectCatalogDocument();
         var preparedInputs = new List<ProjectApiDocsPreparedInput>();
         var skippedMissing = new List<string>();
         var skippedPlaceholder = new List<string>();
 
-        foreach (var project in catalog.Projects ?? Enumerable.Empty<ProjectCatalogEntry>())
+        foreach (var project in catalog.Projects ?? Enumerable.Empty<WebProjectCatalogTask.ProjectCatalogEntry>())
         {
             if (project is null)
                 continue;
 
-            var slug = NormalizeSlug(project.Slug);
+            var slug = WebProjectCatalogTask.NormalizeSlug(project.Slug);
             if (string.IsNullOrWhiteSpace(slug))
                 continue;
             if (onlyProjects.Count > 0 && !onlyProjects.Contains(slug))
                 continue;
 
-            var mode = NormalizeProjectMode(project.Mode, "hub-full");
-            var contentMode = NormalizeProjectContentMode(project.ContentMode, mode);
+            var mode = WebProjectCatalogTask.NormalizeProjectMode(project.Mode, "hub-full");
+            var contentMode = WebProjectCatalogTask.NormalizeProjectContentMode(project.ContentMode, mode);
             if (contentMode.Equals("external", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            var hasPowerShell = TryGetProjectSurfaceValue(project.Surfaces, "apiPowerShell") ?? false;
-            var hasDotNet = TryGetProjectSurfaceValue(project.Surfaces, "apiDotNet") ?? false;
+            var hasPowerShell = WebProjectCatalogTask.TryGetProjectSurfaceValue(project.Surfaces, "apiPowerShell") ?? false;
+            var hasDotNet = WebProjectCatalogTask.TryGetProjectSurfaceValue(project.Surfaces, "apiDotNet") ?? false;
             if (!hasPowerShell && !hasDotNet)
                 continue;
 
@@ -485,7 +485,7 @@ internal static partial class WebPipelineRunner
 
         foreach (var token in value.Split(new[] { ',', ';', '|' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var normalized = NormalizeSlug(token);
+            var normalized = WebProjectCatalogTask.NormalizeSlug(token);
             if (!string.IsNullOrWhiteSpace(normalized))
                 items.Add(normalized);
         }
@@ -742,7 +742,7 @@ internal static partial class WebPipelineRunner
     }
 
     private static ProjectApiDocsPreparedInput BuildProjectApiDocsPreparedInput(
-        ProjectCatalogEntry project,
+        WebProjectCatalogTask.ProjectCatalogEntry project,
         string slug,
         ProjectApiInputCandidate selected,
         string outRoot,
@@ -754,8 +754,8 @@ internal static partial class WebPipelineRunner
         string? siteBaseUrl,
         ProjectApiDocsCatalogOverrides? apiDocsOverrides)
     {
-        var name = NormalizeOptionalString(project.Name) ?? slug;
-        var hubPath = NormalizeOptionalString(project.HubPath)?.Replace('\\', '/') ?? $"/projects/{slug}/";
+        var name = WebProjectCatalogTask.NormalizeOptionalString(project.Name) ?? slug;
+        var hubPath = WebProjectCatalogTask.NormalizeOptionalString(project.HubPath)?.Replace('\\', '/') ?? $"/projects/{slug}/";
         var overviewRoute = EnsureProjectRouteTrailingSlash(hubPath);
         var apiRoute = overviewRoute + "api/";
         var docsRoute = overviewRoute + "docs/";
@@ -829,11 +829,11 @@ internal static partial class WebPipelineRunner
 
     private static string ResolveProjectApiNavSurfaceName(string? language, string? configuredNavSurface)
     {
-        var configured = NormalizeOptionalString(configuredNavSurface);
+        var configured = WebProjectCatalogTask.NormalizeOptionalString(configuredNavSurface);
         if (!string.IsNullOrWhiteSpace(configured))
             return configured;
 
-        var normalizedLanguage = NormalizeOptionalString(language) ?? "en";
+        var normalizedLanguage = WebProjectCatalogTask.NormalizeOptionalString(language) ?? "en";
         return normalizedLanguage.Equals("en", StringComparison.OrdinalIgnoreCase)
             ? "main"
             : $"main-{normalizedLanguage}";
@@ -856,7 +856,7 @@ internal static partial class WebPipelineRunner
         }
     }
 
-    private static ProjectApiDocsCatalogOverrides? GetProjectApiDocsOverrides(ProjectCatalogEntry project, string baseDir)
+    private static ProjectApiDocsCatalogOverrides? GetProjectApiDocsOverrides(WebProjectCatalogTask.ProjectCatalogEntry project, string baseDir)
     {
         if (project?.ExtensionData is null || project.ExtensionData.Count == 0)
             return null;
@@ -892,7 +892,7 @@ internal static partial class WebPipelineRunner
                     .Select(path => ResolvePath(baseDir, path) ?? path)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToArray(),
-                QuickStartTypes = NormalizeOptionalString(quickStartTypes)
+                QuickStartTypes = WebProjectCatalogTask.NormalizeOptionalString(quickStartTypes)
             };
         }
 
@@ -1484,12 +1484,12 @@ internal static partial class WebPipelineRunner
 
             foreach (var entry in entries)
             {
-                var title = NormalizeOptionalString(entry.Title);
-                var url = NormalizeOptionalString(entry.Url);
+                var title = WebProjectCatalogTask.NormalizeOptionalString(entry.Title);
+                var url = WebProjectCatalogTask.NormalizeOptionalString(entry.Url);
                 if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(url))
                     continue;
 
-                var kind = NormalizeOptionalString(entry.Kind) ?? "guide";
+                var kind = WebProjectCatalogTask.NormalizeOptionalString(entry.Kind) ?? "guide";
                 var dedupeKey = string.Join("|", prepared.SuiteEntry.Id, url, title, kind);
                 if (!seen.Add(dedupeKey))
                     continue;
@@ -1505,7 +1505,7 @@ internal static partial class WebPipelineRunner
                 {
                     ["title"] = title,
                     ["url"] = url,
-                    ["summary"] = NormalizeOptionalString(entry.Summary),
+                    ["summary"] = WebProjectCatalogTask.NormalizeOptionalString(entry.Summary),
                     ["kind"] = kind,
                     ["order"] = entry.Order,
                     ["targetCount"] = targets.Length,
@@ -1580,7 +1580,7 @@ internal static partial class WebPipelineRunner
                 var root = document.RootElement;
                 if (string.IsNullOrWhiteSpace(narrativeSummary))
                 {
-                    narrativeSummary = NormalizeOptionalString(
+                    narrativeSummary = WebProjectCatalogTask.NormalizeOptionalString(
                         GetString(root, "summary") ??
                         GetString(root, "description") ??
                         GetString(root, "lead"));
@@ -1715,8 +1715,8 @@ internal static partial class WebPipelineRunner
         var isImplicitSection = !element.TryGetProperty("items", out _) &&
                                 !element.TryGetProperty("entries", out _) &&
                                 !element.TryGetProperty("links", out _);
-        var title = NormalizeOptionalString(GetString(element, "title") ?? GetString(element, "name") ?? GetString(element, "label"));
-        var summary = NormalizeOptionalString(GetString(element, "summary") ?? GetString(element, "description"));
+        var title = WebProjectCatalogTask.NormalizeOptionalString(GetString(element, "title") ?? GetString(element, "name") ?? GetString(element, "label"));
+        var summary = WebProjectCatalogTask.NormalizeOptionalString(GetString(element, "summary") ?? GetString(element, "description"));
         if (string.IsNullOrWhiteSpace(title))
             title = isImplicitSection ? "Start Here" : $"Section {order + 1}";
 
@@ -1738,7 +1738,7 @@ internal static partial class WebPipelineRunner
         if (items.Count == 0)
             return null;
 
-        var id = NormalizeOptionalString(GetString(element, "id")) ?? NormalizeSlug(title) ?? $"section-{order + 1}";
+        var id = WebProjectCatalogTask.NormalizeOptionalString(GetString(element, "id")) ?? WebProjectCatalogTask.NormalizeSlug(title) ?? $"section-{order + 1}";
         return new ProjectApiSuiteNarrativeSection
         {
             Id = id,
@@ -1776,8 +1776,8 @@ internal static partial class WebPipelineRunner
             return null;
         }
 
-        var title = NormalizeOptionalString(GetString(element, "title") ?? GetString(element, "name") ?? GetString(element, "label"));
-        var url = NormalizeOptionalString(GetString(element, "url") ?? GetString(element, "href") ?? GetString(element, "link"));
+        var title = WebProjectCatalogTask.NormalizeOptionalString(GetString(element, "title") ?? GetString(element, "name") ?? GetString(element, "label"));
+        var url = WebProjectCatalogTask.NormalizeOptionalString(GetString(element, "url") ?? GetString(element, "href") ?? GetString(element, "link"));
         if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(url))
         {
             logger?.Warn($"project-apidocs: suite narrative manifest '{Path.GetFileName(sourcePath)}' contains an item missing title/url and it was ignored.");
@@ -1789,10 +1789,10 @@ internal static partial class WebPipelineRunner
         {
             Title = title,
             Url = url,
-            Summary = NormalizeOptionalString(GetString(element, "summary") ?? GetString(element, "description")),
-            Kind = NormalizeOptionalString(GetString(element, "kind") ?? GetString(element, "type")) ?? "guide",
-            Audience = NormalizeOptionalString(GetString(element, "audience")),
-            EstimatedTime = NormalizeOptionalString(GetString(element, "estimatedTime") ?? GetString(element, "estimated-time") ?? GetString(element, "duration")),
+            Summary = WebProjectCatalogTask.NormalizeOptionalString(GetString(element, "summary") ?? GetString(element, "description")),
+            Kind = WebProjectCatalogTask.NormalizeOptionalString(GetString(element, "kind") ?? GetString(element, "type")) ?? "guide",
+            Audience = WebProjectCatalogTask.NormalizeOptionalString(GetString(element, "audience")),
+            EstimatedTime = WebProjectCatalogTask.NormalizeOptionalString(GetString(element, "estimatedTime") ?? GetString(element, "estimated-time") ?? GetString(element, "duration")),
             Order = GetInt(element, "order") ?? order,
             SuiteEntryIds = suiteEntryIds.ToArray(),
             SuiteEntryLabels = suiteEntryIds
@@ -1811,7 +1811,7 @@ internal static partial class WebPipelineRunner
     {
         var ids = new List<string>();
 
-        var scalar = NormalizeOptionalString(
+        var scalar = WebProjectCatalogTask.NormalizeOptionalString(
             GetString(element, "suiteEntryId") ??
             GetString(element, "suite-entry-id") ??
             GetString(element, "project"));
@@ -2177,7 +2177,7 @@ internal static partial class WebPipelineRunner
     }
 
     private static JsonObject BuildProjectApiTemplateTokens(
-        ProjectCatalogEntry project,
+        WebProjectCatalogTask.ProjectCatalogEntry project,
         string slug,
         string name,
         string overviewUrl,
@@ -2185,27 +2185,27 @@ internal static partial class WebPipelineRunner
         string apiUrl,
         string examplesUrl)
     {
-        var sourceUrl = NormalizeOptionalString(GetProjectLink(project, "source"));
+        var sourceUrl = WebProjectCatalogTask.NormalizeOptionalString(GetProjectLink(project, "source"));
         if (string.IsNullOrWhiteSpace(sourceUrl) && !string.IsNullOrWhiteSpace(project.GitHubRepo))
             sourceUrl = $"https://github.com/{project.GitHubRepo.Trim()}";
 
-        var websiteUrl = NormalizeOptionalString(project.ExternalUrl) ??
-                         NormalizeOptionalString(GetProjectLink(project, "website"));
-        var releasesUrl = NormalizeOptionalString(GetProjectLink(project, "releases")) ??
-                          NormalizeOptionalString(project.Metrics?.Release?.LatestUrl);
-        var changelogUrl = NormalizeOptionalString(GetProjectLink(project, "changelog"));
-        if (IsDefaultGitHubChangelogLink(changelogUrl, project.GitHubRepo))
+        var websiteUrl = WebProjectCatalogTask.NormalizeOptionalString(project.ExternalUrl) ??
+                         WebProjectCatalogTask.NormalizeOptionalString(GetProjectLink(project, "website"));
+        var releasesUrl = WebProjectCatalogTask.NormalizeOptionalString(GetProjectLink(project, "releases")) ??
+                          WebProjectCatalogTask.NormalizeOptionalString(project.Metrics?.Release?.LatestUrl);
+        var changelogUrl = WebProjectCatalogTask.NormalizeOptionalString(GetProjectLink(project, "changelog"));
+        if (WebProjectCatalogTask.IsDefaultGitHubChangelogLink(changelogUrl, project.GitHubRepo))
             changelogUrl = null;
-        var downloadsSurfaceVisible = TryGetProjectSurfaceValue(project.Surfaces, "downloads") ?? true;
-        var downloadsUrl = NormalizeOptionalString(GetProjectLink(project, "downloads")) ??
-                           NormalizeOptionalString(GetProjectLink(project, "powerShellGallery")) ??
-                           NormalizeOptionalString(project.Metrics?.PowerShellGallery?.GalleryUrl) ??
-                           NormalizeOptionalString(project.Metrics?.NuGet?.PackageUrl);
+        var downloadsSurfaceVisible = WebProjectCatalogTask.TryGetProjectSurfaceValue(project.Surfaces, "downloads") ?? true;
+        var downloadsUrl = WebProjectCatalogTask.NormalizeOptionalString(GetProjectLink(project, "downloads")) ??
+                           WebProjectCatalogTask.NormalizeOptionalString(GetProjectLink(project, "powerShellGallery")) ??
+                           WebProjectCatalogTask.NormalizeOptionalString(project.Metrics?.PowerShellGallery?.GalleryUrl) ??
+                           WebProjectCatalogTask.NormalizeOptionalString(project.Metrics?.NuGet?.PackageUrl);
         if (!downloadsSurfaceVisible)
             downloadsUrl = null;
 
-        var docsVisible = (TryGetProjectSurfaceValue(project.Surfaces, "docs") ?? false);
-        var examplesVisible = (TryGetProjectSurfaceValue(project.Surfaces, "examples") ?? false);
+        var docsVisible = (WebProjectCatalogTask.TryGetProjectSurfaceValue(project.Surfaces, "docs") ?? false);
+        var examplesVisible = (WebProjectCatalogTask.TryGetProjectSurfaceValue(project.Surfaces, "examples") ?? false);
         var safeDocsUrl = docsVisible ? docsUrl : overviewUrl;
         var safeExamplesUrl = examplesVisible ? examplesUrl : overviewUrl;
         var description = ResolveProjectApiSummary(project, name);
@@ -2214,8 +2214,8 @@ internal static partial class WebPipelineRunner
         var openIssues = FormatProjectMetric(project.Metrics?.GitHub?.OpenIssues);
         var (downloadsLabel, downloadsValue) = ResolveProjectDownloadsPresentation(project);
         var downloads = downloadsSurfaceVisible ? FormatProjectMetric(downloadsValue) : null;
-        var release = NormalizeOptionalString(project.Metrics?.Release?.LatestTag) ?? NormalizeOptionalString(project.Version);
-        var language = NormalizeOptionalString(project.Metrics?.GitHub?.Language);
+        var release = WebProjectCatalogTask.NormalizeOptionalString(project.Metrics?.Release?.LatestTag) ?? WebProjectCatalogTask.NormalizeOptionalString(project.Version);
+        var language = WebProjectCatalogTask.NormalizeOptionalString(project.Metrics?.GitHub?.Language);
         var lastPush = FormatProjectApiDate(project.Metrics?.GitHub?.LastPushedAt);
         var metadataRefresh = FormatProjectApiDate(project.ManifestGeneratedAt);
         var manifestCommit = ShortenProjectCommit(project.ManifestCommit);
@@ -2267,9 +2267,9 @@ internal static partial class WebPipelineRunner
         };
     }
 
-    private static string ResolveProjectKindLabel(ProjectCatalogEntry project)
+    private static string ResolveProjectKindLabel(WebProjectCatalogTask.ProjectCatalogEntry project)
     {
-        var status = NormalizeOptionalString(project.Status)?.ToLowerInvariant();
+        var status = WebProjectCatalogTask.NormalizeOptionalString(project.Status)?.ToLowerInvariant();
         if (string.Equals(status, "deprecated", StringComparison.OrdinalIgnoreCase))
             return "Deprecated";
         if (string.Equals(status, "archived", StringComparison.OrdinalIgnoreCase))
@@ -2277,20 +2277,20 @@ internal static partial class WebPipelineRunner
         return "Project";
     }
 
-    private static string? ResolveProjectApiSummary(ProjectCatalogEntry project, string name)
+    private static string? ResolveProjectApiSummary(WebProjectCatalogTask.ProjectCatalogEntry project, string name)
     {
-        var description = NormalizeOptionalString(project.Description);
+        var description = WebProjectCatalogTask.NormalizeOptionalString(project.Description);
         if (!IsGenericProjectArtifactDescription(description))
             return description;
 
         var routeName = string.IsNullOrWhiteSpace(name) ? "This project" : name.Trim();
-        var language = NormalizeOptionalString(project.Metrics?.GitHub?.Language);
+        var language = WebProjectCatalogTask.NormalizeOptionalString(project.Metrics?.GitHub?.Language);
         var hasPowerShell = !string.IsNullOrWhiteSpace(GetProjectLink(project, "powerShellGallery")) ||
                             !string.IsNullOrWhiteSpace(project.Metrics?.PowerShellGallery?.GalleryUrl) ||
-                            (TryGetProjectSurfaceValue(project.Surfaces, "apiPowerShell") ?? false) ||
+                            (WebProjectCatalogTask.TryGetProjectSurfaceValue(project.Surfaces, "apiPowerShell") ?? false) ||
                             string.Equals(language, "PowerShell", StringComparison.OrdinalIgnoreCase);
         var hasDotNet = !string.IsNullOrWhiteSpace(project.Metrics?.NuGet?.PackageUrl) ||
-                        (TryGetProjectSurfaceValue(project.Surfaces, "apiDotNet") ?? false) ||
+                        (WebProjectCatalogTask.TryGetProjectSurfaceValue(project.Surfaces, "apiDotNet") ?? false) ||
                         string.Equals(language, "C#", StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(language, "F#", StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(language, "VB", StringComparison.OrdinalIgnoreCase);
@@ -2313,7 +2313,7 @@ internal static partial class WebPipelineRunner
                description.Contains("website artifacts for the Evotec multi-project hub", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string? GetProjectLink(ProjectCatalogEntry project, string key)
+    private static string? GetProjectLink(WebProjectCatalogTask.ProjectCatalogEntry project, string key)
     {
         if (project.Links is null || string.IsNullOrWhiteSpace(key))
             return null;
@@ -2321,13 +2321,13 @@ internal static partial class WebPipelineRunner
         foreach (var pair in project.Links)
         {
             if (pair.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
-                return NormalizeOptionalString(pair.Value);
+                return WebProjectCatalogTask.NormalizeOptionalString(pair.Value);
         }
 
         return null;
     }
 
-    private static (string Label, long? Value) ResolveProjectDownloadsPresentation(ProjectCatalogEntry project)
+    private static (string Label, long? Value) ResolveProjectDownloadsPresentation(WebProjectCatalogTask.ProjectCatalogEntry project)
     {
         var total = project.Metrics?.Downloads?.Total > 0 ? project.Metrics.Downloads.Total : 0;
         var powerShellGallery = project.Metrics?.PowerShellGallery?.TotalDownloads > 0 ? project.Metrics.PowerShellGallery.TotalDownloads : 0;
@@ -2362,7 +2362,7 @@ internal static partial class WebPipelineRunner
 
     private static string? FormatProjectApiDate(string? value)
     {
-        value = NormalizeOptionalString(value);
+        value = WebProjectCatalogTask.NormalizeOptionalString(value);
         if (string.IsNullOrWhiteSpace(value))
             return null;
 
@@ -2374,7 +2374,7 @@ internal static partial class WebPipelineRunner
 
     private static string? ShortenProjectCommit(string? value)
     {
-        value = NormalizeOptionalString(value);
+        value = WebProjectCatalogTask.NormalizeOptionalString(value);
         if (string.IsNullOrWhiteSpace(value))
             return null;
 
@@ -2383,7 +2383,7 @@ internal static partial class WebPipelineRunner
 
     private static string EnsureProjectRouteTrailingSlash(string path)
     {
-        var normalized = NormalizeOptionalString(path) ?? "/";
+        var normalized = WebProjectCatalogTask.NormalizeOptionalString(path) ?? "/";
         if (!normalized.StartsWith("/", StringComparison.Ordinal))
             normalized = "/" + normalized;
         return normalized.EndsWith("/", StringComparison.Ordinal) ? normalized : normalized + "/";
@@ -2427,7 +2427,7 @@ internal static partial class WebPipelineRunner
         if (language.RenderAtRoot || (isDefaultLanguage && !localization.PrefixDefaultLanguage))
             return normalizedRoute;
 
-        var prefix = NormalizeOptionalString(language.Prefix) ?? language.Code;
+        var prefix = WebProjectCatalogTask.NormalizeOptionalString(language.Prefix) ?? language.Code;
         if (string.IsNullOrWhiteSpace(prefix))
             return normalizedRoute;
 
@@ -2440,8 +2440,8 @@ internal static partial class WebPipelineRunner
         if (IsAbsoluteHttpUrl(route))
             return route;
 
-        var baseUrl = NormalizeOptionalString(ResolveProjectApiLanguageSpec(siteSpec, targetLanguage)?.BaseUrl) ??
-                      NormalizeOptionalString(siteSpec.BaseUrl);
+        var baseUrl = WebProjectCatalogTask.NormalizeOptionalString(ResolveProjectApiLanguageSpec(siteSpec, targetLanguage)?.BaseUrl) ??
+                      WebProjectCatalogTask.NormalizeOptionalString(siteSpec.BaseUrl);
         if (string.IsNullOrWhiteSpace(baseUrl))
             return route;
 
@@ -2455,8 +2455,8 @@ internal static partial class WebPipelineRunner
         if (siteSpec is null)
             return null;
 
-        return NormalizeOptionalString(ResolveProjectApiLanguageSpec(siteSpec, targetLanguage)?.BaseUrl) ??
-               NormalizeOptionalString(siteSpec.BaseUrl);
+        return WebProjectCatalogTask.NormalizeOptionalString(ResolveProjectApiLanguageSpec(siteSpec, targetLanguage)?.BaseUrl) ??
+               WebProjectCatalogTask.NormalizeOptionalString(siteSpec.BaseUrl);
     }
 
     private static bool ProjectApiCollectionSupportsLanguage(SiteSpec siteSpec, string? collectionName, string? languageCode)
@@ -2477,7 +2477,7 @@ internal static partial class WebPipelineRunner
 
         var normalizedLanguage = ResolveProjectApiLanguageCode(siteSpec, languageCode);
         return configuredLanguages
-            .Select(static value => NormalizeOptionalString(value))
+            .Select(static value => WebProjectCatalogTask.NormalizeOptionalString(value))
             .Where(static value => !string.IsNullOrWhiteSpace(value))
             .Contains(normalizedLanguage, StringComparer.OrdinalIgnoreCase);
     }
@@ -2506,8 +2506,8 @@ internal static partial class WebPipelineRunner
 
     private static string ResolveProjectApiLanguageCode(SiteSpec siteSpec, string? languageCode)
     {
-        return NormalizeOptionalString(languageCode) ??
-               NormalizeOptionalString(siteSpec.Localization?.DefaultLanguage) ??
+        return WebProjectCatalogTask.NormalizeOptionalString(languageCode) ??
+               WebProjectCatalogTask.NormalizeOptionalString(siteSpec.Localization?.DefaultLanguage) ??
                "en";
     }
 
