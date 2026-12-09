@@ -21,8 +21,7 @@ public sealed class ProjectBuildSupportServiceTests
 }
 """);
 
-            var service = new ProjectBuildSupportService(new NullLogger());
-            var config = service.LoadConfig(configPath);
+            var config = ProjectBuildConfigurationLoader.Load(configPath);
 
             Assert.True(config.PublishGitHub);
             Assert.True(config.AlignPackageVersions);
@@ -54,8 +53,7 @@ public sealed class ProjectBuildSupportServiceTests
 }
 """);
 
-            var service = new ProjectBuildSupportService(new NullLogger());
-            var config = service.LoadConfig(configPath);
+            var config = ProjectBuildConfigurationLoader.Load(configPath);
 
             Assert.NotNull(config.VersionTracks);
             Assert.True(config.VersionTracks!.ContainsKey("PowerForge"));
@@ -89,7 +87,7 @@ public sealed class ProjectBuildSupportServiceTests
 }
 """);
 
-            var config = new ProjectBuildSupportService(new NullLogger()).LoadConfig(configPath);
+            var config = ProjectBuildConfigurationLoader.Load(configPath);
             var binding = Assert.Single(config.VersionBindings!);
 
             Assert.Equal("tool.json", binding.Path);
@@ -124,8 +122,7 @@ public sealed class ProjectBuildSupportServiceTests
 }
 """);
 
-            var service = new ProjectBuildSupportService(new NullLogger());
-            var config = service.LoadConfig(configPath);
+            var config = ProjectBuildConfigurationLoader.Load(configPath);
 
             Assert.False(config.PublishNuget);
             Assert.Equal("1.2.X", config.ExpectedVersion);
@@ -149,9 +146,9 @@ public sealed class ProjectBuildSupportServiceTests
             File.WriteAllText(secretPath, " from-file ");
             Environment.SetEnvironmentVariable(envName, "from-env");
 
-            Assert.Equal("from-file", ProjectBuildSupportService.ResolveSecret("inline", secretPath, envName, root.FullName));
-            Assert.Equal("from-env", ProjectBuildSupportService.ResolveSecret("inline", null, envName, root.FullName));
-            Assert.Equal("inline", ProjectBuildSupportService.ResolveSecret("inline", null, null, root.FullName));
+            Assert.Equal("from-file", ProjectBuildConfigurationLoader.ResolveSecret("inline", secretPath, envName, root.FullName));
+            Assert.Equal("from-env", ProjectBuildConfigurationLoader.ResolveSecret("inline", null, envName, root.FullName));
+            Assert.Equal("inline", ProjectBuildConfigurationLoader.ResolveSecret("inline", null, null, root.FullName));
         }
         finally
         {

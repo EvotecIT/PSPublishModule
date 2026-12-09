@@ -114,11 +114,10 @@ public sealed partial class InvokeProjectBuildCommand : PSCmdlet
                     ? interactiveBuffer = new BufferedLogger { IsVerbose = isVerbose }
                     : new CmdletLogger(this, isVerbose);
         var logger = new CmdletWarningLogger(this, outputLogger);
-        var support = new ProjectBuildSupportService(logger);
 
         var configFullPath = ResolveConfigPath(ConfigPath);
         var configDir = Path.GetDirectoryName(configFullPath) ?? SessionState.Path.CurrentFileSystemLocation.Path;
-        var config = support.LoadConfig(configFullPath);
+        var config = ProjectBuildConfigurationLoader.Load(configFullPath);
         var preparation = new ProjectBuildPreparationService(logger).Prepare(
             config,
             configDir,

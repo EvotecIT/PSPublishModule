@@ -59,11 +59,11 @@ internal sealed class ProjectBuildPreparationService
             CreateReleaseZip = !stageNuget && (config.CreateReleaseZip ?? true)
         };
 
-        context.RootPath = ProjectBuildSupportService.ResolveOptionalPath(config.RootPath, configDir) ?? configDir;
-        context.StagingPath = ProjectBuildSupportService.ResolveOptionalPath(config.StagingPath, context.RootPath);
-        context.OutputPath = ProjectBuildSupportService.ResolveOptionalPath(config.OutputPath, context.RootPath);
-        context.ReleaseZipOutputPath = ProjectBuildSupportService.ResolveOptionalPath(config.ReleaseZipOutputPath, context.RootPath);
-        context.PlanOutputPath = ProjectBuildSupportService.ResolveOptionalPath(planPath ?? config.PlanOutputPath, configDir);
+        context.RootPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(config.RootPath, configDir) ?? configDir;
+        context.StagingPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(config.StagingPath, context.RootPath);
+        context.OutputPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(config.OutputPath, context.RootPath);
+        context.ReleaseZipOutputPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(config.ReleaseZipOutputPath, context.RootPath);
+        context.PlanOutputPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(planPath ?? config.PlanOutputPath, configDir);
 
         if (stageNuget && string.IsNullOrWhiteSpace(context.OutputPath) && string.IsNullOrWhiteSpace(context.StagingPath))
             throw new InvalidOperationException("StageNuget requires OutputPath or StagingPath for the signed package asset set.");

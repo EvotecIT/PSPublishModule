@@ -221,7 +221,7 @@ public sealed class ModulePipelineConfigurationService
                 case ConfigurationProjectBuildSegment project when project.Configuration.Enabled:
                 {
                     var configPath = ResolveProjectBuildConfigurationPath(context, project.Configuration);
-                    var configuration = new ProjectBuildSupportService(new NullLogger()).LoadConfig(configPath);
+                    var configuration = ProjectBuildConfigurationLoader.Load(configPath);
                     ProjectBuildConfigurationAdapter.ApplyReference(configuration, project.Configuration);
                     AddPackageArtifactPaths(
                         paths,
@@ -248,17 +248,17 @@ public sealed class ModulePipelineConfigurationService
         string configDirectory,
         string? inlinePathBase)
     {
-        var rootPath = ProjectBuildSupportService.ResolveOptionalPath(
+        var rootPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(
                            configuration.RootPath,
                            inlinePathBase ?? configDirectory)
                        ?? (inlinePathBase ?? configDirectory);
         var outputBase = inlinePathBase ?? rootPath;
-        var stagingPath = ProjectBuildSupportService.ResolveOptionalPath(configuration.StagingPath, outputBase);
-        var outputPath = ProjectBuildSupportService.ResolveOptionalPath(configuration.OutputPath, outputBase)
+        var stagingPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(configuration.StagingPath, outputBase);
+        var outputPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(configuration.OutputPath, outputBase)
                          ?? (!string.IsNullOrWhiteSpace(stagingPath)
                              ? Path.Combine(stagingPath!, "packages")
                              : null);
-        var releaseZipPath = ProjectBuildSupportService.ResolveOptionalPath(configuration.ReleaseZipOutputPath, outputBase)
+        var releaseZipPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(configuration.ReleaseZipOutputPath, outputBase)
                              ?? (!string.IsNullOrWhiteSpace(stagingPath)
                                  ? Path.Combine(stagingPath!, "releases")
                                  : null);

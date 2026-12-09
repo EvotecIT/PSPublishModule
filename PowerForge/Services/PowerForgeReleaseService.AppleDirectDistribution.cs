@@ -14,7 +14,7 @@ internal sealed partial class PowerForgeReleaseService
         AppleReleaseAppState.AssertMutationAllowed(plan, _appleAppStateRoot);
         var result = _notarizeAppleArtifact(new AppleNotarizationRequest
         {
-            ArtifactPath = artifactPath ?? ResolveDirectAppleArtifactPath(app.ExportPath),
+            ArtifactPath = artifactPath ?? AppleAppArchiveService.ResolveDirectAppleArtifactPath(app.ExportPath),
             XcrunExecutable = plan.DirectDistribution.XcrunExecutable,
             DittoExecutable = plan.DirectDistribution.DittoExecutable,
             SpctlExecutable = plan.DirectDistribution.SpctlExecutable,
@@ -35,28 +35,6 @@ internal sealed partial class PowerForgeReleaseService
             Assess = plan.DirectDistribution.Assess
         });
         return result;
-    }
-
-    internal static string ResolveDirectAppleArtifactPath(string exportPath)
-    {
-        if (!Directory.Exists(exportPath))
-            throw new DirectoryNotFoundException($"Apple export path was not found: {exportPath}");
-
-        var artifacts = Directory.EnumerateFileSystemEntries(exportPath)
-            .Where(path =>
-                (Directory.Exists(path) && Path.GetExtension(path).Equals(".app", StringComparison.OrdinalIgnoreCase)) ||
-                (File.Exists(path) &&
-                 (Path.GetExtension(path).Equals(".dmg", StringComparison.OrdinalIgnoreCase) ||
-                  Path.GetExtension(path).Equals(".pkg", StringComparison.OrdinalIgnoreCase) ||
-                  Path.GetExtension(path).Equals(".ipa", StringComparison.OrdinalIgnoreCase))))
-            .ToArray();
-        if (artifacts.Length != 1)
-        {
-            throw new InvalidOperationException(
-                $"Apple export '{exportPath}' must contain exactly one .app, .dmg, .pkg, or .ipa artifact; found {artifacts.Length}.");
-        }
-
-        return Path.GetFullPath(artifacts[0]);
     }
 
     private static string? MapDirectExportOutputPath(

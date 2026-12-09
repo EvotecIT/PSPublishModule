@@ -274,7 +274,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 foreach (IGrouping<string, (string Runtime, string Path)> runtimeGroup in
                          bundleExecutables.GroupBy(entry => entry.Runtime, StringComparer.OrdinalIgnoreCase))
                 {
-                    PowerForgeToolReleaseService.ApplyArchiveExecutablePermissions(
+                    ZipArchiveUnixPermissionPatcher.ApplyArchiveExecutablePermissions(
                         runtimeGroup.Key,
                         outputDir,
                         zipPath!,

@@ -34,7 +34,7 @@ internal sealed class AppleDirectExportSnapshot : IDisposable
 
     internal void BindProducedArtifact(string? producerArtifactPath, string? producerArtifactSha256)
     {
-        var artifactPath = PowerForgeReleaseService.ResolveDirectAppleArtifactPath(ExportPath);
+        var artifactPath = AppleAppArchiveService.ResolveDirectAppleArtifactPath(ExportPath);
         EnsureArtifactWithinExportRoot(artifactPath);
         var artifactSha256 = AppleNotarizationService.ComputeArtifactSha256(artifactPath);
         if (!string.IsNullOrWhiteSpace(producerArtifactPath) &&
@@ -60,7 +60,7 @@ internal sealed class AppleDirectExportSnapshot : IDisposable
     {
         if (string.IsNullOrWhiteSpace(_approvedArtifactPath) || string.IsNullOrWhiteSpace(_approvedArtifactSha256))
             throw new InvalidOperationException("The Developer ID export must be bound immediately after xcodebuild completes before it can be published.");
-        var sourceArtifact = PowerForgeReleaseService.ResolveDirectAppleArtifactPath(ExportPath);
+        var sourceArtifact = AppleAppArchiveService.ResolveDirectAppleArtifactPath(ExportPath);
         EnsureArtifactWithinExportRoot(sourceArtifact);
         var sourceArtifactSha256 = AppleNotarizationService.ComputeArtifactSha256(sourceArtifact);
         if (!sourceArtifact.Equals(

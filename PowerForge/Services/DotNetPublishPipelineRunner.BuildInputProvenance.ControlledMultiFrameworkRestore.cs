@@ -97,7 +97,7 @@ public sealed partial class DotNetPublishPipelineRunner
         // semantics while the assets file is limited to frameworks selected by this build graph.
         // The behavioral provenance tests intentionally guard this SDK integration point.
         arguments.Add("-p:TargetFrameworks=" + EscapeMsBuildPropertyValue(declaredFrameworks));
-        arguments.Add("-p:_TargetFrameworkOverride=" + BuildMsBuildListPropertyValue(frameworks));
+        arguments.Add("-p:_TargetFrameworkOverride=" + MsBuildCommandLine.BuildListPropertyValue(frameworks));
         arguments.Add("-p:_DisableNuGetRestoreTargetFrameworksOverride=true");
         arguments.Add("-p:BuildProjectReferences=false");
         arguments.Add("-p:RestoreRecursive=false");

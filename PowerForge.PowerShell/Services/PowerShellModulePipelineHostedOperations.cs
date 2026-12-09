@@ -110,7 +110,7 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         IGitHubReleaseProgressReporter? gitHubProgress,
         Action<RepositoryPublishDiagnosticException>? uploadFailed,
         Action<string?>? galleryPayloadPrepared)
-        => new ModulePublisher(_logger, _runner).Publish(
+        => new ModulePublisher(_logger, _runner, client: null, gitHubPublisher: new GitHubReleasePublisher(_logger)).Publish(
             publish,
             plan,
             buildResult,

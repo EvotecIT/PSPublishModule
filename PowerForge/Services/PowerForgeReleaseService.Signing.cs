@@ -69,7 +69,7 @@ internal sealed partial class PowerForgeReleaseService
             RecreateArchive(archive.OutputDirectory, archive.ZipPath);
             if (archive.IsLegacy)
             {
-                PowerForgeToolReleaseService.ApplyArchiveExecutablePermissions(
+                ZipArchiveUnixPermissionPatcher.ApplyArchiveExecutablePermissions(
                     archive.Runtime,
                     archive.OutputDirectory,
                     archive.ZipPath,

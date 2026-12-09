@@ -16,7 +16,7 @@ namespace PowerForge;
 /// <summary>
 /// Minimal GitHub Releases client for creating releases and uploading assets.
 /// </summary>
-public sealed partial class GitHubReleasePublisher
+public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
 {
     private readonly ILogger _logger;
     private readonly Action<TimeSpan, CancellationToken> _assetRetryDelay;
@@ -502,7 +502,7 @@ public sealed partial class GitHubReleasePublisher
                     cancellationToken);
             }
 
-            _logger.Info($"Uploading GitHub release asset: {fileName} ({DotNetRepositoryReleaseService.FormatBytes(assetSize)})");
+            _logger.Info($"Uploading GitHub release asset: {fileName} ({OperationDisplay.FormatBytes(assetSize)})");
             ReportAssetProgress(
                 progress,
                 assetPath,
@@ -650,7 +650,7 @@ public sealed partial class GitHubReleasePublisher
                 GitHubReleaseAssetProgressState.Uploaded,
                 assetSize,
                 assetSize);
-            _logger.Success($"Uploaded GitHub release asset: {fileName} in {OperationDisplay.FormatDuration(assetWatch.Elapsed)} ({DotNetRepositoryReleaseService.FormatBytes(assetSize)}).");
+            _logger.Success($"Uploaded GitHub release asset: {fileName} in {OperationDisplay.FormatDuration(assetWatch.Elapsed)} ({OperationDisplay.FormatBytes(assetSize)}).");
         }
 
         if (verifiedAssetIds.Count > 0) {

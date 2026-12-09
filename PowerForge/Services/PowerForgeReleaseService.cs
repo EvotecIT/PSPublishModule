@@ -2443,7 +2443,7 @@ internal sealed partial class PowerForgeReleaseService
                 Path.Combine(Path.GetDirectoryName(projectPath) ?? projectRoot, "project.yml"));
         }
         var isWorkspace = projectPath.EndsWith(".xcworkspace", StringComparison.OrdinalIgnoreCase);
-        var safeName = SanitizeStageEntryName(name).Replace(' ', '-');
+        var safeName = StageEntryNames.Sanitize(name).Replace(' ', '-');
         if (string.IsNullOrWhiteSpace(safeName))
             safeName = "AppleApp";
         var platform = app.Platform;
@@ -4563,7 +4563,7 @@ internal sealed partial class PowerForgeReleaseService
         var repository = string.IsNullOrWhiteSpace(gitHub.Repository)
             ? spec.Packages?.GitHubRepositoryName
             : gitHub.Repository!.Trim();
-        var token = ProjectBuildSupportService.ResolveSecret(
+        var token = ProjectBuildConfigurationLoader.ResolveSecret(
             gitHub.Token,
             gitHub.TokenFilePath,
             gitHub.TokenEnvName,
@@ -6263,7 +6263,7 @@ internal sealed partial class PowerForgeReleaseService
             .Replace("{Framework}", entry.Framework ?? string.Empty)
             .Replace("{Style}", entry.Style ?? string.Empty)
             .Replace("{BundleId}", entry.BundleId ?? string.Empty);
-        name = SanitizeStageEntryName(name);
+        name = StageEntryNames.Sanitize(name);
 
         if (!isDirectory && !string.IsNullOrWhiteSpace(extension) && string.IsNullOrWhiteSpace(Path.GetExtension(name)))
             name += extension;
@@ -6284,20 +6284,6 @@ internal sealed partial class PowerForgeReleaseService
             PowerForgeReleaseAssetCategory.Metadata => options.MetadataNameTemplate,
             _ => options.OtherNameTemplate
         };
-    }
-
-    internal static string SanitizeStageEntryName(string value)
-    {
-        var normalized = value.Trim();
-        if (string.IsNullOrWhiteSpace(normalized))
-            return string.Empty;
-
-        foreach (var invalid in Path.GetInvalidFileNameChars())
-            normalized = normalized.Replace(invalid, '-');
-
-        return normalized
-            .Replace(Path.DirectorySeparatorChar, '-')
-            .Replace(Path.AltDirectorySeparatorChar, '-');
     }
 
     private static void CopyDirectory(string sourceDirectory, string destinationDirectory)

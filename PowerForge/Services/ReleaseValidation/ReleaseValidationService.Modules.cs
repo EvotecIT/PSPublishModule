@@ -40,8 +40,8 @@ public sealed partial class ReleaseValidationService
             root = Directory.CreateDirectory(Path.Combine(workspace.Root, "module")).FullName;
             using var archiveInput = new ArchiveMetadataReadStream(File.OpenRead(input), cancellationToken);
             using var archive = new ZipArchive(archiveInput, ZipArchiveMode.Read);
-            var entries = PowerForgeReleaseArtifactVerifier.ValidateArchiveEntries(archive);
-            PowerForgeReleaseArtifactVerifier.ValidateModuleArchiveBounds(entries);
+            var entries = ReleaseArchiveEntries.ValidateArchiveEntries(archive);
+            ReleaseArchiveEntries.ValidateModuleArchiveBounds(entries);
             archiveInput.CompleteMetadataInspection();
             foreach (var pair in entries)
             {

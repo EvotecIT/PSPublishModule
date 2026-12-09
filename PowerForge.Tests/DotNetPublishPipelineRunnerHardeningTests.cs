@@ -1189,7 +1189,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
             "net10.0-windows");
 
         Assert.Equal(new[] { "win-arm64", "win-x64" }, runtimes);
-        Assert.Equal("\"win-arm64;win-x64\"", DotNetPublishPipelineRunner.BuildMsBuildListPropertyValue(runtimes));
+        Assert.Equal("\"win-arm64;win-x64\"", MsBuildCommandLine.BuildListPropertyValue(runtimes));
     }
 
     [Fact]

@@ -13,9 +13,9 @@ internal sealed class DotNetRepositoryReleasePreparationService
 
         var rootPath = string.IsNullOrWhiteSpace(request.RootPath)
             ? request.CurrentPath
-            : ProjectBuildSupportService.ResolveOptionalPath(request.RootPath, request.CurrentPath)!;
+            : ProjectBuildConfigurationLoader.ResolveOptionalPath(request.RootPath, request.CurrentPath)!;
 
-        var secret = ProjectBuildSupportService.ResolveSecret(
+        var secret = ProjectBuildConfigurationLoader.ResolveSecret(
             request.NugetCredentialSecret,
             request.NugetCredentialSecretFilePath,
             request.NugetCredentialSecretEnvName,
@@ -28,7 +28,7 @@ internal sealed class DotNetRepositoryReleasePreparationService
             }
             : null;
 
-        var publishApiKey = ProjectBuildSupportService.ResolveSecret(
+        var publishApiKey = ProjectBuildConfigurationLoader.ResolveSecret(
             request.PublishApiKey,
             request.PublishApiKeyFilePath,
             request.PublishApiKeyEnvName,
@@ -57,7 +57,7 @@ internal sealed class DotNetRepositoryReleasePreparationService
                 VersionSourceCredential = credential,
                 IncludePrerelease = request.IncludePrerelease,
                 Configuration = string.IsNullOrWhiteSpace(request.Configuration) ? "Release" : request.Configuration,
-                OutputPath = ProjectBuildSupportService.ResolveOptionalPath(request.OutputPath, rootPath),
+                OutputPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(request.OutputPath, rootPath),
                 CertificateThumbprint = request.CertificateThumbprint,
                 CertificateStore = mappedStore,
                 TimeStampServer = request.TimeStampServer,

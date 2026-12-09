@@ -387,7 +387,7 @@ internal sealed partial class StoreSubmissionService : IDisposable
             if (configured.Length > 0)
                 throw new InvalidOperationException("Define DesktopPackages or DesktopPackagesPath, not both.");
             var path = Path.GetFullPath(Path.Combine(baseDirectory, target.DesktopPackagesPath!));
-            configured = JsonSerializer.Deserialize(File.ReadAllText(path), ReleaseCatalogJsonContext.Default.StoreSubmissionDesktopPackageArray)
+            configured = JsonSerializer.Deserialize(File.ReadAllText(path), StoreSubmissionJsonContext.Default.StoreSubmissionDesktopPackageArray)
                 ?? throw new InvalidOperationException("DesktopPackagesPath must contain a JSON package array.");
         }
         var packages = configured

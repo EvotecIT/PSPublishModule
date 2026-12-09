@@ -113,7 +113,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 Assert.False(controlMode.HasFlag(UnixFileMode.UserExecute));
             }
 
-            PowerForgeToolReleaseService.ApplyArchiveExecutablePermissions(
+            ZipArchiveUnixPermissionPatcher.ApplyArchiveExecutablePermissions(
                 "osx-arm64",
                 outputRoot,
                 archivePath,

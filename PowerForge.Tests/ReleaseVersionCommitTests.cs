@@ -421,7 +421,7 @@ public sealed class ReleaseVersionCommitTests
 
         using var repo = GitFixture.Create();
         repo.Write("project.build.json", "{ \"CommitVersionChanges\": \"commit\" }");
-        var project = new ProjectBuildSupportService(new RecordingLogger()).LoadConfig(Path.Combine(repo.Root, "project.build.json"));
+        var project = ProjectBuildConfigurationLoader.Load(Path.Combine(repo.Root, "project.build.json"));
         Assert.Equal(ReleaseVersionCommitMode.Commit, project.CommitVersionChanges);
     }
 

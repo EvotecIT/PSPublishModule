@@ -155,7 +155,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 .Select(value => value.Trim())
                 .Where(value => value.Length > 0)
                 .ToArray();
-            args.Add($"/p:RuntimeIdentifiers={BuildMsBuildListPropertyValue(configuredRuntimes)}");
+            args.Add($"/p:RuntimeIdentifiers={MsBuildCommandLine.BuildListPropertyValue(configuredRuntimes)}");
         }
         else
         {
@@ -163,7 +163,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (runtimeIdentifiers.Length <= 1)
                 args.AddRange(new[] { "-r", runtime });
             else
-                args.Add($"/p:RuntimeIdentifiers={BuildMsBuildListPropertyValue(runtimeIdentifiers)}");
+                args.Add($"/p:RuntimeIdentifiers={MsBuildCommandLine.BuildListPropertyValue(runtimeIdentifiers)}");
         }
         args.Add("--disable-build-servers");
         args.AddRange(BuildMsBuildPropertyArgs(properties));
@@ -218,11 +218,6 @@ public sealed partial class DotNetPublishPipelineRunner
 
         return true;
     }
-
-    internal static string BuildMsBuildListPropertyValue(IEnumerable<string> values)
-        => $"\"{string.Join(";", (values ?? Array.Empty<string>())
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Select(value => value.Trim()))}\"";
 
     private static bool IsPortableStyle(DotNetPublishStyle style)
     {

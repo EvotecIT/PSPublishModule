@@ -91,8 +91,8 @@ internal sealed partial class PowerForgeReleaseService
         using var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
         if (archive.Entries.Any(entry => entry.FullName.IndexOf('\\') >= 0))
             throw new InvalidDataException($"Native PowerForge archive paths must use forward slashes: {path}");
-        var entries = PowerForgeReleaseArtifactVerifier.ValidateArchiveEntries(archive);
-        PowerForgeReleaseArtifactVerifier.ValidateModuleArchiveBounds(entries);
+        var entries = ReleaseArchiveEntries.ValidateArchiveEntries(archive);
+        ReleaseArchiveEntries.ValidateModuleArchiveBounds(entries);
         var launcher = GetPowerForgeArchiveEntry(archive, "powerforge" + suffix);
         var companion = GetPowerForgeArchiveEntry(archive, "full/powerforge-full" + suffix);
         var implementation = GetPowerForgeArchiveEntry(archive, "full/PowerForge.Cli.dll");
@@ -437,7 +437,7 @@ internal sealed partial class PowerForgeReleaseService
 
     private static string ComputePowerForgeCompanionPayloadSha256(ZipArchive archive)
     {
-        var files = PowerForgeReleaseArtifactVerifier.ValidateArchiveEntries(archive)
+        var files = ReleaseArchiveEntries.ValidateArchiveEntries(archive)
             .Where(entry => entry.Key.StartsWith("full/", StringComparison.Ordinal))
             .OrderBy(entry => entry.Key, StringComparer.Ordinal);
         var payload = new StringBuilder();
