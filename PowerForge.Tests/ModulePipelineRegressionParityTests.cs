@@ -1070,40 +1070,13 @@ public sealed class ModulePipelineRegressionParityTests
     private static bool InvokeAreRequiredModuleDraftListsEquivalent(
         (string ModuleName, string? ModuleVersion, string? MinimumVersion, string? RequiredVersion, string? Guid)[] left,
         (string ModuleName, string? ModuleVersion, string? MinimumVersion, string? RequiredVersion, string? Guid)[] right)
-    {
-        var runnerType = typeof(ModulePipelineRunner);
-        var draftType = runnerType.GetNestedType("RequiredModuleDraft", BindingFlags.NonPublic);
-        Assert.True(draftType is not null, "RequiredModuleDraft nested type may have changed.");
+        => ModuleDependencyResolver.AreRequiredModuleDraftListsEquivalent(CreateDrafts(left), CreateDrafts(right));
 
-        var method = typeof(ModuleDependencyResolver).GetMethod("AreRequiredModuleDraftListsEquivalent", BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.True(method is not null, "AreRequiredModuleDraftListsEquivalent method signature may have changed.");
-
-        var leftArray = CreateDraftArray(draftType!, left);
-        var rightArray = CreateDraftArray(draftType!, right);
-
-        return (bool)method!.Invoke(null, new object?[] { leftArray, rightArray })!;
-    }
-
-    private static Array CreateDraftArray(
-        Type draftType,
+    private static RequiredModuleDraft[] CreateDrafts(
         (string ModuleName, string? ModuleVersion, string? MinimumVersion, string? RequiredVersion, string? Guid)[] items)
-    {
-        var result = Array.CreateInstance(draftType, items.Length);
-        for (var i = 0; i < items.Length; i++)
-        {
-            var entry = items[i];
-            var instance = Activator.CreateInstance(
-                draftType,
-                entry.ModuleName,
-                entry.ModuleVersion,
-                entry.MinimumVersion,
-                entry.RequiredVersion,
-                entry.Guid);
-            result.SetValue(instance, i);
-        }
-
-        return result;
-    }
+        => items
+            .Select(static entry => new RequiredModuleDraft(entry.ModuleName, entry.ModuleVersion, entry.MinimumVersion, entry.RequiredVersion, entry.Guid))
+            .ToArray();
 
     private sealed class InstalledMetadataProvider : IModuleDependencyMetadataProvider
     {

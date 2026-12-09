@@ -23,7 +23,7 @@ internal sealed partial class ModuleDependencyResolver
         => HasAutoRequiredModules((drafts ?? Array.Empty<RequiredModuleDraft>())
             .Where(static draft => draft?.VersionSource != ModuleDependencyVersionSource.Installed));
 
-    private static bool AreRequiredModuleDraftListsEquivalent(
+    internal static bool AreRequiredModuleDraftListsEquivalent(
         IReadOnlyList<RequiredModuleDraft> left,
         IReadOnlyList<RequiredModuleDraft> right)
         => RequiredModuleResolutionEngine.AreDraftListsEquivalent(
