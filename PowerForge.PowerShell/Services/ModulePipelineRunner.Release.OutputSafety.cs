@@ -32,7 +32,7 @@ public sealed partial class ModulePipelineRunner
                                      string.Equals(
                                          overlap.Value.Prior.Path,
                                          overlap.Value.Current.Path,
-                                         GetPathComparison(overlap.Value.Prior.Path, overlap.Value.Current.Path));
+                                         ModulePipelinePaths.GetPathComparison(overlap.Value.Prior.Path, overlap.Value.Current.Path));
                 conflicts.Add(sameZipOutput
                     ? $"Artefacts '{prior.Artefact.ArtefactType}' and '{current.Artefact.ArtefactType}' resolve to the same zip output file '{overlap.Value.Prior.Path}'. Configure a unique Path or ArtefactName for each enabled packed artefact."
                     : $"Artefacts '{prior.Artefact.ArtefactType}' and '{current.Artefact.ArtefactType}' have overlapping destructive outputs: " +
@@ -127,25 +127,25 @@ public sealed partial class ModulePipelineRunner
         if (left.Kind == ArtefactDestructivePathKind.DirectoryTree &&
             right.Kind == ArtefactDestructivePathKind.DirectoryTree)
         {
-            return DoPathsOverlap(left.Path, right.Path);
+            return ModulePipelinePaths.DoPathsOverlap(left.Path, right.Path);
         }
 
         if (left.Kind == ArtefactDestructivePathKind.DirectoryTree &&
             right.Kind == ArtefactDestructivePathKind.ExactFile)
         {
-            return IsSameOrChildPath(left.Path, right.Path);
+            return ModulePipelinePaths.IsSameOrChildPath(left.Path, right.Path);
         }
 
         if (left.Kind == ArtefactDestructivePathKind.ExactFile &&
             right.Kind == ArtefactDestructivePathKind.DirectoryTree)
         {
-            return IsSameOrChildPath(right.Path, left.Path);
+            return ModulePipelinePaths.IsSameOrChildPath(right.Path, left.Path);
         }
 
         if (left.Kind == ArtefactDestructivePathKind.ExactFile &&
             right.Kind == ArtefactDestructivePathKind.ExactFile)
         {
-            return string.Equals(left.Path, right.Path, GetPathComparison(left.Path, right.Path));
+            return string.Equals(left.Path, right.Path, ModulePipelinePaths.GetPathComparison(left.Path, right.Path));
         }
 
         if (left.Kind == ArtefactDestructivePathKind.DirectChildNonZipFiles &&
@@ -163,13 +163,13 @@ public sealed partial class ModulePipelineRunner
         if (left.Kind == ArtefactDestructivePathKind.DirectChildNonZipFiles &&
             right.Kind == ArtefactDestructivePathKind.DirectoryTree)
         {
-            return string.Equals(left.Path, right.Path, GetPathComparison(left.Path, right.Path));
+            return string.Equals(left.Path, right.Path, ModulePipelinePaths.GetPathComparison(left.Path, right.Path));
         }
 
         if (left.Kind == ArtefactDestructivePathKind.DirectoryTree &&
             right.Kind == ArtefactDestructivePathKind.DirectChildNonZipFiles)
         {
-            return string.Equals(left.Path, right.Path, GetPathComparison(left.Path, right.Path));
+            return string.Equals(left.Path, right.Path, ModulePipelinePaths.GetPathComparison(left.Path, right.Path));
         }
 
         return false;

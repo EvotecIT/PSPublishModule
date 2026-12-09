@@ -197,7 +197,7 @@ public sealed partial class ModulePipelineRunner
             {
                 if (!string.IsNullOrWhiteSpace(installPackagePath))
                 {
-                    try { DeleteDirectoryWithRetries(installPackagePath); }
+                    try { ModuleFileSystemRetries.DeleteDirectoryWithRetries(installPackagePath); }
                     catch (Exception ex) { _logger.Warn($"Failed to delete install package folder: {ex.Message}"); }
                 }
             }

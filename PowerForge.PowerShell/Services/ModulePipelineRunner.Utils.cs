@@ -10,57 +10,6 @@ namespace PowerForge;
 
 public sealed partial class ModulePipelineRunner
 {
-    private static void DeleteDirectoryWithRetries(string? path, int maxAttempts = 15, int initialDelayMs = 250)
-    {
-        if (path is null) return;
-        var trimmed = path.Trim().Trim('"');
-        if (trimmed.Length == 0) return;
-
-        var full = Path.GetFullPath(trimmed);
-        if (!Directory.Exists(full)) return;
-
-        maxAttempts = Math.Max(1, maxAttempts);
-        initialDelayMs = Math.Max(0, initialDelayMs);
-
-        Exception? last = null;
-        var delayMs = initialDelayMs;
-        for (var attempt = 1; attempt <= maxAttempts; attempt++)
-        {
-            try
-            {
-                Directory.Delete(full, recursive: true);
-                return;
-            }
-            catch (IOException ex)
-            {
-                last = ex;
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                last = ex;
-            }
-
-            if (attempt >= maxAttempts)
-                throw last ?? new IOException("Failed to delete directory.");
-
-            // If the directory contains assemblies loaded in a collectible ALC, forcing GC helps release file locks.
-            try
-            {
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                GC.Collect();
-            }
-            catch
-            {
-                // best effort only
-            }
-
-            if (delayMs > 0)
-                System.Threading.Thread.Sleep(delayMs);
-
-            delayMs = delayMs <= 0 ? 0 : Math.Min(delayMs * 2, 5000);
-        }
-    }
 
     private void SyncGeneratedDocumentationToProjectRoot(ModulePipelinePlan plan, DocumentationBuildResult documentationResult)
     {
@@ -79,8 +28,8 @@ public sealed partial class ModulePipelineRunner
             return;
         }
 
-        var targetDocs = ResolvePath(projectRoot, plan.Documentation.Path);     
-        var targetReadme = ResolvePath(projectRoot, plan.Documentation.PathReadme, optional: true);
+        var targetDocs = ModulePipelinePaths.ResolvePath(projectRoot, plan.Documentation.Path);     
+        var targetReadme = ModulePipelinePaths.ResolvePath(projectRoot, plan.Documentation.PathReadme, optional: true);
 
         var fullTargetDocs = Path.GetFullPath(targetDocs).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var fullProjectRoot = projectRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -88,10 +37,10 @@ public sealed partial class ModulePipelineRunner
             throw new InvalidOperationException("Documentation.Path resolves to the project root. Refusing to sync documentation to avoid overwriting project files. Set Documentation.Path to a folder (e.g. 'Docs').");
 
         var fullSourceDocs = Path.GetFullPath(sourceDocs).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (!SamePath(fullSourceDocs, fullTargetDocs))
+        if (!ModulePipelinePaths.SamePath(fullSourceDocs, fullTargetDocs))
         {
             PruneStaleGeneratedMarkdown(sourceDocs, fullTargetDocs);
-            DirectoryCopy(sourceDocs, fullTargetDocs);
+            ModulePipelinePaths.DirectoryCopy(sourceDocs, fullTargetDocs);
         }
 
         if (!string.IsNullOrWhiteSpace(documentationResult.ReadmePath) &&
@@ -101,7 +50,7 @@ public sealed partial class ModulePipelineRunner
             var destDir = Path.GetDirectoryName(Path.GetFullPath(targetReadme));
             if (!string.IsNullOrWhiteSpace(destDir))
                 Directory.CreateDirectory(destDir);
-            if (!SamePath(documentationResult.ReadmePath, targetReadme))
+            if (!ModulePipelinePaths.SamePath(documentationResult.ReadmePath, targetReadme))
                 File.Copy(documentationResult.ReadmePath, targetReadme, overwrite: true);
         }
 
@@ -129,7 +78,7 @@ public sealed partial class ModulePipelineRunner
             {
                 var relativeHelpPath = string.IsNullOrWhiteSpace(stagingRoot)
                     ? Path.GetFileName(sourceHelpFile)
-                    : GetRelativePath(stagingRoot, sourceHelpFile);
+                    : ModulePipelinePaths.GetRelativePath(stagingRoot, sourceHelpFile);
                 var targetHelpFile = Path.Combine(projectRoot, relativeHelpPath);
                 var targetHelpDirectory = Path.GetDirectoryName(targetHelpFile);
                 if (!string.IsNullOrWhiteSpace(targetHelpDirectory) &&
@@ -144,7 +93,7 @@ public sealed partial class ModulePipelineRunner
                 if (DocumentationExternalHelpAliasWriter.IsGeneratedAlias(sourceHelpFile) &&
                     !DocumentationExternalHelpAliasWriter.CanWriteGeneratedAlias(targetHelpFile, plan.ModuleName))
                     continue;
-                if (!SamePath(sourceHelpFile, targetHelpFile))
+                if (!ModulePipelinePaths.SamePath(sourceHelpFile, targetHelpFile))
                     File.Copy(sourceHelpFile, targetHelpFile, overwrite: true);
             }
         }
@@ -181,13 +130,13 @@ public sealed partial class ModulePipelineRunner
             var fullProjectRoot = Path.GetFullPath(projectRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             var fullPath = Path.GetFullPath(Path.IsPathRooted(value) ? value : Path.Combine(fullProjectRoot, value))
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            if (rejectProjectRoot && SamePath(fullProjectRoot, fullPath))
+            if (rejectProjectRoot && ModulePipelinePaths.SamePath(fullProjectRoot, fullPath))
                 throw new InvalidOperationException("Documentation.Path resolves to the project root. Refusing to build documentation to avoid overwriting project files. Set Documentation.Path to a folder (e.g. 'Docs').");
 
-            if (!Path.IsPathRooted(value) || !IsSameOrChildPath(fullProjectRoot, fullPath))
+            if (!Path.IsPathRooted(value) || !ModulePipelinePaths.IsSameOrChildPath(fullProjectRoot, fullPath))
                 return value;
 
-            return GetRelativePathFromDirectory(fullProjectRoot, fullPath);
+            return ModulePipelinePaths.GetRelativePathFromDirectory(fullProjectRoot, fullPath);
         }
         catch (InvalidOperationException)
         {
@@ -197,30 +146,6 @@ public sealed partial class ModulePipelineRunner
         {
             return value;
         }
-    }
-
-    private static string GetRelativePathFromDirectory(string root, string path)
-    {
-        if (SamePath(root, path))
-            return ".";
-
-        var rootUri = new Uri(EnsureTrailingSeparator(root));
-        var pathUri = new Uri(path);
-        var relative = Uri.UnescapeDataString(rootUri.MakeRelativeUri(pathUri).ToString())
-            .Replace('/', Path.DirectorySeparatorChar);
-
-        return string.IsNullOrWhiteSpace(relative) ? "." : relative;
-    }
-
-    private static string EnsureTrailingSeparator(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-            return path;
-
-        return path.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ||
-               path.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal)
-            ? path
-            : path + Path.DirectorySeparatorChar;
     }
 
     private void PruneStaleGeneratedMarkdown(string sourceDocs, string targetDocs)
@@ -233,12 +158,12 @@ public sealed partial class ModulePipelineRunner
 
         var sourceFiles = new HashSet<string>(
             Directory.EnumerateFiles(source, "*.md", SearchOption.AllDirectories)
-                .Select(file => GetRelativePath(source, file)),
+                .Select(file => ModulePipelinePaths.GetRelativePath(source, file)),
             StringComparer.OrdinalIgnoreCase);
 
         foreach (var file in Directory.EnumerateFiles(target, "*.md", SearchOption.AllDirectories))
         {
-            var relativePath = GetRelativePath(target, file);
+            var relativePath = ModulePipelinePaths.GetRelativePath(target, file);
             if (sourceFiles.Contains(relativePath))
                 continue;
             if (!IsGeneratedDocumentationMarkdown(file))
@@ -254,7 +179,7 @@ public sealed partial class ModulePipelineRunner
             }
         }
 
-        RemoveEmptyDirectories(target);
+        ModulePipelinePaths.RemoveEmptyDirectories(target);
     }
 
     private static bool IsGeneratedDocumentationMarkdown(string path)
@@ -284,78 +209,5 @@ public sealed partial class ModulePipelineRunner
         var buffer = new char[2048];
         var read = reader.Read(buffer, 0, buffer.Length);
         return new string(buffer, 0, read);
-    }
-
-    private static void RemoveEmptyDirectories(string root)
-    {
-        if (!Directory.Exists(root))
-            return;
-
-        foreach (var directory in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories)
-                     .OrderByDescending(static path => path.Length))
-        {
-            if (Directory.EnumerateFileSystemEntries(directory).Any())
-                continue;
-
-            Directory.Delete(directory);
-        }
-    }
-
-    private static bool SamePath(string left, string right)
-        => string.Equals(
-            Path.GetFullPath(left).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            Path.GetFullPath(right).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            StringComparison.OrdinalIgnoreCase);
-
-    private static string GetRelativePath(string root, string file)
-    {
-        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var fullFile = Path.GetFullPath(file);
-        var prefix = fullRoot + Path.DirectorySeparatorChar;
-
-        return fullFile.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-            ? fullFile.Substring(prefix.Length)
-            : Path.GetFileName(fullFile) ?? fullFile;
-    }
-
-    private static string ResolvePath(string baseDir, string path, bool optional = false)
-    {
-        var p = (path ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(p)) return optional ? string.Empty : Path.GetFullPath(baseDir);
-        if (Path.IsPathRooted(p)) return Path.GetFullPath(p);
-        return Path.GetFullPath(Path.Combine(baseDir, p));
-    }
-
-    private static void DirectoryCopy(string sourceDir, string destDir)
-    {
-        var source = Path.GetFullPath(sourceDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var dest = Path.GetFullPath(destDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-        if (!Directory.Exists(source))
-            throw new DirectoryNotFoundException($"Source directory not found: {source}");
-
-        Directory.CreateDirectory(dest);
-
-        var sourcePrefix = source + Path.DirectorySeparatorChar;
-        foreach (var dir in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
-        {
-            var full = Path.GetFullPath(dir);
-            var rel = full.StartsWith(sourcePrefix, StringComparison.OrdinalIgnoreCase)
-                ? full.Substring(sourcePrefix.Length)
-                : Path.GetFileName(full) ?? full;
-            Directory.CreateDirectory(Path.Combine(dest, rel));
-        }
-
-        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            var full = Path.GetFullPath(file);
-            var rel = full.StartsWith(sourcePrefix, StringComparison.OrdinalIgnoreCase)
-                ? full.Substring(sourcePrefix.Length)
-                : Path.GetFileName(full) ?? full;
-
-            var target = Path.Combine(dest, rel);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(full, target, overwrite: true);
-        }
     }
 }

@@ -23,7 +23,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
 
             var attempts = 0;
             var delays = new List<int>();
-            ModulePipelineRunner.MoveDirectoryWithRetries(
+            ModuleFileSystemRetries.MoveDirectoryWithRetries(
                 sourcePath,
                 destinationPath,
                 "Payload promotion failed.",
@@ -57,7 +57,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
         var attempts = 0;
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            ModulePipelineRunner.MoveDirectoryWithRetries(
+            ModuleFileSystemRetries.MoveDirectoryWithRetries(
                 sourcePath,
                 destinationPath,
                 "No remote publish attempt began; retry the checkpoint safely.",
@@ -84,7 +84,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
         var attempts = 0;
         var delays = new List<int>();
 
-        ModulePipelineRunner.RunFileSystemOperationWithRetries(
+        ModuleFileSystemRetries.RunFileSystemOperationWithRetries(
             operation: () =>
             {
                 attempts++;
@@ -107,7 +107,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
         var cleanup = new UnauthorizedAccessException("Persistent scanner lock.");
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            ModulePipelineRunner.CleanupTemporaryPath(
+            ModuleFileSystemRetries.CleanupTemporaryPath(
                 "payload.tmp",
                 primary,
                 () => throw cleanup));

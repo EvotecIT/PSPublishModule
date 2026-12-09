@@ -18,7 +18,7 @@ public sealed partial class ModulePipelineRunner
 
         try
         {
-            var reportPath = BuildArtefactsReportPath(
+            var reportPath = ModulePipelinePaths.BuildArtefactsReportPath(
                 plan.ProjectRoot,
                 reportFileName: null,
                 fallbackFileName: Path.Combine("Reports", "TypeAccelerators.Core.txt"));

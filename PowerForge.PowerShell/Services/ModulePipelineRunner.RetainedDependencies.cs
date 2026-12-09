@@ -59,7 +59,7 @@ public sealed partial class ModulePipelineRunner
             foreach (string reference in references)
             {
                 string? path = ResolveManifestScriptPath(Path.GetDirectoryName(manifest)!, reference);
-                if (path is null || !IsSameOrChildPath(result.StagingPath, path) || !File.Exists(path))
+                if (path is null || !ModulePipelinePaths.IsSameOrChildPath(result.StagingPath, path) || !File.Exists(path))
                     return Array.Empty<string>();
                 if (PathComparison.FileSystemAware.Equals(path, mergedRootPath) || visited.Contains(path))
                     continue;

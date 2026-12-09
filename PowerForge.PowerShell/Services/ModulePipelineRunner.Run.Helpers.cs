@@ -291,7 +291,7 @@ public sealed partial class ModulePipelineRunner
             documentationResult.Succeeded &&
             plan.Documentation is not null)
         {
-            var docsPath = ResolvePath(plan.ProjectRoot, plan.Documentation.Path);
+            var docsPath = ModulePipelinePaths.ResolvePath(plan.ProjectRoot, plan.Documentation.Path);
             notes.Add(new ModuleOwnerNote(
                 "Documentation",
                 ModuleOwnerNoteSeverity.Info,

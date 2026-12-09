@@ -61,7 +61,7 @@ public sealed partial class ModulePipelineRunner
         if (string.IsNullOrWhiteSpace(cfg.Path))
             throw new InvalidOperationException("XcodeProjectVersion.Path is required.");
 
-        var projectPath = ResolvePath(plan.ProjectRoot, cfg.Path);
+        var projectPath = ModulePipelinePaths.ResolvePath(plan.ProjectRoot, cfg.Path);
         var marketingVersion = cfg.UseResolvedVersion
             ? plan.ResolvedVersion
             : cfg.MarketingVersion;
@@ -91,7 +91,7 @@ public sealed partial class ModulePipelineRunner
         if (string.IsNullOrWhiteSpace(cfg.ProjectPath))
             throw new InvalidOperationException("AppleApp.ProjectPath is required.");
 
-        var projectPath = ResolvePath(plan.ProjectRoot, cfg.ProjectPath);
+        var projectPath = ModulePipelinePaths.ResolvePath(plan.ProjectRoot, cfg.ProjectPath);
         var marketingVersion = cfg.UseResolvedVersion
             ? plan.ResolvedVersion
             : cfg.MarketingVersion;

@@ -83,7 +83,7 @@ public sealed partial class ModulePipelineRunner
             ArtefactModuleEntry? externalModule = artefact.Modules.FirstOrDefault(module =>
                 module is not null &&
                 !string.IsNullOrWhiteSpace(module.Path) &&
-                !IsSameOrChildPath(outputRoot, module.Path));
+                !ModulePipelinePaths.IsSameOrChildPath(outputRoot, module.Path));
             if (externalModule is null)
                 continue;
 
@@ -343,7 +343,7 @@ public sealed partial class ModulePipelineRunner
             {
                 try
                 {
-                    DeleteDirectoryWithRetries(cachePath);
+                    ModuleFileSystemRetries.DeleteDirectoryWithRetries(cachePath);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -352,7 +352,7 @@ public sealed partial class ModulePipelineRunner
                         ex);
                 }
             }
-            MoveDirectoryWithRetries(
+            ModuleFileSystemRetries.MoveDirectoryWithRetries(
                 temporaryPath,
                 cachePath,
                 PayloadCachePromotionFailure);
@@ -366,10 +366,10 @@ public sealed partial class ModulePipelineRunner
         {
             if (Directory.Exists(temporaryPath))
             {
-                CleanupTemporaryPath(
+                ModuleFileSystemRetries.CleanupTemporaryPath(
                     temporaryPath,
                     operationFailure,
-                    () => DeleteDirectoryWithRetries(temporaryPath));
+                    () => ModuleFileSystemRetries.DeleteDirectoryWithRetries(temporaryPath));
             }
         }
     }
@@ -595,7 +595,7 @@ public sealed partial class ModulePipelineRunner
             {
                 try
                 {
-                    DeleteDirectoryWithRetries(destinationPath);
+                    ModuleFileSystemRetries.DeleteDirectoryWithRetries(destinationPath);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -604,7 +604,7 @@ public sealed partial class ModulePipelineRunner
                         ex);
                 }
             }
-            MoveDirectoryWithRetries(
+            ModuleFileSystemRetries.MoveDirectoryWithRetries(
                 temporaryPath,
                 destinationPath,
                 PayloadRestoreFailure);
@@ -618,10 +618,10 @@ public sealed partial class ModulePipelineRunner
         {
             if (Directory.Exists(temporaryPath))
             {
-                CleanupTemporaryPath(
+                ModuleFileSystemRetries.CleanupTemporaryPath(
                     temporaryPath,
                     operationFailure,
-                    () => DeleteDirectoryWithRetries(temporaryPath));
+                    () => ModuleFileSystemRetries.DeleteDirectoryWithRetries(temporaryPath));
             }
         }
     }
@@ -641,18 +641,18 @@ public sealed partial class ModulePipelineRunner
         Exception? operationFailure = null;
         try
         {
-            RunFileSystemOperationWithRetries(
+            ModuleFileSystemRetries.RunFileSystemOperationWithRetries(
                 () => File.Copy(sourcePath, temporaryPath, overwrite: true),
                 PayloadRestoreFailure,
                 $"copying cached file '{sourcePath}' to temporary path '{temporaryPath}'");
             if (File.Exists(destinationPath))
             {
-                RunFileSystemOperationWithRetries(
+                ModuleFileSystemRetries.RunFileSystemOperationWithRetries(
                     () => File.Delete(destinationPath),
                     PayloadRestoreFailure,
                     $"deleting previous destination file '{destinationPath}'");
             }
-            RunFileSystemOperationWithRetries(
+            ModuleFileSystemRetries.RunFileSystemOperationWithRetries(
                 () => File.Move(temporaryPath, destinationPath),
                 PayloadRestoreFailure,
                 $"moving temporary file '{temporaryPath}' to '{destinationPath}'");
@@ -666,10 +666,10 @@ public sealed partial class ModulePipelineRunner
         {
             if (File.Exists(temporaryPath))
             {
-                CleanupTemporaryPath(
+                ModuleFileSystemRetries.CleanupTemporaryPath(
                     temporaryPath,
                     operationFailure,
-                    () => RunFileSystemOperationWithRetries(
+                    () => ModuleFileSystemRetries.RunFileSystemOperationWithRetries(
                         () => File.Delete(temporaryPath),
                         PayloadRestoreFailure,
                         $"deleting temporary file '{temporaryPath}'"));

@@ -148,7 +148,7 @@ public sealed partial class ModulePipelineRunner
                 {
                     var expectedFiles = new HashSet<string>(state.FinalizedLooseArtefactFileInventories.Values
                         .SelectMany(static inventory => inventory)
-                        .Where(file => IsSameOrChildPath(path, file)), PowerShellCompilationPathSafety.PathComparer);
+                        .Where(file => ModulePipelinePaths.IsSameOrChildPath(path, file)), PowerShellCompilationPathSafety.PathComparer);
                     var actualFiles = new HashSet<string>(Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)
                         .Select(Path.GetFullPath), PowerShellCompilationPathSafety.PathComparer);
                     if (!expectedFiles.SetEquals(actualFiles))
@@ -156,7 +156,7 @@ public sealed partial class ModulePipelineRunner
 
                     var expectedDirectories = new HashSet<string>(state.FinalizedLooseArtefactDirectoryInventories.Values
                         .SelectMany(static inventory => inventory)
-                        .Where(directory => IsSameOrChildPath(path, directory) &&
+                        .Where(directory => ModulePipelinePaths.IsSameOrChildPath(path, directory) &&
                                             !PowerShellCompilationPathSafety.PathComparer.Equals(path, directory)),
                         PowerShellCompilationPathSafety.PathComparer);
                     var actualDirectories = new HashSet<string>(Directory.EnumerateDirectories(path, "*", SearchOption.AllDirectories)
@@ -199,8 +199,8 @@ public sealed partial class ModulePipelineRunner
         foreach (string root in ModuleInstaller.ResolveDestinationRoots(installRoots))
         {
             string installedModuleParent = Path.GetFullPath(Path.Combine(root, moduleName));
-            if (ownedPaths.Any(path => IsSameOrChildPath(path, installedModuleParent) ||
-                                       IsSameOrChildPath(installedModuleParent, path)))
+            if (ownedPaths.Any(path => ModulePipelinePaths.IsSameOrChildPath(path, installedModuleParent) ||
+                                       ModulePipelinePaths.IsSameOrChildPath(installedModuleParent, path)))
                 throw new InvalidOperationException(
                     $"Install root '{root}' overlaps a finalized artefact output. Choose a sibling install root.");
         }

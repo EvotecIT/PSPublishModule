@@ -387,7 +387,7 @@ public sealed partial class ModulePipelineRunner
             .Where(static action =>
                 action?.Configuration is { Enabled: true } configuration &&
                 !string.IsNullOrWhiteSpace(configuration.FilePath))
-            .Select(action => ResolvePath(projectRoot, action.Configuration.FilePath!))
+            .Select(action => ModulePipelinePaths.ResolvePath(projectRoot, action.Configuration.FilePath!))
             .Distinct(comparer)
             .OrderBy(static path => path, comparer)
             .ToArray();

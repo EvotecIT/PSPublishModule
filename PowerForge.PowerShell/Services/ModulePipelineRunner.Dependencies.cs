@@ -1004,7 +1004,7 @@ public sealed partial class ModulePipelineRunner
             minimumVersion ?? string.Empty,
             maximumVersion ?? string.Empty
         };
-        var result = RunScript(_powerShellRunner, script, args, TimeSpan.FromMinutes(2));
+        var result = ModulePipelinePaths.RunScript(_powerShellRunner, script, args, TimeSpan.FromMinutes(2));
         if (result.ExitCode != 0)
         {
             if (_logger.IsVerbose && !string.IsNullOrWhiteSpace(result.StdOut)) _logger.Verbose(result.StdOut.Trim());
@@ -1012,7 +1012,7 @@ public sealed partial class ModulePipelineRunner
             return false;
         }
 
-        return SplitLines(result.StdOut)
+        return ModulePipelinePaths.SplitLines(result.StdOut)
             .Any(static line => line.StartsWith("PFMODLOC::FOUND::", StringComparison.Ordinal));
     }
 

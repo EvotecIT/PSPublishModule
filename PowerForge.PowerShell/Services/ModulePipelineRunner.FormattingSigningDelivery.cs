@@ -30,7 +30,7 @@ public sealed partial class ModulePipelineRunner
             ? null
             : new FormatCodeOptions { Enabled = true });
 
-        var excludeDirs = MergeExcludeDirectories(
+        var excludeDirs = ModulePipelinePaths.MergeExcludeDirectories(
             primary: null,
             extra: new[] { ".git", ".vs", "bin", "obj", "packages", "node_modules", ".vscode", "Artefacts", "Ignore", "Lib", "Modules" });
 

@@ -18,15 +18,15 @@ public sealed partial class ModulePipelineRunner
             context.MainModulePath, context.MainModulePath, context.ManifestPath,
             context.EntryPointPath, context.OutputPath, context.ModuleName, context.Version)
         {
-            FinalizationFilePaths = ownedFiles.Where(path => IsSameOrChildPath(context.MainModulePath, path)).ToArray(),
+            FinalizationFilePaths = ownedFiles.Where(path => ModulePipelinePaths.IsSameOrChildPath(context.MainModulePath, path)).ToArray(),
             PromotedDeliveryFilePaths = context.PromotedDeliveryFilePaths
-                .Where(path => IsSameOrChildPath(context.MainModulePath, path)).ToArray()
+                .Where(path => ModulePipelinePaths.IsSameOrChildPath(context.MainModulePath, path)).ToArray()
         };
         IReadOnlyList<string> evidence = FinalizeSignedModuleLayout(plan, state, moduleContext);
         SigningOptionsConfiguration signing = plan.Signing ?? throw new InvalidOperationException(
             "Signing is enabled but no signing options were provided.");
         IEnumerable<string> supplementalFiles = ownedFiles
-            .Where(path => !IsSameOrChildPath(context.MainModulePath, path));
+            .Where(path => !ModulePipelinePaths.IsSameOrChildPath(context.MainModulePath, path));
         if (signing.IncludeInternals != true && plan.Delivery?.Sign != true)
             supplementalFiles = supplementalFiles.Except(context.PromotedDeliveryFilePaths, PathComparison.FileSystemAware);
 
@@ -47,10 +47,10 @@ public sealed partial class ModulePipelineRunner
 
     private static string ResolveUnpackedSigningRoot(PackedArtefactFinalizationContext context, string path)
     {
-        if (IsSameOrChildPath(context.RootPath, path))
+        if (ModulePipelinePaths.IsSameOrChildPath(context.RootPath, path))
             return context.RootPath;
         string? declaredRoot = context.FinalizationRoots
-            .Where(root => IsSameOrChildPath(root, path))
+            .Where(root => ModulePipelinePaths.IsSameOrChildPath(root, path))
             .OrderByDescending(root => root.Length)
             .FirstOrDefault();
         return declaredRoot ?? throw new InvalidOperationException(

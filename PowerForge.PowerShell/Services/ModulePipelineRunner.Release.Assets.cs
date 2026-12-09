@@ -52,7 +52,7 @@ public sealed partial class ModulePipelineRunner
             ArtefactBuildResult? conflicting = releaseArtefacts.FirstOrDefault(other =>
                 !ReferenceEquals(other, script) &&
                 !string.IsNullOrWhiteSpace(other.OutputPath) &&
-                IsSameOrChildPath(outputRoot, Path.GetFullPath(other.OutputPath)));
+                ModulePipelinePaths.IsSameOrChildPath(outputRoot, Path.GetFullPath(other.OutputPath)));
             if (conflicting is null)
                 continue;
 
@@ -122,14 +122,14 @@ public sealed partial class ModulePipelineRunner
         Directory.CreateDirectory(scriptArchiveRoot);
         var archiveName = Path.GetFileNameWithoutExtension(entryPointPath) + ".zip";
         var archivePath = Path.GetFullPath(Path.Combine(scriptArchiveRoot, archiveName));
-        if (IsSameOrChildPath(outputRoot, archivePath))
+        if (ModulePipelinePaths.IsSameOrChildPath(outputRoot, archivePath))
         {
             throw new InvalidOperationException(
                 $"Script release archive '{archivePath}' must be outside its source layout '{outputRoot}'.");
         }
         string? conflictingOutput = producedOutputPaths.FirstOrDefault(path =>
             PathsEqual(path, archivePath) ||
-            (Directory.Exists(path) && IsSameOrChildPath(path, archivePath)));
+            (Directory.Exists(path) && ModulePipelinePaths.IsSameOrChildPath(path, archivePath)));
         if (conflictingOutput is not null)
         {
             throw new InvalidOperationException(
@@ -161,7 +161,7 @@ public sealed partial class ModulePipelineRunner
         ArtefactModuleEntry? externalModule = artefact.Modules.FirstOrDefault(module =>
             module is not null &&
             !string.IsNullOrWhiteSpace(module.Path) &&
-            !IsSameOrChildPath(outputRoot, module.Path));
+            !ModulePipelinePaths.IsSameOrChildPath(outputRoot, module.Path));
         if (externalModule is not null)
         {
             throw new InvalidOperationException(
@@ -172,7 +172,7 @@ public sealed partial class ModulePipelineRunner
         ArtefactCopyEntry? externalCopy = artefact.CopiedItems.FirstOrDefault(item =>
             item is not null &&
             !string.IsNullOrWhiteSpace(item.Destination) &&
-            !IsSameOrChildPath(outputRoot, item.Destination));
+            !ModulePipelinePaths.IsSameOrChildPath(outputRoot, item.Destination));
         if (externalCopy is null)
             return;
 
@@ -257,7 +257,7 @@ public sealed partial class ModulePipelineRunner
         if (releaseArtefacts.Length == 0 ||
             !SelectModuleReleaseArtefacts(releaseArtefacts, publishId).Any(artefact =>
                 artefact.Type == ArtefactType.Script &&
-                IsSameOrChildPath(artefact.OutputPath, candidate)))
+                ModulePipelinePaths.IsSameOrChildPath(artefact.OutputPath, candidate)))
         {
             return candidate;
         }
@@ -278,7 +278,7 @@ public sealed partial class ModulePipelineRunner
         var candidate = Path.Combine(releaseRoot, "modules");
         if (hasConfiguredStageRoot || !state.ArtefactResults.Any(artefact =>
                 artefact.Type == ArtefactType.Script &&
-                IsSameOrChildPath(artefact.OutputPath, candidate)))
+                ModulePipelinePaths.IsSameOrChildPath(artefact.OutputPath, candidate)))
         {
             return candidate;
         }
@@ -340,10 +340,10 @@ public sealed partial class ModulePipelineRunner
     }
 
     private static bool PathsEqual(string left, string right)
-        => string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), GetPathComparison(left, right));
+        => string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), ModulePipelinePaths.GetPathComparison(left, right));
 
     private static bool IsPathBelow(string path, string root)
-        => PathContainment.IsWithin(root, path, comparison: GetPathComparison(path, root));
+        => PathContainment.IsWithin(root, path, comparison: ModulePipelinePaths.GetPathComparison(path, root));
 
     private static string[] WriteReleaseMetadata(
         ModulePipelinePlan plan,

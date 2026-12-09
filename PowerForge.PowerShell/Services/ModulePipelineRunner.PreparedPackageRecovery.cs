@@ -66,7 +66,7 @@ public sealed partial class ModulePipelineRunner
     private static string ResolvePreparedCacheEntry(string cachePath, string label)
     {
         string entry = Path.GetFullPath(Path.Combine(cachePath, label.Replace('/', Path.DirectorySeparatorChar)));
-        if (!IsSameOrChildPath(cachePath, entry) || string.Equals(Path.GetFullPath(cachePath), entry, PathComparison.Platform))
+        if (!ModulePipelinePaths.IsSameOrChildPath(cachePath, entry) || string.Equals(Path.GetFullPath(cachePath), entry, PathComparison.Platform))
             throw new InvalidOperationException("A prepared release payload component escapes its cache root.");
         return entry;
     }

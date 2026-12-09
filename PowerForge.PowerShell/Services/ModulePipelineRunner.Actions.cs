@@ -96,8 +96,8 @@ public sealed partial class ModulePipelineRunner
             StagingPath = buildResult?.StagingPath ?? state.StagingPathForCleanup ?? plan.BuildSpec.StagingPath,
             ManifestPath = buildResult?.ManifestPath,
             ModuleRoot = buildResult?.StagingPath ?? state.StagingPathForCleanup,
-            DocumentationPath = plan.Documentation is null ? null : ResolvePath(plan.ProjectRoot, plan.Documentation.Path),
-            DocumentationReadmePath = plan.Documentation is null ? null : ResolvePath(plan.ProjectRoot, plan.Documentation.PathReadme, optional: true),
+            DocumentationPath = plan.Documentation is null ? null : ModulePipelinePaths.ResolvePath(plan.ProjectRoot, plan.Documentation.Path),
+            DocumentationReadmePath = plan.Documentation is null ? null : ModulePipelinePaths.ResolvePath(plan.ProjectRoot, plan.Documentation.PathReadme, optional: true),
             ArtefactPaths = BuildArtefactPaths(state.ArtefactResults),
             PublishDestinations = BuildPublishDestinations(state.PublishResults)
         };

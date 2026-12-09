@@ -3,7 +3,10 @@ using System.IO;
 
 namespace PowerForge;
 
-public sealed partial class ModulePipelineRunner
+/// <summary>
+/// Filesystem operations with bounded retries used by the module pipeline.
+/// </summary>
+internal static class ModuleFileSystemRetries
 {
     /// <summary>
     /// Moves a release directory atomically while tolerating short-lived filesystem locks.
@@ -116,6 +119,58 @@ public sealed partial class ModulePipelineRunner
             throw new InvalidOperationException(
                 $"{operationFailure.Message} Cleanup also failed for temporary path '{temporaryPath}'; release its filesystem lock and remove the retained temporary path before retrying.",
                 new AggregateException(operationFailure, cleanupFailure));
+        }
+    }
+
+    internal static void DeleteDirectoryWithRetries(string? path, int maxAttempts = 15, int initialDelayMs = 250)
+    {
+        if (path is null) return;
+        var trimmed = path.Trim().Trim('"');
+        if (trimmed.Length == 0) return;
+
+        var full = Path.GetFullPath(trimmed);
+        if (!Directory.Exists(full)) return;
+
+        maxAttempts = Math.Max(1, maxAttempts);
+        initialDelayMs = Math.Max(0, initialDelayMs);
+
+        Exception? last = null;
+        var delayMs = initialDelayMs;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                Directory.Delete(full, recursive: true);
+                return;
+            }
+            catch (IOException ex)
+            {
+                last = ex;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                last = ex;
+            }
+
+            if (attempt >= maxAttempts)
+                throw last ?? new IOException("Failed to delete directory.");
+
+            // If the directory contains assemblies loaded in a collectible ALC, forcing GC helps release file locks.
+            try
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
+            catch
+            {
+                // best effort only
+            }
+
+            if (delayMs > 0)
+                System.Threading.Thread.Sleep(delayMs);
+
+            delayMs = delayMs <= 0 ? 0 : Math.Min(delayMs * 2, 5000);
         }
     }
 }
