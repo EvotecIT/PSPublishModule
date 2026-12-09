@@ -1,12 +1,12 @@
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class AppleReleaseCoordinator
 {
-    private static bool HasConfiguredAppleRemoteMutation(PowerForgeAppleReleasePlan plan)
+    internal static bool HasConfiguredAppleRemoteMutation(PowerForgeAppleReleasePlan plan)
         => plan.Action == PowerForgeAppleReleaseAction.Configured &&
            (plan.Upload || HasAppleRemoteMutation(plan));
 
-    private bool ExecuteAppleReleasePlan(
+    internal bool ExecuteAppleReleasePlan(
         PowerForgeAppleReleasePlan applePlan,
         PowerForgeReleaseRequest request,
         PowerForgeReleaseResult result,
@@ -127,7 +127,7 @@ internal sealed partial class PowerForgeReleaseService
         return true;
     }
 
-    private bool BeginDeferredAppleArchiveCheckpoint(
+    internal bool BeginDeferredAppleArchiveCheckpoint(
         PowerForgeAppleReleasePlan applePlan,
         PowerForgeReleaseRequest request,
         PowerForgeReleaseResult result)

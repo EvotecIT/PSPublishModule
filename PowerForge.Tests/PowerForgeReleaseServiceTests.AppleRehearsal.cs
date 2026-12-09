@@ -134,7 +134,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             File.WriteAllText(artifactPath, "mutated after publication");
 
             var error = Assert.Throws<InvalidOperationException>(() =>
-                PowerForgeReleaseService.ValidateAppleRehearsalArtifactEvidence(upload));
+                AppleReleaseCoordinator.ValidateAppleRehearsalArtifactEvidence(upload));
 
             Assert.Contains("changed before its receipt", error.Message, StringComparison.OrdinalIgnoreCase);
         }
@@ -158,7 +158,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 false)
         };
 
-        var evidence = PowerForgeReleaseService.ResolveAppleRehearsalArtifactEvidence(
+        var evidence = AppleReleaseCoordinator.ResolveAppleRehearsalArtifactEvidence(
             rehearse: true,
             targetSucceeded: false,
             upload);
@@ -183,7 +183,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 false)
         };
 
-        var evidence = PowerForgeReleaseService.ResolveAppleRehearsalArtifactEvidence(
+        var evidence = AppleReleaseCoordinator.ResolveAppleRehearsalArtifactEvidence(
             rehearse: true,
             targetSucceeded: false,
             upload);

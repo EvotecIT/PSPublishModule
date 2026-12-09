@@ -1,6 +1,6 @@
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class AppleReleaseCoordinator
 {
     private static string[] AppleToolCredentials(PowerForgeAppleReleasePlan plan)
     {

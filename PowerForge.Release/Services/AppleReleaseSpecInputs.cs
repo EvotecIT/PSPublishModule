@@ -21,7 +21,7 @@ internal static partial class AppleReleaseSpecInputs
                 : StringComparer.Ordinal)
             .Select(path =>
             {
-                var json = PowerForgeReleaseService.ReadApprovedMutationInputText(plan, path);
+                var json = AppleReleaseCoordinator.ReadApprovedMutationInputText(plan, path);
                 var spec = JsonSerializer.Deserialize<AppStoreConnectScreenshotSyncSpec>(json, PowerForgeJson.ConfigRead)
                     ?? throw new InvalidOperationException($"Unable to deserialize screenshot sync config: {path}");
                 return (spec, path);

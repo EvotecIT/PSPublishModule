@@ -31,7 +31,7 @@ internal static partial class AppleReleaseSpecInputs
             receipt.Diagnostics,
             receipt.NextActions
         };
-        return PowerForgeReleaseService.ComputeStableSha256(canonical);
+        return AppleReleaseCoordinator.ComputeStableSha256(canonical);
     }
 
     private static object CreateAppleShipIntentHashVersion(PowerForgeAppleVersionReceipt versioning)

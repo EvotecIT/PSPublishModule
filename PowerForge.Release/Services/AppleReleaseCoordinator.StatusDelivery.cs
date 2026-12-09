@@ -1,6 +1,6 @@
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class AppleReleaseCoordinator
 {
     /// <summary>
     /// Observes a source-bound delivery when Status cannot see its build. Delivery evidence

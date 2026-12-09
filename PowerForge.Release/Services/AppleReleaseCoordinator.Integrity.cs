@@ -1,6 +1,8 @@
+using static PowerForge.PowerForgeReleaseService;
+
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class AppleReleaseCoordinator
 {
     private static void AddAppleScreenshotProtectedPaths(
         string projectRoot,

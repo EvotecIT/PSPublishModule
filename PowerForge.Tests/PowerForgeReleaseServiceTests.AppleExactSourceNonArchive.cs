@@ -39,7 +39,7 @@ public sealed partial class PowerForgeReleaseServiceTests
 
             Assert.True(result.Success, result.ErrorMessage);
             var plan = Assert.IsType<PowerForgeAppleReleasePlan>(result.AppleAppPlan);
-            Assert.Equal(metadata, PowerForgeReleaseService.ReadApprovedMutationInputText(plan, metadataPath));
+            Assert.Equal(metadata, AppleReleaseCoordinator.ReadApprovedMutationInputText(plan, metadataPath));
             Assert.Contains("metadata.json", plan.ApprovedMutationInputFilesSha256.Keys);
         }
         finally

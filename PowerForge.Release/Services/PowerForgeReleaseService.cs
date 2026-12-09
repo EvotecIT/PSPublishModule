@@ -49,7 +49,6 @@ internal sealed partial class PowerForgeReleaseService
         "Artifacts/DotNetPublish/Store/{storePackage}/{target}/{rid}/{framework}/{style}";
 
     private readonly ILogger _logger;
-    private readonly string? _appleAppStateRoot;
     private readonly Func<ProjectBuildHostRequest, ProjectBuildConfiguration, string, ProjectBuildHostExecutionResult> _executePackages;
     private readonly Func<PowerForgeToolReleaseSpec, string, PowerForgeReleaseRequest, PowerForgeToolReleasePlan> _planTools;
     private readonly Func<PowerForgeToolReleasePlan, IPowerForgeReleaseProgressReporterV2?, CancellationToken, PowerForgeToolReleaseResult> _runTools;
@@ -62,25 +61,7 @@ internal sealed partial class PowerForgeReleaseService
     private readonly Func<string, string, string, IEnumerable<string>, CancellationToken, string[]>? _restorePublishedModuleAssets;
     private readonly Func<string, string, string, string, GitHubReleaseVersionOccupancy> _probeGitHubReleaseVersion;
     private readonly Func<PowerForgeWingetSubmissionPlan, PowerForgeWingetSubmissionResult> _submitWinget;
-    private readonly Func<AppleAppArchiveRequest, AppleAppArchiveResult> _archiveAppleApp;
-    private readonly Func<AppleAppArchiveUploadRequest, AppleAppArchiveUploadResult> _uploadAppleApp;
-    private readonly Func<AppStoreConnectReleasePreparationRequest, AppStoreConnectReleasePreparationResult> _prepareAppleDistribution;
-    private readonly Func<AppStoreConnectTestFlightDistributionRequest, AppStoreConnectTestFlightDistributionResult> _distributeTestFlight;
-    private readonly Func<AppStoreConnectBetaAppReviewSubmissionRequest, AppStoreConnectBetaAppReviewSubmissionResult> _submitTestFlightBetaReview;
-    private readonly Func<AppStoreConnectReviewSubmissionRequest, AppStoreConnectReviewSubmissionResult> _submitAppleReview;
-    private readonly Func<AppStoreConnectApiCredential, AppStoreConnectReleaseReadinessRequest, AppStoreConnectReleaseReadinessResult> _checkAppleReleaseReadiness;
-    private readonly Func<AppStoreConnectVersionReleaseRequest, AppStoreConnectVersionReleaseResult> _releaseAppleVersion;
-    private readonly Func<AppStoreConnectReleaseStateRequest, AppStoreConnectReleaseStateResult> _getAppleReleaseState;
-    private readonly Func<AppStoreConnectApiCredential, string, AppStoreConnectBuildUploadInfo?> _getAppleBuildUpload;
-    private readonly Func<AppStoreConnectApiCredential, string, ApplePlatform, long> _getHighestAppleBuildNumber;
-    private readonly Func<AppStoreConnectApiCredential, string, ApplePlatform, PowerForgeAppleRemoteVersionInventory> _getAppleVersionInventory;
-    private readonly Func<AppStoreConnectApiCredential, string, AppStoreConnectAppInfo[]> _findAppleApps;
-    private readonly Func<AppStoreConnectApiCredential, AppStoreConnectGovernanceSpec, AppStoreConnectGovernancePlan> _planAppleGovernance;
-    private readonly Func<AppleNotarizationRequest, AppleNotarizationResult> _notarizeAppleArtifact;
-    private readonly Func<PowerForgeAppleAppReleaseTargetPlan, bool> _generateAppleProject;
-    private readonly Action<TimeSpan> _delay;
-    private readonly AppleReleaseArtifactService _appleArtifactService;
-    private readonly AppleReleaseReceiptStore _appleReceiptStore;
+    private readonly AppleReleaseCoordinator _apple;
     private readonly VirusTotalReleaseMonitor _virusTotalMonitor;
     private readonly GuardedReleaseExecutor _guardedRelease;
 
@@ -221,27 +202,27 @@ internal sealed partial class PowerForgeReleaseService
         _probeGitHubReleaseVersion = probeGitHubReleaseVersion
             ?? GitHubReleaseVersionAvailabilityService.Probe;
         _submitWinget = submitWinget ?? (plan => new WingetSubmissionService(logger).Run(plan));
-        _archiveAppleApp = archiveAppleApp ?? (request => new AppleAppArchiveService().CreateArchiveAsync(request).GetAwaiter().GetResult());
-        _uploadAppleApp = uploadAppleApp ?? (request => new AppleAppArchiveService().UploadArchiveAsync(request).GetAwaiter().GetResult());
-        _prepareAppleDistribution = prepareAppleDistribution ?? PrepareAppleDistribution;
-        _distributeTestFlight = distributeTestFlight ?? DistributeTestFlight;
-        _submitTestFlightBetaReview = submitTestFlightBetaReview ?? SubmitTestFlightBetaReview;
-        _submitAppleReview = submitAppleReview ?? SubmitAppleReview;
-        _checkAppleReleaseReadiness = checkAppleReleaseReadiness ?? CheckAppleReleaseReadiness;
-        _releaseAppleVersion = releaseAppleVersion ?? ReleaseAppleVersion;
-        _getAppleReleaseState = getAppleReleaseState ?? GetAppleReleaseState;
-        _getAppleBuildUpload = getAppleBuildUpload ?? GetAppleBuildUpload;
-        _getHighestAppleBuildNumber = getHighestAppleBuildNumber ?? GetHighestAppleBuildNumber;
-        _getAppleVersionInventory = getAppleVersionInventory ?? GetAppleVersionInventory;
-        _findAppleApps = findAppleApps ?? FindAppleApps;
-        _planAppleGovernance = planAppleGovernance ?? PlanAppleGovernance;
-        _notarizeAppleArtifact = notarizeAppleArtifact ?? (request =>
-            new AppleNotarizationService().NotarizeAsync(request).GetAwaiter().GetResult());
-        _generateAppleProject = generateAppleProject ?? (app => new AppleProjectGenerationService().Generate(app));
-        _delay = delay ?? Thread.Sleep;
-        _appleAppStateRoot = appleAppStateRoot;
-        _appleArtifactService = appleArtifactService ?? new AppleReleaseArtifactService();
-        _appleReceiptStore = appleReceiptStore ?? new AppleReleaseReceiptStore();
+        _apple = new AppleReleaseCoordinator(
+            archiveAppleApp,
+            uploadAppleApp,
+            prepareAppleDistribution,
+            distributeTestFlight,
+            submitTestFlightBetaReview,
+            submitAppleReview,
+            checkAppleReleaseReadiness,
+            releaseAppleVersion,
+            getAppleReleaseState,
+            getAppleBuildUpload,
+            getHighestAppleBuildNumber,
+            getAppleVersionInventory,
+            findAppleApps,
+            planAppleGovernance,
+            notarizeAppleArtifact,
+            generateAppleProject,
+            delay,
+            appleAppStateRoot,
+            appleArtifactService,
+            appleReceiptStore);
         _executeModuleBuild = executeModuleBuild
             ?? ((moduleRequest, cancellationToken) => new ModuleBuildHostService(new PowerShellRunner(), _logger)
                 .ExecuteBuildAsync(moduleRequest, cancellationToken)
@@ -274,6 +255,14 @@ internal sealed partial class PowerForgeReleaseService
         Func<PowerForgeModuleMetadataRequest, ModulePipelineResult> prepareManifest)
         => _guardedRelease.PrepareReleaseMetadata(sourcePath, effectivePath, version, prepareManifest);
 
+    /// <summary>Validates the local Apple release evidence for one configuration and source commit.</summary>
+    internal AppleReleaseLocalEvidence ValidateLocalAppleEvidence(string configPath, string sourceCommit)
+        => _apple.ValidateLocalAppleEvidence(configPath, sourceCommit);
+
+    /// <summary>Validates the local Apple release evidence recorded for an already prepared plan.</summary>
+    internal AppleReleaseLocalEvidence ValidateLocalAppleEvidence(PowerForgeAppleReleasePlan plan)
+        => _apple.ValidateLocalAppleEvidence(plan);
+
     /// <summary>
     /// Executes the unified release workflow without the version commit step.
     /// </summary>
@@ -303,20 +292,20 @@ internal sealed partial class PowerForgeReleaseService
         string expectedLoadedConfigurationPath = string.IsNullOrWhiteSpace(request.EffectiveConfigurationPath)
             ? configPath
             : Path.GetFullPath(request.EffectiveConfigurationPath!.Trim().Trim('"'));
-        if (!AppleReleasePathsEqual(expectedLoadedConfigurationPath, configPath))
+        if (!AppleReleaseCoordinator.AppleReleasePathsEqual(expectedLoadedConfigurationPath, configPath))
         {
             PowerForgeReleaseConfigurationSecretValidator.ValidateJson(
                 File.ReadAllText(expectedLoadedConfigurationPath));
         }
         if (!string.IsNullOrWhiteSpace(request.EffectiveConfigurationPath) &&
             (string.IsNullOrWhiteSpace(spec.LoadedConfigurationPath) ||
-             !AppleReleasePathsEqual(Path.GetFullPath(spec.LoadedConfigurationPath!), expectedLoadedConfigurationPath)))
+             !AppleReleaseCoordinator.AppleReleasePathsEqual(Path.GetFullPath(spec.LoadedConfigurationPath!), expectedLoadedConfigurationPath)))
         {
             throw new InvalidOperationException(
                 "Generated configuration attestation must use the exact authorized configuration loaded by the release engine.");
         }
         if (!string.IsNullOrWhiteSpace(spec.LoadedConfigurationPath) &&
-            AppleReleasePathsEqual(Path.GetFullPath(spec.LoadedConfigurationPath!), expectedLoadedConfigurationPath))
+            AppleReleaseCoordinator.AppleReleasePathsEqual(Path.GetFullPath(spec.LoadedConfigurationPath!), expectedLoadedConfigurationPath))
         {
             request.LoadedConfigurationSha256 = spec.LoadedConfigurationSha256;
         }
@@ -328,7 +317,7 @@ internal sealed partial class PowerForgeReleaseService
         }
         var registryPublishingSkippedForVerifiedGitHubRecovery =
             ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request);
-        ApplyAppleAction(spec.AppleApps, request);
+        AppleReleaseCoordinator.ApplyAppleAction(spec.AppleApps, request);
         var explicitAppleAction = request.AppleAction != PowerForgeAppleReleaseAction.Configured;
         var configDirectory = Path.GetDirectoryName(configPath) ?? Directory.GetCurrentDirectory();
         ValidateReleaseValidationConfiguration(spec.Validation, spec.Outputs, request, configDirectory);
@@ -768,7 +757,7 @@ internal sealed partial class PowerForgeReleaseService
         if (willRunAppleApps)
         {
             var selectedAppleTargets = GetSectionSelectedTargets(selectedTargets, appleTargetMatches, runTools, toolTargetMatches);
-            _ = PrepareAppleRelease(
+            _ = _apple.PrepareAppleRelease(
                 spec.AppleApps!,
                 request,
                 configPath,
@@ -815,7 +804,7 @@ internal sealed partial class PowerForgeReleaseService
         {
             var selectedAppleTargets = GetSectionSelectedTargets(selectedTargets, appleTargetMatches, runTools, toolTargetMatches);
             var appleReleaseVersion = ResolveAppleSharedReleaseVersion(spec, request, result);
-            applePlan = PrepareAppleRelease(
+            applePlan = _apple.PrepareAppleRelease(
                 spec.AppleApps!,
                 request,
                 configPath,
@@ -824,12 +813,12 @@ internal sealed partial class PowerForgeReleaseService
                 request.SkipBuild,
                 selectedAppleTargets);
             if (request.AppleResolveTargetIdentities)
-                ResolveAppleValidationTargetIdentities(applePlan);
+                _apple.ResolveAppleValidationTargetIdentities(applePlan);
             result.AppleAppPlan = applePlan;
             if (request.PlanOnly)
-                result.AppleReceipt = CreateApplePlanReceipt(applePlan);
+                result.AppleReceipt = _apple.CreateApplePlanReceipt(applePlan);
             if (request.PlanOnly || request.ValidateOnly || request.CheckpointAppleApps)
-                ScrubApplePlanCredentials(result.AppleAppPlan);
+                AppleReleaseCoordinator.ScrubApplePlanCredentials(result.AppleAppPlan);
         }
 
         if (runTools)
@@ -998,14 +987,14 @@ internal sealed partial class PowerForgeReleaseService
                                            !request.CheckpointAppleApps &&
                                            !explicitAppleAction &&
                                            HasAfterStagingValidation(spec, result) &&
-                                           HasConfiguredAppleRemoteMutation(applePlan);
+                                           AppleReleaseCoordinator.HasConfiguredAppleRemoteMutation(applePlan);
         PowerForgeAppleAppReleaseResult[]? deferredAppleCheckpointResults = null;
         string? deferredApplePlanSha256 = null;
         var deferredAppleCheckpointStarted = false;
         if (deferConfiguredAppleMutation && applePlan!.Archive)
         {
             deferredAppleCheckpointStarted = true;
-            if (!BeginDeferredAppleArchiveCheckpoint(applePlan, request, result))
+            if (!_apple.BeginDeferredAppleArchiveCheckpoint(applePlan, request, result))
                 return result;
 
             deferredAppleCheckpointResults = result.AppleApps;
@@ -1017,7 +1006,7 @@ internal sealed partial class PowerForgeReleaseService
             !request.ValidateOnly &&
             (!request.CheckpointAppleApps || applePlan.Archive) &&
             !deferConfiguredAppleMutation &&
-            !ExecuteAppleReleasePlan(
+            !_apple.ExecuteAppleReleasePlan(
                 applePlan,
                 request,
                 result,
@@ -1062,7 +1051,7 @@ internal sealed partial class PowerForgeReleaseService
                     request,
                     result,
                     PowerForgeReleaseProgressPhase.AppleApps) ||
-                !ExecuteAppleReleasePlan(
+                !_apple.ExecuteAppleReleasePlan(
                     applePlan!,
                     request,
                     result,
@@ -1366,7 +1355,7 @@ internal sealed partial class PowerForgeReleaseService
         {
             string effectiveConfigurationPath = Path.GetFullPath(
                 request.EffectiveConfigurationPath!.Trim().Trim('"'));
-            if (!AppleReleasePathsEqual(effectiveConfigurationPath, configPath))
+            if (!AppleReleaseCoordinator.AppleReleasePathsEqual(effectiveConfigurationPath, configPath))
             {
                 PowerForgeReleaseConfigurationSecretValidator.ValidateJson(
                     File.ReadAllText(effectiveConfigurationPath));
@@ -1671,7 +1660,7 @@ internal sealed partial class PowerForgeReleaseService
             .ToArray();
 
         return selectedTargets
-            .Where(selected => apps.Any(app => AppleAppMatchesTarget(app, selected)))
+            .Where(selected => apps.Any(app => AppleReleaseCoordinator.AppleAppMatchesTarget(app, selected)))
             .ToArray();
     }
 
@@ -1685,7 +1674,7 @@ internal sealed partial class PowerForgeReleaseService
             .ToArray();
 
         return selectedTargets.Any(selected =>
-            apps.Any(app => AppleAppNameOrSchemeMatchesTarget(app, selected)));
+            apps.Any(app => AppleReleaseCoordinator.AppleAppNameOrSchemeMatchesTarget(app, selected)));
     }
 
     private static void ValidateSelectedTargets(
@@ -1962,1610 +1951,12 @@ internal sealed partial class PowerForgeReleaseService
             : ConfigurationGateMode.Build;
     }
 
-    private PowerForgeAppleReleasePlan PrepareAppleRelease(
-        PowerForgeAppleReleaseOptions options,
-        PowerForgeReleaseRequest request,
-        string releaseConfigPath,
-        string? configurationOverride,
-        string? sharedReleaseVersion,
-        bool skipBuild,
-        string[]? selectedTargetNames,
-        bool allowUnresolvedResolvedVersion = false)
-    {
-        if (skipBuild && options.Archive)
-            throw new InvalidOperationException("PowerForge release SkipBuild is not supported when AppleApps.Archive is enabled. Set AppleApps.Archive=false to reuse an existing Apple archive explicitly.");
-
-        var configDirectory = Path.GetDirectoryName(releaseConfigPath) ?? Directory.GetCurrentDirectory();
-        var projectRoot = ResolveOutputPath(configDirectory, string.IsNullOrWhiteSpace(options.ProjectRoot) ? "." : options.ProjectRoot!);
-        var configuration = configurationOverride ?? NormalizeAppleConfiguration(options.Configuration) ?? "Release";
-        var archiveRoot = ResolveOutputPath(projectRoot, string.IsNullOrWhiteSpace(options.ArchiveRoot) ? Path.Combine("Artifacts", "Apple", "Archives") : options.ArchiveRoot!);
-        var exportRoot = ResolveOutputPath(projectRoot, string.IsNullOrWhiteSpace(options.ExportRoot) ? Path.Combine("Artifacts", "Apple", "Exports") : options.ExportRoot!);
-        var screenshotConfigPath = string.IsNullOrWhiteSpace(options.ScreenshotConfigPath)
-            ? null
-            : ResolveOutputPath(projectRoot, options.ScreenshotConfigPath!);
-        var screenshotConfigPaths = (options.ScreenshotConfigPaths ?? Array.Empty<string>())
-            .Where(static path => !string.IsNullOrWhiteSpace(path))
-            .Select(path => ResolveOutputPath(projectRoot, path))
-            .ToArray();
-        var metadataConfigPath = string.IsNullOrWhiteSpace(options.MetadataConfigPath)
-            ? null
-            : ResolveOutputPath(projectRoot, options.MetadataConfigPath!);
-        var metadataConfigPaths = (options.MetadataConfigPaths ?? Array.Empty<string>())
-            .Where(static path => !string.IsNullOrWhiteSpace(path))
-            .Select(path => ResolveOutputPath(projectRoot, path))
-            .ToArray();
-        var appInfoConfigPath = string.IsNullOrWhiteSpace(options.AppInfoConfigPath)
-            ? null
-            : ResolveOutputPath(projectRoot, options.AppInfoConfigPath!);
-        var appInfoConfigPaths = (options.AppInfoConfigPaths ?? Array.Empty<string>())
-            .Where(static path => !string.IsNullOrWhiteSpace(path))
-            .Select(path => ResolveOutputPath(projectRoot, path))
-            .ToArray();
-        var governanceConfigPath = string.IsNullOrWhiteSpace(options.GovernanceConfigPath)
-            ? null
-            : ResolveOutputPath(projectRoot, options.GovernanceConfigPath!);
-        var governanceConfigPaths = (options.GovernanceConfigPaths ?? Array.Empty<string>())
-            .Where(static path => !string.IsNullOrWhiteSpace(path))
-            .Select(path => ResolveOutputPath(projectRoot, path))
-            .ToArray();
-        foreach (var input in new[] { screenshotConfigPath, metadataConfigPath, appInfoConfigPath, governanceConfigPath }
-                     .Where(static path => path is not null)
-                     .Concat(screenshotConfigPaths)
-                     .Concat(metadataConfigPaths)
-                     .Concat(appInfoConfigPaths)
-                     .Concat(governanceConfigPaths))
-        {
-            EnsureInputFileWithinProjectRoot(projectRoot, input!, "AppleApps input config");
-        }
-        var automation = options.Automation ?? new PowerForgeAppleReleaseAutomationOptions();
-        var directDistribution = options.DirectDistribution ?? new PowerForgeAppleDirectDistributionOptions();
-        automation.Resume = request.AppleResume ?? automation.Resume;
-        automation.WaitForProcessing = request.AppleWaitForProcessing ?? automation.WaitForProcessing;
-        automation.ProcessingTimeoutSeconds = request.AppleProcessingTimeoutSeconds ?? automation.ProcessingTimeoutSeconds;
-        automation.PollIntervalSeconds = request.ApplePollIntervalSeconds ?? automation.PollIntervalSeconds;
-        ValidateAppleAutomation(automation);
-        var requestedMarketingVersion = FirstNonEmpty(
-            request.AppleMarketingVersion,
-            automation.MarketingVersionPattern);
-        var observedMarketingVersion = request.AppleAction is PowerForgeAppleReleaseAction.Status or PowerForgeAppleReleaseAction.Doctor &&
-            !string.IsNullOrWhiteSpace(request.AppleMarketingVersion) ? request.AppleMarketingVersion!.Trim() : null;
-        if (observedMarketingVersion is not null)
-            AppleReleaseMarketingVersionResolver.ValidateExactVersion(observedMarketingVersion, "Observed Apple version");
-        if (directDistribution.TimeoutSeconds <= 0)
-            throw new InvalidOperationException("AppleApps.DirectDistribution.TimeoutSeconds must be greater than zero.");
-        var receiptPath = ResolveOutputPath(projectRoot, automation.ReceiptPath);
-        EnsurePathWithinProjectRoot(projectRoot, receiptPath, "AppleApps.Automation.ReceiptPath");
-        var receiptHistoryPath = ResolveOutputPath(projectRoot, automation.ReceiptHistoryPath);
-        EnsurePathWithinProjectRoot(projectRoot, receiptHistoryPath, "AppleApps.Automation.ReceiptHistoryPath");
-        var planReceiptPath = ResolveOutputPath(projectRoot, automation.PlanReceiptPath);
-        EnsurePathWithinProjectRoot(projectRoot, planReceiptPath, "AppleApps.Automation.PlanReceiptPath");
-        var lockPath = ResolveOutputPath(projectRoot, automation.LockPath);
-        EnsurePathWithinProjectRoot(projectRoot, lockPath, "AppleApps.Automation.LockPath");
-        var versionSourcePath = string.IsNullOrWhiteSpace(automation.VersionSourcePath)
-            ? null
-            : ResolveOutputPath(projectRoot, automation.VersionSourcePath!);
-        if (versionSourcePath is not null)
-            EnsurePathWithinProjectRoot(projectRoot, versionSourcePath, "AppleApps.Automation.VersionSourcePath");
-
-        var selectedTargets = NormalizeStrings(selectedTargetNames);
-        var configuredApps = (options.Apps ?? Array.Empty<AppleAppConfiguration>())
-            .Where(app => app.Enabled)
-            .ToArray();
-        if ((request.AppleAction == PowerForgeAppleReleaseAction.Version ||
-             request.AppleAction == PowerForgeAppleReleaseAction.Ship) &&
-            selectedTargets.Length > 0)
-        {
-            throw new InvalidOperationException(
-                $"Apple action '{request.AppleAction}' cannot be restricted with --target because the checked-in version source and build identity are shared across every configured Apple platform.");
-        }
-        if (selectedTargets.Length > 0)
-        {
-            var missing = selectedTargets
-                .Where(selected => configuredApps.All(app => !AppleAppMatchesTarget(app, selected)))
-                .ToArray();
-            if (missing.Length > 0)
-                throw new ArgumentException($"Unknown Apple app target(s): {string.Join(", ", missing)}", nameof(selectedTargetNames));
-        }
-
-        var apps = configuredApps
-            .Where(app => selectedTargets.Length == 0 || selectedTargets.Any(selected => AppleAppMatchesTarget(app, selected)))
-            .Select(app => PrepareAppleAppPlan(
-                app,
-                options,
-                projectRoot,
-                archiveRoot,
-                exportRoot,
-                configuration,
-                sharedReleaseVersion,
-                allowUnresolvedResolvedVersion,
-                allowMissingProject: request.AppleAction == PowerForgeAppleReleaseAction.Cleanup,
-                explicitObservation: observedMarketingVersion is not null))
-            .ToArray();
-
-        if (request.AppleAction != PowerForgeAppleReleaseAction.Cleanup && observedMarketingVersion is null)
-            ApplyAppleConfigurationVersionSource(apps, versionSourcePath);
-
-        foreach (var app in apps)
-        {
-            if (!options.Archive &&
-                options.Upload &&
-                ShouldExecuteAppleTarget(request.AppleAction, app) &&
-                (File.Exists(app.ArchivePath) || Directory.Exists(app.ArchivePath)))
-            {
-                app.ExpectedArchiveSha256 = AppleNotarizationService.ComputeArtifactSha256(app.ArchivePath);
-            }
-            if (request.AppleExpectedArchiveSha256ByTarget.TryGetValue(app.Name, out var expectedArchiveSha256))
-            {
-                var expected = expectedArchiveSha256.Trim();
-                if (expected.Length != 64 || expected.Any(static value => !Uri.IsHexDigit(value)))
-                    throw new InvalidOperationException($"The expected Apple archive SHA-256 for '{app.Name}' is invalid.");
-                app.ExpectedArchiveSha256 = expected.ToLowerInvariant();
-            }
-        }
-        var unknownExpectedArchiveTargets = request.AppleExpectedArchiveSha256ByTarget.Keys
-            .Where(name => apps.All(app => !app.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
-        if (unknownExpectedArchiveTargets.Length > 0)
-        {
-            throw new InvalidOperationException(
-                $"Expected Apple archive evidence references unknown target(s): {string.Join(", ", unknownExpectedArchiveTargets)}");
-        }
-
-        if (apps.Length == 0)
-            throw new InvalidOperationException("AppleApps.Apps must contain at least one enabled app entry.");
-        var duplicateName = apps
-            .GroupBy(static app => app.Name.Trim(), StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault(static group => group.Count() > 1);
-        if (duplicateName is not null)
-        {
-            throw new InvalidOperationException(
-                $"AppleApps target names must be unique. '{duplicateName.Key}' is configured more than once. " +
-                "Give each platform target a stable name so receipts and artifact paths cannot collide.");
-        }
-        AppleReleaseSpecInputs.ValidateAppleProductTopology(apps);
-        ValidateUniqueAppleArtifactPaths(
-            apps,
-            static app => app.ArchivePath,
-            "archive");
-        ValidateUniqueAppleArtifactPaths(
-            apps,
-            static app => app.ExportPath,
-            "export");
-        var protectedApplePaths = new List<(string Name, string Path, bool IsDirectory)>
-        {
-            ("release configuration", releaseConfigPath, false),
-            ("archive root", archiveRoot, true),
-            ("export root", exportRoot, true)
-        };
-        if (versionSourcePath is not null)
-            protectedApplePaths.Add(("version source", versionSourcePath, false));
-        protectedApplePaths.AddRange(
-            new[] { screenshotConfigPath, metadataConfigPath, appInfoConfigPath, governanceConfigPath }
-                .Where(static path => path is not null)
-                .Select(static path => ("Apple mutation input", path!, false)));
-        protectedApplePaths.AddRange(screenshotConfigPaths.Select(static path => ("screenshot config", path, false)));
-        AddAppleScreenshotProtectedPaths(
-            projectRoot,
-            new[] { screenshotConfigPath }
-                .Where(static path => path is not null)
-                .Select(static path => path!)
-                .Concat(screenshotConfigPaths),
-            protectedApplePaths);
-        protectedApplePaths.AddRange(metadataConfigPaths.Select(static path => ("metadata config", path, false)));
-        protectedApplePaths.AddRange(appInfoConfigPaths.Select(static path => ("App Information config", path, false)));
-        protectedApplePaths.AddRange(governanceConfigPaths.Select(static path => ("governance config", path, false)));
-        foreach (var app in apps)
-        {
-            protectedApplePaths.Add(($"{app.Name} Xcode container", app.ProjectPath, Directory.Exists(app.ProjectPath)));
-            protectedApplePaths.Add(($"{app.Name} archive", app.ArchivePath, true));
-            protectedApplePaths.Add(($"{app.Name} export", app.ExportPath, true));
-        }
-        ValidateAppleAutomationOutputPaths(
-            receiptPath,
-            receiptHistoryPath,
-            planReceiptPath,
-            lockPath,
-            protectedApplePaths);
-        var appStoreConnectAction = request.AppleAction == PowerForgeAppleReleaseAction.Status ||
-                                    request.AppleAction == PowerForgeAppleReleaseAction.Doctor ||
-                                    request.AppleAction == PowerForgeAppleReleaseAction.Version ||
-                                    IsUploadAction(request.AppleAction) ||
-                                    options.PrepareDistribution ||
-                                    options.SyncScreenshots ||
-                                    options.SyncMetadata ||
-                                    options.SyncAppInfo ||
-                                    options.CheckGovernance ||
-                                    options.CheckReleaseReadiness ||
-                                    options.DistributeTestFlight ||
-                                    options.SubmitTestFlightBetaReview ||
-                                    options.SubmitForReview ||
-                                    options.ReleaseApprovedVersion;
-        var appStoreConnectApps = apps.Where(UsesAppStoreConnect).ToArray();
-        var requiresAppStoreConnect = appStoreConnectAction && appStoreConnectApps.Length > 0;
-        if (request.AppleAction == PowerForgeAppleReleaseAction.Version ||
-            request.AppleAction == PowerForgeAppleReleaseAction.Ship)
-        {
-            if (string.IsNullOrWhiteSpace(requestedMarketingVersion))
-            {
-                throw new InvalidOperationException(
-                    $"Apple action '{request.AppleAction}' requires --apple-version or AppleApps.Automation.MarketingVersionPattern.");
-            }
-            if (versionSourcePath is null)
-                throw new InvalidOperationException($"Apple action '{request.AppleAction}' requires AppleApps.Automation.VersionSourcePath.");
-            if (!File.Exists(versionSourcePath))
-                throw new FileNotFoundException($"Apple version source was not found: {versionSourcePath}", versionSourcePath);
-        }
-        if (options.DistributeTestFlight &&
-            NormalizeStrings(options.TestFlightBetaGroupIds).Length == 0 &&
-            NormalizeStrings(options.TestFlightBetaGroupNames).Length == 0)
-            throw new InvalidOperationException("AppleApps DistributeTestFlight requires TestFlightBetaGroupIds or TestFlightBetaGroupNames.");
-        if (options.SubmitTestFlightBetaReview && apps.All(static app => !UsesExternalTestFlight(app)))
-        {
-            throw new InvalidOperationException(
-                "AppleApps SubmitTestFlightBetaReview requires at least one target with TestFlightPolicy=External. " +
-                "Automatic and Internal policies cannot authorize the protected Beta App Review mutation.");
-        }
-        if (options.SyncScreenshots && screenshotConfigPath is null && screenshotConfigPaths.Length == 0)
-            throw new InvalidOperationException("AppleApps SyncScreenshots requires ScreenshotConfigPath or ScreenshotConfigPaths.");
-        var appleSourceCommit = request.AppleSourceCommit?.Trim() ?? string.Empty;
-        if (appleSourceCommit.Length > 0 && !GitObjectId.IsFull(appleSourceCommit))
-        {
-            throw new InvalidOperationException("Apple source commit must be a full SHA-1 or SHA-256 Git commit object id.");
-        }
-        if (request.AppleAction == PowerForgeAppleReleaseAction.Ship && appleSourceCommit.Length == 0)
-        {
-            throw new InvalidOperationException(
-                "Apple action 'Ship' requires --apple-source-commit so the complete intent is bound to reviewed source.");
-        }
-        if (request.AppleAdoptExistingBuild &&
-            !IsUploadAction(request.AppleAction) &&
-            !(request.AppleAction == PowerForgeAppleReleaseAction.Configured && options.Upload))
-        {
-            throw new InvalidOperationException(
-                "Adopting an existing Apple build is supported only for an upload execution.");
-        }
-        if (request.AppleAdoptExistingBuild && !automation.Resume)
-        {
-            throw new InvalidOperationException(
-                "Adopting an existing Apple build requires AppleApps.Automation.Resume=true and cannot be combined with --no-apple-resume.");
-        }
-        if (options.SyncMetadata && metadataConfigPath is null && metadataConfigPaths.Length == 0)
-            throw new InvalidOperationException("AppleApps SyncMetadata requires MetadataConfigPath or MetadataConfigPaths.");
-        if (options.SyncAppInfo && appInfoConfigPath is null && appInfoConfigPaths.Length == 0)
-            throw new InvalidOperationException("AppleApps SyncAppInfo requires AppInfoConfigPath or AppInfoConfigPaths.");
-        if (options.CheckGovernance && governanceConfigPath is null && governanceConfigPaths.Length == 0)
-            throw new InvalidOperationException("AppleApps CheckGovernance requires GovernanceConfigPath or GovernanceConfigPaths.");
-        if (request.AppleAction == PowerForgeAppleReleaseAction.Configured &&
-            !options.Archive &&
-            apps.Any(app => app.VersionUpdateRequested))
-        {
-            throw new InvalidOperationException(
-                "Apple app version updates require AppleApps.Archive=true for the configured legacy workflow. " +
-                "Use an explicit Apple action such as Status or Prepare to select a configured release identity without mutating the project.");
-        }
-        var explicitAppStoreConnectApiConfiguredCount =
-            (string.IsNullOrWhiteSpace(options.AppStoreConnectApiKeyPath) ? 0 : 1) +
-            (string.IsNullOrWhiteSpace(options.AppStoreConnectApiKeyId) ? 0 : 1) +
-            (string.IsNullOrWhiteSpace(options.AppStoreConnectApiIssuerId) ? 0 : 1);
-        var allowAppStoreConnectEnvFallback = explicitAppStoreConnectApiConfiguredCount == 0;
-        var configuredAppStoreConnectApiKeyPath = allowAppStoreConnectEnvFallback
-            ? FirstNonEmpty(
-                Environment.GetEnvironmentVariable("APP_STORE_CONNECT_PRIVATE_KEY_PATH"),
-                Environment.GetEnvironmentVariable("ASC_PRIVATE_KEY_PATH"))
-            : options.AppStoreConnectApiKeyPath;
-        var appStoreConnectApiKeyPath = string.IsNullOrWhiteSpace(configuredAppStoreConnectApiKeyPath) ? null : ResolveOutputPath(projectRoot, configuredAppStoreConnectApiKeyPath!);
-        var appStoreConnectApiKeyId = allowAppStoreConnectEnvFallback
-            ? FirstNonEmpty(
-                Environment.GetEnvironmentVariable("APP_STORE_CONNECT_KEY_ID"),
-                Environment.GetEnvironmentVariable("ASC_KEY_ID"))
-            : options.AppStoreConnectApiKeyId?.Trim();
-        var appStoreConnectApiIssuerId = allowAppStoreConnectEnvFallback
-            ? FirstNonEmpty(
-                Environment.GetEnvironmentVariable("APP_STORE_CONNECT_ISSUER_ID"),
-                Environment.GetEnvironmentVariable("ASC_ISSUER_ID"))
-            : options.AppStoreConnectApiIssuerId?.Trim();
-        var appStoreConnectApiConfiguredCount = (appStoreConnectApiKeyPath is null ? 0 : 1) + (appStoreConnectApiKeyId is null ? 0 : 1) + (appStoreConnectApiIssuerId is null ? 0 : 1);
-        if (requiresAppStoreConnect && appStoreConnectApiConfiguredCount != 3)
-            throw new InvalidOperationException("AppleApps PrepareDistribution, SyncMetadata, SyncAppInfo, SyncScreenshots, CheckReleaseReadiness, DistributeTestFlight, SubmitTestFlightBetaReview, SubmitForReview, or ReleaseApprovedVersion requires AppStoreConnectApiKeyPath, AppStoreConnectApiKeyId, and AppStoreConnectApiIssuerId.");
-        if (appStoreConnectApiConfiguredCount != 0)
-        {
-            if (appStoreConnectApiConfiguredCount != 3)
-                throw new InvalidOperationException("AppleApps App Store Connect API-key authentication requires AppStoreConnectApiKeyPath, AppStoreConnectApiKeyId, and AppStoreConnectApiIssuerId.");
-            bool requiresXcodeProvisioning = options.Upload ||
-                (options.Archive && appStoreConnectApps.Any(app => string.IsNullOrWhiteSpace(app.DotNetPublishInstallerId)));
-            if (requiresXcodeProvisioning &&
-                appStoreConnectApps.Length > 0 &&
-                !options.AllowProvisioningUpdates)
-                throw new InvalidOperationException("AppleApps App Store Connect API-key authentication requires AllowProvisioningUpdates=true so xcodebuild can use the credentials.");
-            if (!File.Exists(appStoreConnectApiKeyPath))
-                throw new FileNotFoundException($"AppleApps App Store Connect API key file was not found: {appStoreConnectApiKeyPath}", appStoreConnectApiKeyPath);
-        }
-
-        if (RequiresDirectNotarizationCredentials(request.AppleAction, options.Upload, apps) &&
-            string.IsNullOrWhiteSpace(directDistribution.KeychainProfile) &&
-            appStoreConnectApiConfiguredCount != 3)
-        {
-            throw new InvalidOperationException(
-                "Direct-notarized Apple targets require AppleApps.DirectDistribution.KeychainProfile or complete App Store Connect API-key credentials.");
-        }
-
-        if (requiresAppStoreConnect)
-        {
-            var credential = new AppStoreConnectApiCredential
-            {
-                IssuerId = appStoreConnectApiIssuerId!,
-                KeyId = appStoreConnectApiKeyId!,
-                PrivateKey = File.ReadAllText(appStoreConnectApiKeyPath!).Trim()
-            };
-            foreach (var app in appStoreConnectApps.Where(static app => string.IsNullOrWhiteSpace(app.AppStoreConnectAppId)))
-                DiscoverAppStoreConnectAppId(app, credential, request.AppleAction);
-        }
-
-        var requireImmutableSourceSnapshot =
-            request.RequireImmutableAppleSourceSnapshot ||
-            request.AppleAction == PowerForgeAppleReleaseAction.Ship ||
-            options.Archive && appleSourceCommit.Length > 0;
-        var plan = new PowerForgeAppleReleasePlan
-        {
-            Progress = request.Progress as IPowerForgeReleaseProgressReporterV2,
-            ProjectRoot = projectRoot,
-            Configuration = configuration,
-            Action = request.AppleAction,
-            Automation = automation,
-            DirectDistribution = directDistribution,
-            ReceiptPath = receiptPath,
-            ReceiptHistoryPath = receiptHistoryPath,
-            PlanReceiptPath = planReceiptPath,
-            LockPath = lockPath,
-            VersionSourcePath = versionSourcePath,
-            RequestedMarketingVersion = requestedMarketingVersion,
-            ObservedMarketingVersion = observedMarketingVersion,
-            SourceCommit = appleSourceCommit.Length == 0 ? null : appleSourceCommit,
-            RequireImmutableSourceSnapshot = requireImmutableSourceSnapshot,
-            ApprovedPlanSha256 = request.AppleExpectedPlanSha256?.Trim(),
-            ExactSourceConfigPath = requireImmutableSourceSnapshot &&
-                                    File.Exists(request.ConfigPath)
-                ? request.ConfigPath
-                : null,
-            ExactSourceConfigSha256 = requireImmutableSourceSnapshot &&
-                                      !string.IsNullOrWhiteSpace(request.ConfigPath) &&
-                                      !string.IsNullOrWhiteSpace(request.LoadedConfigurationSha256)
-                ? request.LoadedConfigurationSha256
-                : null,
-            AdoptExistingBuild = request.AppleAdoptExistingBuild,
-            Archive = options.Archive,
-            Upload = options.Upload,
-            Rehearse = request.AppleAction == PowerForgeAppleReleaseAction.Rehearse,
-            SyncScreenshots = options.SyncScreenshots,
-            ScreenshotConfigPath = screenshotConfigPath,
-            ScreenshotConfigPaths = screenshotConfigPaths,
-            MetadataConfigPath = metadataConfigPath,
-            MetadataConfigPaths = metadataConfigPaths,
-            AppInfoConfigPath = appInfoConfigPath,
-            AppInfoConfigPaths = appInfoConfigPaths,
-            GovernanceConfigPath = governanceConfigPath,
-            GovernanceConfigPaths = governanceConfigPaths,
-            CheckGovernance = options.CheckGovernance,
-            PrepareDistribution = options.PrepareDistribution,
-            SelectBuildForDistribution = options.SelectBuildForDistribution,
-            AllowUnprocessedDistributionBuild = options.AllowUnprocessedDistributionBuild,
-            SyncMetadata = options.SyncMetadata,
-            SyncAppInfo = options.SyncAppInfo,
-            ReplaceScreenshots = options.ReplaceScreenshots,
-            CheckReleaseReadiness = options.CheckReleaseReadiness,
-            DistributeTestFlight = options.DistributeTestFlight,
-            TestFlightBetaGroupIds = NormalizeStrings(options.TestFlightBetaGroupIds),
-            TestFlightBetaGroupNames = NormalizeStrings(options.TestFlightBetaGroupNames),
-            TestFlightTesterEmails = NormalizeStrings(options.TestFlightTesterEmails),
-            CreateMissingTestFlightTesters = options.CreateMissingTestFlightTesters,
-            AllowUnprocessedTestFlightBuild = options.AllowUnprocessedTestFlightBuild,
-            SubmitTestFlightBetaReview = options.SubmitTestFlightBetaReview,
-            SubmitForReview = options.SubmitForReview,
-            AllowUnselectedReviewBuild = options.AllowUnselectedReviewBuild,
-            AllowUnprocessedReviewBuild = options.AllowUnprocessedReviewBuild,
-            SkipReviewReadinessCheck = options.SkipReviewReadinessCheck,
-            AllowReviewSubmissionWhenNotReady = options.AllowReviewSubmissionWhenNotReady,
-            ReleaseApprovedVersion = options.ReleaseApprovedVersion,
-            AllowNonPendingDeveloperRelease = options.AllowNonPendingDeveloperRelease,
-            XcodeBuildExecutable = string.IsNullOrWhiteSpace(options.XcodeBuildExecutable) ? "xcodebuild" : options.XcodeBuildExecutable.Trim(),
-            AllowProvisioningUpdates = options.AllowProvisioningUpdates,
-            ManageAppVersionAndBuildNumber = options.ManageAppVersionAndBuildNumber,
-            UploadSymbols = options.UploadSymbols,
-            GenerateAppStoreInformation = options.GenerateAppStoreInformation,
-            SigningStyle = string.IsNullOrWhiteSpace(options.SigningStyle) ? "automatic" : options.SigningStyle!.Trim(),
-            AppStoreConnectApiKeyPath = appStoreConnectApiKeyPath,
-            AppStoreConnectApiKeyId = appStoreConnectApiKeyId,
-            AppStoreConnectApiIssuerId = appStoreConnectApiIssuerId,
-            Apps = apps
-        };
-        BindAppleShipRoutes(request, plan);
-        if (plan.Archive || plan.Upload)
-        {
-            AppleReleaseSpecInputs.ValidateMacAppStoreExtensionIdentifiers(
-                apps.Where(app => ShouldExecuteAppleTarget(plan.Action, app)).ToArray(), configuredApps);
-        }
-        var validateReusableArchives =
-            (!request.PlanOnly && !request.ValidateOnly) || request.CheckpointAppleApps;
-        if (validateReusableArchives &&
-            request.AppleAction == PowerForgeAppleReleaseAction.Configured &&
-            !options.Archive &&
-            options.Upload)
-        {
-            var missingArchive = apps.FirstOrDefault(app =>
-                !Directory.Exists(app.ArchivePath) &&
-                (!automation.Resume ||
-                 !plan.AdoptExistingBuild ||
-                 !HasPotentialVerifiedAppleUploadAttestation(plan, app)));
-            if (missingArchive is not null)
-            {
-                throw new FileNotFoundException(
-                    $"Apple app archive was not found for upload-only release and no exact upload attestation can resume it: {missingArchive.ArchivePath}",
-                    missingArchive.ArchivePath);
-            }
-        }
-        if (!request.PlanOnly &&
-            !request.ValidateOnly &&
-            !request.CheckpointAppleApps &&
-            options.Upload &&
-            automation.WaitForProcessing &&
-            apps.Any(app => UsesAppStoreConnect(app) && string.IsNullOrWhiteSpace(app.AppStoreConnectAppId)))
-        {
-            throw new InvalidOperationException(
-                "Apple upload processing waits require AppStoreConnectAppId for every App Store Connect target. " +
-                "Configure the app id or explicitly disable WaitForProcessing for an upload-only handoff.");
-        }
-        return plan;
-    }
-
-    private static PowerForgeAppleAppReleaseTargetPlan PrepareAppleAppPlan(
-        AppleAppConfiguration app,
-        PowerForgeAppleReleaseOptions options,
-        string projectRoot,
-        string archiveRoot,
-        string exportRoot,
-        string configuration,
-        string? sharedReleaseVersion,
-        bool allowUnresolvedResolvedVersion,
-        bool allowMissingProject,
-        bool explicitObservation = false)
-    {
-        if (string.IsNullOrWhiteSpace(app.ProjectPath))
-            throw new InvalidOperationException("Apple app ProjectPath is required.");
-        if (string.IsNullOrWhiteSpace(app.Scheme))
-            throw new InvalidOperationException($"Apple app '{app.Name ?? app.ProjectPath}' requires Scheme for archive automation.");
-
-        var name = AppleReleaseSpecInputs.ResolveAppleAppName(app);
-        var requestedProjectPath = ResolveOutputPath(projectRoot, app.ProjectPath);
-        EnsurePathWithinProjectRoot(projectRoot, requestedProjectPath, $"Apple app '{name}' ProjectPath");
-        var projectExists = File.Exists(requestedProjectPath) || Directory.Exists(requestedProjectPath);
-        if (!projectExists && !app.GenerateProjectIfMissing && !allowMissingProject && !explicitObservation)
-            throw new FileNotFoundException($"Apple app project or workspace was not found: {requestedProjectPath}", requestedProjectPath);
-        if (app.ProjectGenerationTimeoutSeconds <= 0)
-            throw new InvalidOperationException($"Apple app '{name}' ProjectGenerationTimeoutSeconds must be greater than zero.");
-        bool dotNet = !string.IsNullOrWhiteSpace(app.DotNetPublishInstallerId);
-        if (dotNet && !explicitObservation)
-            ValidateDotNetAppleTarget(app, requestedProjectPath, options.TeamId);
-        var projectPath = dotNet || explicitObservation ? requestedProjectPath : projectExists
-            ? NormalizeAppleArchiveProjectPath(requestedProjectPath, name)
-            : ValidateGeneratedAppleProjectPath(requestedProjectPath, name);
-        if (!allowMissingProject && !explicitObservation &&
-            (!projectExists || app.RegenerateProject) &&
-            !File.Exists(Path.Combine(Path.GetDirectoryName(projectPath) ?? projectRoot, "project.yml")))
-        {
-            throw new FileNotFoundException(
-                $"Apple app '{name}' requires project.yml beside the generated Xcode project.",
-                Path.Combine(Path.GetDirectoryName(projectPath) ?? projectRoot, "project.yml"));
-        }
-        var isWorkspace = projectPath.EndsWith(".xcworkspace", StringComparison.OrdinalIgnoreCase);
-        var safeName = StageEntryNames.Sanitize(name).Replace(' ', '-');
-        if (string.IsNullOrWhiteSpace(safeName))
-            safeName = "AppleApp";
-        var platform = app.Platform;
-        var archiveVariant = app.ArchiveVariant;
-        var destination = AppleAppArchiveService.GetGenericDestination(platform, archiveVariant);
-        var archivePath = Path.Combine(archiveRoot, platform.ToString(), $"{safeName}.xcarchive");
-        var exportPath = Path.Combine(exportRoot, platform.ToString(), safeName);
-        var workspaceVersionMutationRequested = !allowMissingProject && !explicitObservation &&
-                                                isWorkspace &&
-                                                (app.UseResolvedVersion ||
-                                                 app.BuildNumberPolicy != AppleBuildNumberPolicy.KeepExisting);
-        if (workspaceVersionMutationRequested)
-            throw new InvalidOperationException($"Apple app '{name}' uses a .xcworkspace ProjectPath. Use explicit MarketingVersion and BuildNumber as read-only release identities, or point version mutation at the owning .xcodeproj/project.pbxproj.");
-        var versionUpdateRequested = !allowMissingProject && !explicitObservation &&
-                                     !dotNet && !isWorkspace &&
-                                     (app.UseResolvedVersion ||
-                                      !string.IsNullOrWhiteSpace(app.MarketingVersion) ||
-                                      !string.IsNullOrWhiteSpace(app.BuildNumber) ||
-                                      app.BuildNumberPolicy != AppleBuildNumberPolicy.KeepExisting);
-        var marketingVersion = isWorkspace || dotNet
-            ? app.MarketingVersion
-            : versionUpdateRequested
-                ? app.UseResolvedVersion ? sharedReleaseVersion : app.MarketingVersion
-                : null;
-        if (versionUpdateRequested && string.IsNullOrWhiteSpace(marketingVersion) && !(allowUnresolvedResolvedVersion && app.UseResolvedVersion))
-            throw new InvalidOperationException($"Apple app '{name}' requires MarketingVersion unless UseResolvedVersion is enabled with a resolvable release version.");
-
-        var buildNumberMustWaitForGeneration =
-            app.BuildNumberPolicy == AppleBuildNumberPolicy.IncrementExisting &&
-            (!projectExists || app.RegenerateProject);
-        var buildNumber = isWorkspace || dotNet
-            ? string.IsNullOrWhiteSpace(app.BuildNumber) ? null : app.BuildNumber!.Trim()
-            : versionUpdateRequested && !buildNumberMustWaitForGeneration
-                ? ResolveAppleBuildNumber(app, projectPath, new XcodeProjectVersionEditor())
-                : null;
-
-        return new PowerForgeAppleAppReleaseTargetPlan
-        {
-            Name = name,
-            BundleId = app.BundleId,
-            Platform = platform,
-            ArchiveVariant = archiveVariant,
-            DistributionRoute = app.DistributionRoute,
-            ProductRole = app.ProductRole,
-            ParentTarget = string.IsNullOrWhiteSpace(app.ParentTarget) ? null : app.ParentTarget!.Trim(),
-            Capabilities = NormalizeStrings(app.Capabilities),
-            TestFlightPolicy = app.TestFlightPolicy,
-            RequiredEmbeddedBundleIds = NormalizeStrings(app.RequiredEmbeddedBundleIds),
-            RequiredPrivacyUsageDescriptionKeys = NormalizeStrings(app.RequiredPrivacyUsageDescriptionKeys),
-            RequiredEntitlementKeys = NormalizeStrings(app.RequiredEntitlementKeys),
-            AppStoreConnectAppId = string.IsNullOrWhiteSpace(app.AppStoreConnectAppId) ? null : app.AppStoreConnectAppId!.Trim(),
-            ProjectPath = projectPath,
-            DotNetPublishInstallerId = app.DotNetPublishInstallerId,
-            IsWorkspace = isWorkspace,
-            Scheme = app.Scheme!.Trim(),
-            Configuration = configuration,
-            Destination = destination,
-            ArchivePath = archivePath,
-            ExportPath = exportPath,
-            TeamId = options.TeamId,
-            Upload = options.Upload,
-            VersionUpdateRequested = versionUpdateRequested,
-            MarketingVersion = marketingVersion?.Trim(),
-            BuildNumber = buildNumber,
-            BuildNumberPolicy = app.BuildNumberPolicy,
-            GenerateProjectIfMissing = app.GenerateProjectIfMissing,
-            RegenerateProject = app.RegenerateProject,
-            XcodeGenExecutable = string.IsNullOrWhiteSpace(app.XcodeGenExecutable) ? "xcodegen" : app.XcodeGenExecutable.Trim(),
-            ProjectGenerationTimeoutSeconds = app.ProjectGenerationTimeoutSeconds
-        };
-    }
-
-    private static void ValidateUniqueAppleArtifactPaths(
-        PowerForgeAppleAppReleaseTargetPlan[] apps,
-        Func<PowerForgeAppleAppReleaseTargetPlan, string> selector,
-        string artifactKind)
-    {
-        var collision = apps
-            .GroupBy(
-                app => Path.GetFullPath(selector(app))
-                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-                StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault(static group => group.Count() > 1);
-        if (collision is null)
-            return;
-
-        throw new InvalidOperationException(
-            $"AppleApps target names produce the same {artifactKind} artifact path: {collision.Key}. " +
-            $"Choose names that remain unique after file-name normalization ({string.Join(", ", collision.Select(static app => app.Name))}).");
-    }
-
-    private PowerForgeAppleAppReleaseResult[] RunAppleRelease(
-        PowerForgeAppleReleasePlan plan,
-        out PowerForgeAppleReleaseCleanupReceipt cleanup,
-        AppleReleaseAppState? deliveryReservations = null)
-    {
-        using var sourceSnapshot = AppleReleaseSourceSnapshot.CreateIfRequired(plan);
-        cleanup = new PowerForgeAppleReleaseCleanupReceipt();
-        var preflightCompleted = false;
-        var releaseApps = plan.Apps
-            .Where(app => ShouldExecuteAppleTarget(plan.Action, app))
-            .ToArray();
-        if (releaseApps.Length == 0 && IsNamedAppleMutationAction(plan.Action))
-        {
-            throw new InvalidOperationException(
-                $"Apple action '{plan.Action}' cannot execute for any selected target. " +
-                "Choose a target whose distribution route and TestFlight policy support the requested transition.");
-        }
-        var needsScreenshotSpecs = plan.SyncScreenshots ||
-                                   plan.CheckReleaseReadiness ||
-                                   (plan.SubmitForReview && !plan.SkipReviewReadinessCheck);
-        var screenshotSpecs = needsScreenshotSpecs
-            ? AppleReleaseSpecInputs.LoadAppleScreenshotSpecs(plan)
-            : Array.Empty<(AppStoreConnectScreenshotSyncSpec Spec, string ConfigPath)>();
-        var metadataSpecs = AppleReleaseSpecInputs.RequiresAppleMetadataSpecs(plan)
-            ? AppleReleaseSpecInputs.LoadAppleMetadataSpecs(plan)
-            : Array.Empty<(AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)>();
-        var appInfoSpecs = plan.SyncAppInfo
-            ? AppleReleaseSpecInputs.LoadAppleAppInfoSpecs(plan)
-            : Array.Empty<(AppStoreConnectAppInfoMetadataSpec Spec, string ConfigPath)>();
-        var appInfoSpecsByAppId = plan.SyncAppInfo
-            ? AppleReleaseSpecInputs.IndexAppInfoSpecsByAppId(
-                appInfoSpecs,
-                plan.Apps
-                    .Where(app => app.DistributionRoute == AppleDistributionRoute.AppStore &&
-                                  ShouldRunAppleShipAppStoreStep(plan, app))
-                    .ToArray())
-            : new Dictionary<string, AppStoreConnectAppInfoMetadataSpec[]>(StringComparer.OrdinalIgnoreCase);
-        var pendingAppInfoAppIds = new HashSet<string>(appInfoSpecsByAppId.Keys, StringComparer.OrdinalIgnoreCase);
-        var governanceSpecsByAppId = plan.CheckGovernance
-            ? LoadAppleGovernanceSpecs(plan)
-            : new Dictionary<string, AppStoreConnectGovernanceSpec>(StringComparer.OrdinalIgnoreCase);
-        var resultsByApp = plan.Apps.ToDictionary(
-            static app => app,
-            static app => new PowerForgeAppleAppReleaseResult
-            {
-                Plan = app,
-                Success = true
-            });
-        foreach (var app in plan.Apps.Except(releaseApps))
-        {
-            resultsByApp[app].SkippedSteps = new[] { "independentRelease" };
-        }
-        var valuesByApp = new Dictionary<PowerForgeAppleAppReleaseTargetPlan, (string MarketingVersion, string BuildNumber)>();
-        var screenshotsByApp = new Dictionary<
-            PowerForgeAppleAppReleaseTargetPlan,
-            (AppStoreConnectScreenshotSyncSpec Spec, string ConfigPath)[]>();
-        var metadataByApp = new Dictionary<
-            PowerForgeAppleAppReleaseTargetPlan,
-            (AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)[]>();
-        var resumedByApp = new Dictionary<PowerForgeAppleAppReleaseTargetPlan, bool>();
-        var governancePlansByAppId = new Dictionary<string, AppStoreConnectGovernancePlan>(StringComparer.OrdinalIgnoreCase);
-        var preflightAttempted = new HashSet<PowerForgeAppleAppReleaseTargetPlan>();
-        var screenshotIdentityPrepared = new HashSet<PowerForgeAppleAppReleaseTargetPlan>();
-
-        foreach (var app in releaseApps.Where(app =>
-                     screenshotSpecs.Length > 0 &&
-                     app.DistributionRoute == AppleDistributionRoute.AppStore &&
-                     ShouldRunAppleShipAppStoreStep(plan, app)))
-        {
-            var result = resultsByApp[app];
-            preflightAttempted.Add(app);
-            try
-            {
-                result.ProjectGenerated = PrepareAppleProjectAndReleaseIdentity(plan, app);
-                if (RequiresAppleReleaseIdentity(plan))
-                    valuesByApp[app] = (app.MarketingVersion!, app.BuildNumber!);
-                screenshotIdentityPrepared.Add(app);
-            }
-            catch (Exception exception)
-            {
-                foreach (var target in plan.Apps)
-                {
-                    var targetResult = resultsByApp[target];
-                    targetResult.Success = false;
-                    targetResult.SkippedSteps = MergeAppleSkippedSteps(
-                        targetResult.SkippedSteps,
-                        ReferenceEquals(target, app) || preflightAttempted.Contains(target)
-                            ? new[] { "remoteActions" }
-                            : new[] { "preflight", "remoteActions" });
-                    if (ReferenceEquals(target, app))
-                        targetResult.ErrorMessage = exception.Message;
-                }
-
-                return plan.Apps.Select(target => resultsByApp[target]).ToArray();
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(plan.ApprovedPlanSha256) &&
-            !string.IsNullOrWhiteSpace(plan.SourceCommit) &&
-            HasAppleExecutionMutation(plan))
-        {
-            _ = CreateAppleMutationInputEvidence(
-                plan,
-                ResolveSelectedAppleScreenshotSpecs(plan, screenshotSpecs));
-            CaptureApprovedMutationInputContents(plan);
-            screenshotSpecs = needsScreenshotSpecs
-                ? AppleReleaseSpecInputs.LoadAppleScreenshotSpecs(plan)
-                : Array.Empty<(AppStoreConnectScreenshotSyncSpec Spec, string ConfigPath)>();
-            metadataSpecs = AppleReleaseSpecInputs.RequiresAppleMetadataSpecs(plan)
-                ? AppleReleaseSpecInputs.LoadAppleMetadataSpecs(plan)
-                : Array.Empty<(AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)>();
-            appInfoSpecs = plan.SyncAppInfo
-                ? AppleReleaseSpecInputs.LoadAppleAppInfoSpecs(plan)
-                : Array.Empty<(AppStoreConnectAppInfoMetadataSpec Spec, string ConfigPath)>();
-            appInfoSpecsByAppId = plan.SyncAppInfo
-                ? AppleReleaseSpecInputs.IndexAppInfoSpecsByAppId(
-                    appInfoSpecs,
-                    plan.Apps
-                        .Where(app => app.DistributionRoute == AppleDistributionRoute.AppStore &&
-                                      ShouldRunAppleShipAppStoreStep(plan, app))
-                        .ToArray())
-                : new Dictionary<string, AppStoreConnectAppInfoMetadataSpec[]>(StringComparer.OrdinalIgnoreCase);
-            pendingAppInfoAppIds = new HashSet<string>(appInfoSpecsByAppId.Keys, StringComparer.OrdinalIgnoreCase);
-            governanceSpecsByAppId = plan.CheckGovernance
-                ? LoadAppleGovernanceSpecs(plan)
-                : new Dictionary<string, AppStoreConnectGovernanceSpec>(StringComparer.OrdinalIgnoreCase);
-        }
-
-        preflightAttempted.Clear();
-        foreach (var app in releaseApps)
-        {
-            var result = resultsByApp[app];
-            preflightAttempted.Add(app);
-            try
-            {
-                if (!screenshotIdentityPrepared.Contains(app))
-                {
-                    result.ProjectGenerated = PrepareAppleProjectAndReleaseIdentity(plan, app);
-                    if (RequiresAppleReleaseIdentity(plan))
-                        valuesByApp[app] = (app.MarketingVersion!, app.BuildNumber!);
-                }
-
-                var matchingScreenshotSpecs = app.DistributionRoute == AppleDistributionRoute.AppStore &&
-                                             ShouldRunAppleShipAppStoreStep(plan, app) &&
-                                             (plan.SyncScreenshots || plan.CheckReleaseReadiness ||
-                                              (plan.SubmitForReview && !plan.SkipReviewReadinessCheck))
-                    ? AppleReleaseSpecInputs.ResolveMatchingScreenshotSpecs(screenshotSpecs, app, valuesByApp[app].MarketingVersion,
-                        required: plan.SyncScreenshots || screenshotSpecs.Length > 0)
-                        .Select(value => (Spec: AppleReleaseSpecInputs.BindScreenshotSpec(value.Spec, app, valuesByApp[app].MarketingVersion), value.ConfigPath)).ToArray()
-                    : Array.Empty<(AppStoreConnectScreenshotSyncSpec Spec, string ConfigPath)>();
-                screenshotsByApp[app] = matchingScreenshotSpecs;
-                if (plan.SyncScreenshots)
-                    foreach (var configured in matchingScreenshotSpecs)
-                        AppleReleaseSpecInputs.ValidateAppleScreenshotPreflight(configured, plan.SourceCommit);
-
-                var matchingMetadataSpecs = AppleReleaseSpecInputs.RequiresAppleMetadataSpecs(plan) &&
-                                           ShouldRunAppleShipAppStoreStep(plan, app) &&
-                                           app.DistributionRoute == AppleDistributionRoute.AppStore
-                    ? AppleReleaseSpecInputs.ResolveMatchingMetadataSpecs(
-                        metadataSpecs,
-                        app,
-                        valuesByApp[app].MarketingVersion,
-                        required: plan.SyncMetadata || metadataSpecs.Length > 0)
-                    : Array.Empty<(AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)>();
-                metadataByApp[app] = matchingMetadataSpecs;
-                foreach (var matchingMetadataSpec in matchingMetadataSpecs)
-                    AppleReleaseSpecInputs.ValidateAppleMetadataPreflight(matchingMetadataSpec);
-
-                if (plan.CheckGovernance &&
-                    UsesAppStoreConnect(app) &&
-                    ShouldRunAppleShipAppStoreStep(plan, app))
-                {
-                    if (!governanceSpecsByAppId.TryGetValue(app.AppStoreConnectAppId!, out var governanceSpec))
-                        throw new InvalidOperationException($"No governance config matches Apple app '{app.Name}' (AppStoreConnectAppId '{app.AppStoreConnectAppId}').");
-                    if (!governancePlansByAppId.TryGetValue(app.AppStoreConnectAppId!, out var governancePlan))
-                    {
-                        governancePlan = _planAppleGovernance(CreateAppStoreConnectCredential(plan), governanceSpec);
-                        governancePlansByAppId.Add(app.AppStoreConnectAppId!, governancePlan);
-                    }
-                    result.Governance = governancePlan;
-                    if (!governancePlan.IsConverged)
-                    {
-                        throw new InvalidOperationException(
-                            $"Apple governance drift blocks '{app.Name}': {governancePlan.DriftCount} change(s), " +
-                            $"{governancePlan.BlockedCount} blocked, {governancePlan.Findings.Count(finding => finding.IsError)} config error(s). " +
-                            "Review the governance plan receipt and run 'powerforge apple-governance apply --reviewed-plan <plan-receipt> --confirm'.");
-                    }
-                }
-
-                if (UsesAppStoreConnect(app) && (plan.Upload || HasAppleReleaseStateMutation(plan)))
-                    EnsureAppleUploadIntegrityQualified(plan, app, app.MarketingVersion, app.BuildNumber);
-
-                var resumedUpload = UsesAppStoreConnect(app)
-                    ? TryResumeAppleUpload(plan, app, result)
-                    : app.DistributionRoute == AppleDistributionRoute.DirectNotarized &&
-                      TryResumeDirectAppleNotarization(plan, app, result);
-                resumedByApp[app] = resumedUpload;
-                if (plan.Upload &&
-                    !plan.Archive &&
-                    !resumedUpload &&
-                    !Directory.Exists(app.ArchivePath))
-                {
-                    throw new FileNotFoundException(
-                        $"Apple app archive was not found for upload-only release: {app.ArchivePath}",
-                        app.ArchivePath);
-                }
-            }
-            catch (Exception exception)
-            {
-                foreach (var target in plan.Apps)
-                {
-                    var targetResult = resultsByApp[target];
-                    targetResult.Success = false;
-                    targetResult.SkippedSteps = MergeAppleSkippedSteps(
-                        targetResult.SkippedSteps,
-                        ReferenceEquals(target, app) || preflightAttempted.Contains(target)
-                            ? new[] { "remoteActions" }
-                            : new[] { "preflight", "remoteActions" });
-                    if (ReferenceEquals(target, app))
-                    {
-                        targetResult.ErrorMessage = exception.Message;
-                        if (exception is AppleBuildProcessingException processing)
-                        {
-                            targetResult.RemoteState = processing.State;
-                            targetResult.WaitingForAppleBuildProcessing = processing.WaitingForProcessing;
-                        }
-                    }
-                }
-
-                return plan.Apps.Select(target => resultsByApp[target]).ToArray();
-            }
-        }
-
-        foreach (var app in releaseApps)
-        {
-            var result = resultsByApp[app];
-            try
-            {
-                var resumedUpload = resumedByApp[app];
-                if (plan.Upload && !plan.Rehearse && !resumedUpload && UsesAppStoreConnect(app))
-                    deliveryReservations?.Reserve(plan, ResolveAppleDistributionValues(app, result.VersionUpdate).BuildNumber, app.BundleId);
-                using var archiveBuildSnapshot = plan.Archive && !resumedUpload
-                    ? AppleArchiveBuildSnapshot.Create(app.ArchivePath)
-                    : null;
-                var approvedArchiveInputPath = app.ArchivePath;
-
-                if (plan.Archive && !resumedUpload)
-                {
-                    if (!preflightCompleted)
-                    {
-                        cleanup = _appleArtifactService.Preflight(
-                            plan,
-                            GetProtectedAppleRecoveryArtifactPaths(plan));
-                        preflightCompleted = true;
-                    }
-                }
-
-                if (plan.Archive && app.VersionUpdateRequested && !resumedUpload)
-                {
-                    if (sourceSnapshot is not null)
-                    {
-                        throw new InvalidOperationException(
-                            $"Apple app '{app.Name}' cannot mutate project versions while building an exact-source archive. " +
-                            "Commit the requested version first, then create the checkpoint from that commit.");
-                    }
-                    AppleReleaseAppState.AssertMutationAllowed(plan, _appleAppStateRoot);
-                    result.VersionUpdate = new XcodeProjectVersionEditor().Update(app.ProjectPath, app.MarketingVersion!, app.BuildNumber);
-                }
-
-                if (plan.Archive && !resumedUpload)
-                {
-                    ReportAppleProgress(plan, app, PowerForgeReleaseProgressItemState.Started, "Preparing exact-source archive");
-                    var directArchive = app.DistributionRoute == AppleDistributionRoute.DirectNotarized;
-                    using var sourceMutationMonitor = sourceSnapshot?.MonitorChanges();
-                    AppleReleaseAppState.AssertMutationAllowed(plan, _appleAppStateRoot);
-                    var archive = _archiveAppleApp(new AppleAppArchiveRequest
-                    {
-                        ProjectPath = sourceSnapshot?.MapPath(app.ProjectPath) ?? app.ProjectPath,
-                        DotNetPublishInstallerId = app.DotNetPublishInstallerId,
-                        IsWorkspace = app.IsWorkspace,
-                        Scheme = app.Scheme,
-                        Configuration = app.Configuration,
-                        Platform = app.Platform,
-                        ArchiveVariant = app.ArchiveVariant,
-                        Destination = app.Destination,
-                        ArchivePath = archiveBuildSnapshot?.ArchivePath ?? app.ArchivePath,
-                        XcodeBuildExecutable = plan.XcodeBuildExecutable,
-                        RequireExactPackageSnapshot = sourceSnapshot is not null,
-                        AllowProvisioningUpdates = plan.AllowProvisioningUpdates,
-                        Progress = detail => ReportAppleProgress(
-                            plan,
-                            app,
-                            PowerForgeReleaseProgressItemState.Started,
-                            detail),
-                        AppStoreConnectApiKeyPath = directArchive ? null : plan.AppStoreConnectApiKeyPath,
-                        AppStoreConnectApiKeyId = directArchive ? null : plan.AppStoreConnectApiKeyId,
-                        AppStoreConnectApiIssuerId = directArchive ? null : plan.AppStoreConnectApiIssuerId,
-                        AdditionalArguments = AppleBuildProvenance.AppendXcodeBuildSetting(
-                            null,
-                            plan.SourceCommit).ToArray()
-                    });
-                    result.Archive = archive;
-                    sourceMutationMonitor?.ValidateNoChanges();
-                    sourceSnapshot?.ValidateUnchanged();
-                    if (!archive.Succeeded)
-                    {
-                        result.Success = false;
-                        result.ErrorMessage = AppleToolFailureFormatter.Format(archive.ProcessResult, AppleToolCredentials(plan),
-                            $"xcodebuild archive failed for '{app.Name}' with exit code {archive.ProcessResult.ExitCode}.");
-                        return CompleteAppleExecutionFailure(plan, resultsByApp, app);
-                    }
-
-                    var publishedArchiveSha256 = archiveBuildSnapshot!.Publish(app.ArchivePath, archive.ArchiveSha256);
-                    approvedArchiveInputPath = archiveBuildSnapshot.ArchivePath;
-                    result.ArchiveSha256 = publishedArchiveSha256;
-                    app.ExpectedArchiveSha256 = publishedArchiveSha256;
-                    archive.ArchivePath = app.ArchivePath;
-                }
-
-            if ((plan.Upload || plan.Rehearse) && result.Success && !resumedUpload)
-            {
-                ReportAppleProgress(
-                    plan,
-                    app,
-                    PowerForgeReleaseProgressItemState.Started,
-                    plan.Rehearse ? "Archive complete; validating local export" : "Archive complete; starting distribution export");
-                CaptureAppleArchiveSha256(result, app);
-                var approvedArchiveSha256 = result.ArchiveSha256;
-                var direct = app.DistributionRoute == AppleDistributionRoute.DirectNotarized;
-                var localExportOnly = plan.Rehearse || direct;
-                using var uploadSnapshot = string.IsNullOrWhiteSpace(approvedArchiveSha256)
-                    ? null
-                    : AppleArchiveUploadSnapshot.Create(approvedArchiveInputPath, approvedArchiveSha256!, allowXcodeDistributionHistory: !localExportOnly);
-                using var directExportSnapshot = localExportOnly ? AppleDirectExportSnapshot.Create() : null;
-                using var uploadMutationMonitor = uploadSnapshot is null
-                    ? null
-                    : uploadSnapshot.MonitorChanges();
-                AppleAppArchiveUploadResult upload;
-                var uploadRemoteMutationStarted = false;
-                try
-                {
-                    AppleReleaseAppState.AssertMutationAllowed(plan, _appleAppStateRoot);
-                    var expectedIdentity = ResolveAppleArchiveValidationValues(plan, app, result.VersionUpdate);
-                    upload = _uploadAppleApp(new AppleAppArchiveUploadRequest
-                    {
-                        ArchivePath = uploadSnapshot?.ArchivePath ?? app.ArchivePath,
-                        BundleId = app.BundleId,
-                        MarketingVersion = expectedIdentity.MarketingVersion,
-                        BuildNumber = expectedIdentity.BuildNumber,
-                        RequiredPrivacyUsageDescriptionKeys = app.RequiredPrivacyUsageDescriptionKeys,
-                        RequiredEmbeddedBundleIds = app.RequiredEmbeddedBundleIds,
-                        RequiredEntitlementKeys = app.RequiredEntitlementKeys,
-                        RequireArchiveAttestation = true,
-                        ExportPath = directExportSnapshot?.ExportPath ?? app.ExportPath,
-                        TeamId = app.TeamId,
-                        XcodeBuildExecutable = plan.XcodeBuildExecutable,
-                        RequireTrustedSystemTools = !string.IsNullOrWhiteSpace(plan.SourceCommit),
-                        SigningStyle = plan.SigningStyle,
-                        Destination = localExportOnly ? "export" : "upload",
-                        Method = direct ? plan.DirectDistribution.ExportMethod : "app-store-connect",
-                        ManageAppVersionAndBuildNumber = plan.ManageAppVersionAndBuildNumber,
-                        UploadSymbols = plan.UploadSymbols,
-                        GenerateAppStoreInformation = !direct && plan.GenerateAppStoreInformation,
-                        AppStoreConnectApiKeyPath = direct ? null : plan.AppStoreConnectApiKeyPath,
-                        AppStoreConnectApiKeyId = direct ? null : plan.AppStoreConnectApiKeyId,
-                        AppStoreConnectApiIssuerId = direct ? null : plan.AppStoreConnectApiIssuerId,
-                        AllowProvisioningUpdates = plan.AllowProvisioningUpdates,
-                        RemoteMutationStarted = plan.Rehearse ? null : () => uploadRemoteMutationStarted = true
-                    });
-                }
-                catch (Exception ex) when (!direct && uploadRemoteMutationStarted)
-                {
-                    try
-                    {
-                        WriteAppleUploadAmbiguity(plan, app, result, $"The upload process did not return a definitive result: {ex.Message}");
-                    }
-                    catch (Exception checkpointException)
-                    {
-                        throw new AggregateException(
-                            $"The App Store upload attempt for '{app.Name}' was indeterminate and its ambiguity checkpoint could not be persisted. Do not upload again until remote state is reconciled.",
-                            ex,
-                            checkpointException);
-                    }
-                    // A lost response does not waive the private-input guard. Record the
-                    // remote ambiguity first, then retain and reject any changed input.
-                    ValidateAppleUploadIntegrity(plan, app, result, uploadSnapshot, uploadMutationMonitor, approvedArchiveSha256);
-                    throw new InvalidOperationException(
-                        $"The App Store upload attempt for '{app.Name}' ended without a definitive result. Do not upload again until App Store Connect state is reconciled.",
-                        ex);
-                }
-                upload.ArchivePath = app.ArchivePath;
-                result.Upload = upload;
-                if (!direct && !plan.Rehearse && upload.Succeeded)
-                {
-                    try
-                    {
-                        WriteAppleUploadCheckpoint(plan, app, result);
-                    }
-                    catch (Exception ex)
-                    {
-                        throw new InvalidOperationException(
-                            $"The App Store upload completed for '{app.Name}', but its durable delivery checkpoint could not be persisted. " +
-                            "Do not upload the archive again until App Store Connect state has been reconciled.",
-                            ex);
-                    }
-                }
-                else if (!direct && !plan.Rehearse && uploadRemoteMutationStarted)
-                {
-                    try
-                    {
-                        WriteAppleUploadAmbiguity(
-                            plan,
-                            app,
-                            result,
-                            $"xcodebuild exited with code {upload.ProcessResult.ExitCode} (timed out: {upload.ProcessResult.TimedOut}).");
-                    }
-                    catch (Exception ex)
-                    {
-                        throw new InvalidOperationException(
-                            $"The App Store upload attempt for '{app.Name}' was indeterminate and its ambiguity checkpoint could not be persisted. " +
-                            "Do not upload again until remote state is reconciled.",
-                            ex);
-                    }
-                }
-                if (localExportOnly && upload.Succeeded)
-                    directExportSnapshot!.BindProducedArtifact(upload.ExportArtifactPath, upload.ExportArtifactSha256);
-                // xcodebuild can return before its approved Info.plist sandbox scratch file is
-                // removed. Let that narrowly recognized cleanup settle while the mutation monitor
-                // remains active, so every unrelated transient archive mutation still fails closed.
-                ValidateAppleUploadIntegrity(plan, app, result, uploadSnapshot, uploadMutationMonitor, approvedArchiveSha256);
-                if (!direct && !plan.Rehearse && upload.Succeeded)
-                {
-                    try
-                    {
-                        WriteAppleUploadCheckpoint(plan, app, result, integrityVerified: true);
-                    }
-                    catch (Exception ex)
-                    {
-                        throw new InvalidOperationException(
-                            $"The App Store upload completed for '{app.Name}' and its private input integrity was validated, but its durable qualification checkpoint could not be persisted. " +
-                            "Do not upload the archive again until App Store Connect state and the receipt journal have been reconciled.",
-                            ex);
-                    }
-                }
-                if (!upload.Succeeded)
-                {
-                    result.Success = false;
-                    result.ErrorMessage = AppleToolFailureFormatter.Format(upload.ProcessResult, AppleToolCredentials(plan),
-                        $"xcodebuild exportArchive {(direct ? "Developer ID export" : "upload")} failed for '{app.Name}' with exit code {upload.ProcessResult.ExitCode}.");
-                    return CompleteAppleExecutionFailure(plan, resultsByApp, app);
-                }
-                VerifyAppleArchiveUnchangedAfterUpload(app, result);
-
-                if (localExportOnly)
-                {
-                    var published = directExportSnapshot!.Publish(app.ExportPath);
-                    upload.ExportPath = published.ExportPath;
-                    upload.ExportArtifactPath = published.ArtifactPath;
-                    upload.ExportArtifactSha256 = published.ArtifactSha256;
-                    upload.RehearsalArtifactSha256 = published.RehearsalArtifactSha256;
-                    upload.RehearsalArtifactSha256Kind = published.RehearsalArtifactSha256Kind;
-                    upload.ExportOptionsPlistPath = MapDirectExportOutputPath(
-                        directExportSnapshot.ExportPath,
-                        published.ExportPath,
-                        upload.ExportOptionsPlistPath) ?? upload.ExportOptionsPlistPath;
-                    upload.DistributionLogPath = MapDirectExportOutputPath(
-                        directExportSnapshot.ExportPath,
-                        published.ExportPath,
-                        upload.DistributionLogPath);
-                    if (!plan.Rehearse)
-                    {
-                        result.Notarization = NotarizeDirectAppleExport(
-                            plan,
-                            app,
-                            published.ArtifactPath,
-                            expectedArtifactSha256: published.ArtifactSha256);
-                        WriteAppleNotarizationAttestation(plan, app, result);
-                        if (!result.Notarization.Succeeded)
-                            throw CreateAppleNotarizationFailure(app, result.Notarization);
-                    }
-                    directExportSnapshot.CommitPublication();
-                }
-                else
-                {
-                    if (IsUploadExecution(plan) &&
-                        plan.Automation.WaitForProcessing &&
-                        UsesAppStoreConnect(app))
-                        result.RemoteState = WaitForAppleBuild(plan, app, buildUploadId: upload.BuildUploadId);
-                }
-            }
-
-            var existingReview = plan.Action == PowerForgeAppleReleaseAction.Ship &&
-                                 result.RemoteState is { } remoteState &&
-                                 AssertSinglePlatformState(remoteState, app) is { MatchedBuildSelected: true, Version: { } existingVersion } &&
-                                 AppStoreConnectReviewSubmissionService.IsSubmittedVersion(existingVersion);
-            var appInfoMetadataSpecs = app.DistributionRoute == AppleDistributionRoute.AppStore &&
-                                       !existingReview &&
-                                       ShouldRunAppleShipAppStoreStep(plan, app) &&
-                                       plan.SyncAppInfo &&
-                                       pendingAppInfoAppIds.Remove(app.AppStoreConnectAppId!)
-                ? appInfoSpecsByAppId[app.AppStoreConnectAppId!]
-                : Array.Empty<AppStoreConnectAppInfoMetadataSpec>();
-            if (app.DistributionRoute == AppleDistributionRoute.AppStore &&
-                !existingReview &&
-                ShouldRunAppleShipAppStoreStep(plan, app) &&
-                (plan.PrepareDistribution || plan.SyncScreenshots || plan.SyncMetadata || appInfoMetadataSpecs.Length > 0 || plan.CheckReleaseReadiness) &&
-                result.Success)
-            {
-                var needsVersionDistribution = plan.PrepareDistribution ||
-                                               plan.SyncScreenshots ||
-                                               plan.SyncMetadata ||
-                                               plan.CheckReleaseReadiness;
-                var distributionValues = needsVersionDistribution
-                    ? valuesByApp[app]
-                    : (MarketingVersion: string.Empty, BuildNumber: string.Empty);
-                var matchingScreenshotSpecs = screenshotsByApp[app];
-                var matchingMetadataSpecs = metadataByApp[app];
-                if (plan.PrepareDistribution || plan.SyncScreenshots || plan.SyncMetadata || appInfoMetadataSpecs.Length > 0)
-                    AppleReleaseAppState.AssertMutationAllowed(plan, _appleAppStateRoot);
-                result.Distribution = _prepareAppleDistribution(new AppStoreConnectReleasePreparationRequest
-                {
-                    Credential = CreateAppStoreConnectCredential(plan),
-                    AppId = app.AppStoreConnectAppId!,
-                    VersionString = distributionValues.MarketingVersion,
-                    BuildNumber = distributionValues.BuildNumber,
-                    Platform = app.Platform,
-                    CreateVersion = plan.PrepareDistribution,
-                    SelectBuild = plan.PrepareDistribution && plan.SelectBuildForDistribution,
-                    RequireValidBuild = !plan.AllowUnprocessedDistributionBuild,
-                    ScreenshotSpec = plan.SyncScreenshots && matchingScreenshotSpecs.Length == 1 ? matchingScreenshotSpecs[0].Spec : null,
-                    ScreenshotMappings = plan.SyncScreenshots && matchingScreenshotSpecs.Length > 1
-                        ? matchingScreenshotSpecs.Select(value => new AppStoreConnectReleaseScreenshotMapping
-                        {
-                            Spec = value.Spec,
-                            BaseDirectory = Path.GetDirectoryName(value.ConfigPath) ?? plan.ProjectRoot
-                        }).ToArray()
-                        : Array.Empty<AppStoreConnectReleaseScreenshotMapping>(),
-                    MetadataSpecs = plan.SyncMetadata ? matchingMetadataSpecs.Select(static value => value.Spec).ToArray() : Array.Empty<AppStoreConnectVersionMetadataSpec>(),
-                    AppInfoMetadataSpecs = appInfoMetadataSpecs,
-                    ReplaceScreenshots = plan.ReplaceScreenshots,
-                    ExpectedSourceCommit = plan.SourceCommit,
-                    ExpectedScreenshotFileSha256 = plan.ApprovedMutationInputFilesSha256.Count == 0
-                        ? null
-                        : plan.ApprovedMutationInputFilesSha256.ToDictionary(
-                            value => Path.GetFullPath(Path.Combine(plan.ProjectRoot, value.Key)),
-                            static value => value.Value,
-                            Path.DirectorySeparatorChar == '\\'
-                                ? StringComparer.OrdinalIgnoreCase
-                                : StringComparer.Ordinal),
-                    ExpectedScreenshotInventorySha256 = app.ExpectedScreenshotInventorySha256,
-                    CheckReadiness = plan.CheckReleaseReadiness,
-                    ReadinessRequest = plan.CheckReleaseReadiness
-                        ? AppleReleaseSpecInputs.CreateAppleReadinessRequest(matchingMetadataSpecs, matchingScreenshotSpecs)
-                        : null,
-                    BaseDirectory = matchingScreenshotSpecs.Length == 1 ? Path.GetDirectoryName(matchingScreenshotSpecs[0].ConfigPath) ?? plan.ProjectRoot : plan.ProjectRoot
-                });
-                if (appInfoMetadataSpecs.Length > 0)
-                    AppleReleaseSpecInputs.ValidateAppleAppInfoMutationResults(appInfoMetadataSpecs, result.Distribution.AppInfoMetadataResults);
-            }
-
-            if (plan.DistributeTestFlight &&
-                result.Success &&
-                UsesTestFlight(app) &&
-                ShouldRunAppleShipTestFlightDistribution(plan, app))
-            {
-                var testFlightValues = valuesByApp[app];
-                AppleReleaseAppState.AssertMutationAllowed(plan, _appleAppStateRoot);
-                result.TestFlight = _distributeTestFlight(new AppStoreConnectTestFlightDistributionRequest
-                {
-                    Credential = CreateAppStoreConnectCredential(plan),
-                    AppId = app.AppStoreConnectAppId!,
-                    VersionString = testFlightValues.MarketingVersion,
-                    BuildNumber = testFlightValues.BuildNumber,
-                    Platform = app.Platform,
-                    BetaGroupIds = plan.TestFlightBetaGroupIds,
-                    BetaGroupNames = plan.TestFlightBetaGroupNames,
-                    TestFlightPolicy = app.TestFlightPolicy,
-                    Testers = plan.TestFlightTesterEmails
-                        .Select(static email => new AppStoreConnectBetaTesterSpec { Email = email })
-                        .ToArray(),
-                    CreateMissingTesters = plan.CreateMissingTestFlightTesters,
-                    RequireValidBuild = !plan.AllowUnprocessedTestFlightBuild
-                });
-            }
-
-            if (plan.SubmitTestFlightBetaReview && result.Success && UsesExternalTestFlight(app) &&
-                ShouldRunAppleShipTestFlightDistribution(plan, app))
-            {
-                var testFlightValues = valuesByApp[app];
-                AppleReleaseAppState.AssertMutationAllowed(plan, _appleAppStateRoot);
-                result.TestFlightBetaReviewSubmission = _submitTestFlightBetaReview(new AppStoreConnectBetaAppReviewSubmissionRequest
-                {
-                    Credential = CreateAppStoreConnectCredential(plan),
-                    AppId = app.AppStoreConnectAppId!,
-                    VersionString = testFlightValues.MarketingVersion,
-                    BuildNumber = testFlightValues.BuildNumber,
-                    Platform = app.Platform,
-                    RequireValidBuild = !plan.AllowUnprocessedTestFlightBuild
-                });
-            }
-
-            if (plan.SubmitForReview &&
-                result.Success &&
-                ShouldRunAppleShipAppStoreStep(plan, app) &&
-                app.DistributionRoute == AppleDistributionRoute.AppStore)
-            {
-                var reviewValues = valuesByApp[app];
-                var matchingScreenshotSpecs = !plan.SkipReviewReadinessCheck
-                    ? screenshotsByApp[app]
-                    : Array.Empty<(AppStoreConnectScreenshotSyncSpec Spec, string ConfigPath)>();
-                AppleReleaseAppState.AssertMutationAllowed(plan, _appleAppStateRoot);
-                result.ReviewSubmission = _submitAppleReview(new AppStoreConnectReviewSubmissionRequest
-                {
-                    Credential = CreateAppStoreConnectCredential(plan),
-                    AppId = app.AppStoreConnectAppId!,
-                    VersionString = reviewValues.MarketingVersion,
-                    BuildNumber = reviewValues.BuildNumber,
-                    Platform = app.Platform,
-                    RequireSelectedBuild = !plan.AllowUnselectedReviewBuild,
-                    RequireValidBuild = !plan.AllowUnprocessedReviewBuild,
-                    CheckReadiness = !plan.SkipReviewReadinessCheck,
-                    RequireReady = !plan.AllowReviewSubmissionWhenNotReady,
-                    ReadinessRequest = !plan.SkipReviewReadinessCheck
-                        ? AppleReleaseSpecInputs.CreateAppleReadinessRequest(metadataByApp[app], matchingScreenshotSpecs)
-                        : null
-                });
-            }
-
-            if (plan.ReleaseApprovedVersion &&
-                result.Success &&
-                app.DistributionRoute == AppleDistributionRoute.AppStore)
-            {
-                var releaseValues = valuesByApp[app];
-                AppleReleaseAppState.AssertMutationAllowed(plan, _appleAppStateRoot);
-                result.VersionRelease = _releaseAppleVersion(new AppStoreConnectVersionReleaseRequest
-                {
-                    Credential = CreateAppStoreConnectCredential(plan),
-                    AppId = app.AppStoreConnectAppId!,
-                    VersionString = releaseValues.MarketingVersion,
-                    Platform = app.Platform,
-                    RequirePendingDeveloperRelease = !plan.AllowNonPendingDeveloperRelease
-                });
-            }
-
-            ReportAppleProgress(plan, app, PowerForgeReleaseProgressItemState.Completed, "Apple target completed");
-            }
-            catch (Exception exception)
-            {
-                ReportAppleProgress(plan, app, PowerForgeReleaseProgressItemState.Failed, exception.Message);
-                result.Success = false;
-                result.ErrorMessage = exception.Message;
-                if (exception is AppleBuildProcessingException processing)
-                {
-                    result.RemoteState = processing.State;
-                    result.WaitingForAppleBuildProcessing = processing.WaitingForProcessing;
-                }
-                result.MutationGateClosed = exception is AppleReleaseGateClosedException;
-                return CompleteAppleExecutionFailure(plan, resultsByApp, app);
-            }
-        }
-
-        return plan.Apps.Select(app => resultsByApp[app]).ToArray();
-    }
-
-    private static void CaptureAppleArchiveSha256(
-        PowerForgeAppleAppReleaseResult result,
-        PowerForgeAppleAppReleaseTargetPlan app,
-        string? requiredSha256 = null)
-    {
-        if (!File.Exists(app.ArchivePath) && !Directory.Exists(app.ArchivePath))
-            return;
-        var actual = AppleNotarizationService.ComputeArtifactSha256(app.ArchivePath);
-        var expected = requiredSha256 ?? app.ExpectedArchiveSha256 ?? result.ArchiveSha256;
-        if (!string.IsNullOrWhiteSpace(expected) &&
-            !actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                $"The Apple archive for '{app.Name}' changed during upload or between approval and validation. " +
-                $"Expected SHA-256 '{expected}', received '{actual}'. Rebuild and approve a new exact archive.");
-        }
-        result.ArchiveSha256 = actual;
-        app.ExpectedArchiveSha256 = actual;
-    }
-
-    private PowerForgeAppleAppReleaseResult[] RunAppleArchiveCheckpoint(
-        PowerForgeAppleReleasePlan plan,
-        out PowerForgeAppleReleaseCleanupReceipt cleanup)
-    {
-        var checkpointPlan = new PowerForgeAppleReleasePlan
-        {
-            ProjectRoot = plan.ProjectRoot,
-            Configuration = plan.Configuration,
-            Action = PowerForgeAppleReleaseAction.Archive,
-            Automation = new PowerForgeAppleReleaseAutomationOptions(),
-            ReceiptPath = plan.ReceiptPath,
-            ReceiptHistoryPath = plan.ReceiptHistoryPath,
-            SourceCommit = plan.SourceCommit,
-            RequireImmutableSourceSnapshot = plan.RequireImmutableSourceSnapshot,
-            ExactSourceConfigPath = plan.ExactSourceConfigPath,
-            ExactSourceConfigSha256 = plan.ExactSourceConfigSha256,
-            Archive = true,
-            Upload = false,
-            XcodeBuildExecutable = plan.XcodeBuildExecutable,
-            AllowProvisioningUpdates = plan.AllowProvisioningUpdates,
-            ManageAppVersionAndBuildNumber = plan.ManageAppVersionAndBuildNumber,
-            UploadSymbols = plan.UploadSymbols,
-            GenerateAppStoreInformation = plan.GenerateAppStoreInformation,
-            SigningStyle = plan.SigningStyle,
-            AppStoreConnectApiKeyPath = plan.AppStoreConnectApiKeyPath,
-            AppStoreConnectApiKeyId = plan.AppStoreConnectApiKeyId,
-            AppStoreConnectApiIssuerId = plan.AppStoreConnectApiIssuerId,
-            Apps = plan.Apps
-        };
-        var results = RunAppleRelease(checkpointPlan, out cleanup);
-        if (results.All(static app => app.Success))
-        {
-            var missingEvidence = results.FirstOrDefault(result =>
-                ShouldExecuteAppleTarget(PowerForgeAppleReleaseAction.Archive, result.Plan) &&
-                string.IsNullOrWhiteSpace(result.ArchiveSha256));
-            if (missingEvidence is not null)
-            {
-                throw new InvalidOperationException(
-                    $"Apple archive checkpoint for '{missingEvidence.Plan.Name}' did not produce exact archive SHA-256 evidence.");
-            }
-            plan.Archive = false;
-        }
-        return results;
-    }
-
-    private static PowerForgeAppleAppReleaseResult[] CompleteAppleExecutionFailure(
-        PowerForgeAppleReleasePlan plan,
-        Dictionary<PowerForgeAppleAppReleaseTargetPlan, PowerForgeAppleAppReleaseResult> resultsByApp,
-        PowerForgeAppleAppReleaseTargetPlan failedApp)
-    {
-        var failedIndex = Array.IndexOf(plan.Apps, failedApp);
-        for (var index = failedIndex + 1; index < plan.Apps.Length; index++)
-        {
-            var untouched = resultsByApp[plan.Apps[index]];
-            untouched.Success = false;
-            untouched.SkippedSteps = MergeAppleSkippedSteps(
-                untouched.SkippedSteps,
-                new[] { "notAttempted" });
-        }
-
-        return plan.Apps.Select(app => resultsByApp[app]).ToArray();
-    }
-
-    private static string[] MergeAppleSkippedSteps(
-        string[] existing,
-        string[] additional)
-        => existing
-            .Concat(additional)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-    private static AppStoreConnectReleasePreparationResult PrepareAppleDistribution(AppStoreConnectReleasePreparationRequest request)
-    {
-        if (request.Credential is null)
-            throw new ArgumentException("Credential is required.", nameof(request));
-
-        using var client = new AppStoreConnectClient(request.Credential);
-        return new AppStoreConnectReleasePreparationService(client).PrepareAsync(request).GetAwaiter().GetResult();
-    }
-
-    private static AppStoreConnectTestFlightDistributionResult DistributeTestFlight(AppStoreConnectTestFlightDistributionRequest request)
-    {
-        if (request is null)
-            throw new ArgumentNullException(nameof(request));
-        if (request.Credential is null)
-            throw new ArgumentException("Credential is required.", nameof(request));
-
-        using var client = new AppStoreConnectClient(request.Credential);
-        return new AppStoreConnectTestFlightDistributionService(client).DistributeAsync(request).GetAwaiter().GetResult();
-    }
-
-    private static AppStoreConnectBetaAppReviewSubmissionResult SubmitTestFlightBetaReview(AppStoreConnectBetaAppReviewSubmissionRequest request)
-    {
-        if (request is null)
-            throw new ArgumentNullException(nameof(request));
-        if (request.Credential is null)
-            throw new ArgumentException("Credential is required.", nameof(request));
-
-        using var client = new AppStoreConnectClient(request.Credential);
-        return new AppStoreConnectBetaAppReviewSubmissionService(client).SubmitAsync(request).GetAwaiter().GetResult();
-    }
-
-    private static AppStoreConnectReviewSubmissionResult SubmitAppleReview(AppStoreConnectReviewSubmissionRequest request)
-    {
-        if (request is null)
-            throw new ArgumentNullException(nameof(request));
-        if (request.Credential is null)
-            throw new ArgumentException("Credential is required.", nameof(request));
-
-        using var client = new AppStoreConnectClient(request.Credential);
-        return new AppStoreConnectReviewSubmissionService(client).SubmitAsync(request).GetAwaiter().GetResult();
-    }
-
-    private static AppStoreConnectReleaseReadinessResult CheckAppleReleaseReadiness(
-        AppStoreConnectApiCredential credential,
-        AppStoreConnectReleaseReadinessRequest request)
-    {
-        if (credential is null)
-            throw new ArgumentNullException(nameof(credential));
-        if (request is null)
-            throw new ArgumentNullException(nameof(request));
-
-        using var client = new AppStoreConnectClient(credential);
-        return new AppStoreConnectReleaseReadinessService(client).CheckAsync(request).GetAwaiter().GetResult();
-    }
-
-    private static AppStoreConnectVersionReleaseResult ReleaseAppleVersion(AppStoreConnectVersionReleaseRequest request)
-    {
-        if (request is null)
-            throw new ArgumentNullException(nameof(request));
-        if (request.Credential is null)
-            throw new ArgumentException("Credential is required.", nameof(request));
-
-        using var client = new AppStoreConnectClient(request.Credential);
-        return new AppStoreConnectVersionReleaseService(client).ReleaseAsync(request).GetAwaiter().GetResult();
-    }
-
-    private static AppStoreConnectGovernancePlan PlanAppleGovernance(
-        AppStoreConnectApiCredential credential,
-        AppStoreConnectGovernanceSpec spec)
-    {
-        using var client = new AppStoreConnectClient(credential);
-        return new AppStoreConnectGovernanceService(client).PlanAsync(spec).GetAwaiter().GetResult();
-    }
-
-    private static AppStoreConnectApiCredential CreateAppStoreConnectCredential(PowerForgeAppleReleasePlan plan)
-    {
-        if (string.IsNullOrWhiteSpace(plan.AppStoreConnectApiKeyPath) ||
-            string.IsNullOrWhiteSpace(plan.AppStoreConnectApiKeyId) ||
-            string.IsNullOrWhiteSpace(plan.AppStoreConnectApiIssuerId))
-            throw new InvalidOperationException("AppleApps App Store Connect API-key authentication requires AppStoreConnectApiKeyPath, AppStoreConnectApiKeyId, and AppStoreConnectApiIssuerId.");
-
-        return new AppStoreConnectApiCredential
-        {
-            IssuerId = plan.AppStoreConnectApiIssuerId!.Trim(),
-            KeyId = plan.AppStoreConnectApiKeyId!.Trim(),
-            PrivateKey = File.ReadAllText(plan.AppStoreConnectApiKeyPath!).Trim()
-        };
-    }
-
-    private static void ScrubApplePlanCredentials(PowerForgeAppleReleasePlan? plan)
-    {
-        if (plan is null)
-            return;
-
-        plan.AppStoreConnectApiKeyPath = null;
-        plan.AppStoreConnectApiKeyId = null;
-        plan.AppStoreConnectApiIssuerId = null;
-    }
-
-    private static (string MarketingVersion, string BuildNumber) ResolveAppleDistributionValues(
-        PowerForgeAppleAppReleaseTargetPlan app,
-        XcodeProjectVersionUpdateResult? versionUpdate)
-    {
-        var marketingVersion = versionUpdate?.After.MarketingVersion ?? app.MarketingVersion;
-        var buildNumber = versionUpdate?.After.BuildNumber ?? app.BuildNumber;
-        if (string.IsNullOrWhiteSpace(marketingVersion) || string.IsNullOrWhiteSpace(buildNumber))
-        {
-            if (app.IsWorkspace)
-                throw new InvalidOperationException($"Apple app '{app.Name}' requires MarketingVersion and BuildNumber for Distribution preparation because workspace paths cannot be inspected for Xcode project versions.");
-
-            var local = new XcodeProjectVersionEditor().Read(app.ProjectPath);
-            if (string.IsNullOrWhiteSpace(marketingVersion))
-                marketingVersion = local.MarketingVersion;
-            if (string.IsNullOrWhiteSpace(buildNumber))
-                buildNumber = local.BuildNumber;
-        }
-
-        if (string.IsNullOrWhiteSpace(marketingVersion))
-            throw new InvalidOperationException($"Apple app '{app.Name}' requires a resolved marketing version before Distribution preparation.");
-        if (string.IsNullOrWhiteSpace(buildNumber))
-            throw new InvalidOperationException($"Apple app '{app.Name}' requires a resolved build number before Distribution preparation.");
-
-        return (marketingVersion!.Trim(), buildNumber!.Trim());
-    }
-
-    private static Dictionary<string, AppStoreConnectGovernanceSpec> LoadAppleGovernanceSpecs(PowerForgeAppleReleasePlan plan)
-    {
-        var paths = new List<string>();
-        if (!string.IsNullOrWhiteSpace(plan.GovernanceConfigPath)) paths.Add(plan.GovernanceConfigPath!);
-        paths.AddRange(plan.GovernanceConfigPaths.Where(static path => !string.IsNullOrWhiteSpace(path)));
-        var configuration = new AppStoreConnectGovernanceConfiguration();
-        var result = new Dictionary<string, AppStoreConnectGovernanceSpec>(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            var spec = configuration.LoadContent(ReadApprovedMutationInputText(plan, path), path);
-            var findings = configuration.Validate(spec);
-            var errors = findings.Where(static finding => finding.IsError).ToArray();
-            if (errors.Length > 0)
-                throw new InvalidOperationException($"Apple governance config '{path}' is invalid: {string.Join(" ", errors.Select(error => $"{error.Path}: {error.Message}"))}");
-            if (result.ContainsKey(spec.AppId.Trim()))
-                throw new InvalidOperationException($"Multiple Apple governance configs target AppStoreConnectAppId '{spec.AppId}'.");
-            result.Add(spec.AppId.Trim(), spec);
-        }
-        return result;
-    }
-
-    private static string NormalizeAppleArchiveProjectPath(string projectPath, string appName)
-    {
-        var normalizedProjectPath = TrimTrailingDirectorySeparators(projectPath);
-        if (Directory.Exists(normalizedProjectPath))
-        {
-            var extension = Path.GetExtension(normalizedProjectPath);
-            if (string.Equals(extension, ".xcodeproj", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(extension, ".xcworkspace", StringComparison.OrdinalIgnoreCase))
-            {
-                return normalizedProjectPath;
-            }
-
-            throw new InvalidOperationException($"Apple app '{appName}' ProjectPath must point to a .xcodeproj or .xcworkspace directory for archive automation: {normalizedProjectPath}");
-        }
-
-        if (File.Exists(normalizedProjectPath) &&
-            string.Equals(Path.GetExtension(normalizedProjectPath), ".xcodeproj", StringComparison.OrdinalIgnoreCase))
-        {
-            return normalizedProjectPath;
-        }
-
-        if (File.Exists(normalizedProjectPath) &&
-            string.Equals(Path.GetFileName(normalizedProjectPath), "project.pbxproj", StringComparison.OrdinalIgnoreCase))
-        {
-            var projectDirectory = Path.GetDirectoryName(normalizedProjectPath);
-            if (!string.IsNullOrWhiteSpace(projectDirectory) &&
-                string.Equals(Path.GetExtension(projectDirectory), ".xcodeproj", StringComparison.OrdinalIgnoreCase))
-            {
-                return projectDirectory;
-            }
-        }
-
-        throw new InvalidOperationException($"Apple app '{appName}' ProjectPath must point to a .xcodeproj or .xcworkspace for archive automation. project.pbxproj paths are only supported when they are inside a .xcodeproj directory.");
-    }
-
-    private static string ValidateGeneratedAppleProjectPath(string projectPath, string appName)
-    {
-        var normalized = TrimTrailingDirectorySeparators(projectPath);
-        var extension = Path.GetExtension(normalized);
-        if (!string.Equals(extension, ".xcodeproj", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(extension, ".xcworkspace", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                $"Apple app '{appName}' generated ProjectPath must end with .xcodeproj or .xcworkspace: {normalized}");
-        }
-        return normalized;
-    }
-
-    private static string TrimTrailingDirectorySeparators(string path)
-    {
-        var trimmed = Path.GetFullPath(path.Trim());
-        var root = Path.GetPathRoot(trimmed) ?? string.Empty;
-        while (trimmed.Length > root.Length &&
-               (trimmed[trimmed.Length - 1] == Path.DirectorySeparatorChar || trimmed[trimmed.Length - 1] == Path.AltDirectorySeparatorChar))
-        {
-            trimmed = trimmed.Substring(0, trimmed.Length - 1);
-        }
-
-        return trimmed;
-    }
-
-    private static bool AppleAppMatchesTarget(AppleAppConfiguration app, string targetName)
-    {
-        var trimmed = targetName.Trim();
-        if (string.IsNullOrWhiteSpace(trimmed))
-            return false;
-
-        return string.Equals(app.Name?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(app.Scheme?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(app.BundleId?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool AppleAppNameOrSchemeMatchesTarget(AppleAppConfiguration app, string targetName)
-    {
-        var trimmed = targetName.Trim();
-        if (string.IsNullOrWhiteSpace(trimmed))
-            return false;
-
-        return string.Equals(app.Name?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(app.Scheme?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string[] NormalizeStrings(IEnumerable<string>? values)
+    internal static string[] NormalizeStrings(IEnumerable<string>? values)
         => (values ?? Array.Empty<string>())
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .Select(value => value.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-
-    private static string? ResolveAppleBuildNumber(
-        AppleAppConfiguration app,
-        string projectPath,
-        XcodeProjectVersionEditor editor)
-    {
-        if (!string.IsNullOrWhiteSpace(app.BuildNumber))
-            return app.BuildNumber!.Trim();
-
-        return app.BuildNumberPolicy switch
-        {
-            AppleBuildNumberPolicy.KeepExisting => null,
-            AppleBuildNumberPolicy.Explicit => throw new InvalidOperationException("AppleApps.Apps.BuildNumber is required when BuildNumberPolicy is Explicit."),
-            AppleBuildNumberPolicy.IncrementExisting => IncrementExistingAppleBuildNumber(editor.Read(projectPath)),
-            _ => throw new InvalidOperationException($"Unsupported Apple build number policy: {app.BuildNumberPolicy}.")
-        };
-    }
-
-    private static string IncrementExistingAppleBuildNumber(XcodeProjectVersionInfo info)
-    {
-        if (info.BuildNumber is null)
-            throw new InvalidOperationException($"Cannot increment Apple build number because CURRENT_PROJECT_VERSION is missing or inconsistent in '{info.ProjectFilePath}'.");
-
-        if (!long.TryParse(info.BuildNumber, out var current))
-            throw new InvalidOperationException($"Cannot increment Apple build number '{info.BuildNumber}' in '{info.ProjectFilePath}'. Only integer build numbers are supported.");
-
-        return (current + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-    }
 
     private static (WorkspaceValidationSpec Spec, string ConfigPath) LoadWorkspaceValidationSpec(
         PowerForgeWorkspaceValidationOptions options,
@@ -5305,7 +3696,7 @@ internal sealed partial class PowerForgeReleaseService
         return normalized;
     }
 
-    private static string? NormalizeAppleConfiguration(string? configuration)
+    internal static string? NormalizeAppleConfiguration(string? configuration)
     {
         return string.IsNullOrWhiteSpace(configuration) ? null : configuration!.Trim();
     }

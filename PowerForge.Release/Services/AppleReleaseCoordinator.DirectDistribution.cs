@@ -1,6 +1,6 @@
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class AppleReleaseCoordinator
 {
     private AppleNotarizationResult NotarizeDirectAppleExport(
         PowerForgeAppleReleasePlan plan,
