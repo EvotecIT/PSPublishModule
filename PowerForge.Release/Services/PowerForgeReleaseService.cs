@@ -1670,7 +1670,7 @@ internal sealed partial class PowerForgeReleaseService
             var allTargetNames = new HashSet<string>(
                 targets.Where(target => !string.IsNullOrWhiteSpace(target.Name)).Select(target => target.Name.Trim()),
                 StringComparer.OrdinalIgnoreCase);
-            DotNetPublishPipelineRunner.ValidateAdditionalPublishTargetNames(
+            DotNetPublishPlanner.ValidateAdditionalPublishTargetNames(
                 spec.Installers,
                 allTargetNames,
                 nameof(request));
@@ -1708,7 +1708,7 @@ internal sealed partial class PowerForgeReleaseService
                             : true))
                     .ToArray();
                 foreach (DotNetPublishInstaller installer in spec.Installers)
-                    DotNetPublishPipelineRunner.RetainSelectedAdditionalPublishTargets(
+                    DotNetPublishPlanner.RetainSelectedAdditionalPublishTargets(
                         installer.Versioning,
                         effectiveTargets);
             }
@@ -2288,8 +2288,8 @@ internal sealed partial class PowerForgeReleaseService
         if (!request.SkipBuild || spec is null || !selectedOutputs.Contains(PowerForgeReleaseToolOutputKind.Installer))
             return;
 
-        var profiled = DotNetPublishPipelineRunner.ResolveProfile(spec);
-        var targets = DotNetPublishPipelineRunner.CloneTargets(profiled.Targets ?? Array.Empty<DotNetPublishTarget>());
+        var profiled = DotNetPublishPlanner.ResolveProfile(spec);
+        var targets = DotNetPublishPlanner.CloneTargets(profiled.Targets ?? Array.Empty<DotNetPublishTarget>());
         var matrixSpec = new DotNetPublishSpec { DotNet = profiled.DotNet, Matrix = profiled.Matrix };
         var activeProfile = (profiled.Profiles ?? Array.Empty<DotNetPublishProfile>())
             .FirstOrDefault(profile => profile is not null &&
@@ -2322,8 +2322,8 @@ internal sealed partial class PowerForgeReleaseService
                 target.Publish.Styles = request.Styles;
             }
 
-            var matchesSelectedCombination = DotNetPublishPipelineRunner.ResolveTargetCombinations(target, matrixSpec)
-                .Any(combo => DotNetPublishPipelineRunner.InstallerMatchesCombo(
+            var matchesSelectedCombination = DotNetPublishPlanner.ResolveTargetCombinations(target, matrixSpec)
+                .Any(combo => DotNetPublishPlanner.InstallerMatchesCombo(
                     installer.Runtimes, installer.Frameworks, installer.Styles, combo));
             if (!matchesSelectedCombination) continue;
 

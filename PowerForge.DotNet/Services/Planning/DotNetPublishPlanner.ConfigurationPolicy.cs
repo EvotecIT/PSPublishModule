@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal static partial class DotNetPublishPlanner
 {
     internal static string ComputePortableConfigurationPolicySha256(
         string targetName,

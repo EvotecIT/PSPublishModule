@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 using static PowerForge.DotNetPublishPipelineRunner;
+using static PowerForge.DotNetPublishPlanner;
 
 namespace PowerForge;
 

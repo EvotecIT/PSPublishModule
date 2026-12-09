@@ -633,7 +633,7 @@ public sealed partial class DotNetPublishPipelineRunner
                string.Equals(existing, resolved + "+" + sourceRevision, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool TargetUsesPublishMsiVersionProperties(
+    internal static bool TargetUsesPublishMsiVersionProperties(
         DotNetPublishPlan plan,
         string targetName,
         string framework,
@@ -675,7 +675,7 @@ public sealed partial class DotNetPublishPipelineRunner
         }
     }
 
-    private static bool TargetUsesPublishMsiVersionProperties(
+    internal static bool TargetUsesPublishMsiVersionProperties(
         IEnumerable<DotNetPublishInstallerPlan> installers,
         IReadOnlyDictionary<string, DotNetPublishMsiVersionPlan> msiVersions,
         string targetName,
@@ -735,7 +735,7 @@ public sealed partial class DotNetPublishPipelineRunner
             : null;
     }
 
-    private static string[] ResolvePublishVersionProperties(DotNetPublishMsiVersionOptions versioning)
+    internal static string[] ResolvePublishVersionProperties(DotNetPublishMsiVersionOptions versioning)
     {
         var configured = versioning.PublishProperties ?? Array.Empty<string>();
         if (configured.Length > 0)

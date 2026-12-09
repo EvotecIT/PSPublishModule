@@ -8,7 +8,7 @@ internal static class DotNetPublishSigningProfileResolver
             throw new ArgumentNullException(nameof(spec));
 
         // Resolve the active profile first so bundles and targets outside it remain unchanged.
-        var selected = DotNetPublishPipelineRunner.ResolveProfile(spec);
+        var selected = DotNetPublishPlanner.ResolveProfile(spec);
         if (selected.Bundles is { Length: > 0 })
             throw new InvalidOperationException("NoPublishSign cannot be used when bundles are selected because bundle signing follows the source publish target. Select a publish-only configuration for an unsigned smoke run.");
 
@@ -28,7 +28,7 @@ internal static class DotNetPublishSigningProfileResolver
             if (originalTarget.Publish is null)
                 throw new ArgumentException($"Target.Publish is required for '{originalTarget.Name}'.", nameof(spec));
 
-            var target = DotNetPublishPipelineRunner.CloneTargets([originalTarget])[0];
+            var target = DotNetPublishPlanner.CloneTargets([originalTarget])[0];
             if (target.Publish.Sign is not null)
             {
                 target.Publish.Sign.Enabled = false;

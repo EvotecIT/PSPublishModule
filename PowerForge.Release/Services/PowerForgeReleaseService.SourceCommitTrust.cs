@@ -19,7 +19,7 @@ internal sealed partial class PowerForgeReleaseService
 
     internal static string ResolveDotNetSourceRootForPreflight(DotNetPublishSpec spec, string configPath)
     {
-        var resolved = DotNetPublishPipelineRunner.ResolveProfile(spec);
+        var resolved = DotNetPublishPlanner.ResolveProfile(spec);
         var configDirectory = Path.GetDirectoryName(Path.GetFullPath(configPath))
             ?? Directory.GetCurrentDirectory();
         var configuredRoot = resolved.DotNet.ProjectRoot;

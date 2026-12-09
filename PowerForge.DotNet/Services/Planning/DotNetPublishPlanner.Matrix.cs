@@ -1,6 +1,6 @@
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal static partial class DotNetPublishPlanner
 {
     /// <summary>Resolves the publish matrix once for planning and final-artifact verification.</summary>
     internal static DotNetPublishTargetCombination[] ResolveTargetCombinations(DotNetPublishTarget t, DotNetPublishSpec spec)

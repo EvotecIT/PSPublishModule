@@ -198,7 +198,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
         var configuration = ReadConfiguredPublishSpec(configurationPath);
         if (!string.IsNullOrWhiteSpace(request.Profile))
             configuration.Profile = request.Profile!.Trim();
-        configuration = DotNetPublishPipelineRunner.ResolveProfile(configuration);
+        configuration = DotNetPublishPlanner.ResolveProfile(configuration);
         var installers = (configuration.Installers ?? Array.Empty<DotNetPublishInstaller>())
             .Where(installer => string.Equals(installer.Id, installerId, StringComparison.OrdinalIgnoreCase))
             .ToArray();
@@ -413,7 +413,7 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
         ExpectedCombination[] combinations;
         try
         {
-            combinations = DotNetPublishPipelineRunner.ResolveTargetCombinations(matchingTargets[0], configuration)
+            combinations = DotNetPublishPlanner.ResolveTargetCombinations(matchingTargets[0], configuration)
                 .Select(combo => new ExpectedCombination(targetName, combo.Runtime, combo.Framework, combo.Style.ToString()))
                 .ToArray();
         }

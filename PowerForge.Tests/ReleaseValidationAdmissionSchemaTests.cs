@@ -381,10 +381,10 @@ public sealed class ReleaseValidationAdmissionSchemaTests : IDisposable
             Publish = new() { Framework = "net10.0" } };
         var spec = new DotNetPublishSpec { DotNet = new() { Runtimes = ["linux-x64"] } };
         if (valid) {
-            Assert.Equal("win-x64", Assert.Single(DotNetPublishPipelineRunner.ResolveTargetCombinations(target, spec)).Runtime);
+            Assert.Equal("win-x64", Assert.Single(DotNetPublishPlanner.ResolveTargetCombinations(target, spec)).Runtime);
         } else {
             Assert.Contains("SupportedRuntimes", Assert.Throws<ArgumentException>(() =>
-                DotNetPublishPipelineRunner.ResolveTargetCombinations(target, spec)).Message);
+                DotNetPublishPlanner.ResolveTargetCombinations(target, spec)).Message);
         }
     }
 

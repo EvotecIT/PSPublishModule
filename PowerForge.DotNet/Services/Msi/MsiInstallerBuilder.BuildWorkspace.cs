@@ -5,6 +5,7 @@ using System.Linq;
 using System.Xml.Linq;
 
 using static PowerForge.DotNetPublishPipelineRunner;
+using static PowerForge.DotNetPublishPlanner;
 
 namespace PowerForge;
 

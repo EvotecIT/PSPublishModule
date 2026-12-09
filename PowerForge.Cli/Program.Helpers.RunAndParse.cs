@@ -444,7 +444,7 @@ internal static partial class Program
             var allTargetNames = new HashSet<string>(
                 targets.Where(target => !string.IsNullOrWhiteSpace(target.Name)).Select(target => target.Name.Trim()),
                 StringComparer.OrdinalIgnoreCase);
-            DotNetPublishPipelineRunner.ValidateAdditionalPublishTargetNames(
+            DotNetPublishPlanner.ValidateAdditionalPublishTargetNames(
                 spec.Installers,
                 allTargetNames,
                 nameof(spec));
@@ -477,7 +477,7 @@ internal static partial class Program
                         selectedTargets.Contains(item.PrepareFromTarget.Trim()))
                     .ToArray();
                 foreach (var installer in spec.Installers)
-                    DotNetPublishPipelineRunner.RetainSelectedAdditionalPublishTargets(installer.Versioning, selectedTargets);
+                    DotNetPublishPlanner.RetainSelectedAdditionalPublishTargets(installer.Versioning, selectedTargets);
                 spec.StorePackages = (spec.StorePackages ?? Array.Empty<DotNetPublishStorePackage>())
                     .Where(item =>
                         string.IsNullOrWhiteSpace(item.PrepareFromTarget) ||
