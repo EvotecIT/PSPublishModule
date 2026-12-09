@@ -90,7 +90,7 @@ public sealed class GitHubContentActionTests
         var action = File.ReadAllText(Path.Combine(repoRoot, ".github", "actions", "github-content", "action.yml"));
 
         Assert.Contains("github content sync", action, StringComparison.Ordinal);
-        var client = File.ReadAllText(Path.Combine(repoRoot, "PowerForge", "Services", "GitHubSponsorsClient.cs"));
+        var client = File.ReadAllText(Path.Combine(repoRoot, "PowerForge.Integrations", "Services", "GitHubSponsorsClient.cs"));
         Assert.Contains("includePrivate", client, StringComparison.Ordinal);
         Assert.Contains("repositoryOwner(login: $login)", client, StringComparison.Ordinal);
         Assert.Contains("Generated document is outside the caller workspace", action, StringComparison.Ordinal);

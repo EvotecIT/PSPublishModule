@@ -19,6 +19,7 @@ on:
       - PowerForge.Compiler/**
       - PowerForge.Compiler.Contracts/**
       - PowerForge.Signing/**
+      - PowerForge.Integrations/**
       - PowerForge.Tests/**
       - PSPublishModule/**
       - Schemas/**

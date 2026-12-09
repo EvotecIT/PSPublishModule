@@ -32,6 +32,7 @@
           "PowerForge.Versioning",
           "PowerForge.PowerShell",
           "PowerForge.Signing",
+          "PowerForge.Integrations",
           "PowerForge.Compiler.Contracts",
           "PowerForge.Compiler",
           "PowerForge.PowerShell.ProviderSdk",

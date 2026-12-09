@@ -20,6 +20,7 @@ on:
       - 'PowerForge.PowerShell/**'
       - 'PowerForge.Compiler.Contracts/**'
       - 'PowerForge.Signing/**'
+      - 'PowerForge.Integrations/**'
   workflow_dispatch:
 
 permissions:
