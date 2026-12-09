@@ -227,22 +227,22 @@ internal static partial class WebPipelineRunner
             case "wordpress-normalize":
             case "wordpress-normalize-content":
             case "normalize-wordpress-content":
-                ExecuteWordPressNormalize(step, baseDir, stepResult);
+                WebWordPressTasks.ExecuteWordPressNormalize(step, baseDir, stepResult);
                 break;
             case "wordpress-media-sync":
             case "wordpress-sync-media":
             case "sync-wordpress-media":
-                ExecuteWordPressMediaSync(step, baseDir, stepResult);
+                WebWordPressTasks.ExecuteWordPressMediaSync(step, baseDir, stepResult);
                 break;
             case "wordpress-import-snapshot":
             case "wordpress-snapshot-import":
             case "import-wordpress-snapshot":
-                ExecuteWordPressImportSnapshot(step, baseDir, stepResult);
+                WebWordPressTasks.ExecuteWordPressImportSnapshot(step, baseDir, stepResult);
                 break;
             case "wordpress-export-snapshot":
             case "wordpress-snapshot-export":
             case "export-wordpress-snapshot":
-                ExecuteWordPressExportSnapshot(step, baseDir, stepResult);
+                WebWordPressTasks.ExecuteWordPressExportSnapshot(step, baseDir, stepResult);
                 break;
             default:
                 stepResult.Success = false;
