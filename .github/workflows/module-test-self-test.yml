@@ -18,6 +18,7 @@ on:
       - 'PowerForge.Compiler.Contracts/**'
       - 'PowerForge.Signing/**'
       - 'PowerForge.Integrations/**'
+      - 'PowerForge.Apple/**'
       - 'PowerForge.Release/**'
       - 'PowerForge.Cli/**'
       - 'PSPublishModule/**'

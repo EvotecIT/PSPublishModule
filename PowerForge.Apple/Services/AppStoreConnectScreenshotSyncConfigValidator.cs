@@ -1,6 +1,5 @@
 namespace PowerForge;
 
-using System.Security.Cryptography;
 using System.Text.Json;
 
 /// <summary>
@@ -195,12 +194,12 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
                     }
                     catch (InvalidOperationException ex) { messages.Add(ex.Message); }
                 }
-                var sha256 = ComputeSha256(file);
+                var sha256 = PngFileIdentity.ComputeSha256(file);
                 if (!string.Equals(entry.Sha256, sha256, StringComparison.OrdinalIgnoreCase))
                     messages.Add($"Screenshot '{Path.GetFileName(file)}' changed after approval (SHA-256 mismatch).");
                 else
                     approvedFileSha256[Path.GetFullPath(file)] = entry.Sha256.Trim();
-                if (TryReadPngDimensions(file, out var width, out var height) &&
+                if (PngFileIdentity.TryReadDimensions(file, out var width, out var height) &&
                     (entry.Width != width || entry.Height != height))
                 {
                     messages.Add(
@@ -309,7 +308,7 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
             if (info.Length < quality.MinimumFileBytes)
                 messages.Add($"Screenshot '{info.Name}' is only {info.Length} bytes; minimum is {quality.MinimumFileBytes} bytes.");
 
-            if (!TryReadPngDimensions(file, out var width, out var height))
+            if (!PngFileIdentity.TryReadDimensions(file, out var width, out var height))
             {
                 messages.Add($"Screenshot '{info.Name}' is not a valid PNG with a readable IHDR header.");
                 dimensions.Add("unknown");
@@ -333,7 +332,7 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
 
             if (!quality.RejectDuplicates)
                 continue;
-            var hash = ComputeSha256(file);
+            var hash = PngFileIdentity.ComputeSha256(file);
             if (hashes.TryGetValue(hash, out var existing))
                 messages.Add($"Screenshot '{info.Name}' duplicates '{existing}' in the same display set.");
             else
@@ -354,42 +353,6 @@ public sealed class AppStoreConnectScreenshotSyncConfigValidator
         }
 
         return dimensions.ToArray();
-    }
-
-    internal static bool TryReadPngDimensions(string path, out int width, out int height)
-    {
-        width = 0;
-        height = 0;
-        var header = new byte[24];
-        using var stream = File.OpenRead(path);
-        if (stream.Read(header, 0, header.Length) != header.Length)
-            return false;
-        var signature = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 };
-        if (!header.Take(8).SequenceEqual(signature) ||
-            header[12] != (byte)'I' ||
-            header[13] != (byte)'H' ||
-            header[14] != (byte)'D' ||
-            header[15] != (byte)'R')
-        {
-            return false;
-        }
-
-        width = ReadBigEndianInt32(header, 16);
-        height = ReadBigEndianInt32(header, 20);
-        return width > 0 && height > 0;
-    }
-
-    private static int ReadBigEndianInt32(byte[] value, int offset)
-        => value[offset] << 24 |
-           value[offset + 1] << 16 |
-           value[offset + 2] << 8 |
-           value[offset + 3];
-
-    internal static string ComputeSha256(string path)
-    {
-        using var sha256 = SHA256.Create();
-        using var stream = File.OpenRead(path);
-        return BitConverter.ToString(sha256.ComputeHash(stream)).Replace("-", string.Empty);
     }
 
     private static string[] FindDuplicateDisplayTypes(AppStoreConnectScreenshotSetSyncSpec[] sets)

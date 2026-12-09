@@ -2,6 +2,7 @@
   "solution": {
     "path": "PSPublishModule.sln",
     "projects": [
+      "PowerForge.Apple\\PowerForge.Apple.csproj",
       "PowerForge.Cli\\PowerForge.Cli.csproj",
       "PowerForge.Compiler.Contracts\\PowerForge.Compiler.Contracts.csproj",
       "PowerForge.Compiler\\PowerForge.Compiler.csproj",

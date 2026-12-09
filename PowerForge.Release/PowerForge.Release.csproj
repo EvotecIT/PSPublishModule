@@ -21,6 +21,7 @@
     <None Remove="README.md" />
     <None Include="README.md" Pack="true" PackagePath="\" />
     <ProjectReference Include="..\PowerForge\PowerForge.csproj" />
+    <ProjectReference Include="..\PowerForge.Apple\PowerForge.Apple.csproj" />
     <ProjectReference Include="..\PowerForge.Integrations\PowerForge.Integrations.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net472'">

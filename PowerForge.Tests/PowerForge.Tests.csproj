@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\PowerForge\PowerForge.csproj" />
     <ProjectReference Include="..\PowerForge.Integrations\PowerForge.Integrations.csproj" />
+    <ProjectReference Include="..\PowerForge.Apple\PowerForge.Apple.csproj" />
     <ProjectReference Include="..\PowerForge.Release\PowerForge.Release.csproj" />
     <ProjectReference Include="..\PowerForge.PowerShell\PowerForge.PowerShell.csproj" />
     <ProjectReference Include="..\PowerForge.PowerShell.Provider.Directory\PowerForge.PowerShell.Provider.Directory.csproj" />

@@ -103,7 +103,7 @@ public sealed partial class AppStoreConnectScreenshotSyncService
 
     private static HashSet<string> FindDuoSpecIds(string file, AppStoreConnectClient.DuoImageSpec[] specs)
     {
-        if (!AppStoreConnectScreenshotSyncConfigValidator.TryReadPngDimensions(file, out var width, out var height))
+        if (!PngFileIdentity.TryReadDimensions(file, out var width, out var height))
             throw new InvalidOperationException($"iPhone Duo screenshot '{Path.GetFileName(file)}' must be a PNG.");
         var ids = specs.Where(spec => spec.Matches(width, height, new FileInfo(file).Length, Path.GetExtension(file)))
             .Select(static spec => spec.Id).ToHashSet(StringComparer.Ordinal);
