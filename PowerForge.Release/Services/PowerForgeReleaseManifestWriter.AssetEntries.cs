@@ -206,7 +206,7 @@ internal static partial class PowerForgeReleaseManifestWriter
                 Path.GetTempPath(),
                 "PowerForge.ReleaseConfigurationAssets",
                 Guid.NewGuid().ToString("N"));
-        foreach (string path in PowerForgeReleaseService.GetDotNetGitHubConfigurationAssets(plan, stagingDirectory))
+        foreach (string path in ReleaseGitHubPublisher.GetDotNetGitHubConfigurationAssets(plan, stagingDirectory))
         {
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 continue;

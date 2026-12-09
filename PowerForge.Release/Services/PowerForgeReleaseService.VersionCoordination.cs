@@ -236,7 +236,7 @@ internal sealed partial class PowerForgeReleaseService
             if (!publishUnifiedGitHub)
                 return (packages, resolvedVersion);
 
-            var availableVersion = EnsureUnifiedGitHubVersionAvailable(
+            var availableVersion = _gitHub.EnsureUnifiedGitHubVersionAvailable(
                 spec,
                 configPath,
                 request,
@@ -249,38 +249,5 @@ internal sealed partial class PowerForgeReleaseService
 
         throw new InvalidOperationException(
             $"Unable to coordinate a release version that is available to both package and GitHub destinations after {maximumCoordinationAttempts} attempts.");
-    }
-
-    private string EnsureUnifiedGitHubVersionAvailable(
-        PowerForgeReleaseSpec spec,
-        string releaseConfigPath,
-        PowerForgeReleaseRequest request,
-        string candidateVersion)
-    {
-        var gitHub = spec.GitHub
-            ?? throw new InvalidOperationException("Unified GitHub release options were not configured.");
-        var configDirectory = Path.GetDirectoryName(releaseConfigPath) ?? Directory.GetCurrentDirectory();
-        var resolved = ResolveUnifiedGitHubConfiguration(spec, gitHub, configDirectory);
-        if (resolved.Error is not null)
-            throw new InvalidOperationException(resolved.Error.ErrorMessage);
-
-        var expectedVersion = request.ModuleVersion ?? spec.Module?.ModuleVersion;
-        if (string.IsNullOrWhiteSpace(expectedVersion))
-            return candidateVersion;
-
-        var tagTemplate = string.IsNullOrWhiteSpace(gitHub.TagTemplate)
-            ? "v{Version}"
-            : gitHub.TagTemplate!;
-        var availability = new GitHubReleaseVersionAvailabilityService(
-            _logger,
-            _probeGitHubReleaseVersion);
-        return availability.EnsureAvailable(
-            expectedVersion!,
-            candidateVersion,
-            resolved.Owner!,
-            resolved.Repository!,
-            resolved.Token!,
-            version => ApplyUnifiedGitHubTemplate(tagTemplate, resolved.Repository!, version),
-            gitHub.ReuseExistingRelease);
     }
 }

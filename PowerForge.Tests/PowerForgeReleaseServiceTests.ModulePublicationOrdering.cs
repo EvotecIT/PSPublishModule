@@ -174,29 +174,29 @@ public sealed partial class PowerForgeReleaseServiceTests
         var spec = new PowerForgeReleaseSpec { GitHub = gitHub };
 
         Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request));
+            ReleaseGitHubPublisher.ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request));
         Assert.True(request.PublishNuget);
         Assert.Null(request.ModuleIncludePublishing);
 
         gitHub.Commitish = "not-a-commit";
         Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request));
+            ReleaseGitHubPublisher.ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request));
 
         gitHub.Commitish = "0123456789abcdef0123456789abcdef01234567";
         Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request));
+            ReleaseGitHubPublisher.ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request));
 
         gitHub.ReplaceExistingAssets = true;
         gitHub.RequirePublishedModuleAssets = false;
 
         Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request));
+            ReleaseGitHubPublisher.ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request));
         Assert.True(request.PublishNuget);
         Assert.Null(request.ModuleIncludePublishing);
 
         gitHub.RequirePublishedModuleAssets = true;
 
-        Assert.True(PowerForgeReleaseService.ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request));
+        Assert.True(ReleaseGitHubPublisher.ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request));
         Assert.False(request.PublishNuget);
         Assert.False(request.ModuleIncludePublishing);
     }
@@ -221,7 +221,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             PublishedModuleAlreadyExists = true
         };
 
-        var allRegistriesSkipped = PowerForgeReleaseService.ApplyVerifiedGitHubRecoveryPublishingOverrides(
+        var allRegistriesSkipped = ReleaseGitHubPublisher.ApplyVerifiedGitHubRecoveryPublishingOverrides(
             new PowerForgeReleaseSpec { GitHub = gitHub },
             request);
 
@@ -231,7 +231,7 @@ public sealed partial class PowerForgeReleaseServiceTests
 
         gitHub.PublishedModuleAlreadyExists = false;
         request.ModuleIncludePublishing = null;
-        allRegistriesSkipped = PowerForgeReleaseService.ApplyVerifiedGitHubRecoveryPublishingOverrides(
+        allRegistriesSkipped = ReleaseGitHubPublisher.ApplyVerifiedGitHubRecoveryPublishingOverrides(
             new PowerForgeReleaseSpec { GitHub = gitHub },
             request);
 
@@ -241,7 +241,7 @@ public sealed partial class PowerForgeReleaseServiceTests
 
         gitHub.PublishedModuleAlreadyExists = true;
         request.PublishNuget = false;
-        Assert.True(PowerForgeReleaseService.ApplyVerifiedGitHubRecoveryPublishingOverrides(
+        Assert.True(ReleaseGitHubPublisher.ApplyVerifiedGitHubRecoveryPublishingOverrides(
             new PowerForgeReleaseSpec { GitHub = gitHub }, request));
     }
 
@@ -262,14 +262,14 @@ public sealed partial class PowerForgeReleaseServiceTests
         };
 
         Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ApplyVerifiedGitHubRecoveryPublishingOverrides(
+            ReleaseGitHubPublisher.ApplyVerifiedGitHubRecoveryPublishingOverrides(
                 new PowerForgeReleaseSpec { GitHub = gitHub },
                 request));
 
         gitHub.RecoverPublishedRegistryAssetsBeforeGitHubRelease = false;
         gitHub.PublishedModuleAlreadyExists = true;
         Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ApplyVerifiedGitHubRecoveryPublishingOverrides(
+            ReleaseGitHubPublisher.ApplyVerifiedGitHubRecoveryPublishingOverrides(
                 new PowerForgeReleaseSpec { GitHub = gitHub },
                 request));
     }

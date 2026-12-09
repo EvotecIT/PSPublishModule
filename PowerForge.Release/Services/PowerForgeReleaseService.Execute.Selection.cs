@@ -38,12 +38,12 @@ internal sealed partial class PowerForgeReleaseService
         }
         if (spec.GitHub is { Publish: true } configuredGitHub &&
             request.PublishProjectGitHub != false &&
-            IsVerifiedGitHubRecoveryRequested(configuredGitHub))
+            ReleaseGitHubPublisher.IsVerifiedGitHubRecoveryRequested(configuredGitHub))
         {
-            ValidateVerifiedGitHubRecoveryConfiguration(configuredGitHub);
+            ReleaseGitHubPublisher.ValidateVerifiedGitHubRecoveryConfiguration(configuredGitHub);
         }
         var registryPublishingSkippedForVerifiedGitHubRecovery =
-            ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request);
+            ReleaseGitHubPublisher.ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request);
         AppleReleaseCoordinator.ApplyAppleAction(spec.AppleApps, request);
         var explicitAppleAction = request.AppleAction != PowerForgeAppleReleaseAction.Configured;
         var configDirectory = Path.GetDirectoryName(configPath) ?? Directory.GetCurrentDirectory();

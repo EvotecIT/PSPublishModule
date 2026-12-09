@@ -77,24 +77,6 @@ internal sealed partial class PowerForgeReleaseService
         return versions.Length == 1 ? versions[0] : null;
     }
 
-    internal static string? ResolveUnifiedReleaseVersion(
-        PowerForgeReleaseGitHubOptions options,
-        PowerForgeReleaseResult result,
-        string? sharedReleaseVersion)
-    {
-        var packageVersion = NormalizeReleaseVersion(sharedReleaseVersion);
-        var moduleVersion = ResolveModuleReleaseVersion(result.ModulePlan);
-        var assetVersion = ResolveUniqueAssetVersion(result.ReleaseAssetEntries);
-
-        return options.VersionSource switch
-        {
-            PowerForgeReleaseVersionSource.Module => moduleVersion,
-            PowerForgeReleaseVersionSource.Packages => packageVersion,
-            PowerForgeReleaseVersionSource.Assets => assetVersion,
-            _ => packageVersion ?? moduleVersion ?? assetVersion
-        };
-    }
-
     internal static string? ResolveModuleReleaseVersion(PowerForgeModuleReleasePlanSummary? plan)
     {
         var moduleVersion = NormalizeReleaseVersion(plan?.ModuleVersion);

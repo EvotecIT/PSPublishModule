@@ -210,7 +210,7 @@ internal sealed partial class PowerForgeReleaseService
                     PowerForgeReleaseProgressPhase.GitHub,
                     result.ReleaseAssets.Length,
                     $"Uploading {result.ReleaseAssets.Length} release asset(s)");
-                var unifiedGitHubRelease = PublishUnifiedGitHubRelease(
+                var unifiedGitHubRelease = _gitHub.PublishUnifiedGitHubRelease(
                     spec,
                     configDirectory,
                     result,

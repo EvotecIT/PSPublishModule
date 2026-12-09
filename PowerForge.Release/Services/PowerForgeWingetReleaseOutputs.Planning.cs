@@ -43,12 +43,12 @@ internal static partial class PowerForgeWingetReleaseOutputs
                     Repository = repository!,
                     Target = first.Target!,
                     Version = first.Version!,
-                    TagName = PowerForgeReleaseService.ApplyGitHubTemplate(
+                    TagName = ReleaseGitHubPublisher.ApplyGitHubTemplate(
                         tagTemplate,
                         first.Target!,
                         first.Version!,
                         repository!),
-                    ReleaseName = PowerForgeReleaseService.ApplyGitHubTemplate(
+                    ReleaseName = ReleaseGitHubPublisher.ApplyGitHubTemplate(
                         releaseNameTemplate,
                         first.Target!,
                         first.Version!,
