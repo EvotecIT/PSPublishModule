@@ -186,7 +186,7 @@ internal sealed partial class PowerForgeReleaseService
         => app.DistributionRoute == AppleDistributionRoute.AppStore ||
            app.DistributionRoute == AppleDistributionRoute.TestFlightOnly;
 
-    private static bool IsIndependentReleaseTarget(PowerForgeAppleAppReleaseTargetPlan app)
+    internal static bool IsIndependentReleaseTarget(PowerForgeAppleAppReleaseTargetPlan app)
         => app.DistributionRoute != AppleDistributionRoute.EmbeddedCompanion &&
            app.DistributionRoute != AppleDistributionRoute.DevelopmentOnly;
 

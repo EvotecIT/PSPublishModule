@@ -2122,7 +2122,7 @@ internal sealed partial class PowerForgeReleaseService
                 $"AppleApps target names must be unique. '{duplicateName.Key}' is configured more than once. " +
                 "Give each platform target a stable name so receipts and artifact paths cannot collide.");
         }
-        ValidateAppleProductTopology(apps);
+        AppleReleaseSpecInputs.ValidateAppleProductTopology(apps);
         ValidateUniqueAppleArtifactPaths(
             apps,
             static app => app.ArchivePath,
@@ -2381,7 +2381,7 @@ internal sealed partial class PowerForgeReleaseService
         BindAppleShipRoutes(request, plan);
         if (plan.Archive || plan.Upload)
         {
-            ValidateMacAppStoreExtensionIdentifiers(
+            AppleReleaseSpecInputs.ValidateMacAppStoreExtensionIdentifiers(
                 apps.Where(app => ShouldExecuteAppleTarget(plan.Action, app)).ToArray(), configuredApps);
         }
         var validateReusableArchives =
@@ -2434,7 +2434,7 @@ internal sealed partial class PowerForgeReleaseService
         if (string.IsNullOrWhiteSpace(app.Scheme))
             throw new InvalidOperationException($"Apple app '{app.Name ?? app.ProjectPath}' requires Scheme for archive automation.");
 
-        var name = ResolveAppleAppName(app);
+        var name = AppleReleaseSpecInputs.ResolveAppleAppName(app);
         var requestedProjectPath = ResolveOutputPath(projectRoot, app.ProjectPath);
         EnsurePathWithinProjectRoot(projectRoot, requestedProjectPath, $"Apple app '{name}' ProjectPath");
         var projectExists = File.Exists(requestedProjectPath) || Directory.Exists(requestedProjectPath);
@@ -2570,16 +2570,16 @@ internal sealed partial class PowerForgeReleaseService
                                    plan.CheckReleaseReadiness ||
                                    (plan.SubmitForReview && !plan.SkipReviewReadinessCheck);
         var screenshotSpecs = needsScreenshotSpecs
-            ? LoadAppleScreenshotSpecs(plan)
+            ? AppleReleaseSpecInputs.LoadAppleScreenshotSpecs(plan)
             : Array.Empty<(AppStoreConnectScreenshotSyncSpec Spec, string ConfigPath)>();
-        var metadataSpecs = RequiresAppleMetadataSpecs(plan)
-            ? LoadAppleMetadataSpecs(plan)
+        var metadataSpecs = AppleReleaseSpecInputs.RequiresAppleMetadataSpecs(plan)
+            ? AppleReleaseSpecInputs.LoadAppleMetadataSpecs(plan)
             : Array.Empty<(AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)>();
         var appInfoSpecs = plan.SyncAppInfo
-            ? LoadAppleAppInfoSpecs(plan)
+            ? AppleReleaseSpecInputs.LoadAppleAppInfoSpecs(plan)
             : Array.Empty<(AppStoreConnectAppInfoMetadataSpec Spec, string ConfigPath)>();
         var appInfoSpecsByAppId = plan.SyncAppInfo
-            ? IndexAppInfoSpecsByAppId(
+            ? AppleReleaseSpecInputs.IndexAppInfoSpecsByAppId(
                 appInfoSpecs,
                 plan.Apps
                     .Where(app => app.DistributionRoute == AppleDistributionRoute.AppStore &&
@@ -2655,16 +2655,16 @@ internal sealed partial class PowerForgeReleaseService
                 ResolveSelectedAppleScreenshotSpecs(plan, screenshotSpecs));
             CaptureApprovedMutationInputContents(plan);
             screenshotSpecs = needsScreenshotSpecs
-                ? LoadAppleScreenshotSpecs(plan)
+                ? AppleReleaseSpecInputs.LoadAppleScreenshotSpecs(plan)
                 : Array.Empty<(AppStoreConnectScreenshotSyncSpec Spec, string ConfigPath)>();
-            metadataSpecs = RequiresAppleMetadataSpecs(plan)
-                ? LoadAppleMetadataSpecs(plan)
+            metadataSpecs = AppleReleaseSpecInputs.RequiresAppleMetadataSpecs(plan)
+                ? AppleReleaseSpecInputs.LoadAppleMetadataSpecs(plan)
                 : Array.Empty<(AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)>();
             appInfoSpecs = plan.SyncAppInfo
-                ? LoadAppleAppInfoSpecs(plan)
+                ? AppleReleaseSpecInputs.LoadAppleAppInfoSpecs(plan)
                 : Array.Empty<(AppStoreConnectAppInfoMetadataSpec Spec, string ConfigPath)>();
             appInfoSpecsByAppId = plan.SyncAppInfo
-                ? IndexAppInfoSpecsByAppId(
+                ? AppleReleaseSpecInputs.IndexAppInfoSpecsByAppId(
                     appInfoSpecs,
                     plan.Apps
                         .Where(app => app.DistributionRoute == AppleDistributionRoute.AppStore &&
@@ -2695,19 +2695,19 @@ internal sealed partial class PowerForgeReleaseService
                                              ShouldRunAppleShipAppStoreStep(plan, app) &&
                                              (plan.SyncScreenshots || plan.CheckReleaseReadiness ||
                                               (plan.SubmitForReview && !plan.SkipReviewReadinessCheck))
-                    ? ResolveMatchingScreenshotSpecs(screenshotSpecs, app, valuesByApp[app].MarketingVersion,
+                    ? AppleReleaseSpecInputs.ResolveMatchingScreenshotSpecs(screenshotSpecs, app, valuesByApp[app].MarketingVersion,
                         required: plan.SyncScreenshots || screenshotSpecs.Length > 0)
-                        .Select(value => (Spec: BindScreenshotSpec(value.Spec, app, valuesByApp[app].MarketingVersion), value.ConfigPath)).ToArray()
+                        .Select(value => (Spec: AppleReleaseSpecInputs.BindScreenshotSpec(value.Spec, app, valuesByApp[app].MarketingVersion), value.ConfigPath)).ToArray()
                     : Array.Empty<(AppStoreConnectScreenshotSyncSpec Spec, string ConfigPath)>();
                 screenshotsByApp[app] = matchingScreenshotSpecs;
                 if (plan.SyncScreenshots)
                     foreach (var configured in matchingScreenshotSpecs)
-                        ValidateAppleScreenshotPreflight(configured, plan.SourceCommit);
+                        AppleReleaseSpecInputs.ValidateAppleScreenshotPreflight(configured, plan.SourceCommit);
 
-                var matchingMetadataSpecs = RequiresAppleMetadataSpecs(plan) &&
+                var matchingMetadataSpecs = AppleReleaseSpecInputs.RequiresAppleMetadataSpecs(plan) &&
                                            ShouldRunAppleShipAppStoreStep(plan, app) &&
                                            app.DistributionRoute == AppleDistributionRoute.AppStore
-                    ? ResolveMatchingMetadataSpecs(
+                    ? AppleReleaseSpecInputs.ResolveMatchingMetadataSpecs(
                         metadataSpecs,
                         app,
                         valuesByApp[app].MarketingVersion,
@@ -2715,7 +2715,7 @@ internal sealed partial class PowerForgeReleaseService
                     : Array.Empty<(AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)>();
                 metadataByApp[app] = matchingMetadataSpecs;
                 foreach (var matchingMetadataSpec in matchingMetadataSpecs)
-                    ValidateAppleMetadataPreflight(matchingMetadataSpec);
+                    AppleReleaseSpecInputs.ValidateAppleMetadataPreflight(matchingMetadataSpec);
 
                 if (plan.CheckGovernance &&
                     UsesAppStoreConnect(app) &&
@@ -3101,12 +3101,12 @@ internal sealed partial class PowerForgeReleaseService
                     ExpectedScreenshotInventorySha256 = app.ExpectedScreenshotInventorySha256,
                     CheckReadiness = plan.CheckReleaseReadiness,
                     ReadinessRequest = plan.CheckReleaseReadiness
-                        ? CreateAppleReadinessRequest(matchingMetadataSpecs, matchingScreenshotSpecs)
+                        ? AppleReleaseSpecInputs.CreateAppleReadinessRequest(matchingMetadataSpecs, matchingScreenshotSpecs)
                         : null,
                     BaseDirectory = matchingScreenshotSpecs.Length == 1 ? Path.GetDirectoryName(matchingScreenshotSpecs[0].ConfigPath) ?? plan.ProjectRoot : plan.ProjectRoot
                 });
                 if (appInfoMetadataSpecs.Length > 0)
-                    ValidateAppleAppInfoMutationResults(appInfoMetadataSpecs, result.Distribution.AppInfoMetadataResults);
+                    AppleReleaseSpecInputs.ValidateAppleAppInfoMutationResults(appInfoMetadataSpecs, result.Distribution.AppInfoMetadataResults);
             }
 
             if (plan.DistributeTestFlight &&
@@ -3172,7 +3172,7 @@ internal sealed partial class PowerForgeReleaseService
                     CheckReadiness = !plan.SkipReviewReadinessCheck,
                     RequireReady = !plan.AllowReviewSubmissionWhenNotReady,
                     ReadinessRequest = !plan.SkipReviewReadinessCheck
-                        ? CreateAppleReadinessRequest(metadataByApp[app], matchingScreenshotSpecs)
+                        ? AppleReleaseSpecInputs.CreateAppleReadinessRequest(metadataByApp[app], matchingScreenshotSpecs)
                         : null
                 });
             }

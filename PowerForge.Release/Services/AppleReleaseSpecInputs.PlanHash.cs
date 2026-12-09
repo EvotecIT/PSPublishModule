@@ -1,6 +1,6 @@
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal static partial class AppleReleaseSpecInputs
 {
     /// <summary>Hashes the same canonical approved intent for execution and read-only checkpoint admission.</summary>
     internal static string ComputeApplePlanSha256(PowerForgeAppleReleaseReceipt receipt)
@@ -31,7 +31,7 @@ internal sealed partial class PowerForgeReleaseService
             receipt.Diagnostics,
             receipt.NextActions
         };
-        return ComputeStableSha256(canonical);
+        return PowerForgeReleaseService.ComputeStableSha256(canonical);
     }
 
     private static object CreateAppleShipIntentHashVersion(PowerForgeAppleVersionReceipt versioning)

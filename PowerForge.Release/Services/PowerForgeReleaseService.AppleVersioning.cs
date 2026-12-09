@@ -74,7 +74,7 @@ internal sealed partial class PowerForgeReleaseService
             if (!string.IsNullOrWhiteSpace(plan.ScreenshotConfigPath)) paths.Add(plan.ScreenshotConfigPath!);
             paths.AddRange(plan.ScreenshotConfigPaths);
         }
-        if (RequiresAppleMetadataSpecs(plan))
+        if (AppleReleaseSpecInputs.RequiresAppleMetadataSpecs(plan))
         {
             if (!string.IsNullOrWhiteSpace(plan.MetadataConfigPath)) paths.Add(plan.MetadataConfigPath!);
             paths.AddRange(plan.MetadataConfigPaths);
@@ -162,10 +162,10 @@ internal sealed partial class PowerForgeReleaseService
         var screenshotSpecs = (plan.SyncScreenshots ||
                                plan.CheckReleaseReadiness ||
                                (plan.SubmitForReview && !plan.SkipReviewReadinessCheck))
-            ? LoadAppleScreenshotSpecs(plan)
+            ? AppleReleaseSpecInputs.LoadAppleScreenshotSpecs(plan)
             : Array.Empty<(AppStoreConnectScreenshotSyncSpec Spec, string ConfigPath)>();
-        var metadataSpecs = RequiresAppleMetadataSpecs(plan)
-            ? LoadAppleMetadataSpecs(plan)
+        var metadataSpecs = AppleReleaseSpecInputs.RequiresAppleMetadataSpecs(plan)
+            ? AppleReleaseSpecInputs.LoadAppleMetadataSpecs(plan)
             : Array.Empty<(AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)>();
         var targets = plan.Apps
             .Select(app => CreateApplePlanTarget(plan, app, versioning, screenshotSpecs, metadataSpecs))
@@ -193,7 +193,7 @@ internal sealed partial class PowerForgeReleaseService
                 }
                 : new[] { $"Run Apple action '{plan.Action}' without --plan after reviewing this plan receipt." }
         };
-        receipt.PlanSha256 = ComputeApplePlanSha256(receipt);
+        receipt.PlanSha256 = AppleReleaseSpecInputs.ComputeApplePlanSha256(receipt);
 
         if (plan.Automation.WriteReceipt)
             _appleReceiptStore.WritePlan(plan.ProjectRoot, plan.PlanReceiptPath, receipt);
@@ -225,7 +225,7 @@ internal sealed partial class PowerForgeReleaseService
             plan,
             approvedReceipt.MutationInputFiles);
         approvedReceipt.CheckedAt = DateTimeOffset.UtcNow;
-        approvedReceipt.PlanSha256 = ComputeApplePlanSha256(approvedReceipt);
+        approvedReceipt.PlanSha256 = AppleReleaseSpecInputs.ComputeApplePlanSha256(approvedReceipt);
         if (plan.Automation.WriteReceipt)
             _appleReceiptStore.WritePlan(plan.ProjectRoot, plan.PlanReceiptPath, approvedReceipt);
         return approvedReceipt;
@@ -329,16 +329,16 @@ internal sealed partial class PowerForgeReleaseService
         if (bindScreenshotInventory || checkReadiness)
         {
             var values = ResolveAppleDistributionValues(app, versionUpdate: null);
-            var matchingScreenshotSpecs = ResolveMatchingScreenshotSpecs(screenshotSpecs, app,
+            var matchingScreenshotSpecs = AppleReleaseSpecInputs.ResolveMatchingScreenshotSpecs(screenshotSpecs, app,
                 values.MarketingVersion, required: screenshotSpecs.Length > 0);
             var boundScreenshotSpecs = matchingScreenshotSpecs
-                .Select(value => (Spec: BindScreenshotSpec(value.Spec, app, values.MarketingVersion), value.ConfigPath)).ToArray();
+                .Select(value => (Spec: AppleReleaseSpecInputs.BindScreenshotSpec(value.Spec, app, values.MarketingVersion), value.ConfigPath)).ToArray();
             var matchingMetadataSpecs = checkReadiness
-                ? ResolveMatchingMetadataSpecs(metadataSpecs, app, values.MarketingVersion, required: metadataSpecs.Length > 0)
+                ? AppleReleaseSpecInputs.ResolveMatchingMetadataSpecs(metadataSpecs, app, values.MarketingVersion, required: metadataSpecs.Length > 0)
                 : Array.Empty<(AppStoreConnectVersionMetadataSpec Spec, string ConfigPath)>();
             foreach (var configured in matchingMetadataSpecs)
-                ValidateAppleMetadataPreflight(configured);
-            var readinessRequest = CreateAppleReadinessRequest(matchingMetadataSpecs, boundScreenshotSpecs);
+                AppleReleaseSpecInputs.ValidateAppleMetadataPreflight(configured);
+            var readinessRequest = AppleReleaseSpecInputs.CreateAppleReadinessRequest(matchingMetadataSpecs, boundScreenshotSpecs);
             readinessRequest.AppId = app.AppStoreConnectAppId!;
             readinessRequest.VersionString = values.MarketingVersion;
             readinessRequest.BuildNumber = checkReadiness ? values.BuildNumber : null;
@@ -438,7 +438,7 @@ internal sealed partial class PowerForgeReleaseService
         {
             configuredInputs.AddRange(screenshotSpecs.Select(static configured => configured.ConfigPath));
         }
-        if (RequiresAppleMetadataSpecs(plan))
+        if (AppleReleaseSpecInputs.RequiresAppleMetadataSpecs(plan))
         {
             if (!string.IsNullOrWhiteSpace(plan.MetadataConfigPath))
                 configuredInputs.Add(plan.MetadataConfigPath!);
@@ -627,7 +627,7 @@ internal sealed partial class PowerForgeReleaseService
         files[relative] = hash;
     }
 
-    private static string ComputeStableSha256<T>(T value)
+    internal static string ComputeStableSha256<T>(T value)
     {
         var options = CreateJsonOptions();
         options.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
