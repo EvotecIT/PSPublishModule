@@ -102,7 +102,7 @@ internal static partial class WebPipelineCache
             (GetBool(step, "syncSources") ?? GetBool(step, "sync-sources") ?? false))
             return false;
         // Publication eligibility changes with the clock even when every input byte is unchanged.
-        if (task.Equals("sitemap", StringComparison.OrdinalIgnoreCase) && WebApiDocsTask.IsSitemapNewsEnabled(step))
+        if (task.Equals("sitemap", StringComparison.OrdinalIgnoreCase) && WebSitemapTask.IsSitemapNewsEnabled(step))
             return false;
         if (task.Equals("apidocs", StringComparison.OrdinalIgnoreCase) &&
             step.GetRawText().Contains("{revision}", StringComparison.OrdinalIgnoreCase))

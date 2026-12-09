@@ -43,16 +43,16 @@ internal static partial class WebPipelineRunner
                 WebProjectApiDocsTask.Execute(step, label, baseDir, fast, effectiveMode, logger, lastBuildOutPath, stepResult);
                 break;
             case "changelog":
-                WebApiDocsTask.ExecuteChangelog(step, baseDir, stepResult);
+                WebChangelogTask.ExecuteChangelog(step, baseDir, stepResult);
                 break;
             case "release-hub":
-                WebApiDocsTask.ExecuteReleaseHub(step, baseDir, stepResult);
+                WebReleaseHubTask.ExecuteReleaseHub(step, baseDir, stepResult);
                 break;
             case "version-hub":
-                WebApiDocsTask.ExecuteVersionHub(step, baseDir, stepResult);
+                WebVersionHubTask.ExecuteVersionHub(step, baseDir, stepResult);
                 break;
             case "package-hub":
-                WebApiDocsTask.ExecutePackageHub(step, baseDir, stepResult);
+                WebPackageHubTask.ExecutePackageHub(step, baseDir, stepResult);
                 break;
             case "private-gallery-index":
             case "private-gallery":
@@ -69,20 +69,20 @@ internal static partial class WebPipelineRunner
                 ExecutePortalModulePages(step, baseDir, stepResult);
                 break;
             case "llms":
-                WebApiDocsTask.ExecuteLlms(step, baseDir, stepResult);
+                WebLlmsTask.ExecuteLlms(step, baseDir, stepResult);
                 break;
             case "compat-matrix":
-                WebApiDocsTask.ExecuteCompatibilityMatrix(step, baseDir, stepResult);
+                WebCompatibilityMatrixTask.ExecuteCompatibilityMatrix(step, baseDir, stepResult);
                 break;
             case "sitemap":
-                WebApiDocsTask.ExecuteSitemap(step, baseDir, lastBuildOutPath, stepResult);
+                WebSitemapTask.ExecuteSitemap(step, baseDir, lastBuildOutPath, stepResult);
                 break;
             case "agent-ready":
             case "agentready":
                 ExecuteAgentReady(step, baseDir, lastBuildOutPath, stepResult);
                 break;
             case "xref-merge":
-                WebApiDocsTask.ExecuteXrefMerge(step, label, baseDir, fast, effectiveMode, logger, stepResult);
+                WebXrefMergeTask.ExecuteXrefMerge(step, label, baseDir, fast, effectiveMode, logger, stepResult);
                 break;
             case "optimize":
                 ExecuteOptimize(step, label, baseDir, fast, logger, lastBuildOutPath, lastBuildUpdatedFiles, stepResult);

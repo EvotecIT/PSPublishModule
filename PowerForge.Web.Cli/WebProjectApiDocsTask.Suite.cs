@@ -15,8 +15,8 @@ internal static partial class WebProjectApiDocsTask
 {
     private static List<WebApiDocsTask.ApiDocsCoverageThreshold> GetProjectApiSuiteCoverageThresholds(JsonElement step)
     {
-        if (WebApiDocsTask.TryGetObject(step, "suiteCoverage", out var suiteCoverage) ||
-            WebApiDocsTask.TryGetObject(step, "suite-coverage", out suiteCoverage))
+        if (TryGetObject(step, "suiteCoverage", out var suiteCoverage) ||
+            TryGetObject(step, "suite-coverage", out suiteCoverage))
         {
             return WebApiDocsTask.GetApiDocsCoverageThresholds(suiteCoverage);
         }
@@ -26,8 +26,8 @@ internal static partial class WebProjectApiDocsTask
 
     private static ProjectApiSuiteNarrativeThresholds GetProjectApiSuiteNarrativeThresholds(JsonElement step)
     {
-        if (WebApiDocsTask.TryGetObject(step, "suiteNarrative", out var suiteNarrative) ||
-            WebApiDocsTask.TryGetObject(step, "suite-narrative", out suiteNarrative))
+        if (TryGetObject(step, "suiteNarrative", out var suiteNarrative) ||
+            TryGetObject(step, "suite-narrative", out suiteNarrative))
         {
             return new ProjectApiSuiteNarrativeThresholds
             {
