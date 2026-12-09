@@ -20,6 +20,7 @@ on:
       - 'PowerForge.PowerShell/**'
       - 'PowerForge.Compiler.Contracts/**'
       - 'PowerForge.Signing/**'
+      - 'PowerForge.DotNet/**'
       - 'PowerForge.Integrations/**'
       - 'PowerForge.Apple/**'
       - 'PowerForge.Release/**'

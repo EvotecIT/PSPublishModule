@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("PowerForge.ConsoleUi")]
 [assembly: InternalsVisibleTo("PowerForge.PowerShell")]
 [assembly: InternalsVisibleTo("PowerForge.Compiler")]
+[assembly: InternalsVisibleTo("PowerForge.DotNet")]
 [assembly: InternalsVisibleTo("PowerForge.Integrations")]
 [assembly: InternalsVisibleTo("PowerForge.Apple")]
 [assembly: InternalsVisibleTo("PowerForge.Release")]

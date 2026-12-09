@@ -1,6 +1,6 @@
 # PowerForge.Apple
 
-Apple app release automation for the PowerForge packages. It sits on top of `PowerForge` and is used by `PowerForge.Release` and the hosts (the `powerforge` CLI, PSPublishModule, PowerForge Studio):
+Apple app release automation for the PowerForge packages. It sits on top of `PowerForge` and `PowerForge.DotNet` and is used by `PowerForge.Release` and the hosts (the `powerforge` CLI, PSPublishModule, PowerForge Studio):
 
 - Xcode archives and exports, including .NET Apple apps, archive and upload evidence, build provenance and derived data roots.
 - Notarization, Mac app bundle deployment, device deployment and simulator sessions.

@@ -22,7 +22,7 @@
              Link="Shared\%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\PowerForge.Cli\Program.Command.NuGetVerify.cs;..\PowerForge\Models\NuGetReleaseManifest.cs;..\PowerForge\Services\NuGetReleaseJsonContext.cs;..\PowerForge\Services\NuGetReleaseVerifier.cs"
+    <Compile Include="..\PowerForge.Cli\Program.Command.NuGetVerify.cs;..\PowerForge.DotNet\Models\NuGetReleaseManifest.cs;..\PowerForge.DotNet\Services\NuGetReleaseJsonContext.cs;..\PowerForge.DotNet\Services\NuGetReleaseVerifier.cs"
              Link="Shared\%(Filename)%(Extension)" />
   </ItemGroup>
   <PropertyGroup>
