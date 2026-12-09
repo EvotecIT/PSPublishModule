@@ -273,10 +273,10 @@ internal static partial class WebPipelineRunner
             WriteIndented = true
         };
 
-        ProjectCatalogDocument? catalog;
+        WebProjectCatalogTask.ProjectCatalogDocument? catalog;
         try
         {
-            catalog = JsonSerializer.Deserialize<ProjectCatalogDocument>(File.ReadAllText(projectCatalogPath), serializerOptions);
+            catalog = JsonSerializer.Deserialize<WebProjectCatalogTask.ProjectCatalogDocument>(File.ReadAllText(projectCatalogPath), serializerOptions);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -287,7 +287,7 @@ internal static partial class WebPipelineRunner
         if (catalog?.Projects is null || catalog.Projects.Count == 0)
             return 0;
 
-        var merged = MergeProjectTelemetry(catalog.Projects, statsPath, serializerOptions);
+        var merged = WebProjectCatalogTask.MergeProjectTelemetry(catalog.Projects, statsPath, serializerOptions);
         if (merged <= 0)
             return 0;
 

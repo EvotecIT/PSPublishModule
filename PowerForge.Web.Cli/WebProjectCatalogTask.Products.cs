@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebProjectCatalogTask
 {
     private static readonly string[] AllowedProjectKinds = { "project", "product" };
     private static readonly string[] AllowedProductAvailability = { "available", "beta", "coming-soon", "private", "discontinued" };
@@ -806,7 +806,7 @@ internal static partial class WebPipelineRunner
         }
     }
 
-    private sealed class ProductChannelData
+    internal sealed class ProductChannelData
     {
         [JsonPropertyName("kind")]
         public string? Kind { get; set; }
@@ -836,7 +836,7 @@ internal static partial class WebPipelineRunner
         public string[]? Platforms { get; set; }
     }
 
-    private sealed class ProjectBrandData
+    internal sealed class ProjectBrandData
     {
         [JsonPropertyName("accent")]
         public string? Accent { get; set; }
@@ -860,7 +860,7 @@ internal static partial class WebPipelineRunner
         public int SocialImageHeight { get; set; }
     }
 
-    private sealed class ProductPresentationData
+    internal sealed class ProductPresentationData
     {
         [JsonPropertyName("layout")]
         public string? Layout { get; set; }
@@ -915,7 +915,7 @@ internal static partial class WebPipelineRunner
         public List<ProductChannelData>? Channels { get; set; }
     }
 
-    private sealed class ProductActionData
+    internal sealed class ProductActionData
     {
         [JsonPropertyName("label")]
         public string? Label { get; set; }
@@ -924,7 +924,7 @@ internal static partial class WebPipelineRunner
         public string? Url { get; set; }
     }
 
-    private sealed class ProductHighlightData
+    internal sealed class ProductHighlightData
     {
         [JsonPropertyName("title")]
         public string? Title { get; set; }
@@ -933,7 +933,7 @@ internal static partial class WebPipelineRunner
         public string? Text { get; set; }
     }
 
-    private sealed class ProductMediaData
+    internal sealed class ProductMediaData
     {
         [JsonPropertyName("light")]
         public string? Light { get; set; }

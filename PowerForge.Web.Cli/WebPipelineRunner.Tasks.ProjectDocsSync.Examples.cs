@@ -31,9 +31,9 @@ internal static partial class WebPipelineRunner
             var lines = new List<string>
             {
                 "---",
-                $"title: {YamlQuote(title)}",
+                $"title: {WebProjectCatalogTask.YamlQuote(title)}",
                 "layout: docs",
-                $"meta.generated_by: {YamlQuote("powerforge.project-docs-sync")}",
+                $"meta.generated_by: {WebProjectCatalogTask.YamlQuote("powerforge.project-docs-sync")}",
                 "---",
                 string.Empty,
                 $"An example script from the {projectName} repository.",
@@ -73,9 +73,9 @@ internal static partial class WebPipelineRunner
             var lines = new List<string>
             {
                 "---",
-                $"title: {YamlQuote(title)}",
+                $"title: {WebProjectCatalogTask.YamlQuote(title)}",
                 "layout: docs",
-                $"meta.generated_by: {YamlQuote("powerforge.project-docs-sync")}",
+                $"meta.generated_by: {WebProjectCatalogTask.YamlQuote("powerforge.project-docs-sync")}",
                 "---",
                 string.Empty
             };
@@ -123,10 +123,10 @@ internal static partial class WebPipelineRunner
             var lines = new List<string>
             {
                 "---",
-                $"title: {YamlQuote(directory.Equals(targetExamplesRoot, StringComparison.OrdinalIgnoreCase) ? $"{projectName} Examples" : directoryName)}",
-                $"description: {YamlQuote(directory.Equals(targetExamplesRoot, StringComparison.OrdinalIgnoreCase) ? $"Examples for {projectName} from its source repository." : $"{directoryName} examples for {projectName}.")}",
+                $"title: {WebProjectCatalogTask.YamlQuote(directory.Equals(targetExamplesRoot, StringComparison.OrdinalIgnoreCase) ? $"{projectName} Examples" : directoryName)}",
+                $"description: {WebProjectCatalogTask.YamlQuote(directory.Equals(targetExamplesRoot, StringComparison.OrdinalIgnoreCase) ? $"Examples for {projectName} from its source repository." : $"{directoryName} examples for {projectName}.")}",
                 "layout: docs",
-                $"meta.generated_by: {YamlQuote("powerforge.project-docs-sync")}",
+                $"meta.generated_by: {WebProjectCatalogTask.YamlQuote("powerforge.project-docs-sync")}",
                 "---",
                 string.Empty,
                 directory.Equals(targetExamplesRoot, StringComparison.OrdinalIgnoreCase)

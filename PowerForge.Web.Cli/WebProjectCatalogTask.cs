@@ -16,7 +16,7 @@ using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebProjectCatalogTask
 {
     private static readonly string[] GeneratedProjectMarkers =
     {
@@ -36,7 +36,7 @@ internal static partial class WebPipelineRunner
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    private static void ExecuteProjectCatalog(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
+    internal static void Execute(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
         var catalogPath = ResolvePath(baseDir, GetString(step, "catalog") ?? GetString(step, "catalogPath") ?? GetString(step, "catalog-path") ?? "./data/projects/catalog.json");
         if (string.IsNullOrWhiteSpace(catalogPath))
@@ -883,7 +883,7 @@ internal static partial class WebPipelineRunner
         return false;
     }
 
-    private static HashSet<string> ParseTokenSet(string? value)
+    internal static HashSet<string> ParseTokenSet(string? value)
     {
         var tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(value))
@@ -1050,7 +1050,7 @@ internal static partial class WebPipelineRunner
                string.Equals(route, collectionRoute, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsDefaultGitHubChangelogLink(string? link, string? githubRepo)
+    internal static bool IsDefaultGitHubChangelogLink(string? link, string? githubRepo)
     {
         if (string.IsNullOrWhiteSpace(link))
             return false;
@@ -1550,7 +1550,7 @@ internal static partial class WebPipelineRunner
         return null;
     }
 
-    private static bool? TryGetProjectSurfaceValue(Dictionary<string, bool>? dictionary, string key)
+    internal static bool? TryGetProjectSurfaceValue(Dictionary<string, bool>? dictionary, string key)
     {
         if (dictionary is null || dictionary.Count == 0 || string.IsNullOrWhiteSpace(key))
             return null;
@@ -2190,7 +2190,7 @@ internal static partial class WebPipelineRunner
             CsvEscape(notes)));
     }
 
-    private static int MergeProjectTelemetry(
+    internal static int MergeProjectTelemetry(
         IReadOnlyList<ProjectCatalogEntry> projects,
         string statsPath,
         JsonSerializerOptions serializerOptions)
@@ -3353,14 +3353,14 @@ internal static partial class WebPipelineRunner
         File.WriteAllText(path, string.Join("\r\n", lines) + "\r\n");
     }
 
-    private static string NormalizeSlug(string? value)
+    internal static string NormalizeSlug(string? value)
     {
         return string.IsNullOrWhiteSpace(value)
             ? string.Empty
             : value.Trim().ToLowerInvariant();
     }
 
-    private static string NormalizeProjectMode(string? value, string fallback)
+    internal static string NormalizeProjectMode(string? value, string fallback)
     {
         value = NormalizeOptionalString(value);
         if (string.IsNullOrWhiteSpace(value))
@@ -3368,7 +3368,7 @@ internal static partial class WebPipelineRunner
         return value.ToLowerInvariant();
     }
 
-    private static string NormalizeProjectContentMode(string? value, string? modeFallback)
+    internal static string NormalizeProjectContentMode(string? value, string? modeFallback)
     {
         value = NormalizeOptionalString(value);
         if (!string.IsNullOrWhiteSpace(value))
@@ -3380,7 +3380,7 @@ internal static partial class WebPipelineRunner
             : "hybrid";
     }
 
-    private static string? NormalizeOptionalString(string? value)
+    internal static string? NormalizeOptionalString(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
             return null;
@@ -3436,13 +3436,13 @@ internal static partial class WebPipelineRunner
         return null;
     }
 
-    private static string YamlQuote(string? value)
+    internal static string YamlQuote(string? value)
     {
         var text = value ?? string.Empty;
         return "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
     }
 
-    private sealed class ProjectCatalogDocument
+    internal sealed class ProjectCatalogDocument
     {
         [JsonPropertyName("generatedOn")]
         public string? GeneratedOn { get; set; }
@@ -3460,9 +3460,9 @@ internal static partial class WebPipelineRunner
         public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 
-    private sealed record ProjectSitemapState(string? Fingerprint, DateTimeOffset? LastModified);
+    internal sealed record ProjectSitemapState(string? Fingerprint, DateTimeOffset? LastModified);
 
-    private sealed class ProjectCatalogEntry
+    internal sealed class ProjectCatalogEntry
     {
         [JsonPropertyName("slug")]
         public string? Slug { get; set; }
@@ -3541,7 +3541,7 @@ internal static partial class WebPipelineRunner
         public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 
-    private sealed class ProjectCatalogPackageAliases
+    internal sealed class ProjectCatalogPackageAliases
     {
         [JsonPropertyName("nuget")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -3552,7 +3552,7 @@ internal static partial class WebPipelineRunner
         public string[]? PowerShellGallery { get; set; }
     }
 
-    private sealed class ProjectCatalogMetrics
+    internal sealed class ProjectCatalogMetrics
     {
         [JsonPropertyName("github")]
         public ProjectCatalogGitHubMetrics? GitHub { get; set; }
@@ -3570,7 +3570,7 @@ internal static partial class WebPipelineRunner
         public ProjectCatalogDownloadsMetrics? Downloads { get; set; }
     }
 
-    private sealed class ProjectCatalogArtifacts
+    internal sealed class ProjectCatalogArtifacts
     {
         [JsonPropertyName("docs")]
         public string? Docs { get; set; }
@@ -3582,7 +3582,7 @@ internal static partial class WebPipelineRunner
         public string? Examples { get; set; }
     }
 
-    private sealed class ProjectCatalogGitHubMetrics
+    internal sealed class ProjectCatalogGitHubMetrics
     {
         [JsonPropertyName("repository")]
         public string? Repository { get; set; }
@@ -3612,7 +3612,7 @@ internal static partial class WebPipelineRunner
         public string? LastPushedAt { get; set; }
     }
 
-    private sealed class ProjectCatalogNuGetMetrics
+    internal sealed class ProjectCatalogNuGetMetrics
     {
         [JsonPropertyName("id")]
         public string? Id { get; set; }
@@ -3633,7 +3633,7 @@ internal static partial class WebPipelineRunner
         public string? ProjectUrl { get; set; }
     }
 
-    private sealed class ProjectCatalogPowerShellGalleryMetrics
+    internal sealed class ProjectCatalogPowerShellGalleryMetrics
     {
         [JsonPropertyName("id")]
         public string? Id { get; set; }
@@ -3651,7 +3651,7 @@ internal static partial class WebPipelineRunner
         public string? ProjectUrl { get; set; }
     }
 
-    private sealed class ProjectCatalogDownloadsMetrics
+    internal sealed class ProjectCatalogDownloadsMetrics
     {
         [JsonPropertyName("total")]
         public long Total { get; set; }
@@ -3663,7 +3663,7 @@ internal static partial class WebPipelineRunner
         public long PowerShellGallery { get; set; }
     }
 
-    private sealed class ProjectCatalogReleaseMetrics
+    internal sealed class ProjectCatalogReleaseMetrics
     {
         [JsonPropertyName("latestTag")]
         public string? LatestTag { get; set; }
@@ -3684,7 +3684,7 @@ internal static partial class WebPipelineRunner
         public bool IsDraft { get; set; }
     }
 
-    private sealed class ProjectManifestData
+    internal sealed class ProjectManifestData
     {
         [JsonPropertyName("slug")]
         public string? Slug { get; set; }
@@ -3741,7 +3741,7 @@ internal static partial class WebPipelineRunner
         public Dictionary<string, JsonElement>? ExtensionData { get; set; }
     }
 
-    private sealed class ProjectCatalogFinding
+    internal sealed class ProjectCatalogFinding
     {
         [JsonPropertyName("level")]
         public string Level { get; set; } = "warning";
