@@ -11,7 +11,7 @@ using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebWordPressTasks
 {
     private static readonly Regex WordPressAbsoluteMediaUrlRegex = new(
         @"(?<url>(?:https?:)?\/\/(?:www\.)?(?:evotec\.xyz|evotec\.pl)\/wp-content\/uploads\/[^\s""'<>)]+)",
@@ -21,7 +21,7 @@ internal static partial class WebPipelineRunner
         @"(?<![A-Za-z0-9])(?<route>/wp-content/uploads/[^\s""'<>)\]]+)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    private static void ExecuteWordPressMediaSync(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
+    internal static void ExecuteWordPressMediaSync(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
         var siteRoot = ResolvePath(baseDir, GetString(step, "siteRoot") ?? GetString(step, "site-root")) ?? baseDir;
         siteRoot = Path.GetFullPath(siteRoot);

@@ -12,7 +12,7 @@ using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebWordPressTasks
 {
     private static readonly Dictionary<string, WordPressExportEndpointSpec> WordPressExportEndpointMap = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -23,7 +23,7 @@ internal static partial class WebPipelineRunner
         ["media"] = new WordPressExportEndpointSpec("media", new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["status"] = "inherit" })
     };
 
-    private static void ExecuteWordPressExportSnapshot(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
+    internal static void ExecuteWordPressExportSnapshot(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
         var sourceUrl = (GetString(step, "siteUrl")
                          ?? GetString(step, "site-url")

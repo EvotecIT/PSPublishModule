@@ -11,7 +11,7 @@ using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebWordPressTasks
 {
     private static readonly HashSet<string> ReservedWordPressPageSlugs = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -25,7 +25,7 @@ internal static partial class WebPipelineRunner
         "tags"
     };
 
-    private static void ExecuteWordPressImportSnapshot(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
+    internal static void ExecuteWordPressImportSnapshot(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
         var snapshotPath = ResolvePath(baseDir,
             GetString(step, "snapshotPath") ??

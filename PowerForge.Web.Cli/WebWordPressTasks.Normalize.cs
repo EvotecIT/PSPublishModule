@@ -10,7 +10,7 @@ using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebWordPressTasks
 {
     private static readonly Regex WordPressGeneratedMarkerRegex = new(
         @"meta\.generated_by:\s*import-wordpress-snapshot",
@@ -20,7 +20,7 @@ internal static partial class WebPipelineRunner
         @"^(?<fm>---\r?\n[\s\S]*?\r?\n---\r?\n?)(?<body>[\s\S]*)$",
         RegexOptions.Singleline | RegexOptions.Compiled);
 
-    private static void ExecuteWordPressNormalize(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
+    internal static void ExecuteWordPressNormalize(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
         var siteRoot = ResolvePath(baseDir, GetString(step, "siteRoot") ?? GetString(step, "site-root")) ?? baseDir;
         siteRoot = Path.GetFullPath(siteRoot);
