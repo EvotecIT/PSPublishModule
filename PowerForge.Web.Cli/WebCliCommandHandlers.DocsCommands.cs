@@ -243,7 +243,7 @@ internal static partial class WebCliCommandHandlers
         if (quickStartTypes.Count > 0)
             options.QuickStartTypeNames.AddRange(quickStartTypes);
 
-        var preflightWarnings = WebPipelineRunner.ValidateApiDocsPreflight(
+        var preflightWarnings = WebApiDocsTask.ValidateApiDocsPreflight(
             apiType,
             sourceRoot,
             sourceUrl,

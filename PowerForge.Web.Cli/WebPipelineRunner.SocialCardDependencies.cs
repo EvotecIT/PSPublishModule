@@ -36,7 +36,7 @@ internal static partial class WebPipelineRunner
         {
             foreach (var input in inputs)
             {
-                using var merged = CreateMergedApiDocsStepDocument(step, input);
+                using var merged = WebApiDocsTask.CreateMergedApiDocsStepDocument(step, input);
                 if (StepRequiresSocialCards(merged.RootElement, baseDir, api: true))
                     return true;
             }

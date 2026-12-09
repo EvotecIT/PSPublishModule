@@ -276,4 +276,41 @@ internal static class WebPipelineStepArgs
             PathRootMatch.ExcludeRoot,
             WebPipelineRunner.FileSystemPathComparison);
     }
+
+    internal static bool TryGetObject(JsonElement source, string name, out JsonElement result)
+    {
+        if (source.ValueKind == JsonValueKind.Object &&
+            source.TryGetProperty(name, out var value) &&
+            value.ValueKind == JsonValueKind.Object)
+        {
+            result = value;
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
+
+    internal static void AddInputPaths(List<string> target, string? value)
+    {
+        if (target is null || string.IsNullOrWhiteSpace(value))
+            return;
+        foreach (var item in CliPatternHelper.SplitPatterns(value))
+        {
+            if (!string.IsNullOrWhiteSpace(item))
+                target.Add(item);
+        }
+    }
+
+    internal static void AddInputPaths(List<string> target, string[]? values)
+    {
+        if (target is null || values is null || values.Length == 0)
+            return;
+        foreach (var value in values)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                continue;
+            AddInputPaths(target, value);
+        }
+    }
 }

@@ -13,21 +13,21 @@ namespace PowerForge.Web.Cli;
 
 internal static partial class WebProjectApiDocsTask
 {
-    private static List<WebPipelineRunner.ApiDocsCoverageThreshold> GetProjectApiSuiteCoverageThresholds(JsonElement step)
+    private static List<WebApiDocsTask.ApiDocsCoverageThreshold> GetProjectApiSuiteCoverageThresholds(JsonElement step)
     {
-        if (WebPipelineRunner.TryGetObject(step, "suiteCoverage", out var suiteCoverage) ||
-            WebPipelineRunner.TryGetObject(step, "suite-coverage", out suiteCoverage))
+        if (TryGetObject(step, "suiteCoverage", out var suiteCoverage) ||
+            TryGetObject(step, "suite-coverage", out suiteCoverage))
         {
-            return WebPipelineRunner.GetApiDocsCoverageThresholds(suiteCoverage);
+            return WebApiDocsTask.GetApiDocsCoverageThresholds(suiteCoverage);
         }
 
-        return new List<WebPipelineRunner.ApiDocsCoverageThreshold>();
+        return new List<WebApiDocsTask.ApiDocsCoverageThreshold>();
     }
 
     private static ProjectApiSuiteNarrativeThresholds GetProjectApiSuiteNarrativeThresholds(JsonElement step)
     {
-        if (WebPipelineRunner.TryGetObject(step, "suiteNarrative", out var suiteNarrative) ||
-            WebPipelineRunner.TryGetObject(step, "suite-narrative", out suiteNarrative))
+        if (TryGetObject(step, "suiteNarrative", out var suiteNarrative) ||
+            TryGetObject(step, "suite-narrative", out suiteNarrative))
         {
             return new ProjectApiSuiteNarrativeThresholds
             {
@@ -152,15 +152,15 @@ internal static partial class WebProjectApiDocsTask
         var root = document.RootElement;
 
         if (thresholds.MinSectionCount.HasValue &&
-            (!WebPipelineRunner.TryGetJsonDoubleByPath(root, "sectionCount", out var sectionCount) || sectionCount + 0.0001 < thresholds.MinSectionCount.Value))
+            (!WebApiDocsTask.TryGetJsonDoubleByPath(root, "sectionCount", out var sectionCount) || sectionCount + 0.0001 < thresholds.MinSectionCount.Value))
         {
-            failures.Add($"Suite narrative section count: {(WebPipelineRunner.TryGetJsonDoubleByPath(root, "sectionCount", out sectionCount) ? $"{sectionCount:0.##}" : "missing")} is below required {thresholds.MinSectionCount.Value:0.##}.");
+            failures.Add($"Suite narrative section count: {(WebApiDocsTask.TryGetJsonDoubleByPath(root, "sectionCount", out sectionCount) ? $"{sectionCount:0.##}" : "missing")} is below required {thresholds.MinSectionCount.Value:0.##}.");
         }
 
         if (thresholds.MinItemCount.HasValue &&
-            (!WebPipelineRunner.TryGetJsonDoubleByPath(root, "itemCount", out var itemCount) || itemCount + 0.0001 < thresholds.MinItemCount.Value))
+            (!WebApiDocsTask.TryGetJsonDoubleByPath(root, "itemCount", out var itemCount) || itemCount + 0.0001 < thresholds.MinItemCount.Value))
         {
-            failures.Add($"Suite narrative item count: {(WebPipelineRunner.TryGetJsonDoubleByPath(root, "itemCount", out itemCount) ? $"{itemCount:0.##}" : "missing")} is below required {thresholds.MinItemCount.Value:0.##}.");
+            failures.Add($"Suite narrative item count: {(WebApiDocsTask.TryGetJsonDoubleByPath(root, "itemCount", out itemCount) ? $"{itemCount:0.##}" : "missing")} is below required {thresholds.MinItemCount.Value:0.##}.");
         }
 
         if (thresholds.RequireSummary &&
@@ -171,19 +171,19 @@ internal static partial class WebProjectApiDocsTask
 
         if (thresholds.MinSuiteEntryCoveragePercent.HasValue)
         {
-            if (!WebPipelineRunner.TryGetJsonDoubleByPath(root, "coverage.suiteEntries.percent", out var coveragePercent))
+            if (!WebApiDocsTask.TryGetJsonDoubleByPath(root, "coverage.suiteEntries.percent", out var coveragePercent))
             {
                 failures.Add("Suite narrative entry coverage percent is missing from the suite narrative artifact.");
             }
             else if (coveragePercent + 0.0001 < thresholds.MinSuiteEntryCoveragePercent.Value)
             {
-                failures.Add($"Suite narrative entry coverage: {WebPipelineRunner.FormatCoverageValue(coveragePercent, asPercent: true)} is below required {WebPipelineRunner.FormatCoverageValue(thresholds.MinSuiteEntryCoveragePercent.Value, asPercent: true)}.");
+                failures.Add($"Suite narrative entry coverage: {WebApiDocsTask.FormatCoverageValue(coveragePercent, asPercent: true)} is below required {WebApiDocsTask.FormatCoverageValue(thresholds.MinSuiteEntryCoveragePercent.Value, asPercent: true)}.");
             }
         }
 
         if (thresholds.MaxUncoveredSuiteEntryCount.HasValue)
         {
-            if (!WebPipelineRunner.TryGetJsonDoubleByPath(root, "coverage.suiteEntries.uncoveredCount", out var uncoveredCount))
+            if (!WebApiDocsTask.TryGetJsonDoubleByPath(root, "coverage.suiteEntries.uncoveredCount", out var uncoveredCount))
             {
                 failures.Add("Suite narrative uncovered suite entry count is missing from the suite narrative artifact.");
             }
@@ -235,7 +235,7 @@ internal static partial class WebProjectApiDocsTask
         var suiteNarrativeUrl = BuildRelativeApiArtifactUrl(apiOutputPath, suiteNarrativePath);
         if (!string.IsNullOrWhiteSpace(suiteNarrativeUrl))
             node["suiteNarrativeUrl"] = suiteNarrativeUrl;
-        node["suiteEntries"] = WebPipelineRunner.BuildApiSuiteEntriesNode(suiteEntries);
+        node["suiteEntries"] = WebApiDocsTask.BuildApiSuiteEntriesNode(suiteEntries);
     }
 
     private static void WriteProjectApiSuiteManifest(
@@ -262,7 +262,7 @@ internal static partial class WebProjectApiDocsTask
             ["homeLabel"] = suiteHomeLabel,
             ["landingPath"] = landingPath,
             ["landingUrl"] = landingUrl,
-            ["entries"] = WebPipelineRunner.BuildApiSuiteEntriesNode(suiteEntries)
+            ["entries"] = WebApiDocsTask.BuildApiSuiteEntriesNode(suiteEntries)
         };
         if (artifacts is not null)
         {

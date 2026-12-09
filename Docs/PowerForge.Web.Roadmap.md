@@ -171,7 +171,7 @@ Legend:
 
 - **Have**: `package-hub` pipeline task that emits unified package/module metadata from `.csproj` and `.psd1` inputs.
   - Code: `PowerForge.Web/Services/WebPackageHubGenerator.cs`, `PowerForge.Web/Models/WebPackageHub.cs`
-  - CLI wiring: `PowerForge.Web.Cli/WebPipelineRunner.Tasks.Content.cs`, `PowerForge.Web.Cli/WebPipelineRunner.Tasks.cs`
+  - CLI wiring: `PowerForge.Web.Cli/WebPackageHubTask.cs`, `PowerForge.Web.Cli/WebPipelineRunner.Tasks.cs`
 - **Partial**: Package hub currently emits metadata JSON only; turnkey rendered pages/layout contracts remain theme-driven.
 - **Missing**: Private PowerShell gallery indexing from Azure Artifacts/private NuGet feeds.
   - Planned: `Docs/PowerForge.Web.PrivateGallery.md`

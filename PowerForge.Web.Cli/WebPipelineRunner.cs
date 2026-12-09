@@ -210,7 +210,7 @@ internal static partial class WebPipelineRunner
         return result;
     }
 
-    private static bool UseCiStrictDefaults(string effectiveMode, bool fast)
+    internal static bool UseCiStrictDefaults(string effectiveMode, bool fast)
     {
         var isDev = string.Equals(effectiveMode, "dev", StringComparison.OrdinalIgnoreCase) || fast;
         if (isDev)
@@ -241,7 +241,7 @@ internal static partial class WebPipelineRunner
         parts.Add($"{label}:{assemblyName}:{version}:{infoVersion}:{mvid}");
     }
 
-    private static string BuildApiDocsFailureMessage(
+    internal static string BuildApiDocsFailureMessage(
         string label,
         ApiDocsType apiType,
         string? xml,
