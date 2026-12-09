@@ -60,6 +60,7 @@
   <ItemGroup>
     <ProjectReference Include="..\PowerForge\PowerForge.csproj" />
     <ProjectReference Include="..\PowerForge.DotNet\PowerForge.DotNet.csproj" />
+    <ProjectReference Include="..\PowerForge.Integrations\PowerForge.Integrations.csproj" />
     <ProjectReference Include="..\PowerForge.Release\PowerForge.Release.csproj" />
     <ProjectReference Include="..\PowerForge.Compiler\PowerForge.Compiler.csproj" />
     <Compile Include="..\PowerForge.ModuleLoader\TypeAcceleratorForwardedTypes.cs" Link="Services\TypeAcceleratorForwardedTypes.cs" />
