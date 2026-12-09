@@ -8,7 +8,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_PreservesContextWhenComputedUpdateIdentityIsAmbiguous()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -49,7 +49,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_PreservesContextWhenIncrementalTargetMayBeSkipped()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -89,7 +89,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_ExpandsPropertyFunctionsInScheduledTargetLists()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -115,7 +115,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_ReplaysRemoveMetadataOnReferenceUpdate()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>

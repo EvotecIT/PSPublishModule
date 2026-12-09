@@ -298,7 +298,7 @@ public sealed partial class DotNetPublishPipelineRunner
             inputs.Add(fullPath);
     }
 
-    private static bool TryEvaluateDotNetBuildInputs(
+    internal static bool TryEvaluateDotNetBuildInputs(
         IEnumerable<string>? projectPaths,
         string? configuration,
         DotNetPublishPlan? buildPlan,
@@ -708,7 +708,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         output.OutputPath,
                         Path.GetFileName(output.OutputPath),
                         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                        ComputeSha256Hex(File.ReadAllBytes(output.OutputPath)),
+                        PublishSourceProvenance.ComputeSha256Hex(File.ReadAllBytes(output.OutputPath)),
                         unixFileMode: ReadControlledUnixFileMode(output.OutputPath)));
                 }
                 continue;
@@ -1713,7 +1713,7 @@ public sealed partial class DotNetPublishPipelineRunner
             }
 
             byte[] admittedBytes = File.ReadAllBytes(path);
-            string actualSha256 = ComputeSha256Hex(admittedBytes);
+            string actualSha256 = PublishSourceProvenance.ComputeSha256Hex(admittedBytes);
             if (!string.Equals(actualSha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(

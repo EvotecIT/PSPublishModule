@@ -35,8 +35,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.WriteAllText(sourcePath, "internal static class Program { private static void Main() { _ = 1; } }");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -114,8 +114,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             };
             plan.MsBuildProperties["Flavor"] = "Signed";
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.True(provenance.Dirty);
             Assert.Contains(
@@ -168,8 +168,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.WriteAllText(escapedSource, "public static class EscapedInput { public const int Value = 2; }");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -226,8 +226,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.WriteAllText(emptyConfigurationSource, "public static class EmptyConfigurationInput { public const int Value = 2; }");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -290,8 +290,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo");
             Assert.True(File.Exists(Path.Combine(externalRoot, "Library.dll")));
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

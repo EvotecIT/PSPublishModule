@@ -11,7 +11,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string framework,
         string runtime,
         DotNetPublishStyle? styleOverride,
-        SourceProvenance provenance)
+        PublishSourceProvenance.SourceProvenance provenance)
     {
         if (provenance.NoBuildPublishInputs.Length == 0)
             return null;
@@ -323,7 +323,7 @@ public sealed partial class DotNetPublishPipelineRunner
             {
                 var info = new FileInfo(path);
                 return new SnapshotFileState(
-                    sha256 ?? ComputeSha256Hex(File.ReadAllBytes(path)),
+                    sha256 ?? PublishSourceProvenance.ComputeSha256Hex(File.ReadAllBytes(path)),
                     info.Length,
                     info.LastWriteTimeUtc,
                     ReadUnixFileMode(path));
@@ -339,7 +339,7 @@ public sealed partial class DotNetPublishPipelineRunner
                            info.LastWriteTimeUtc == LastWriteTimeUtc &&
                            ReadUnixFileMode(path) == UnixFileMode &&
                            string.Equals(
-                               ComputeSha256Hex(File.ReadAllBytes(path)),
+                               PublishSourceProvenance.ComputeSha256Hex(File.ReadAllBytes(path)),
                                Sha256,
                                StringComparison.OrdinalIgnoreCase);
                 }
@@ -425,7 +425,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 FileShare.Read);
             leases.Add(lease);
             leasedFiles[snapshotPath] = lease;
-            return ToUpperHex(hash.GetHashAndReset());
+            return PublishSourceProvenance.ToUpperHex(hash.GetHashAndReset());
         }
 
         private static void WriteSnapshotTargets(

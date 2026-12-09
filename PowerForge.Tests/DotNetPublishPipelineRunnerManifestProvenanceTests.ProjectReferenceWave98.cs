@@ -509,8 +509,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 plan.ControlledBuildEnvironmentVariableNames = ["ImportDirectoryBuildProps"];
             }
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             if (overrideSharedOutputPath || overrideSharedOutDir || overrideSharedAssets ||
                 disabledPropsEnvironment || disabledPropsProject || removedOutputExcludes ||

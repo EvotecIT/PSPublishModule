@@ -151,7 +151,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Trait("Category", "DotNetPublishPrGate")]
     public void ReadSourceProvenance_ResolvesLiteralProjectReferenceRemovalSelfReference()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -190,7 +190,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string metadataName,
         string selfReference)
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: $"""
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -568,7 +568,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                     EvidencePaths = new[] { inventoryPath, signaturePath }
                 }
             };
-            var confirmed = new DotNetPublishPipelineRunner.SourceProvenance(
+            var confirmed = new PublishSourceProvenance.SourceProvenance(
                 "confirmed-revision",
                 dirty: false);
 
@@ -756,8 +756,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(Path.Combine(root, ".gitignore"), "bin/\nobj/\n");
             RunGit(root, "add .");
             RunGit(root, "commit -m \"approved source\"");
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -791,8 +791,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(sourcePath, "internal static class Program { }");
             RunGit(root, "add Program.cs");
             RunGit(root, "commit -m \"approved source\"");
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, sourceRootPaths: [root]);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, sourceRootPaths: [root]);
             Assert.False(provenance.Dirty);
 
             File.AppendAllText(sourcePath, Environment.NewLine + "// later commit");
@@ -823,8 +823,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "add Program.cs");
             RunGit(root, "commit -m \"approved source\"");
             string outputDirectory = Path.Combine(root, "Artifacts", "Publish");
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     generatedPaths: [outputDirectory],
                     sourceRootPaths: [root]);
@@ -846,7 +846,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     public void TryBuildManifestProvenance_PreservesSharedCachedCheckpoint()
     {
         int validationCount = 0;
-        var shared = new DotNetPublishPipelineRunner.SourceProvenance(
+        var shared = new PublishSourceProvenance.SourceProvenance(
             "approved-revision",
             dirty: false,
             validateCurrentSource: () => validationCount++);
@@ -855,14 +855,14 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             CreatePublishArtefact("win-x64"),
             CreatePublishArtefact("linux-x64")
         ];
-        var provenances = new Dictionary<string, DotNetPublishPipelineRunner.SourceProvenance>(
+        var provenances = new Dictionary<string, PublishSourceProvenance.SourceProvenance>(
             StringComparer.OrdinalIgnoreCase)
         {
             ["App|net8.0|win-x64|PortableCompat"] = shared,
             ["App|net8.0|linux-x64|PortableCompat"] = shared
         };
 
-        DotNetPublishPipelineRunner.SourceProvenance? result =
+        PublishSourceProvenance.SourceProvenance? result =
             DotNetPublishPipelineRunner.TryBuildManifestProvenance(artefacts, provenances);
 
         Assert.Same(shared, result);

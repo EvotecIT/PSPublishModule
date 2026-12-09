@@ -553,7 +553,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         steps.Add(new DotNetPublishStep { Key = "manifest", Kind = DotNetPublishStepKind.Manifest, Title = "Write manifest" });
 
-        string sourceRevision = ReadGitText(projectRoot, "rev-parse HEAD")?.Trim()
+        string sourceRevision = PublishSourceProvenance.ReadGitText(projectRoot, "rev-parse HEAD")?.Trim()
             ?? Environment.GetEnvironmentVariable("GITHUB_SHA")?.Trim()
             ?? string.Empty;
         if ((sourceRevision.Length != 40 && sourceRevision.Length != 64) ||

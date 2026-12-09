@@ -306,11 +306,11 @@ public sealed partial class DotNetPublishPipelineRunner
         var visited = new HashSet<string>(comparison);
         pending.Enqueue(Path.GetFullPath(projectPath));
         string projectDirectory = Path.GetDirectoryName(projectPath)!;
-        string? gitRoot = ReadGitText(projectDirectory, "rev-parse --show-toplevel");
+        string? gitRoot = PublishSourceProvenance.ReadGitText(projectDirectory, "rev-parse --show-toplevel");
         foreach (string import in evaluatedImports)
         {
             if (!string.IsNullOrWhiteSpace(gitRoot) &&
-                ToGitRelativeExclusion(projectDirectory, gitRoot!, import) is not null)
+                PublishSourceProvenance.ToGitRelativeExclusion(projectDirectory, gitRoot!, import) is not null)
             {
                 pending.Enqueue(Path.GetFullPath(import));
             }
@@ -340,7 +340,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         candidates.Add(candidate);
                         if (isImport && File.Exists(candidate) &&
                             !string.IsNullOrWhiteSpace(gitRoot) &&
-                            ToGitRelativeExclusion(projectDirectory, gitRoot!, candidate) is not null)
+                            PublishSourceProvenance.ToGitRelativeExclusion(projectDirectory, gitRoot!, candidate) is not null)
                         {
                             pending.Enqueue(candidate);
                         }

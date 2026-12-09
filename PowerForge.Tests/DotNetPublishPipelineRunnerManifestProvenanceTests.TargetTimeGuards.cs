@@ -282,7 +282,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string flavor,
         bool safe)
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadProjectReferencePropertyRecoveryFixture(
                 appProjectXml: """
                     <Project Sdk="Microsoft.NET.Sdk">
@@ -349,7 +349,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string childFlavor,
         bool safe)
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadProjectReferencePropertyRecoveryFixture(
                 appProjectXml: $"""
                     <Project Sdk="Microsoft.NET.Sdk">
@@ -397,7 +397,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string enableMutator,
         bool safe)
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadProjectReferencePropertyRecoveryFixture(
                 appProjectXml: """
                     <Project Sdk="Microsoft.NET.Sdk">
@@ -446,7 +446,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string childFlavor,
         bool safe)
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadProjectReferencePropertyRecoveryFixture(
                 appProjectXml: $"""
                     <Project Sdk="Microsoft.NET.Sdk">
@@ -482,7 +482,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_DoesNotInheritRemovedParentGuardProof()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadProjectReferencePropertyRecoveryFixture(
                 appProjectXml: """
                     <Project Sdk="Microsoft.NET.Sdk">
@@ -520,7 +520,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string projectAttributes,
         string mutationTarget)
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadProjectReferencePropertyRecoveryFixture(
                 appProjectXml: """
                     <Project Sdk="Microsoft.NET.Sdk">
@@ -559,7 +559,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     public void ReadSourceProvenance_DoesNotHideActivePathGuardAfterCheckoutRelocation(
         string condition)
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadProjectReferencePropertyRecoveryFixture(
                 appProjectXml: $"""
                     <Project Sdk="Microsoft.NET.Sdk">
@@ -596,7 +596,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_DoesNotHideChildPathGuardAfterCheckoutRelocation()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadProjectReferencePropertyRecoveryFixture(
                 appProjectXml: """
                     <Project Sdk="Microsoft.NET.Sdk">
@@ -636,7 +636,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string originalValue,
         string controlledValue)
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadProjectReferencePropertyRecoveryFixture(
                 appProjectXml: $"""
                     <Project Sdk="Microsoft.NET.Sdk">
@@ -674,7 +674,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     public void ReadSourceProvenance_DoesNotTrustImportsActivatedByControlledBuildOverrides(
         string importPath)
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadProjectReferencePropertyRecoveryFixture(
                 appProjectXml: $$"""
                     <Project Sdk="Microsoft.NET.Sdk">
@@ -721,7 +721,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_DoesNotHideChildBuildProjectReferencesOverride()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadProjectReferencePropertyRecoveryFixture(
                 appProjectXml: """
                     <Project Sdk="Microsoft.NET.Sdk">

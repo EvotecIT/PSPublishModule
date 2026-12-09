@@ -213,7 +213,7 @@ public sealed partial class DotNetPublishPipelineRunner
             }
 
             string portableVersion = FirstText(versionInfo.ProductVersion, versionInfo.FileVersion);
-            SourceProvenance provenance = CombineSourceProvenances(
+            PublishSourceProvenance.SourceProvenance provenance = CombineSourceProvenances(
                 bundleProvenanceSteps
                     .Select(provenanceStep => ReadPortableInventorySourceProvenance(
                         plan,

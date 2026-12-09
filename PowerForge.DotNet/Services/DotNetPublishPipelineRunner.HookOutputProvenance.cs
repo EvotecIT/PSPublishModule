@@ -11,7 +11,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     ? "separate-build-unverified"
                 : "working-tree";
 
-    internal static SourceProvenance ReadPortableInventorySourceProvenance(
+    internal static PublishSourceProvenance.SourceProvenance ReadPortableInventorySourceProvenance(
         DotNetPublishPlan plan,
         string? outputDirectory = null,
         IEnumerable<string>? additionalGeneratedPaths = null,
@@ -35,7 +35,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 : new[] { outputDirectory! })
             .Concat(additionalGeneratedPaths ?? Array.Empty<string>())
             .Concat(hookDeclaredOutputs);
-        SourceProvenance provenance = ReadSourceProvenance(
+        PublishSourceProvenance.SourceProvenance provenance = PublishSourceProvenance.ReadSourceProvenance(
             plan.ProjectRoot,
             generatedPaths,
             (plan.ConfigurationInputPaths ?? Array.Empty<string>())
@@ -132,7 +132,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return outputs.OrderBy(path => path, comparison).ToArray();
     }
 
-    private static bool IsAdmittedCommandHookGeneratedInput(
+    internal static bool IsAdmittedCommandHookGeneratedInput(
         string projectRoot,
         string path,
         IReadOnlyCollection<string> declaredOutputs,

@@ -360,7 +360,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         AreControlledGeneratedOutputsEquivalent(originalInputPath, item.FullPath);
                 }
                 string? controlledSha256 = isControlledEquivalent
-                    ? ComputeSha256Hex(File.ReadAllBytes(item.FullPath))
+                    ? PublishSourceProvenance.ComputeSha256Hex(File.ReadAllBytes(item.FullPath))
                     : null;
                 int? controlledUnixFileMode = isControlledEquivalent
                     ? ReadControlledUnixFileMode(item.FullPath)

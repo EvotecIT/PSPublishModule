@@ -34,7 +34,7 @@ public sealed partial class DotNetPublishPipelineRunner
         try
         {
             Directory.CreateDirectory(controlledOutputRoot);
-            string? contextGitRoot = ReadGitText(
+            string? contextGitRoot = PublishSourceProvenance.ReadGitText(
                 Path.GetDirectoryName(request.ProjectPath)!,
                 "rev-parse --show-toplevel");
             if (string.IsNullOrWhiteSpace(contextGitRoot))
@@ -42,7 +42,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 failureReason = "Git root could not be resolved";
                 return false;
             }
-            string? trackedInputList = ReadGitRawText(contextGitRoot!, "ls-files -z");
+            string? trackedInputList = PublishSourceProvenance.ReadGitRawText(contextGitRoot!, "ls-files -z");
             if (trackedInputList is null)
             {
                 failureReason = "tracked Git inputs could not be listed";
@@ -59,7 +59,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 executableMsBuildInputs
                     .Where(path =>
                     {
-                        string? relativePath = ToGitRelativeExclusion(
+                        string? relativePath = PublishSourceProvenance.ToGitRelativeExclusion(
                             contextGitRoot!,
                             contextGitRoot!,
                             path);

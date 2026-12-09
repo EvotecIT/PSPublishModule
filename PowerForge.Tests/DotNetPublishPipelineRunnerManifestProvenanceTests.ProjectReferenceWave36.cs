@@ -51,8 +51,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             Assert.Equal(string.Empty, RunGit(root, "status --porcelain").Trim());
 
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo");
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -120,8 +120,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunDotNet(linkedRoot, $"restore \"{linkedAppProject}\" --use-lock-file --nologo");
             RunDotNet(linkedRoot, $"build \"{linkedLibraryProject}\" -c Release --no-restore --nologo");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     linkedRoot,
                     buildProjectPaths: [linkedAppProject],
                     buildConfiguration: "Release");
@@ -181,8 +181,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo");
             RunGit(root, "submodule deinit -f -- vendor/Unused");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -261,8 +261,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 $"#!/bin/sh\ngit checkout -f \"$1\"\ncp '{payloadSourceForShell}' Leaf.cs\ngit update-index --assume-unchanged Leaf.cs\n");
             RunGit(root, $"config submodule.src/Leaf.update \"!sh '{updateScript.Replace('\\', '/')}'\"");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -341,8 +341,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -363,7 +363,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_PreservesDuplicateAssignmentPropertyContext()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>

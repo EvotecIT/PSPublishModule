@@ -592,7 +592,7 @@ public sealed partial class DotNetPublishPipelineRunner
         IEnumerable<string> trustedBuildInfrastructureRoots,
         VerifiedPackageInputCatalog? verifiedPackages)
     {
-        string? gitRoot = ReadGitText(
+        string? gitRoot = PublishSourceProvenance.ReadGitText(
             Path.GetDirectoryName(projectPath)!,
             "rev-parse --show-toplevel");
         string controlledRoot = Path.GetFullPath(

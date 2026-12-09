@@ -658,7 +658,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (string.IsNullOrWhiteSpace(path))
         {
             path = ResolveRunDotNetExecutablePath();
-            string sha256 = ComputeSha256Hex(File.ReadAllBytes(path));
+            string sha256 = PublishSourceProvenance.ComputeSha256Hex(File.ReadAllBytes(path));
             ValidateDotNetExecutableSnapshot(path, sha256);
             expectedSha256 = sha256;
             if (ActiveToolSnapshotScope.Value)
@@ -744,7 +744,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (string.IsNullOrWhiteSpace(path))
         {
             path = ResolveRunGitExecutablePath();
-            string sha256 = ComputeSha256Hex(File.ReadAllBytes(path));
+            string sha256 = PublishSourceProvenance.ComputeSha256Hex(File.ReadAllBytes(path));
             ValidateGitExecutableSnapshot(path, sha256);
             expectedSha256 = sha256;
             if (ActiveToolSnapshotScope.Value)
@@ -780,7 +780,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (string.IsNullOrWhiteSpace(expectedSha256))
             return;
 
-        string actualSha256 = ComputeSha256Hex(File.ReadAllBytes(path));
+        string actualSha256 = PublishSourceProvenance.ComputeSha256Hex(File.ReadAllBytes(path));
         if (!string.Equals(actualSha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"The selected Git executable changed after admission: {path}.");
     }
@@ -795,7 +795,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (string.IsNullOrWhiteSpace(expectedSha256))
             return;
 
-        string actualSha256 = ComputeSha256Hex(File.ReadAllBytes(path));
+        string actualSha256 = PublishSourceProvenance.ComputeSha256Hex(File.ReadAllBytes(path));
         if (!string.Equals(actualSha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(

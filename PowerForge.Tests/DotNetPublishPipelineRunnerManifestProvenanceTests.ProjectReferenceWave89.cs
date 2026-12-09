@@ -33,15 +33,15 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         int firstValidations = 0;
         int secondValidations = 0;
-        var first = new DotNetPublishPipelineRunner.SourceProvenance(
+        var first = new PublishSourceProvenance.SourceProvenance(
             "revision",
             dirty: false,
             validateCurrentSource: () => firstValidations++);
-        var second = new DotNetPublishPipelineRunner.SourceProvenance(
+        var second = new PublishSourceProvenance.SourceProvenance(
             "revision",
             dirty: false,
             validateCurrentSource: () => secondValidations++);
-        var provenances = new Dictionary<string, DotNetPublishPipelineRunner.SourceProvenance>
+        var provenances = new Dictionary<string, PublishSourceProvenance.SourceProvenance>
         {
             ["first"] = first,
             ["duplicate"] = first,
@@ -145,8 +145,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             Assert.Contains(outputs, path => path.Replace('\\', '/').EndsWith(
                 "Artifacts/Archives/win-x64/tool.zip",
                 StringComparison.OrdinalIgnoreCase));
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     generatedPaths: outputs,
                     sourceRootPaths: [root]);
@@ -237,8 +237,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(statePath, "{\"version\":1}");
             RunGit(root, "add .");
             RunGit(root, "commit -m \"approved state\"");
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, sourceRootPaths: [root]);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, sourceRootPaths: [root]);
             Assert.False(provenance.Dirty);
 
             File.WriteAllText(statePath, "{\"version\":2}");
@@ -293,7 +293,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                     }
                 ]
             };
-            DotNetPublishPipelineRunner.SourceProvenance checkpoint =
+            PublishSourceProvenance.SourceProvenance checkpoint =
                 DotNetPublishPipelineRunner.ReadPortableInventorySourceProvenance(plan);
 
             string ignoredDirectory = Directory.CreateDirectory(Path.Combine(root, "ignored")).FullName;

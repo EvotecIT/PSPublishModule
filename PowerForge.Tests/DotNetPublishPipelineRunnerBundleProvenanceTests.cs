@@ -42,8 +42,8 @@ public sealed class DotNetPublishPipelineRunnerBundleProvenanceTests
                 }
             }).ToArray();
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.False(provenance.Dirty);
         }
@@ -97,8 +97,8 @@ public sealed class DotNetPublishPipelineRunnerBundleProvenanceTests
                 }
             }).ToArray();
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.Equal(expectedDirty, provenance.Dirty);
         }
@@ -137,19 +137,19 @@ public sealed class DotNetPublishPipelineRunnerBundleProvenanceTests
             File.WriteAllText(inputPath, "'bundle input v1'");
             DotNetPublishPlan plan = CreatePlan(root, projectPath, inputKind, inputPath);
 
-            DotNetPublishPipelineRunner.SourceProvenance ignored =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance ignored =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
             Assert.True(ignored.Dirty);
 
             RunGit(root, "add", "-f", "Ignored");
             RunGit(root, "commit", "-m", "tracked bundle input");
-            DotNetPublishPipelineRunner.SourceProvenance clean =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance clean =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
             Assert.False(clean.Dirty, string.Join(Environment.NewLine, clean.DirtyReasons));
 
             File.WriteAllText(inputPath, "'bundle input mutated during build'");
-            DotNetPublishPipelineRunner.SourceProvenance mutated =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance mutated =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
             Assert.True(mutated.Dirty);
         }
         finally

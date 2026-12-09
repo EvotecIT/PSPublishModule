@@ -7,7 +7,7 @@ public sealed partial class DotNetPublishPipelineRunner
     internal void FinalizePortableEvidence(
         DotNetPublishPlan plan,
         IReadOnlyList<DotNetPublishArtefactResult> artefacts,
-        IReadOnlyDictionary<string, SourceProvenance>? verifiedProvenanceByArtifact = null,
+        IReadOnlyDictionary<string, PublishSourceProvenance.SourceProvenance>? verifiedProvenanceByArtifact = null,
         Action<string>? signingProgress = null)
     {
         if (plan is null) throw new ArgumentNullException(nameof(plan));
@@ -83,10 +83,10 @@ public sealed partial class DotNetPublishPipelineRunner
                 Runtime = artefact.Runtime,
                 Style = artefact.Style
             };
-            SourceProvenance provenance = verifiedProvenanceByArtifact is not null &&
+            PublishSourceProvenance.SourceProvenance provenance = verifiedProvenanceByArtifact is not null &&
                                           verifiedProvenanceByArtifact.TryGetValue(
                                               BuildArtifactProvenanceKey(artefact),
-                                              out SourceProvenance? verifiedProvenance)
+                                              out PublishSourceProvenance.SourceProvenance? verifiedProvenance)
                 ? verifiedProvenance
                 : ReadPortableInventorySourceProvenance(
                     plan,

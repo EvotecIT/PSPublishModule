@@ -139,8 +139,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, $"checkout --detach {approvedRevision}");
             RunGit(root, $"replace {approvedRevision} {replacementRevision}");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [project],
                     buildConfiguration: "Release");
@@ -178,8 +178,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             image[codeView.DataPointer + 24] ^= 0x01;
             File.WriteAllBytes(libraryOutput, image);
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -214,8 +214,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"lock ordinary package\"");
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -278,8 +278,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             // unsafe compiler override intact for provenance inspection.
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo -p:CscToolPath=");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

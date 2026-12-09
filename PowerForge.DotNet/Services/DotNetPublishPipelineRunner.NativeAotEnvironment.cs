@@ -296,7 +296,7 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             using System.Security.Cryptography.SHA256 hash = System.Security.Cryptography.SHA256.Create();
-            return ToUpperHex(hash.ComputeHash(stream));
+            return PublishSourceProvenance.ToUpperHex(hash.ComputeHash(stream));
         }
 
         private static bool SnapshotsEqual(

@@ -36,7 +36,7 @@ public sealed class DotNetPublishChecksumInputsTests
             var artifact = Assert.IsType<DotNetPublishArtefactResult>(publish.Invoke(runner, new object?[]
             {
                 plan, "app", "net10.0", "win-x64", null, "checksum-test", null, null,
-                new DotNetPublishPipelineRunner.SourceProvenance(null, null), Array.Empty<string>(), null, null
+                new PublishSourceProvenance.SourceProvenance(null, null), Array.Empty<string>(), null, null
             }));
 
             Assert.NotNull(artifact.PublishedChecksumFiles);
@@ -145,7 +145,7 @@ public sealed class DotNetPublishChecksumInputsTests
         DotNetPublishPipelineRunner.WriteManifestsWithProvenance(
             new DotNetPublishPlan { ProjectRoot = root, Outputs = new DotNetPublishOutputs { ChecksumsPath = path } },
             new List<DotNetPublishArtefactResult> { artifact }, null, null,
-            verifiedSourceProvenance: new DotNetPublishPipelineRunner.SourceProvenance(null, null));
+            verifiedSourceProvenance: new PublishSourceProvenance.SourceProvenance(null, null));
         return path;
     }
 

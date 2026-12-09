@@ -263,7 +263,7 @@ public sealed partial class DotNetPublishPipelineRunner
         IEnumerable<string>? cleanTrackedGeneratedPaths = null,
         IReadOnlyDictionary<string, string>? cleanTrackedGeneratedProvenanceState = null,
         string? msiReservationOwner = null,
-        SourceProvenance? verifiedSourceProvenance = null,
+        PublishSourceProvenance.SourceProvenance? verifiedSourceProvenance = null,
         ILogger? logger = null)
     {
         ValidateGeneratedConfigurationInputs(plan);
@@ -288,7 +288,7 @@ public sealed partial class DotNetPublishPipelineRunner
             .ThenBy(a => a.Style.ToString(), StringComparer.OrdinalIgnoreCase)
             .ThenBy(a => a.InstallerId, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        var provenance = verifiedSourceProvenance ?? ReadSourceProvenance(
+        var provenance = verifiedSourceProvenance ?? PublishSourceProvenance.ReadSourceProvenance(
             plan.ProjectRoot,
             EnumerateGeneratedProvenancePaths(
                 plan,
@@ -492,7 +492,7 @@ public sealed partial class DotNetPublishPipelineRunner
         IReadOnlyList<DotNetPublishArtefactResult> orderedArtefacts,
         IReadOnlyList<DotNetPublishStorePackageResult> orderedStorePackages,
         IReadOnlyList<DotNetPublishMsiBuildResult> orderedMsiBuilds,
-        SourceProvenance provenance)
+        PublishSourceProvenance.SourceProvenance provenance)
     {
         var entries = orderedArtefacts
             .Select(a => new DotNetPublishManifestEntry
@@ -608,7 +608,7 @@ public sealed partial class DotNetPublishPipelineRunner
         public string[]? SourceDirtyPaths { get; set; }
     }
 
-    private static string[]? ToManifestDirtyPaths(SourceProvenance provenance)
+    private static string[]? ToManifestDirtyPaths(PublishSourceProvenance.SourceProvenance provenance)
         => provenance.Dirty == true && provenance.DirtyPaths.Length > 0
             ? provenance.DirtyPaths
             : null;

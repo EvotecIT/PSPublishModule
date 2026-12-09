@@ -24,8 +24,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             source = Path.Combine(root, localFile);
             File.WriteAllText(source, "internal sealed class LocalEdit { }");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root);
 
             Assert.True(provenance.Dirty);
             Assert.False(provenance.HasIntegrityFailure);

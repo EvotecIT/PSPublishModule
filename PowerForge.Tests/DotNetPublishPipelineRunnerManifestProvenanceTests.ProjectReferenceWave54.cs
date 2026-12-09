@@ -483,8 +483,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 "public static class Leaf { public const int Value = 2; }");
             Assert.Equal(string.Empty, RunGit(nestedRoot, "status --porcelain").Trim());
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

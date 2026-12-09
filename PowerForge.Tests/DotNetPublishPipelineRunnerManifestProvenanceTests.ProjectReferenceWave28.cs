@@ -10,7 +10,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_ReplaysKeepMetadataOnReferenceUpdate()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
@@ -50,7 +50,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_PreservesContextForUnresolvedProjectReferenceExclude()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -130,7 +130,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"change child dependency graph without refreshing lock\"");
             string lockBefore = File.ReadAllText(libraryLock);
 
-            _ = DotNetPublishPipelineRunner.ReadSourceProvenance(
+            _ = PublishSourceProvenance.ReadSourceProvenance(
                 root,
                 buildProjectPaths: [appProject],
                 buildConfiguration: "Release");
@@ -194,8 +194,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             image[mvidOffset] ^= 0x5A;
             File.WriteAllBytes(libraryOutput, image);
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

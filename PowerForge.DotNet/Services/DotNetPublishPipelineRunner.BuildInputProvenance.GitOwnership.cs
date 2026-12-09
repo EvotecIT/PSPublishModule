@@ -2,7 +2,7 @@ namespace PowerForge;
 
 public sealed partial class DotNetPublishPipelineRunner
 {
-    private static bool IsRecordedNestedGitRepository(string repositoryRoot, string outerGitRoot)
+    internal static bool IsRecordedNestedGitRepository(string repositoryRoot, string outerGitRoot)
     {
         string currentRoot = NormalizeBuildInputPathRoot(repositoryRoot);
         string outerRoot = NormalizeBuildInputPathRoot(outerGitRoot);
@@ -16,7 +16,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (string.IsNullOrWhiteSpace(parentDirectory))
                 return false;
 
-            string? parentRepository = ReadGitText(parentDirectory!, "rev-parse --show-toplevel");
+            string? parentRepository = PublishSourceProvenance.ReadGitText(parentDirectory!, "rev-parse --show-toplevel");
             if (string.IsNullOrWhiteSpace(parentRepository))
                 return false;
             parentRepository = NormalizeBuildInputPathRoot(parentRepository!);
@@ -33,10 +33,10 @@ public sealed partial class DotNetPublishPipelineRunner
             string relativePath = PathNormalization.GetRelativePath(parentRepository, currentRoot)
                 .Replace('\\', '/')
                 .TrimStart('/');
-            string? stagedEntry = ReadGitRawText(
+            string? stagedEntry = PublishSourceProvenance.ReadGitRawText(
                 parentRepository,
-                $"ls-files --stage -- {QuoteLiteralGitPath(relativePath)}");
-            string? nestedRevision = ReadGitText(currentRoot, "rev-parse HEAD");
+                $"ls-files --stage -- {PublishSourceProvenance.QuoteLiteralGitPath(relativePath)}");
+            string? nestedRevision = PublishSourceProvenance.ReadGitText(currentRoot, "rev-parse HEAD");
             if (string.IsNullOrWhiteSpace(stagedEntry) ||
                 string.IsNullOrWhiteSpace(nestedRevision))
             {
@@ -61,7 +61,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
     private static bool HasCleanNestedGitWorktree(string repositoryRoot)
     {
-        string? revision = ReadGitText(repositoryRoot, "rev-parse HEAD");
+        string? revision = PublishSourceProvenance.ReadGitText(repositoryRoot, "rev-parse HEAD");
         if (string.IsNullOrWhiteSpace(revision) ||
             !TryCollectControlledGitFilterNames(repositoryRoot, revision!, out string[] filterNames))
         {
@@ -123,7 +123,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
     private static bool HasNoGitReplacementRefs(string repositoryRoot)
     {
-        string? replacementRefs = ReadGitRawText(
+        string? replacementRefs = PublishSourceProvenance.ReadGitRawText(
             repositoryRoot,
             "for-each-ref --format=\"%(refname)\" refs/replace");
         return replacementRefs is not null && string.IsNullOrWhiteSpace(replacementRefs);

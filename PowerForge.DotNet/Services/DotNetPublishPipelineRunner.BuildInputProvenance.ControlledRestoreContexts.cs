@@ -450,11 +450,11 @@ public sealed partial class DotNetPublishPipelineRunner
            "System.StringComparison." + (DotNetPublishPaths.IsWindows() ? "OrdinalIgnoreCase" : "Ordinal") + ")) == -1";
 
     internal static string ComputeControlledRestoreContextDirectoryName(string controlledProjectPath, string contextKey)
-        => ComputeSha256Hex(Encoding.UTF8.GetBytes(
+        => PublishSourceProvenance.ComputeSha256Hex(Encoding.UTF8.GetBytes(
             Path.GetFullPath(controlledProjectPath) + "\0" + contextKey)).Substring(0, 24);
 
     private static string BuildControlledFrameworkOutputDirectoryName(string framework)
-        => "framework-" + ComputeSha256Hex(Encoding.UTF8.GetBytes(
+        => "framework-" + PublishSourceProvenance.ComputeSha256Hex(Encoding.UTF8.GetBytes(
             framework.ToLowerInvariant())).Substring(0, 16);
 
     private static string? ReadControlledNodeTargetFramework(ControlledPublishGraphNode node)

@@ -122,8 +122,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ]
             };
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.True(provenance.Dirty);
             Assert.Contains(provenance.DirtyPaths, path => path.Replace('\\', '/').EndsWith("Inputs/NetEightOnly.cs", StringComparison.Ordinal));
@@ -152,8 +152,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "add App/App.csproj");
             RunGit(root, "commit -m \"add non-output forced framework edge\"");
 
-            DotNetPublishPipelineRunner.SourceProvenance withForcedSibling =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance withForcedSibling =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.True(withForcedSibling.Dirty);
             Assert.DoesNotContain(withForcedSibling.DirtyPaths, path => path.Replace('\\', '/').EndsWith("Inputs/ForcedNetNineOnly.cs", StringComparison.Ordinal));
