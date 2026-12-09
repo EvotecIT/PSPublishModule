@@ -11,8 +11,66 @@ using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebPipelineCache
 {
+    private const long MaxStateFileSizeBytes = 10 * 1024 * 1024;
+    private static readonly HashSet<string> FingerprintPathKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "config", "siteRoot", "site-root", "project", "solution", "path",
+        "repos", "repositories",
+        "repoBaseUrl", "repo-base-url", "repositoryBaseUrl", "repository-base-url", "baseUrl", "base-url", "repoHost", "repo-host",
+        "lockPath", "lock-path", "lock", "lockMode", "lock-mode",
+        "retry", "retries", "retryCount", "retry-count", "retryDelayMs", "retry-delay-ms", "retryDelay", "retry-delay",
+        "contextPath", "context-path", "context", "stdoutPath", "stdout-path", "stdout", "stderrPath", "stderr-path", "stderr",
+        "projects", "projectFiles", "project-files",
+        "module", "modules", "moduleFiles", "module-files",
+        "out", "output", "source", "sourcesFile", "sources-file", "destination", "dest",
+        "privateGallery", "private-gallery", "privateGalleryFeed", "private-gallery-feed", "gallery",
+        "portalDocs", "portal-docs", "portalDocsIndex", "portal-docs-index", "docs",
+        "map", "maps", "input", "inputs", "sources", "mapFiles", "map-files",
+        "xml", "xmls", "xmlPaths", "help", "helpPath", "assembly", "assemblies", "assemblyPaths", "entries",
+        "siteOut", "site-out", "outRoot", "out-root", "projectsOut", "projects-out",
+        "changelog", "changelogPath", "changelog-path", "releasesPath", "releases-path",
+        "discoverRoot", "discover-root",
+        "apiIndex", "api-index", "apiIndexes", "api-indexes", "apiSitemap", "criticalCss", "hashManifest", "reportPath", "report-path",
+        "summaryPath", "sarifPath", "baselinePath", "navCanonicalPath", "navProfiles", "reviewCsv", "reviewCsvPath", "csvReport",
+        "summary-path", "sarif-path", "baseline-path", "nav-canonical-path", "nav-profiles", "review-csv", "review-csv-path", "csv-report",
+        "targets", "paths", "roots",
+        "template", "templatePath", "template-path",
+        "templateRoot", "templateIndex", "templateType",
+        "templateDocsIndex", "templateDocsType",
+        "docsScript", "searchScript",
+        "items", "itemsPath", "items-path", "manifest", "manifestPath", "manifest-path", "data",
+        "coverageReport", "coverage-report", "coverageReportPath", "coverage-report-path",
+        "xrefMap", "xref-map", "xrefMapPath", "xref-map-path",
+        "psExamplesPath", "ps-examples-path", "powerShellExamplesPath", "powershell-examples-path",
+        "psManifestPath", "ps-manifest-path", "powerShellManifestPath", "powershell-manifest-path",
+        "psCommandMetadataPath", "ps-command-metadata-path", "powerShellCommandMetadataPath", "powershell-command-metadata-path",
+        "catalog", "catalogPath", "catalog-path",
+        "publicationCatalog", "publication-catalog", "agentPublicationCatalog", "agent-publication-catalog",
+        "sourcesRoot", "sources-root", "contentRoot", "content-root",
+        "apiRoot", "api-root", "examplesRoot", "examples-root",
+        "sourceDocsPaths", "source-docs-paths", "sourceApiPaths", "source-api-paths",
+        "sourceExamplesPaths", "source-examples-paths",
+        "sourceDocsPath", "source-docs-path", "sourceApiPath", "source-api-path",
+        "sourceExamplesPath", "source-examples-path",
+        "artifactWorkRoot", "artifact-work-root",
+        "publishPath", "publish-path", "curationCsv", "curation-csv",
+        "statsPath", "stats-path",
+        "sources", "sourcePaths", "source-paths", "redirectCsvPaths", "redirect-csv-paths",
+        "redirects", "redirectsPath", "redirects-path", "shortlinks", "shortlinksPath", "shortlinks-path",
+        "shortlinkSources", "shortlink-sources", "shortlinkOverlays", "shortlink-overlays",
+        "csvSources", "csv-sources", "apacheOut", "apache-out",
+        "csproj", "csprojFiles", "csproj-files", "psd1", "psd1Files", "psd1-files",
+        "markdownOut", "markdown-out", "markdownOutput", "markdown-output",
+        "headerHtml", "footerHtml", "quickstart", "extra", "discovery",
+        "packageFiles", "package-files",
+        "htmlOutput", "htmlTemplate",
+        "entriesJson", "entriesFile", "entries-json", "entries-file",
+        "jsonOutput", "jsonOut", "json-output", "json-out",
+        "cachePath", "profilePath"
+    };
+
     private static bool IsCacheableTask(string task)
     {
         if (string.IsNullOrWhiteSpace(task))
@@ -79,7 +137,7 @@ internal static partial class WebPipelineRunner
         return true;
     }
 
-    private static bool IsCacheableStep(string task, JsonElement step)
+    internal static bool IsCacheableStep(string task, JsonElement step)
     {
         if (!IsCacheableTask(task))
             return false;
@@ -87,7 +145,7 @@ internal static partial class WebPipelineRunner
             (GetBool(step, "syncSources") ?? GetBool(step, "sync-sources") ?? false))
             return false;
         // Publication eligibility changes with the clock even when every input byte is unchanged.
-        if (task.Equals("sitemap", StringComparison.OrdinalIgnoreCase) && IsSitemapNewsEnabled(step))
+        if (task.Equals("sitemap", StringComparison.OrdinalIgnoreCase) && WebPipelineRunner.IsSitemapNewsEnabled(step))
             return false;
         if (task.Equals("apidocs", StringComparison.OrdinalIgnoreCase) &&
             step.GetRawText().Contains("{revision}", StringComparison.OrdinalIgnoreCase))
@@ -123,35 +181,35 @@ internal static partial class WebPipelineRunner
         return true;
     }
 
-    private static WebPipelineCacheState LoadPipelineCache(string cachePath, WebConsoleLogger? logger)
+    internal static WebPipelineRunner.WebPipelineCacheState LoadPipelineCache(string cachePath, WebConsoleLogger? logger)
     {
         try
         {
             if (!File.Exists(cachePath))
-                return new WebPipelineCacheState();
+                return new WebPipelineRunner.WebPipelineCacheState();
 
             var fileInfo = new FileInfo(cachePath);
             if (fileInfo.Length > MaxStateFileSizeBytes)
             {
                 logger?.Warn($"Pipeline cache file too large ({fileInfo.Length} bytes), ignoring cache.");
-                return new WebPipelineCacheState();
+                return new WebPipelineRunner.WebPipelineCacheState();
             }
 
             using var stream = File.OpenRead(cachePath);
-            var state = JsonSerializer.Deserialize<WebPipelineCacheState>(stream, new JsonSerializerOptions
+            var state = JsonSerializer.Deserialize<WebPipelineRunner.WebPipelineCacheState>(stream, new JsonSerializerOptions
             {
                 PropertyNameCaseInsensitive = true
             });
-            return state ?? new WebPipelineCacheState();
+            return state ?? new WebPipelineRunner.WebPipelineCacheState();
         }
         catch (Exception ex)
         {
             logger?.Warn($"Pipeline cache load failed: {ex.Message}");
-            return new WebPipelineCacheState();
+            return new WebPipelineRunner.WebPipelineCacheState();
         }
     }
 
-    private static void SavePipelineCache(string cachePath, WebPipelineCacheState state, WebConsoleLogger? logger)
+    internal static void SavePipelineCache(string cachePath, WebPipelineRunner.WebPipelineCacheState state, WebConsoleLogger? logger)
     {
         try
         {
@@ -167,7 +225,7 @@ internal static partial class WebPipelineRunner
         }
     }
 
-    private static void WritePipelineProfile(string profilePath, WebPipelineResult result, WebConsoleLogger? logger)
+    internal static void WritePipelineProfile(string profilePath, WebPipelineResult result, WebConsoleLogger? logger)
     {
         try
         {
@@ -183,7 +241,7 @@ internal static partial class WebPipelineRunner
         }
     }
 
-    private static void WritePipelineTextAtomically(string path, string content)
+    internal static void WritePipelineTextAtomically(string path, string content)
     {
         var directory = Path.GetDirectoryName(path);
         if (string.IsNullOrWhiteSpace(directory))
@@ -202,7 +260,7 @@ internal static partial class WebPipelineRunner
         }
     }
 
-    private static string ComputeStepFingerprint(string baseDir, JsonElement step, string? salt = null)
+    internal static string ComputeStepFingerprint(string baseDir, JsonElement step, string? salt = null)
     {
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(salt))
@@ -428,7 +486,7 @@ internal static partial class WebPipelineRunner
     {
         try
         {
-            var linkOptions = BuildLinkLoadOptions(step, baseDir);
+            var linkOptions = WebPipelineRunner.BuildLinkLoadOptions(step, baseDir);
             return new[] { linkOptions.RedirectsPath, linkOptions.ShortlinksPath }
                 .Concat(linkOptions.ShortlinkPaths)
                 .Concat(linkOptions.RedirectCsvPaths)
@@ -459,7 +517,7 @@ internal static partial class WebPipelineRunner
                uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string[] GetExpectedStepOutputs(string task, JsonElement step, string baseDir, string lastBuildOutPath)
+    internal static string[] GetExpectedStepOutputs(string task, JsonElement step, string baseDir, string lastBuildOutPath)
     {
         switch (task)
         {
@@ -593,11 +651,11 @@ internal static partial class WebPipelineRunner
                         outputs.AddRange(ResolveOutputCandidates(baseDir, GetString(repo, "destination") ?? GetString(repo, "dest") ?? GetString(repo, "path")));
                 }
 
-                var manifestPath = ResolveGitSyncManifestPath(step, baseDir);
+                var manifestPath = WebPipelineRunner.ResolveGitSyncManifestPath(step, baseDir);
                 if (!string.IsNullOrWhiteSpace(manifestPath))
                     outputs.Add(manifestPath);
-                var lockMode = NormalizeGitLockMode(GetString(step, "lockMode") ?? GetString(step, "lock-mode"));
-                var lockPath = ResolveGitSyncLockPath(step, baseDir, lockMode);
+                var lockMode = WebPipelineRunner.NormalizeGitLockMode(GetString(step, "lockMode") ?? GetString(step, "lock-mode"));
+                var lockPath = WebPipelineRunner.ResolveGitSyncLockPath(step, baseDir, lockMode);
                 if (!string.IsNullOrWhiteSpace(lockPath))
                     outputs.Add(lockPath);
 
@@ -615,16 +673,16 @@ internal static partial class WebPipelineRunner
                 string[] targets;
                 try
                 {
-                    targets = ResolveHostingTargets(step);
+                    targets = WebPipelineRunner.ResolveHostingTargets(step);
                 }
                 catch
                 {
-                    targets = HostingTargetsAll;
+                    targets = WebPipelineRunner.HostingTargetsAll;
                 }
 
                 foreach (var target in targets)
                 {
-                    var file = ResolveHostingFileName(target);
+                    var file = WebPipelineRunner.ResolveHostingFileName(target);
                     if (string.IsNullOrWhiteSpace(file))
                         continue;
                     outputs.Add(Path.GetFullPath(Path.Combine(siteRoot, file)));
@@ -742,7 +800,7 @@ internal static partial class WebPipelineRunner
                     GetString(step, "newsOut") ??
                     GetString(step, "news-output") ??
                     GetString(step, "news-out"));
-                var newsEnabled = IsSitemapNewsEnabled(step);
+                var newsEnabled = WebPipelineRunner.IsSitemapNewsEnabled(step);
                 if (newsEnabled)
                 {
                     if (string.IsNullOrWhiteSpace(newsOutput) && !string.IsNullOrWhiteSpace(siteRoot))
@@ -798,7 +856,7 @@ internal static partial class WebPipelineRunner
                 {
                     var config = ResolvePath(baseDir, GetString(step, "config"));
                     if (string.IsNullOrWhiteSpace(baseUrl) && !string.IsNullOrWhiteSpace(config) && File.Exists(config))
-                        baseUrl = ResolveSitemapBaseUrl(WebSiteSpecLoader.LoadWithPath(config).Spec,
+                        baseUrl = WebPipelineRunner.ResolveSitemapBaseUrl(WebSiteSpecLoader.LoadWithPath(config).Spec,
                             GetString(step, "language") ?? GetString(step, "lang"));
                     foreach (var xml in xmlOutputs.Where(File.Exists))
                         outputs.AddRange(WebLocalSitemapReader.Read(xml, baseUrl, siteRoot, allowMissing: true).InputPaths);
@@ -1435,7 +1493,7 @@ internal static partial class WebPipelineRunner
     {
         try
         {
-            var loaded = LoadLinksSpec(step, baseDir);
+            var loaded = WebPipelineRunner.LoadLinksSpec(step, baseDir);
             if (loaded.Spec is null)
                 return null;
             return ResolvePath(loaded.BaseDir ?? baseDir, selectPath(loaded.Spec));
@@ -1639,7 +1697,7 @@ internal static partial class WebPipelineRunner
         var root = Path.GetFullPath(siteRoot.Trim().Trim('"'));
         var normalized = path.Trim().Trim('"').Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
         var resolved = Path.GetFullPath(Path.Combine(root, normalized));
-        if (!PathContainment.IsWithin(root, resolved, comparison: FileSystemPathComparison))
+        if (!PathContainment.IsWithin(root, resolved, comparison: WebPipelineRunner.FileSystemPathComparison))
         {
             throw new ArgumentException($"Path '{path}' resolves outside the site root.", nameof(path));
         }
@@ -1667,7 +1725,7 @@ internal static partial class WebPipelineRunner
                          GetString(step, "index-output");
         if (!string.IsNullOrWhiteSpace(rootOutput))
         {
-            var rootRelativePath = NormalizeRouteFallbackRelativePath(rootOutput);
+            var rootRelativePath = WebPipelineRunner.NormalizeRouteFallbackRelativePath(rootOutput);
             outputs.Add(GetRouteFallbackOutputFullPath(siteRoot, normalizedSiteRoot, rootRelativePath));
         }
 
@@ -1693,12 +1751,12 @@ internal static partial class WebPipelineRunner
             try
             {
                 using var document = JsonDocument.Parse(File.ReadAllText(itemsPath));
-                var items = ResolveRouteFallbackItems(document.RootElement, itemsProperty);
+                var items = WebPipelineRunner.ResolveRouteFallbackItems(document.RootElement, itemsProperty);
                 foreach (var item in items)
                 {
-                    var values = BuildRouteFallbackValueMap(item);
-                    var relativePath = NormalizeRouteFallbackRelativePath(
-                        ExpandRouteFallbackTemplate(destinationTemplate, values, "destinationTemplate"));
+                    var values = WebPipelineRunner.BuildRouteFallbackValueMap(item);
+                    var relativePath = WebPipelineRunner.NormalizeRouteFallbackRelativePath(
+                        WebPipelineRunner.ExpandRouteFallbackTemplate(destinationTemplate, values, "destinationTemplate"));
                     outputs.Add(GetRouteFallbackOutputFullPath(siteRoot, normalizedSiteRoot, relativePath));
                 }
             }
@@ -1716,8 +1774,37 @@ internal static partial class WebPipelineRunner
     private static string GetRouteFallbackOutputFullPath(string siteRoot, string normalizedSiteRoot, string relativePath)
     {
         var fullPath = Path.GetFullPath(Path.Combine(siteRoot, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-        if (!PathContainment.IsWithin(normalizedSiteRoot, fullPath, PathRootMatch.ExcludeRoot, FileSystemPathComparison))
+        if (!PathContainment.IsWithin(normalizedSiteRoot, fullPath, PathRootMatch.ExcludeRoot, WebPipelineRunner.FileSystemPathComparison))
             throw new InvalidOperationException($"route-fallbacks output path must stay under siteRoot: {relativePath}");
         return fullPath;
+    }
+
+    private static string[] ResolveOutputCandidates(string baseDir, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return Array.Empty<string>();
+        if (IsExternalUri(value))
+            return Array.Empty<string>();
+        var resolved = ResolvePath(baseDir, value);
+        if (string.IsNullOrWhiteSpace(resolved))
+            return Array.Empty<string>();
+        return new[] { Path.GetFullPath(resolved) };
+    }
+
+    internal static bool AreExpectedOutputsPresent(string[] outputs)
+    {
+        if (outputs.Length == 0)
+            return true;
+
+        foreach (var output in outputs)
+        {
+            if (File.Exists(output))
+                continue;
+            if (Directory.Exists(output))
+                continue;
+            return false;
+        }
+
+        return true;
     }
 }

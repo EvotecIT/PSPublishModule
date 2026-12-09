@@ -14,35 +14,6 @@ namespace PowerForge.Web.Cli;
 
 internal static partial class WebPipelineRunner
 {
-    private static string[] ResolveOutputCandidates(string baseDir, string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return Array.Empty<string>();
-        if (IsExternalUri(value))
-            return Array.Empty<string>();
-        var resolved = ResolvePath(baseDir, value);
-        if (string.IsNullOrWhiteSpace(resolved))
-            return Array.Empty<string>();
-        return new[] { Path.GetFullPath(resolved) };
-    }
-
-    private static bool AreExpectedOutputsPresent(string[] outputs)
-    {
-        if (outputs.Length == 0)
-            return true;
-
-        foreach (var output in outputs)
-        {
-            if (File.Exists(output))
-                continue;
-            if (Directory.Exists(output))
-                continue;
-            return false;
-        }
-
-        return true;
-    }
-
     private static void TryResolveApiFragmentsFromTheme(string siteConfigPath, ref string? head, ref string? header, ref string? footer)
     {
         if (string.IsNullOrWhiteSpace(siteConfigPath))

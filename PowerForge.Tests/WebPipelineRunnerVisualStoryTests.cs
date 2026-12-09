@@ -13,7 +13,7 @@ public class WebPipelineRunnerVisualStoryTests
     {
         using var document = JsonDocument.Parse(
             $$"""{"task":"{{task}}","outputPath":"static/stories/demo"}""");
-        var method = typeof(WebPipelineRunner).GetMethod(
+        var method = typeof(WebPipelineCache).GetMethod(
             "IsCacheableStep",
             BindingFlags.NonPublic | BindingFlags.Static);
 

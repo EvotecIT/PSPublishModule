@@ -108,7 +108,7 @@ public sealed class WebPipelineAgentContentSecurityTests
                   "agentPublicationCatalog": "catalog.json"
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
@@ -144,7 +144,7 @@ public sealed class WebPipelineAgentContentSecurityTests
                   "checkAgentContentSecurity": true
                 }
                 """);
-            var method = typeof(WebPipelineRunner).GetMethod(
+            var method = typeof(WebPipelineCache).GetMethod(
                 "ComputeStepFingerprint",
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.NotNull(method);
@@ -227,7 +227,7 @@ public sealed class WebPipelineAgentContentSecurityTests
     {
         using var document = JsonDocument.Parse(
             """{"task":"audit","checkAgentContentSecurity":true}""");
-        var method = typeof(WebPipelineRunner).GetMethod(
+        var method = typeof(WebPipelineCache).GetMethod(
             "IsCacheableStep",
             BindingFlags.NonPublic | BindingFlags.Static);
 

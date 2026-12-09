@@ -133,7 +133,7 @@ internal static partial class WebPipelineRunner
         stepResult.Message = $"route-fallbacks ok: wrote {written} file(s), changed {changed}.";
     }
 
-    private static List<JsonElement> ResolveRouteFallbackItems(JsonElement root, string? itemsProperty)
+    internal static List<JsonElement> ResolveRouteFallbackItems(JsonElement root, string? itemsProperty)
     {
         if (root.ValueKind == JsonValueKind.Array)
             return new List<JsonElement>(root.EnumerateArray());
@@ -159,7 +159,7 @@ internal static partial class WebPipelineRunner
         throw new InvalidOperationException("route-fallbacks items file did not contain a readable array.");
     }
 
-    private static Dictionary<string, string> BuildRouteFallbackValueMap(JsonElement item)
+    internal static Dictionary<string, string> BuildRouteFallbackValueMap(JsonElement item)
     {
         if (item.ValueKind != JsonValueKind.Object)
             throw new InvalidOperationException("route-fallbacks item entries must be JSON objects.");
@@ -261,7 +261,7 @@ internal static partial class WebPipelineRunner
         return content;
     }
 
-    private static string ExpandRouteFallbackTemplate(
+    internal static string ExpandRouteFallbackTemplate(
         string template,
         IReadOnlyDictionary<string, string>? values,
         string context)
@@ -278,7 +278,7 @@ internal static partial class WebPipelineRunner
         }, RegexOptions.CultureInvariant);
     }
 
-    private static string NormalizeRouteFallbackRelativePath(string path)
+    internal static string NormalizeRouteFallbackRelativePath(string path)
     {
         var normalized = path.Replace('\\', '/').Trim();
         while (normalized.StartsWith("/", StringComparison.Ordinal))

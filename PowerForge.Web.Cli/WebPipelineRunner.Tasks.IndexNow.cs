@@ -290,7 +290,7 @@ internal static partial class WebPipelineRunner
                 var reportDirectory = Path.GetDirectoryName(resolvedReportPath);
                 if (!string.IsNullOrWhiteSpace(reportDirectory))
                     Directory.CreateDirectory(reportDirectory);
-                WritePipelineTextAtomically(resolvedReportPath, JsonSerializer.Serialize(submissionResult, PowerForgeJson.ReportCamel));
+                WebPipelineCache.WritePipelineTextAtomically(resolvedReportPath, JsonSerializer.Serialize(submissionResult, PowerForgeJson.ReportCamel));
             }
             catch (Exception error)
             {
@@ -307,7 +307,7 @@ internal static partial class WebPipelineRunner
                 var summaryDirectory = Path.GetDirectoryName(resolvedSummaryPath);
                 if (!string.IsNullOrWhiteSpace(summaryDirectory))
                     Directory.CreateDirectory(summaryDirectory);
-                WritePipelineTextAtomically(resolvedSummaryPath, BuildIndexNowMarkdownSummary(submissionResult));
+                WebPipelineCache.WritePipelineTextAtomically(resolvedSummaryPath, BuildIndexNowMarkdownSummary(submissionResult));
             }
             catch (Exception error)
             {

@@ -9,7 +9,7 @@ namespace PowerForge.Web.Cli;
 
 internal static partial class WebPipelineRunner
 {
-    private static readonly string[] HostingTargetsAll = { "netlify", "azure", "vercel", "apache", "nginx", "iis" };
+    internal static readonly string[] HostingTargetsAll = { "netlify", "azure", "vercel", "apache", "nginx", "iis" };
 
     private static void ExecuteHosting(JsonElement step, string baseDir, WebPipelineStepResult stepResult)
     {
@@ -70,7 +70,7 @@ internal static partial class WebPipelineRunner
         stepResult.Message = $"hosting ok: targets={selectedLabel}; kept={kept}; removed={removed}; missing={missingSelected.Count}; staticRedirects={staticRedirects}";
     }
 
-    private static string[] ResolveHostingTargets(JsonElement step)
+    internal static string[] ResolveHostingTargets(JsonElement step)
     {
         var tokens = new List<string>();
         AddTokens(tokens, GetString(step, "target"));
@@ -160,7 +160,7 @@ internal static partial class WebPipelineRunner
         };
     }
 
-    private static string ResolveHostingFileName(string target)
+    internal static string ResolveHostingFileName(string target)
     {
         return target.ToLowerInvariant() switch
         {
