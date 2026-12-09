@@ -48,7 +48,7 @@ internal sealed class ReleaseCatalogPreparationService
             if (installer.Category != PowerForgeReleaseAssetCategory.Installer ||
                 !string.Equals(installer.InstallerType, "msi", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Catalog preparation currently supports MSI installer selectors.");
-            var original = PowerForgeReleaseService.ResolveWingetInstallerAsset(installer, package, assets);
+            var original = PowerForgeWingetReleaseOutputs.ResolveWingetInstallerAsset(installer, package, assets);
             // Published manifests retain build-machine paths. Only a safe basename is used under the explicit download root.
             var fileName = FileName(original.RelativeStagePath ?? original.StagedPath ?? original.Path);
             if (!names.Add(fileName))
@@ -65,7 +65,7 @@ internal sealed class ReleaseCatalogPreparationService
                 Target = original.Target, Runtime = original.Runtime, Framework = original.Framework,
                 Version = original.Version, Style = original.Style
             };
-            var entry = PowerForgeReleaseService.ResolveWingetInstallerEntry(installer, winget, package,
+            var entry = PowerForgeWingetReleaseOutputs.ResolveWingetInstallerEntry(installer, winget, package,
                 new[] { localAsset }, Array.Empty<PowerForgeToolGitHubReleaseResult>());
             if (!Uri.TryCreate(entry.InstallerUrl, UriKind.Absolute, out var uri) ||
                 uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo) ||
@@ -94,9 +94,9 @@ internal sealed class ReleaseCatalogPreparationService
         }
         if (entries.Count == 0)
             throw new InvalidOperationException("The Winget package must select at least one installer.");
-        var version = PowerForgeReleaseService.ResolveWingetPackageVersion(package, entries);
+        var version = PowerForgeWingetReleaseOutputs.ResolveWingetPackageVersion(package, entries);
         var locale = package.PackageLocale ?? winget.PackageLocale ?? "en-US";
-        if (!PowerForgeReleaseService.IsSafeWingetManifestPathSegment(version) ||
+        if (!PowerForgeWingetReleaseOutputs.IsSafeWingetManifestPathSegment(version) ||
             !Regex.IsMatch(locale, "^[A-Za-z0-9-]+$", RegexOptions.CultureInvariant))
             throw new InvalidOperationException("Invalid catalog version or locale path segment.");
         var directory = Path.Combine(output, "Winget", package.PackageIdentifier, version);
@@ -124,7 +124,7 @@ internal sealed class ReleaseCatalogPreparationService
 
     private static void ValidatePackage(PowerForgeReleaseWingetPackage package)
     {
-        if (!PowerForgeReleaseService.IsValidWingetPackageIdentifier(package.PackageIdentifier) ||
+        if (!PowerForgeWingetReleaseOutputs.IsValidWingetPackageIdentifier(package.PackageIdentifier) ||
             string.IsNullOrWhiteSpace(package.Publisher) || string.IsNullOrWhiteSpace(package.PackageName) ||
             string.IsNullOrWhiteSpace(package.License) || string.IsNullOrWhiteSpace(package.ShortDescription))
             throw new InvalidOperationException("Complete Winget package identity and description are required.");
@@ -165,7 +165,7 @@ internal sealed class ReleaseCatalogPreparationService
     internal static string FileName(string value)
     {
         var name = value.Replace('\\', '/').Split('/').Last();
-        if (!PowerForgeReleaseService.IsSafeWingetManifestPathSegment(name) || name is "." or "..")
+        if (!PowerForgeWingetReleaseOutputs.IsSafeWingetManifestPathSegment(name) || name is "." or "..")
             throw new InvalidOperationException("Unsafe release asset filename.");
         return name;
     }

@@ -19,7 +19,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     CreateScriptPackedPlan(root, scriptPackedPath, "scripts/Company.Tools.ps1"),
                     new[] { scriptPackedPath }));
@@ -47,7 +47,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     CreateScriptPackedPlan(root, scriptPackedPath, decomposedEntryPoint),
                     new[] { scriptPackedPath }));
@@ -95,7 +95,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     CreateScriptPackedPlan(root, scriptPackedPath, "Company.Tools.ps1"),
                     new[] { scriptPackedPath }));
@@ -123,7 +123,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             ReplaceCompressionMethodWithUnsupportedValue(scriptPackedPath);
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     CreateScriptPackedPlan(root, scriptPackedPath, "Company.Tools.ps1"),
                     new[] { scriptPackedPath }));
@@ -151,7 +151,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             ReplaceUncompressedSize(scriptPackedPath, 0x80000001);
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     CreateScriptPackedPlan(root, scriptPackedPath, "Company.Tools.ps1"),
                     new[] { scriptPackedPath }));
@@ -192,7 +192,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     CreateScriptPackedPlan(root, scriptPackedPath, "Company.Tools.ps1"),
                     new[] { scriptPackedPath }));
@@ -224,7 +224,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     CreateScriptPackedPlan(root, scriptPackedPath, "Company.Tools.ps1"),
                     new[] { scriptPackedPath }));
@@ -264,7 +264,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     CreateScriptPackedPlan(root, scriptPackedPath, "Company.Tools.ps1"),
                     new[] { scriptPackedPath }));
@@ -295,7 +295,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     CreateScriptPackedPlan(root, scriptPackedPath, entryPoint),
                     new[] { scriptPackedPath }));

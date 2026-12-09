@@ -1,6 +1,6 @@
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal static partial class PowerForgeReleaseManifestWriter
 {
     private static IEnumerable<PowerForgeReleaseAssetEntry> CreateLegacyToolAssetEntries(
         PowerForgeToolReleaseArtifactResult artifact)
@@ -62,7 +62,7 @@ internal sealed partial class PowerForgeReleaseService
             if (evidencePaths.Length != requiredEvidencePaths.Length ||
                 requiredEvidencePaths.Any(required =>
                     !evidencePaths.Any(declared => !string.IsNullOrWhiteSpace(declared) &&
-                        PathComparer.Equals(Path.GetFullPath(declared), Path.GetFullPath(required))) ||
+                        PowerForgeReleaseService.PathComparer.Equals(Path.GetFullPath(declared), Path.GetFullPath(required))) ||
                     !File.Exists(required)))
             {
                 throw new InvalidOperationException(
@@ -70,7 +70,7 @@ internal sealed partial class PowerForgeReleaseService
             }
         }
 
-        var version = ResolveDotNetArtefactVersion(artifact, dotNetPlan, sharedReleaseVersion);
+        var version = PowerForgeReleaseService.ResolveDotNetArtefactVersion(artifact, dotNetPlan, sharedReleaseVersion);
 
         foreach (string artifactPath in existingPaths)
         {
@@ -121,7 +121,7 @@ internal sealed partial class PowerForgeReleaseService
         DotNetPublishPlan? dotNetPlan,
         string? sharedReleaseVersion)
     {
-        var version = ResolveDotNetCombinationVersion(
+        var version = PowerForgeReleaseService.ResolveDotNetCombinationVersion(
             storePackage.Target,
             storePackage.Framework,
             storePackage.Runtime,

@@ -88,7 +88,7 @@ internal sealed partial class PowerForgeReleaseService
         }
 
         if (refreshed.Count > 0)
-            RewriteReleaseSummaryFiles(result);
+            PowerForgeReleaseManifestWriter.RewriteReleaseSummaryFiles(result);
 
         return refreshed
             .Distinct(StringComparer.OrdinalIgnoreCase)

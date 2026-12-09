@@ -230,7 +230,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             Directory.CreateDirectory(Path.GetDirectoryName(unpackedPath)!);
             File.WriteAllText(unpackedPath, "manifest");
 
-            var entries = PowerForgeReleaseService.CreateModuleAssetEntries(root).ToArray();
+            var entries = PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(root).ToArray();
 
             var entry = Assert.Single(entries);
             Assert.Equal(packedPath, entry.Path);
@@ -264,7 +264,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 ManifestPath = manifestPath,
                 ModuleVersion = "3.0.74"
             };
-            var entries = PowerForgeReleaseService.CreateModuleAssetEntries(root, plan).ToArray();
+            var entries = PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(root, plan).ToArray();
 
             Assert.Equal(
                 new[] { currentFullPath, currentPath }.OrderBy(static path => path, StringComparer.OrdinalIgnoreCase),

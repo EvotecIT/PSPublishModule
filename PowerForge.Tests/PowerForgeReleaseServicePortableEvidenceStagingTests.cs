@@ -27,7 +27,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 ToolsNameTemplate = "{Target}-{Version}-{Runtime}{Extension}",
                 MetadataPath = "separate-metadata", MetadataNameTemplate = "metadata-{FileName}"
             };
-            var staged = PowerForgeReleaseService.StageReleaseAssets(entries, Path.Combine(root, "staged"),
+            var staged = PowerForgeReleaseManifestWriter.StageReleaseAssets(entries, Path.Combine(root, "staged"),
                 options, null, null).ToArray();
             string expected = Path.Combine(root, "staged", directory, "Sample-1.2.3-win-x64" + extension);
             Assert.Equal(expected, staged[0].StagedPath);
@@ -67,7 +67,7 @@ public sealed partial class PowerForgeReleaseServiceTests
         File.WriteAllText(previousArchive, "previous release bytes");
 
         var error = Assert.Throws<InvalidDataException>(() =>
-            PowerForgeReleaseService.StageReleaseAssets([entry], stageRoot, null, null, null));
+            PowerForgeReleaseManifestWriter.StageReleaseAssets([entry], stageRoot, null, null, null));
         Assert.Contains("differs from the validated archive", error.Message, StringComparison.Ordinal);
         Assert.Equal("previous release bytes", File.ReadAllText(previousArchive));
         Assert.Equal([previousArchive], Directory.GetFiles(Path.GetDirectoryName(previousArchive)!));

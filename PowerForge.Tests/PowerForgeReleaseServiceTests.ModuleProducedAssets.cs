@@ -209,7 +209,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     packagePath,
                     new PowerForgeModuleReleasePlanSummary { ModuleVersion = "4.0.0" },
                     new[] { packagePath }));
@@ -244,7 +244,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     packagePath,
                     new PowerForgeModuleReleasePlanSummary { ModuleVersion = "4.0.0" },
                     new[] { packagePath }));
@@ -274,7 +274,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     packagePath,
                     new PowerForgeModuleReleasePlanSummary { ModuleVersion = "4.0.0" },
                     producedArtifactPaths: Array.Empty<string>()));
@@ -297,7 +297,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             File.WriteAllText(archivePath, "module");
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(archivePath));
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(archivePath));
 
             Assert.Equal(PowerForgeReleaseAssetCategory.Module, entry.Category);
             Assert.Equal("Module", entry.Source);
@@ -332,7 +332,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     root,
                     new PowerForgeModuleReleasePlanSummary
                     {
@@ -384,7 +384,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     root,
                     new PowerForgeModuleReleasePlanSummary
                     {
@@ -437,7 +437,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     root,
                     new PowerForgeModuleReleasePlanSummary
                     {
@@ -480,7 +480,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     packedPath,
                     new PowerForgeModuleReleasePlanSummary
                     {
@@ -520,7 +520,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     new PowerForgeModuleReleasePlanSummary
                     {
@@ -562,7 +562,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     new PowerForgeModuleReleasePlanSummary
                     {
@@ -606,7 +606,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     new PowerForgeModuleReleasePlanSummary
                     {
@@ -652,7 +652,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     new PowerForgeModuleReleasePlanSummary
                     {
@@ -694,7 +694,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     new PowerForgeModuleReleasePlanSummary
                     {
@@ -738,7 +738,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     scriptPackedPath,
                     new PowerForgeModuleReleasePlanSummary
                     {

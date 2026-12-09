@@ -13,7 +13,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
         try
         {
             File.WriteAllText(executablePath, "signed executable");
-            var entry = Assert.Single(PowerForgeReleaseService.CreateDotNetArtefactEntries(
+            var entry = Assert.Single(PowerForgeReleaseManifestWriter.CreateDotNetArtefactEntries(
                 new DotNetPublishArtefactResult
                 {
                     Target = "Example",
@@ -51,7 +51,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
             File.WriteAllText(inventoryPath, "inventory");
             File.WriteAllText(signaturePath, "signature");
 
-            PowerForgeReleaseAssetEntry[] entries = PowerForgeReleaseService.CreateDotNetArtefactEntries(
+            PowerForgeReleaseAssetEntry[] entries = PowerForgeReleaseManifestWriter.CreateDotNetArtefactEntries(
                 new DotNetPublishArtefactResult
                 {
                     Target = "Example",
@@ -107,7 +107,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
             };
 
             InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
-                PowerForgeReleaseService.CreateDotNetArtefactEntries(artifact, null, "2.3.4").ToArray());
+                PowerForgeReleaseManifestWriter.CreateDotNetArtefactEntries(artifact, null, "2.3.4").ToArray());
             Assert.Contains("complete detached inventory and signature evidence pair", error.Message);
         }
         finally
@@ -128,7 +128,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
             File.WriteAllText(archivePath, "archive");
             File.WriteAllText(inventoryPath, "inventory");
             File.WriteAllText(signaturePath, "signature");
-            PowerForgeReleaseAssetEntry[] entries = PowerForgeReleaseService.CreateDotNetArtefactEntries(
+            PowerForgeReleaseAssetEntry[] entries = PowerForgeReleaseManifestWriter.CreateDotNetArtefactEntries(
                 new DotNetPublishArtefactResult
                 {
                     Target = "Example",
@@ -160,7 +160,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
             string installerPath = Path.Combine(root, fileName);
             File.WriteAllText(installerPath, "native installer");
 
-            var entry = Assert.Single(PowerForgeReleaseService.CreateDotNetArtefactEntries(
+            var entry = Assert.Single(PowerForgeReleaseManifestWriter.CreateDotNetArtefactEntries(
                 new DotNetPublishArtefactResult
                 {
                     Category = DotNetPublishArtefactCategory.Installer,
@@ -217,7 +217,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
                 new HashSet<PowerForgeReleaseToolOutputKind> { PowerForgeReleaseToolOutputKind.Installer });
 
             Assert.Same(installer, Assert.Single(result.Artefacts));
-            Assert.Equal(installerPath, Assert.Single(PowerForgeReleaseService.CreateDotNetArtefactEntries(
+            Assert.Equal(installerPath, Assert.Single(PowerForgeReleaseManifestWriter.CreateDotNetArtefactEntries(
                 installer,
                 new DotNetPublishPlan
                 {
@@ -248,11 +248,11 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
         ];
 
         var error = Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ResolveWingetInstallerAsset(installer, package, assets));
+            PowerForgeWingetReleaseOutputs.ResolveWingetInstallerAsset(installer, package, assets));
         Assert.Contains("matched multiple assets", error.Message, StringComparison.Ordinal);
 
         installer.Runtime = "win-x64";
-        Assert.Same(assets[1], PowerForgeReleaseService.ResolveWingetInstallerAsset(installer, package, assets));
+        Assert.Same(assets[1], PowerForgeWingetReleaseOutputs.ResolveWingetInstallerAsset(installer, package, assets));
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
         try
         {
             File.WriteAllText(packagePath, "signed store package");
-            var entry = Assert.Single(PowerForgeReleaseService.CreateDotNetStorePackageEntries(
+            var entry = Assert.Single(PowerForgeReleaseManifestWriter.CreateDotNetStorePackageEntries(
                 new DotNetPublishStorePackageResult
                 {
                     Target = "Example",
@@ -300,7 +300,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
                 archive.CreateEntry("ExampleModule/ExampleModule.psm1");
             }
 
-            var entry = Assert.Single(PowerForgeReleaseService.CreateModuleAssetEntries(
+            var entry = Assert.Single(PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                 archivePath,
                 new PowerForgeModuleReleasePlanSummary { ModuleVersion = "1.2.3" },
                 producedArtifactPaths: new[] { archivePath }));
@@ -332,7 +332,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
             }
             File.WriteAllText(evidencePath, "{}");
 
-            PowerForgeReleaseAssetEntry[] entries = PowerForgeReleaseService.CreateModuleAssetEntries(
+            PowerForgeReleaseAssetEntry[] entries = PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                 root,
                 new PowerForgeModuleReleasePlanSummary
                 {
@@ -366,7 +366,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
                 archive.CreateEntry("ExampleModule-main/tests/Example.Tests.ps1");
             }
 
-            var entry = Assert.Single(PowerForgeReleaseService.CreateModuleAssetEntries(
+            var entry = Assert.Single(PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                 archivePath,
                 producedArtifactPaths: new[] { archivePath }));
 
@@ -392,7 +392,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
                 archive.CreateEntry("ExampleModule/ExampleModule.psm1");
             }
 
-            var entry = Assert.Single(PowerForgeReleaseService.CreateModuleAssetEntries(archivePath));
+            var entry = Assert.Single(PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(archivePath));
 
             Assert.False(entry.IsFinalPackageOutput);
         }
@@ -419,7 +419,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
                 archive.CreateEntry("BundledDependency/BundledDependency.psm1");
             }
 
-            var entry = Assert.Single(PowerForgeReleaseService.CreateModuleAssetEntries(
+            var entry = Assert.Single(PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                 archivePath,
                 new PowerForgeModuleReleasePlanSummary
                 {
@@ -451,7 +451,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
                 archive.CreateEntry("ExampleModule/build/ExampleModule.targets");
             }
 
-            var entry = Assert.Single(PowerForgeReleaseService.CreateModuleAssetEntries(
+            var entry = Assert.Single(PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                 archivePath,
                 new PowerForgeModuleReleasePlanSummary
                 {
@@ -481,7 +481,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
                 archive.CreateEntry("Modules/ExampleModule/ExampleModule.psm1");
             }
 
-            var entry = Assert.Single(PowerForgeReleaseService.CreateModuleAssetEntries(
+            var entry = Assert.Single(PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                 archivePath,
                 new PowerForgeModuleReleasePlanSummary
                 {

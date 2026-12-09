@@ -63,8 +63,8 @@ internal sealed partial class PowerForgeReleaseService
     private static string? ResolveUniqueModulePackageVersion(IEnumerable<string>? artifactPaths)
     {
         var versions = EnumerateModuleArtifactFiles(artifactPaths, plan: null)
-            .Where(IsNuGetPackagePath)
-            .Select(path => TryReadNuGetPackageIdentity(path, out _, out var packageVersion)
+            .Where(PowerForgeReleaseManifestWriter.IsNuGetPackagePath)
+            .Select(path => PowerForgeReleaseManifestWriter.TryReadNuGetPackageIdentity(path, out _, out var packageVersion)
                 ? packageVersion
                 : null)
             .Select(static version => PackageVersionUtility.TryNormalizeExact(version, out var normalized)
@@ -95,7 +95,7 @@ internal sealed partial class PowerForgeReleaseService
         };
     }
 
-    private static string? ResolveModuleReleaseVersion(PowerForgeModuleReleasePlanSummary? plan)
+    internal static string? ResolveModuleReleaseVersion(PowerForgeModuleReleasePlanSummary? plan)
     {
         var moduleVersion = NormalizeReleaseVersion(plan?.ModuleVersion);
         if (string.IsNullOrWhiteSpace(moduleVersion))
@@ -108,7 +108,7 @@ internal sealed partial class PowerForgeReleaseService
         return moduleVersion + "-" + preReleaseTag;
     }
 
-    private static bool IsModuleArtifactForResolvedVersion(
+    internal static bool IsModuleArtifactForResolvedVersion(
         string path,
         PowerForgeModuleReleasePlanSummary? plan)
     {

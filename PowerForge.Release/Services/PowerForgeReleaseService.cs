@@ -417,7 +417,7 @@ internal sealed partial class PowerForgeReleaseService
                                    ShouldPublishUnifiedGitHub(spec, request, runModule);
 
         if (publishUnifiedGitHub)
-            ValidateDraftWingetSubmission(spec, request);
+            PowerForgeWingetReleaseOutputs.ValidateDraftWingetSubmission(spec, request);
 
         if ((runPackages || runModule && spec.Module!.IncludesPackages && !request.ModuleOnly) &&
             spec.Packages?.Changelog is not null)
@@ -1016,10 +1016,10 @@ internal sealed partial class PowerForgeReleaseService
         {
             ValidatePostBuildSourceState(request);
             PopulateReleaseOutputs(spec, request, configDirectory, result, sharedReleaseVersion, nativeArchives);
-            result.ToolGitHubReleasePlans = BuildToolGitHubReleasePlans(spec, result);
+            result.ToolGitHubReleasePlans = PowerForgeWingetReleaseOutputs.BuildToolGitHubReleasePlans(spec, result);
             GenerateWingetOutputs(spec, request, configDirectory, result);
-            IncludeWingetOutputsInReleaseAssets(result);
-            RewriteReleaseSummaryFiles(result);
+            PowerForgeWingetReleaseOutputs.IncludeWingetOutputsInReleaseAssets(result);
+            PowerForgeReleaseManifestWriter.RewriteReleaseSummaryFiles(result);
             if (!request.DeferAfterStagingValidation &&
                 !ExecuteAfterStagingValidations(
                     spec,
@@ -1364,7 +1364,7 @@ internal sealed partial class PowerForgeReleaseService
             throw CreateOuterReleaseChangelogError();
         if (ShouldPublishUnifiedGitHub(spec, request,
                 spec.Module is not null && !request.PackagesOnly && !request.ToolsOnly))
-            ValidateDraftWingetSubmission(spec, request);
+            PowerForgeWingetReleaseOutputs.ValidateDraftWingetSubmission(spec, request);
         BindBuiltDotNetSourceCommit(
             spec, builtResult, request.EffectiveConfigurationPath ?? configPath,
             ResolveAuthorizedPublicReleaseModuleDirectory(spec, request, configPath), request.GuardedReceiptPath);
@@ -3697,7 +3697,7 @@ internal sealed partial class PowerForgeReleaseService
     {
         var standaloneToolsSelected = ResolveSelectedToolOutputs(request).Contains(PowerForgeReleaseToolOutputKind.Tool);
         var nativeRuntimes = new HashSet<string?>(nativeArchives.Select(archive => archive.Runtime), StringComparer.OrdinalIgnoreCase);
-        var producedAssetEntries = CollectReleaseAssetEntries(result, result.DotNetToolPlan, sharedReleaseVersion)
+        var producedAssetEntries = PowerForgeReleaseManifestWriter.CollectReleaseAssetEntries(result, result.DotNetToolPlan, sharedReleaseVersion)
             .Where(entry => !IsStandalonePowerForgeArchive(entry) || !nativeRuntimes.Contains(entry.Runtime))
             .Concat(nativeArchives)
             .GroupBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase)
@@ -3774,7 +3774,7 @@ internal sealed partial class PowerForgeReleaseService
         if (!string.IsNullOrWhiteSpace(stageRootTemplate))
         {
             var stageRoot = ResolveOutputPath(configDirectory, stageRootTemplate!);
-            assetEntries = StageReleaseAssets(
+            assetEntries = PowerForgeReleaseManifestWriter.StageReleaseAssets(
                 assetEntries,
                 stageRoot,
                 outputs.Staging,
@@ -3783,7 +3783,7 @@ internal sealed partial class PowerForgeReleaseService
         }
         else
         {
-            ValidateReleaseOutputDestinations(assetEntries, manifestPath, checksumsPath);
+            PowerForgeReleaseManifestWriter.ValidateReleaseOutputDestinations(assetEntries, manifestPath, checksumsPath);
         }
 
         result.ReleaseAssetEntries = assetEntries;
@@ -3794,13 +3794,13 @@ internal sealed partial class PowerForgeReleaseService
         if (!string.IsNullOrWhiteSpace(manifestPath))
         {
             result.ReleaseManifestPath = manifestPath!;
-            WriteReleaseManifest(result, manifestPath!);
+            PowerForgeReleaseManifestWriter.WriteReleaseManifest(result, manifestPath!);
         }
 
         if (!string.IsNullOrWhiteSpace(checksumsPath))
         {
             result.ReleaseChecksumsPath = checksumsPath!;
-            WriteReleaseChecksums(result, checksumsPath!);
+            PowerForgeReleaseManifestWriter.WriteReleaseChecksums(result, checksumsPath!);
         }
         string[] writtenFiles = assetEntries.Where(static entry => entry.StagedPath is not null).Select(static entry => entry.StagedPath!)
             .Concat(new[] { result.ReleaseManifestPath ?? string.Empty, result.ReleaseChecksumsPath ?? string.Empty }).ToArray();
@@ -3860,7 +3860,7 @@ internal sealed partial class PowerForgeReleaseService
             return;
 
         var stageRoot = ResolveConfiguredStageRoot(spec, request, configDirectory);
-        var outputPath = ResolveWingetOutputPath(winget, configDirectory, stageRoot);
+        var outputPath = PowerForgeWingetReleaseOutputs.ResolveWingetOutputPath(winget, configDirectory, stageRoot);
         Directory.CreateDirectory(outputPath);
 
         var manifestPaths = new List<string>();
@@ -3870,7 +3870,7 @@ internal sealed partial class PowerForgeReleaseService
         {
             if (string.IsNullOrWhiteSpace(package.PackageIdentifier))
                 throw new InvalidOperationException("Winget package PackageIdentifier is required.");
-            if (!IsValidWingetPackageIdentifier(package.PackageIdentifier))
+            if (!PowerForgeWingetReleaseOutputs.IsValidWingetPackageIdentifier(package.PackageIdentifier))
                 throw new InvalidOperationException($"Winget package identifier '{package.PackageIdentifier}' cannot be used as a manifest directory name.");
             if (!packageIdentifiers.Add(package.PackageIdentifier))
                 throw new InvalidOperationException($"Winget manifest already written for '{package.PackageIdentifier}'. PackageIdentifier values must be unique within a release config.");
@@ -3884,7 +3884,7 @@ internal sealed partial class PowerForgeReleaseService
                 throw new InvalidOperationException($"Winget package '{package.PackageIdentifier}' is missing ShortDescription.");
 
             var installerEntries = package.Installers
-                .Select(installer => ResolveWingetInstallerEntry(
+                .Select(installer => PowerForgeWingetReleaseOutputs.ResolveWingetInstallerEntry(
                     installer,
                     winget,
                     package,
@@ -3894,9 +3894,9 @@ internal sealed partial class PowerForgeReleaseService
             if (installerEntries.Length == 0)
                 throw new InvalidOperationException($"Winget package '{package.PackageIdentifier}' did not resolve any installers.");
 
-            var packageVersion = ResolveWingetPackageVersion(package, installerEntries);
+            var packageVersion = PowerForgeWingetReleaseOutputs.ResolveWingetPackageVersion(package, installerEntries);
             var packageLocale = string.IsNullOrWhiteSpace(package.PackageLocale) ? (winget.PackageLocale ?? "en-US") : package.PackageLocale!;
-            if (!IsSafeWingetManifestPathSegment(packageVersion!)
+            if (!PowerForgeWingetReleaseOutputs.IsSafeWingetManifestPathSegment(packageVersion!)
                 || !Regex.IsMatch(packageLocale, @"^[A-Za-z0-9-]+$", RegexOptions.CultureInvariant))
                 throw new InvalidOperationException($"Winget package '{package.PackageIdentifier}' has a version or locale that cannot be used as a manifest path.");
 
@@ -3930,75 +3930,6 @@ internal sealed partial class PowerForgeReleaseService
         result.WingetManifests = manifestArtifacts.ToArray();
     }
 
-    internal static string ResolveWingetPackageVersion(
-        PowerForgeReleaseWingetPackage package,
-        IReadOnlyList<WingetManifestInstallerEntry> installerEntries)
-    {
-        var installerVersions = installerEntries
-            .Select(entry => entry.Asset.Version?.Trim())
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        if (installerVersions.Length > 1)
-            throw new InvalidOperationException($"Winget package '{package.PackageIdentifier}' resolved installers with different versions ({string.Join(", ", installerVersions)}).");
-
-        var packageVersion = package.PackageVersion?.Trim() ?? installerVersions.FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(packageVersion))
-            throw new InvalidOperationException($"Winget package '{package.PackageIdentifier}' is missing PackageVersion and no installer asset version was available.");
-        if (installerVersions.Length > 0 && !string.Equals(packageVersion, installerVersions[0], StringComparison.Ordinal))
-            throw new InvalidOperationException($"Winget package '{package.PackageIdentifier}' version '{packageVersion}' does not match installer asset version '{installerVersions[0]}'.");
-
-        return packageVersion!;
-    }
-
-    internal static bool IsSafeWingetManifestPathSegment(string? value)
-    {
-        string segment = value ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(segment) || segment != segment.Trim() ||
-            segment.EndsWith(".", StringComparison.Ordinal) ||
-            segment.IndexOfAny(new[] { '<', '>', ':', '"', '/', '\\', '|', '?', '*' }) >= 0 ||
-            segment.Any(char.IsControl) || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            return false;
-
-        string deviceName = segment.Split('.')[0];
-        return !IsWindowsReservedDeviceName(deviceName);
-    }
-
-    private static bool IsWindowsReservedDeviceName(string deviceName)
-    {
-        if (deviceName.Equals("CON", StringComparison.OrdinalIgnoreCase) ||
-            deviceName.Equals("PRN", StringComparison.OrdinalIgnoreCase) ||
-            deviceName.Equals("AUX", StringComparison.OrdinalIgnoreCase) ||
-            deviceName.Equals("NUL", StringComparison.OrdinalIgnoreCase) ||
-            (deviceName.Length == 4 &&
-             (deviceName.StartsWith("COM", StringComparison.OrdinalIgnoreCase) ||
-              deviceName.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) &&
-             (deviceName[3] is >= '1' and <= '9' or '¹' or '²' or '³')))
-            return true;
-
-        return false;
-    }
-
-    internal static bool IsValidWingetPackageIdentifier(string? value)
-    {
-        // Match WinGet's dot-separated identifier grammar without excluding valid characters such as '+'.
-        return value is { Length: <= 128 } &&
-               Regex.IsMatch(value, @"^[^.\s\\/:*?""<>|\x01-\x1f]{1,32}(\.[^.\s\\/:*?""<>|\x01-\x1f]{1,32}){1,7}$", RegexOptions.CultureInvariant) &&
-               value.Split('.').All(IsSafeWingetManifestPathSegment);
-    }
-
-    internal static void ValidateDraftWingetSubmission(PowerForgeReleaseSpec spec, PowerForgeReleaseRequest request)
-    {
-        var winget = spec.Winget;
-        if (spec.GitHub?.IsDraft != true)
-            return;
-        var submissionEnabled = request.SubmitWinget ??
-            (winget?.Submit == true || winget?.Submission?.Enabled == true);
-        if (submissionEnabled)
-            throw new InvalidOperationException(
-                "WinGet submission requires a published GitHub release; draft assets are unavailable to public installer validation.");
-    }
-
     private void SubmitWingetOutputs(
         PowerForgeReleaseSpec spec,
         PowerForgeReleaseRequest request,
@@ -4026,64 +3957,6 @@ internal sealed partial class PowerForgeReleaseService
             result.Success = false;
             result.ErrorMessage = submission.ErrorMessage ?? "Winget submission failed.";
         }
-    }
-
-    private static string ResolveWingetOutputPath(
-        PowerForgeReleaseWingetOptions winget,
-        string configDirectory,
-        string? stageRoot)
-    {
-        if (string.IsNullOrWhiteSpace(winget.OutputPath))
-        {
-            return !string.IsNullOrWhiteSpace(stageRoot)
-                ? Path.Combine(stageRoot!, "Winget")
-                : ResolveOutputPath(configDirectory, Path.Combine("Artifacts", "Winget"));
-        }
-
-        if (!Path.IsPathRooted(winget.OutputPath) && !string.IsNullOrWhiteSpace(stageRoot))
-            return Path.GetFullPath(Path.Combine(stageRoot!, winget.OutputPath!));
-
-        return ResolveOutputPath(configDirectory, winget.OutputPath!);
-    }
-
-    private static void IncludeWingetOutputsInReleaseAssets(PowerForgeReleaseResult result)
-    {
-        if (result.WingetManifestPaths.Length == 0)
-            return;
-
-        var entries = result.ReleaseAssetEntries.ToList();
-        foreach (var path in result.WingetManifestPaths
-                     .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
-                     .Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (entries.Any(entry => string.Equals(entry.Path, path, StringComparison.OrdinalIgnoreCase)
-                                     || string.Equals(entry.StagedPath, path, StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-
-            entries.Add(new PowerForgeReleaseAssetEntry
-            {
-                Path = path,
-                Category = PowerForgeReleaseAssetCategory.Other,
-                Source = "Winget"
-            });
-        }
-
-        result.ReleaseAssetEntries = entries.ToArray();
-        result.ReleaseAssets = result.ReleaseAssetEntries
-            .Select(entry => entry.StagedPath ?? entry.Path)
-            .Where(path => !string.IsNullOrWhiteSpace(path))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray()!;
-    }
-
-    private static void RewriteReleaseSummaryFiles(PowerForgeReleaseResult result)
-    {
-        if (!string.IsNullOrWhiteSpace(result.ReleaseManifestPath))
-            WriteReleaseManifest(result, result.ReleaseManifestPath!);
-        if (!string.IsNullOrWhiteSpace(result.ReleaseChecksumsPath))
-            WriteReleaseChecksums(result, result.ReleaseChecksumsPath!);
     }
 
     private PowerForgeUnifiedGitHubReleaseResult PublishUnifiedGitHubRelease(
@@ -5220,7 +5093,7 @@ internal sealed partial class PowerForgeReleaseService
         return effectiveTargets;
     }
 
-    private static string ApplyGitHubTemplate(string template, string target, string version, string repository)
+    internal static string ApplyGitHubTemplate(string template, string target, string version, string repository)
     {
         var now = DateTime.Now;
         var utcNow = DateTime.UtcNow;
@@ -5327,504 +5200,11 @@ internal sealed partial class PowerForgeReleaseService
         return null;
     }
 
-    private static PowerForgeReleaseAssetEntry[] CollectReleaseAssetEntries(
-        PowerForgeReleaseResult result,
-        DotNetPublishPlan? dotNetPlan,
-        string? sharedReleaseVersion)
-    {
-        var assets = new List<PowerForgeReleaseAssetEntry>();
-
-        assets.AddRange(
-            (result.ModuleAssets ?? Array.Empty<string>())
-            .Where(path => !IsScriptArtefactSourceReplacedByReleaseArchive(path, result.ModulePlan))
-            .SelectMany(path => CreateModuleAssetEntries(
-                path,
-                result.ModulePlan,
-                result.ModuleProducedAssets)));
-
-        assets.AddRange(
-            (result.ModulePlan?.ArtefactOutputs ?? Array.Empty<PowerForgeModuleArtefactOutputSummary>())
-            .Where(static output => output is not null &&
-                                    output.Type == ArtefactType.Script &&
-                                    !string.IsNullOrWhiteSpace(output.ReleaseAssetPath))
-            .Select(static output => output.ReleaseAssetPath!)
-            .Where(path => File.Exists(path) &&
-                           ContainsProducedModuleArtifact(result.ModuleProducedAssets, path))
-            .Select(path => CreateModuleProducedAssetEntry(
-                Path.GetFullPath(path),
-                result.ModulePlan,
-                result.ModuleProducedAssets)));
-
-        assets.AddRange(
-            (result.Packages?.Result.Release?.Projects ?? new List<DotNetRepositoryProjectResult>())
-            .SelectMany(project => CreatePackageAssetEntries(project)));
-
-        assets.AddRange(
-            (result.Tools?.Artefacts ?? Array.Empty<PowerForgeToolReleaseArtifactResult>())
-            .SelectMany(artifact => CreateLegacyToolAssetEntries(artifact)));
-
-        assets.AddRange(
-            (result.DotNetTools?.Artefacts ?? Array.Empty<DotNetPublishArtefactResult>())
-            .SelectMany(artifact => CreateDotNetArtefactEntries(artifact, dotNetPlan, sharedReleaseVersion)));
-
-        assets.AddRange(
-            (result.DotNetTools?.MsiBuilds ?? Array.Empty<DotNetPublishMsiBuildResult>())
-            .SelectMany(build => (build.OutputFiles ?? Array.Empty<string>())
-                .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
-                .Select(path => new { Path = path!, Build = build }))
-            .Select(item => new PowerForgeReleaseAssetEntry
-            {
-                Path = item.Path,
-                Category = PowerForgeReleaseAssetCategory.Installer,
-                Source = "DotNetPublish",
-                Target = item.Build.Target,
-                Version = item.Build.Version,
-                Runtime = item.Build.Runtime,
-                Framework = item.Build.Framework,
-                Style = item.Build.Style.ToString(),
-                IsFinalPackageOutput = true
-            }));
-
-        assets.AddRange(
-            (result.DotNetTools?.StorePackages ?? Array.Empty<DotNetPublishStorePackageResult>())
-            .SelectMany(storePackage => CreateDotNetStorePackageEntries(
-                storePackage,
-                dotNetPlan,
-                sharedReleaseVersion)));
-
-        assets.AddRange(
-            new[]
-            {
-                result.DotNetTools?.ManifestJsonPath,
-                result.DotNetTools?.ManifestTextPath,
-                result.DotNetTools?.ChecksumsPath,
-                result.DotNetTools?.RunReportPath,
-                result.DotNetTools?.RunReportMarkdownPath
-            }
-            .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
-            .Select(path => new PowerForgeReleaseAssetEntry
-            {
-                Path = path!,
-                Category = PowerForgeReleaseAssetCategory.Metadata,
-                Source = "DotNetPublish"
-            }));
-
-        assets.AddRange(CreateConfigurationAssetEntries(
-            dotNetPlan,
-            result.DotNetTools?.ChecksumsPath));
-
-        return assets.ToArray();
-    }
-
-    private static IEnumerable<PowerForgeReleaseAssetEntry> CreatePackageAssetEntries(DotNetRepositoryProjectResult project)
-    {
-        foreach (var package in project.Packages.Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path)))
-        {
-            yield return new PowerForgeReleaseAssetEntry
-            {
-                Path = package,
-                Category = PowerForgeReleaseAssetCategory.Package,
-                Source = "Packages",
-                Target = project.ProjectName,
-                PackageId = project.PackageId,
-                Version = project.NewVersion,
-                IsFinalPackageOutput = true
-            };
-        }
-
-        foreach (var symbolPackage in project.SymbolPackages.Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path)))
-        {
-            yield return new PowerForgeReleaseAssetEntry
-            {
-                Path = symbolPackage,
-                Category = PowerForgeReleaseAssetCategory.Package,
-                Source = "Packages",
-                Target = project.ProjectName,
-                PackageId = project.PackageId,
-                Version = project.NewVersion,
-                IsFinalPackageOutput = false
-            };
-        }
-
-        if (!string.IsNullOrWhiteSpace(project.ReleaseZipPath) && File.Exists(project.ReleaseZipPath))
-        {
-            yield return new PowerForgeReleaseAssetEntry
-            {
-                Path = project.ReleaseZipPath!,
-                Category = PowerForgeReleaseAssetCategory.Package,
-                Source = "Packages",
-                Target = project.ProjectName,
-                PackageId = project.PackageId,
-                Version = project.NewVersion,
-                IsFinalPackageOutput = true
-            };
-        }
-    }
-
-    internal static IEnumerable<PowerForgeReleaseAssetEntry> CreateModuleAssetEntries(
-        string path,
-        PowerForgeModuleReleasePlanSummary? plan = null,
-        IReadOnlyCollection<string>? producedArtifactPaths = null)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-            yield break;
-
-        var produced = producedArtifactPaths?
-            .Where(static candidate => !string.IsNullOrWhiteSpace(candidate))
-            .Select(Path.GetFullPath)
-            .ToArray();
-
-        if (File.Exists(path))
-        {
-            var fullPath = Path.GetFullPath(path);
-            yield return CreateModuleProducedAssetEntry(fullPath, plan, produced);
-            yield break;
-        }
-
-        if (!Directory.Exists(path))
-            yield break;
-
-        StringComparer candidateComparer =
-            PathComparison.ForPath(path) == StringComparison.OrdinalIgnoreCase
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal;
-        IEnumerable<string> candidateFiles = Directory
-            .EnumerateFiles(path, "*", SearchOption.TopDirectoryOnly);
-        if (produced is not null)
-        {
-            string fullDirectory = PathNormalization.GetFullDirectoryPath(path);
-            candidateFiles = candidateFiles.Concat(produced.Where(file =>
-                File.Exists(file) &&
-                PathContainment.IsWithin(
-                    fullDirectory,
-                    file,
-                    PathRootMatch.ExcludeRoot,
-                    ResolvePathComparison(Path.GetFullPath(file), fullDirectory))));
-        }
-
-        foreach (var file in candidateFiles
-            .Distinct(candidateComparer)
-            .Where(file => produced is not null
-                ? ContainsProducedModuleArtifact(produced, file) &&
-                  IsProducedModuleArtifactForResolvedVersion(file, plan)
-                : IsModuleArtifactForResolvedVersion(file, plan))
-            .OrderBy(static file => file, StringComparer.OrdinalIgnoreCase))
-        {
-            var fullPath = Path.GetFullPath(file);
-            yield return CreateModuleProducedAssetEntry(fullPath, plan, produced);
-        }
-    }
-
-    internal static IEnumerable<PowerForgeReleaseAssetEntry> StageReleaseAssets(
-        IEnumerable<PowerForgeReleaseAssetEntry> assetEntries,
-        string stageRoot,
-        PowerForgeReleaseStagingOptions? stagingOptions,
-        string? manifestPath,
-        string? checksumsPath)
-    {
-        var options = stagingOptions ?? new PowerForgeReleaseStagingOptions();
-        PowerForgeReleaseAssetEntry[] entries = assetEntries.ToArray();
-        var plannedEntries = entries
-            .Where(entry => !string.IsNullOrWhiteSpace(entry.Path))
-            .Select(entry =>
-            {
-                string sourcePath = entry.Path;
-                bool sourceIsFile = File.Exists(sourcePath);
-                bool sourceIsDirectory = !sourceIsFile && Directory.Exists(sourcePath);
-                if (!sourceIsFile && !sourceIsDirectory)
-                    return null;
-
-                string categoryDirectory = ResolveStageDirectory(options, entry.Category);
-                string relativeStagePath = ResolveDetachedPortableEvidenceStagePath(entry, entries, options) ?? Path.Combine(
-                    categoryDirectory,
-                    GetStageEntryName(entry, sourceIsDirectory, options));
-                string sourceFullPath = Path.GetFullPath(sourcePath);
-                string destinationFullPath = Path.GetFullPath(Path.Combine(stageRoot, relativeStagePath));
-                entry.RelativeStagePath = relativeStagePath.Replace('\\', '/');
-                entry.StagedPath = destinationFullPath;
-                return new
-                {
-                    Asset = entry,
-                    SourceFullPath = sourceFullPath,
-                    DestinationFullPath = destinationFullPath,
-                    SourceIsFile = sourceIsFile
-                };
-            })
-            .Where(entry => entry is not null)
-            .ToArray();
-
-        StringComparison sourcePathComparison = Path.DirectorySeparatorChar == '\\'
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        for (int firstIndex = 0; firstIndex < plannedEntries.Length; firstIndex++)
-        {
-            var first = plannedEntries[firstIndex]!;
-            for (int secondIndex = firstIndex + 1; secondIndex < plannedEntries.Length; secondIndex++)
-            {
-                var second = plannedEntries[secondIndex]!;
-                if (string.Equals(first.SourceFullPath, second.SourceFullPath, sourcePathComparison) &&
-                    string.Equals(
-                        first.DestinationFullPath,
-                        second.DestinationFullPath,
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-                if (!ReleasePathsOverlap(first.DestinationFullPath, second.DestinationFullPath))
-                {
-                    continue;
-                }
-
-                throw new InvalidOperationException(
-                    $"Release staging destination collision between '{first.DestinationFullPath}' and " +
-                    $"'{second.DestinationFullPath}'. Distinct sources: '{first.SourceFullPath}', " +
-                    $"'{second.SourceFullPath}'.");
-            }
-        }
-        ValidateReleaseOutputDestinations(entries, manifestPath, checksumsPath);
-
-        Directory.CreateDirectory(stageRoot);
-        foreach (var plannedEntry in plannedEntries)
-        {
-            if (plannedEntry is null || string.Equals(
-                    plannedEntry.SourceFullPath,
-                    plannedEntry.DestinationFullPath,
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            Directory.CreateDirectory(Path.GetDirectoryName(plannedEntry.DestinationFullPath)!);
-            if (plannedEntry.SourceIsFile)
-            {
-                if (plannedEntry.Asset.Source == NativePowerForgeArchiveSource)
-                    StageNativePowerForgeArchive(plannedEntry.Asset, plannedEntry.SourceFullPath, plannedEntry.DestinationFullPath);
-                else
-                    File.Copy(plannedEntry.SourceFullPath, plannedEntry.DestinationFullPath, overwrite: true);
-            }
-            else
-            {
-                if (Directory.Exists(plannedEntry.DestinationFullPath))
-                    Directory.Delete(plannedEntry.DestinationFullPath, recursive: true);
-                CopyDirectory(plannedEntry.SourceFullPath, plannedEntry.DestinationFullPath);
-            }
-        }
-
-        foreach (var entry in entries)
-        {
-            var stagedSha256 = !string.IsNullOrWhiteSpace(entry.StagedPath) && File.Exists(entry.StagedPath)
-                ? ComputeSha256(entry.StagedPath!)
-                : null;
-            if (entry.Source == NativePowerForgeArchiveSource)
-                VerifyNativePowerForgeStagingDigest(entry, stagedSha256);
-            if (stagedSha256 is not null)
-                entry.StagedSha256 = stagedSha256;
-        }
-
-        return entries;
-    }
-
-    internal static void ValidateReleaseOutputDestinations(
-        IReadOnlyCollection<PowerForgeReleaseAssetEntry> assetEntries,
-        string? manifestPath,
-        string? checksumsPath)
-    {
-        string[] generatedOutputPaths = new[] { manifestPath, checksumsPath }
-            .Where(path => !string.IsNullOrWhiteSpace(path))
-            .Select(path => Path.GetFullPath(path!))
-            .ToArray();
-        if (generatedOutputPaths.Length > 1 && string.Equals(
-                generatedOutputPaths[0],
-                generatedOutputPaths[1],
-                StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                $"Release manifest and checksum outputs resolve to the same destination '{generatedOutputPaths[0]}'.");
-        }
-
-        foreach (string generatedOutputPath in generatedOutputPaths)
-        {
-            PowerForgeReleaseAssetEntry? collision = assetEntries.FirstOrDefault(entry =>
-                (!string.IsNullOrWhiteSpace(entry.Path) &&
-                 ReleasePathsOverlap(Path.GetFullPath(entry.Path), generatedOutputPath)) ||
-                (!string.IsNullOrWhiteSpace(entry.StagedPath) &&
-                 ReleasePathsOverlap(Path.GetFullPath(entry.StagedPath!), generatedOutputPath)));
-            if (collision is null)
-            {
-                continue;
-            }
-
-            throw new InvalidOperationException(
-                $"Generated release output destination '{generatedOutputPath}' collides with staged asset " +
-                $"source '{Path.GetFullPath(collision.Path)}'.");
-        }
-    }
-
-    private static bool ReleasePathsOverlap(string firstPath, string secondPath)
-    {
-        string first = Path.GetFullPath(firstPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string second = Path.GetFullPath(secondPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (string.Equals(first, second, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        string firstPrefix = first + Path.DirectorySeparatorChar;
-        string secondPrefix = second + Path.DirectorySeparatorChar;
-        return first.StartsWith(secondPrefix, StringComparison.OrdinalIgnoreCase) ||
-               second.StartsWith(firstPrefix, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string ResolveStageDirectory(PowerForgeReleaseStagingOptions options, PowerForgeReleaseAssetCategory category)
-    {
-        return category switch
-        {
-            PowerForgeReleaseAssetCategory.Module => NormalizeStageSegment(options.ModulesPath, "modules"),
-            PowerForgeReleaseAssetCategory.Package => NormalizeStageSegment(options.PackagesPath, "nuget"),
-            PowerForgeReleaseAssetCategory.Portable => NormalizeStageSegment(options.PortablePath, "portable"),
-            PowerForgeReleaseAssetCategory.Installer => NormalizeStageSegment(options.InstallerPath, "installer"),
-            PowerForgeReleaseAssetCategory.Store => NormalizeStageSegment(options.StorePath, "store"),
-            PowerForgeReleaseAssetCategory.Tool => NormalizeStageSegment(options.ToolsPath, "tools"),
-            PowerForgeReleaseAssetCategory.Metadata => NormalizeStageSegment(options.MetadataPath, "metadata"),
-            _ => NormalizeStageSegment(options.OtherPath, "assets")
-        };
-    }
-
-    private static string NormalizeStageSegment(string? value, string fallback)
-    {
-        var trimmed = (value ?? string.Empty).Trim().Trim('\\', '/');
-        return string.IsNullOrWhiteSpace(trimmed) ? fallback : trimmed;
-    }
-
-    internal static WingetManifestInstallerEntry ResolveWingetInstallerEntry(
-        PowerForgeReleaseWingetInstaller installer,
-        PowerForgeReleaseWingetOptions winget,
-        PowerForgeReleaseWingetPackage package,
-        IReadOnlyList<PowerForgeReleaseAssetEntry> assets,
-        IReadOnlyList<PowerForgeToolGitHubReleaseResult> toolGitHubReleases)
-    {
-        var asset = ResolveWingetInstallerAsset(installer, package, assets);
-
-        var installerPath = asset.StagedPath ?? asset.Path;
-        if (string.IsNullOrWhiteSpace(installerPath) || !File.Exists(installerPath))
-            throw new FileNotFoundException($"Winget asset does not exist on disk: {installerPath}");
-
-        var fileName = Path.GetFileName(installerPath);
-        var version = package.PackageVersion?.Trim() ?? asset.Version?.Trim() ?? string.Empty;
-        var architecture = string.IsNullOrWhiteSpace(installer.Architecture)
-            ? InferWingetArchitecture(asset.Runtime)
-            : installer.Architecture!.Trim();
-        var urlTemplate = string.IsNullOrWhiteSpace(installer.UrlTemplate)
-            ? winget.InstallerUrlTemplate
-            : installer.UrlTemplate;
-        var url = !string.IsNullOrWhiteSpace(urlTemplate)
-            ? ApplyWingetUrlTemplate(
-                urlTemplate!,
-                package.PackageIdentifier,
-                version,
-                fileName,
-                asset.Target,
-                asset.Runtime,
-                asset.Framework)
-            : ResolveGitHubReleaseDownloadUrl(asset, toolGitHubReleases);
-        if (string.IsNullOrWhiteSpace(url))
-            throw new InvalidOperationException($"Winget package '{package.PackageIdentifier}' requires InstallerUrlTemplate, installer UrlTemplate, or matching PublishToolGitHub release output.");
-        var resolvedUrl = url!;
-
-        return new WingetManifestInstallerEntry
-        {
-            Asset = asset,
-            Architecture = architecture,
-            InstallerType = string.IsNullOrWhiteSpace(installer.InstallerType) ? "zip" : installer.InstallerType,
-            NestedInstallerType = installer.NestedInstallerType,
-            RelativeFilePath = installer.RelativeFilePath,
-            InstallerUrl = resolvedUrl,
-            InstallerSha256 = ComputeSha256(installerPath)
-        };
-    }
-
-    internal static PowerForgeReleaseAssetEntry ResolveWingetInstallerAsset(
-        PowerForgeReleaseWingetInstaller installer,
-        PowerForgeReleaseWingetPackage package,
-        IReadOnlyList<PowerForgeReleaseAssetEntry> assets)
-    {
-        var matches = assets.Where(candidate =>
-            candidate.Category == installer.Category &&
-            (string.IsNullOrWhiteSpace(installer.Target) || string.Equals(candidate.Target, installer.Target, StringComparison.OrdinalIgnoreCase)) &&
-            (string.IsNullOrWhiteSpace(installer.Runtime) || string.Equals(candidate.Runtime, installer.Runtime, StringComparison.OrdinalIgnoreCase)) &&
-            (string.IsNullOrWhiteSpace(installer.Framework) || string.Equals(candidate.Framework, installer.Framework, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
-
-        if (matches.Length == 0)
-        {
-            throw new InvalidOperationException(
-                $"Winget package '{package.PackageIdentifier}' could not match an asset for Category={installer.Category}, Target={installer.Target ?? "*"}, Runtime={installer.Runtime ?? "*"}, Framework={installer.Framework ?? "*"}.");
-        }
-
-        if (matches.Length > 1)
-        {
-            throw new InvalidOperationException(
-                $"Winget package '{package.PackageIdentifier}' matched multiple assets for Category={installer.Category}, Target={installer.Target ?? "*"}, Runtime={installer.Runtime ?? "*"}, Framework={installer.Framework ?? "*"}. Specify a unique installer asset selector.");
-        }
-
-        return matches[0];
-    }
-
-    private static string? ResolveGitHubReleaseDownloadUrl(
-        PowerForgeReleaseAssetEntry asset,
-        IReadOnlyList<PowerForgeToolGitHubReleaseResult> toolGitHubReleases)
-    {
-        var release = toolGitHubReleases.FirstOrDefault(candidate =>
-            !string.IsNullOrWhiteSpace(candidate.TagName) &&
-            !string.IsNullOrWhiteSpace(candidate.Owner) &&
-            !string.IsNullOrWhiteSpace(candidate.Repository) &&
-            string.Equals(candidate.Target, asset.Target, StringComparison.OrdinalIgnoreCase) &&
-            (string.IsNullOrWhiteSpace(asset.Version) || string.Equals(candidate.Version, asset.Version, StringComparison.OrdinalIgnoreCase)));
-        if (release is null)
-            return null;
-
-        var fileName = Path.GetFileName(asset.StagedPath ?? asset.Path);
-        return $"https://github.com/{release.Owner}/{release.Repository}/releases/download/{Uri.EscapeDataString(release.TagName)}/{Uri.EscapeDataString(fileName)}";
-    }
-
-    private static string ApplyWingetUrlTemplate(
-        string template,
-        string packageIdentifier,
-        string packageVersion,
-        string fileName,
-        string? target,
-        string? runtime,
-        string? framework)
-    {
-        return template
-            .Replace("{PackageIdentifier}", Uri.EscapeDataString(packageIdentifier))
-            .Replace("{PackageVersion}", Uri.EscapeDataString(packageVersion))
-            .Replace("{FileName}", Uri.EscapeDataString(fileName))
-            .Replace("{Target}", Uri.EscapeDataString(target ?? string.Empty))
-            .Replace("{Runtime}", Uri.EscapeDataString(runtime ?? string.Empty))
-            .Replace("{Framework}", Uri.EscapeDataString(framework ?? string.Empty));
-    }
-
-    private static string InferWingetArchitecture(string? runtime)
-    {
-        var normalized = (runtime ?? string.Empty).Trim();
-        if (normalized.EndsWith("arm64", StringComparison.OrdinalIgnoreCase))
-            return "arm64";
-        if (normalized.EndsWith("x64", StringComparison.OrdinalIgnoreCase))
-            return "x64";
-        if (normalized.EndsWith("x86", StringComparison.OrdinalIgnoreCase))
-            return "x86";
-
-        throw new InvalidOperationException($"Could not infer Winget architecture from runtime '{runtime ?? "<null>"}'. Set the installer Architecture explicitly.");
-    }
-
-    private static string? ResolveDotNetArtefactVersion(DotNetPublishArtefactResult artifact, DotNetPublishPlan? plan, string? sharedReleaseVersion)
+    internal static string? ResolveDotNetArtefactVersion(DotNetPublishArtefactResult artifact, DotNetPublishPlan? plan, string? sharedReleaseVersion)
         => ResolveDotNetCombinationVersion(
             artifact.Target, artifact.Framework, artifact.Runtime, artifact.Style, plan, sharedReleaseVersion);
 
-    private static string? ResolveDotNetCombinationVersion(
+    internal static string? ResolveDotNetCombinationVersion(
         string targetName,
         string framework,
         string runtime,
@@ -5870,423 +5250,7 @@ internal sealed partial class PowerForgeReleaseService
             : target.Version;
     }
 
-    private static object? BuildPackageManifestSection(ProjectBuildHostExecutionResult? packages)
-    {
-        var release = packages?.Result.Release;
-        if (release is null)
-            return null;
-
-        return new
-        {
-            release.ResolvedVersion,
-            PublishedPackages = release.PublishedPackages.ToArray(),
-            Projects = release.Projects.Select(project => new
-            {
-                project.ProjectName,
-                project.PackageId,
-                project.NewVersion,
-                Packages = project.Packages.ToArray(),
-                SymbolPackages = project.SymbolPackages.ToArray(),
-                project.ReleaseZipPath
-            }).ToArray()
-        };
-    }
-
-    private static void WriteReleaseManifest(PowerForgeReleaseResult result, string manifestPath)
-    {
-        var manifest = new
-        {
-            schemaVersion = 1,
-            createdUtc = DateTime.UtcNow.ToString("o"),
-            configPath = result.ConfigPath,
-            assets = result.ReleaseAssets,
-            assetEntries = result.ReleaseAssetEntries.Select(entry => new
-            {
-                entry.Path,
-                category = entry.Category.ToString(),
-                entry.Source,
-                entry.Target,
-                entry.PackageId,
-                entry.Version,
-                entry.Runtime,
-                entry.Framework,
-                entry.Style,
-                entry.BundleId,
-                entry.RelativeStagePath,
-                entry.StagedPath
-            }).ToArray(),
-            module = BuildModuleManifestSection(result.ModulePlan, result.Module, result.ModuleAssets),
-            packages = BuildPackageManifestSection(result.Packages),
-            legacyTools = BuildLegacyToolsManifestSection(result.Tools),
-            dotNetTools = BuildDotNetToolsManifestSection(result.DotNetTools),
-            appleApps = BuildAppleAppsManifestSection(result.AppleAppPlan, result.AppleApps),
-            githubReleases = result.ToolGitHubReleases,
-            unifiedGithubRelease = result.UnifiedGitHubRelease
-        };
-
-        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
-        var json = JsonSerializer.Serialize(manifest, PowerForgeJson.Report) + Environment.NewLine;
-        File.WriteAllText(manifestPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-    }
-
-    private static object? BuildAppleAppsManifestSection(
-        PowerForgeAppleReleasePlan? plan,
-        PowerForgeAppleAppReleaseResult[] results)
-    {
-        if (plan is null && (results is null || results.Length == 0))
-            return null;
-
-        return new
-        {
-            plan = plan is null ? null : new
-            {
-                plan.ProjectRoot,
-                Action = plan.Action.ToString(),
-                ShipPhase = plan.ShipPhase?.ToString(),
-                plan.ShipTestFlightTargets,
-                plan.ShipAppStoreTargets,
-                plan.ShipReuseRemoteScreenshots,
-                plan.Configuration,
-                plan.Archive,
-                plan.Upload,
-                plan.SyncScreenshots,
-                plan.SyncMetadata,
-                plan.SyncAppInfo,
-                plan.CheckGovernance,
-                plan.PrepareDistribution,
-                plan.SelectBuildForDistribution,
-                plan.AllowUnprocessedDistributionBuild,
-                plan.ScreenshotConfigPath,
-                plan.ScreenshotConfigPaths,
-                plan.MetadataConfigPath,
-                plan.MetadataConfigPaths,
-                plan.AppInfoConfigPath,
-                plan.AppInfoConfigPaths,
-                plan.GovernanceConfigPath,
-                plan.GovernanceConfigPaths,
-                plan.ReplaceScreenshots,
-                plan.CheckReleaseReadiness,
-                plan.DistributeTestFlight,
-                plan.TestFlightBetaGroupIds,
-                plan.TestFlightBetaGroupNames,
-                TestFlightTesterCount = plan.TestFlightTesterEmails.Length,
-                plan.CreateMissingTestFlightTesters,
-                plan.AllowUnprocessedTestFlightBuild,
-                plan.SubmitTestFlightBetaReview,
-                plan.SubmitForReview,
-                plan.AllowUnselectedReviewBuild,
-                plan.AllowUnprocessedReviewBuild,
-                plan.SkipReviewReadinessCheck,
-                plan.AllowReviewSubmissionWhenNotReady,
-                plan.ReleaseApprovedVersion,
-                plan.AllowNonPendingDeveloperRelease,
-                plan.XcodeBuildExecutable,
-                plan.AllowProvisioningUpdates,
-                plan.ManageAppVersionAndBuildNumber,
-                plan.UploadSymbols,
-                plan.GenerateAppStoreInformation,
-                plan.SigningStyle,
-                AppStoreConnectApiKeyConfigured = !string.IsNullOrWhiteSpace(plan.AppStoreConnectApiKeyPath),
-                apps = plan.Apps.Select(app => new
-                {
-                    app.Name,
-                    app.BundleId,
-                    Platform = app.Platform.ToString(),
-                    ArchiveVariant = app.ArchiveVariant.ToString(),
-                    app.AppStoreConnectAppId,
-                    app.ProjectPath,
-                    app.IsWorkspace,
-                    app.Scheme,
-                    app.Configuration,
-                    app.Destination,
-                    app.ArchivePath,
-                    app.ExportPath,
-                    app.TeamId,
-                    app.Upload,
-                    app.ShipToTestFlight,
-                    app.ShipToAppStoreReview,
-                    app.VersionUpdateRequested,
-                    app.MarketingVersion,
-                    app.BuildNumber,
-                    BuildNumberPolicy = app.BuildNumberPolicy.ToString()
-                }).ToArray()
-            },
-            results = (results ?? Array.Empty<PowerForgeAppleAppReleaseResult>()).Select(result => new
-            {
-                app = result.Plan.Name,
-                result.Success,
-                result.ErrorMessage,
-                versionUpdate = result.VersionUpdate is null ? null : new
-                {
-                    result.VersionUpdate.ProjectFilePath,
-                    result.VersionUpdate.Changed,
-                    result.VersionUpdate.WhatIf,
-                    before = new
-                    {
-                        result.VersionUpdate.Before.MarketingVersion,
-                        result.VersionUpdate.Before.BuildNumber
-                    },
-                    after = new
-                    {
-                        result.VersionUpdate.After.MarketingVersion,
-                        result.VersionUpdate.After.BuildNumber
-                    }
-                },
-                archive = result.Archive is null ? null : new
-                {
-                    result.Archive.ArchivePath,
-                    result.Archive.Destination,
-                    result.Archive.Succeeded,
-                    ExitCode = result.Archive.ProcessResult.ExitCode
-                },
-                upload = result.Upload is null ? null : new
-                {
-                    result.Upload.ArchivePath,
-                    result.Upload.ExportPath,
-                    result.Upload.ExportOptionsPlistPath,
-                    result.Upload.Succeeded,
-                    ExitCode = result.Upload.ProcessResult.ExitCode
-                },
-                distribution = result.Distribution is null ? null : new
-                {
-                    result.Distribution.AppId,
-                    result.Distribution.VersionString,
-                    result.Distribution.BuildNumber,
-                    Platform = result.Distribution.Platform.ToString(),
-                    VersionId = result.Distribution.Version?.Id,
-                    BuildId = result.Distribution.Build?.Id,
-                    result.Distribution.CreatedVersion,
-                    result.Distribution.SelectedBuild,
-                    result.Distribution.PreviousBuildId,
-                    ScreenshotSetCount = result.Distribution.ScreenshotResults.Length > 0
-                        ? result.Distribution.ScreenshotResults.Sum(static value => value.ScreenshotSets.Length)
-                        : result.Distribution.Screenshots?.ScreenshotSets.Length ?? 0,
-                    ScreenshotLocales = result.Distribution.ScreenshotResults.Select(static value => value.Localization.Locale).ToArray(),
-                    MetadataUpdatedFields = result.Distribution.MetadataResults.SelectMany(static value => value.UpdatedFields).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
-                    AppInfoMetadataUpdatedFields = result.Distribution.AppInfoMetadataResults
-                        .SelectMany(metadata => metadata.UpdatedFields)
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .ToArray(),
-                    ReadinessReady = result.Distribution.Readiness?.IsReady,
-                    ReadinessChecks = result.Distribution.Readiness?.Checks.Select(check => new
-                    {
-                        check.Name,
-                        check.Passed,
-                        check.Message
-                    }).ToArray(),
-                    result.Distribution.Messages
-                },
-                testFlight = result.TestFlight is null ? null : new
-                {
-                    BuildId = result.TestFlight.Build.Id,
-                    BuildNumber = result.TestFlight.Build.Version,
-                    BetaGroups = result.TestFlight.BetaGroups.Select(group => new
-                    {
-                        group.Id,
-                        group.Name,
-                        group.PublicLinkEnabled
-                    }).ToArray(),
-                    TesterCount = result.TestFlight.Testers.Length,
-                    result.TestFlight.Messages
-                },
-                testFlightBetaReviewSubmission = result.TestFlightBetaReviewSubmission is null ? null : new
-                {
-                    result.TestFlightBetaReviewSubmission.AppId,
-                    result.TestFlightBetaReviewSubmission.VersionString,
-                    result.TestFlightBetaReviewSubmission.BuildNumber,
-                    Platform = result.TestFlightBetaReviewSubmission.Platform.ToString(),
-                    BuildId = result.TestFlightBetaReviewSubmission.Build.Id,
-                    SubmissionId = result.TestFlightBetaReviewSubmission.Submission.Id,
-                    result.TestFlightBetaReviewSubmission.Submission.BetaReviewState,
-                    result.TestFlightBetaReviewSubmission.Submission.SubmittedDate,
-                    result.TestFlightBetaReviewSubmission.Messages
-                },
-                reviewSubmission = result.ReviewSubmission is null ? null : new
-                {
-                    result.ReviewSubmission.AppId,
-                    result.ReviewSubmission.VersionString,
-                    result.ReviewSubmission.BuildNumber,
-                    Platform = result.ReviewSubmission.Platform.ToString(),
-                    VersionId = result.ReviewSubmission.Version.Id,
-                    BuildId = result.ReviewSubmission.Build?.Id,
-                    ReviewSubmissionId = result.ReviewSubmission.ReviewSubmission.Id,
-                    result.ReviewSubmission.ReviewSubmission.IsSubmitted,
-                    result.ReviewSubmission.ReviewSubmission.State,
-                    ReviewSubmissionItemId = result.ReviewSubmission.ReviewSubmissionItem?.Id,
-                    ReadinessReady = result.ReviewSubmission.Readiness?.IsReady,
-                    result.ReviewSubmission.Messages
-                },
-                versionRelease = result.VersionRelease is null ? null : new
-                {
-                    result.VersionRelease.AppId,
-                    result.VersionRelease.VersionString,
-                    Platform = result.VersionRelease.Platform.ToString(),
-                    VersionId = result.VersionRelease.Version.Id,
-                    result.VersionRelease.Version.AppStoreState,
-                    result.VersionRelease.Version.AppVersionState,
-                    ReleaseRequestId = result.VersionRelease.ReleaseRequest.Id,
-                    result.VersionRelease.Messages
-                }
-            }).ToArray()
-        };
-    }
-
-    internal static void WriteReleaseChecksums(PowerForgeReleaseResult result, string checksumsPath)
-    {
-        var checksumInputs = new List<string>(result.ReleaseAssets);
-        if (!string.IsNullOrWhiteSpace(result.ReleaseManifestPath) && File.Exists(result.ReleaseManifestPath))
-            checksumInputs.Add(result.ReleaseManifestPath!);
-
-        var uniqueChecksumInputs = checksumInputs
-            .Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        string fullChecksumsPath = Path.GetFullPath(checksumsPath);
-        string? checksumInputCollision = uniqueChecksumInputs.FirstOrDefault(path =>
-            string.Equals(Path.GetFullPath(path), fullChecksumsPath, StringComparison.OrdinalIgnoreCase));
-        if (checksumInputCollision is not null)
-        {
-            throw new InvalidOperationException(
-                $"Unified release checksum destination collides with release input '{checksumInputCollision}'.");
-        }
-
-        string[] collidingAssetNames = uniqueChecksumInputs
-            .Concat(new[] { fullChecksumsPath })
-            .GroupBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() > 1)
-            .Select(group => group.Key ?? string.Empty)
-            .ToArray();
-        if (collidingAssetNames.Length > 0)
-        {
-            throw new InvalidOperationException(
-                "Unified GitHub release assets must have unique file names before checksums are written: " +
-                string.Join(", ", collidingAssetNames));
-        }
-
-        Directory.CreateDirectory(Path.GetDirectoryName(fullChecksumsPath)!);
-        var lines = uniqueChecksumInputs
-            .Select(path => $"{ComputeSha256(path!)} *{Path.GetFileName(path!)}")
-            .ToArray();
-        File.WriteAllLines(fullChecksumsPath, lines, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-    }
-
-    private static object? BuildLegacyToolsManifestSection(PowerForgeToolReleaseResult? tools)
-    {
-        if (tools is null)
-            return null;
-
-        return new
-        {
-            Artefacts = tools.Artefacts,
-            tools.ManifestPaths
-        };
-    }
-
-    private static object? BuildDotNetToolsManifestSection(DotNetPublishResult? tools)
-    {
-        if (tools is null)
-            return null;
-
-        return new
-        {
-            tools.ManifestJsonPath,
-            tools.ManifestTextPath,
-            tools.ChecksumsPath,
-            tools.RunReportPath,
-            tools.RunReportMarkdownPath,
-            tools.Artefacts,
-            tools.MsiBuilds,
-            tools.StorePackages
-        };
-    }
-
-    private static object? BuildModuleManifestSection(
-        PowerForgeModuleReleasePlanSummary? modulePlan,
-        ModuleBuildHostExecutionResult? module,
-        string[]? moduleAssets)
-    {
-        var assets = (moduleAssets ?? Array.Empty<string>())
-            .Where(path => !string.IsNullOrWhiteSpace(path))
-            .ToArray();
-
-        if (modulePlan is null && module is null && assets.Length == 0)
-            return null;
-
-        return new
-        {
-            plan = modulePlan,
-            module?.Succeeded,
-            module?.ExitCode,
-            duration = module?.Duration,
-            module?.Executable,
-            Assets = assets
-        };
-    }
-
-    private static string GetStageEntryName(
-        PowerForgeReleaseAssetEntry entry,
-        bool isDirectory,
-        PowerForgeReleaseStagingOptions options)
-    {
-        var sourcePath = entry.Path;
-        var defaultName = !isDirectory
-            ? Path.GetFileName(sourcePath)
-            : Path.GetFileName(sourcePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-        var template = ResolveStageNameTemplate(options, entry.Category);
-        if (string.IsNullOrWhiteSpace(template))
-        {
-            if (entry.Category == PowerForgeReleaseAssetCategory.Metadata &&
-                string.Equals(entry.Source, "DotNetPublish", StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(defaultName, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
-            {
-                return "DotNetPublish." + defaultName;
-            }
-            return defaultName;
-        }
-
-        var extension = isDirectory ? string.Empty : Path.GetExtension(sourcePath);
-        var fileNameWithoutExtension = isDirectory
-            ? defaultName
-            : Path.GetFileNameWithoutExtension(sourcePath);
-        var name = template!
-            .Replace("{FileName}", defaultName)
-            .Replace("{FileNameWithoutExtension}", fileNameWithoutExtension)
-            .Replace("{Extension}", extension)
-            .Replace("{Category}", entry.Category.ToString())
-            .Replace("{Source}", entry.Source ?? string.Empty)
-            .Replace("{Target}", entry.Target ?? string.Empty)
-            .Replace("{PackageId}", entry.PackageId ?? string.Empty)
-            .Replace("{Version}", entry.Version ?? string.Empty)
-            .Replace("{Runtime}", entry.Runtime ?? string.Empty)
-            .Replace("{Framework}", entry.Framework ?? string.Empty)
-            .Replace("{Style}", entry.Style ?? string.Empty)
-            .Replace("{BundleId}", entry.BundleId ?? string.Empty);
-        name = StageEntryNames.Sanitize(name);
-
-        if (!isDirectory && !string.IsNullOrWhiteSpace(extension) && string.IsNullOrWhiteSpace(Path.GetExtension(name)))
-            name += extension;
-
-        return string.IsNullOrWhiteSpace(name) ? defaultName : name;
-    }
-
-    private static string? ResolveStageNameTemplate(PowerForgeReleaseStagingOptions options, PowerForgeReleaseAssetCategory category)
-    {
-        return category switch
-        {
-            PowerForgeReleaseAssetCategory.Module => options.ModulesNameTemplate,
-            PowerForgeReleaseAssetCategory.Package => options.PackagesNameTemplate,
-            PowerForgeReleaseAssetCategory.Portable => options.PortableNameTemplate,
-            PowerForgeReleaseAssetCategory.Installer => options.InstallerNameTemplate,
-            PowerForgeReleaseAssetCategory.Store => options.StoreNameTemplate,
-            PowerForgeReleaseAssetCategory.Tool => options.ToolsNameTemplate,
-            PowerForgeReleaseAssetCategory.Metadata => options.MetadataNameTemplate,
-            _ => options.OtherNameTemplate
-        };
-    }
-
-    private static void CopyDirectory(string sourceDirectory, string destinationDirectory)
+    internal static void CopyDirectory(string sourceDirectory, string destinationDirectory)
     {
         Directory.CreateDirectory(destinationDirectory);
 
@@ -6305,7 +5269,7 @@ internal sealed partial class PowerForgeReleaseService
         }
     }
 
-    private static string ResolveOutputPath(string configDirectory, string path)
+    internal static string ResolveOutputPath(string configDirectory, string path)
     {
         return Path.GetFullPath(Path.IsPathRooted(path)
             ? path
@@ -6517,7 +5481,7 @@ internal sealed partial class PowerForgeReleaseService
         return sign;
     }
 
-    private static string ComputeSha256(string path)
+    internal static string ComputeSha256(string path)
     {
         using var stream = File.OpenRead(path);
         using var sha = SHA256.Create();

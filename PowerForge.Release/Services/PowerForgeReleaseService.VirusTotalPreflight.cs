@@ -133,7 +133,7 @@ internal sealed partial class PowerForgeReleaseService
 
         foreach (var entry in (result.ModulePackagePlans ?? Array.Empty<PowerForgeModulePackageReleaseCheckpoint>())
                      .SelectMany(static checkpoint => checkpoint.Release.Projects)
-                     .SelectMany(CreatePackageAssetEntries))
+                     .SelectMany(PowerForgeReleaseManifestWriter.CreatePackageAssetEntries))
         {
             var fullPath = Path.GetFullPath(entry.Path);
             if (!paths.TryGetValue(fullPath, out var existingIndex))

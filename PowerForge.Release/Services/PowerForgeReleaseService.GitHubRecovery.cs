@@ -226,7 +226,7 @@ internal sealed partial class PowerForgeReleaseService
             if (!string.IsNullOrWhiteSpace(entry.StagedPath) && restoredPaths.Contains(entry.StagedPath!))
                 entry.StagedSha256 = ComputeSha256(entry.StagedPath!);
         }
-        RewriteReleaseSummaryFiles(result);
+        PowerForgeReleaseManifestWriter.RewriteReleaseSummaryFiles(result);
         if (result.ReleaseValidationIntegrity is not { } previous)
             return true;
 

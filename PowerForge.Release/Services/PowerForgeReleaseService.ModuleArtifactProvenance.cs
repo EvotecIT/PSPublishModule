@@ -140,7 +140,7 @@ internal sealed partial class PowerForgeReleaseService
             }
 
             string fullArchiveRoot = Path.GetFullPath(scriptArchiveRoot!);
-            if (ReleasePathsOverlap(fullArchiveRoot, outputRoot!))
+            if (PowerForgeReleaseManifestWriter.ReleasePathsOverlap(fullArchiveRoot, outputRoot!))
             {
                 throw new InvalidOperationException(
                     $"Script release archive directory '{fullArchiveRoot}' overlaps its source layout '{outputRoot}'.");

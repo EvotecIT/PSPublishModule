@@ -11,7 +11,7 @@ namespace PowerForge;
 
 internal sealed partial class PowerForgeReleaseService
 {
-    private const string NativePowerForgeArchiveSource = "NativePowerForgeArchive";
+    internal const string NativePowerForgeArchiveSource = "NativePowerForgeArchive";
 
     private static void SkipManagedBuildsCoveredByNativeArchives(
         PowerForgeToolReleasePlan toolPlan, IReadOnlyCollection<PowerForgeReleaseAssetEntry> nativeArchives)
@@ -157,7 +157,7 @@ internal sealed partial class PowerForgeReleaseService
             throw new InvalidDataException($"Native PowerForge archive entry '{entry.FullName}' lacks a valid signature from the configured publisher.");
     }
 
-    private static void StageNativePowerForgeArchive(
+    internal static void StageNativePowerForgeArchive(
         PowerForgeReleaseAssetEntry entry, string sourcePath, string destinationPath)
     {
         var temporaryPath = destinationPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -182,7 +182,7 @@ internal sealed partial class PowerForgeReleaseService
         }
     }
 
-    private static void VerifyNativePowerForgeStagingDigest(PowerForgeReleaseAssetEntry entry, string? digest)
+    internal static void VerifyNativePowerForgeStagingDigest(PowerForgeReleaseAssetEntry entry, string? digest)
     {
         if (digest is null || !string.Equals(entry.StagedSha256, digest, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"Staged native PowerForge archive differs from the validated archive: {entry.Path}");

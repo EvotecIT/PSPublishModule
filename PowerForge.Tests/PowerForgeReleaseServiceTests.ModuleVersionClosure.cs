@@ -31,7 +31,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             };
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     root,
                     plan,
                     new[] { scriptPath, unrelatedPath }));
@@ -85,7 +85,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 archiveRoot);
             string archivePath = Assert.Single(produced);
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(archivePath, plan, produced));
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(archivePath, plan, produced));
 
             Assert.Equal(Path.Combine(archiveRoot, "Company.Tools.zip"), archivePath);
             using (ZipArchive archive = ZipFile.OpenRead(archivePath))
@@ -219,7 +219,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             WritePackedModuleArchive(archivePath, "3.9.9");
             PowerForgeModuleReleasePlanSummary plan = CreatePackedModulePlan(root, archivePath, "4.0.0");
 
-            PowerForgeReleaseAssetEntry[] entries = PowerForgeReleaseService
+            PowerForgeReleaseAssetEntry[] entries = PowerForgeReleaseManifestWriter
                 .CreateModuleAssetEntries(root, plan, new[] { archivePath })
                 .ToArray();
 
@@ -242,7 +242,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             PowerForgeModuleReleasePlanSummary plan = CreatePackedModulePlan(root, archivePath, "4.0.0");
 
             PowerForgeReleaseAssetEntry entry = Assert.Single(
-                PowerForgeReleaseService.CreateModuleAssetEntries(
+                PowerForgeReleaseManifestWriter.CreateModuleAssetEntries(
                     archivePath,
                     plan,
                     new[] { archivePath }));

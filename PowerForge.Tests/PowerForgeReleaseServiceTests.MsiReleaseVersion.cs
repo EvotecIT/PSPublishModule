@@ -39,7 +39,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                     Category = DotNetPublishArtefactCategory.Bundle, Target = "App", Framework = "net10.0",
                     Runtime = runtime, Style = DotNetPublishStyle.PortableCompat, ZipPath = archive
                 };
-                var entry = Assert.Single(PowerForgeReleaseService.CreateDotNetArtefactEntries(artifact, plan, null));
+                var entry = Assert.Single(PowerForgeReleaseManifestWriter.CreateDotNetArtefactEntries(artifact, plan, null));
                 Assert.Equal(expectedVersion, entry.Version);
 
                 var store = new DotNetPublishStorePackageResult
@@ -47,7 +47,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                     Target = "App", Framework = "net10.0", Runtime = runtime,
                     Style = DotNetPublishStyle.PortableCompat, OutputFiles = [archive]
                 };
-                var storeEntry = Assert.Single(PowerForgeReleaseService.CreateDotNetStorePackageEntries(store, plan, null));
+                var storeEntry = Assert.Single(PowerForgeReleaseManifestWriter.CreateDotNetStorePackageEntries(store, plan, null));
                 Assert.Equal(expectedVersion, storeEntry.Version);
             }
 
@@ -154,7 +154,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 Style = DotNetPublishStyle.PortableCompat, ZipPath = archive
             };
 
-            var entry = Assert.Single(PowerForgeReleaseService.CreateDotNetArtefactEntries(artifact, plan, null));
+            var entry = Assert.Single(PowerForgeReleaseManifestWriter.CreateDotNetArtefactEntries(artifact, plan, null));
             Assert.Equal(expectedVersion, entry.Version);
         }
         finally

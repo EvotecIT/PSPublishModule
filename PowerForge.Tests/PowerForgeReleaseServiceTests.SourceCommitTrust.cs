@@ -265,16 +265,16 @@ public sealed partial class PowerForgeReleaseServiceTests
             Winget = new PowerForgeReleaseWingetOptions { Submit = true }
         };
         Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ValidateDraftWingetSubmission(spec, new PowerForgeReleaseRequest()));
-        PowerForgeReleaseService.ValidateDraftWingetSubmission(spec,
+            PowerForgeWingetReleaseOutputs.ValidateDraftWingetSubmission(spec, new PowerForgeReleaseRequest()));
+        PowerForgeWingetReleaseOutputs.ValidateDraftWingetSubmission(spec,
             new PowerForgeReleaseRequest { SubmitWinget = false });
         spec.Winget!.Submit = false;
         spec.Winget.Submission.Enabled = true;
         Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ValidateDraftWingetSubmission(spec, new PowerForgeReleaseRequest()));
+            PowerForgeWingetReleaseOutputs.ValidateDraftWingetSubmission(spec, new PowerForgeReleaseRequest()));
         spec.Winget = null;
         Assert.Throws<InvalidOperationException>(() =>
-            PowerForgeReleaseService.ValidateDraftWingetSubmission(spec,
+            PowerForgeWingetReleaseOutputs.ValidateDraftWingetSubmission(spec,
                 new PowerForgeReleaseRequest { SubmitWinget = true }));
     }
 
