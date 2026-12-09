@@ -28,7 +28,7 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             string profile = DotNetPublishPaths.ResolvePath(projectRoot, options.ProvisioningProfilePath!);
             DotNetPublishPaths.EnsurePathWithinRoot(projectRoot, profile, "Mac App Store provisioning profile");
-            var (exitCode, decoded, error) = RunProcess("/usr/bin/security", projectRoot, new[] { "cms", "-D", "-i", profile });
+            var (exitCode, decoded, error) = DotNetPublishProcessExecutor.RunProcess("/usr/bin/security", projectRoot, new[] { "cms", "-D", "-i", profile });
             if (exitCode != 0) throw new InvalidOperationException("Cannot decode the provisioning profile: " + error);
             ValidateMacStoreProvisioningProfile(options, XDocument.Parse(decoded));
             File.Copy(profile, Path.Combine(Path.GetDirectoryName(codeRoot)!, "embedded.provisionprofile"));
@@ -67,7 +67,7 @@ public sealed partial class DotNetPublishPipelineRunner
     {
         string profilePath = Path.Combine(appPath, "Contents", "embedded.provisionprofile");
         if (!File.Exists(profilePath)) return;
-        var (exitCode, decoded, error) = RunProcess("/usr/bin/security", workingDirectory, new[] { "cms", "-D", "-i", profilePath });
+        var (exitCode, decoded, error) = DotNetPublishProcessExecutor.RunProcess("/usr/bin/security", workingDirectory, new[] { "cms", "-D", "-i", profilePath });
         if (exitCode != 0) throw new InvalidOperationException("Cannot decode the embedded provisioning profile: " + error);
         var profile = XDocument.Parse(decoded);
         ValidateMacStoreProvisioningProfile(options, profile);
@@ -81,7 +81,7 @@ public sealed partial class DotNetPublishPipelineRunner
     {
         if (!Path.GetExtension(packagePath).Equals(".pkg", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Mac App Store installer OutputName must end in .pkg.");
-        var (_, output, error) = RunProcess("/usr/bin/codesign", workingDirectory,
+        var (_, output, error) = DotNetPublishProcessExecutor.RunProcess("/usr/bin/codesign", workingDirectory,
             new[] { "--display", "--verbose=4", appPath });
         string details = output + "\n" + error;
         if (!details.Split('\n').Any(line => line.Trim() == "TeamIdentifier=" + options.TeamId) ||
@@ -90,7 +90,7 @@ public sealed partial class DotNetPublishPipelineRunner
         ValidateMacStoreEmbeddedProfile(options, appPath, workingDirectory);
         RunRequiredMacTool("/usr/bin/productbuild", workingDirectory,
             new[] { "--sign", options.InstallerSigningIdentity!, "--component", appPath, "/Applications", packagePath });
-        var (exitCode, packageOutput, packageError) = RunProcess("/usr/sbin/pkgutil", workingDirectory,
+        var (exitCode, packageOutput, packageError) = DotNetPublishProcessExecutor.RunProcess("/usr/sbin/pkgutil", workingDirectory,
             new[] { "--check-signature", packagePath });
         string signature = packageOutput + "\n" + packageError;
         if (exitCode != 0 || !signature.Contains("(" + options.TeamId + ")") ||

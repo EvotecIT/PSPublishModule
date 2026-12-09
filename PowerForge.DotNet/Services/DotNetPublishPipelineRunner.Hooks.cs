@@ -63,8 +63,8 @@ public sealed partial class DotNetPublishPipelineRunner
             return;
         }
 
-        var stderrTail = TailLines(result.StdErr, maxLines: 40, maxChars: 4000);
-        var stdoutTail = TailLines(result.StdOut, maxLines: 40, maxChars: 4000);
+        var stderrTail = DotNetPublishProcessExecutor.TailLines(result.StdErr, maxLines: 40, maxChars: 4000);
+        var stdoutTail = DotNetPublishProcessExecutor.TailLines(result.StdOut, maxLines: 40, maxChars: 4000);
         var message = result.TimedOut
             ? $"Hook '{step.HookId}' timed out after {Math.Max(1, step.HookTimeoutSeconds)} seconds."
             : ExtractBestFailureLine(!string.IsNullOrWhiteSpace(stderrTail) ? stderrTail : stdoutTail);
@@ -250,7 +250,7 @@ public sealed partial class DotNetPublishPipelineRunner
             psi.Environment[entry.Key] = entry.Value ?? string.Empty;
 
 #if NET472
-        psi.Arguments = BuildWindowsArgumentString(args);
+        psi.Arguments = DotNetPublishProcessExecutor.BuildWindowsArgumentString(args);
 #else
         foreach (var arg in args ?? Array.Empty<string>())
             psi.ArgumentList.Add(arg);

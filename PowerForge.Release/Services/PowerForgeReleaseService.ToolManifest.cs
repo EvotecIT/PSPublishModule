@@ -153,7 +153,7 @@ internal sealed partial class PowerForgeReleaseService
             throw new InvalidOperationException("Verify signed Windows native PowerForge archives on a Windows host.");
         var path = Path.Combine(directory, entry.Name);
         entry.ExtractToFile(path, overwrite: true);
-        if (!DotNetPublishPipelineRunner.HasConfiguredPublisherSignature(path, sign))
+        if (!DotNetPublishSigner.HasConfiguredPublisherSignature(path, sign))
             throw new InvalidDataException($"Native PowerForge archive entry '{entry.FullName}' lacks a valid signature from the configured publisher.");
     }
 

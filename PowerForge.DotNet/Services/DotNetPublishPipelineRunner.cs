@@ -11,11 +11,8 @@ namespace PowerForge;
 public sealed partial class DotNetPublishPipelineRunner
 {
     private readonly ILogger _logger;
-    private readonly IProcessRunner _processRunner;
-    private readonly Func<string, bool> _hasAuthenticodeSignature;
-    private readonly Func<string, DotNetPublishSignOptions, bool> _signatureMatchesPublisher;
-    private readonly Func<byte[], DotNetPublishSignOptions, byte[]> _signPortableInventory;
-    private readonly Func<byte[], byte[], PowerForgePayloadInventorySignature> _verifyPortableInventory;
+    private readonly DotNetPublishProcessExecutor _processExecutor;
+    private readonly DotNetPublishSigner _signer;
     private readonly Func<string, DotNetPublishReleaseArtifactVerifier.AuthenticodeResult> _readAuthenticodeSignature;
     private readonly AsyncLocal<CancellationToken> _cancellationToken = new();
 
@@ -37,12 +34,22 @@ public sealed partial class DotNetPublishPipelineRunner
         Func<byte[], byte[], PowerForgePayloadInventorySignature>? verifyPortableInventory = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _processRunner = processRunner ?? throw new ArgumentNullException(nameof(processRunner));
-        _hasAuthenticodeSignature = hasAuthenticodeSignature ?? WindowsAuthenticodeSignatureInspector.HasSignature;
-        _signatureMatchesPublisher = signatureMatchesPublisher ?? SignatureMatchesPublisher;
-        _signPortableInventory = signPortableInventory ?? SignPortableInventory;
-        _verifyPortableInventory = verifyPortableInventory ?? PowerForgePortablePayloadInventoryCms.Verify;
+        _processExecutor = new DotNetPublishProcessExecutor(_logger, processRunner, _cancellationToken);
+        _signer = new DotNetPublishSigner(
+            _logger,
+            _processExecutor,
+            _cancellationToken,
+            HandlePolicy,
+            hasAuthenticodeSignature,
+            signPortableInventory,
+            signatureMatchesPublisher,
+            verifyPortableInventory);
         _readAuthenticodeSignature = readAuthenticodeSignature ?? DotNetPublishReleaseArtifactVerifier.VerifyAuthenticode;
     }
+
+    /// <summary>
+    /// Signs this runner's outputs; hosts use it to sign finalized tool outputs with the runner's policies.
+    /// </summary>
+    internal DotNetPublishSigner Signer => _signer;
 
 }

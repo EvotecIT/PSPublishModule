@@ -1,6 +1,8 @@
+using static PowerForge.DotNetPublishProcessExecutor;
+
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal sealed partial class DotNetPublishSigner
 {
     /// <summary>
     /// signtool writes its own errors to stderr, but the Azure Artifact Signing dlib reports through stdout,
@@ -16,7 +18,7 @@ public sealed partial class DotNetPublishPipelineRunner
     }
 
     /// <summary>
-    /// Like <see cref="HandlePolicy"/>, but a skipped signing failure is still reported as a warning: an unsigned
+    /// Like <see cref="DotNetPublishPipelineRunner.HandlePolicy"/>, but a skipped signing failure is still reported as a warning: an unsigned
     /// file must never ship silently.
     /// </summary>
     private void HandleSigningFailure(DotNetPublishPolicyMode policy, string message)
@@ -27,9 +29,6 @@ public sealed partial class DotNetPublishPipelineRunner
             return;
         }
 
-        HandlePolicy(policy, message);
+        _handlePolicy(policy, message);
     }
-
-    private static string FirstArgument(IReadOnlyList<string> args)
-        => args.Count > 0 && !string.IsNullOrWhiteSpace(args[0]) ? args[0] : "command";
 }

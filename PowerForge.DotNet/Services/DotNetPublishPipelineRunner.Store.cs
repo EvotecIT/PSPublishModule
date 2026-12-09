@@ -166,7 +166,7 @@ public sealed partial class DotNetPublishPipelineRunner
             $"Store package build starting for '{storePackageId}' ({target}, {framework}, {runtime}, {style.Value}) -> {Path.GetFileName(projectPath)} using {Path.GetFileName(buildExecutable)}");
 
         var preBuildFiles = storePackage.ClearOutput ? SnapshotStoreFiles(searchRoots) : null;
-        var result = RunCancellableProcess(
+        var result = _processExecutor.RunCancellableProcess(
             buildExecutable!,
             plan.ProjectRoot,
             args,
@@ -176,8 +176,8 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             var stderr = (result.StdErr ?? string.Empty).TrimEnd();
             var stdout = (result.StdOut ?? string.Empty).TrimEnd();
-            var stderrTail = TailLines(stderr, maxLines: 80, maxChars: 8000);
-            var stdoutTail = TailLines(stdout, maxLines: 80, maxChars: 8000);
+            var stderrTail = DotNetPublishProcessExecutor.TailLines(stderr, maxLines: 80, maxChars: 8000);
+            var stdoutTail = DotNetPublishProcessExecutor.TailLines(stdout, maxLines: 80, maxChars: 8000);
             var message = ExtractLastNonEmptyLine(!string.IsNullOrWhiteSpace(stderrTail) ? stderrTail : stdoutTail);
             if (string.IsNullOrWhiteSpace(message))
                 message = $"{Path.GetFileName(buildExecutable)} failed while building Store packaging project.";
@@ -480,7 +480,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (!File.Exists(vsWherePath))
                 return null;
 
-            var result = RunProcess(vsWherePath, Environment.CurrentDirectory, new[]
+            var result = DotNetPublishProcessExecutor.RunProcess(vsWherePath, Environment.CurrentDirectory, new[]
             {
                 "-latest",
                 "-prerelease",

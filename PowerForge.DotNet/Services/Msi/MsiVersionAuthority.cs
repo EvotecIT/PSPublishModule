@@ -87,7 +87,7 @@ internal static class MsiVersionAuthority
     {
         var refPrefix = BuildMsiGitTagRefPrefix(tagPrefix, authorityKey);
         ValidateMsiGitRef(projectRoot, refPrefix + "0.0.0");
-        var result = RunProcessCore(
+        var result = DotNetPublishProcessExecutor.RunProcessCore(
             "git",
             projectRoot,
             new[] { "ls-remote", "--refs", "--tags", remote, refPrefix + "*" },
@@ -168,7 +168,7 @@ internal static class MsiVersionAuthority
             $"owner={reservationOwner}{Environment.NewLine}" +
             $"source={head}{Environment.NewLine}" +
             $"createdUtc={timestamp:o}{Environment.NewLine}";
-        var reservationCommit = RunProcessCore(
+        var reservationCommit = DotNetPublishProcessExecutor.RunProcessCore(
             "git",
             workingDirectory,
             new[] { "commit-tree", emptyTree, "-m", reservationMessage },
@@ -183,7 +183,7 @@ internal static class MsiVersionAuthority
         }
 
         var objectId = reservationCommit.StdOut.Trim();
-        var push = RunProcessCore(
+        var push = DotNetPublishProcessExecutor.RunProcessCore(
             "git",
             workingDirectory,
             new[] { "push", "--porcelain", remote, $"{objectId}:{targetRef}" },
@@ -209,7 +209,7 @@ internal static class MsiVersionAuthority
 
         try
         {
-            var initialize = RunProcessCore(
+            var initialize = DotNetPublishProcessExecutor.RunProcessCore(
                 "git",
                 workingDirectory,
                 new[] { "read-tree", "--empty" },
@@ -218,7 +218,7 @@ internal static class MsiVersionAuthority
             if (initialize.ExitCode != 0 || initialize.TimedOut)
                 throw new InvalidOperationException("Unable to initialize an isolated MSI reservation tree.");
 
-            var tree = RunProcessCore(
+            var tree = DotNetPublishProcessExecutor.RunProcessCore(
                 "git",
                 workingDirectory,
                 new[] { "write-tree" },
@@ -238,7 +238,7 @@ internal static class MsiVersionAuthority
 
     private static void ValidateMsiGitRef(string workingDirectory, string gitRef)
     {
-        var result = RunProcessCore(
+        var result = DotNetPublishProcessExecutor.RunProcessCore(
             "git",
             workingDirectory,
             new[] { "check-ref-format", gitRef },
@@ -254,7 +254,7 @@ internal static class MsiVersionAuthority
 
     private static string RunRequiredGit(string workingDirectory, params string[] arguments)
     {
-        var result = RunProcessCore(
+        var result = DotNetPublishProcessExecutor.RunProcessCore(
             "git",
             workingDirectory,
             arguments,

@@ -195,7 +195,7 @@ public sealed partial class DotNetPublishPipelineRunner
         if (sign?.Enabled == true)
         {
             ValidateBundleSourceBeforeSigning(plan, outputDir, artefacts, bundleProvenanceSteps);
-            signedFilePaths = TrySignOutput(outputDir, sign, signingProgress);
+            signedFilePaths = _signer.TrySignOutput(outputDir, sign, signingProgress);
             primaryExecutable = ResolvePrimaryExecutable(outputDir, runtime, sourceTargetPlan!.ExecutableIdentities, recursive: true)
                 ?? throw new InvalidOperationException(
                     $"Signed bundle '{bundleId}' does not contain a primary executable matching the configured project identity.");
@@ -254,7 +254,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     includeCompleteOutput: bundle.Zip);
             inventory.BuildInputMode = DescribeBuildInputMode(plan);
             byte[] inventoryBytes = PowerForgePortablePayloadInventoryCms.Serialize(inventory);
-            byte[] signatureBytes = SignPortableInventoryWithProgress(
+            byte[] signatureBytes = _signer.SignPortableInventoryWithProgress(
                 inventoryBytes,
                 ResolvePortableInventorySigningOptions(signedFilePaths, sign),
                 signingProgress, bundle.Id);
@@ -615,7 +615,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (script.Sign is not null && script.Sign.Enabled)
             {
                 ValidateBundleSourceBeforeSigning(plan, outputDir, artefacts, provenanceSteps);
-                _ = TrySignFiles(new[] { outputPath }, outputDir, script.Sign, scope: $"bundle '{bundle.Id}' generated scripts", signingProgress);
+                _ = _signer.TrySignFiles(new[] { outputPath }, outputDir, script.Sign, scope: $"bundle '{bundle.Id}' generated scripts", signingProgress);
             }
         }
     }
@@ -727,8 +727,8 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             var stderr = (result.StdErr ?? string.Empty).TrimEnd();
             var stdout = (result.StdOut ?? string.Empty).TrimEnd();
-            var stderrTail = TailLines(stderr, maxLines: 80, maxChars: 8000);
-            var stdoutTail = TailLines(stdout, maxLines: 80, maxChars: 8000);
+            var stderrTail = DotNetPublishProcessExecutor.TailLines(stderr, maxLines: 80, maxChars: 8000);
+            var stdoutTail = DotNetPublishProcessExecutor.TailLines(stdout, maxLines: 80, maxChars: 8000);
             var message = ExtractLastNonEmptyLine(!string.IsNullOrWhiteSpace(stderrTail) ? stderrTail : stdoutTail);
             if (string.IsNullOrWhiteSpace(message))
                 message = $"PowerShell script failed: {scriptPath}";
@@ -765,7 +765,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var patterns = NormalizeBundleSignPatterns(bundle.PostProcess?.SignPatterns, sign);
         var targets = FindBundleSignTargets(outputDir, patterns);
         ValidateBundleSourceBeforeSigning(plan, outputDir, artefacts, provenanceSteps);
-        var signed = TrySignFiles(
+        var signed = _signer.TrySignFiles(
             targets,
             outputDir,
             sign,
