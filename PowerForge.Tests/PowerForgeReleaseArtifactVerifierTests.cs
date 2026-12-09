@@ -615,7 +615,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifierTests
         {
             DotNetPublishConfiguredSpec configured =
                 DotNetPublishReleaseArtifactVerifier.ReadConfiguredPublishSpecWithInputs(ConfigurationPath);
-            DotNetPublishSpec resolved = DotNetPublishPipelineRunner.ResolveProfile(configured.Configuration);
+            DotNetPublishSpec resolved = DotNetPublishPlanner.ResolveProfile(configured.Configuration);
             DotNetPublishTarget target = Assert.Single(resolved.Targets);
             DotNetPublishBundle? bundle = string.IsNullOrWhiteSpace(bundleId)
                 ? null
@@ -627,7 +627,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifierTests
                 target.Publish.Sign,
                 target.Publish.SignOverrides,
                 $"Target '{target.Name}'") ?? new DotNetPublishSignOptions();
-            return DotNetPublishPipelineRunner.ComputePortableConfigurationPolicySha256(
+            return DotNetPublishPlanner.ComputePortableConfigurationPolicySha256(
                 target.Name,
                 target.Kind,
                 bundleId,
@@ -1049,7 +1049,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifierTests
             }));
             DotNetPublishConfiguredSpec configured =
                 DotNetPublishReleaseArtifactVerifier.ReadConfiguredPublishSpecWithInputs(ConfigurationPath);
-            DotNetPublishSpec resolved = DotNetPublishPipelineRunner.ResolveProfile(configured.Configuration);
+            DotNetPublishSpec resolved = DotNetPublishPlanner.ResolveProfile(configured.Configuration);
             DotNetPublishTarget target = Assert.Single(resolved.Targets);
             DotNetPublishSignOptions sign = DotNetPublishSigningProfileResolver.ResolveConfiguredSignOptions(
                 resolved.SigningProfiles,
@@ -1057,7 +1057,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifierTests
                 sign: null,
                 target.Publish!.SignOverrides,
                 $"Target '{target.Name}'")!;
-            string policySha256 = DotNetPublishPipelineRunner.ComputePortableConfigurationPolicySha256(
+            string policySha256 = DotNetPublishPlanner.ComputePortableConfigurationPolicySha256(
                 target.Name,
                 target.Kind,
                 bundleId: null,

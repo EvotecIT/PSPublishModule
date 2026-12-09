@@ -108,7 +108,7 @@ public sealed class DotNetPublishPreparationServiceTests
         var originalAgent = spec.Targets[1];
         DotNetPublishSigningProfileResolver.DisableSelectedTargetSigning(spec);
 
-        var selected = DotNetPublishPipelineRunner.ResolveProfile(spec);
+        var selected = DotNetPublishPlanner.ResolveProfile(spec);
         Assert.Empty(selected.Bundles);
         Assert.False(Assert.Single(selected.Targets).Publish.Sign!.Enabled);
         Assert.False(spec.Targets[0].Publish.Sign!.Enabled);

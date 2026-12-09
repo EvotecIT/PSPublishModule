@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 
 using static PowerForge.DotNetPublishPipelineRunner;
+using static PowerForge.DotNetPublishPlanner;
 
 namespace PowerForge;
 

@@ -450,7 +450,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
         DotNetPublishSpec configuration = configured.Configuration;
         if (!string.IsNullOrWhiteSpace(request.Profile))
             configuration.Profile = request.Profile!.Trim();
-        configuration = DotNetPublishPipelineRunner.ResolveProfile(configuration);
+        configuration = DotNetPublishPlanner.ResolveProfile(configuration);
         string targetName = string.IsNullOrWhiteSpace(request.Target) ? artifactId : request.Target!.Trim();
         DotNetPublishTarget[] targets = (configuration.Targets ?? Array.Empty<DotNetPublishTarget>())
             .Where(target => string.Equals(target.Name, targetName, StringComparison.OrdinalIgnoreCase))
@@ -504,7 +504,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
         if (sign is null || !sign.Enabled)
             throw Invalid("PowerForge portable signing must be enabled for a release artifact.");
         string configurationPolicySha256 =
-            DotNetPublishPipelineRunner.ComputePortableConfigurationPolicySha256(
+            DotNetPublishPlanner.ComputePortableConfigurationPolicySha256(
                 target.Name,
                 target.Kind,
                 bundle?.Id,
@@ -579,7 +579,7 @@ public sealed partial class PowerForgeReleaseArtifactVerifier
         string runtime = ReadString(entry, "Runtime");
         string style = ReadString(entry, "Style");
         DotNetPublishTargetCombination[] combinations;
-        try { combinations = DotNetPublishPipelineRunner.ResolveTargetCombinations(target, configuration); }
+        try { combinations = DotNetPublishPlanner.ResolveTargetCombinations(target, configuration); }
         catch (ArgumentException ex) { throw Invalid(ex.Message); }
         if (!combinations.Any(combo =>
             string.Equals(combo.Framework, framework, StringComparison.OrdinalIgnoreCase) &&

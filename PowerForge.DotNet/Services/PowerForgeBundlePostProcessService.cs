@@ -226,11 +226,11 @@ public sealed class PowerForgeBundlePostProcessService
 
     private static bool PatternMatches(string relativePath, string pattern)
     {
-        if (DotNetPublishPipelineRunner.WildcardMatch(relativePath, pattern))
+        if (DotNetPublishPlanner.WildcardMatch(relativePath, pattern))
             return true;
 
         if (pattern.StartsWith("**/", StringComparison.Ordinal))
-            return DotNetPublishPipelineRunner.WildcardMatch(relativePath, pattern.Substring("**/".Length));
+            return DotNetPublishPlanner.WildcardMatch(relativePath, pattern.Substring("**/".Length));
 
         return false;
     }

@@ -126,7 +126,7 @@ internal sealed class DotNetPublishPreparationService
             var allTargetNames = new HashSet<string>(
                 knownTargets.Where(target => !string.IsNullOrWhiteSpace(target.Name)).Select(target => target.Name.Trim()),
                 StringComparer.OrdinalIgnoreCase);
-            DotNetPublishPipelineRunner.ValidateAdditionalPublishTargetNames(
+            DotNetPublishPlanner.ValidateAdditionalPublishTargetNames(
                 spec.Installers,
                 allTargetNames,
                 nameof(spec));
@@ -175,7 +175,7 @@ internal sealed class DotNetPublishPreparationService
                             || selected.Contains(i.PrepareFromTarget.Trim())))
                     .ToArray();
                 foreach (var installer in spec.Installers)
-                    DotNetPublishPipelineRunner.RetainSelectedAdditionalPublishTargets(installer.Versioning, selected);
+                    DotNetPublishPlanner.RetainSelectedAdditionalPublishTargets(installer.Versioning, selected);
             }
 
             if (spec.Bundles is { Length: > 0 })
