@@ -14,6 +14,7 @@ public sealed partial class DotNetPublishPipelineRunner
     private readonly DotNetPublishProcessExecutor _processExecutor;
     private readonly DotNetPublishSigner _signer;
     private readonly DotNetServicePackager _servicePackager;
+    private readonly MsiInstallerBuilder _msiBuilder;
     private readonly Func<string, DotNetPublishReleaseArtifactVerifier.AuthenticodeResult> _readAuthenticodeSignature;
     private readonly AsyncLocal<CancellationToken> _cancellationToken = new();
 
@@ -46,6 +47,7 @@ public sealed partial class DotNetPublishPipelineRunner
             signatureMatchesPublisher,
             verifyPortableInventory);
         _servicePackager = new DotNetServicePackager(_logger, HandlePolicy);
+        _msiBuilder = new MsiInstallerBuilder(_logger, _processExecutor, _signer, HandlePolicy);
         _readAuthenticodeSignature = readAuthenticodeSignature ?? DotNetPublishReleaseArtifactVerifier.VerifyAuthenticode;
     }
 
@@ -58,5 +60,10 @@ public sealed partial class DotNetPublishPipelineRunner
     /// Generates service packages and runs the service lifecycle with this runner's failure policies.
     /// </summary>
     internal DotNetServicePackager ServicePackager => _servicePackager;
+
+    /// <summary>
+    /// Prepares, builds and signs MSI installers with this runner's process executor, signer and failure policies.
+    /// </summary>
+    internal MsiInstallerBuilder MsiBuilder => _msiBuilder;
 
 }

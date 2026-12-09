@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using Xunit;
 
 namespace PowerForge.Tests;
@@ -206,10 +205,7 @@ public sealed class DotNetPublishPipelineRunnerMsiPrepareTests
             };
 
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("PrepareMsiPackage", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(method);
-
-            var result = method!.Invoke(runner, new object[] { plan, artefacts, step }) as DotNetPublishMsiPrepareResult;
+            var result = runner.MsiBuilder.PrepareMsiPackage(plan, artefacts, step);
             Assert.NotNull(result);
             Assert.Equal("svc.msi", result!.InstallerId);
             Assert.Equal(Path.GetFullPath(stagingPath), Path.GetFullPath(result.StagingDir));
@@ -281,10 +277,7 @@ public sealed class DotNetPublishPipelineRunnerMsiPrepareTests
             };
 
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("PrepareMsiPackage", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(method);
-
-            var result = method!.Invoke(runner, new object[] { plan, artefacts, step }) as DotNetPublishMsiPrepareResult;
+            var result = runner.MsiBuilder.PrepareMsiPackage(plan, artefacts, step);
             Assert.NotNull(result);
             Assert.Equal(Path.GetFullPath(harvestPath), Path.GetFullPath(result!.HarvestPath!));
             Assert.Equal("INSTALLFOLDER", result.HarvestDirectoryRefId);
@@ -368,10 +361,7 @@ public sealed class DotNetPublishPipelineRunnerMsiPrepareTests
             };
 
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("PrepareMsiPackage", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(method);
-
-            var result = method!.Invoke(runner, new object[] { plan, artefacts, step }) as DotNetPublishMsiPrepareResult;
+            var result = runner.MsiBuilder.PrepareMsiPackage(plan, artefacts, step);
             Assert.NotNull(result);
 
             var wxs = File.ReadAllText(result!.HarvestPath!);

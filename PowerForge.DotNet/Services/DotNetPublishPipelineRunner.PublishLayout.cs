@@ -223,7 +223,7 @@ public sealed partial class DotNetPublishPipelineRunner
         }
     }
 
-    private static (int Files, long TotalBytes, string? ExePath, long? ExeBytes) SummarizeDirectory(string dir, string rid)
+    internal static (int Files, long TotalBytes, string? ExePath, long? ExeBytes) SummarizeDirectory(string dir, string rid)
     {
         try
         {

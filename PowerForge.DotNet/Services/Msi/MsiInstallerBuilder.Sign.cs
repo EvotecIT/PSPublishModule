@@ -3,11 +3,13 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 
+using static PowerForge.DotNetPublishPipelineRunner;
+
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal sealed partial class MsiInstallerBuilder
 {
-    private void SignMsiPackage(
+    internal void SignMsiPackage(
         DotNetPublishPlan plan,
         IList<DotNetPublishMsiBuildResult> msiBuilds,
         DotNetPublishStep step,

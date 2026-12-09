@@ -5,11 +5,13 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
+using static PowerForge.DotNetPublishPipelineRunner;
+
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal sealed partial class MsiInstallerBuilder
 {
-    private DotNetPublishMsiBuildResult BuildMsiPackage(
+    internal DotNetPublishMsiBuildResult BuildMsiPackage(
         DotNetPublishPlan plan,
         IReadOnlyList<DotNetPublishMsiPrepareResult> prepares,
         DotNetPublishStep step,
@@ -206,7 +208,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return metadata.ToArray();
     }
 
-    private string ResolveOrPrepareInstallerProjectPath(
+    internal string ResolveOrPrepareInstallerProjectPath(
         DotNetPublishPlan plan,
         DotNetPublishStep step,
         DotNetPublishInstallerPlan? installer,
@@ -311,7 +313,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return path;
     }
 
-    private static string ResolveGeneratedInstallerOutputDirectory(
+    internal static string ResolveGeneratedInstallerOutputDirectory(
         DotNetPublishPlan plan,
         string installerId,
         DotNetPublishStep step,
@@ -554,7 +556,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return map;
     }
 
-    private static string[] FindChangedMsiOutputs(
+    internal static string[] FindChangedMsiOutputs(
         string root,
         IReadOnlyDictionary<string, DateTime> before,
         bool skipBinDirectoryFilter = false)
@@ -663,7 +665,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return resolved;
     }
 
-    private MsiClientLicenseResolution ResolveInstallerClientLicense(
+    internal MsiClientLicenseResolution ResolveInstallerClientLicense(
         DotNetPublishPlan plan,
         DotNetPublishInstallerPlan? installer,
         DotNetPublishStep step)
@@ -704,13 +706,13 @@ public sealed partial class DotNetPublishPipelineRunner
         if (File.Exists(resolvedPath))
             return new MsiClientLicenseResolution(resolvedPath, propertyName, clientId);
 
-        HandlePolicy(
+        _handlePolicy(
             options.OnMissingFile,
             $"Installer '{installer.Id}' client license file was not found: {resolvedPath}.");
         return MsiClientLicenseResolution.None();
     }
 
-    private sealed class MsiClientLicenseResolution
+    internal sealed class MsiClientLicenseResolution
     {
         public string? Path { get; }
         public string? PropertyName { get; }

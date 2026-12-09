@@ -239,13 +239,13 @@ public sealed partial class DotNetPublishPipelineRunner
                             _servicePackager.RunServiceLifecycleStep(plan, artefacts, step);
                             break;
                         case DotNetPublishStepKind.MsiPrepare:
-                            msiPrepares.Add(PrepareMsiPackage(plan, artefacts, step));
+                            msiPrepares.Add(_msiBuilder.PrepareMsiPackage(plan, artefacts, step));
                             break;
                         case DotNetPublishStepKind.MsiBuild:
-                            msiBuilds.Add(BuildMsiPackage(plan, msiPrepares, step, msiReservationOwner));
+                            msiBuilds.Add(_msiBuilder.BuildMsiPackage(plan, msiPrepares, step, msiReservationOwner));
                             break;
                         case DotNetPublishStepKind.MsiSign:
-                            SignMsiPackage(
+                            _msiBuilder.SignMsiPackage(
                                 plan, msiBuilds, step,
                                 cleanTrackedGeneratedProvenanceState, msiReservationOwner,
                                 detail => DotNetPublishSigner.ReportSigningProgress(progress, step, detail));

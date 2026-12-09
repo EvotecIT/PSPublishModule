@@ -1091,7 +1091,7 @@ public sealed class DotNetPublishPipelineRunnerBundleTests
         DotNetPublishStep step)
     {
         var runner = new DotNetPublishPipelineRunner(new NullLogger());
-        var result = runner.PrepareMsiPackage(plan, artefacts, step);
+        var result = runner.MsiBuilder.PrepareMsiPackage(plan, artefacts, step);
         Assert.NotNull(result);
         return result!;
     }
