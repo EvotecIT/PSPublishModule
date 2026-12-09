@@ -130,7 +130,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
         };
 
-        Assert.False(PowerForgeReleaseService.ShouldPublishVirusTotalMonitor(
+        Assert.False(VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitor(
             spec,
             new PowerForgeReleaseRequest { ModuleRunMode = ConfigurationGateMode.Build },
             explicitAppleAction: false,
@@ -138,7 +138,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             runPackages: false,
             runTools: false,
             publishUnifiedGitHub: false));
-        Assert.False(PowerForgeReleaseService.ShouldPublishVirusTotalMonitor(
+        Assert.False(VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitor(
             spec,
             new PowerForgeReleaseRequest { ModuleRunMode = ConfigurationGateMode.Publish },
             explicitAppleAction: true,
@@ -146,7 +146,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             runPackages: false,
             runTools: false,
             publishUnifiedGitHub: false));
-        Assert.True(PowerForgeReleaseService.ShouldPublishVirusTotalMonitor(
+        Assert.True(VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitor(
             spec,
             new PowerForgeReleaseRequest { ModuleRunMode = ConfigurationGateMode.Publish },
             explicitAppleAction: false,
@@ -164,7 +164,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 ArtifactKinds = [VirusTotalArtifactKind.MsiPackage]
             }
         };
-        Assert.True(PowerForgeReleaseService.ShouldPublishVirusTotalMonitor(
+        Assert.True(VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitor(
             wingetSpec,
             new PowerForgeReleaseRequest(),
             explicitAppleAction: false,
@@ -172,7 +172,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             runPackages: false,
             runTools: true,
             publishUnifiedGitHub: false));
-        Assert.False(PowerForgeReleaseService.ShouldPublishVirusTotalMonitor(
+        Assert.False(VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitor(
             wingetSpec,
             new PowerForgeReleaseRequest { SubmitWinget = false },
             explicitAppleAction: false,
@@ -180,7 +180,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             runPackages: false,
             runTools: true,
             publishUnifiedGitHub: false));
-        Assert.False(PowerForgeReleaseService.ShouldPublishVirusTotalMonitor(
+        Assert.False(VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitor(
             wingetSpec,
             new PowerForgeReleaseRequest(),
             explicitAppleAction: false,
@@ -188,7 +188,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             runPackages: false,
             runTools: false,
             publishUnifiedGitHub: false));
-        Assert.False(PowerForgeReleaseService.ShouldPublishVirusTotalMonitor(
+        Assert.False(VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitor(
             wingetSpec,
             new PowerForgeReleaseRequest(),
             explicitAppleAction: false,
@@ -197,7 +197,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             runTools: false,
             publishUnifiedGitHub: true));
 
-        Assert.False(PowerForgeReleaseService.ShouldCaptureVirusTotalModuleArtifactProvenance(
+        Assert.False(VirusTotalReleaseMonitor.ShouldCaptureVirusTotalModuleArtifactProvenance(
             spec,
             new PowerForgeReleaseRequest
             {
@@ -205,7 +205,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 PublishNuget = true
             },
             runModule: true));
-        Assert.True(PowerForgeReleaseService.ShouldCaptureVirusTotalModuleArtifactProvenance(
+        Assert.True(VirusTotalReleaseMonitor.ShouldCaptureVirusTotalModuleArtifactProvenance(
             spec,
             new PowerForgeReleaseRequest
             {
@@ -213,7 +213,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 CaptureModuleArtifactProvenance = true
             },
             runModule: true));
-        Assert.True(PowerForgeReleaseService.ShouldCaptureVirusTotalModuleArtifactProvenance(
+        Assert.True(VirusTotalReleaseMonitor.ShouldCaptureVirusTotalModuleArtifactProvenance(
             spec,
             new PowerForgeReleaseRequest { ModuleRunMode = ConfigurationGateMode.Publish },
             runModule: true));

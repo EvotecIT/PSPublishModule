@@ -81,7 +81,7 @@ internal sealed partial class PowerForgeReleaseService
     private readonly Action<TimeSpan> _delay;
     private readonly AppleReleaseArtifactService _appleArtifactService;
     private readonly AppleReleaseReceiptStore _appleReceiptStore;
-    private readonly Func<VirusTotalMonitorPublishRequest, CancellationToken, VirusTotalMonitorPublishResult> _publishVirusTotalMonitor;
+    private readonly VirusTotalReleaseMonitor _virusTotalMonitor;
 
     /// <summary>
     /// Creates a new unified release service.
@@ -246,11 +246,13 @@ internal sealed partial class PowerForgeReleaseService
                 .ExecuteBuildAsync(moduleRequest, cancellationToken)
                 .GetAwaiter()
                 .GetResult());
-        _publishVirusTotalMonitor = publishVirusTotalMonitor
+        _virusTotalMonitor = new VirusTotalReleaseMonitor(
+            _logger,
+            publishVirusTotalMonitor
             ?? ((publishRequest, cancellationToken) => new VirusTotalMonitorPublisher()
                 .PublishAsync(publishRequest, cancellationToken)
                 .GetAwaiter()
-                .GetResult());
+                .GetResult()));
         _runReleaseValidation = runReleaseValidation
             ?? ((action, context, configurationDirectory, cancellationToken) =>
                 new PowerForgeReleaseValidationService(_logger).Run(
@@ -318,7 +320,7 @@ internal sealed partial class PowerForgeReleaseService
         var explicitAppleAction = request.AppleAction != PowerForgeAppleReleaseAction.Configured;
         var configDirectory = Path.GetDirectoryName(configPath) ?? Directory.GetCurrentDirectory();
         ValidateReleaseValidationConfiguration(spec.Validation, spec.Outputs, request, configDirectory);
-        ValidateVirusTotalConfiguration(spec.VirusTotal);
+        VirusTotalReleaseMonitor.ValidateVirusTotalConfiguration(spec.VirusTotal);
         var selectedToolOutputs = ResolveSelectedToolOutputs(request);
         var selectedTargets = NormalizeStrings(request.Targets);
         var runModule = !explicitAppleAction &&
@@ -438,7 +440,7 @@ internal sealed partial class PowerForgeReleaseService
         if (willRunTools)
             ApplyToolRequestOverrides(spec.Tools!, request, configurationOverride);
 
-        var publishVirusTotalMonitor = ShouldPublishVirusTotalMonitor(
+        var publishVirusTotalMonitor = VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitor(
             spec,
             request,
             explicitAppleAction,
@@ -446,22 +448,22 @@ internal sealed partial class PowerForgeReleaseService
             runPackages,
             willRunTools,
             publishUnifiedGitHub);
-        var virusTotalApiKey = ResolveVirusTotalApiKeyForExecution(
+        var virusTotalApiKey = VirusTotalReleaseMonitor.ResolveVirusTotalApiKeyForExecution(
             spec.VirusTotal,
             configDirectory,
             planOrValidation: !publishVirusTotalMonitor);
         if (publishVirusTotalMonitor)
         {
-            var virusTotalProject = ResolveVirusTotalProjectName(
+            var virusTotalProject = VirusTotalReleaseMonitor.ResolveVirusTotalProjectName(
                 spec,
                 spec.VirusTotal!,
                 configDirectory);
-            using (AcquireVirusTotalReceiptLock(spec.VirusTotal!, configDirectory))
-                EnsureVirusTotalReceiptWritable(spec.VirusTotal!, configDirectory, virusTotalProject);
+            using (VirusTotalReleaseMonitor.AcquireVirusTotalReceiptLock(spec.VirusTotal!, configDirectory))
+                VirusTotalReleaseMonitor.EnsureVirusTotalReceiptWritable(spec.VirusTotal!, configDirectory, virusTotalProject);
         }
         var captureModuleArtifactProvenance =
             !request.PlanOnly && !request.ValidateOnly &&
-            (ShouldCaptureVirusTotalModuleArtifactProvenance(spec, request, runModule) ||
+            (VirusTotalReleaseMonitor.ShouldCaptureVirusTotalModuleArtifactProvenance(spec, request, runModule) ||
              runModule && (spec.Module?.IncludesPackages == true || publishUnifiedGitHub ||
                            !string.IsNullOrWhiteSpace(request.StageRoot ?? spec.Outputs?.Staging?.RootPath)));
 
@@ -1258,7 +1260,7 @@ internal sealed partial class PowerForgeReleaseService
                 }
 
                 ValidatePostBuildSourceState(request);
-                if (!TryPublishVirusTotalMonitor(spec, request, configDirectory, result, sharedReleaseVersion, virusTotalApiKey))
+                if (!_virusTotalMonitor.TryPublishVirusTotalMonitor(spec, request, configDirectory, result, sharedReleaseVersion, virusTotalApiKey))
                     return result;
             }
         }
@@ -1368,11 +1370,11 @@ internal sealed partial class PowerForgeReleaseService
         BindBuiltDotNetSourceCommit(
             spec, builtResult, request.EffectiveConfigurationPath ?? configPath,
             ResolveAuthorizedPublicReleaseModuleDirectory(spec, request, configPath), request.GuardedReceiptPath);
-        var publishVirusTotalMonitor = ShouldPublishVirusTotalMonitorFromCheckpoint(
+        var publishVirusTotalMonitor = VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitorFromCheckpoint(
             spec,
             builtResult,
             request.ModulePublisherActive);
-        var virusTotalApiKey = PrepareVirusTotalPublishPreflight(
+        var virusTotalApiKey = VirusTotalReleaseMonitor.PrepareVirusTotalPublishPreflight(
             spec,
             configPath,
             builtResult,
@@ -1529,7 +1531,7 @@ internal sealed partial class PowerForgeReleaseService
                 return builtResult;
             }
             ValidatePostBuildSourceState(request);
-            if (!TryPublishVirusTotalMonitor(
+            if (!_virusTotalMonitor.TryPublishVirusTotalMonitor(
                     spec,
                     request,
                     configDirectory,
@@ -1935,7 +1937,7 @@ internal sealed partial class PowerForgeReleaseService
             .ToArray();
     }
 
-    private static ConfigurationGateMode ResolveModuleRunMode(
+    internal static ConfigurationGateMode ResolveModuleRunMode(
         PowerForgeModuleReleaseOptions options,
         PowerForgeReleaseRequest request,
         bool packagePublishingRequested)
@@ -5163,7 +5165,7 @@ internal sealed partial class PowerForgeReleaseService
         return (owner, repository, token, null);
     }
 
-    private static string? FirstNonEmpty(params string?[] values)
+    internal static string? FirstNonEmpty(params string?[] values)
     {
         foreach (var value in values)
         {
@@ -5174,7 +5176,7 @@ internal sealed partial class PowerForgeReleaseService
         return null;
     }
 
-    private static string? ResolveSecret(string? directValue, string? filePath, string? envName, string configDirectory)
+    internal static string? ResolveSecret(string? directValue, string? filePath, string? envName, string configDirectory)
     {
         if (!string.IsNullOrWhiteSpace(directValue))
             return directValue!.Trim();

@@ -375,7 +375,7 @@ internal sealed partial class PowerForgeReleaseService
             : version + "-" + preReleaseTag;
     }
 
-    private static string? ResolveUniqueAssetVersion(IEnumerable<PowerForgeReleaseAssetEntry> entries)
+    internal static string? ResolveUniqueAssetVersion(IEnumerable<PowerForgeReleaseAssetEntry> entries)
     {
         var versions = entries
             .Select(entry => NormalizeReleaseVersion(entry.Version))
@@ -385,7 +385,7 @@ internal sealed partial class PowerForgeReleaseService
         return versions.Length == 1 ? versions[0] : null;
     }
 
-    private static string? NormalizeReleaseVersion(string? value)
+    internal static string? NormalizeReleaseVersion(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
             return null;
