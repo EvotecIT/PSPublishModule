@@ -8,9 +8,12 @@ using System.Text.Json;
 
 namespace PowerForge;
 
-public sealed partial class ModulePipelineRunner
+/// <summary>
+/// Path, text and script helpers shared by the module pipeline.
+/// </summary>
+internal static class ModulePipelinePaths
 {
-    private static PowerShellRunResult RunScript(IPowerShellRunner runner, string scriptText, IReadOnlyList<string> args, TimeSpan timeout, bool preferPwsh = true)
+    internal static PowerShellRunResult RunScript(IPowerShellRunner runner, string scriptText, IReadOnlyList<string> args, TimeSpan timeout, bool preferPwsh = true)
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "PowerForge", "modulepipeline");
         Directory.CreateDirectory(tempDir);
@@ -26,10 +29,10 @@ public sealed partial class ModulePipelineRunner
         }
     }
 
-    private static IEnumerable<string> SplitLines(string? text)
+    internal static IEnumerable<string> SplitLines(string? text)
         => (text ?? string.Empty).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
 
-    private static string BuildArtefactsReportPath(string projectRoot, string? reportFileName, string fallbackFileName)
+    internal static string BuildArtefactsReportPath(string projectRoot, string? reportFileName, string fallbackFileName)
     {
         var name = string.IsNullOrWhiteSpace(reportFileName) ? fallbackFileName : reportFileName!.Trim();
         var artefacts = Path.Combine(projectRoot, "Artefacts");
@@ -37,7 +40,7 @@ public sealed partial class ModulePipelineRunner
         return Path.GetFullPath(Path.Combine(artefacts, name));
     }
 
-    private static string? AddFileNameSuffix(string? fileName, string suffix)
+    internal static string? AddFileNameSuffix(string? fileName, string suffix)
     {
         if (string.IsNullOrWhiteSpace(fileName)) return null;
 
@@ -52,7 +55,7 @@ public sealed partial class ModulePipelineRunner
         return baseName + "." + trimmedSuffix + ext;
     }
 
-    private static string[] MergeExcludeDirectories(IEnumerable<string>? primary, IEnumerable<string>? extra)
+    internal static string[] MergeExcludeDirectories(IEnumerable<string>? primary, IEnumerable<string>? extra)
     {
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in (primary ?? Array.Empty<string>()))
@@ -62,7 +65,7 @@ public sealed partial class ModulePipelineRunner
         return set.ToArray();
     }
 
-    private static void ValidateDeliveryPathConflicts(
+    internal static void ValidateDeliveryPathConflicts(
         string projectRoot,
         string moduleName,
         string moduleVersion,
@@ -89,7 +92,7 @@ public sealed partial class ModulePipelineRunner
             string.Join(Environment.NewLine, conflicts.Select(static message => "- " + message)));
     }
 
-    private static void ValidateSignedScriptArtefactLayouts(
+    internal static void ValidateSignedScriptArtefactLayouts(
         bool signModule,
         string projectRoot,
         string moduleName,
@@ -279,20 +282,116 @@ public sealed partial class ModulePipelineRunner
             .ToArray();
     }
 
-    private static bool DoPathsOverlap(string pathA, string pathB)
+    internal static bool DoPathsOverlap(string pathA, string pathB)
     {
         var comparison = GetPathComparison(pathA, pathB);
         return PathContainment.IsWithin(pathA, pathB, comparison: comparison) ||
                PathContainment.IsWithin(pathB, pathA, comparison: comparison);
     }
 
-    private static bool IsSameOrChildPath(string rootPath, string candidatePath)
+    internal static bool IsSameOrChildPath(string rootPath, string candidatePath)
         => PathContainment.IsWithin(rootPath, candidatePath, comparison: GetPathComparison(rootPath, candidatePath));
 
-    private static StringComparison GetPathComparison(string pathA, string pathB)
+    internal static StringComparison GetPathComparison(string pathA, string pathB)
         => PathComparison.ForPath(pathA) == StringComparison.OrdinalIgnoreCase ||
            PathComparison.ForPath(pathB) == StringComparison.OrdinalIgnoreCase
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
+    internal static string GetRelativePathFromDirectory(string root, string path)
+    {
+        if (SamePath(root, path))
+            return ".";
+
+        var rootUri = new Uri(EnsureTrailingSeparator(root));
+        var pathUri = new Uri(path);
+        var relative = Uri.UnescapeDataString(rootUri.MakeRelativeUri(pathUri).ToString())
+            .Replace('/', Path.DirectorySeparatorChar);
+
+        return string.IsNullOrWhiteSpace(relative) ? "." : relative;
+    }
+
+    private static string EnsureTrailingSeparator(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return path;
+
+        return path.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ||
+               path.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+            ? path
+            : path + Path.DirectorySeparatorChar;
+    }
+
+    internal static void RemoveEmptyDirectories(string root)
+    {
+        if (!Directory.Exists(root))
+            return;
+
+        foreach (var directory in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories)
+                     .OrderByDescending(static path => path.Length))
+        {
+            if (Directory.EnumerateFileSystemEntries(directory).Any())
+                continue;
+
+            Directory.Delete(directory);
+        }
+    }
+
+    internal static bool SamePath(string left, string right)
+        => string.Equals(
+            Path.GetFullPath(left).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            Path.GetFullPath(right).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            StringComparison.OrdinalIgnoreCase);
+
+    internal static string GetRelativePath(string root, string file)
+    {
+        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var fullFile = Path.GetFullPath(file);
+        var prefix = fullRoot + Path.DirectorySeparatorChar;
+
+        return fullFile.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? fullFile.Substring(prefix.Length)
+            : Path.GetFileName(fullFile) ?? fullFile;
+    }
+
+    internal static string ResolvePath(string baseDir, string path, bool optional = false)
+    {
+        var p = (path ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(p)) return optional ? string.Empty : Path.GetFullPath(baseDir);
+        if (Path.IsPathRooted(p)) return Path.GetFullPath(p);
+        return Path.GetFullPath(Path.Combine(baseDir, p));
+    }
+
+    internal static void DirectoryCopy(string sourceDir, string destDir)
+    {
+        var source = Path.GetFullPath(sourceDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var dest = Path.GetFullPath(destDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        if (!Directory.Exists(source))
+            throw new DirectoryNotFoundException($"Source directory not found: {source}");
+
+        Directory.CreateDirectory(dest);
+
+        var sourcePrefix = source + Path.DirectorySeparatorChar;
+        foreach (var dir in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+        {
+            var full = Path.GetFullPath(dir);
+            var rel = full.StartsWith(sourcePrefix, StringComparison.OrdinalIgnoreCase)
+                ? full.Substring(sourcePrefix.Length)
+                : Path.GetFileName(full) ?? full;
+            Directory.CreateDirectory(Path.Combine(dest, rel));
+        }
+
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var full = Path.GetFullPath(file);
+            var rel = full.StartsWith(sourcePrefix, StringComparison.OrdinalIgnoreCase)
+                ? full.Substring(sourcePrefix.Length)
+                : Path.GetFileName(full) ?? full;
+
+            var target = Path.Combine(dest, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(full, target, overwrite: true);
+        }
+    }
 }

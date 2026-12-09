@@ -234,8 +234,8 @@ public sealed partial class ModulePipelineRunner
         => destructivePath.Kind switch
         {
             ArtefactDestructivePathKind.DirectoryTree => protectedPath.IsFile
-                ? IsSameOrChildPath(destructivePath.Path, protectedPath.Path)
-                : DoPathsOverlap(destructivePath.Path, protectedPath.Path),
+                ? ModulePipelinePaths.IsSameOrChildPath(destructivePath.Path, protectedPath.Path)
+                : ModulePipelinePaths.DoPathsOverlap(destructivePath.Path, protectedPath.Path),
             ArtefactDestructivePathKind.DirectChildNonZipFiles => protectedPath.IsFile
                 && !IsZipFilePath(protectedPath.Path)
                 && IsDirectChildPath(destructivePath.Path, protectedPath.Path),
@@ -260,7 +260,7 @@ public sealed partial class ModulePipelineRunner
         if (relativeToRoot || !Path.IsPathRooted(raw))
         {
             var resolved = Path.GetFullPath(Path.Combine(destinationRoot, raw));
-            if (enforceRelativeDestination && !IsSameOrChildPath(destinationRoot, resolved))
+            if (enforceRelativeDestination && !ModulePipelinePaths.IsSameOrChildPath(destinationRoot, resolved))
             {
                 throw new InvalidOperationException(
                     $"Packed artefact copy destination '{raw}' resolves outside the temporary packing root '{Path.GetFullPath(destinationRoot)}'. Use a destination path that stays within the packed artefact payload.");
@@ -280,7 +280,7 @@ public sealed partial class ModulePipelineRunner
             ?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
         return candidateParent is not null &&
-               string.Equals(parent, candidateParent, GetPathComparison(parent, candidateParent));
+               string.Equals(parent, candidateParent, ModulePipelinePaths.GetPathComparison(parent, candidateParent));
     }
 
     private static bool IsZipFilePath(string path)

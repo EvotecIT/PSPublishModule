@@ -246,7 +246,7 @@ public sealed partial class ModulePipelineRunner
             if ((File.GetAttributes(fullCandidatePath) & FileAttributes.ReparsePoint) != 0)
                 Directory.Delete(fullCandidatePath, recursive: false);
             else
-                DeleteDirectoryWithRetries(fullCandidatePath);
+                ModuleFileSystemRetries.DeleteDirectoryWithRetries(fullCandidatePath);
         }
     }
 
@@ -281,7 +281,7 @@ public sealed partial class ModulePipelineRunner
                 if ((attributes & FileAttributes.ReparsePoint) != 0)
                     Directory.Delete(fullCandidatePath, recursive: false);
                 else
-                    DeleteDirectoryWithRetries(fullCandidatePath);
+                    ModuleFileSystemRetries.DeleteDirectoryWithRetries(fullCandidatePath);
             }
             else
             {

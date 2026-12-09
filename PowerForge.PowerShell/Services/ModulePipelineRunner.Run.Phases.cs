@@ -403,7 +403,7 @@ public sealed partial class ModulePipelineRunner
                 session.Start(session.FileConsistencyStep);
                 try
                 {
-                    var excludeDirs = MergeExcludeDirectories(
+                    var excludeDirs = ModulePipelinePaths.MergeExcludeDirectories(
                         s.ExcludeDirectories,
                         new[] { ".git", ".vs", "bin", "obj", "packages", "node_modules", ".vscode", "Artefacts", "Ignore", "Lib", "Modules" });
                     var excludeFiles = s.ExcludeFiles ?? Array.Empty<string>();
@@ -423,7 +423,7 @@ public sealed partial class ModulePipelineRunner
                     var lineEndingOverrides = s.LineEndingOverrides;
                     var recommendedEncoding = s.RequiredEncoding.ToTextEncodingKind();
                     var exportPath = s.ExportReport
-                        ? BuildArtefactsReportPath(plan.ProjectRoot, s.ReportFileName, fallbackFileName: "FileConsistencyReport.csv")
+                        ? ModulePipelinePaths.BuildArtefactsReportPath(plan.ProjectRoot, s.ReportFileName, fallbackFileName: "FileConsistencyReport.csv")
                         : null;
 
                     var analyzer = new ProjectConsistencyAnalyzer(_logger);
@@ -519,7 +519,7 @@ public sealed partial class ModulePipelineRunner
                 session.Start(session.ProjectFileConsistencyStep);
                 try
                 {
-                    var excludeDirs = MergeExcludeDirectories(
+                    var excludeDirs = ModulePipelinePaths.MergeExcludeDirectories(
                         s.ExcludeDirectories,
                         new[] { ".git", ".vs", "bin", "obj", "packages", "node_modules", ".vscode", "Artefacts", "Ignore", "Lib", "Modules" });
                     var excludeFiles = s.ExcludeFiles ?? Array.Empty<string>();
@@ -539,7 +539,7 @@ public sealed partial class ModulePipelineRunner
                     var lineEndingOverrides = s.LineEndingOverrides;
                     var recommendedEncoding = s.RequiredEncoding.ToTextEncodingKind();
                     var exportPath = s.ExportReport
-                        ? BuildArtefactsReportPath(plan.ProjectRoot, AddFileNameSuffix(s.ReportFileName, "Project"), fallbackFileName: "FileConsistencyReport.Project.csv")
+                        ? ModulePipelinePaths.BuildArtefactsReportPath(plan.ProjectRoot, ModulePipelinePaths.AddFileNameSuffix(s.ReportFileName, "Project"), fallbackFileName: "FileConsistencyReport.Project.csv")
                         : null;
 
                     var analyzer = new ProjectConsistencyAnalyzer(_logger);
@@ -638,12 +638,12 @@ public sealed partial class ModulePipelineRunner
             {
                 var s = plan.CompatibilitySettings;
                 var compatibilitySeverity = ResolveCompatibilitySeverity(s);
-                var excludeDirs = MergeExcludeDirectories(
+                var excludeDirs = ModulePipelinePaths.MergeExcludeDirectories(
                     s.ExcludeDirectories,
                     new[] { ".git", ".vs", "bin", "obj", "packages", "node_modules", ".vscode", "Artefacts", "Ignore", "Lib", "Modules" });
 
                 var exportPath = s.ExportReport
-                    ? BuildArtefactsReportPath(plan.ProjectRoot, s.ReportFileName, fallbackFileName: "PowerShellCompatibilityReport.csv")
+                    ? ModulePipelinePaths.BuildArtefactsReportPath(plan.ProjectRoot, s.ReportFileName, fallbackFileName: "PowerShellCompatibilityReport.csv")
                     : null;
 
                 var analyzer = new PowerShellCompatibilityAnalyzer(_logger);

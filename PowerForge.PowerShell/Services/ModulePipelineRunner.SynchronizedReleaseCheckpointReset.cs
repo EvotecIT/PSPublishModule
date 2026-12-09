@@ -304,7 +304,7 @@ public sealed partial class ModulePipelineRunner
             if ((File.GetAttributes(payloadCachePath) & FileAttributes.ReparsePoint) != 0)
                 Directory.Delete(payloadCachePath, recursive: false);
             else
-                DeleteDirectoryWithRetries(payloadCachePath);
+                ModuleFileSystemRetries.DeleteDirectoryWithRetries(payloadCachePath);
         }
         else if (File.Exists(payloadCachePath))
             File.Delete(payloadCachePath);

@@ -560,7 +560,7 @@ public sealed partial class ModulePipelineRunner
         {
             try
             {
-                DeleteDirectoryWithRetries(payloadCachePath);
+                ModuleFileSystemRetries.DeleteDirectoryWithRetries(payloadCachePath);
             }
             catch (Exception ex)
             {

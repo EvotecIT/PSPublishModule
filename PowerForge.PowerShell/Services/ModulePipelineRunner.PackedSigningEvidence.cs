@@ -159,7 +159,7 @@ public sealed partial class ModulePipelineRunner
             "Signing is enabled but no signing options were provided.");
         string rootPath = Path.GetFullPath(context.RootPath);
         string entryPointPath = Path.GetFullPath(context.EntryPointPath);
-        if (!File.Exists(entryPointPath) || !IsSameOrChildPath(rootPath, entryPointPath))
+        if (!File.Exists(entryPointPath) || !ModulePipelinePaths.IsSameOrChildPath(rootPath, entryPointPath))
         {
             throw new InvalidOperationException(
                 "The finalized script entry point must exist inside the completed script artefact layout before signing.");

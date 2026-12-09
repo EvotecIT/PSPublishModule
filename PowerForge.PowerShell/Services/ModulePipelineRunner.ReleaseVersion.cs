@@ -203,7 +203,7 @@ public sealed partial class ModulePipelineRunner
         plan.PreRelease = string.IsNullOrWhiteSpace(preRelease) ? null : preRelease;
         plan.BuildSpec.Version = plan.ResolvedVersion;
 
-        ValidateDeliveryPathConflicts(
+        ModulePipelinePaths.ValidateDeliveryPathConflicts(
             plan.ProjectRoot,
             plan.ModuleName,
             plan.ResolvedVersion,
