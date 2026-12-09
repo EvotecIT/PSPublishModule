@@ -154,8 +154,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ]
             };
             plan.MsBuildProperties["BuildProjectReferences"] = "true";
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
             if (mutatesIntermediatePath)
             {
                 Assert.True(provenance.Dirty);

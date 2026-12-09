@@ -48,8 +48,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.WriteAllText(selectedSource, "public static class SelectedInput { public const int Value = 2; }");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -111,8 +111,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.WriteAllText(payloadPath, "modified payload");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -173,8 +173,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "add .");
             RunGit(root, "commit -m \"approved source\"");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -232,8 +232,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.WriteAllText(payloadPath, "modified payload");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -296,8 +296,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo");
             Assert.True(File.Exists(Path.Combine(externalRoot, "release", "Library.dll")));
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -362,8 +362,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             TestFileLink.CreateHardLink(outputPath, trackedPayload);
             File.WriteAllText(trackedPayload, "modified payload");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

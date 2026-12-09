@@ -28,8 +28,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 DotNetPublishPipelineRunner.CaptureCleanTrackedGeneratedProvenanceState(
                     root,
                     [manifestJson, manifestText, checksums]);
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, sourceRootPaths: [root]);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, sourceRootPaths: [root]);
 
             File.WriteAllText(manifestJson, "new json");
             File.WriteAllText(manifestText, "new text");
@@ -83,7 +83,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ]
             };
 
-            DotNetPublishPipelineRunner.SourceProvenance checkpoint =
+            PublishSourceProvenance.SourceProvenance checkpoint =
                 DotNetPublishPipelineRunner.ReadPortableInventorySourceProvenance(plan);
             string output = Path.Combine(root, "Generated", "later.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
@@ -145,8 +145,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.WriteAllText(unselectedInput, "changed");
 
-            DotNetPublishPipelineRunner.SourceProvenance unselectedProvenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance unselectedProvenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -157,8 +157,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(unselectedInput, "approved");
             File.WriteAllText(selectedInput, "changed");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

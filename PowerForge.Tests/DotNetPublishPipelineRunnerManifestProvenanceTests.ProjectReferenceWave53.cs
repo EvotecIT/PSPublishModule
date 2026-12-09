@@ -175,8 +175,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "config \"filter.company filter.required\" false");
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

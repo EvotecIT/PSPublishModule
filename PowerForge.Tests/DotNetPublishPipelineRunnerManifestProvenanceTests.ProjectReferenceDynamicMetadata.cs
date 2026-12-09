@@ -8,7 +8,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_RecoversProjectReferencePropertyFunctionMetadata()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -44,7 +44,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_RecoversProjectReferenceMetadataUpdatedBeforeResolveReferences()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -85,7 +85,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_PrefersExecutedTargetOverwriteWithDecodedMetadataCollision()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -127,7 +127,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_DoesNotTrustMetadataFromAnUnexecutedTarget()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>

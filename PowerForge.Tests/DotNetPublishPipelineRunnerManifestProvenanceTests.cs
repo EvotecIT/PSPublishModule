@@ -1113,8 +1113,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(outside, "Outside.csproj");
             File.WriteAllText(projectPath, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: new[] { projectPath },
                     buildConfiguration: "Release");
@@ -1200,8 +1200,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.WriteAllText(buildScript, "param([string] $RunMode = 'Publish')");
 
-            DotNetPublishPipelineRunner.SourceProvenance operatorDirty =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance operatorDirty =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1210,8 +1210,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             Assert.Empty(operatorDirty.DirtyPaths);
 
             File.AppendAllText(sourcePath, Environment.NewLine + "// dirty source");
-            DotNetPublishPipelineRunner.SourceProvenance sourceDirty =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance sourceDirty =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1222,8 +1222,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             File.WriteAllText(sourcePath, "internal static class Program { }");
             File.Delete(buildScript);
-            DotNetPublishPipelineRunner.SourceProvenance deletedOperator =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance deletedOperator =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1232,8 +1232,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             Assert.Empty(deletedOperator.DirtyPaths);
 
             File.Delete(sourcePath);
-            DotNetPublishPipelineRunner.SourceProvenance deletedSource =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance deletedSource =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1339,8 +1339,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                     StringComparison.OrdinalIgnoreCase));
             File.WriteAllText(buildScript, "param([string] $RunMode = 'Publish')");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1349,8 +1349,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             Assert.Empty(provenance.DirtyPaths);
 
             File.WriteAllBytes(restoredAnalyzer, [0x04, 0x05, 0x06]);
-            DotNetPublishPipelineRunner.SourceProvenance tamperedPackage =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance tamperedPackage =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1361,8 +1361,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             File.WriteAllBytes(restoredAnalyzer, [0x01, 0x02, 0x03]);
             File.AppendAllText(lockFile, Environment.NewLine);
-            DotNetPublishPipelineRunner.SourceProvenance dirtyLockFile =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance dirtyLockFile =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1371,8 +1371,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             File.WriteAllText(lockFile, lockFileContent);
             File.AppendAllText(nuGetConfig, Environment.NewLine + "<!-- dirty effective config -->");
-            DotNetPublishPipelineRunner.SourceProvenance dirtyNuGetConfig =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance dirtyNuGetConfig =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1384,8 +1384,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "rm src/App/packages.lock.json");
             RunGit(root, "commit -am \"remove dependency lock\"");
             File.WriteAllText(buildScript, "param([string] $RunMode = 'Publish')");
-            DotNetPublishPipelineRunner.SourceProvenance missingLockFile =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance missingLockFile =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1470,8 +1470,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             };
             plan.MsBuildProperties["BuildProjectReferences"] = "true";
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release",
@@ -1552,8 +1552,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ]
             };
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release",
@@ -1605,8 +1605,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.WriteAllText(releaseInput, "{\"approved\":false}");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -1656,8 +1656,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.WriteAllBytes(analyzerPath, [0x04, 0x05, 0x06]);
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1695,8 +1695,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.Delete(repositoryImport);
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1741,8 +1741,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.Delete(conditionalImport);
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1785,8 +1785,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.WriteAllText(nestedResponse, "-p:DefineConstants=CHANGED");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1830,8 +1830,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             File.Delete(linkedSource);
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -1998,8 +1998,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "add .");
             RunGit(root, "commit -m \"approved source\"");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -2045,8 +2045,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "add .");
             RunGit(root, "commit -m \"approved source\"");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -2097,8 +2097,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "add .");
             RunGit(root, "commit -m \"approved source\"");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -2141,8 +2141,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             Assert.True(string.IsNullOrWhiteSpace(RunGit(root, "status --porcelain")));
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -2274,8 +2274,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(Path.Combine(ignoredDirectory, "publish.json"), "mutated under an ignored target");
             Assert.True(string.IsNullOrWhiteSpace(RunGit(root, "status --porcelain=v1")));
 
-            DotNetPublishPipelineRunner.SourceProvenance source =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance source =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     explicitInputPaths:
                     [

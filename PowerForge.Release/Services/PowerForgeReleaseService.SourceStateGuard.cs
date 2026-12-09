@@ -82,8 +82,8 @@ internal sealed partial class PowerForgeReleaseService
         // about the checkout: package-cache imports and MSBuild provenance are
         // validated by the build and artifact validation lanes and must not be
         // reclassified as working-tree mutations here.
-        DotNetPublishPipelineRunner.SourceProvenance source =
-            DotNetPublishPipelineRunner.ReadSourceProvenance(
+        PublishSourceProvenance.SourceProvenance source =
+            PublishSourceProvenance.ReadSourceProvenance(
                 repositoryRoot,
                 generatedPaths: request.GeneratedProvenancePaths,
                 explicitInputPaths: request.SourceInputPaths,
@@ -114,7 +114,7 @@ internal sealed partial class PowerForgeReleaseService
     }
 
     private static void ValidateExpectedSourceSnapshot(
-        DotNetPublishPipelineRunner.SourceProvenance source,
+        PublishSourceProvenance.SourceProvenance source,
         string expectedRevision,
         SourceTreeLocalChanges? localChangesAtStart)
     {

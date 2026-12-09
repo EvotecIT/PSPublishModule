@@ -345,7 +345,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_AcceptsControlledPackageDirectoryTaskInput()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadPackageTargetProvenance(
+        PublishSourceProvenance.SourceProvenance provenance = ReadPackageTargetProvenance(
             "Package.DirectoryInput",
             "<Project><Target Name=\"ArchivePayload\" BeforeTargets=\"CoreCompile\"><ZipDirectory SourceDirectory=\"$(MSBuildThisFileDirectory)payload\" DestinationFile=\"$(IntermediateOutputPath)payload.zip\" Overwrite=\"true\" /></Target></Project>",
             new Dictionary<string, string> { ["build/payload/payload.txt"] = "controlled" });

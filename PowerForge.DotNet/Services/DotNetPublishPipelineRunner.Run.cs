@@ -65,9 +65,9 @@ public sealed partial class DotNetPublishPipelineRunner
         var benchmarkExtracts = new Dictionary<string, DotNetPublishBenchmarkExtractionResult>(StringComparer.OrdinalIgnoreCase);
         var stepReports = new List<DotNetPublishRunReportStep>();
         PublishProvenanceLease? manifestProvenanceLease = null;
-        SourceProvenance? sharedPublishProvenance = null;
+        PublishSourceProvenance.SourceProvenance? sharedPublishProvenance = null;
         string? sharedPublishProvenanceScopeKey = null;
-        var publishProvenanceByArtifact = new Dictionary<string, SourceProvenance>(StringComparer.OrdinalIgnoreCase);
+        var publishProvenanceByArtifact = new Dictionary<string, PublishSourceProvenance.SourceProvenance>(StringComparer.OrdinalIgnoreCase);
         string[] plannedPublishGeneratedPaths = Array.Empty<string>();
         IReadOnlyDictionary<string, string> cleanTrackedGeneratedProvenanceState =
             new Dictionary<string, string>();
@@ -152,7 +152,7 @@ public sealed partial class DotNetPublishPipelineRunner
                                     target is not null &&
                                     target.Name.Equals(step.TargetName, StringComparison.OrdinalIgnoreCase) &&
                                     target.Publish?.Sign?.Enabled == true);
-                            SourceProvenance? publishProvenance = null;
+                            PublishSourceProvenance.SourceProvenance? publishProvenance = null;
                             PublishProvenanceLease? provenanceLease = null;
                             if (requiresPublishProvenance)
                             {
@@ -173,7 +173,7 @@ public sealed partial class DotNetPublishPipelineRunner
                                         sharedPublishProvenanceScopeKey = null;
                                     }
 
-                                    SourceProvenance initialProvenance =
+                                    PublishSourceProvenance.SourceProvenance initialProvenance =
                                         ReadPortableInventorySourceProvenance(
                                             plan,
                                             additionalGeneratedPaths: plannedPublishGeneratedPaths,
@@ -185,7 +185,7 @@ public sealed partial class DotNetPublishPipelineRunner
                                             plan.NoBuildInPublish));
                                     try
                                     {
-                                        SourceProvenance confirmedProvenance =
+                                        PublishSourceProvenance.SourceProvenance confirmedProvenance =
                                             ReadPortableInventorySourceProvenance(
                                                 plan,
                                                 additionalGeneratedPaths: plannedPublishGeneratedPaths,
@@ -236,7 +236,7 @@ public sealed partial class DotNetPublishPipelineRunner
                                 provenanceLease,
                                 publishProvenance,
                                 plannedPublishGeneratedPaths,
-                                out SourceProvenance? finalPublishProvenance,
+                                out PublishSourceProvenance.SourceProvenance? finalPublishProvenance,
                                 detail => ReportSigningProgress(progress, step, detail));
                             artefacts.Add(publishedArtefact);
                             if (finalPublishProvenance is not null)
@@ -547,7 +547,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
     private static void ValidateManifestProvenance(
         PublishProvenanceLease? provenanceLease,
-        SourceProvenance? provenance,
+        PublishSourceProvenance.SourceProvenance? provenance,
         IEnumerable<string>? additionalTrackedGeneratedPaths = null)
     {
         provenanceLease?.ValidateUnchanged();
@@ -574,7 +574,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (!cleanTrackedGeneratedProvenanceState.ContainsKey(outputPath) || !File.Exists(outputPath))
                 continue;
             using Stream stream = File.OpenRead(outputPath);
-            outputState[outputPath] = ComputeSha256Hex(stream);
+            outputState[outputPath] = PublishSourceProvenance.ComputeSha256Hex(stream);
         }
 
         return outputState;
@@ -588,7 +588,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (!File.Exists(output.Key))
                 throw new InvalidOperationException($"Generated manifest output disappeared during provenance validation: {output.Key}");
             using Stream stream = File.OpenRead(output.Key);
-            if (!string.Equals(ComputeSha256Hex(stream), output.Value, StringComparison.Ordinal))
+            if (!string.Equals(PublishSourceProvenance.ComputeSha256Hex(stream), output.Value, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
                     $"Generated manifest output changed during provenance validation: {output.Key}");
@@ -596,9 +596,9 @@ public sealed partial class DotNetPublishPipelineRunner
         }
     }
 
-    internal static SourceProvenance? TryBuildManifestProvenance(
+    internal static PublishSourceProvenance.SourceProvenance? TryBuildManifestProvenance(
         IReadOnlyCollection<DotNetPublishArtefactResult> artefacts,
-        IReadOnlyDictionary<string, SourceProvenance> publishProvenanceByArtifact)
+        IReadOnlyDictionary<string, PublishSourceProvenance.SourceProvenance> publishProvenanceByArtifact)
     {
         DotNetPublishArtefactResult[] publishArtefacts = artefacts
             .Where(static artefact => artefact.Category == DotNetPublishArtefactCategory.Publish)
@@ -609,23 +609,23 @@ public sealed partial class DotNetPublishPipelineRunner
             return null;
         }
 
-        SourceProvenance[] provenances = publishArtefacts
+        PublishSourceProvenance.SourceProvenance[] provenances = publishArtefacts
             .Select(artefact => publishProvenanceByArtifact[BuildArtifactProvenanceKey(artefact)])
             .ToArray();
-        SourceProvenance sharedProvenance = provenances[0];
+        PublishSourceProvenance.SourceProvenance sharedProvenance = provenances[0];
         if (provenances.All(provenance => ReferenceEquals(provenance, sharedProvenance)))
             return sharedProvenance;
 
         return CombineSourceProvenances(provenances);
     }
 
-    internal static SourceProvenance CombineSourceProvenances(
-        IReadOnlyCollection<SourceProvenance> provenances)
+    internal static PublishSourceProvenance.SourceProvenance CombineSourceProvenances(
+        IReadOnlyCollection<PublishSourceProvenance.SourceProvenance> provenances)
     {
         if (provenances.Count == 0)
             throw new ArgumentException("At least one source provenance is required.", nameof(provenances));
 
-        SourceProvenance sharedProvenance = provenances.First();
+        PublishSourceProvenance.SourceProvenance sharedProvenance = provenances.First();
         if (provenances.All(provenance => ReferenceEquals(provenance, sharedProvenance)))
             return sharedProvenance;
 
@@ -641,7 +641,7 @@ public sealed partial class DotNetPublishPipelineRunner
             : provenances.All(static provenance => provenance.Dirty == false)
                 ? false
                 : null;
-        return new SourceProvenance(
+        return new PublishSourceProvenance.SourceProvenance(
             revisions.SingleOrDefault(),
             dirty,
             provenances.SelectMany(static provenance => provenance.DirtyPaths)
@@ -661,7 +661,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 .ToArray(),
             validateCurrentSourceWithTrackedGeneratedPaths: additionalTrackedGeneratedPaths =>
             {
-                foreach (SourceProvenance provenance in provenances)
+                foreach (PublishSourceProvenance.SourceProvenance provenance in provenances)
                     provenance.ValidateCurrentSource(additionalTrackedGeneratedPaths);
             },
             integrityReasons: provenances.SelectMany(static provenance => provenance.HasIntegrityFailure && provenance.IntegrityReasons.Length == 0
@@ -672,9 +672,9 @@ public sealed partial class DotNetPublishPipelineRunner
     }
 
     internal static void ValidatePublishProvenanceEntries(
-        IReadOnlyDictionary<string, SourceProvenance> publishProvenanceByArtifact)
+        IReadOnlyDictionary<string, PublishSourceProvenance.SourceProvenance> publishProvenanceByArtifact)
     {
-        foreach (SourceProvenance provenance in publishProvenanceByArtifact.Values.Distinct())
+        foreach (PublishSourceProvenance.SourceProvenance provenance in publishProvenanceByArtifact.Values.Distinct())
             provenance.ValidateCurrentSource();
     }
 

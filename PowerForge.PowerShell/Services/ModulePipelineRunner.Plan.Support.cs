@@ -200,8 +200,8 @@ public sealed partial class ModulePipelineRunner
                 .Concat(lifecycleActionInputs)
                 .Concat(artefactMappingInputs),
             generatedProvenancePaths);
-        DotNetPublishPipelineRunner.SourceProvenance ReadProvenance(string[] recoveryPaths)
-            => DotNetPublishPipelineRunner.ReadSourceProvenance(
+        PublishSourceProvenance.SourceProvenance ReadProvenance(string[] recoveryPaths)
+            => PublishSourceProvenance.ReadSourceProvenance(
                 plan.ProjectRoot,
                 generatedPaths: generatedProvenancePaths.Concat(recoveryPaths),
                 explicitInputPaths: ExcludeChangelogRecoveryPaths(plan.SourceInputPaths, recoveryPaths),
@@ -305,7 +305,7 @@ public sealed partial class ModulePipelineRunner
             Path.Combine(projectRoot, PowerForgeModuleSourceAttestationWriter.FileName)
         };
 
-    private static string FormatDirtySourcePaths(DotNetPublishPipelineRunner.SourceProvenance provenance)
+    private static string FormatDirtySourcePaths(PublishSourceProvenance.SourceProvenance provenance)
     {
         string paths = provenance.DirtyPaths.Length == 0
             ? string.Empty
@@ -509,8 +509,8 @@ public sealed partial class ModulePipelineRunner
                 plan.PreRelease,
                 plan.Artefacts)),
             generatedPaths);
-        DotNetPublishPipelineRunner.SourceProvenance current =
-            DotNetPublishPipelineRunner.ReadSourceProvenance(
+        PublishSourceProvenance.SourceProvenance current =
+            PublishSourceProvenance.ReadSourceProvenance(
                 plan.ProjectRoot,
                 generatedPaths: generatedPaths,
                 explicitInputPaths: ExcludeChangelogRecoveryPaths(currentInputs, plan.ChangelogRecoveryPaths),
@@ -549,8 +549,8 @@ public sealed partial class ModulePipelineRunner
             plan.ResolvedVersion,
             plan.PreRelease,
             plan.Artefacts);
-        DotNetPublishPipelineRunner.SourceProvenance current =
-            DotNetPublishPipelineRunner.ReadSourceProvenance(
+        PublishSourceProvenance.SourceProvenance current =
+            PublishSourceProvenance.ReadSourceProvenance(
                 plan.ProjectRoot,
                 generatedPaths: generatedPaths,
                 explicitInputPaths: ExcludeChangelogRecoveryPaths(

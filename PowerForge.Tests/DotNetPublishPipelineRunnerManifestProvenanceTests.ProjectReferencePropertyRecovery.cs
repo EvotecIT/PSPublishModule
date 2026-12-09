@@ -8,7 +8,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_ExpandsCompositeProjectReferencePropertyExpressions()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -49,7 +49,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_UsesOnlyTheActiveConditionedComputedProjectReferenceDeclaration()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
@@ -95,7 +95,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_AllowsEmptySegmentsInProjectReferencePropertyTables()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -131,7 +131,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_RecoversProjectReferenceItemDefinitionMetadata()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -171,7 +171,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_ExpandsEvaluatedProjectPropertiesInMetadataTables()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
@@ -210,7 +210,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_HonorsFirstMatchingChooseBranch()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -257,7 +257,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_KeepsItemMetadataConditionsEligibleWhenUnresolved()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -294,7 +294,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_ExpandsFileScopedPropertiesFromTheMetadataDeclaration()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <Import Project="../../build/Reference.props" />
@@ -339,7 +339,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_UsesTheLastEvaluatedProjectReferenceMetadataUpdate()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -382,7 +382,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             path => path.Replace('\\', '/').EndsWith("inputs/Stale.cs", StringComparison.Ordinal));
     }
 
-    private static DotNetPublishPipelineRunner.SourceProvenance ReadProjectReferencePropertyRecoveryFixture(
+    private static PublishSourceProvenance.SourceProvenance ReadProjectReferencePropertyRecoveryFixture(
         string appProjectXml,
         string libraryProjectXml,
         IReadOnlyDictionary<string, string> repositoryFiles,
@@ -437,7 +437,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             if (buildProperties is null && buildFramework is null)
             {
-                return DotNetPublishPipelineRunner.ReadSourceProvenance(
+                return PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -469,7 +469,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             {
                 plan.MsBuildProperties[property.Key] = ExpandFixturePaths(property.Value);
             }
-            return DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            return PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
         }
         finally
         {

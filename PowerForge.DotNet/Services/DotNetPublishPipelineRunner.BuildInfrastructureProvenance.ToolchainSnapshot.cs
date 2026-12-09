@@ -431,7 +431,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 FileAccess.Read,
                 FileShare.Read);
             using SHA256 hash = SHA256.Create();
-            return ToUpperHex(hash.ComputeHash(stream));
+            return PublishSourceProvenance.ToUpperHex(hash.ComputeHash(stream));
         }
 
         private static Dictionary<string, FileSnapshot> CaptureFiles(IEnumerable<string> roots)

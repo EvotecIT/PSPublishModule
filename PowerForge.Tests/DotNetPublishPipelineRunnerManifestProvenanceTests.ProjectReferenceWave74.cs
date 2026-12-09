@@ -42,8 +42,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 "net8.0",
                 "Library.dll")));
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -99,8 +99,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string expectedOutput = Path.Combine(externalRoot, "Release", "net8.0", "Library.dll");
             Assert.False(File.Exists(expectedOutput));
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

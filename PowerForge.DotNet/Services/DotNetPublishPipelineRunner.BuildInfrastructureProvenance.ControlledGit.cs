@@ -20,8 +20,8 @@ public sealed partial class DotNetPublishPipelineRunner
         string revision,
         out string[] filterNames)
     {
-        string? exactGitDirectory = ReadGitText(gitRoot, "rev-parse --absolute-git-dir");
-        string? commonDirectory = ReadGitText(gitRoot, "rev-parse --git-common-dir");
+        string? exactGitDirectory = PublishSourceProvenance.ReadGitText(gitRoot, "rev-parse --absolute-git-dir");
+        string? commonDirectory = PublishSourceProvenance.ReadGitText(gitRoot, "rev-parse --git-common-dir");
         if (string.IsNullOrWhiteSpace(exactGitDirectory) ||
             string.IsNullOrWhiteSpace(commonDirectory))
         {

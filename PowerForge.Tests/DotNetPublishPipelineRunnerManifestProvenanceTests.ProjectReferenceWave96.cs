@@ -64,8 +64,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ]
             };
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.True(provenance.Dirty);
             Assert.Contains(provenance.DirtyPaths, path => path.Replace('\\', '/').EndsWith("Inputs/NetTenOnly.cs", StringComparison.Ordinal));
@@ -141,8 +141,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ["TargetPlatformVersion"] = "10.0.19041.0"
             };
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.True(provenance.Dirty);
             Assert.True(
@@ -218,8 +218,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 Targets = [CreateContextTarget("App", appProject, sign: true)]
             };
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.True(
                 provenance.DirtyPaths.Any(path => path.Replace('\\', '/').EndsWith("Inputs/NetEightOnly.cs", StringComparison.Ordinal)),

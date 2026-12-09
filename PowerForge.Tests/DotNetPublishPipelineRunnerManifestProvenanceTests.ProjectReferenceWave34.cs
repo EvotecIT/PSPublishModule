@@ -85,8 +85,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             else
                 plan.MsBuildProperties["PayloadPath"] = payloadPath;
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.True(provenance.Dirty);
             Assert.Contains(
@@ -174,8 +174,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             };
             plan.MsBuildProperties["PayloadPath"] = payloadPath;
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.False(provenance.Dirty, string.Join(Environment.NewLine, provenance.DirtyReasons));
             Assert.Empty(provenance.DirtyPaths);
@@ -235,8 +235,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"lock approved dependencies\"");
             RunDotNet(root, $"build \"{middleProject}\" -c Release --no-restore --nologo");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

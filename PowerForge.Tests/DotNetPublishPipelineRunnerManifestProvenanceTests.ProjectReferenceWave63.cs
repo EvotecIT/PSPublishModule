@@ -59,8 +59,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ]
             };
 
-            DotNetPublishPipelineRunner.SourceProvenance clean =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance clean =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
             Assert.False(clean.Dirty, string.Join(Environment.NewLine, clean.DirtyReasons));
 
             string outputPath = Path.Combine(
@@ -69,8 +69,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             Assert.True(File.Exists(outputPath), outputPath);
             File.WriteAllText(outputPath, "mutated after build");
 
-            DotNetPublishPipelineRunner.SourceProvenance mutated =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance mutated =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.True(mutated.Dirty, string.Join(Environment.NewLine, mutated.DirtyReasons));
             Assert.Contains(mutated.DirtyReasons, reason =>

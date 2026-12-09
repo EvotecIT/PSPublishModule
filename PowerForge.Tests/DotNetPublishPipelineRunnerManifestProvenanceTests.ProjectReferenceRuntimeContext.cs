@@ -79,8 +79,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ]
             };
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.False(provenance.Dirty, string.Join(Environment.NewLine, provenance.DirtyReasons));
             Assert.Empty(provenance.DirtyPaths);
@@ -93,8 +93,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             plan.MsBuildProperties["BuildProjectReferences"] = "false";
 
-            DotNetPublishPipelineRunner.SourceProvenance prebuiltProvenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance prebuiltProvenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.True(prebuiltProvenance.Dirty);
             Assert.Contains(prebuiltProvenance.DirtyReasons, reason =>
@@ -277,8 +277,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ]
             };
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(root, buildPlan: plan);
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.True(provenance.Dirty);
             Assert.Contains(provenance.DirtyReasons, reason =>

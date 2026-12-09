@@ -9,7 +9,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_RejectsGeneratedOutputWithModifiedImportAddressTable()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadTamperedGeneratedOutputFixture(path =>
+        PublishSourceProvenance.SourceProvenance provenance = ReadTamperedGeneratedOutputFixture(path =>
         {
             byte[] image = File.ReadAllBytes(path);
             using var reader = new PEReader(new MemoryStream(image, writable: false));
@@ -76,8 +76,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo -t:Rebuild");
             Assert.Equal(File.ReadAllBytes(ignoredPayload), File.ReadAllBytes(libraryOutput));
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

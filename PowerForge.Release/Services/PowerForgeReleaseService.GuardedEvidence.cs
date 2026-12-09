@@ -53,7 +53,7 @@ internal sealed partial class PowerForgeReleaseService
 
     private static void CheckGuardedSource(
         string root, string? receipt, IEnumerable<string> inputs, string revision, SourceTreeLocalChanges localChangesAtStart)
-        => ValidateExpectedSourceSnapshot(DotNetPublishPipelineRunner.ReadSourceProvenance(
+        => ValidateExpectedSourceSnapshot(PublishSourceProvenance.ReadSourceProvenance(
             root, generatedPaths: receipt is null ? null : new[] { receipt },
             explicitInputPaths: inputs, sourceRootPaths: new[] { root }), revision, localChangesAtStart);
 

@@ -520,17 +520,17 @@ public sealed partial class DotNetPublishPipelineRunner
         foreach (string candidateDirectory in new[] { projectDirectory, outputDirectory }
                      .Distinct(FileSystemPathSafety.ExistingPathComparer))
         {
-            string? gitRoot = ReadGitText(candidateDirectory, "rev-parse --show-toplevel");
+            string? gitRoot = PublishSourceProvenance.ReadGitText(candidateDirectory, "rev-parse --show-toplevel");
             if (string.IsNullOrWhiteSpace(gitRoot))
                 continue;
 
-            string? relativePath = ToGitRelativeExclusion(candidateDirectory, gitRoot!, path);
+            string? relativePath = PublishSourceProvenance.ToGitRelativeExclusion(candidateDirectory, gitRoot!, path);
             if (relativePath is null)
                 continue;
 
-            string? trackedOutput = ReadGitRawText(
+            string? trackedOutput = PublishSourceProvenance.ReadGitRawText(
                 gitRoot!,
-                $"ls-files --stage -- {QuoteLiteralGitPath(relativePath)}");
+                $"ls-files --stage -- {PublishSourceProvenance.QuoteLiteralGitPath(relativePath)}");
             if (trackedOutput is null || trackedOutput.Length > 0)
                 return true;
         }

@@ -145,8 +145,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             RunDotNet(root, $"build \"{projectPath}\" -c Release --no-restore --nologo");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");
@@ -186,8 +186,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string libraryOutput = Path.Combine(root, "artifacts", "bin", "Library", "Release", "net8.0", "Library.dll");
             File.AppendAllText(libraryOutput, "unapproved overlay");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

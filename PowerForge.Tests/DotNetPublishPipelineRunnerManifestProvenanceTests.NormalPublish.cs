@@ -198,7 +198,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 Targets = new[] { new DotNetPublishTargetPlan { ProjectPath = projectPath } }
             };
 
-            DotNetPublishPipelineRunner.SourceProvenance clean =
+            PublishSourceProvenance.SourceProvenance clean =
                 DotNetPublishPipelineRunner.ReadPortableInventorySourceProvenance(plan);
             Assert.False(clean.Dirty);
 

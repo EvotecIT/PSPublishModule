@@ -10,7 +10,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_RejectsGeneratedOutputWithModifiedSectionHeader()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadTamperedGeneratedOutputFixture(path =>
+        PublishSourceProvenance.SourceProvenance provenance = ReadTamperedGeneratedOutputFixture(path =>
         {
             byte[] image = File.ReadAllBytes(path);
             using var reader = new PEReader(new MemoryStream(image, writable: false));
@@ -34,7 +34,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_RejectsGeneratedOutputWithModifiedEmbeddedDebugPayload()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadTamperedGeneratedOutputFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadTamperedGeneratedOutputFixture(
             path =>
             {
                 byte[] image = File.ReadAllBytes(path);
@@ -96,8 +96,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"approved source\"");
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");
@@ -117,7 +117,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_FailsClosedForUnresolvedTaskWideRemoval()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -155,7 +155,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_PreservesReferenceRemovedAfterResolution()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -179,7 +179,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         AssertSelectedInputIsDirty(provenance);
     }
 
-    private static DotNetPublishPipelineRunner.SourceProvenance ReadTamperedGeneratedOutputFixture(
+    private static PublishSourceProvenance.SourceProvenance ReadTamperedGeneratedOutputFixture(
         Action<string> tamper,
         bool embeddedDebugInformation = false)
     {
@@ -221,7 +221,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string libraryOutput = Path.Combine(libraryDirectory, "bin", "Release", "net8.0", "Library.dll");
             tamper(libraryOutput);
 
-            return DotNetPublishPipelineRunner.ReadSourceProvenance(
+            return PublishSourceProvenance.ReadSourceProvenance(
                 root,
                 buildProjectPaths: [appProject],
                 buildConfiguration: "Release");

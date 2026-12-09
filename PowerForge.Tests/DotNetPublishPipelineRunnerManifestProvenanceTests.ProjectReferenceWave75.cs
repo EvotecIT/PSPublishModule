@@ -118,7 +118,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_AcceptsDormantPackageTargetOutsideEvaluatedImportClosure()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadPackageTargetProvenance(
+        PublishSourceProvenance.SourceProvenance provenance = ReadPackageTargetProvenance(
             "Package.DormantTarget",
             "<Project />",
             new Dictionary<string, string>
@@ -165,8 +165,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 """);
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

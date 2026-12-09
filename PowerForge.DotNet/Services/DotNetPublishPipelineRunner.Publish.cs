@@ -13,9 +13,9 @@ public sealed partial class DotNetPublishPipelineRunner
         string reservationOwner,
         NoBuildPublishInputSnapshot? inputSnapshot,
         PublishProvenanceLease? provenanceLease,
-        SourceProvenance? verifiedSourceProvenance,
+        PublishSourceProvenance.SourceProvenance? verifiedSourceProvenance,
         IReadOnlyCollection<string> plannedPublishGeneratedPaths,
-        out SourceProvenance? finalSourceProvenance,
+        out PublishSourceProvenance.SourceProvenance? finalSourceProvenance,
         Action<string>? signingProgress = null)
     {
         var target = plan.Targets.FirstOrDefault(t => string.Equals(t.Name, targetName, StringComparison.OrdinalIgnoreCase))
@@ -34,7 +34,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string outputDir = DotNetPublishPaths.ResolvePublishOutputDirectory(plan, target, tfm, rid, style);
 
         string[] evidencePaths = Array.Empty<string>();
-        SourceProvenance? signingProvenance = null;
+        PublishSourceProvenance.SourceProvenance? signingProvenance = null;
         if (target.Publish.Sign?.Enabled == true)
         {
             signingProvenance = verifiedSourceProvenance ??
@@ -161,7 +161,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 }
                 string portableVersion = FirstText(versionInfo.ProductVersion, versionInfo.FileVersion);
                 provenanceLease?.ValidateUnchanged();
-                SourceProvenance provenance = signingProvenance
+                PublishSourceProvenance.SourceProvenance provenance = signingProvenance
                     ?? throw new InvalidOperationException(
                         $"Signed publish target '{target.Name}' has no verified source provenance.");
                 (string inventoryPath, string signaturePath) = PowerForgePortablePayloadInventoryCms.ResolveEvidencePaths(

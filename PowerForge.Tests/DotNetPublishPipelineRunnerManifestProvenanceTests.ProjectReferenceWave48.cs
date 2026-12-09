@@ -113,8 +113,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 "PATH",
                 shimDirectory + Path.PathSeparator + originalPath);
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [projectPath],
                     buildConfiguration: "Release");

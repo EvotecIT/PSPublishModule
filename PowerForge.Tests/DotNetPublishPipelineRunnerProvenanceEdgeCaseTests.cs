@@ -250,7 +250,7 @@ public sealed class DotNetPublishPipelineRunnerProvenanceEdgeCaseTests
                     File.WriteAllBytes(versionStatePath, writerBytes);
                 });
 
-            var provenance = DotNetPublishPipelineRunner.ReadSourceProvenance(
+            var provenance = PublishSourceProvenance.ReadSourceProvenance(
                 root,
                 generatedPaths: null,
                 trackedGeneratedPaths: null,

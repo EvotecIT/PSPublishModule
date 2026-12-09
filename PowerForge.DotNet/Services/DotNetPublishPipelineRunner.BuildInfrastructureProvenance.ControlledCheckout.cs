@@ -531,8 +531,8 @@ public sealed partial class DotNetPublishPipelineRunner
         try
         {
             string projectDirectory = Path.GetDirectoryName(Path.GetFullPath(projectPath))!;
-            gitRoot = ReadGitText(projectDirectory, "rev-parse --show-toplevel");
-            string? revision = ReadGitText(projectDirectory, "rev-parse HEAD");
+            gitRoot = PublishSourceProvenance.ReadGitText(projectDirectory, "rev-parse --show-toplevel");
+            string? revision = PublishSourceProvenance.ReadGitText(projectDirectory, "rev-parse HEAD");
             if (string.IsNullOrWhiteSpace(gitRoot) ||
                 string.IsNullOrWhiteSpace(revision) ||
                 !IsSameOrBelowBuildInputPath(projectPath, gitRoot!))
@@ -855,7 +855,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 return false;
             }
 
-            string? controlledRevision = ReadGitText(checkoutRoot, "rev-parse HEAD");
+            string? controlledRevision = PublishSourceProvenance.ReadGitText(checkoutRoot, "rev-parse HEAD");
             if (!TryVerifyControlledGitConfiguration(
                     gitRoot!,
                     revision!,

@@ -8,7 +8,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_RejectsGeneratedOutputCopiedFromLiteralAbsoluteInput()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadLiteralGeneratedOutputFixture(configureFsMonitor: false, out _);
 
         Assert.True(provenance.Dirty);
@@ -23,7 +23,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         if (!OperatingSystem.IsWindows())
             return;
 
-        DotNetPublishPipelineRunner.SourceProvenance provenance =
+        PublishSourceProvenance.SourceProvenance provenance =
             ReadLiteralGeneratedOutputFixture(configureFsMonitor: true, out bool fsMonitorExecuted);
 
         Assert.True(provenance.Dirty);
@@ -33,7 +33,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_RecoversComputedTaskOutputItemName()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
@@ -64,7 +64,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_UsesPublishBuildProjectReferencesForTaskOutputs()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -98,7 +98,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_DoesNotExecuteUnscheduledTaskOutputs()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -126,7 +126,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_ExpandsStringCopyTargetSchedulingExpression()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -158,7 +158,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_PreservesAmbiguousImportedRelativeRemove()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
+        PublishSourceProvenance.SourceProvenance provenance = ReadProjectReferencePropertyRecoveryFixture(
             appProjectXml: """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -186,7 +186,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         AssertSelectedInputIsDirty(provenance);
     }
 
-    private static DotNetPublishPipelineRunner.SourceProvenance ReadLiteralGeneratedOutputFixture(
+    private static PublishSourceProvenance.SourceProvenance ReadLiteralGeneratedOutputFixture(
         bool configureFsMonitor,
         out bool fsMonitorExecuted)
     {
@@ -235,8 +235,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 RunGit(root, $"config core.fsmonitor \"sh '{scriptPath.Replace('\\', '/')}'\"");
             }
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

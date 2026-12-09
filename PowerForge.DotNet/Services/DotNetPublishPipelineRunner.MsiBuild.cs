@@ -1135,7 +1135,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string? reservationOwner)
     {
         stream.Position = 0;
-        var previousContentHash = ComputeSha256Hex(stream);
+        var previousContentHash = PublishSourceProvenance.ComputeSha256Hex(stream);
         var state = new MsiVersionState
         {
             LastPatch = patch,
@@ -1154,7 +1154,7 @@ public sealed partial class DotNetPublishPipelineRunner
             fileStream.Flush(flushToDisk: true);
         return (
             previousContentHash,
-            ComputeSha256Hex(bytes));
+            PublishSourceProvenance.ComputeSha256Hex(bytes));
     }
 
     private static DateTime ParseUtcDate(string value)

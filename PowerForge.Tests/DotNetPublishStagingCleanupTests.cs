@@ -92,7 +92,7 @@ public sealed class DotNetPublishStagingCleanupTests
                 DotNetPublishPipelineRunner.WriteManifestsWithProvenance(
                     new DotNetPublishPlan { ProjectRoot = root, Outputs = new DotNetPublishOutputs { ChecksumsPath = checksums } },
                     new List<DotNetPublishArtefactResult> { artifact }, null, null,
-                    verifiedSourceProvenance: new DotNetPublishPipelineRunner.SourceProvenance(null, null));
+                    verifiedSourceProvenance: new PublishSourceProvenance.SourceProvenance(null, null));
                 string catalog = File.ReadAllText(checksums);
                 Assert.Contains("app.dll", catalog);
                 if (useStaging) Assert.DoesNotContain("state.json", catalog);

@@ -183,8 +183,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 "<PackageReference Include=\"Unsafe.CompilerResponse\" Version=\"1.0.0\" PrivateAssets=\"all\" />");
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo");
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

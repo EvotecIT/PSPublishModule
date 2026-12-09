@@ -27,8 +27,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             image[offset] ^= 0x01;
             File.WriteAllBytes(libraryOutput, image);
 
-            DotNetPublishPipelineRunner.SourceProvenance provenance =
-                DotNetPublishPipelineRunner.ReadSourceProvenance(
+            PublishSourceProvenance.SourceProvenance provenance =
+                PublishSourceProvenance.ReadSourceProvenance(
                     root,
                     buildProjectPaths: [appProject],
                     buildConfiguration: "Release");

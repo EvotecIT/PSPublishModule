@@ -259,7 +259,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_AcceptsPackageTaskInputRelativeToConsumingProject()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadPackageTargetProvenance(
+        PublishSourceProvenance.SourceProvenance provenance = ReadPackageTargetProvenance(
             "Package.RelativeInput",
             "<Project><Target Name=\"HashProjectInput\" BeforeTargets=\"Build\"><GetFileHash Files=\"project-input.txt\" /></Target></Project>",
             configureRepository: libraryDirectory => File.WriteAllText(
@@ -272,7 +272,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_AcceptsInactiveWildcardPackageImport()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadPackageTargetProvenance(
+        PublishSourceProvenance.SourceProvenance provenance = ReadPackageTargetProvenance(
             "Package.InactiveWildcard",
             "<Project><Import Project=\"$(MSBuildThisFileDirectory)optional/*.targets\" Condition=\"'$(EnableOptional)' == 'true'\" /></Project>");
 
@@ -282,7 +282,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ReadSourceProvenance_IgnoresUnreachedPackageResponseFile()
     {
-        DotNetPublishPipelineRunner.SourceProvenance provenance = ReadPackageTargetProvenance(
+        PublishSourceProvenance.SourceProvenance provenance = ReadPackageTargetProvenance(
             "Package.UnreachedResponse",
             "<Project />",
             new Dictionary<string, string> { ["build/unreached.rsp"] = "/analyzer:missing.dll" });
@@ -290,7 +290,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         Assert.False(provenance.Dirty, string.Join(Environment.NewLine, provenance.DirtyReasons));
     }
 
-    private static DotNetPublishPipelineRunner.SourceProvenance ReadPackageTargetProvenance(
+    private static PublishSourceProvenance.SourceProvenance ReadPackageTargetProvenance(
         string packageId,
         string targetsContent,
         IReadOnlyDictionary<string, string>? additionalPackageFiles = null,
@@ -344,7 +344,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             }
             RunDotNet(root, $"build \"{libraryProject}\" -c Release --no-restore --nologo");
 
-            return DotNetPublishPipelineRunner.ReadSourceProvenance(
+            return PublishSourceProvenance.ReadSourceProvenance(
                 root,
                 buildProjectPaths: [appProject],
                 buildConfiguration: "Release");

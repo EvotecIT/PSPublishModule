@@ -110,7 +110,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 }
                 if (!File.Exists(entry.Key) ||
                     !string.Equals(
-                        ComputeSha256Hex(File.ReadAllBytes(entry.Key)),
+                        PublishSourceProvenance.ComputeSha256Hex(File.ReadAllBytes(entry.Key)),
                         entry.Value!,
                         StringComparison.OrdinalIgnoreCase))
                 {
@@ -262,7 +262,7 @@ public sealed partial class DotNetPublishPipelineRunner
             using SHA256 hash = SHA256.Create();
             byte[] value = hash.ComputeHash(stream);
             stream.Position = 0;
-            return ToUpperHex(value);
+            return PublishSourceProvenance.ToUpperHex(value);
         }
     }
 }

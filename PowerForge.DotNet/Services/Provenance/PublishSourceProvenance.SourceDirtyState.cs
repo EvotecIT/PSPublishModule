@@ -1,6 +1,8 @@
+using static PowerForge.DotNetPublishPipelineRunner;
+
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal static partial class PublishSourceProvenance
 {
     /// <summary>
     /// Resolves the files and directories whose working-tree state can affect a release artifact.

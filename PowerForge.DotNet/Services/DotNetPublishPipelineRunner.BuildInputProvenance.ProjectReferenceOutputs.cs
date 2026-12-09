@@ -477,7 +477,7 @@ public sealed partial class DotNetPublishPipelineRunner
         try
         {
             string projectDirectory = Path.GetDirectoryName(Path.GetFullPath(declaringProjectPath))!;
-            string? gitRoot = ReadGitText(projectDirectory, "rev-parse --show-toplevel");
+            string? gitRoot = PublishSourceProvenance.ReadGitText(projectDirectory, "rev-parse --show-toplevel");
             if (string.IsNullOrWhiteSpace(gitRoot) ||
                 !IsSameOrBelowBuildInputPath(outputPath, gitRoot!))
             {

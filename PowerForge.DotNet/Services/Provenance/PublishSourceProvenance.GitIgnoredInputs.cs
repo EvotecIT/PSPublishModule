@@ -1,8 +1,9 @@
 using System.Diagnostics;
+using static PowerForge.DotNetPublishPipelineRunner;
 
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal static partial class PublishSourceProvenance
 {
     private static string[]? ReadIgnoredBuildInputPaths(
         string gitRoot,
