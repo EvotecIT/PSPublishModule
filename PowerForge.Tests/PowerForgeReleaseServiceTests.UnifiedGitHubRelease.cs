@@ -36,7 +36,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             };
 
             PowerForgeReleaseService.UpdateResolvedModuleVersion(plan);
-            var version = PowerForgeReleaseService.ResolveUnifiedReleaseVersion(
+            var version = ReleaseGitHubPublisher.ResolveUnifiedReleaseVersion(
                 new PowerForgeReleaseGitHubOptions { VersionSource = PowerForgeReleaseVersionSource.Module },
                 result,
                 sharedReleaseVersion: null);
@@ -106,7 +106,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             var result = new PowerForgeReleaseResult { ModulePlan = plan };
 
             PowerForgeReleaseService.UpdateResolvedModuleVersion(plan, new[] { packedPath });
-            var version = PowerForgeReleaseService.ResolveUnifiedReleaseVersion(
+            var version = ReleaseGitHubPublisher.ResolveUnifiedReleaseVersion(
                 new PowerForgeReleaseGitHubOptions { VersionSource = PowerForgeReleaseVersionSource.Module },
                 result,
                 sharedReleaseVersion: null);
@@ -210,7 +210,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
         };
 
-        var version = PowerForgeReleaseService.ResolveUnifiedReleaseVersion(
+        var version = ReleaseGitHubPublisher.ResolveUnifiedReleaseVersion(
             new PowerForgeReleaseGitHubOptions { VersionSource = PowerForgeReleaseVersionSource.Assets },
             result,
             sharedReleaseVersion: null);

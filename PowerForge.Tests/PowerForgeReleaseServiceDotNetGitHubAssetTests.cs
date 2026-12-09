@@ -21,7 +21,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             };
 
             string stagingDirectory = Path.Combine(root, "staged");
-            string[] assets = PowerForgeReleaseService.GetDotNetGitHubConfigurationAssets(plan, stagingDirectory);
+            string[] assets = ReleaseGitHubPublisher.GetDotNetGitHubConfigurationAssets(plan, stagingDirectory);
 
             Assert.Equal(2, assets.Length);
             Assert.All(assets, path => Assert.Equal(stagingDirectory, Path.GetDirectoryName(path)));
@@ -155,7 +155,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                     : new[] { new DotNetPublishStorePackageResult { Target = "Sample", UploadFiles = new[] { asset } } }
             };
 
-            bool success = PowerForgeReleaseService.TryBuildDotNetGitHubRunnableAssets(
+            bool success = ReleaseGitHubPublisher.TryBuildDotNetGitHubRunnableAssets(
                 plan,
                 target,
                 result,
@@ -215,7 +215,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 }
             };
 
-            bool success = PowerForgeReleaseService.TryBuildDotNetGitHubRunnableAssets(
+            bool success = ReleaseGitHubPublisher.TryBuildDotNetGitHubRunnableAssets(
                 plan,
                 target,
                 result,
@@ -255,7 +255,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 }
             };
 
-            bool success = PowerForgeReleaseService.TryBuildDotNetGitHubRunnableAssets(
+            bool success = ReleaseGitHubPublisher.TryBuildDotNetGitHubRunnableAssets(
                 plan,
                 target,
                 result,
@@ -290,7 +290,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
         };
 
-        bool success = PowerForgeReleaseService.TryBuildDotNetGitHubRunnableAssets(
+        bool success = ReleaseGitHubPublisher.TryBuildDotNetGitHubRunnableAssets(
             plan,
             target,
             result,
@@ -339,7 +339,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             ExePath = "bundle.exe"
         };
 
-        bool success = PowerForgeReleaseService.TryResolveDotNetGitHubArtefactPath(
+        bool success = ReleaseGitHubPublisher.TryResolveDotNetGitHubArtefactPath(
             plan,
             target,
             artefact,
@@ -396,7 +396,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 }
             };
 
-            bool success = PowerForgeReleaseService.TryBuildDotNetGitHubRunnableAssets(
+            bool success = ReleaseGitHubPublisher.TryBuildDotNetGitHubRunnableAssets(
                 plan,
                 target,
                 result,
@@ -479,7 +479,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 }
             };
 
-            bool success = PowerForgeReleaseService.TryBuildDotNetGitHubRunnableAssets(
+            bool success = ReleaseGitHubPublisher.TryBuildDotNetGitHubRunnableAssets(
                 plan,
                 target,
                 result,
@@ -564,7 +564,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 }
             };
 
-            bool success = PowerForgeReleaseService.TryBuildDotNetGitHubRunnableAssets(
+            bool success = ReleaseGitHubPublisher.TryBuildDotNetGitHubRunnableAssets(
                 plan,
                 target,
                 result,
@@ -620,7 +620,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 }
             };
 
-            bool success = PowerForgeReleaseService.TryBuildDotNetGitHubRunnableAssets(
+            bool success = ReleaseGitHubPublisher.TryBuildDotNetGitHubRunnableAssets(
                 plan,
                 target,
                 result,

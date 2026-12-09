@@ -1,10 +1,10 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using static PowerForge.PowerForgeReleaseService;
 
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class ReleaseGitHubPublisher
 {
     /// <summary>
     /// Resolves runnable artifacts for one target and stages dimension-qualified aliases when
@@ -404,11 +404,5 @@ internal sealed partial class PowerForgeReleaseService
             .Select(entry => entry.Key)
             .First(entry => string.Equals(entry, propertyName, StringComparison.OrdinalIgnoreCase));
         parent[key] = value;
-    }
-
-    private static string ComputeSha256(byte[] bytes)
-    {
-        using SHA256 sha256 = SHA256.Create();
-        return BitConverter.ToString(sha256.ComputeHash(bytes)).Replace("-", string.Empty).ToLowerInvariant();
     }
 }

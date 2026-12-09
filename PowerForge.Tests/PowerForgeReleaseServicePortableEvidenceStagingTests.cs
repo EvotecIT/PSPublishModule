@@ -94,7 +94,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                     Runtime = "win-x64", Style = DotNetPublishStyle.PortableCompat, ZipPath = archive, SignedFiles = 1
                 } }
             };
-            Assert.True(PowerForgeReleaseService.TryBuildDotNetGitHubRunnableAssets(plan, target, result,
+            Assert.True(ReleaseGitHubPublisher.TryBuildDotNetGitHubRunnableAssets(plan, target, result,
                 out List<string> assets, out _, out _, out string? error), error);
             Assert.Equal(expected.OrderBy(path => path), assets.OrderBy(path => path));
             string catalog = ModulePublisher.WriteGitHubChecksumCatalog(result.ChecksumsPath, assets);

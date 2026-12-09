@@ -1,6 +1,8 @@
+using static PowerForge.PowerForgeReleaseService;
+
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class ReleaseGitHubPublisher
 {
     internal static bool ApplyVerifiedGitHubRecoveryPublishingOverrides(
         PowerForgeReleaseSpec spec,
@@ -29,7 +31,7 @@ internal sealed partial class PowerForgeReleaseService
         return true;
     }
 
-    private static void ValidateVerifiedGitHubRecoveryConfiguration(PowerForgeReleaseGitHubOptions gitHub)
+    internal static void ValidateVerifiedGitHubRecoveryConfiguration(PowerForgeReleaseGitHubOptions gitHub)
     {
         var error = GetVerifiedGitHubRecoveryConfigurationError(gitHub);
         if (error is not null)
@@ -67,7 +69,7 @@ internal sealed partial class PowerForgeReleaseService
         return null;
     }
 
-    private static bool IsVerifiedGitHubRecoveryRequested(PowerForgeReleaseGitHubOptions gitHub)
+    internal static bool IsVerifiedGitHubRecoveryRequested(PowerForgeReleaseGitHubOptions gitHub)
         => gitHub.RequirePublishedNuGetAssets ||
            gitHub.RequirePublishedModuleAssets ||
            gitHub.RecoverPublishedRegistryAssetsBeforeGitHubRelease ||
@@ -210,42 +212,6 @@ internal sealed partial class PowerForgeReleaseService
                 "Unable to restore the published module payload for verified GitHub recovery. " +
                 exception.Message);
         }
-    }
-
-    private bool ValidateRecoveredGitHubAssets(
-        PowerForgeReleaseSpec spec,
-        PowerForgeReleaseRequest request,
-        PowerForgeReleaseResult result,
-        string configDirectory,
-        string? sharedReleaseVersion,
-        IEnumerable<string> restoredAssets)
-    {
-        var restoredPaths = new HashSet<string>(restoredAssets.Select(Path.GetFullPath), PathComparer);
-        foreach (var entry in result.ReleaseAssetEntries)
-        {
-            if (!string.IsNullOrWhiteSpace(entry.StagedPath) && restoredPaths.Contains(entry.StagedPath!))
-                entry.StagedSha256 = ComputeSha256(entry.StagedPath!);
-        }
-        PowerForgeReleaseManifestWriter.RewriteReleaseSummaryFiles(result);
-        if (result.ReleaseValidationIntegrity is not { } previous)
-            return true;
-
-        var allowedChanges = new HashSet<string>(result.ReleaseAssets.Where(restoredPaths.Contains), PathComparer);
-        foreach (var summary in new[] { result.ReleaseManifestPath, result.ReleaseChecksumsPath })
-        {
-            if (!string.IsNullOrWhiteSpace(summary))
-                allowedChanges.Add(Path.GetFullPath(summary!));
-        }
-        // Only restored assets and regenerated summaries may change before the second validation.
-        var replacement = CaptureValidationIntegrityCheckpoint(result, request.CancellationToken);
-        ValidateIntegrityHashes(previous.Hashes, replacement.Hashes, allowedChanges);
-        if (!ValidateBuiltReleaseOutputs(spec, request, result, configDirectory, sharedReleaseVersion, replacement) ||
-            !ValidateReleaseValidationIntegrityBeforePublication(request, result, PowerForgeReleaseProgressPhase.GitHub))
-        {
-            return false;
-        }
-        ValidatePostBuildSourceState(request);
-        return true;
     }
 
     private static PowerForgeUnifiedGitHubReleaseResult CreateNuGetRecoveryError(

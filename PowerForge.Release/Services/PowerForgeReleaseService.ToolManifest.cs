@@ -295,7 +295,7 @@ internal sealed partial class PowerForgeReleaseService
                 "PowerForge tool lock manifest requires a deterministic GitHub tag template; " +
                 "clock-based placeholders are not supported.");
         }
-        var releaseTag = ApplyUnifiedGitHubTemplate(tagTemplate, repository!, version!);
+        var releaseTag = ReleaseGitHubPublisher.ApplyUnifiedGitHubTemplate(tagTemplate, repository!, version!);
         if (!IsSupportedPowerForgeToolManifestReleaseTag(releaseTag))
         {
             throw new InvalidOperationException(
@@ -433,6 +433,12 @@ internal sealed partial class PowerForgeReleaseService
     {
         using var sha256 = SHA256.Create();
         return BitConverter.ToString(sha256.ComputeHash(stream)).Replace("-", string.Empty).ToLowerInvariant();
+    }
+
+    internal static string ComputeSha256(byte[] bytes)
+    {
+        using SHA256 sha256 = SHA256.Create();
+        return BitConverter.ToString(sha256.ComputeHash(bytes)).Replace("-", string.Empty).ToLowerInvariant();
     }
 
     private static string ComputePowerForgeCompanionPayloadSha256(ZipArchive archive)

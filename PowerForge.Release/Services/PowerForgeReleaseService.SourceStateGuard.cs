@@ -11,7 +11,7 @@ internal sealed partial class PowerForgeReleaseService
     private static bool HasPostBuildSourceStateGuard(PowerForgeReleaseRequest request)
         => !string.IsNullOrWhiteSpace(request.ExpectedSourceRevision);
 
-    private static void IncludeReleaseOutputsInSourceGuard(
+    internal static void IncludeReleaseOutputsInSourceGuard(
         PowerForgeReleaseRequest request, string projectRoot, IEnumerable<string> generatedPaths,
         IEnumerable<string?>? replacedFiles = null)
     {
@@ -45,7 +45,7 @@ internal sealed partial class PowerForgeReleaseService
         request.SourceLocalChangesAtStart = localChanges;
     }
 
-    private static void ValidatePostBuildSourceState(PowerForgeReleaseRequest request)
+    internal static void ValidatePostBuildSourceState(PowerForgeReleaseRequest request)
     {
         DotNetPublishPipelineRunner.ValidateGeneratedConfigurationInputs(request.DotNetPublishPlan);
         if (!HasPostBuildSourceStateGuard(request))
