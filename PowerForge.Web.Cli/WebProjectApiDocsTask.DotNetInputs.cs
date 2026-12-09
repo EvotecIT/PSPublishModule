@@ -1,6 +1,6 @@
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebProjectApiDocsTask
 {
     private static bool TryBuildDotNetProjectApiInput(
         string root,

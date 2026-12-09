@@ -11,7 +11,7 @@ using static PowerForge.Web.Cli.WebPipelineStepArgs;
 
 namespace PowerForge.Web.Cli;
 
-internal static partial class WebPipelineRunner
+internal static partial class WebProjectApiDocsTask
 {
     private static readonly string[] DefaultProjectApiPlaceholderMarkers =
     {
@@ -22,7 +22,7 @@ internal static partial class WebPipelineRunner
         "{{ Fill HTML Description }}"
     };
 
-    private static void ExecuteProjectApiDocs(
+    internal static void Execute(
         JsonElement step,
         string label,
         string baseDir,
@@ -83,7 +83,7 @@ internal static partial class WebPipelineRunner
                          "Project APIs";
         var suiteHomeUrl = GetString(step, "suiteHomeUrl") ?? GetString(step, "suite-home-url");
         var suiteHomeLabel = GetString(step, "suiteHomeLabel") ?? GetString(step, "suite-home-label");
-        var suiteNarrativeManifestPaths = ResolvePathCandidates(
+        var suiteNarrativeManifestPaths = WebPipelineRunner.ResolvePathCandidates(
             step,
             arrayKeys: new[] { "suiteNarrativeManifests", "suite-narrative-manifests" },
             scalarKeys: new[] { "suiteNarrativeManifest", "suite-narrative-manifest" },
@@ -156,7 +156,7 @@ internal static partial class WebPipelineRunner
             GetString(step, "project") ??
             GetString(step, "slugs") ??
             GetString(step, "slug"));
-        var sourceApiCandidates = ResolvePathCandidates(
+        var sourceApiCandidates = WebPipelineRunner.ResolvePathCandidates(
             step,
             arrayKeys: new[] { "sourceApiPaths", "source-api-paths" },
             scalarKeys: new[] { "sourceApiPath", "source-api-path", "sourceApiFolder", "source-api-folder" },
@@ -288,9 +288,9 @@ internal static partial class WebPipelineRunner
                 Directory.Delete(prepared.OutputPath, recursive: true);
 
             using var inputDocument = JsonDocument.Parse(prepared.InputNode.ToJsonString());
-            using var merged = CreateMergedApiDocsStepDocument(step, inputDocument.RootElement);
+            using var merged = WebPipelineRunner.CreateMergedApiDocsStepDocument(step, inputDocument.RootElement);
             var nestedResult = new WebPipelineStepResult { Task = "apidocs" };
-            ExecuteApiDocs(
+            WebPipelineRunner.ExecuteApiDocs(
                 merged.RootElement,
                 $"{label}/{prepared.Slug}",
                 baseDir,
@@ -368,7 +368,7 @@ internal static partial class WebPipelineRunner
         var suiteCoverageIssues = 0;
         if (suiteCoverageThresholds.Count > 0)
         {
-            var suiteCoverageFailures = EvaluateApiDocsCoverageThresholds(
+            var suiteCoverageFailures = WebPipelineRunner.EvaluateApiDocsCoverageThresholds(
                 suiteEntries.Length > 1 && generateSuiteCoverageReport ? suiteCoveragePath : null,
                 suiteCoverageThresholds,
                 out var suiteCoverageHeadline);
@@ -555,7 +555,7 @@ internal static partial class WebPipelineRunner
 
         if (!string.IsNullOrWhiteSpace(sourcesRoot) && Directory.Exists(sourcesRoot))
         {
-            var resolved = ResolveExistingProjectSourcePath(sourcesRoot, slug, sourceApiCandidates);
+            var resolved = WebPipelineRunner.ResolveExistingProjectSourcePath(sourcesRoot, slug, sourceApiCandidates);
             if (!string.IsNullOrWhiteSpace(resolved))
             {
                 var full = Path.GetFullPath(resolved);
@@ -573,7 +573,7 @@ internal static partial class WebPipelineRunner
     {
         if (!string.IsNullOrWhiteSpace(apiRoot))
             return Path.GetFullPath(Path.Combine(apiRoot, slug));
-        return ResolveExistingProjectSourcePath(sourcesRoot, slug, sourceApiCandidates);
+        return WebPipelineRunner.ResolveExistingProjectSourcePath(sourcesRoot, slug, sourceApiCandidates);
     }
 
     private static bool TryBuildPowerShellProjectApiInput(
@@ -899,21 +899,21 @@ internal static partial class WebPipelineRunner
         return null;
     }
 
-    private static List<ApiDocsCoverageThreshold> GetProjectApiSuiteCoverageThresholds(JsonElement step)
+    private static List<WebPipelineRunner.ApiDocsCoverageThreshold> GetProjectApiSuiteCoverageThresholds(JsonElement step)
     {
-        if (TryGetObject(step, "suiteCoverage", out var suiteCoverage) ||
-            TryGetObject(step, "suite-coverage", out suiteCoverage))
+        if (WebPipelineRunner.TryGetObject(step, "suiteCoverage", out var suiteCoverage) ||
+            WebPipelineRunner.TryGetObject(step, "suite-coverage", out suiteCoverage))
         {
-            return GetApiDocsCoverageThresholds(suiteCoverage);
+            return WebPipelineRunner.GetApiDocsCoverageThresholds(suiteCoverage);
         }
 
-        return new List<ApiDocsCoverageThreshold>();
+        return new List<WebPipelineRunner.ApiDocsCoverageThreshold>();
     }
 
     private static ProjectApiSuiteNarrativeThresholds GetProjectApiSuiteNarrativeThresholds(JsonElement step)
     {
-        if (TryGetObject(step, "suiteNarrative", out var suiteNarrative) ||
-            TryGetObject(step, "suite-narrative", out suiteNarrative))
+        if (WebPipelineRunner.TryGetObject(step, "suiteNarrative", out var suiteNarrative) ||
+            WebPipelineRunner.TryGetObject(step, "suite-narrative", out suiteNarrative))
         {
             return new ProjectApiSuiteNarrativeThresholds
             {
@@ -1038,15 +1038,15 @@ internal static partial class WebPipelineRunner
         var root = document.RootElement;
 
         if (thresholds.MinSectionCount.HasValue &&
-            (!TryGetJsonDoubleByPath(root, "sectionCount", out var sectionCount) || sectionCount + 0.0001 < thresholds.MinSectionCount.Value))
+            (!WebPipelineRunner.TryGetJsonDoubleByPath(root, "sectionCount", out var sectionCount) || sectionCount + 0.0001 < thresholds.MinSectionCount.Value))
         {
-            failures.Add($"Suite narrative section count: {(TryGetJsonDoubleByPath(root, "sectionCount", out sectionCount) ? $"{sectionCount:0.##}" : "missing")} is below required {thresholds.MinSectionCount.Value:0.##}.");
+            failures.Add($"Suite narrative section count: {(WebPipelineRunner.TryGetJsonDoubleByPath(root, "sectionCount", out sectionCount) ? $"{sectionCount:0.##}" : "missing")} is below required {thresholds.MinSectionCount.Value:0.##}.");
         }
 
         if (thresholds.MinItemCount.HasValue &&
-            (!TryGetJsonDoubleByPath(root, "itemCount", out var itemCount) || itemCount + 0.0001 < thresholds.MinItemCount.Value))
+            (!WebPipelineRunner.TryGetJsonDoubleByPath(root, "itemCount", out var itemCount) || itemCount + 0.0001 < thresholds.MinItemCount.Value))
         {
-            failures.Add($"Suite narrative item count: {(TryGetJsonDoubleByPath(root, "itemCount", out itemCount) ? $"{itemCount:0.##}" : "missing")} is below required {thresholds.MinItemCount.Value:0.##}.");
+            failures.Add($"Suite narrative item count: {(WebPipelineRunner.TryGetJsonDoubleByPath(root, "itemCount", out itemCount) ? $"{itemCount:0.##}" : "missing")} is below required {thresholds.MinItemCount.Value:0.##}.");
         }
 
         if (thresholds.RequireSummary &&
@@ -1057,19 +1057,19 @@ internal static partial class WebPipelineRunner
 
         if (thresholds.MinSuiteEntryCoveragePercent.HasValue)
         {
-            if (!TryGetJsonDoubleByPath(root, "coverage.suiteEntries.percent", out var coveragePercent))
+            if (!WebPipelineRunner.TryGetJsonDoubleByPath(root, "coverage.suiteEntries.percent", out var coveragePercent))
             {
                 failures.Add("Suite narrative entry coverage percent is missing from the suite narrative artifact.");
             }
             else if (coveragePercent + 0.0001 < thresholds.MinSuiteEntryCoveragePercent.Value)
             {
-                failures.Add($"Suite narrative entry coverage: {FormatCoverageValue(coveragePercent, asPercent: true)} is below required {FormatCoverageValue(thresholds.MinSuiteEntryCoveragePercent.Value, asPercent: true)}.");
+                failures.Add($"Suite narrative entry coverage: {WebPipelineRunner.FormatCoverageValue(coveragePercent, asPercent: true)} is below required {WebPipelineRunner.FormatCoverageValue(thresholds.MinSuiteEntryCoveragePercent.Value, asPercent: true)}.");
             }
         }
 
         if (thresholds.MaxUncoveredSuiteEntryCount.HasValue)
         {
-            if (!TryGetJsonDoubleByPath(root, "coverage.suiteEntries.uncoveredCount", out var uncoveredCount))
+            if (!WebPipelineRunner.TryGetJsonDoubleByPath(root, "coverage.suiteEntries.uncoveredCount", out var uncoveredCount))
             {
                 failures.Add("Suite narrative uncovered suite entry count is missing from the suite narrative artifact.");
             }
@@ -1121,7 +1121,7 @@ internal static partial class WebPipelineRunner
         var suiteNarrativeUrl = BuildRelativeApiArtifactUrl(apiOutputPath, suiteNarrativePath);
         if (!string.IsNullOrWhiteSpace(suiteNarrativeUrl))
             node["suiteNarrativeUrl"] = suiteNarrativeUrl;
-        node["suiteEntries"] = BuildApiSuiteEntriesNode(suiteEntries);
+        node["suiteEntries"] = WebPipelineRunner.BuildApiSuiteEntriesNode(suiteEntries);
     }
 
     private static void WriteProjectApiSuiteManifest(
@@ -1148,7 +1148,7 @@ internal static partial class WebPipelineRunner
             ["homeLabel"] = suiteHomeLabel,
             ["landingPath"] = landingPath,
             ["landingUrl"] = landingUrl,
-            ["entries"] = BuildApiSuiteEntriesNode(suiteEntries)
+            ["entries"] = WebPipelineRunner.BuildApiSuiteEntriesNode(suiteEntries)
         };
         if (artifacts is not null)
         {
@@ -1203,7 +1203,7 @@ internal static partial class WebPipelineRunner
             var headerHtmlPath = ResolvePath(baseDir, GetString(step, "headerHtml") ?? GetString(step, "header-html"));
             var footerHtmlPath = ResolvePath(baseDir, GetString(step, "footerHtml") ?? GetString(step, "footer-html"));
             if (!string.IsNullOrWhiteSpace(siteConfigPath))
-                TryResolveApiSuiteFragmentsFromTheme(siteConfigPath, ref headHtmlPath, ref headerHtmlPath, ref footerHtmlPath);
+                WebPipelineRunner.TryResolveApiSuiteFragmentsFromTheme(siteConfigPath, ref headHtmlPath, ref headerHtmlPath, ref footerHtmlPath);
 
             var options = new WebApiDocsOptions
             {
@@ -1913,7 +1913,7 @@ internal static partial class WebPipelineRunner
             ["homeUrl"] = suiteHomeUrl,
             ["homeLabel"] = suiteHomeLabel,
             ["entryCount"] = suiteEntries?.Count ?? 0,
-            ["entries"] = BuildApiSuiteEntriesNode(suiteEntries ?? Array.Empty<WebApiDocsSuiteEntry>())
+            ["entries"] = WebPipelineRunner.BuildApiSuiteEntriesNode(suiteEntries ?? Array.Empty<WebApiDocsSuiteEntry>())
         };
     }
 

@@ -40,7 +40,7 @@ internal static partial class WebPipelineRunner
             case "project-apidocs":
             case "project-apidoc":
             case "project-api-docs":
-                ExecuteProjectApiDocs(step, label, baseDir, fast, effectiveMode, logger, lastBuildOutPath, stepResult);
+                WebProjectApiDocsTask.Execute(step, label, baseDir, fast, effectiveMode, logger, lastBuildOutPath, stepResult);
                 break;
             case "changelog":
                 ExecuteChangelog(step, baseDir, stepResult);

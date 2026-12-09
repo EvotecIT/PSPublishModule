@@ -1525,7 +1525,7 @@ internal static partial class WebPipelineRunner
         }
     }
 
-    private static string ResolveExistingProjectSourcePath(string sourcesRoot, string slug, IReadOnlyList<string> candidates)
+    internal static string ResolveExistingProjectSourcePath(string sourcesRoot, string slug, IReadOnlyList<string> candidates)
     {
         foreach (var candidate in candidates)
         {
@@ -1552,7 +1552,7 @@ internal static partial class WebPipelineRunner
         return Path.GetFullPath(Path.Combine(sourcesRoot, slug, normalized));
     }
 
-    private static IReadOnlyList<string> ResolvePathCandidates(
+    internal static IReadOnlyList<string> ResolvePathCandidates(
         JsonElement step,
         IReadOnlyList<string> arrayKeys,
         IReadOnlyList<string> scalarKeys,
