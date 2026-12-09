@@ -1,12 +1,13 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using static PowerForge.PowerForgeReleaseService;
 
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class VirusTotalReleaseMonitor
 {
-    private static FileStream AcquireVirusTotalReceiptLock(
+    internal static FileStream AcquireVirusTotalReceiptLock(
         PowerForgeVirusTotalOptions options,
         string configDirectory)
     {
@@ -124,7 +125,7 @@ internal sealed partial class PowerForgeReleaseService
         return applicable.ToArray();
     }
 
-    private static void EnsureVirusTotalReceiptWritable(
+    internal static void EnsureVirusTotalReceiptWritable(
         PowerForgeVirusTotalOptions options,
         string configDirectory,
         string project)

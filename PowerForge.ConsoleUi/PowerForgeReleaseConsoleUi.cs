@@ -102,7 +102,7 @@ internal static partial class PowerForgeReleaseConsoleUi
                                    PowerForgeReleaseService.ShouldPublishUnifiedGitHub(spec, request, runModule);
         if (!request.PlanOnly && !request.ValidateOnly && publishUnifiedGitHub)
             phases.Add(PowerForgeReleaseProgressPhase.GitHub);
-        if (PowerForgeReleaseService.ShouldPublishVirusTotalMonitor(
+        if (VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitor(
                 spec,
                 request,
                 explicitAppleAction,

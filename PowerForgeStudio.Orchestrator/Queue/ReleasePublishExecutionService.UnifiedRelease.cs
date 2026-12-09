@@ -150,7 +150,7 @@ public sealed partial class ReleasePublishExecutionService
                     Destination: "Configured module package destinations"));
             }
 
-            if (PowerForgeReleaseService.ShouldPublishVirusTotalMonitorFromCheckpoint(
+            if (VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitorFromCheckpoint(
                     spec,
                     unified,
                     modulePublisherActive))
@@ -379,7 +379,7 @@ public sealed partial class ReleasePublishExecutionService
         var modulePublisherActive = HasEnabledModulePublisher(
             repository.UnifiedReleaseConfigPath!,
             spec);
-        if (!PowerForgeReleaseService.ShouldPublishVirusTotalMonitorFromCheckpoint(
+        if (!VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitorFromCheckpoint(
                 spec,
                 builtReleaseResult,
                 modulePublisherActive))
@@ -387,7 +387,7 @@ public sealed partial class ReleasePublishExecutionService
 
         try
         {
-            PowerForgeReleaseService.PrepareVirusTotalPublishPreflight(
+            VirusTotalReleaseMonitor.PrepareVirusTotalPublishPreflight(
                 spec,
                 repository.UnifiedReleaseConfigPath!,
                 builtReleaseResult,

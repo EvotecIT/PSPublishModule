@@ -28,7 +28,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             ]
         };
 
-        Assert.False(PowerForgeReleaseService.ShouldPublishVirusTotalMonitorFromCheckpoint(spec, result));
+        Assert.False(VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitorFromCheckpoint(spec, result));
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             ]
         };
 
-        Assert.True(PowerForgeReleaseService.ShouldPublishVirusTotalMonitorFromCheckpoint(spec, result));
+        Assert.True(VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitorFromCheckpoint(spec, result));
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             }
         };
 
-        Assert.True(PowerForgeReleaseService.ShouldPublishVirusTotalMonitorFromCheckpoint(
+        Assert.True(VirusTotalReleaseMonitor.ShouldPublishVirusTotalMonitorFromCheckpoint(
             spec,
             result,
             modulePublisherActive: true));

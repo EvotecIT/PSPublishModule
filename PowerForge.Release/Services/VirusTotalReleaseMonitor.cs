@@ -1,7 +1,23 @@
+using static PowerForge.PowerForgeReleaseService;
+
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+/// <summary>
+/// Registers final release artifacts with VirusTotal Monitor and keeps its resume receipt.
+/// </summary>
+internal sealed partial class VirusTotalReleaseMonitor
 {
+    private readonly ILogger _logger;
+    private readonly Func<VirusTotalMonitorPublishRequest, CancellationToken, VirusTotalMonitorPublishResult> _publishVirusTotalMonitor;
+
+    internal VirusTotalReleaseMonitor(
+        ILogger logger,
+        Func<VirusTotalMonitorPublishRequest, CancellationToken, VirusTotalMonitorPublishResult> publishVirusTotalMonitor)
+    {
+        _logger = logger;
+        _publishVirusTotalMonitor = publishVirusTotalMonitor;
+    }
+
     internal static bool ShouldPublishVirusTotalMonitor(
         PowerForgeReleaseSpec spec,
         PowerForgeReleaseRequest request,
@@ -74,13 +90,13 @@ internal sealed partial class PowerForgeReleaseService
                ResolveModuleRunMode(spec.Module, request, packagePublishingRequested) == ConfigurationGateMode.Publish;
     }
 
-    private static void ValidateVirusTotalConfiguration(PowerForgeVirusTotalOptions? options)
+    internal static void ValidateVirusTotalConfiguration(PowerForgeVirusTotalOptions? options)
     {
         if (options is not null)
             VirusTotalReleaseArtifactSelector.ValidateConfiguration(options);
     }
 
-    private static string? ResolveVirusTotalApiKeyForExecution(
+    internal static string? ResolveVirusTotalApiKeyForExecution(
         PowerForgeVirusTotalOptions? options,
         string configDirectory,
         bool planOrValidation)
@@ -108,7 +124,7 @@ internal sealed partial class PowerForgeReleaseService
         return apiKey;
     }
 
-    private bool TryPublishVirusTotalMonitor(
+    internal bool TryPublishVirusTotalMonitor(
         PowerForgeReleaseSpec spec,
         PowerForgeReleaseRequest request,
         string configDirectory,
@@ -275,7 +291,7 @@ internal sealed partial class PowerForgeReleaseService
            ResolveModuleReleaseVersion(result.ModulePlan) ??
            ResolveUniqueAssetVersion(result.ReleaseAssetEntries ?? Array.Empty<PowerForgeReleaseAssetEntry>());
 
-    private static string ResolveVirusTotalProjectName(
+    internal static string ResolveVirusTotalProjectName(
         PowerForgeReleaseSpec spec,
         PowerForgeVirusTotalOptions options,
         string configDirectory)
