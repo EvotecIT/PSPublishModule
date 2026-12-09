@@ -136,20 +136,6 @@ internal sealed partial class DotNetPublishProcessExecutor
         return (result.ExitCode, result.StdOut, result.StdErr);
     }
 
-    private static (int ExitCode, string StdOut, string StdErr, bool TimedOut) RunProcessWithTimeout(
-        string fileName,
-        string workingDir,
-        IReadOnlyList<string> args,
-        TimeSpan timeout,
-        CancellationToken cancellationToken)
-        => RunProcessCore(
-            fileName,
-            workingDir,
-            args,
-            timeout,
-            environmentVariables: null,
-            cancellationToken);
-
     internal static (int ExitCode, string StdOut, string StdErr, bool TimedOut) RunProcessCore(
         string fileName,
         string workingDir,

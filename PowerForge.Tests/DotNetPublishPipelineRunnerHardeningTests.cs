@@ -457,31 +457,17 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
         if (!DotNetPublishPaths.IsWindows())
             return;
 
-        var method = typeof(DotNetPublishProcessExecutor).GetMethod(
-            "RunProcessWithTimeout",
-            BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(method);
+        var result = DotNetPublishProcessExecutor.RunProcessCore(
+            Path.Combine(Environment.SystemDirectory, "ping.exe"),
+            Environment.CurrentDirectory,
+            new[] { "127.0.0.1", "-n", "6" },
+            TimeSpan.FromSeconds(1),
+            environmentVariables: null,
+            CancellationToken.None);
 
-        var raw = method!.Invoke(
-            null,
-            new object[]
-            {
-                Path.Combine(Environment.SystemDirectory, "ping.exe"),
-                Environment.CurrentDirectory,
-                new[] { "127.0.0.1", "-n", "6" },
-                TimeSpan.FromSeconds(1),
-                CancellationToken.None
-            });
-
-        Assert.NotNull(raw);
-        var resultType = raw!.GetType();
-        var exitCode = (int)resultType.GetField("Item1")!.GetValue(raw)!;
-        var stderr = (string)resultType.GetField("Item3")!.GetValue(raw)!;
-        var timedOut = (bool)resultType.GetField("Item4")!.GetValue(raw)!;
-
-        Assert.True(timedOut);
-        Assert.Equal(-1, exitCode);
-        Assert.Contains("timed out", stderr, StringComparison.OrdinalIgnoreCase);
+        Assert.True(result.TimedOut);
+        Assert.Equal(-1, result.ExitCode);
+        Assert.Contains("timed out", result.StdErr, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -490,26 +476,18 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
         if (!DotNetPublishPaths.IsWindows())
             return;
 
-        var method = typeof(DotNetPublishProcessExecutor).GetMethod(
-            "RunProcessWithTimeout",
-            BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(method);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
         var stopwatch = Stopwatch.StartNew();
 
-        var exception = Assert.Throws<TargetInvocationException>(() => method!.Invoke(
-            null,
-            new object[]
-            {
-                Path.Combine(Environment.SystemDirectory, "ping.exe"),
-                Environment.CurrentDirectory,
-                new[] { "127.0.0.1", "-n", "30" },
-                TimeSpan.FromSeconds(20),
-                cancellation.Token
-            }));
+        Assert.ThrowsAny<OperationCanceledException>(() => DotNetPublishProcessExecutor.RunProcessCore(
+            Path.Combine(Environment.SystemDirectory, "ping.exe"),
+            Environment.CurrentDirectory,
+            new[] { "127.0.0.1", "-n", "30" },
+            TimeSpan.FromSeconds(20),
+            environmentVariables: null,
+            cancellation.Token));
 
         stopwatch.Stop();
-        Assert.IsAssignableFrom<OperationCanceledException>(exception.InnerException);
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2), stopwatch.Elapsed.ToString());
     }
 
@@ -519,10 +497,6 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
     [Trait("Category", "DotNetPublishPrGate")]
     public void RunProcessWithTimeout_PreservesUnterminatedOutputWithInheritedHandles(bool useStandardError)
     {
-        var method = typeof(DotNetPublishProcessExecutor).GetMethod(
-            "RunProcessWithTimeout",
-            BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(method);
         var stopwatch = Stopwatch.StartNew();
         string fileName;
         string[] arguments;
@@ -557,26 +531,16 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
             ];
         }
 
-        var raw = method!.Invoke(
-            null,
-            new object[]
-            {
-                fileName,
-                Environment.CurrentDirectory,
-                arguments,
-                TimeSpan.FromSeconds(2),
-                CancellationToken.None
-            });
+        var result = DotNetPublishProcessExecutor.RunProcessCore(
+            fileName,
+            Environment.CurrentDirectory,
+            arguments,
+            TimeSpan.FromSeconds(2),
+            environmentVariables: null,
+            CancellationToken.None);
 
         stopwatch.Stop();
-        Assert.NotNull(raw);
-        var resultType = raw!.GetType();
-        var exitCode = (int)resultType.GetField("Item1")!.GetValue(raw)!;
-        var stdout = (string)resultType.GetField("Item2")!.GetValue(raw)!;
-        var stderr = (string)resultType.GetField("Item3")!.GetValue(raw)!;
-        var timedOut = (bool)resultType.GetField("Item4")!.GetValue(raw)!;
-
-        string? processIdLine = stdout
+        string? processIdLine = result.StdOut
             .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
             .FirstOrDefault(line => line.StartsWith("descendant-pid=", StringComparison.Ordinal));
         Assert.NotNull(processIdLine);
@@ -586,11 +550,11 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
         try
         {
             Assert.False(descendant.HasExited);
-            Assert.False(timedOut);
-            Assert.Equal(0, exitCode);
+            Assert.False(result.TimedOut);
+            Assert.Equal(0, result.ExitCode);
             Assert.Contains(
                 "parent-complete",
-                useStandardError ? stderr : stdout,
+                useStandardError ? result.StdErr : result.StdOut,
                 StringComparison.Ordinal);
             Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), stopwatch.Elapsed.ToString());
         }
@@ -618,37 +582,24 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
         if (DotNetPublishPaths.IsWindows())
             return;
 
-        var method = typeof(DotNetPublishProcessExecutor).GetMethod(
-            "RunProcessWithTimeout",
-            BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(method);
         var stopwatch = Stopwatch.StartNew();
 
-        var raw = method!.Invoke(
-            null,
-            new object[]
+        var result = DotNetPublishProcessExecutor.RunProcessCore(
+            "/bin/sh",
+            Environment.CurrentDirectory,
+            new[]
             {
-                "/bin/sh",
-                Environment.CurrentDirectory,
-                new[]
-                {
-                    "-c",
-                    "(sleep 3; kill -TERM $$) & while :; do printf 'continuous-output-0123456789\\n'; done"
-                },
-                TimeSpan.FromMilliseconds(200),
-                CancellationToken.None
-            });
+                "-c",
+                "(sleep 3; kill -TERM $$) & while :; do printf 'continuous-output-0123456789\\n'; done"
+            },
+            TimeSpan.FromMilliseconds(200),
+            environmentVariables: null,
+            CancellationToken.None);
 
         stopwatch.Stop();
-        Assert.NotNull(raw);
-        var resultType = raw!.GetType();
-        var exitCode = (int)resultType.GetField("Item1")!.GetValue(raw)!;
-        var stderr = (string)resultType.GetField("Item3")!.GetValue(raw)!;
-        var timedOut = (bool)resultType.GetField("Item4")!.GetValue(raw)!;
-
-        Assert.True(timedOut);
-        Assert.Equal(-1, exitCode);
-        Assert.Contains("timed out", stderr, StringComparison.OrdinalIgnoreCase);
+        Assert.True(result.TimedOut);
+        Assert.Equal(-1, result.ExitCode);
+        Assert.Contains("timed out", result.StdErr, StringComparison.OrdinalIgnoreCase);
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2), stopwatch.Elapsed.ToString());
     }
 
@@ -658,55 +609,30 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
         if (!DotNetPublishPaths.IsWindows())
             return;
 
-        var method = typeof(DotNetPublishProcessExecutor).GetMethod(
-            "RunProcessWithTimeout",
-            BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-
         for (int iteration = 0; iteration < 3; iteration++)
         {
-            var raw = method!.Invoke(
-                null,
-                new object[]
+            var result = DotNetPublishProcessExecutor.RunProcessCore(
+                Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                Environment.CurrentDirectory,
+                new[]
                 {
-                    Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                    Environment.CurrentDirectory,
-                    new[]
-                    {
-                        "/d",
-                        "/s",
-                        "/c",
-                        "for /L %i in (1,1,10000) do @echo output-%i & @echo error-%i 1>&2 & ping 127.0.0.1 -n 11 >nul"
-                    },
-                    TimeSpan.FromMilliseconds(100),
-                    CancellationToken.None
-                });
+                    "/d",
+                    "/s",
+                    "/c",
+                    "for /L %i in (1,1,10000) do @echo output-%i & @echo error-%i 1>&2 & ping 127.0.0.1 -n 11 >nul"
+                },
+                TimeSpan.FromMilliseconds(100),
+                environmentVariables: null,
+                CancellationToken.None);
 
-            Assert.NotNull(raw);
-            var resultType = raw!.GetType();
-            var stderr = (string)resultType.GetField("Item3")!.GetValue(raw)!;
-            var timedOut = (bool)resultType.GetField("Item4")!.GetValue(raw)!;
-            Assert.True(timedOut);
-            Assert.Contains("timed out", stderr, StringComparison.OrdinalIgnoreCase);
+            Assert.True(result.TimedOut);
+            Assert.Contains("timed out", result.StdErr, StringComparison.OrdinalIgnoreCase);
         }
     }
 
     [Fact]
     public async Task RunProcess_ConcurrentlyDrainsNoisyOutputAndErrorStreams()
     {
-        var method = typeof(DotNetPublishProcessExecutor).GetMethod(
-            "RunProcess",
-            BindingFlags.Static | BindingFlags.NonPublic,
-            binder: null,
-            types: new[]
-            {
-                typeof(string),
-                typeof(string),
-                typeof(IReadOnlyList<string>),
-                typeof(IReadOnlyDictionary<string, string>)
-            },
-            modifiers: null);
-        Assert.NotNull(method);
         bool isWindows = DotNetPublishPaths.IsWindows();
         string executable = isWindows
             ? Path.Combine(Environment.SystemDirectory, "cmd.exe")
@@ -725,26 +651,17 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                 "i=1; while [ $i -le 12000 ]; do echo output-$i; echo error-$i >&2; i=$((i+1)); done"
             };
 
-        var invocation = Task.Run(() => method!.Invoke(
-            null,
-            new object?[]
-            {
-                executable,
-                Environment.CurrentDirectory,
-                arguments,
-                null
-            }));
+        var invocation = Task.Run(() => DotNetPublishProcessExecutor.RunProcess(
+            executable,
+            Environment.CurrentDirectory,
+            arguments,
+            null));
 
-        object? raw = await invocation.WaitAsync(TimeSpan.FromSeconds(15));
-        Assert.NotNull(raw);
-        var resultType = raw!.GetType();
-        var exitCode = (int)resultType.GetField("Item1")!.GetValue(raw)!;
-        var stdout = (string)resultType.GetField("Item2")!.GetValue(raw)!;
-        var stderr = (string)resultType.GetField("Item3")!.GetValue(raw)!;
+        var result = await invocation.WaitAsync(TimeSpan.FromSeconds(15));
 
-        Assert.Equal(0, exitCode);
-        Assert.Contains("output-12000", stdout, StringComparison.Ordinal);
-        Assert.Contains("error-12000", stderr, StringComparison.Ordinal);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("output-12000", result.StdOut, StringComparison.Ordinal);
+        Assert.Contains("error-12000", result.StdErr, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1691,15 +1608,6 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
         var projectPath = Path.Combine(root, fileName);
         File.WriteAllText(projectPath, "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
         return projectPath;
-    }
-
-    private static MethodInfo GetTrySignOutputMethod()
-    {
-        var method = typeof(DotNetPublishSigner).GetMethod(
-            "TrySignOutput",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.True(method is not null, "TrySignOutput private method not found. Was it renamed or made public?");
-        return method!;
     }
 
     private static (string? ManifestJson, string? ManifestText, string? ChecksumsPath) InvokeWriteManifests(

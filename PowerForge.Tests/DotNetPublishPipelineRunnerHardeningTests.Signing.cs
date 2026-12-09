@@ -248,8 +248,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
             sign.Thumbprint = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
             DotNetPublishSignOptions? publisherMatch = null;
 
-            string[] signed = Assert.IsType<string[]>(GetTrySignOutputMethod().Invoke(
-                new DotNetPublishPipelineRunner(
+            string[] signed = Assert.IsType<string[]>(new DotNetPublishPipelineRunner(
                     new NullLogger(),
                     processRunner,
                     _ => false,
@@ -257,8 +256,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                     {
                         publisherMatch = options;
                         return true;
-                    }).Signer,
-                new object[] { output, sign, new Action<string>(signingProgress.Add) }));
+                    }).Signer.TrySignOutput(output, sign, signingProgress.Add));
 
             Assert.Equal(executable, Assert.Single(signed));
             Assert.Equal(string.Empty, signingProgress[^1]);
@@ -298,17 +296,14 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
             DotNetPublishSignOptions sign = AzureSign(dlib);
             sign.OnSignFailure = DotNetPublishPolicyMode.Fail;
 
-            TargetInvocationException exception = Assert.Throws<TargetInvocationException>(() =>
-                GetTrySignOutputMethod().Invoke(
-                    new DotNetPublishPipelineRunner(
+            InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
+                new DotNetPublishPipelineRunner(
                         new NullLogger(),
                         processRunner,
                         _ => false,
-                        signatureMatchesPublisher: (_, _) => false).Signer,
-                    new object?[] { output, sign, null }));
+                        signatureMatchesPublisher: (_, _) => false).Signer.TrySignOutput(output, sign));
 
-            Assert.IsType<InvalidOperationException>(exception.InnerException);
-            Assert.Contains("publisher subject", exception.InnerException!.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("publisher subject", exception.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -488,15 +483,12 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                 OnSignFailure = DotNetPublishPolicyMode.Fail
             };
 
-            var ex = Assert.Throws<TargetInvocationException>(() =>
-                GetTrySignOutputMethod().Invoke(
-                    new DotNetPublishPipelineRunner(new NullLogger()).Signer,
-                    new object?[] { outputDir, sign, null }));
-            Assert.IsType<InvalidOperationException>(ex.InnerException);
+            var ex = Assert.Throws<InvalidOperationException>(() =>
+                new DotNetPublishPipelineRunner(new NullLogger()).Signer.TrySignOutput(outputDir, sign));
             Assert.True(
-                ex.InnerException!.Message.Contains("Signing requested", StringComparison.OrdinalIgnoreCase)
-                || ex.InnerException.Message.Contains("Signing failed", StringComparison.OrdinalIgnoreCase),
-                $"Unexpected message: {ex.InnerException.Message}");
+                ex.Message.Contains("Signing requested", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("Signing failed", StringComparison.OrdinalIgnoreCase),
+                $"Unexpected message: {ex.Message}");
         }
         finally
         {
@@ -528,9 +520,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                 OnSignFailure = DotNetPublishPolicyMode.Skip
             };
 
-            _ = GetTrySignOutputMethod().Invoke(
-                new DotNetPublishPipelineRunner(logger).Signer,
-                new object?[] { outputDir, sign, null });
+            _ = new DotNetPublishPipelineRunner(logger).Signer.TrySignOutput(outputDir, sign);
 
             Assert.Contains(
                 logger.InfoMessages,
@@ -569,13 +559,11 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                 OnSignFailure = DotNetPublishPolicyMode.Fail
             };
 
-            string[] signedFiles = Assert.IsType<string[]>(GetTrySignOutputMethod().Invoke(
-                new DotNetPublishPipelineRunner(
+            string[] signedFiles = Assert.IsType<string[]>(new DotNetPublishPipelineRunner(
                     new NullLogger(),
                     processRunner,
                     _ => true,
-                    signatureMatchesPublisher: (_, _) => true).Signer,
-                new object?[] { outputDir, sign, null }));
+                    signatureMatchesPublisher: (_, _) => true).Signer.TrySignOutput(outputDir, sign));
 
             Assert.Equal(executable, Assert.Single(signedFiles));
             Assert.Empty(requests);
@@ -621,13 +609,11 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                 OnSignFailure = DotNetPublishPolicyMode.Fail
             };
 
-            string[] signedFiles = Assert.IsType<string[]>(GetTrySignOutputMethod().Invoke(
-                new DotNetPublishPipelineRunner(
+            string[] signedFiles = Assert.IsType<string[]>(new DotNetPublishPipelineRunner(
                     new NullLogger(),
                     processRunner,
                     path => string.Equals(path, dependency, StringComparison.OrdinalIgnoreCase),
-                    signatureMatchesPublisher: (_, _) => false).Signer,
-                new object?[] { outputDir, sign, null }));
+                    signatureMatchesPublisher: (_, _) => false).Signer.TrySignOutput(outputDir, sign));
 
             Assert.Equal(executable, Assert.Single(signedFiles));
             Assert.Equal(executable, Assert.Single(requests).Arguments[^1]);
@@ -826,9 +812,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                 OnSignFailure = DotNetPublishPolicyMode.Fail
             };
 
-            string[] signedFiles = Assert.IsType<string[]>(GetTrySignOutputMethod().Invoke(
-                new DotNetPublishPipelineRunner(new NullLogger(), processRunner, _ => true).Signer,
-                new object?[] { outputDir, sign, null }));
+            string[] signedFiles = Assert.IsType<string[]>(new DotNetPublishPipelineRunner(new NullLogger(), processRunner, _ => true).Signer.TrySignOutput(outputDir, sign));
 
             Assert.Equal(Path.Combine(outputDir, "app.exe"), Assert.Single(signedFiles));
             Assert.Equal("sign", Assert.Single(requests).Arguments[0]);
@@ -858,13 +842,10 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
                 OnSignFailure = DotNetPublishPolicyMode.Fail
             };
 
-            var ex = Assert.Throws<TargetInvocationException>(() =>
-                GetTrySignOutputMethod().Invoke(
-                    new DotNetPublishPipelineRunner(new NullLogger()).Signer,
-                    new object?[] { outputDir, sign, null }));
-            Assert.IsType<InvalidOperationException>(ex.InnerException);
-            Assert.Contains("no matching files were found", ex.InnerException!.Message, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("IncludeDlls=true", ex.InnerException.Message, StringComparison.OrdinalIgnoreCase);
+            var ex = Assert.Throws<InvalidOperationException>(() =>
+                new DotNetPublishPipelineRunner(new NullLogger()).Signer.TrySignOutput(outputDir, sign));
+            Assert.Contains("no matching files were found", ex.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("IncludeDlls=true", ex.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
