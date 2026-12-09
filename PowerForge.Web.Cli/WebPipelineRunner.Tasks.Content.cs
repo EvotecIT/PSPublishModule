@@ -13,7 +13,7 @@ namespace PowerForge.Web.Cli;
 
 internal static partial class WebPipelineRunner
 {
-    private static void ExecuteApiDocs(
+    internal static void ExecuteApiDocs(
         JsonElement step,
         string label,
         string baseDir,
@@ -699,7 +699,7 @@ internal static partial class WebPipelineRunner
             : $"API docs batch {count} input(s): {summary}{suffix}";
     }
 
-    private static JsonDocument CreateMergedApiDocsStepDocument(
+    internal static JsonDocument CreateMergedApiDocsStepDocument(
         JsonElement parentStep,
         JsonElement input,
         Action<JsonObject>? transform = null)
@@ -901,7 +901,7 @@ internal static partial class WebPipelineRunner
         node[name] = value;
     }
 
-    private static JsonArray BuildApiSuiteEntriesNode(IReadOnlyList<WebApiDocsSuiteEntry> entries)
+    internal static JsonArray BuildApiSuiteEntriesNode(IReadOnlyList<WebApiDocsSuiteEntry> entries)
     {
         var array = new JsonArray();
         foreach (var entry in entries ?? Array.Empty<WebApiDocsSuiteEntry>())
@@ -1114,7 +1114,7 @@ internal static partial class WebPipelineRunner
         return Directory.Exists(gitPath) || File.Exists(gitPath);
     }
 
-    private static List<ApiDocsCoverageThreshold> GetApiDocsCoverageThresholds(JsonElement step)
+    internal static List<ApiDocsCoverageThreshold> GetApiDocsCoverageThresholds(JsonElement step)
     {
         var thresholds = new List<ApiDocsCoverageThreshold>();
         AddCoverageMinPercentThreshold(thresholds, step, "minTypeSummaryPercent", "min-type-summary-percent", "types.summary.percent", "Type summary coverage");
@@ -1215,7 +1215,7 @@ internal static partial class WebPipelineRunner
         });
     }
 
-    private static List<string> EvaluateApiDocsCoverageThresholds(
+    internal static List<string> EvaluateApiDocsCoverageThresholds(
         string? coveragePath,
         IReadOnlyList<ApiDocsCoverageThreshold> thresholds,
         out string? headline)
@@ -1265,12 +1265,12 @@ internal static partial class WebPipelineRunner
         return failures;
     }
 
-    private static string FormatCoverageValue(double value, bool asPercent)
+    internal static string FormatCoverageValue(double value, bool asPercent)
     {
         return asPercent ? $"{value:0.##}%" : $"{value:0.##}";
     }
 
-    private static bool TryGetJsonDoubleByPath(JsonElement root, string path, out double value)
+    internal static bool TryGetJsonDoubleByPath(JsonElement root, string path, out double value)
     {
         value = 0;
         if (string.IsNullOrWhiteSpace(path))
@@ -1299,7 +1299,7 @@ internal static partial class WebPipelineRunner
         public IReadOnlyList<WebApiDocsSuiteEntry> Entries { get; init; } = Array.Empty<WebApiDocsSuiteEntry>();
     }
 
-    private sealed class ApiDocsCoverageThreshold
+    internal sealed class ApiDocsCoverageThreshold
     {
         public string Label { get; init; } = string.Empty;
         public string MetricPath { get; init; } = string.Empty;
@@ -1309,7 +1309,7 @@ internal static partial class WebPipelineRunner
         public bool SkipWhenNoPowerShellCommands { get; init; }
     }
 
-    private enum ApiDocsCoverageComparison
+    internal enum ApiDocsCoverageComparison
     {
         Minimum,
         Maximum
@@ -2051,7 +2051,7 @@ internal static partial class WebPipelineRunner
         };
     }
 
-    private static bool TryGetObject(JsonElement source, string name, out JsonElement result)
+    internal static bool TryGetObject(JsonElement source, string name, out JsonElement result)
     {
         if (source.ValueKind == JsonValueKind.Object &&
             source.TryGetProperty(name, out var value) &&
