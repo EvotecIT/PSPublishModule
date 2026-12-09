@@ -28,7 +28,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return t;
     }
 
-    private static string ReplaceOrdinalIgnoreCase(string input, string oldValue, string newValue)
+    internal static string ReplaceOrdinalIgnoreCase(string input, string oldValue, string newValue)
     {
         if (string.IsNullOrEmpty(input)) return input ?? string.Empty;
         if (string.IsNullOrEmpty(oldValue)) return input;

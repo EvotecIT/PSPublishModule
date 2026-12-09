@@ -564,7 +564,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return Math.Max(relativeCap, absoluteCap);
     }
 
-    private static bool TryResolveJsonPath(JsonElement root, string path, out JsonElement value)
+    internal static bool TryResolveJsonPath(JsonElement root, string path, out JsonElement value)
     {
         value = root;
         var segments = (path ?? string.Empty)

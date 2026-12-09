@@ -49,7 +49,7 @@ public sealed partial class DotNetPublishPipelineRunner
             && lifecycle.Enabled
             && lifecycle.Mode == DotNetPublishServiceLifecycleMode.InlineRebuild)
         {
-            ExecuteServiceLifecycleInlineBeforePublish(outputDir, target.Name, target.Publish.Service, lifecycle);
+            _servicePackager.ExecuteServiceLifecycleInlineBeforePublish(outputDir, target.Name, target.Publish.Service, lifecycle);
         }
 
         // The registered service owns the executable lock until the inline stop completes.
@@ -110,7 +110,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         DotNetPublishServicePackageResult? servicePackage = null;
         if (target.Publish.Service is not null)
-            servicePackage = TryCreateServicePackage(outputDir, target.Name, rid, target.Publish.Service);
+            servicePackage = _servicePackager.TryCreateServicePackage(outputDir, target.Name, rid, target.Publish.Service);
 
         // Capture the clean payload before the service starts writing runtime state.
         string[]? publishedChecksumFiles = target.Publish.UseStaging
@@ -215,7 +215,7 @@ public sealed partial class DotNetPublishPipelineRunner
             && lifecycle.Enabled
             && lifecycle.Mode == DotNetPublishServiceLifecycleMode.InlineRebuild)
         {
-            ExecuteServiceLifecycleInlineAfterPublish(outputDir, servicePackage, lifecycle);
+            _servicePackager.ExecuteServiceLifecycleInlineAfterPublish(outputDir, servicePackage, lifecycle);
         }
 
         var summary = SummarizeDirectory(outputDir, rid);

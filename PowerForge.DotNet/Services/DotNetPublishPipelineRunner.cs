@@ -13,6 +13,7 @@ public sealed partial class DotNetPublishPipelineRunner
     private readonly ILogger _logger;
     private readonly DotNetPublishProcessExecutor _processExecutor;
     private readonly DotNetPublishSigner _signer;
+    private readonly DotNetServicePackager _servicePackager;
     private readonly Func<string, DotNetPublishReleaseArtifactVerifier.AuthenticodeResult> _readAuthenticodeSignature;
     private readonly AsyncLocal<CancellationToken> _cancellationToken = new();
 
@@ -44,6 +45,7 @@ public sealed partial class DotNetPublishPipelineRunner
             signPortableInventory,
             signatureMatchesPublisher,
             verifyPortableInventory);
+        _servicePackager = new DotNetServicePackager(_logger, HandlePolicy);
         _readAuthenticodeSignature = readAuthenticodeSignature ?? DotNetPublishReleaseArtifactVerifier.VerifyAuthenticode;
     }
 
@@ -51,5 +53,10 @@ public sealed partial class DotNetPublishPipelineRunner
     /// Signs this runner's outputs; hosts use it to sign finalized tool outputs with the runner's policies.
     /// </summary>
     internal DotNetPublishSigner Signer => _signer;
+
+    /// <summary>
+    /// Generates service packages and runs the service lifecycle with this runner's failure policies.
+    /// </summary>
+    internal DotNetServicePackager ServicePackager => _servicePackager;
 
 }

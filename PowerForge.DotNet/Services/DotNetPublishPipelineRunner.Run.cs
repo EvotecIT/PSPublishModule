@@ -236,7 +236,7 @@ public sealed partial class DotNetPublishPipelineRunner
                                 detail => DotNetPublishSigner.ReportSigningProgress(progress, step, detail)));
                             break;
                         case DotNetPublishStepKind.ServiceLifecycle:
-                            RunServiceLifecycleStep(plan, artefacts, step);
+                            _servicePackager.RunServiceLifecycleStep(plan, artefacts, step);
                             break;
                         case DotNetPublishStepKind.MsiPrepare:
                             msiPrepares.Add(PrepareMsiPackage(plan, artefacts, step));

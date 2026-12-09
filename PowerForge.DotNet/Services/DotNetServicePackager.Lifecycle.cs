@@ -5,9 +5,9 @@ using System.Threading;
 
 namespace PowerForge;
 
-public sealed partial class DotNetPublishPipelineRunner
+internal sealed partial class DotNetServicePackager
 {
-    private void RunServiceLifecycleStep(
+    internal void RunServiceLifecycleStep(
         DotNetPublishPlan plan,
         List<DotNetPublishArtefactResult> artefacts,
         DotNetPublishStep step)
@@ -45,7 +45,7 @@ public sealed partial class DotNetPublishPipelineRunner
         ExecuteServiceLifecycle(artefact.OutputDir, artefact.ServicePackage, lifecycle);
     }
 
-    private void ExecuteServiceLifecycle(
+    internal void ExecuteServiceLifecycle(
         string outputDir,
         DotNetPublishServicePackageResult package,
         DotNetPublishServiceLifecycleOptions lifecycle)
@@ -58,7 +58,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         if (!DotNetPublishPaths.IsWindows())
         {
-            HandlePolicy(
+            _handlePolicy(
                 lifecycle.OnUnsupportedPlatform,
                 $"Service lifecycle requested for '{package.ServiceName}', but current OS is not Windows.");
             return;
@@ -95,7 +95,7 @@ public sealed partial class DotNetPublishPipelineRunner
             exists = ServiceExists(outputDir, serviceName);
             if (exists)
             {
-                HandlePolicy(
+                _handlePolicy(
                     lifecycle.OnExecutionFailure,
                     $"Service '{serviceName}' already exists and cannot be installed. Enable DeleteIfExists or disable Install.");
             }
@@ -115,7 +115,7 @@ public sealed partial class DotNetPublishPipelineRunner
         }
     }
 
-    private void ExecuteServiceLifecycleInlineBeforePublish(
+    internal void ExecuteServiceLifecycleInlineBeforePublish(
         string outputDir,
         string targetName,
         DotNetPublishServicePackageOptions service,
@@ -127,7 +127,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var serviceName = ResolveServiceLifecycleName(targetName, service.ServiceName);
         if (!DotNetPublishPaths.IsWindows())
         {
-            HandlePolicy(
+            _handlePolicy(
                 lifecycle.OnUnsupportedPlatform,
                 $"Inline service lifecycle requested for '{serviceName}', but current OS is not Windows.");
             return;
@@ -150,7 +150,7 @@ public sealed partial class DotNetPublishPipelineRunner
             DeleteService(outputDir, serviceName, timeoutSeconds, lifecycle);
     }
 
-    private void ExecuteServiceLifecycleInlineAfterPublish(
+    internal void ExecuteServiceLifecycleInlineAfterPublish(
         string outputDir,
         DotNetPublishServicePackageResult package,
         DotNetPublishServiceLifecycleOptions lifecycle)
@@ -161,7 +161,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var serviceName = ResolveServiceLifecycleName(null, package.ServiceName);
         if (!DotNetPublishPaths.IsWindows())
         {
-            HandlePolicy(
+            _handlePolicy(
                 lifecycle.OnUnsupportedPlatform,
                 $"Inline service lifecycle requested for '{serviceName}', but current OS is not Windows.");
             return;
@@ -185,7 +185,7 @@ public sealed partial class DotNetPublishPipelineRunner
             var exists = ServiceExists(outputDir, serviceName);
             if (exists)
             {
-                HandlePolicy(
+                _handlePolicy(
                     lifecycle.OnExecutionFailure,
                     $"Service '{serviceName}' already exists and cannot be installed. Enable DeleteIfExists or disable Install.");
             }
@@ -231,7 +231,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var result = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "stop", serviceName });
         if (result.ExitCode != 0 && !ContainsServiceMessage(result, "1062", "SERVICE_NOT_ACTIVE"))
         {
-            HandlePolicy(
+            _handlePolicy(
                 lifecycle.OnExecutionFailure,
                 $"Failed to stop service '{serviceName}' (exit {result.ExitCode}). {SummarizeServiceError(result)}");
             return;
@@ -239,7 +239,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         if (!WaitForServiceState(workingDir, serviceName, "STOPPED", TimeSpan.FromSeconds(timeoutSeconds)))
         {
-            HandlePolicy(
+            _handlePolicy(
                 lifecycle.OnExecutionFailure,
                 $"Timed out waiting for service '{serviceName}' to stop.");
         }
@@ -251,7 +251,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var result = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "delete", serviceName });
         if (result.ExitCode != 0 && !ContainsServiceMessage(result, "1060", "does not exist"))
         {
-            HandlePolicy(
+            _handlePolicy(
                 lifecycle.OnExecutionFailure,
                 $"Failed to delete service '{serviceName}' (exit {result.ExitCode}). {SummarizeServiceError(result)}");
             return;
@@ -266,7 +266,7 @@ public sealed partial class DotNetPublishPipelineRunner
             Thread.Sleep(500);
         }
 
-        HandlePolicy(
+        _handlePolicy(
             lifecycle.OnExecutionFailure,
             $"Timed out waiting for service '{serviceName}' deletion.");
     }
@@ -299,7 +299,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var create = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, createArgs);
         if (create.ExitCode != 0)
         {
-            HandlePolicy(
+            _handlePolicy(
                 lifecycle.OnExecutionFailure,
                 $"Failed to create service '{serviceName}' (exit {create.ExitCode}). {SummarizeServiceError(create)}");
             return;
@@ -310,7 +310,7 @@ public sealed partial class DotNetPublishPipelineRunner
             var desc = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "description", serviceName, package.Description! });
             if (desc.ExitCode != 0)
             {
-                HandlePolicy(
+                _handlePolicy(
                     lifecycle.OnExecutionFailure,
                     $"Failed to set description for service '{serviceName}' (exit {desc.ExitCode}). {SummarizeServiceError(desc)}");
             }
@@ -338,7 +338,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var failure = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "failure", serviceName, "reset=", reset.ToString(), "actions=", actions });
         if (failure.ExitCode != 0)
         {
-            HandlePolicy(
+            _handlePolicy(
                 recovery.OnFailure,
                 $"Failed to configure recovery actions for service '{serviceName}' (exit {failure.ExitCode}). {SummarizeServiceError(failure)}");
             return;
@@ -347,7 +347,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var failureFlag = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "failureflag", serviceName, recovery.Enabled && recovery.ApplyToNonCrashFailures ? "1" : "0" });
         if (failureFlag.ExitCode != 0)
         {
-            HandlePolicy(
+            _handlePolicy(
                 recovery.OnFailure,
                 $"Failed to configure recovery failure flag for service '{serviceName}' (exit {failureFlag.ExitCode}). {SummarizeServiceError(failureFlag)}");
         }
@@ -369,7 +369,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var start = DotNetPublishProcessExecutor.RunProcess("sc.exe", workingDir, new[] { "start", serviceName });
         if (start.ExitCode != 0 && !ContainsServiceMessage(start, "1056", "already running"))
         {
-            HandlePolicy(
+            _handlePolicy(
                 lifecycle.OnExecutionFailure,
                 $"Failed to start service '{serviceName}' (exit {start.ExitCode}). {SummarizeServiceError(start)}");
             return;
@@ -377,7 +377,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         if (!WaitForServiceState(workingDir, serviceName, "RUNNING", TimeSpan.FromSeconds(timeoutSeconds)))
         {
-            HandlePolicy(
+            _handlePolicy(
                 lifecycle.OnExecutionFailure,
                 $"Timed out waiting for service '{serviceName}' to start.");
         }
@@ -392,7 +392,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var state = QueryServiceState(workingDir, serviceName);
         if (string.IsNullOrWhiteSpace(state))
         {
-            HandlePolicy(
+            _handlePolicy(
                 lifecycle.OnExecutionFailure,
                 $"Service verification failed: '{serviceName}' does not exist.");
             return;
@@ -401,7 +401,7 @@ public sealed partial class DotNetPublishPipelineRunner
         var resolvedState = state ?? string.Empty;
         if (expectedRunning && !resolvedState.Equals("RUNNING", StringComparison.OrdinalIgnoreCase))
         {
-            HandlePolicy(
+            _handlePolicy(
                 lifecycle.OnExecutionFailure,
                 $"Service verification failed: '{serviceName}' state is '{resolvedState}', expected RUNNING.");
             return;
@@ -430,7 +430,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (!Uri.TryCreate(resolvedUri, UriKind.Absolute, out var uri)
                 || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
             {
-                HandlePolicy(check.OnFailure, $"Service health check '{label}' has an invalid HTTP endpoint: {resolvedUri}");
+                _handlePolicy(check.OnFailure, $"Service health check '{label}' has an invalid HTTP endpoint: {resolvedUri}");
                 continue;
             }
 
@@ -482,14 +482,14 @@ public sealed partial class DotNetPublishPipelineRunner
 
             if (!passed)
             {
-                HandlePolicy(
+                _handlePolicy(
                     check.OnFailure,
                     $"Service health check '{label}' did not pass within {timeout.TotalSeconds:0.#}s. Last failure: {lastFailure}");
             }
         }
     }
 
-    private static bool TryEvaluateServiceHealthCheckContent(
+    internal static bool TryEvaluateServiceHealthCheckContent(
         DotNetPublishServiceHealthCheck check,
         string content,
         out string? failure)
@@ -499,7 +499,7 @@ public sealed partial class DotNetPublishPipelineRunner
             return true;
 
         using var json = JsonDocument.Parse(string.IsNullOrWhiteSpace(content) ? "{}" : content);
-        if (!TryResolveJsonPath(json.RootElement, check.JsonPath!, out var value))
+        if (!DotNetPublishPipelineRunner.TryResolveJsonPath(json.RootElement, check.JsonPath!, out var value))
         {
             failure = $"JSON path '{check.JsonPath}' was not found.";
             return false;
@@ -536,9 +536,9 @@ public sealed partial class DotNetPublishPipelineRunner
         string executableFullPath)
     {
         var resolved = value ?? string.Empty;
-        resolved = ReplaceOrdinalIgnoreCase(resolved, "{serviceName}", serviceName ?? string.Empty);
-        resolved = ReplaceOrdinalIgnoreCase(resolved, "{outputDir}", outputDir ?? string.Empty);
-        resolved = ReplaceOrdinalIgnoreCase(resolved, "{executablePath}", executableFullPath ?? string.Empty);
+        resolved = DotNetPublishPipelineRunner.ReplaceOrdinalIgnoreCase(resolved, "{serviceName}", serviceName ?? string.Empty);
+        resolved = DotNetPublishPipelineRunner.ReplaceOrdinalIgnoreCase(resolved, "{outputDir}", outputDir ?? string.Empty);
+        resolved = DotNetPublishPipelineRunner.ReplaceOrdinalIgnoreCase(resolved, "{executablePath}", executableFullPath ?? string.Empty);
         return resolved;
     }
 

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using System.Linq;
 using Xunit;
 
@@ -127,10 +126,7 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             };
 
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("TryCreateServicePackage", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(method);
-
-            var result = method!.Invoke(runner, new object[] { outputDir, "svc", "win-x64", options }) as DotNetPublishServicePackageResult;
+            var result = runner.ServicePackager.TryCreateServicePackage(outputDir, "svc", "win-x64", options);
             Assert.NotNull(result);
             Assert.Equal("PowerForge.Svc", result!.ServiceName);
             Assert.True(File.Exists(result.InstallScriptPath));
@@ -204,8 +200,7 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             };
 
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("TryCreateServicePackage", BindingFlags.Instance | BindingFlags.NonPublic);
-            var result = method!.Invoke(runner, new object[] { outputDir, "svc", "win-x64", options }) as DotNetPublishServicePackageResult;
+            var result = runner.ServicePackager.TryCreateServicePackage(outputDir, "svc", "win-x64", options);
             string installContent = File.ReadAllText(result!.InstallScriptPath!);
 
             Assert.Contains($"$recoveryConfigured = {(declareRecovery ? "$true" : "$false")}", installContent, StringComparison.Ordinal);
@@ -245,12 +240,8 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             };
 
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("TryCreateServicePackage", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(method);
-
-            var ex = Assert.Throws<TargetInvocationException>(() => method!.Invoke(runner, new object[] { outputDir, "svc", "win-x64", options }));
-            Assert.IsType<InvalidOperationException>(ex.InnerException);
-            Assert.Contains("outside", ex.InnerException!.Message, StringComparison.OrdinalIgnoreCase);
+            var ex = Assert.Throws<InvalidOperationException>(() => runner.ServicePackager.TryCreateServicePackage(outputDir, "svc", "win-x64", options));
+            Assert.Contains("outside", ex.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -392,10 +383,7 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             };
 
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("ExecuteServiceLifecycle", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(method);
-
-            method!.Invoke(runner, new object[] { outputDir, package, lifecycle });
+            runner.ServicePackager.ExecuteServiceLifecycle(outputDir, package, lifecycle);
         }
         finally
         {
@@ -414,14 +402,10 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             ExpectedValue = "Ready"
         };
 
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod("TryEvaluateServiceHealthCheckContent", BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(method);
+        var passed = DotNetServicePackager.TryEvaluateServiceHealthCheckContent(check, """{ "service": { "status": "Ready" } }""", out var failure);
 
-        object?[] args = { check, """{ "service": { "status": "Ready" } }""", null };
-        var passed = (bool)method!.Invoke(null, args)!;
-
-        Assert.True(passed, args[2]?.ToString());
-        Assert.Null(args[2]);
+        Assert.True(passed, failure);
+        Assert.Null(failure);
     }
 
     [Fact]
@@ -435,14 +419,10 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             ExpectedValue = "Ready"
         };
 
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod("TryEvaluateServiceHealthCheckContent", BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-
-        object?[] args = { check, """{ "service": { "status": "NeedsAuthentication" } }""", null };
-        var passed = (bool)method!.Invoke(null, args)!;
+        var passed = DotNetServicePackager.TryEvaluateServiceHealthCheckContent(check, """{ "service": { "status": "NeedsAuthentication" } }""", out var failure);
 
         Assert.False(passed);
-        Assert.Contains("expected 'Ready'", args[2]?.ToString(), StringComparison.Ordinal);
+        Assert.Contains("expected 'Ready'", failure, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -464,9 +444,7 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             };
 
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("ExecuteServiceLifecycleInlineBeforePublish", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(method);
-            method!.Invoke(runner, new object[] { outputDir, "svc", service, service.Lifecycle! });
+            runner.ServicePackager.ExecuteServiceLifecycleInlineBeforePublish(outputDir, "svc", service, service.Lifecycle!);
         }
         finally
         {
@@ -499,9 +477,7 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             };
 
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("ExecuteServiceLifecycleInlineAfterPublish", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(method);
-            method!.Invoke(runner, new object[] { outputDir, package, lifecycle });
+            runner.ServicePackager.ExecuteServiceLifecycleInlineAfterPublish(outputDir, package, lifecycle);
         }
         finally
         {
@@ -533,10 +509,7 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             };
 
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("TryCreateServicePackage", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(method);
-
-            var result = method!.Invoke(runner, new object[] { outputDir, "svc", "win-x64", options }) as DotNetPublishServicePackageResult;
+            var result = runner.ServicePackager.TryCreateServicePackage(outputDir, "svc", "win-x64", options);
             Assert.NotNull(result);
 
             var destination = Path.Combine(outputDir, "appsettings.json");
@@ -575,10 +548,7 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             };
 
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("TryCreateServicePackage", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(method);
-
-            var result = method!.Invoke(runner, new object[] { outputDir, "svc", "win-x64", options }) as DotNetPublishServicePackageResult;
+            var result = runner.ServicePackager.TryCreateServicePackage(outputDir, "svc", "win-x64", options);
             Assert.NotNull(result);
 
             Assert.Equal("{ \"mode\": \"existing\" }", File.ReadAllText(Path.Combine(outputDir, "appsettings.json")));
@@ -614,12 +584,8 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             };
 
             var runner = new DotNetPublishPipelineRunner(new NullLogger());
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("TryCreateServicePackage", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(method);
-
-            var ex = Assert.Throws<TargetInvocationException>(() => method!.Invoke(runner, new object[] { outputDir, "svc", "win-x64", options }));
-            Assert.IsType<InvalidOperationException>(ex.InnerException);
-            Assert.Contains("source file not found", ex.InnerException!.Message, StringComparison.OrdinalIgnoreCase);
+            var ex = Assert.Throws<InvalidOperationException>(() => runner.ServicePackager.TryCreateServicePackage(outputDir, "svc", "win-x64", options));
+            Assert.Contains("source file not found", ex.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -630,24 +596,16 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
     [Fact]
     public void RenderServiceTemplate_ThrowsWhenTokenMissing()
     {
-        var method = typeof(DotNetPublishPipelineRunner).GetMethod("RenderServiceTemplate", BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.NotNull(method);
-
-        var ex = Assert.Throws<TargetInvocationException>(() =>
-            method!.Invoke(
-                null,
-                new object[]
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            DotNetServicePackager.RenderServiceTemplate(
+                "Test.ps1",
+                "Name={{ServiceName}} Missing={{UnknownToken}}",
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
-                    "Test.ps1",
-                    "Name={{ServiceName}} Missing={{UnknownToken}}",
-                    new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                    {
-                        ["ServiceName"] = "svc"
-                    }
+                    ["ServiceName"] = "svc"
                 }));
 
-        Assert.IsType<InvalidOperationException>(ex.InnerException);
-        Assert.Contains("missing token", ex.InnerException!.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("missing token", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string CreateProject(string root, string relativePath)

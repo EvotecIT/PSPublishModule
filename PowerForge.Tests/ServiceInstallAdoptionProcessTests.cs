@@ -128,8 +128,7 @@ public sealed class ServiceInstallAdoptionProcessTests
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
         try
         {
-            var renderer = typeof(DotNetPublishPipelineRunner).GetMethod("BuildInstallServiceScript", BindingFlags.Static | BindingFlags.NonPublic)!;
-            var script = (string)renderer.Invoke(null, new object?[] { "AdoptionFixture", "Fixture", "Fixture", "fixture.exe", "--default value --config=default.json", null })!;
+            var script = DotNetServicePackager.BuildInstallServiceScript("AdoptionFixture", "Fixture", "Fixture", "fixture.exe", "--default value --config=default.json", null);
             File.WriteAllText(Path.Combine(root.FullName, "Install.ps1"), script);
             File.WriteAllText(Path.Combine(root.FullName, "fixture.exe"), "inert payload; process never executed");
             File.WriteAllText(Path.Combine(root.FullName, "Verify.ps1"), """
