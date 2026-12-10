@@ -11,7 +11,7 @@ Creates service packaging options for DotNet publish targets.
 ## SYNTAX
 ### __AllParameterSets
 ```powershell
-New-ConfigurationDotNetService [-ServiceName <string>] [-DisplayName <string>] [-Description <string>] [-ExecutablePath <string>] [-Arguments <string>] [-GenerateInstallScript <bool>] [-GenerateUninstallScript <bool>] [-GenerateRunOnceScript <bool>] [-Lifecycle <DotNetPublishServiceLifecycleOptions>] [-Recovery <DotNetPublishServiceRecoveryOptions>] [-ConfigBootstrap <DotNetPublishConfigBootstrapRule[]>] [<CommonParameters>]
+New-ConfigurationDotNetService [-ServiceName <string>] [-DisplayName <string>] [-Description <string>] [-ExecutablePath <string>] [-Arguments <string>] [-GenerateInstallScript <bool>] [-GenerateUninstallScript <bool>] [-GenerateRunOnceScript <bool>] [-Lifecycle <DotNetPublishServiceLifecycleOptions>] [-Recovery <DotNetPublishServiceRecoveryOptions>] [-ConfigBootstrap <DotNetPublishConfigBootstrapRule[]>] [-FileCleanup <DotNetPublishServiceFileCleanupOptions>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -97,6 +97,23 @@ Executable path relative to output.
 
 ```yaml
 Type: String
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -FileCleanup
+Optional upgrade cleanup. Install-Service.ps1 moves files that an earlier version shipped and this version
+no longer ships into a dated backup folder, leaving protected and unrecognised files in place.
+
+```yaml
+Type: DotNetPublishServiceFileCleanupOptions
 Parameter Sets: __AllParameterSets
 Aliases: None
 Possible values:
