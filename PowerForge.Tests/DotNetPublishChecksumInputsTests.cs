@@ -18,13 +18,22 @@ public sealed class DotNetPublishChecksumInputsTests
             string project = Path.Combine(root, "app.csproj");
             File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
             File.WriteAllText(Path.Combine(output, "old.dll"), "pre-existing runtime file");
+            string settings = Path.Combine(output, "settings.json");
+            File.WriteAllText(settings, "operator configuration");
             var target = new DotNetPublishTargetPlan
             {
                 Name = "app", ProjectPath = project, ExecutableIdentities = new[] { "app" },
                 Publish = new DotNetPublishPublishOptions
                 {
                     UseStaging = true, ClearOutput = false, Zip = false, OutputPath = output,
-                    Service = new DotNetPublishServicePackageOptions { ServiceName = "Synthetic.Checksum.Test" }
+                    Service = new DotNetPublishServicePackageOptions
+                    {
+                        ServiceName = "Synthetic.Checksum.Test",
+                        ConfigBootstrap = new[] { new DotNetPublishConfigBootstrapRule
+                        {
+                            SourcePath = "settings.template.json", DestinationPath = "settings.json"
+                        } }
+                    }
                 }
             };
             var plan = new DotNetPublishPlan
@@ -44,12 +53,14 @@ public sealed class DotNetPublishChecksumInputsTests
             Assert.Contains(Path.Combine(output, "app.exe"), artifact.PublishedChecksumFiles!);
             Assert.Contains(artifact.ServicePackage!.MetadataPath, artifact.PublishedChecksumFiles!);
             Assert.Equal(
-                new[] { "app.exe", "Install-Service.ps1", "ServicePackage.json", "Uninstall-Service.ps1" },
+                new[] { "app.exe", "Install-Service.ps1", "ServicePackage.json", "settings.json", "settings.template.json", "Uninstall-Service.ps1" },
                 artifact.ServicePackage.Files);
             using var metadata = JsonDocument.Parse(File.ReadAllText(artifact.ServicePackage.MetadataPath));
             Assert.Equal(artifact.ServicePackage.Files, metadata.RootElement.GetProperty("Files")
                 .EnumerateArray().Select(file => file.GetString()));
             Assert.True(File.Exists(Path.Combine(output, "old.dll")));
+            Assert.Equal("operator configuration", File.ReadAllText(settings));
+            Assert.DoesNotContain(settings, artifact.PublishedChecksumFiles!);
             Assert.False(Directory.Exists(staging));
             Assert.DoesNotContain("old.dll", File.ReadAllText(WriteChecksums(root, artifact)));
         }
@@ -166,6 +177,7 @@ public sealed class DotNetPublishChecksumInputsTests
             string output = request.Arguments[outputIndex + 1];
             captureStaging(output);
             File.WriteAllText(Path.Combine(output, "app.exe"), "synthetic publish output");
+            File.WriteAllText(Path.Combine(output, "settings.template.json"), "default configuration");
             return Task.FromResult(new ProcessRunResult(0, "", "", request.FileName, TimeSpan.Zero, false));
         }
     }

@@ -87,7 +87,7 @@ internal sealed partial class DotNetServicePackager
                 BuildRunOnceServiceScript(),
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-        var bootstrapFiles = ApplyConfigBootstrapRules(outputDir, service.ConfigBootstrap);
+        var (bootstrapFiles, retainedBootstrapPaths) = ApplyConfigBootstrapRules(outputDir, service.ConfigBootstrap);
 
         var package = new DotNetPublishServicePackageResult
         {
@@ -116,7 +116,8 @@ internal sealed partial class DotNetServicePackager
         };
         package.Files = ListPackageFiles(outputDir, stagedPayloadDir is null
             ? null
-            : DotNetPublishPipelineRunner.CaptureStagedPublishChecksumFiles(stagedPayloadDir, outputDir, package));
+            : DotNetPublishPipelineRunner.CaptureStagedPublishChecksumFiles(stagedPayloadDir, outputDir, package)
+                .Concat(retainedBootstrapPaths));
 
         var metadataJson = JsonSerializer.Serialize(package, PowerForgeJson.Report);
         File.WriteAllText(metadataPath, metadataJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -194,9 +195,11 @@ internal sealed partial class DotNetServicePackager
         };
     }
 
-    private string[] ApplyConfigBootstrapRules(string outputDir, DotNetPublishConfigBootstrapRule[]? rules)
+    private (string[] Applied, List<string> RetainedPaths) ApplyConfigBootstrapRules(
+        string outputDir, DotNetPublishConfigBootstrapRule[]? rules)
     {
         var applied = new List<string>();
+        var retained = new List<string>();
         foreach (var rule in rules ?? Array.Empty<DotNetPublishConfigBootstrapRule>())
         {
             if (rule is null) continue;
@@ -217,11 +220,14 @@ internal sealed partial class DotNetServicePackager
                 _handlePolicy(
                     rule.OnMissingSource,
                     $"Config bootstrap source file not found: {source}.");
+                if (File.Exists(destination))
+                    retained.Add(destination);
                 continue;
             }
 
             if (File.Exists(destination) && !rule.Overwrite)
             {
+                retained.Add(destination);
                 _logger.Info($"Config bootstrap skipped existing file: {destination}");
                 continue;
             }
@@ -234,10 +240,11 @@ internal sealed partial class DotNetServicePackager
             _logger.Info($"Config bootstrap applied: {sourceRel} -> {relative}");
         }
 
-        return applied
+        var appliedFiles = applied
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        return (appliedFiles, retained);
     }
 
     private static string ResolveServiceExecutablePath(string outputDir, string rid, DotNetPublishServicePackageOptions service)

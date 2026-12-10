@@ -205,8 +205,11 @@ public sealed partial class DotNetPublishPipelineRunner
                     PowerForgePortablePayloadInventoryCms.WriteEvidenceFiles(inventoryPath, inventoryBytes, signaturePath, signatureBytes);
                 evidencePaths = new[] { inventoryPath, signaturePath };
                 if (!target.Publish.Zip && servicePackage is not null)
+                {
+                    var servicePaths = servicePackage.Files.Select(path => DotNetPublishPaths.ResolvePath(outputDir, path));
                     servicePackage.Files = DotNetServicePackager.RefreshPackageFileList(
-                        outputDir, publishedChecksumFiles?.Concat(evidencePaths)) ?? servicePackage.Files;
+                        outputDir, servicePaths.Concat(evidencePaths)) ?? servicePackage.Files;
+                }
             }
         }
 
