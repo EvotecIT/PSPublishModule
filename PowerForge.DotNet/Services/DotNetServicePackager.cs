@@ -36,7 +36,8 @@ internal sealed partial class DotNetServicePackager
         string outputDir,
         string targetName,
         string rid,
-        DotNetPublishServicePackageOptions service)
+        DotNetPublishServicePackageOptions service,
+        string? stagedPayloadDir = null)
     {
         if (string.IsNullOrWhiteSpace(outputDir))
             throw new ArgumentException("Output directory must not be empty.", nameof(outputDir));
@@ -113,7 +114,9 @@ internal sealed partial class DotNetServicePackager
             ConfigBootstrapFiles = bootstrapFiles,
             FileCleanup = CloneFileCleanup(service.FileCleanup)
         };
-        package.Files = ListPackageFiles(outputDir);
+        package.Files = ListPackageFiles(outputDir, stagedPayloadDir is null
+            ? null
+            : DotNetPublishPipelineRunner.CaptureStagedPublishChecksumFiles(stagedPayloadDir, outputDir, package));
 
         var metadataJson = JsonSerializer.Serialize(package, PowerForgeJson.Report);
         File.WriteAllText(metadataPath, metadataJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -135,10 +138,10 @@ internal sealed partial class DotNetServicePackager
     /// Lists the files under a service folder as sorted paths relative to it, with backslash separators.
     /// The metadata file is included; installed-state files are not.
     /// </summary>
-    internal static string[] ListPackageFiles(string serviceRoot)
+    internal static string[] ListPackageFiles(string serviceRoot, IEnumerable<string>? payloadPaths = null)
     {
         var root = Path.GetFullPath(serviceRoot);
-        var files = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+        var files = (payloadPaths ?? Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
             .Select(path => DotNetPublishPaths.GetRelativePath(root, path).Replace('/', '\\'))
             .Where(path => !string.Equals(path, InstalledStateFileName, StringComparison.OrdinalIgnoreCase))
             .ToList();
@@ -156,7 +159,7 @@ internal sealed partial class DotNetServicePackager
     /// Call after the package contents are finalized, before any archive inventory hashes the metadata.
     /// </summary>
     /// <returns>The refreshed paths, or <c>null</c> when the folder has no service metadata.</returns>
-    internal static string[]? RefreshPackageFileList(string serviceRoot)
+    internal static string[]? RefreshPackageFileList(string serviceRoot, IEnumerable<string>? payloadPaths = null)
     {
         var metadataPath = Path.Combine(serviceRoot, MetadataFileName);
         if (!File.Exists(metadataPath))
@@ -164,7 +167,7 @@ internal sealed partial class DotNetServicePackager
 
         var metadata = JsonNode.Parse(File.ReadAllText(metadataPath)) as JsonObject
             ?? throw new InvalidOperationException($"Service package metadata is not a JSON object: {metadataPath}");
-        var files = ListPackageFiles(serviceRoot);
+        var files = ListPackageFiles(serviceRoot, payloadPaths);
         var fileArray = new JsonArray();
         foreach (var file in files)
             fileArray.Add(file);

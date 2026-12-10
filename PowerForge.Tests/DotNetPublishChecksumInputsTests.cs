@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Reflection;
+using System.Text.Json;
 
 namespace PowerForge.Tests;
 
@@ -42,6 +43,12 @@ public sealed class DotNetPublishChecksumInputsTests
             Assert.NotNull(artifact.PublishedChecksumFiles);
             Assert.Contains(Path.Combine(output, "app.exe"), artifact.PublishedChecksumFiles!);
             Assert.Contains(artifact.ServicePackage!.MetadataPath, artifact.PublishedChecksumFiles!);
+            Assert.Equal(
+                new[] { "app.exe", "Install-Service.ps1", "ServicePackage.json", "Uninstall-Service.ps1" },
+                artifact.ServicePackage.Files);
+            using var metadata = JsonDocument.Parse(File.ReadAllText(artifact.ServicePackage.MetadataPath));
+            Assert.Equal(artifact.ServicePackage.Files, metadata.RootElement.GetProperty("Files")
+                .EnumerateArray().Select(file => file.GetString()));
             Assert.True(File.Exists(Path.Combine(output, "old.dll")));
             Assert.False(Directory.Exists(staging));
             Assert.DoesNotContain("old.dll", File.ReadAllText(WriteChecksums(root, artifact)));

@@ -111,7 +111,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         DotNetPublishServicePackageResult? servicePackage = null;
         if (target.Publish.Service is not null)
-            servicePackage = _servicePackager.TryCreateServicePackage(outputDir, target.Name, rid, target.Publish.Service);
+            servicePackage = _servicePackager.TryCreateServicePackage(outputDir, target.Name, rid, target.Publish.Service, staging?.DirectoryPath);
 
         // Capture the clean payload before the service starts writing runtime state.
         string[]? publishedChecksumFiles = target.Publish.UseStaging
@@ -205,7 +205,8 @@ public sealed partial class DotNetPublishPipelineRunner
                     PowerForgePortablePayloadInventoryCms.WriteEvidenceFiles(inventoryPath, inventoryBytes, signaturePath, signatureBytes);
                 evidencePaths = new[] { inventoryPath, signaturePath };
                 if (!target.Publish.Zip && servicePackage is not null)
-                    servicePackage.Files = DotNetServicePackager.RefreshPackageFileList(outputDir) ?? servicePackage.Files;
+                    servicePackage.Files = DotNetServicePackager.RefreshPackageFileList(
+                        outputDir, publishedChecksumFiles?.Concat(evidencePaths)) ?? servicePackage.Files;
             }
         }
 
