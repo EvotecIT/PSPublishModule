@@ -7,8 +7,8 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>PowerForge</RootNamespace>
     <PackageId>PowerForge.Integrations</PackageId>
-    <PackageVersion>3.0.203</PackageVersion>
-    <VersionPrefix>3.0.203</VersionPrefix>
+    <PackageVersion>3.0.204</PackageVersion>
+    <VersionPrefix>3.0.204</VersionPrefix>
     <Description>GitHub housekeeping, sponsor recognition, repository content and Home Assistant release integrations for the PowerForge packages.</Description>
     <PackageTags>powershell;github;housekeeping;sponsors;homeassistant</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
