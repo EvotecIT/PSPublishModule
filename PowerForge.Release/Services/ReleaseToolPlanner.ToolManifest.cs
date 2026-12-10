@@ -1,19 +1,19 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using static PowerForge.PowerForgeReleaseService;
 
 namespace PowerForge;
 
-internal sealed partial class PowerForgeReleaseService
+internal sealed partial class ReleaseToolPlanner
 {
     internal const string NativePowerForgeArchiveSource = "NativePowerForgeArchive";
 
-    private static void SkipManagedBuildsCoveredByNativeArchives(
+    internal static void SkipManagedBuildsCoveredByNativeArchives(
         PowerForgeToolReleasePlan toolPlan, IReadOnlyCollection<PowerForgeReleaseAssetEntry> nativeArchives)
     {
         var runtimes = new HashSet<string?>(nativeArchives.Select(archive => archive.Runtime), StringComparer.OrdinalIgnoreCase);
@@ -24,7 +24,7 @@ internal sealed partial class PowerForgeReleaseService
         }
     }
 
-    private static KeyValuePair<string, string>[] SelectNativePowerForgeArchives(
+    internal static KeyValuePair<string, string>[] SelectNativePowerForgeArchives(
         PowerForgeReleaseSpec spec, PowerForgeToolReleaseTargetPlan target, string? archiveRoot)
     {
         var eligibleRuntimes = target.Combinations.Where(combination =>
@@ -38,7 +38,7 @@ internal sealed partial class PowerForgeReleaseService
                 Path.Combine(archiveRoot!, $"PowerForgeNative-{target.Version}-{rid}.zip"))).ToArray();
     }
 
-    private static PowerForgeReleaseAssetEntry[] ResolveNativePowerForgeArchives(
+    internal static PowerForgeReleaseAssetEntry[] ResolveNativePowerForgeArchives(
         PowerForgeReleaseSpec spec,
         string configDirectory,
         PowerForgeToolReleaseTargetPlan target,
@@ -188,7 +188,7 @@ internal sealed partial class PowerForgeReleaseService
             throw new InvalidDataException($"Staged native PowerForge archive differs from the validated archive: {entry.Path}");
     }
 
-    private static string[] ResolveAdditionalReleaseAssetPaths(
+    internal static string[] ResolveAdditionalReleaseAssetPaths(
         PowerForgeReleaseSpec spec,
         PowerForgeReleaseRequest request,
         string configDirectory,
@@ -228,7 +228,7 @@ internal sealed partial class PowerForgeReleaseService
         }
     }
 
-    private static bool IsStandalonePowerForgeToolSelected(PowerForgeReleaseResult result)
+    internal static bool IsStandalonePowerForgeToolSelected(PowerForgeReleaseResult result)
         => IsStandalonePowerForgeToolSelected(result.ToolPlan) ||
            (result.DotNetToolPlan?.Targets ?? Array.Empty<DotNetPublishTargetPlan>())
                .Any(static target =>
@@ -237,7 +237,7 @@ internal sealed partial class PowerForgeReleaseService
                        .Any(static combination =>
                            IsStandalonePowerForgeArtifactStyle(combination.Style.ToString())));
 
-    private static bool IsStandalonePowerForgeToolSelected(PowerForgeToolReleasePlan? plan)
+    internal static bool IsStandalonePowerForgeToolSelected(PowerForgeToolReleasePlan? plan)
         => (plan?.Targets ?? Array.Empty<PowerForgeToolReleaseTargetPlan>())
                .Any(static target =>
                    target.Name.Equals("PowerForge", StringComparison.OrdinalIgnoreCase) &&
@@ -411,7 +411,7 @@ internal sealed partial class PowerForgeReleaseService
         return normalized!.ToLowerInvariant();
     }
 
-    private static bool IsStandalonePowerForgeArchive(PowerForgeReleaseAssetEntry artifact)
+    internal static bool IsStandalonePowerForgeArchive(PowerForgeReleaseAssetEntry artifact)
         => string.Equals(artifact.Target, "PowerForge", StringComparison.OrdinalIgnoreCase) &&
            artifact.Category == PowerForgeReleaseAssetCategory.Tool &&
            IsStandalonePowerForgeArtifactStyle(artifact.Style) &&
@@ -427,18 +427,6 @@ internal sealed partial class PowerForgeReleaseService
     {
         using var stream = entry.Open();
         return ComputeSha256(stream);
-    }
-
-    private static string ComputeSha256(Stream stream)
-    {
-        using var sha256 = SHA256.Create();
-        return BitConverter.ToString(sha256.ComputeHash(stream)).Replace("-", string.Empty).ToLowerInvariant();
-    }
-
-    internal static string ComputeSha256(byte[] bytes)
-    {
-        using SHA256 sha256 = SHA256.Create();
-        return BitConverter.ToString(sha256.ComputeHash(bytes)).Replace("-", string.Empty).ToLowerInvariant();
     }
 
     private static string ComputePowerForgeCompanionPayloadSha256(ZipArchive archive)

@@ -213,7 +213,7 @@ public sealed class PowerForgeReleaseModulePackageProvenanceTests
                 ]
             };
 
-            PowerForgeReleaseService.FilterDotNetToolResult(result,
+            ReleaseToolPlanner.FilterDotNetToolResult(result,
                 new HashSet<PowerForgeReleaseToolOutputKind> { PowerForgeReleaseToolOutputKind.Installer });
 
             Assert.Same(installer, Assert.Single(result.Artefacts));

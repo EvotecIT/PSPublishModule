@@ -1,3 +1,5 @@
+using static PowerForge.ReleaseToolPlanner;
+
 namespace PowerForge;
 
 internal sealed partial class PowerForgeReleaseService
@@ -307,7 +309,7 @@ internal sealed partial class PowerForgeReleaseService
                     var dotNetPlan = WithRequestTargets(
                         request,
                         dotNetTargets,
-                        () => _planDotNetTools(dotNetSpecForTools, dotNetSourcePathForTools, request, selectedToolOutputs));
+                        () => _tools.PlanConfiguredDotNetTools(dotNetSpecForTools, dotNetSourcePathForTools, request, selectedToolOutputs));
                     var verifiedSourceCommit = ApplySharedReleaseVersion(
                         dotNetPlan,
                         sharedReleaseVersion,
@@ -335,7 +337,7 @@ internal sealed partial class PowerForgeReleaseService
                         var toolProgress = request.Progress is IPowerForgeReleaseProgressReporterV2 detailedProgress
                             ? new DotNetPublishReleaseProgressAdapter(detailedProgress, dotNetPlan)
                             : null;
-                        var dotNetTools = _runDotNetTools(dotNetPlan, toolProgress, request.CancellationToken);
+                        var dotNetTools = _tools.RunDotNetTools(dotNetPlan, toolProgress, request.CancellationToken);
                         request.CancellationToken.ThrowIfCancellationRequested();
                         FilterDotNetToolResult(dotNetTools, selectedToolOutputs);
                         result.DotNetTools = dotNetTools;
@@ -365,7 +367,7 @@ internal sealed partial class PowerForgeReleaseService
                     var toolPlan = preparedNativeToolPlan ?? WithRequestTargets(
                         request,
                         legacyToolTargets,
-                        () => _planTools(spec.Tools!, configPath, request));
+                        () => _tools.PlanTools(spec.Tools!, configPath, request));
                     result.ToolPlan = toolPlan;
                     if (!string.IsNullOrWhiteSpace(spec.Outputs?.PowerForgeToolManifestPath) &&
                         ResolveSelectedToolOutputs(request).Contains(PowerForgeReleaseToolOutputKind.Tool) &&
@@ -387,7 +389,7 @@ internal sealed partial class PowerForgeReleaseService
                         request.CancellationToken.ThrowIfCancellationRequested();
                         ValidatePostBuildSourceState(request);
                         result.ToolSourceCommitSha = CaptureToolSourceCommit(toolPlan.ProjectRoot, request.CancellationToken);
-                        var tools = _runTools(
+                        var tools = _tools.RunTools(
                             toolPlan,
                             request.Progress as IPowerForgeReleaseProgressReporterV2,
                             request.CancellationToken);
