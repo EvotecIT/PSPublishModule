@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Reflection;
+using System.IO.Compression;
 using System.Text.Json;
 
 namespace PowerForge.Tests;
@@ -20,12 +21,14 @@ public sealed class DotNetPublishChecksumInputsTests
             File.WriteAllText(Path.Combine(output, "old.dll"), "pre-existing runtime file");
             string settings = Path.Combine(output, "settings.json");
             File.WriteAllText(settings, "operator configuration");
+            string installedState = Path.Combine(output, "ServicePackage.Installed.json");
+            File.WriteAllText(installedState, "local upgrade history");
             var target = new DotNetPublishTargetPlan
             {
                 Name = "app", ProjectPath = project, ExecutableIdentities = new[] { "app" },
                 Publish = new DotNetPublishPublishOptions
                 {
-                    UseStaging = true, ClearOutput = false, Zip = false, OutputPath = output,
+                    UseStaging = true, ClearOutput = false, Zip = true, OutputPath = output,
                     Service = new DotNetPublishServicePackageOptions
                     {
                         ServiceName = "Synthetic.Checksum.Test",
@@ -61,6 +64,12 @@ public sealed class DotNetPublishChecksumInputsTests
             Assert.True(File.Exists(Path.Combine(output, "old.dll")));
             Assert.Equal("operator configuration", File.ReadAllText(settings));
             Assert.DoesNotContain(settings, artifact.PublishedChecksumFiles!);
+            Assert.Equal("local upgrade history", File.ReadAllText(installedState));
+            using (var zip = ZipFile.OpenRead(Assert.IsType<string>(artifact.ZipPath)))
+            {
+                Assert.NotNull(zip.GetEntry("ServicePackage.json"));
+                Assert.Null(zip.GetEntry("ServicePackage.Installed.json"));
+            }
             Assert.False(Directory.Exists(staging));
             Assert.DoesNotContain("old.dll", File.ReadAllText(WriteChecksums(root, artifact)));
         }

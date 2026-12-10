@@ -21,6 +21,9 @@ internal sealed partial class DotNetServicePackager
     /// </summary>
     internal const string InstalledStateFileName = "ServicePackage.Installed.json";
 
+    internal static bool IsInstalledStateFile(string path) =>
+        string.Equals(Path.GetFileName(path), InstalledStateFileName, StringComparison.OrdinalIgnoreCase);
+
     private readonly ILogger _logger;
     private readonly Action<DotNetPublishPolicyMode, string> _handlePolicy;
 
@@ -143,8 +146,8 @@ internal sealed partial class DotNetServicePackager
     {
         var root = Path.GetFullPath(serviceRoot);
         var files = (payloadPaths ?? Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            .Where(path => !IsInstalledStateFile(path))
             .Select(path => DotNetPublishPaths.GetRelativePath(root, path).Replace('/', '\\'))
-            .Where(path => !string.Equals(path, InstalledStateFileName, StringComparison.OrdinalIgnoreCase))
             .ToList();
         if (!files.Contains(MetadataFileName, StringComparer.OrdinalIgnoreCase))
             files.Add(MetadataFileName);

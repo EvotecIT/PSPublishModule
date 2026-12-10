@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Text;
 using static PowerForge.DotNetPublishPlanner;
 
@@ -101,7 +100,8 @@ public sealed partial class DotNetPublishPipelineRunner
             outputDir,
             $"Bundle '{bundleId}' primary destination");
         Directory.CreateDirectory(primaryDestination);
-        DotNetPublishPaths.DirectoryCopy(sourceArtefact.OutputDir, primaryDestination, outputDir);
+        DotNetPublishPaths.DirectoryCopy(
+            sourceArtefact.OutputDir, primaryDestination, outputDir, DotNetServicePackager.InstalledStateFileName);
         RemoveCopiedPortableEvidence(plan, sourceArtefact, primaryDestination);
         var bundleExecutables = new List<(string Runtime, string Path)>();
         AddCopiedBundleExecutable(plan, sourceArtefact, primaryDestination, bundleExecutables);
@@ -142,7 +142,8 @@ public sealed partial class DotNetPublishPipelineRunner
                 outputDir,
                 $"Bundle '{bundleId}' include destination");
             Directory.CreateDirectory(includeDestination);
-            DotNetPublishPaths.DirectoryCopy(includeArtefact.OutputDir, includeDestination, outputDir);
+            DotNetPublishPaths.DirectoryCopy(
+                includeArtefact.OutputDir, includeDestination, outputDir, DotNetServicePackager.InstalledStateFileName);
             RemoveCopiedPortableEvidence(plan, includeArtefact, includeDestination);
             AddCopiedBundleExecutable(plan, includeArtefact, includeDestination, bundleExecutables);
             serviceDestinations.Add(includeDestination);
@@ -267,7 +268,8 @@ public sealed partial class DotNetPublishPipelineRunner
                     signedFilePaths,
                     bundleId,
                     sourceDirty: provenance.Dirty is not false,
-                    includeCompleteOutput: bundle.Zip);
+                    includeCompleteOutput: bundle.Zip,
+                    excludePayloadFile: DotNetServicePackager.IsInstalledStateFile);
             inventory.BuildInputMode = DescribeBuildInputMode(plan);
             byte[] inventoryBytes = PowerForgePortablePayloadInventoryCms.Serialize(inventory);
             byte[] signatureBytes = _signer.SignPortableInventoryWithProgress(
@@ -661,9 +663,13 @@ public sealed partial class DotNetPublishPipelineRunner
             else if (!clearDestination && (Directory.Exists(destination) || File.Exists(destination)))
                 throw new IOException($"{description}: destination already exists and ClearDestination=false: {destination}");
 
-            DotNetPublishPaths.DirectoryCopy(source, destination, destinationBoundary);
+            DotNetPublishPaths.DirectoryCopy(
+                source, destination, destinationBoundary, DotNetServicePackager.InstalledStateFileName);
             return;
         }
+
+        if (File.Exists(source) && DotNetServicePackager.IsInstalledStateFile(source))
+            return;
 
         if (File.Exists(source))
         {
@@ -718,7 +724,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (File.Exists(zipPath!))
                 File.Delete(zipPath!);
 
-            ZipFile.CreateFromDirectory(outputDir, zipPath!);
+            CreateDistributionZip(outputDir, zipPath!);
             return zipPath;
         }
         catch (Exception ex)

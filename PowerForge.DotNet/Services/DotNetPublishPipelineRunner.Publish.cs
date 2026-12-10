@@ -192,7 +192,8 @@ public sealed partial class DotNetPublishPipelineRunner
                     portableVersion,
                     signedFilePaths,
                     sourceDirty: provenance.Dirty is not false,
-                    includeCompleteOutput: target.Publish.Zip);
+                    includeCompleteOutput: target.Publish.Zip,
+                    excludePayloadFile: DotNetServicePackager.IsInstalledStateFile);
                 inventory.BuildInputMode = DescribeBuildInputMode(plan);
                 byte[] inventoryBytes = PowerForgePortablePayloadInventoryCms.Serialize(inventory);
                 byte[] signatureBytes = _signer.SignPortableInventoryWithProgress(

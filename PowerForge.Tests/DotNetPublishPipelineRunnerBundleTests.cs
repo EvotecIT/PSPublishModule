@@ -445,6 +445,8 @@ public sealed class DotNetPublishPipelineRunnerBundleTests
             File.WriteAllText(Path.Combine(workerDir, "Worker.pdb"), "symbols");
             runner.ServicePackager.TryCreateServicePackage(
                 workerDir, "worker", "win-x64", new DotNetPublishServicePackageOptions { ServiceName = "Worker" });
+            var installedState = Path.Combine(workerDir, "ServicePackage.Installed.json");
+            File.WriteAllText(installedState, "local upgrade history");
 
             var plan = new DotNetPublishPlan
             {
@@ -492,6 +494,8 @@ public sealed class DotNetPublishPipelineRunnerBundleTests
             var files = metadata.RootElement.GetProperty("Files").EnumerateArray().Select(file => file.GetString()).ToArray();
             Assert.DoesNotContain("Worker.pdb", files);
             Assert.Contains("Worker.exe", files);
+            Assert.False(File.Exists(Path.Combine(outputDir, "Worker", "ServicePackage.Installed.json")));
+            Assert.Equal("local upgrade history", File.ReadAllText(installedState));
         }
         finally
         {
