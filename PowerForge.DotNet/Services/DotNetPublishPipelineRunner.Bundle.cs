@@ -192,12 +192,18 @@ public sealed partial class DotNetPublishPipelineRunner
             SignBundlePostProcessFiles(plan, bundle, outputDir, artefacts, bundleProvenanceSteps, signingProgress);
         }
 
-        // Copy items and post-process deletes can change a service folder after its metadata was written.
-        foreach (var serviceDestination in serviceDestinations.Distinct(StringComparer.OrdinalIgnoreCase))
+        void RefreshServiceFileLists()
         {
-            if (DotNetServicePackager.RefreshPackageFileList(serviceDestination))
-                _logger.Info($"Refreshed the service package file list in '{serviceDestination}' for bundle '{bundleId}'.");
+            foreach (var serviceDestination in serviceDestinations.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (DotNetServicePackager.RefreshPackageFileList(serviceDestination) is not null)
+                    _logger.Info($"Refreshed the service package file list in '{serviceDestination}' for bundle '{bundleId}'.");
+            }
         }
+
+        // Archive evidence hashes the service metadata and is written outside the payload.
+        if (bundle.Zip)
+            RefreshServiceFileLists();
 
         string[] signedFilePaths = Array.Empty<string>();
         string[] evidencePaths = Array.Empty<string>();
@@ -274,6 +280,10 @@ public sealed partial class DotNetPublishPipelineRunner
                 PowerForgePortablePayloadInventoryCms.WriteEvidenceFiles(inventoryPath, inventoryBytes, signaturePath, signatureBytes);
             evidencePaths = new[] { inventoryPath, signaturePath };
         }
+
+        // Direct evidence ships beside the executable and hashes the executable only.
+        if (!bundle.Zip)
+            RefreshServiceFileLists();
 
         string? zipPath = null;
         if (bundle.Zip)

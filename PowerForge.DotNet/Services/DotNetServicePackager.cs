@@ -153,27 +153,28 @@ internal sealed partial class DotNetServicePackager
 
     /// <summary>
     /// Rewrites the <c>Files</c> list of an existing <c>ServicePackage.json</c> to match the folder it sits in.
-    /// Bundles call this after their own copy and delete steps so the list describes what actually ships.
+    /// Call after the package contents are finalized, before any archive inventory hashes the metadata.
     /// </summary>
-    /// <returns><c>true</c> when the folder had service metadata to refresh.</returns>
-    internal static bool RefreshPackageFileList(string serviceRoot)
+    /// <returns>The refreshed paths, or <c>null</c> when the folder has no service metadata.</returns>
+    internal static string[]? RefreshPackageFileList(string serviceRoot)
     {
         var metadataPath = Path.Combine(serviceRoot, MetadataFileName);
         if (!File.Exists(metadataPath))
-            return false;
+            return null;
 
         var metadata = JsonNode.Parse(File.ReadAllText(metadataPath)) as JsonObject
             ?? throw new InvalidOperationException($"Service package metadata is not a JSON object: {metadataPath}");
-        var files = new JsonArray();
-        foreach (var file in ListPackageFiles(serviceRoot))
-            files.Add(file);
-        metadata["Files"] = files;
+        var files = ListPackageFiles(serviceRoot);
+        var fileArray = new JsonArray();
+        foreach (var file in files)
+            fileArray.Add(file);
+        metadata["Files"] = fileArray;
 
         File.WriteAllText(
             metadataPath,
             metadata.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        return true;
+        return files;
     }
 
     private static DotNetPublishServiceFileCleanupOptions? CloneFileCleanup(DotNetPublishServiceFileCleanupOptions? cleanup)
