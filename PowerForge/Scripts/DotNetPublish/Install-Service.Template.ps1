@@ -223,7 +223,7 @@ function Invoke-ServicePackageFileCleanup {
     $root = [System.IO.Path]::GetFullPath($Root).TrimEnd('\')
     $metadataPath = Join-Path -Path $root -ChildPath 'ServicePackage.json'
     if (-not (Test-Path -LiteralPath $metadataPath -PathType Leaf)) { return }
-    $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
+    $metadata = Get-Content -LiteralPath $metadataPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $cleanup = $metadata.FileCleanup
     if ($null -eq $cleanup -or -not $cleanup.Enabled -or $null -eq $metadata.Files) { return }
 
@@ -235,7 +235,7 @@ function Invoke-ServicePackageFileCleanup {
     $previous = @()
     if (Test-Path -LiteralPath $statePath -PathType Leaf) {
         try {
-            $previous = @((Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json).Files)
+            $previous = @((Get-Content -LiteralPath $statePath -Raw -Encoding UTF8 | ConvertFrom-Json).Files)
         } catch {
             Write-Warning "The record of previously installed files could not be read ($statePath): $($_.Exception.Message)"
         }

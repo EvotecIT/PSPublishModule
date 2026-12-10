@@ -103,7 +103,7 @@ public sealed class ServicePackageFileCleanupTests
         }
     }
 
-    // v2 is installed with -SkipFileCleanup and ships OnlyV2.dll; v3 drops it and must still retire it.
+    // v2 records a UTF-8 filename with -SkipFileCleanup; v3 must read it back to retire it.
     [WindowsFact]
     public async Task AnInstallThatSkipsCleanupStillRecordsItsFiles()
     {
@@ -111,7 +111,8 @@ public sealed class ServicePackageFileCleanupTests
         try
         {
             var service = CreateCleanupService(root);
-            Write(service, "OnlyV2.dll");
+            const string onlyV2File = "Résumé.dll";
+            Write(service, onlyV2File);
             DotNetServicePackager.RefreshPackageFileList(service);
             // v1 shipped Old.dll; v2 doesn't.
             Write(service, "Old.dll");
@@ -125,14 +126,14 @@ public sealed class ServicePackageFileCleanupTests
             var metadataPath = Path.Combine(service, "ServicePackage.json");
             var metadata = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(metadataPath))!.AsObject();
             metadata["Files"] = new System.Text.Json.Nodes.JsonArray(
-                metadata["Files"]!.AsArray().Select(file => file!.GetValue<string>()).Where(file => file != "OnlyV2.dll")
+                metadata["Files"]!.AsArray().Select(file => file!.GetValue<string>()).Where(file => file != onlyV2File)
                     .Select(file => (System.Text.Json.Nodes.JsonNode?)file).ToArray());
             File.WriteAllText(metadataPath, metadata.ToJsonString());
 
             await RunCleanup(service);
 
             var backup = Assert.Single(Directory.GetDirectories(Path.Combine(root, "Install", "Backup")));
-            Assert.Equal(new[] { "Old.dll", "OnlyV2.dll" }, ListFiles(backup));
+            Assert.Equal(new[] { "Old.dll", onlyV2File }, ListFiles(backup));
         }
         finally
         {
