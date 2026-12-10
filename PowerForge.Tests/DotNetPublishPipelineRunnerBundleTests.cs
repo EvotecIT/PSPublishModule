@@ -432,6 +432,74 @@ public sealed class DotNetPublishPipelineRunnerBundleTests
     }
 
     [Fact]
+    public void BuildBundle_RefreshesTheFileListOfAnIncludedService()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            var runner = new DotNetPublishPipelineRunner(new NullLogger());
+            var mainDir = Directory.CreateDirectory(Path.Combine(root, "publish", "main")).FullName;
+            File.WriteAllText(Path.Combine(mainDir, "Main.exe"), "main");
+            var workerDir = Directory.CreateDirectory(Path.Combine(root, "publish", "worker")).FullName;
+            File.WriteAllText(Path.Combine(workerDir, "Worker.exe"), "worker");
+            File.WriteAllText(Path.Combine(workerDir, "Worker.pdb"), "symbols");
+            runner.ServicePackager.TryCreateServicePackage(
+                workerDir, "worker", "win-x64", new DotNetPublishServicePackageOptions { ServiceName = "Worker" });
+
+            var plan = new DotNetPublishPlan
+            {
+                UseControlledSourceProvenance = true,
+                ProjectRoot = root,
+                Bundles = new[]
+                {
+                    new DotNetPublishBundlePlan
+                    {
+                        Id = "package",
+                        PrepareFromTarget = "main",
+                        PrimarySubdirectory = "Main",
+                        Includes = new[] { new DotNetPublishBundleIncludePlan { Target = "worker", Subdirectory = "Worker", Required = true } },
+                        PostProcess = new DotNetPublishBundlePostProcessOptions { DeletePatterns = new[] { "**/*.pdb" } }
+                    }
+                }
+            };
+            DotNetPublishArtefactResult Artefact(string target, string dir) => new()
+            {
+                Category = DotNetPublishArtefactCategory.Publish,
+                Target = target,
+                Framework = "net10.0",
+                Runtime = "win-x64",
+                Style = DotNetPublishStyle.PortableCompat,
+                OutputDir = dir,
+                PublishDir = dir
+            };
+            var outputDir = Path.Combine(root, "Artifacts", "Bundles", "package");
+            var step = new DotNetPublishStep
+            {
+                Key = "bundle:package:main:net10.0:win-x64:PortableCompat",
+                Kind = DotNetPublishStepKind.Bundle,
+                BundleId = "package",
+                TargetName = "main",
+                Framework = "net10.0",
+                Runtime = "win-x64",
+                Style = DotNetPublishStyle.PortableCompat,
+                BundleOutputPath = outputDir
+            };
+
+            InvokeBuildBundle(plan, new[] { Artefact("main", mainDir), Artefact("worker", workerDir) }, step);
+
+            using var metadata = System.Text.Json.JsonDocument.Parse(
+                File.ReadAllText(Path.Combine(outputDir, "Worker", "ServicePackage.json")));
+            var files = metadata.RootElement.GetProperty("Files").EnumerateArray().Select(file => file.GetString()).ToArray();
+            Assert.DoesNotContain("Worker.pdb", files);
+            Assert.Contains("Worker.exe", files);
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
+    [Fact]
     public void BuildBundle_CopiesPackageItemsModulesAndGeneratedScripts()
     {
         var root = CreateTempRoot();

@@ -183,8 +183,42 @@ function Get-ServicePackageFiles {
     }
 }
 
+function Test-ServicePackageReparsePath {
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [Parameter(Mandatory)][string]$RelativePath
+    )
+
+    # True when the file or any folder between it and the service folder is a junction or symbolic link.
+    $path = $Root
+    foreach ($segment in $RelativePath.Split('\')) {
+        $path = Join-Path -Path $path -ChildPath $segment
+        $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        if ($null -eq $item) { return $false }
+        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { return $true }
+    }
+    return $false
+}
+
+function Write-ServicePackageInstalledFiles {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [string[]]$Files
+    )
+
+    $installed = @($Files | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Sort-Object -Unique)
+    $state = [ordered]@{ InstalledUtc = [DateTime]::UtcNow.ToString('o'); Files = @($installed) }
+    [System.IO.File]::WriteAllText($Path, ($state | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+}
+
 function Invoke-ServicePackageFileCleanup {
-    param([Parameter(Mandatory)][string]$Root)
+    param(
+        [Parameter(Mandatory)][string]$Root,
+
+        # Records the installed files without moving anything. Files earlier versions shipped stay recorded,
+        # so a later install can still retire them.
+        [switch]$RecordOnly
+    )
 
     $root = [System.IO.Path]::GetFullPath($Root).TrimEnd('\')
     $metadataPath = Join-Path -Path $root -ChildPath 'ServicePackage.json'
@@ -217,6 +251,7 @@ function Invoke-ServicePackageFileCleanup {
         if ([string]::IsNullOrWhiteSpace($relative)) { continue }
         $fullPath = [System.IO.Path]::GetFullPath((Join-Path -Path $root -ChildPath $relative))
         if (-not $fullPath.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+        if (Test-ServicePackageReparsePath -Root $root -RelativePath $fullPath.Substring($rootPrefix.Length)) { continue }
         if ((Test-Path -LiteralPath $fullPath -PathType Leaf) -and $seen.Add($fullPath.Substring($rootPrefix.Length))) {
             $candidates.Add($fullPath.Substring($rootPrefix.Length))
         }
@@ -230,6 +265,11 @@ function Invoke-ServicePackageFileCleanup {
         }
     }
 
+    if ($RecordOnly) {
+        Write-ServicePackageInstalledFiles -Path $statePath -Files (@($current) + @($candidates))
+        return
+    }
+
     $retired = @($candidates | Where-Object {
         -not $current.Contains($_) -and -not (Test-ServicePackagePathMatch -RelativePath $_ -Patterns $protected)
     })
@@ -241,6 +281,7 @@ function Invoke-ServicePackageFileCleanup {
         if ($backupRoot.Equals($root, [System.StringComparison]::OrdinalIgnoreCase) -or
             $backupRoot.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
             Write-Warning "The file cleanup backup folder is inside the service folder ($backupRoot); old files were left in place."
+            Write-ServicePackageInstalledFiles -Path $statePath -Files (@($current) + @($candidates))
             return
         }
         $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -279,9 +320,7 @@ function Invoke-ServicePackageFileCleanup {
     }
 
     # Files that could not be moved stay recognised, so the next install tries again.
-    $installed = @($current) + @($failed) | Sort-Object -Unique
-    $state = [ordered]@{ InstalledUtc = [DateTime]::UtcNow.ToString('o'); Files = @($installed) }
-    [System.IO.File]::WriteAllText($statePath, ($state | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+    Write-ServicePackageInstalledFiles -Path $statePath -Files (@($current) + @($failed))
 }
 
 $binaryPathName = '"' + $exePath + '"'
@@ -433,9 +472,12 @@ if ($recoveryConfigured) {
     }
 }
 
-if (-not $SkipFileCleanup) {
-    # The service is stopped or not yet started, so no shipped file is in use.
-    Invoke-ServicePackageFileCleanup -Root $packageRoot
+# The service is stopped or not yet started, so no shipped file is in use. Cleanup is housekeeping:
+# a failure is reported and never stops the service from starting.
+try {
+    Invoke-ServicePackageFileCleanup -Root $packageRoot -RecordOnly:$SkipFileCleanup
+} catch {
+    Write-Warning "File cleanup did not finish: $($_.Exception.Message)"
 }
 
 if ($Start) {

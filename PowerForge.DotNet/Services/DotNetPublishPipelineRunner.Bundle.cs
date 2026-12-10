@@ -105,6 +105,7 @@ public sealed partial class DotNetPublishPipelineRunner
         RemoveCopiedPortableEvidence(plan, sourceArtefact, primaryDestination);
         var bundleExecutables = new List<(string Runtime, string Path)>();
         AddCopiedBundleExecutable(plan, sourceArtefact, primaryDestination, bundleExecutables);
+        var serviceDestinations = new List<string> { primaryDestination };
 
         foreach (var include in bundle.Includes ?? Array.Empty<DotNetPublishBundleIncludePlan>())
         {
@@ -144,6 +145,7 @@ public sealed partial class DotNetPublishPipelineRunner
             DotNetPublishPaths.DirectoryCopy(includeArtefact.OutputDir, includeDestination, outputDir);
             RemoveCopiedPortableEvidence(plan, includeArtefact, includeDestination);
             AddCopiedBundleExecutable(plan, includeArtefact, includeDestination, bundleExecutables);
+            serviceDestinations.Add(includeDestination);
         }
 
         var tokens = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -190,9 +192,12 @@ public sealed partial class DotNetPublishPipelineRunner
             SignBundlePostProcessFiles(plan, bundle, outputDir, artefacts, bundleProvenanceSteps, signingProgress);
         }
 
-        // Copy items and post-process deletes can change the service folder after its metadata was written.
-        if (DotNetServicePackager.RefreshPackageFileList(primaryDestination))
-            _logger.Info($"Refreshed the service package file list for bundle '{bundleId}'.");
+        // Copy items and post-process deletes can change a service folder after its metadata was written.
+        foreach (var serviceDestination in serviceDestinations.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (DotNetServicePackager.RefreshPackageFileList(serviceDestination))
+                _logger.Info($"Refreshed the service package file list in '{serviceDestination}' for bundle '{bundleId}'.");
+        }
 
         string[] signedFilePaths = Array.Empty<string>();
         string[] evidencePaths = Array.Empty<string>();
