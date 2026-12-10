@@ -132,7 +132,7 @@ public sealed class CompilerAppEngineTests : IDisposable
         Assert.Empty(check.Review.Target.RuntimeIdentifier);
         Assert.False(check.Review.Target.SingleFile);
         var sdk = Assert.Single(check.Dependencies, static dependency => dependency.Name == "Microsoft.PowerShell.SDK");
-        Assert.Contains("Version 7.6.6", sdk.Detail, StringComparison.Ordinal);
+        Assert.Contains("Version 7.6.11", sdk.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
