@@ -7,8 +7,8 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>PowerForge</RootNamespace>
     <PackageId>PowerForge.Compiler.Contracts</PackageId>
-    <PackageVersion>3.0.204</PackageVersion>
-    <VersionPrefix>3.0.204</VersionPrefix>
+    <PackageVersion>3.0.205</PackageVersion>
+    <VersionPrefix>3.0.205</VersionPrefix>
     <Description>PowerShell compiler models, configuration, diagnostics and provider package contracts that do not need a PowerShell host.</Description>
     <PackageTags>powershell;compiler;contracts;module</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

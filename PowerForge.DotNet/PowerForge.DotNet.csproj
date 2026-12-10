@@ -7,8 +7,8 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>PowerForge</RootNamespace>
     <PackageId>PowerForge.DotNet</PackageId>
-    <PackageVersion>3.0.204</PackageVersion>
-    <VersionPrefix>3.0.204</VersionPrefix>
+    <PackageVersion>3.0.205</PackageVersion>
+    <VersionPrefix>3.0.205</VersionPrefix>
     <Description>.NET publishing for the PowerForge packages: the dotnet publish pipeline, repository releases, NuGet packaging, signing and publishing, WiX/MSI installers, Microsoft Store and winget.</Description>
     <PackageTags>dotnet;publish;nuget;msi;wix;winget;store;release</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

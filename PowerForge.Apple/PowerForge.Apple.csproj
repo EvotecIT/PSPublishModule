@@ -7,8 +7,8 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>PowerForge</RootNamespace>
     <PackageId>PowerForge.Apple</PackageId>
-    <PackageVersion>3.0.204</PackageVersion>
-    <VersionPrefix>3.0.204</VersionPrefix>
+    <PackageVersion>3.0.205</PackageVersion>
+    <VersionPrefix>3.0.205</VersionPrefix>
     <Description>Apple app release automation for the PowerForge packages: Xcode archives, notarization, App Store Connect, TestFlight, screenshots, device and simulator deployment, and release source trust.</Description>
     <PackageTags>apple;xcode;appstoreconnect;testflight;notarization;release</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
