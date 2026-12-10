@@ -111,7 +111,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         DotNetPublishServicePackageResult? servicePackage = null;
         if (target.Publish.Service is not null)
-            servicePackage = _servicePackager.TryCreateServicePackage(outputDir, target.Name, rid, target.Publish.Service);
+            servicePackage = _servicePackager.TryCreateServicePackage(outputDir, target.Name, rid, target.Publish.Service, staging?.DirectoryPath);
 
         // Capture the clean payload before the service starts writing runtime state.
         string[]? publishedChecksumFiles = target.Publish.UseStaging
@@ -192,7 +192,8 @@ public sealed partial class DotNetPublishPipelineRunner
                     portableVersion,
                     signedFilePaths,
                     sourceDirty: provenance.Dirty is not false,
-                    includeCompleteOutput: target.Publish.Zip);
+                    includeCompleteOutput: target.Publish.Zip,
+                    excludePayloadFile: DotNetServicePackager.IsInstalledStateFile);
                 inventory.BuildInputMode = DescribeBuildInputMode(plan);
                 byte[] inventoryBytes = PowerForgePortablePayloadInventoryCms.Serialize(inventory);
                 byte[] signatureBytes = _signer.SignPortableInventoryWithProgress(
@@ -204,6 +205,12 @@ public sealed partial class DotNetPublishPipelineRunner
                 else
                     PowerForgePortablePayloadInventoryCms.WriteEvidenceFiles(inventoryPath, inventoryBytes, signaturePath, signatureBytes);
                 evidencePaths = new[] { inventoryPath, signaturePath };
+                if (!target.Publish.Zip && servicePackage is not null)
+                {
+                    var servicePaths = servicePackage.Files.Select(path => DotNetPublishPaths.ResolvePath(outputDir, path));
+                    servicePackage.Files = DotNetServicePackager.RefreshPackageFileList(
+                        outputDir, servicePaths.Concat(evidencePaths)) ?? servicePackage.Files;
+                }
             }
         }
 

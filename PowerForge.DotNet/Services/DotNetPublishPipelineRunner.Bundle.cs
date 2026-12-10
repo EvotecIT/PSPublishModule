@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Text;
 using static PowerForge.DotNetPublishPlanner;
 
@@ -101,10 +100,12 @@ public sealed partial class DotNetPublishPipelineRunner
             outputDir,
             $"Bundle '{bundleId}' primary destination");
         Directory.CreateDirectory(primaryDestination);
-        DotNetPublishPaths.DirectoryCopy(sourceArtefact.OutputDir, primaryDestination, outputDir);
+        DotNetPublishPaths.DirectoryCopy(
+            sourceArtefact.OutputDir, primaryDestination, outputDir, DotNetServicePackager.InstalledStateFileName);
         RemoveCopiedPortableEvidence(plan, sourceArtefact, primaryDestination);
         var bundleExecutables = new List<(string Runtime, string Path)>();
         AddCopiedBundleExecutable(plan, sourceArtefact, primaryDestination, bundleExecutables);
+        var serviceDestinations = new List<string> { primaryDestination };
 
         foreach (var include in bundle.Includes ?? Array.Empty<DotNetPublishBundleIncludePlan>())
         {
@@ -141,9 +142,11 @@ public sealed partial class DotNetPublishPipelineRunner
                 outputDir,
                 $"Bundle '{bundleId}' include destination");
             Directory.CreateDirectory(includeDestination);
-            DotNetPublishPaths.DirectoryCopy(includeArtefact.OutputDir, includeDestination, outputDir);
+            DotNetPublishPaths.DirectoryCopy(
+                includeArtefact.OutputDir, includeDestination, outputDir, DotNetServicePackager.InstalledStateFileName);
             RemoveCopiedPortableEvidence(plan, includeArtefact, includeDestination);
             AddCopiedBundleExecutable(plan, includeArtefact, includeDestination, bundleExecutables);
+            serviceDestinations.Add(includeDestination);
         }
 
         var tokens = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -189,6 +192,19 @@ public sealed partial class DotNetPublishPipelineRunner
 
             SignBundlePostProcessFiles(plan, bundle, outputDir, artefacts, bundleProvenanceSteps, signingProgress);
         }
+
+        void RefreshServiceFileLists()
+        {
+            foreach (var serviceDestination in serviceDestinations.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (DotNetServicePackager.RefreshPackageFileList(serviceDestination) is not null)
+                    _logger.Info($"Refreshed the service package file list in '{serviceDestination}' for bundle '{bundleId}'.");
+            }
+        }
+
+        // Archive evidence hashes the service metadata and is written outside the payload.
+        if (bundle.Zip)
+            RefreshServiceFileLists();
 
         string[] signedFilePaths = Array.Empty<string>();
         string[] evidencePaths = Array.Empty<string>();
@@ -252,7 +268,8 @@ public sealed partial class DotNetPublishPipelineRunner
                     signedFilePaths,
                     bundleId,
                     sourceDirty: provenance.Dirty is not false,
-                    includeCompleteOutput: bundle.Zip);
+                    includeCompleteOutput: bundle.Zip,
+                    excludePayloadFile: DotNetServicePackager.IsInstalledStateFile);
             inventory.BuildInputMode = DescribeBuildInputMode(plan);
             byte[] inventoryBytes = PowerForgePortablePayloadInventoryCms.Serialize(inventory);
             byte[] signatureBytes = _signer.SignPortableInventoryWithProgress(
@@ -265,6 +282,10 @@ public sealed partial class DotNetPublishPipelineRunner
                 PowerForgePortablePayloadInventoryCms.WriteEvidenceFiles(inventoryPath, inventoryBytes, signaturePath, signatureBytes);
             evidencePaths = new[] { inventoryPath, signaturePath };
         }
+
+        // Direct evidence ships beside the executable and hashes the executable only.
+        if (!bundle.Zip)
+            RefreshServiceFileLists();
 
         string? zipPath = null;
         if (bundle.Zip)
@@ -642,9 +663,13 @@ public sealed partial class DotNetPublishPipelineRunner
             else if (!clearDestination && (Directory.Exists(destination) || File.Exists(destination)))
                 throw new IOException($"{description}: destination already exists and ClearDestination=false: {destination}");
 
-            DotNetPublishPaths.DirectoryCopy(source, destination, destinationBoundary);
+            DotNetPublishPaths.DirectoryCopy(
+                source, destination, destinationBoundary, DotNetServicePackager.InstalledStateFileName);
             return;
         }
+
+        if (File.Exists(source) && DotNetServicePackager.IsInstalledStateFile(source))
+            return;
 
         if (File.Exists(source))
         {
@@ -699,7 +724,7 @@ public sealed partial class DotNetPublishPipelineRunner
             if (File.Exists(zipPath!))
                 File.Delete(zipPath!);
 
-            ZipFile.CreateFromDirectory(outputDir, zipPath!);
+            CreateDistributionZip(outputDir, zipPath!);
             return zipPath;
         }
         catch (Exception ex)

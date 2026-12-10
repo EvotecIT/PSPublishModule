@@ -32,7 +32,8 @@ internal static partial class DotNetPublishPaths
     internal static void DirectoryCopy(
         string sourceDir,
         string destDir,
-        string? destinationBoundary = null)
+        string? destinationBoundary = null,
+        string? excludeFileName = null)
     {
         var source = Path.GetFullPath(sourceDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var dest = Path.GetFullPath(destDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -67,6 +68,9 @@ internal static partial class DotNetPublishPaths
                 FileAttributes attributes = File.GetAttributes(entry);
                 if ((attributes & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidOperationException($"Bundle source contains a reparse point: {entry}");
+                if ((attributes & FileAttributes.Directory) == 0 &&
+                    string.Equals(Path.GetFileName(entry), excludeFileName, StringComparison.OrdinalIgnoreCase))
+                    continue;
 
                 string target = Path.Combine(currentDestination, Path.GetFileName(entry));
                 if ((attributes & FileAttributes.Directory) != 0)

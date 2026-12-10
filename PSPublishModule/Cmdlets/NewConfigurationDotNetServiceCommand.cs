@@ -85,6 +85,13 @@ public sealed class NewConfigurationDotNetServiceCommand : PSCmdlet
     public DotNetPublishConfigBootstrapRule[]? ConfigBootstrap { get; set; }
 
     /// <summary>
+    /// Optional upgrade cleanup. Install-Service.ps1 moves files that an earlier version shipped and this version
+    /// no longer ships into a dated backup folder, leaving protected and unrecognised files in place.
+    /// </summary>
+    [Parameter]
+    public DotNetPublishServiceFileCleanupOptions? FileCleanup { get; set; }
+
+    /// <summary>
     /// Emits a <see cref="DotNetPublishServicePackageOptions"/> object.
     /// </summary>
     protected override void ProcessRecord()
@@ -103,7 +110,8 @@ public sealed class NewConfigurationDotNetServiceCommand : PSCmdlet
             Recovery = Recovery,
             ConfigBootstrap = (ConfigBootstrap ?? System.Array.Empty<DotNetPublishConfigBootstrapRule>())
                 .Where(r => r is not null)
-                .ToArray()
+                .ToArray(),
+            FileCleanup = FileCleanup
         });
     }
 

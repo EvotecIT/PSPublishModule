@@ -484,7 +484,8 @@ public sealed partial class DotNetPublishPipelineRunner
         return (artefact.Category == DotNetPublishArtefactCategory.Installer
             ? artefact.OutputFiles ?? Array.Empty<string>()
             : artefact.PublishedChecksumFiles ?? EnumerateFilesSafe(artefact.OutputDir, "*", SearchOption.AllDirectories))
-            .Concat(artefact.EvidencePaths);
+            .Concat(artefact.EvidencePaths)
+            .Where(path => !DotNetServicePackager.IsInstalledStateFile(path));
     }
 
     private static List<DotNetPublishManifestEntry> BuildManifestEntries(

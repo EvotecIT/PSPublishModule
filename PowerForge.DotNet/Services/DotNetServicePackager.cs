@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace PowerForge;
 
@@ -11,6 +12,18 @@ namespace PowerForge;
 /// </summary>
 internal sealed partial class DotNetServicePackager
 {
+    /// <summary>Name of the metadata file written next to the service executable.</summary>
+    internal const string MetadataFileName = "ServicePackage.json";
+
+    /// <summary>
+    /// Name of the file <c>Install-Service.ps1</c> writes after an install, recording what that install shipped.
+    /// It is runtime state and never part of the package.
+    /// </summary>
+    internal const string InstalledStateFileName = "ServicePackage.Installed.json";
+
+    internal static bool IsInstalledStateFile(string path) =>
+        string.Equals(Path.GetFileName(path), InstalledStateFileName, StringComparison.OrdinalIgnoreCase);
+
     private readonly ILogger _logger;
     private readonly Action<DotNetPublishPolicyMode, string> _handlePolicy;
 
@@ -26,7 +39,8 @@ internal sealed partial class DotNetServicePackager
         string outputDir,
         string targetName,
         string rid,
-        DotNetPublishServicePackageOptions service)
+        DotNetPublishServicePackageOptions service,
+        string? stagedPayloadDir = null)
     {
         if (string.IsNullOrWhiteSpace(outputDir))
             throw new ArgumentException("Output directory must not be empty.", nameof(outputDir));
@@ -58,7 +72,7 @@ internal sealed partial class DotNetServicePackager
         var installPath = generateInstall ? Path.Combine(outputDir, "Install-Service.ps1") : null;
         var uninstallPath = service.GenerateUninstallScript ? Path.Combine(outputDir, "Uninstall-Service.ps1") : null;
         var runOncePath = service.GenerateRunOnceScript ? Path.Combine(outputDir, "Run-Once.ps1") : null;
-        var metadataPath = Path.Combine(outputDir, "ServicePackage.json");
+        var metadataPath = Path.Combine(outputDir, MetadataFileName);
 
         if (!string.IsNullOrWhiteSpace(installPath))
             File.WriteAllText(
@@ -76,7 +90,7 @@ internal sealed partial class DotNetServicePackager
                 BuildRunOnceServiceScript(),
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-        var bootstrapFiles = ApplyConfigBootstrapRules(outputDir, service.ConfigBootstrap);
+        var (bootstrapFiles, retainedBootstrapPaths) = ApplyConfigBootstrapRules(outputDir, service.ConfigBootstrap);
 
         var package = new DotNetPublishServicePackageResult
         {
@@ -100,8 +114,13 @@ internal sealed partial class DotNetServicePackager
                     ApplyToNonCrashFailures = service.Recovery.ApplyToNonCrashFailures,
                     OnFailure = service.Recovery.OnFailure
                 },
-            ConfigBootstrapFiles = bootstrapFiles
+            ConfigBootstrapFiles = bootstrapFiles,
+            FileCleanup = CloneFileCleanup(service.FileCleanup)
         };
+        package.Files = ListPackageFiles(outputDir, stagedPayloadDir is null
+            ? null
+            : DotNetPublishPipelineRunner.CaptureStagedPublishChecksumFiles(stagedPayloadDir, outputDir, package)
+                .Concat(retainedBootstrapPaths));
 
         var metadataJson = JsonSerializer.Serialize(package, PowerForgeJson.Report);
         File.WriteAllText(metadataPath, metadataJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -119,9 +138,71 @@ internal sealed partial class DotNetServicePackager
         return package;
     }
 
-    private string[] ApplyConfigBootstrapRules(string outputDir, DotNetPublishConfigBootstrapRule[]? rules)
+    /// <summary>
+    /// Lists the files under a service folder as sorted paths relative to it, with backslash separators.
+    /// The metadata file is included; installed-state files are not.
+    /// </summary>
+    internal static string[] ListPackageFiles(string serviceRoot, IEnumerable<string>? payloadPaths = null)
+    {
+        var root = Path.GetFullPath(serviceRoot);
+        var files = (payloadPaths ?? Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            .Where(path => !IsInstalledStateFile(path))
+            .Select(path => DotNetPublishPaths.GetRelativePath(root, path).Replace('/', '\\'))
+            .ToList();
+        if (!files.Contains(MetadataFileName, StringComparer.OrdinalIgnoreCase))
+            files.Add(MetadataFileName);
+
+        return files
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Rewrites the <c>Files</c> list of an existing <c>ServicePackage.json</c> to match the folder it sits in.
+    /// Call after the package contents are finalized, before any archive inventory hashes the metadata.
+    /// </summary>
+    /// <returns>The refreshed paths, or <c>null</c> when the folder has no service metadata.</returns>
+    internal static string[]? RefreshPackageFileList(string serviceRoot, IEnumerable<string>? payloadPaths = null)
+    {
+        var metadataPath = Path.Combine(serviceRoot, MetadataFileName);
+        if (!File.Exists(metadataPath))
+            return null;
+
+        var metadata = JsonNode.Parse(File.ReadAllText(metadataPath)) as JsonObject
+            ?? throw new InvalidOperationException($"Service package metadata is not a JSON object: {metadataPath}");
+        var files = ListPackageFiles(serviceRoot, payloadPaths);
+        var fileArray = new JsonArray();
+        foreach (var file in files)
+            fileArray.Add(file);
+        metadata["Files"] = fileArray;
+
+        File.WriteAllText(
+            metadataPath,
+            metadata.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        return files;
+    }
+
+    private static DotNetPublishServiceFileCleanupOptions? CloneFileCleanup(DotNetPublishServiceFileCleanupOptions? cleanup)
+    {
+        if (cleanup is null) return null;
+        return new DotNetPublishServiceFileCleanupOptions
+        {
+            Enabled = cleanup.Enabled,
+            BackupPath = string.IsNullOrWhiteSpace(cleanup.BackupPath) ? @"..\Backup" : cleanup.BackupPath!.Trim(),
+            ProtectedPaths = cleanup.ProtectedPaths?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToArray()
+                ?? Array.Empty<string>(),
+            LegacyFiles = cleanup.LegacyFiles?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToArray()
+                ?? Array.Empty<string>()
+        };
+    }
+
+    private (string[] Applied, List<string> RetainedPaths) ApplyConfigBootstrapRules(
+        string outputDir, DotNetPublishConfigBootstrapRule[]? rules)
     {
         var applied = new List<string>();
+        var retained = new List<string>();
         foreach (var rule in rules ?? Array.Empty<DotNetPublishConfigBootstrapRule>())
         {
             if (rule is null) continue;
@@ -142,11 +223,14 @@ internal sealed partial class DotNetServicePackager
                 _handlePolicy(
                     rule.OnMissingSource,
                     $"Config bootstrap source file not found: {source}.");
+                if (File.Exists(destination))
+                    retained.Add(destination);
                 continue;
             }
 
             if (File.Exists(destination) && !rule.Overwrite)
             {
+                retained.Add(destination);
                 _logger.Info($"Config bootstrap skipped existing file: {destination}");
                 continue;
             }
@@ -159,10 +243,11 @@ internal sealed partial class DotNetServicePackager
             _logger.Info($"Config bootstrap applied: {sourceRel} -> {relative}");
         }
 
-        return applied
+        var appliedFiles = applied
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        return (appliedFiles, retained);
     }
 
     private static string ResolveServiceExecutablePath(string outputDir, string rid, DotNetPublishServicePackageOptions service)

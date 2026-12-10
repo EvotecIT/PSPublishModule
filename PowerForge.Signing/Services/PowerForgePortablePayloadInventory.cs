@@ -413,13 +413,15 @@ internal static class PowerForgePortablePayloadInventoryCms
         IEnumerable<string> signedFilePaths,
         string? bundleId = null,
         bool sourceDirty = false,
-        bool includeCompleteOutput = true)
+        bool includeCompleteOutput = true,
+        Func<string, bool>? excludePayloadFile = null)
     {
         string root = Path.GetFullPath(outputDirectory);
         IEnumerable<string> payloadPaths = includeCompleteOutput
             ? Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             : new[] { executablePath };
         PowerForgePortablePayloadEntry[] entries = payloadPaths
+            .Where(path => excludePayloadFile?.Invoke(path) != true)
             .Where(path => !IsRootMetadataPath(NormalizeRelative(root, path)))
             .Select(path => new PowerForgePortablePayloadEntry
             {

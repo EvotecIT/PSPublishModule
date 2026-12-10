@@ -65,6 +65,12 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
                                     Enabled = true,
                                     ResetPeriodSeconds = 120,
                                     RestartDelaySeconds = 10
+                                },
+                                FileCleanup = new DotNetPublishServiceFileCleanupOptions
+                                {
+                                    BackupPath = @"..\Backup",
+                                    ProtectedPaths = new[] { "appsettings.json", " Logs " },
+                                    LegacyFiles = new[] { "*.xml", "Email" }
                                 }
                             }
                         }
@@ -92,6 +98,11 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             Assert.NotNull(service.Recovery);
             Assert.True(service.Recovery!.Enabled);
             Assert.Equal(120, service.Recovery.ResetPeriodSeconds);
+            Assert.NotNull(service.FileCleanup);
+            Assert.True(service.FileCleanup!.Enabled);
+            Assert.Equal(@"..\Backup", service.FileCleanup.BackupPath);
+            Assert.Equal(new[] { "appsettings.json", "Logs" }, service.FileCleanup.ProtectedPaths);
+            Assert.Equal(new[] { "*.xml", "Email" }, service.FileCleanup.LegacyFiles);
         }
         finally
         {
@@ -170,6 +181,42 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             Assert.Contains("\"ServiceName\": \"PowerForge.Svc\"", metadata, StringComparison.Ordinal);
             Assert.Contains("\"InstallScriptPath\":", metadata, StringComparison.Ordinal);
             Assert.Contains("\"Recovery\":", metadata, StringComparison.Ordinal);
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
+    [Fact]
+    public void TryCreateServicePackage_RecordsShippedFilesAndCleanupSettingsForTheInstaller()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            var outputDir = Directory.CreateDirectory(Path.Combine(root, "out")).FullName;
+            File.WriteAllText(Path.Combine(outputDir, "Svc.exe"), "dummy");
+            Directory.CreateDirectory(Path.Combine(outputDir, "Templates", "Email"));
+            File.WriteAllText(Path.Combine(outputDir, "Templates", "Email", "Mail.html"), "<p/>");
+
+            var result = new DotNetPublishPipelineRunner(new NullLogger()).ServicePackager.TryCreateServicePackage(
+                outputDir,
+                "svc",
+                "win-x64",
+                new DotNetPublishServicePackageOptions
+                {
+                    ServiceName = "Svc",
+                    FileCleanup = new DotNetPublishServiceFileCleanupOptions { LegacyFiles = new[] { "sni.dll" } }
+                });
+
+            using var metadata = System.Text.Json.JsonDocument.Parse(File.ReadAllText(result.MetadataPath));
+            Assert.Equal(
+                new[] { "Install-Service.ps1", "ServicePackage.json", "Svc.exe", @"Templates\Email\Mail.html", "Uninstall-Service.ps1" },
+                metadata.RootElement.GetProperty("Files").EnumerateArray().Select(file => file.GetString()));
+            var cleanup = metadata.RootElement.GetProperty("FileCleanup");
+            Assert.True(cleanup.GetProperty("Enabled").GetBoolean());
+            Assert.Equal(@"..\Backup", cleanup.GetProperty("BackupPath").GetString());
+            Assert.Equal("sni.dll", Assert.Single(cleanup.GetProperty("LegacyFiles").EnumerateArray()).GetString());
         }
         finally
         {

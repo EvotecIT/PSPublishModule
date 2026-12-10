@@ -89,7 +89,8 @@ internal sealed partial class MsiInstallerBuilder
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(stagingPath)!);
-        DotNetPublishPaths.DirectoryCopy(sourceOutputDir, stagingPath);
+        DotNetPublishPaths.DirectoryCopy(
+            sourceOutputDir, stagingPath, excludeFileName: DotNetServicePackager.InstalledStateFileName);
         RemoveCopiedPortableEvidence(plan, sourceArtefact, stagingPath);
 
         string? resolvedHarvestPath = null;

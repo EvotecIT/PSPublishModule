@@ -17,4 +17,10 @@ if ($existing) {
     Start-Sleep -Seconds 1
 }
 
+# Install-Service.ps1 records the installed files for upgrade cleanup; the record ends with the service.
+$installedState = Join-Path -Path (Split-Path -Parent $PSCommandPath) -ChildPath 'ServicePackage.Installed.json'
+if (Test-Path -LiteralPath $installedState -PathType Leaf) {
+    Remove-Item -LiteralPath $installedState -Force -ErrorAction SilentlyContinue
+}
+
 Get-Service -Name $serviceName -ErrorAction SilentlyContinue

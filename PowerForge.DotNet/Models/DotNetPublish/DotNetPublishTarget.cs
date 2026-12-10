@@ -372,6 +372,50 @@ public sealed class DotNetPublishServicePackageOptions
     /// Optional config bootstrap copy rules (example -> runtime config when missing).
     /// </summary>
     public DotNetPublishConfigBootstrapRule[] ConfigBootstrap { get; set; } = Array.Empty<DotNetPublishConfigBootstrapRule>();
+
+    /// <summary>
+    /// Optional upgrade cleanup. When set, <c>Install-Service.ps1</c> moves files that an earlier version of the
+    /// package shipped and this version no longer ships into a dated backup folder.
+    /// </summary>
+    public DotNetPublishServiceFileCleanupOptions? FileCleanup { get; set; }
+}
+
+/// <summary>
+/// Upgrade cleanup for files that an earlier version of a service package shipped.
+/// </summary>
+/// <remarks>
+/// Every service package records the files it ships in <c>ServicePackage.json</c>. After a successful install,
+/// <c>Install-Service.ps1</c> stores that list in <c>ServicePackage.Installed.json</c>. On the next install, files
+/// from the stored list, or matching <see cref="LegacyFiles"/>, that the new package does not ship are moved to
+/// <see cref="BackupPath"/>. Files the package never shipped, and files matching <see cref="ProtectedPaths"/>, are
+/// never touched.
+/// </remarks>
+public sealed class DotNetPublishServiceFileCleanupOptions
+{
+    /// <summary>
+    /// Enables the cleanup. Default: <c>true</c>.
+    /// </summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    /// Backup root, absolute or relative to the service folder. Each install that moves files creates a dated
+    /// subfolder here. Default: <c>..\Backup</c> (a <c>Backup</c> folder next to the service folder).
+    /// </summary>
+    public string? BackupPath { get; set; }
+
+    /// <summary>
+    /// Paths relative to the service folder that cleanup never moves, such as settings, logs or databases.
+    /// Wildcards are supported. A pattern without a folder separator matches names directly in the service
+    /// folder; a pattern that matches a folder protects everything inside it.
+    /// </summary>
+    public string[] ProtectedPaths { get; set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// Files or folders that versions released before the package recorded its file list used to ship, relative to
+    /// the service folder. Wildcards follow the same rules as <see cref="ProtectedPaths"/>; a matching folder is
+    /// treated as shipped together with everything inside it.
+    /// </summary>
+    public string[] LegacyFiles { get; set; } = Array.Empty<string>();
 }
 
 /// <summary>

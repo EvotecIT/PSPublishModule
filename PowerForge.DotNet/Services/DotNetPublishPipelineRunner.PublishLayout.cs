@@ -256,7 +256,7 @@ public sealed partial class DotNetPublishPipelineRunner
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(zipPath))!);
             if (File.Exists(zipPath)) File.Delete(zipPath);
 
-            ZipFile.CreateFromDirectory(outputDir, zipPath);
+            CreateDistributionZip(outputDir, zipPath);
             ApplyArchiveExecutablePermissions(
                 outputDir,
                 rid,
@@ -269,6 +269,22 @@ public sealed partial class DotNetPublishPipelineRunner
             _logger.Warn($"Failed to create zip for '{target.Name}' ({rid}). Error: {ex.Message}");
             return null;
         }
+    }
+
+    private void CreateDistributionZip(string outputDir, string zipPath)
+    {
+        if (!Directory.EnumerateFiles(outputDir, "*", SearchOption.AllDirectories)
+                .Any(DotNetServicePackager.IsInstalledStateFile))
+        {
+            ZipFile.CreateFromDirectory(outputDir, zipPath);
+            return;
+        }
+
+        // Keep the live folder's upgrade history in place, even if it is open by the service.
+        using var staging = new PublishStagingDirectory(_logger);
+        DotNetPublishPaths.DirectoryCopy(
+            outputDir, staging.DirectoryPath, excludeFileName: DotNetServicePackager.InstalledStateFileName);
+        ZipFile.CreateFromDirectory(staging.DirectoryPath, zipPath);
     }
 
     internal static void ApplyArchiveExecutablePermissions(

@@ -415,6 +415,15 @@ public sealed class DotNetPublishServicePackageResult
     /// Files created by config bootstrap rules (paths relative to output folder).
     /// </summary>
     public string[] ConfigBootstrapFiles { get; set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// Files the service package ships, relative to the service folder, sorted. <c>Install-Service.ps1</c> uses
+    /// this list to recognise files that an upgrade no longer ships.
+    /// </summary>
+    public string[] Files { get; set; } = Array.Empty<string>();
+
+    /// <summary>Optional upgrade cleanup applied by <c>Install-Service.ps1</c>.</summary>
+    public DotNetPublishServiceFileCleanupOptions? FileCleanup { get; set; }
 }
 
 /// <summary>
