@@ -27,6 +27,9 @@
     Uses the new executable with the existing arguments and active configuration option.
 .PARAMETER Start
     Starts the service after registration succeeds.
+.PARAMETER SkipFileCleanup
+    Leaves files that this version no longer ships in place. By default, when ServicePackage.json configures
+    FileCleanup, files an earlier version shipped and this one does not are moved to a dated backup folder.
 .EXAMPLE
     .\Install-Service.ps1 -UpgradeMode -PreserveExistingServiceArguments -Start
 .OUTPUTS
@@ -44,7 +47,8 @@ param(
     [switch]$UpgradeMode,
     [switch]$PreserveExistingServiceBinPath,
     [switch]$PreserveExistingServiceArguments,
-    [switch]$Start
+    [switch]$Start,
+    [switch]$SkipFileCleanup
 )
 $ErrorActionPreference = 'Stop'
 
@@ -146,6 +150,138 @@ function Invoke-ServiceRecoveryCommand {
         default { Write-Warning $message }
     }
     return $false
+}
+
+function Test-ServicePackagePathMatch {
+    param(
+        [Parameter(Mandatory)]
+        [string]$RelativePath,
+
+        [string[]]$Patterns
+    )
+
+    # A pattern without a folder separator matches names directly in the service folder.
+    # A pattern that matches a folder also matches everything inside it.
+    $segments = $RelativePath.Split('\')
+    foreach ($pattern in @($Patterns)) {
+        if ([string]::IsNullOrWhiteSpace($pattern)) { continue }
+        $normalized = $pattern.Trim().Replace('/', '\').Trim('\')
+        $depth = $normalized.Split('\').Count
+        if ($segments.Count -lt $depth) { continue }
+        if ((($segments[0..($depth - 1)]) -join '\') -like $normalized) { return $true }
+    }
+    return $false
+}
+
+function Get-ServicePackageFiles {
+    param([Parameter(Mandatory)][string]$Directory)
+
+    # Junctions and symbolic links are never followed, so cleanup cannot leave the service folder.
+    foreach ($item in Get-ChildItem -LiteralPath $Directory -Force) {
+        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { continue }
+        if ($item.PSIsContainer) { Get-ServicePackageFiles -Directory $item.FullName } else { $item.FullName }
+    }
+}
+
+function Invoke-ServicePackageFileCleanup {
+    param([Parameter(Mandatory)][string]$Root)
+
+    $root = [System.IO.Path]::GetFullPath($Root).TrimEnd('\')
+    $metadataPath = Join-Path -Path $root -ChildPath 'ServicePackage.json'
+    if (-not (Test-Path -LiteralPath $metadataPath -PathType Leaf)) { return }
+    $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
+    $cleanup = $metadata.FileCleanup
+    if ($null -eq $cleanup -or -not $cleanup.Enabled -or $null -eq $metadata.Files) { return }
+
+    $comparer = [System.StringComparer]::OrdinalIgnoreCase
+    $current = New-Object 'System.Collections.Generic.HashSet[string]' -ArgumentList $comparer
+    foreach ($file in @($metadata.Files)) { [void]$current.Add(([string]$file).Replace('/', '\').Trim('\')) }
+
+    $statePath = Join-Path -Path $root -ChildPath 'ServicePackage.Installed.json'
+    $previous = @()
+    if (Test-Path -LiteralPath $statePath -PathType Leaf) {
+        try {
+            $previous = @((Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json).Files)
+        } catch {
+            Write-Warning "The record of previously installed files could not be read ($statePath): $($_.Exception.Message)"
+        }
+    }
+    $protected = @($cleanup.ProtectedPaths) + @('ServicePackage.Installed.json')
+    $legacy = @($cleanup.LegacyFiles | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+
+    $candidates = New-Object 'System.Collections.Generic.List[string]'
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' -ArgumentList $comparer
+    $rootPrefix = $root + '\'
+    foreach ($entry in $previous) {
+        $relative = ([string]$entry).Replace('/', '\').Trim('\')
+        if ([string]::IsNullOrWhiteSpace($relative)) { continue }
+        $fullPath = [System.IO.Path]::GetFullPath((Join-Path -Path $root -ChildPath $relative))
+        if (-not $fullPath.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+        if ((Test-Path -LiteralPath $fullPath -PathType Leaf) -and $seen.Add($fullPath.Substring($rootPrefix.Length))) {
+            $candidates.Add($fullPath.Substring($rootPrefix.Length))
+        }
+    }
+    if ($legacy.Count -gt 0) {
+        foreach ($fullPath in @(Get-ServicePackageFiles -Directory $root)) {
+            $relative = $fullPath.Substring($rootPrefix.Length)
+            if ((Test-ServicePackagePathMatch -RelativePath $relative -Patterns $legacy) -and $seen.Add($relative)) {
+                $candidates.Add($relative)
+            }
+        }
+    }
+
+    $retired = @($candidates | Where-Object {
+        -not $current.Contains($_) -and -not (Test-ServicePackagePathMatch -RelativePath $_ -Patterns $protected)
+    })
+    $failed = New-Object 'System.Collections.Generic.List[string]'
+    if ($retired.Count -gt 0) {
+        $backupRoot = if ([string]::IsNullOrWhiteSpace($cleanup.BackupPath)) { '..\Backup' } else { [string]$cleanup.BackupPath }
+        if (-not [System.IO.Path]::IsPathRooted($backupRoot)) { $backupRoot = Join-Path -Path $root -ChildPath $backupRoot }
+        $backupRoot = [System.IO.Path]::GetFullPath($backupRoot).TrimEnd('\')
+        if ($backupRoot.Equals($root, [System.StringComparison]::OrdinalIgnoreCase) -or
+            $backupRoot.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Write-Warning "The file cleanup backup folder is inside the service folder ($backupRoot); old files were left in place."
+            return
+        }
+        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+        $destinationRoot = Join-Path -Path $backupRoot -ChildPath ('{0}-{1}' -f (Split-Path -Leaf $root), $stamp)
+        $suffix = 1
+        while (Test-Path -LiteralPath $destinationRoot) {
+            $destinationRoot = Join-Path -Path $backupRoot -ChildPath ('{0}-{1}-{2}' -f (Split-Path -Leaf $root), $stamp, $suffix)
+            $suffix++
+        }
+
+        $moved = 0
+        foreach ($relative in $retired) {
+            $source = Join-Path -Path $root -ChildPath $relative
+            $destination = Join-Path -Path $destinationRoot -ChildPath $relative
+            try {
+                $destinationDirectory = Split-Path -Parent $destination
+                if (-not (Test-Path -LiteralPath $destinationDirectory)) {
+                    New-Item -ItemType Directory -Path $destinationDirectory -Force -ErrorAction Stop | Out-Null
+                }
+                Move-Item -LiteralPath $source -Destination $destination -ErrorAction Stop
+                $moved++
+                $directory = Split-Path -Parent $source
+                while ($directory.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase) -and
+                    @(Get-ChildItem -LiteralPath $directory -Force).Count -eq 0) {
+                    Remove-Item -LiteralPath $directory -Force -ErrorAction Stop
+                    $directory = Split-Path -Parent $directory
+                }
+            } catch {
+                $failed.Add($relative)
+                Write-Warning "Could not move '$relative' to $destinationRoot`: $($_.Exception.Message)"
+            }
+        }
+        if ($moved -gt 0) {
+            Write-Host "Moved $moved file(s) that this version no longer ships to $destinationRoot"
+        }
+    }
+
+    # Files that could not be moved stay recognised, so the next install tries again.
+    $installed = @($current) + @($failed) | Sort-Object -Unique
+    $state = [ordered]@{ InstalledUtc = [DateTime]::UtcNow.ToString('o'); Files = @($installed) }
+    [System.IO.File]::WriteAllText($statePath, ($state | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
 }
 
 $binaryPathName = '"' + $exePath + '"'
@@ -295,6 +431,11 @@ if ($recoveryConfigured) {
             -Arguments @('failureflag', $ServiceName, $(if ($recoveryEnabled -and $recoveryApplyToNonCrashFailures) { '1' } else { '0' })) `
             -Operation 'configure the recovery failure flag')
     }
+}
+
+if (-not $SkipFileCleanup) {
+    # The service is stopped or not yet started, so no shipped file is in use.
+    Invoke-ServicePackageFileCleanup -Root $packageRoot
 }
 
 if ($Start) {

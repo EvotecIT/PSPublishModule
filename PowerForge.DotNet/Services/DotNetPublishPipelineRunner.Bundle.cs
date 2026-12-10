@@ -190,6 +190,10 @@ public sealed partial class DotNetPublishPipelineRunner
             SignBundlePostProcessFiles(plan, bundle, outputDir, artefacts, bundleProvenanceSteps, signingProgress);
         }
 
+        // Copy items and post-process deletes can change the service folder after its metadata was written.
+        if (DotNetServicePackager.RefreshPackageFileList(primaryDestination))
+            _logger.Info($"Refreshed the service package file list for bundle '{bundleId}'.");
+
         string[] signedFilePaths = Array.Empty<string>();
         string[] evidencePaths = Array.Empty<string>();
         string? primaryExecutable = null;

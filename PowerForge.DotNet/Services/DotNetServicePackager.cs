@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace PowerForge;
 
@@ -11,6 +12,15 @@ namespace PowerForge;
 /// </summary>
 internal sealed partial class DotNetServicePackager
 {
+    /// <summary>Name of the metadata file written next to the service executable.</summary>
+    internal const string MetadataFileName = "ServicePackage.json";
+
+    /// <summary>
+    /// Name of the file <c>Install-Service.ps1</c> writes after an install, recording what that install shipped.
+    /// It is runtime state and never part of the package.
+    /// </summary>
+    internal const string InstalledStateFileName = "ServicePackage.Installed.json";
+
     private readonly ILogger _logger;
     private readonly Action<DotNetPublishPolicyMode, string> _handlePolicy;
 
@@ -58,7 +68,7 @@ internal sealed partial class DotNetServicePackager
         var installPath = generateInstall ? Path.Combine(outputDir, "Install-Service.ps1") : null;
         var uninstallPath = service.GenerateUninstallScript ? Path.Combine(outputDir, "Uninstall-Service.ps1") : null;
         var runOncePath = service.GenerateRunOnceScript ? Path.Combine(outputDir, "Run-Once.ps1") : null;
-        var metadataPath = Path.Combine(outputDir, "ServicePackage.json");
+        var metadataPath = Path.Combine(outputDir, MetadataFileName);
 
         if (!string.IsNullOrWhiteSpace(installPath))
             File.WriteAllText(
@@ -100,8 +110,10 @@ internal sealed partial class DotNetServicePackager
                     ApplyToNonCrashFailures = service.Recovery.ApplyToNonCrashFailures,
                     OnFailure = service.Recovery.OnFailure
                 },
-            ConfigBootstrapFiles = bootstrapFiles
+            ConfigBootstrapFiles = bootstrapFiles,
+            FileCleanup = CloneFileCleanup(service.FileCleanup)
         };
+        package.Files = ListPackageFiles(outputDir);
 
         var metadataJson = JsonSerializer.Serialize(package, PowerForgeJson.Report);
         File.WriteAllText(metadataPath, metadataJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -117,6 +129,65 @@ internal sealed partial class DotNetServicePackager
             _logger.Info($"Applied {bootstrapFiles.Length} config bootstrap file(s) for '{targetName}' ({rid}).");
 
         return package;
+    }
+
+    /// <summary>
+    /// Lists the files under a service folder as sorted paths relative to it, with backslash separators.
+    /// The metadata file is included; installed-state files are not.
+    /// </summary>
+    internal static string[] ListPackageFiles(string serviceRoot)
+    {
+        var root = Path.GetFullPath(serviceRoot);
+        var files = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Select(path => DotNetPublishPaths.GetRelativePath(root, path).Replace('/', '\\'))
+            .Where(path => !string.Equals(path, InstalledStateFileName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (!files.Contains(MetadataFileName, StringComparer.OrdinalIgnoreCase))
+            files.Add(MetadataFileName);
+
+        return files
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Rewrites the <c>Files</c> list of an existing <c>ServicePackage.json</c> to match the folder it sits in.
+    /// Bundles call this after their own copy and delete steps so the list describes what actually ships.
+    /// </summary>
+    /// <returns><c>true</c> when the folder had service metadata to refresh.</returns>
+    internal static bool RefreshPackageFileList(string serviceRoot)
+    {
+        var metadataPath = Path.Combine(serviceRoot, MetadataFileName);
+        if (!File.Exists(metadataPath))
+            return false;
+
+        var metadata = JsonNode.Parse(File.ReadAllText(metadataPath)) as JsonObject
+            ?? throw new InvalidOperationException($"Service package metadata is not a JSON object: {metadataPath}");
+        var files = new JsonArray();
+        foreach (var file in ListPackageFiles(serviceRoot))
+            files.Add(file);
+        metadata["Files"] = files;
+
+        File.WriteAllText(
+            metadataPath,
+            metadata.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        return true;
+    }
+
+    private static DotNetPublishServiceFileCleanupOptions? CloneFileCleanup(DotNetPublishServiceFileCleanupOptions? cleanup)
+    {
+        if (cleanup is null) return null;
+        return new DotNetPublishServiceFileCleanupOptions
+        {
+            Enabled = cleanup.Enabled,
+            BackupPath = string.IsNullOrWhiteSpace(cleanup.BackupPath) ? @"..\Backup" : cleanup.BackupPath!.Trim(),
+            ProtectedPaths = cleanup.ProtectedPaths?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToArray()
+                ?? Array.Empty<string>(),
+            LegacyFiles = cleanup.LegacyFiles?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToArray()
+                ?? Array.Empty<string>()
+        };
     }
 
     private string[] ApplyConfigBootstrapRules(string outputDir, DotNetPublishConfigBootstrapRule[]? rules)

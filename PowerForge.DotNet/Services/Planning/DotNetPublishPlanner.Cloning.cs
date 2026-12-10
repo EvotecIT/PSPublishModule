@@ -373,7 +373,20 @@ internal static partial class DotNetPublishPlanner
             GenerateRunOnceScript = service.GenerateRunOnceScript,
             Lifecycle = CloneServiceLifecycleOptions(service.Lifecycle),
             Recovery = CloneServiceRecoveryOptions(service.Recovery),
-            ConfigBootstrap = CloneConfigBootstrapRules(service.ConfigBootstrap)
+            ConfigBootstrap = CloneConfigBootstrapRules(service.ConfigBootstrap),
+            FileCleanup = CloneServiceFileCleanupOptions(service.FileCleanup)
+        };
+    }
+
+    private static DotNetPublishServiceFileCleanupOptions? CloneServiceFileCleanupOptions(DotNetPublishServiceFileCleanupOptions? cleanup)
+    {
+        if (cleanup is null) return null;
+        return new DotNetPublishServiceFileCleanupOptions
+        {
+            Enabled = cleanup.Enabled,
+            BackupPath = string.IsNullOrWhiteSpace(cleanup.BackupPath) ? null : cleanup.BackupPath!.Trim(),
+            ProtectedPaths = NormalizeStrings(cleanup.ProtectedPaths),
+            LegacyFiles = NormalizeStrings(cleanup.LegacyFiles)
         };
     }
 

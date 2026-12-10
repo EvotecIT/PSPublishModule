@@ -110,6 +110,28 @@ Depending on config, the run can emit:
 
 `manifest.json` is an array of produced outputs with readable string values for fields such as `Category`, `Kind`, and `Style`. Publish and bundle outputs keep their existing entries; MSI and Store/MSIX outputs are also listed as `Installer` / `StorePackage` categories with `OutputFiles` pointing at the final files relative to the project root. `manifest.txt` mirrors those final MSI and Store package paths for quick operator inspection.
 
+## Service Upgrade Cleanup
+
+Every service package writes `ServicePackage.json` next to the executable, and its `Files` list records every file the package ships (paths relative to the service folder). Bundles refresh the list after their own copy and delete steps, so it matches what the package and the MSI contain.
+
+Set `Publish.Service.FileCleanup` to have `Install-Service.ps1` remove files that an earlier version shipped and this one doesn't. After registration, and before starting the service, it moves those files into a dated folder under `BackupPath` (default `..\Backup`, a `Backup` folder next to the service folder) and records the installed list in `ServicePackage.Installed.json` for the next upgrade. It works the same for an MSI upgrade, a script upgrade into another folder and an in-place upgrade.
+
+```json
+"Service": {
+  "ServiceName": "Contoso",
+  "FileCleanup": {
+    "BackupPath": "..\\Backup",
+    "ProtectedPaths": [ "appsettings*.json", "*.db", "logs" ],
+    "LegacyFiles": [ "*.xml", "web.config", "Email" ]
+  }
+}
+```
+
+- Only recognised files move: files listed by the previous installation, or matching `LegacyFiles` (what versions released before the list existed used to ship). Anything else stays.
+- `ProtectedPaths` never move, even when they were shipped.
+- A pattern without a folder separator matches names directly in the service folder; a pattern that matches a folder covers everything inside it. Junctions and symbolic links are not followed.
+- `-SkipFileCleanup` on `Install-Service.ps1` leaves everything in place. A file that can't be moved stays recognised, and the next install tries again.
+
 ## Style Choices
 
 - `Portable` / `PortableCompat` / `PortableSize`: self-contained outputs for machines without a preinstalled runtime.

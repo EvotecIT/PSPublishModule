@@ -758,7 +758,18 @@
         "ConfigBootstrap": {
           "type": "array",
           "items": { "$ref": "#/$defs/DotNetPublishConfigBootstrapRule" }
-        }
+        },
+        "FileCleanup": { "anyOf": [{ "$ref": "#/$defs/DotNetPublishServiceFileCleanupOptions" }, { "type": "null" }] }
+      }
+    },
+    "DotNetPublishServiceFileCleanupOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Enabled": { "type": "boolean" },
+        "BackupPath": { "type": ["string", "null"] },
+        "ProtectedPaths": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "LegacyFiles": { "type": "array", "items": { "type": "string", "minLength": 1 } }
       }
     },
     "DotNetPublishServiceLifecycleOptions": {
