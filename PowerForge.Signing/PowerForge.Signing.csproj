@@ -20,11 +20,11 @@
     <None Remove="README.md" />
     <None Include="README.md" Pack="true" PackagePath="\" />
     <ProjectReference Include="..\PowerForge.Abstractions\PowerForge.Abstractions.csproj" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
-    <PackageReference Include="System.Text.Json" Version="10.0.15" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
   </ItemGroup>
