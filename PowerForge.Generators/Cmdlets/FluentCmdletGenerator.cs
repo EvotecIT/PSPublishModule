@@ -18,8 +18,9 @@ namespace PowerForge.Generators.Cmdlets {
     /// PowerShell's own rules. A member the cmdlet declares itself replaces the generated parameter.
     /// </summary>
     [Generator(LanguageNames.CSharp)]
-    public sealed class FluentCmdletGenerator : IIncrementalGenerator {
+    public sealed partial class FluentCmdletGenerator : IIncrementalGenerator {
         private const string Automation = "global::System.Management.Automation.";
+        private const string Dictionary = "global::System.Collections.IDictionary";
 
         // PowerShell's common and risk-mitigation parameters, with their aliases.
         private static readonly HashSet<string> CommonParameters = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
@@ -56,7 +57,7 @@ namespace PowerForge.Generators.Cmdlets {
             new Writer(output, cmdlet, model, compilation, attribute!, documentation).Write();
         }
 
-        private sealed class Writer {
+        private sealed partial class Writer {
             private static readonly SymbolDisplayFormat Format = SymbolDisplayFormat.FullyQualifiedFormat;
 
             private readonly SourceProductionContext _output;
@@ -67,6 +68,8 @@ namespace PowerForge.Generators.Cmdlets {
             private readonly StringBuilder _apply = new StringBuilder();
             private readonly StringBuilder _helpers = new StringBuilder();
             private readonly Dictionary<INamedTypeSymbol, string> _helpersByType = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);
+            private readonly Dictionary<INamedTypeSymbol, string> _constructorsByType = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);
+            private string? _typed;
             private readonly HashSet<string> _helperNames = new HashSet<string>(StringComparer.Ordinal);
             private readonly HashSet<string> _parameterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             private readonly AttributeData _attribute;
@@ -203,7 +206,8 @@ namespace PowerForge.Generators.Cmdlets {
             // How ApplyParameters copies a parameter the cmdlet declares, or null when its type does not fit the property.
             private string? Reuse(IPropertySymbol declared, IPropertySymbol property, ITypeSymbol? item, INamedTypeSymbol? settings, string name) {
                 string member = "model." + Escape(property.Name);
-                string value = Escape(declared.Name);
+                // Qualified, so a parameter named like a local of the generated code, such as current, stays the parameter.
+                string value = "this." + Escape(declared.Name);
                 if (item != null) {
                     if (declared.Type is IArrayTypeSymbol array && _compilation.ClassifyConversion(array.ElementType, item).IsImplicit) {
                         string itemType = item.ToDisplayString(Format);
@@ -215,7 +219,7 @@ namespace PowerForge.Generators.Cmdlets {
                 INamedTypeSymbol? dictionary = _compilation.GetTypeByMetadataName("System.Collections.IDictionary");
                 if (settings != null && dictionary != null && _compilation.ClassifyConversion(declared.Type, dictionary).IsImplicit) {
                     return IsSettable(property)
-                        ? "                " + member + " = " + Configure(settings) + "(" + member + Create(property, settings) + ", " + value + ", \"" + name + "\");\n"
+                        ? "                " + member + " = " + Apply(settings, member, value, "\"" + name + "\"") + ";\n"
                         : "                " + Configure(settings) + "(" + member + " ?? throw new global::System.InvalidOperationException(\"" + property.Name + " is not set.\"), " + value + ", \"" + name + "\");\n";
                 }
                 if (!IsSettable(property)) {
@@ -262,10 +266,7 @@ namespace PowerForge.Generators.Cmdlets {
                     return existing;
                 }
                 string baseName = "Configure" + string.Concat(settings.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", string.Empty).Split('.', '<', '>', ',', ' ', '?').Select(part => part.Length == 0 ? part : char.ToUpperInvariant(part[0]) + part.Substring(1)));
-                string method = baseName;
-                for (int suffix = 2; !_helperNames.Add(method); suffix++) {
-                    method = baseName + suffix;
-                }
+                string method = HelperName(baseName);
                 _helpersByType[settings] = method;
                 string type = settings.ToDisplayString(Format);
                 StringBuilder cases = new StringBuilder();
@@ -280,11 +281,11 @@ namespace PowerForge.Generators.Cmdlets {
                     if (item != null) {
                         string itemType = item.ToDisplayString(Format);
                         statement = Ensure(property, member, itemType).Replace("                ", "                        ")
-                            + "                        foreach (" + itemType + " item in " + Automation + "LanguagePrimitives.ConvertTo<" + itemType + "[]>(entry.Value)) { ((global::System.Collections.Generic.ICollection<" + itemType + ">)" + member + ").Add(item); }\n";
+                            + "                        foreach (" + itemType + " item in " + Items(item, "entry.Value", "path + \"." + key + "\"") + ") { ((global::System.Collections.Generic.ICollection<" + itemType + ">)" + member + ").Add(item); }\n";
                     } else if (nested != null) {
                         statement = SettingsValue(property, nested, member, "entry.Value", "path + \"." + key + "\"", "                        ");
                     } else if (IsSettable(property)) {
-                        statement = "                        " + member + " = " + Automation + "LanguagePrimitives.ConvertTo<" + property.Type.ToDisplayString(Format) + ">(entry.Value);\n";
+                        statement = "                        " + member + " = " + Value(property.Type, "entry.Value", "path + \"." + key + "\"") + ";\n";
                     } else {
                         continue;
                     }
@@ -317,7 +318,7 @@ namespace PowerForge.Generators.Cmdlets {
             private string SettingsValue(IPropertySymbol property, INamedTypeSymbol settings, string member, string value, string path, string indent) {
                 string type = settings.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(Format);
                 string configure = IsSettable(property)
-                    ? member + " = " + Configure(settings) + "(" + member + Create(property, settings) + ", map, " + path + ");"
+                    ? member + " = " + Apply(settings, member, "map", path) + ";"
                     : Configure(settings) + "(" + member + " ?? throw new global::System.InvalidOperationException(\"" + property.Name + " is not set.\"), map, " + path + ");";
                 string assign = IsSettable(property)
                     ? member + " = typed;"
@@ -375,9 +376,11 @@ namespace PowerForge.Generators.Cmdlets {
                 BaseTypes(_cmdlet).Skip(1).Select(type => type.GetMembers("NewModel").OfType<IMethodSymbol>().FirstOrDefault(method => method.Parameters.Length == 0 && !method.IsGenericMethod))
                     .FirstOrDefault(method => method != null);
 
-            private bool SetsRequiredMembers(IMethodSymbol constructor) =>
+            private bool SetsRequiredMembers(IMethodSymbol constructor) => SetsRequiredMembers(constructor, _model);
+
+            private static bool SetsRequiredMembers(IMethodSymbol constructor, INamedTypeSymbol type) =>
                 constructor.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute")
-                || !BaseTypes(_model).SelectMany(type => type.GetMembers()).Any(member => member is IPropertySymbol { IsRequired: true } || member is IFieldSymbol { IsRequired: true });
+                || !BaseTypes(type).SelectMany(t => t.GetMembers()).Any(member => member is IPropertySymbol { IsRequired: true } || member is IFieldSymbol { IsRequired: true });
 
             // A model from a referenced assembly must come with its XML documentation, or every parameter loses its help.
             private bool Documented(IMethodSymbol? factory) {
@@ -585,12 +588,6 @@ namespace PowerForge.Generators.Cmdlets {
                 type.TypeKind == TypeKind.Class && type.SpecialType == SpecialType.None && !type.IsAbstract && type.DeclaredAccessibility == Accessibility.Public
                 && SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _model.ContainingAssembly)
                 && Properties(type).Any(p => p.Type.TypeKind != TypeKind.Delegate && (IsSettable(p) || IsReadable(p) && CollectionItem(p.Type) != null));
-
-            // ", new T()" when an unset settings object can be created; otherwise "" (and a null target fails in the helper).
-            private static string Create(IPropertySymbol property, INamedTypeSymbol settings) =>
-                IsSettable(property) && Creatable(settings)
-                    ? " ?? new " + settings.ToDisplayString(Format) + "()"
-                    : " ?? throw new global::System.InvalidOperationException(\"" + property.Name + " is not set.\")";
 
             private static string Ensure(IPropertySymbol property, string member, string itemType) {
                 string definition = property.Type.OriginalDefinition.ToDisplayString();

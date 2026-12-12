@@ -217,7 +217,9 @@ summary is C# XML documentation: it reaches `Get-Help` when the module builds it
 XML documentation file (`GenerateDocumentationFile`). Type mapping: a bool is a
 switch, a settings object takes the object itself or a hashtable whose keys are its properties (a getter-only one takes
 only the hashtable; nested hashtables for nested settings; an unknown key is an error that lists the valid ones), a collection takes an array, and anything else
-takes the property's type. `ApplyParameters(model)` copies only the parameters the caller bound, so unbound ones keep the model's defaults;
+takes the property's type. When a settings class has no parameterless constructor, the hashtable also holds the constructor's arguments by name:
+`@{ Start = 'Starts'; End = 'Ends' }` calls `new Calendar(start)` and sets `End`. The constructor with the most required
+arguments present is used, optional ones keep their defaults, and a missing one is an error that names it. `ApplyParameters(model)` copies only the parameters the caller bound, so unbound ones keep the model's defaults;
 hashtable values are converted with PowerShell's own rules.
 
 - `Include` and `Exclude` choose the properties; an unknown name is PFF009.

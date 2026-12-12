@@ -203,6 +203,183 @@ public sealed class FluentCmdletGeneratorTests {
         Compile(module);
     }
 
+    private const string Planner = """
+        using System.Collections.Generic;
+        using System.Management.Automation;
+        using PowerForge.Fluent;
+
+        namespace Sample {
+            public sealed class Grid {
+                public Calendar? Calendar { get; set; }
+            }
+
+            public sealed class Calendar {
+                public Calendar(string start) { Start = start; }
+                public Calendar(string id, IReadOnlyList<string> events, int days = 7) { Start = id + ":" + string.Join("+", events) + ":" + days; }
+
+                public string Start { get; }
+                public string? End { get; set; }
+                public Span? Span { get; set; }
+                public List<Lane> Lanes { get; } = new();
+                public Lane[]? Columns { get; set; }
+                public IReadOnlyList<Lane>? Rows { get; set; }
+                public Legend? Legend { get; set; }
+                public Footer? Footer { get; set; }
+                public Key? Key { get; set; }
+            }
+
+            public sealed class Legend {
+                public Legend(List<Lane> entries) { Entries = entries; }
+                public List<Lane> Entries { get; }
+            }
+
+            public sealed class Key {
+                public Key(HashSet<Lane> entries) { Entries = entries; }
+                public HashSet<Lane> Entries { get; }
+            }
+
+            public sealed class Footer {
+                public Footer(string title, Lane[]? entries = null) { Entries = entries; }
+                public Lane[]? Entries { get; }
+            }
+
+            // Nothing to set after construction.
+            public sealed class Span {
+                public Span(int count, Unit unit) { Count = count; Unit = unit; }
+                public int Count { get; }
+                public Unit Unit { get; }
+            }
+
+            public enum Unit { Day, Week }
+
+            public sealed class Lane {
+                public Lane(string label) { Label = label; }
+                public string Label { get; }
+                public int Limit { get; set; }
+                public List<Lane> Parts { get; } = new List<Lane>();
+                public static object Set() => new HashSet<Lane> { new Lane("A") };
+                public static object List() => new List<Lane> { new Lane("A") };
+                public static object Array() => new[] { new Lane("A") };
+            }
+
+            [FluentCmdlet(typeof(Grid))]
+            [Cmdlet(VerbsCommon.New, "Grid")]
+            public sealed partial class NewGridCommand : PSCmdlet {
+                protected override void ProcessRecord() {
+                    Grid grid = new Grid();
+                    ApplyParameters(grid);
+                    WriteObject(grid);
+                }
+            }
+        }
+        """;
+
+    [Fact]
+    public void HashtablesCreateSettingsWhoseConstructorsTakeArguments() {
+        using PowerShell powerShell = Script(Planner, """
+            New-Grid -Calendar @{ start = 'Starts'; End = 'Ends'; Span = @{ Count = '9'; Unit = 'week' }; Lanes = @{ Label = 'To do' }, @{ Label = 'Doing'; Limit = 3; Parts = @{ Label = 'Review' } } }
+            New-Grid -Calendar @{ Id = 'team'; Events = 'a', 'b' }
+            """);
+
+        Collection<PSObject> grids = powerShell.Invoke();
+
+        Assert.Empty(powerShell.Streams.Error);
+        dynamic calendar = ((dynamic)grids[0].BaseObject).Calendar;
+        Assert.Equal("Starts", (string)calendar.Start);
+        Assert.Equal("Ends", (string)calendar.End);
+        Assert.Equal(9, (int)calendar.Span.Count);
+        Assert.Equal("Week", calendar.Span.Unit.ToString());
+        Assert.Equal("To do:0,Doing:3", string.Join(",", ((IEnumerable<object>)calendar.Lanes).Select(lane => ((dynamic)lane).Label + ":" + ((dynamic)lane).Limit)));
+        Assert.Equal("Review", (string)calendar.Lanes[1].Parts[0].Label);
+        Assert.Equal("team:a+b:7", (string)((dynamic)grids[1].BaseObject).Calendar.Start);
+    }
+
+    [Theory]
+    [InlineData("Columns = @{ Label = 'A' }, $b", "A,B")]
+    [InlineData("Columns = @()", "")]
+    [InlineData("Columns = $null", null)]
+    [InlineData("Rows = @{ Label = 'A' }, @{ Label = 'B' }", "A,B")]
+    [InlineData("Legend = @{ Entries = @{ Label = 'A' }, $b }", "A,B")]
+    [InlineData("Legend = @{ Entries = @() }", "")]
+    [InlineData("Footer = @{ Title = 'T'; Entries = @{ Label = 'A' }, $b }", "A,B")]
+    [InlineData("Footer = @{ Title = 'T'; Entries = @() }", "")]
+    [InlineData("Footer = @{ Title = 'T'; Entries = $null }", null)]
+    public void HashtablesCreateTheItemsOfEveryKindOfCollection(string setting, string? labels) {
+        using PowerShell powerShell = Script(Planner, "$b = (New-Grid -Calendar @{ Start = 'Starts'; Lanes = @{ Label = 'B' } }).Calendar.Lanes[0]; New-Grid -Calendar @{ Start = 'Starts'; " + setting + " }");
+
+        Collection<PSObject> grids = powerShell.Invoke();
+
+        Assert.Empty(powerShell.Streams.Error);
+        dynamic calendar = ((dynamic)Assert.Single(grids).BaseObject).Calendar;
+        IEnumerable<object>? lanes = (IEnumerable<object>?)calendar.Columns ?? (IEnumerable<object>?)calendar.Rows ?? (IEnumerable<object>?)calendar.Legend?.Entries ?? (IEnumerable<object>?)calendar.Footer?.Entries;
+        Assert.Equal(labels, lanes == null ? null : string.Join(",", lanes.Select(lane => (string)((dynamic)lane).Label)));
+    }
+
+    [Theory]
+    [InlineData("Key.Entries", "Set")]
+    [InlineData("Columns", "Array")]
+    [InlineData("Rows", "List")]
+    [InlineData("Legend.Entries", "List")]
+    public void ACollectionThatAlreadyHasTheTypeIsKept(string key, string collection) {
+        string setting = key.Contains('.') ? key.Replace(".", " = @{ ") + " = $items }" : key + " = $items";
+        using PowerShell powerShell = Script(Planner, "$lane = (New-Grid -Calendar @{ Start = 'S'; Lanes = @{ Label = 'B' } }).Calendar.Lanes[0].GetType(); $items = $lane::" + collection + "()\n"
+            + "$grid = New-Grid -Calendar @{ Start = 'S'; " + setting + " }; [object]::ReferenceEquals($items, $grid.Calendar." + key + ")");
+
+        Collection<PSObject> kept = powerShell.Invoke();
+
+        Assert.Empty(powerShell.Streams.Error);
+        Assert.True((bool)Assert.Single(kept).BaseObject);
+    }
+
+    [Theory]
+    [InlineData("@{ End = 'Ends' }", "-Calendar needs Start, or Id and Events.")]
+    [InlineData("@{ Start = 'Starts'; Lanes = @{ Label = 'To do' }, @{ Limit = 3 } }", "-Calendar.Lanes[1] needs Label.")]
+    [InlineData("@{ Start = 'Starts'; Finish = 'Ends' }", "-Calendar has no key 'Finish'. Valid keys: End, Span, Lanes, Columns, Rows, Legend, Footer, Key.")]
+    public void HashtablesThatCannotCreateSettingsNameTheKey(string calendar, string message) {
+        using PowerShell powerShell = Script(Planner, "New-Grid -Calendar " + calendar);
+
+        powerShell.Invoke();
+
+        Assert.Equal(message, Assert.Single(powerShell.Streams.Error).Exception.Message);
+    }
+
+    [Theory]
+    [InlineData("@{ Start = 'S'; End = 'E' }", "S-E")]
+    [InlineData("@{ End = 'E' }", "Now-E")]
+    public void HashtablesCreateSettingsWhoseConstructorArgumentsAreAllOptional(string calendar, string expected) {
+        string module = Planner.Replace("public Calendar(string start) { Start = start; }", "public Calendar(string start = \"Now\") { Start = start; }", StringComparison.Ordinal);
+        using PowerShell powerShell = Script(module, "$calendar = (New-Grid -Calendar " + calendar + ").Calendar; $calendar.Start + '-' + $calendar.End");
+
+        Collection<PSObject> result = powerShell.Invoke();
+
+        Assert.Empty(powerShell.Streams.Error);
+        Assert.Equal(expected, Assert.Single(result).BaseObject);
+    }
+
+    [Fact]
+    public void GeneratedMethodsAvoidTheNamesOfCmdletMembersAndParameters() {
+        string module = Planner.Replace("public Calendar? Calendar { get; set; }", "public Calendar? Calendar { get; set; }\n            public string? SettingsValue2 { get; set; }", StringComparison.Ordinal)
+            .Replace("public sealed partial class NewGridCommand : PSCmdlet {", "public sealed partial class NewGridCommand : PSCmdlet {\n            [Parameter] public string? SettingsValue { get; set; }\n            public string? CreateSampleCalendar { get; set; }", StringComparison.Ordinal);
+
+        Compile(module);
+    }
+
+    [Fact]
+    public void CmdletsAndParametersMayBeNamedLikeGeneratedCode() {
+        string module = Planner.Replace("public sealed partial class NewGridCommand : PSCmdlet {",
+            "public sealed partial class CreateSampleCalendar : PSCmdlet {\n            [Parameter, Alias(\"Calendar\")] public System.Collections.Hashtable? current { get; set; }", StringComparison.Ordinal);
+        Assert.Contains("class CreateSampleCalendar", module, StringComparison.Ordinal);
+
+        Compile(module);
+    }
+
+    private static PowerShell Script(string module, string script) {
+        PowerShell powerShell = PowerShell.Create();
+        powerShell.AddCommand("Import-Module").AddParameter("Assembly", Compile(module)).Invoke();
+        powerShell.Commands.Clear();
+        return powerShell.AddScript(script);
+    }
+
     private static Assembly Compile(string source) {
         (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(source);
         Assert.Empty(diagnostics);
