@@ -24,6 +24,7 @@ internal sealed partial class HtmlExporter
         // Build document page per HtmlForgeX examples
         var doc = new Document { ThemeMode = ThemeMode.System, LibraryMode = LibraryMode.Offline };
         ConfigureDocumentDefaults(doc);
+        doc.Head.Title = MakePageTitle(module);
         // Route all Markdown(...) calls through the OfficeIMO-backed provider for consistent GFM-style parsing.
         doc.Settings(settings => settings.UseOfficeImo(options =>
         {
@@ -46,7 +47,7 @@ internal sealed partial class HtmlExporter
                             if (!string.IsNullOrWhiteSpace(module.Author)) grid.AddItem("Author", module.Author!);
                             if (!string.IsNullOrWhiteSpace(module.PowerShellVersion)) grid.AddItem("Min PSVersion", module.PowerShellVersion!);
                             if (!string.IsNullOrWhiteSpace(module.ProjectUri)) grid.AddItem("Project Uri", new HtmlForgeX.Tags.Anchor(module.ProjectUri!, module.ProjectUri!));
-                            if (module.RequireLicenseAcceptance.HasValue) grid.AddItem("Requires License Acceptance", module.RequireLicenseAcceptance.Value ? new TablerBadgeSpan("Yes", TablerColor.Red) : new TablerBadgeSpan("No", TablerColor.Green));
+                            if (module.RequireLicenseAcceptance.HasValue) grid.AddItem("Requires License Acceptance", module.RequireLicenseAcceptance.Value ? new TablerBadgeSpan("Yes", TablerColor.Red, TablerBadgeStyle.Normal, TablerColor.White) : new TablerBadgeSpan("No", TablerColor.Green, TablerBadgeStyle.Normal, TablerColor.White));
                         });
                     });
                 });
@@ -206,7 +207,7 @@ internal sealed partial class HtmlExporter
                                     }
                                 }
 
-                                foreach (var it in selected)
+                                void AddDocumentTab(DocumentItem it)
                                 {
                                     var title = MakeShortTabTitle(it);
                                     var src = string.IsNullOrEmpty(it.Source) ? "unknown" : it.Source;
@@ -240,6 +241,16 @@ internal sealed partial class HtmlExporter
                                     }
                                     catch { }
                                 }
+
+                                // The page opens on its first tab: the readme or introduction, otherwise the commands. History and license go last.
+                                bool IsOpening(DocumentItem it)
+                                    => MakeShortTabTitle(it) is var title && (title.Contains("README") || title.Contains("Introduction"));
+                                bool IsReference(DocumentItem it)
+                                    => BaseLabel(it.Title ?? string.Empty, it.FileName) is "CHANGELOG" or "LICENSE";
+                                foreach (var it in selected.Where(IsOpening)) AddDocumentTab(it);
+                                if (!selected.Any(IsOpening)) AddCommandsTab(tabs, module, commandHelp, log);
+                                foreach (var it in selected.Where(it => !IsOpening(it) && !IsReference(it))) AddDocumentTab(it);
+                                if (selected.Any(IsOpening)) AddCommandsTab(tabs, module, commandHelp, log);
 
                                 // Scripts group (nested tabs)
                                 var scripts = list.Where(x => string.Equals(x.Kind, "SCRIPT", System.StringComparison.OrdinalIgnoreCase)).ToList();
@@ -605,37 +616,7 @@ internal sealed partial class HtmlExporter
                                     });
                                 }
 
-                                // Commands tab (help per command) using SmartTab vertical layout
-                                if (!module.SkipCommands)
-                                {
-                                    var helpMap = commandHelp ?? new DocumentationCommandHelpCollector().Collect(module, log, System.Threading.CancellationToken.None);
-                                    if (helpMap.Count > 0)
-                                    {
-                                        log?.Invoke($"Adding Commands tab with {helpMap.Count} commands...");
-                                        tabs.AddTab("⚙️ Commands", panel =>
-                                        {
-                                        panel.Tabs(inner => {
-                                            ConfigureNestedTabs(inner, navWidth: "20rem");
-                                            foreach (var entry in helpMap)
-                                            {
-                                                var label = $"{EmojiForCommand(entry.Command)} {entry.Command}".Replace("-", "‑");
-                                                inner.AddTab(label, p => {
-                                                    var content = entry.Help ?? "No help available.";
-                                                    if (module.HelpAsCode && !entry.Structured)
-                                                    {
-                                                        var fenced = $"```powershell\n{content}\n```";
-                                                        p.Markdown(PrepareMarkdown(module, fenced), new MarkdownOptions { HeadingsBaseLevel = 2, AutolinkBareUrls = true });
-                                                    }
-                                                    else
-                                                    {
-                                                        p.Markdown(PrepareMarkdown(module, content), new MarkdownOptions { HeadingsBaseLevel = 2, AutolinkBareUrls = true });
-                                                    }
-                                                });
-                                            }
-                                        });
-                                        });
-                                    }
-                                }
+                                foreach (var it in selected.Where(IsReference)) AddDocumentTab(it);
                             });
                         });
                     });
@@ -690,6 +671,11 @@ internal sealed partial class HtmlExporter
         if (upper.Contains("LINKS")) return "🔗 Links";
         return it.Title ?? it.Kind ?? "📄 Document";
     }
+
+    private static string MakePageTitle(ModuleInfoModel module)
+        => string.IsNullOrWhiteSpace(module.Name)
+            ? "Module documentation"
+            : $"{module.Name} {module.Version}".TrimEnd() + " documentation";
 
     private static string Sanitize(string s)
     {

@@ -103,11 +103,10 @@ public sealed partial class ShowModuleDocumentationCommand : PSCmdlet
                 throw new DirectoryNotFoundException($"ModuleBase '{ModuleBase}' not found.");
             rootBase = ModuleBase!;
             // Try to read manifest to get InternalsPath and title
-            var manifestCandidates = Directory.GetFiles(ModuleBase!, "*.psd1", SearchOption.TopDirectoryOnly);
-            if (manifestCandidates.Length > 0)
+            manifestPathUsed = ModuleManifestLocator.Find(ModuleBase!);
+            if (manifestPathUsed != null)
             {
                 var sb = this.InvokeCommand.NewScriptBlock("$m = Test-ModuleManifest -Path $args[0]; $m");
-                manifestPathUsed = manifestCandidates[0];
                 var pso = sb.Invoke(manifestPathUsed).FirstOrDefault() as PSObject;
                 if (pso != null)
                 {
@@ -115,7 +114,7 @@ public sealed partial class ShowModuleDocumentationCommand : PSCmdlet
                     titleVersion = pso.Properties["Version"]?.Value?.ToString();
                     delivery = AsPsObject(this.InvokeCommand.NewScriptBlock("(Test-ModuleManifest -Path $args[0]).PrivateData.PSData.Delivery").Invoke(manifestPathUsed).FirstOrDefault());
                     repository = AsPsObject(this.InvokeCommand.NewScriptBlock("(Test-ModuleManifest -Path $args[0]).PrivateData.PSData.Repository").Invoke(manifestPathUsed).FirstOrDefault());
-                    projectUri = this.InvokeCommand.NewScriptBlock("(Test-ModuleManifest -Path $args[0]).PrivateData.PSData.ProjectUri").Invoke(manifestCandidates[0]).FirstOrDefault()?.ToString();
+                    projectUri = this.InvokeCommand.NewScriptBlock("(Test-ModuleManifest -Path $args[0]).PrivateData.PSData.ProjectUri").Invoke(manifestPathUsed).FirstOrDefault()?.ToString();
                     var internalsRel = GetPsObjectString(delivery, "InternalsPath") ?? "Internals";
                     var cand = Path.Combine(rootBase, internalsRel);
                     internalsBase = Directory.Exists(cand) ? cand : null;
@@ -154,7 +153,7 @@ public sealed partial class ShowModuleDocumentationCommand : PSCmdlet
                 titleVersion = pso.Properties["Version"]?.Value?.ToString();
             }
             // Derive Internals path from manifest
-            var manifestPath = Directory.GetFiles(rootBase, "*.psd1", SearchOption.TopDirectoryOnly).FirstOrDefault();
+            var manifestPath = ModuleManifestLocator.Find(rootBase, titleName);
             if (!string.IsNullOrEmpty(manifestPath))
             {
                 manifestPathUsed = manifestPath;
@@ -224,7 +223,7 @@ public sealed partial class ShowModuleDocumentationCommand : PSCmdlet
         var typesToProcess   = new System.Collections.Generic.List<string>();
         string[]? docsPaths  = null;
         string? changelogPath = null;
-        var manifestPathMeta = System.IO.Directory.GetFiles(rootBase, "*.psd1", System.IO.SearchOption.TopDirectoryOnly).FirstOrDefault();
+        var manifestPathMeta = ModuleManifestLocator.Find(rootBase, titleName);
         if (!string.IsNullOrEmpty(manifestPathMeta))
         {
             var psoFull = this.InvokeCommand.NewScriptBlock("Test-ModuleManifest -Path $args[0]").Invoke(manifestPathMeta).FirstOrDefault() as PSObject;
