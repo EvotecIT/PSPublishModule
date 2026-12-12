@@ -102,15 +102,15 @@ public sealed partial class InstallModuleDocumentationCommand : PSCmdlet
 
         if (ShouldProcess(modName!, $"Install docs to '{dest}'"))
         {
-            var delivery = ReadDeliveryOptions(modBase!);
+            var delivery = ReadDeliveryOptions(modBase!, modName!);
             var result = installer.Install(modBase!, modName!, modVersion!, dest, OnExists, Force, Open, NoIntro, delivery);
             WriteObject(result);
         }
     }
 
-    private object? ReadDeliveryOptions(string moduleBase)
+    private object? ReadDeliveryOptions(string moduleBase, string moduleName)
     {
-        var manifestPath = Directory.GetFiles(moduleBase, "*.psd1", SearchOption.TopDirectoryOnly).FirstOrDefault();
+        var manifestPath = ModuleManifestLocator.Find(moduleBase, moduleName);
         if (string.IsNullOrEmpty(manifestPath))
             return null;
 
@@ -134,6 +134,10 @@ public sealed partial class InstallModuleDocumentationCommand : PSCmdlet
 
         if (value is PSObject pso)
         {
+            // Manifest values arrive wrapped. Only custom objects keep their data in properties.
+            if (pso.BaseObject is not PSCustomObject)
+                return ConvertPowerShellValue(pso.BaseObject);
+
             var dictionary = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
             foreach (var property in pso.Properties)
             {
@@ -143,10 +147,7 @@ public sealed partial class InstallModuleDocumentationCommand : PSCmdlet
                 dictionary[property.Name] = ConvertPowerShellValue(property.Value);
             }
 
-            if (dictionary.Count > 0)
-                return dictionary;
-
-            return ConvertPowerShellValue(pso.BaseObject);
+            return dictionary;
         }
 
         if (value is string)

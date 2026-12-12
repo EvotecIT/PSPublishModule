@@ -15,7 +15,7 @@ internal static class ModuleDependencyCommandHelpers
 
     public static string ResolveEmbeddedManifestPath(PSCmdlet cmdlet, string moduleBase)
     {
-        var manifestPath = Directory.GetFiles(moduleBase, "*.psd1", SearchOption.TopDirectoryOnly).FirstOrDefault();
+        var manifestPath = ModuleManifestLocator.Find(moduleBase);
         if (!string.IsNullOrWhiteSpace(manifestPath))
         {
             var internalsPath = ReadDeliveryInternalsPath(cmdlet, manifestPath!);

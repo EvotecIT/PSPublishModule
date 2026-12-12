@@ -107,18 +107,18 @@ public sealed partial class GetModuleDocumentationCommand : PSCmdlet
             if (string.IsNullOrWhiteSpace(ModuleBase) || !Directory.Exists(ModuleBase))
                 throw new DirectoryNotFoundException($"ModuleBase '{ModuleBase}' not found.");
             rootBase = ModuleBase!;
-            var manifestCandidates = Directory.GetFiles(ModuleBase!, "*.psd1", SearchOption.TopDirectoryOnly);
-            if (manifestCandidates.Length > 0)
+            var manifestPath = ModuleManifestLocator.Find(ModuleBase!);
+            if (manifestPath != null)
             {
                 var sb = this.InvokeCommand.NewScriptBlock("$m = Test-ModuleManifest -Path $args[0]; $m");
-                var pso = sb.Invoke(manifestCandidates[0]).FirstOrDefault() as PSObject;
+                var pso = sb.Invoke(manifestPath).FirstOrDefault() as PSObject;
                 if (pso != null)
                 {
                     titleName = (pso.Properties["Name"]?.Value ?? pso.Properties["ModuleName"]?.Value)?.ToString();
                     titleVersion = pso.Properties["Version"]?.Value?.ToString();
-                    delivery = AsPsObject(this.InvokeCommand.NewScriptBlock("(Test-ModuleManifest -Path $args[0]).PrivateData.PSData.Delivery").Invoke(manifestCandidates[0]).FirstOrDefault());
-                    repository = AsPsObject(this.InvokeCommand.NewScriptBlock("(Test-ModuleManifest -Path $args[0]).PrivateData.PSData.Repository").Invoke(manifestCandidates[0]).FirstOrDefault());
-                    projectUri = this.InvokeCommand.NewScriptBlock("(Test-ModuleManifest -Path $args[0]).PrivateData.PSData.ProjectUri").Invoke(manifestCandidates[0]).FirstOrDefault()?.ToString();
+                    delivery = AsPsObject(this.InvokeCommand.NewScriptBlock("(Test-ModuleManifest -Path $args[0]).PrivateData.PSData.Delivery").Invoke(manifestPath).FirstOrDefault());
+                    repository = AsPsObject(this.InvokeCommand.NewScriptBlock("(Test-ModuleManifest -Path $args[0]).PrivateData.PSData.Repository").Invoke(manifestPath).FirstOrDefault());
+                    projectUri = this.InvokeCommand.NewScriptBlock("(Test-ModuleManifest -Path $args[0]).PrivateData.PSData.ProjectUri").Invoke(manifestPath).FirstOrDefault()?.ToString();
                     var internalsRel = GetPsObjectString(delivery, "InternalsPath") ?? "Internals";
                     var cand = Path.Combine(rootBase, internalsRel);
                     internalsBase = Directory.Exists(cand) ? cand : null;
@@ -156,7 +156,7 @@ public sealed partial class GetModuleDocumentationCommand : PSCmdlet
                 titleName = pso.Properties["Name"]?.Value?.ToString();
                 titleVersion = pso.Properties["Version"]?.Value?.ToString();
             }
-            var manifestPath = Directory.GetFiles(rootBase, "*.psd1", SearchOption.TopDirectoryOnly).FirstOrDefault();
+            var manifestPath = ModuleManifestLocator.Find(rootBase, titleName);
             if (!string.IsNullOrEmpty(manifestPath))
             {
                 delivery = AsPsObject(this.InvokeCommand.NewScriptBlock("(Test-ModuleManifest -Path $args[0]).PrivateData.PSData.Delivery").Invoke(manifestPath).FirstOrDefault());

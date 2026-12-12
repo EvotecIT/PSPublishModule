@@ -206,7 +206,7 @@ public sealed class InstallModuleScriptCommand : PSCmdlet
     private static string? FindScriptsFolder(string moduleBase, string relative, bool explicitRelativePath, PSCmdlet cmdlet)
     {
         var internals = System.IO.Path.Combine(moduleBase, "Internals");
-        var manifest = Directory.GetFiles(moduleBase, "*.psd1", SearchOption.TopDirectoryOnly).FirstOrDefault();
+        var manifest = ModuleManifestLocator.Find(moduleBase);
         if (!string.IsNullOrEmpty(manifest) && !explicitRelativePath)
         {
             try

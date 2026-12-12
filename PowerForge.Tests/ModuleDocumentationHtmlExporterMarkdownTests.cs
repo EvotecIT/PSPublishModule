@@ -308,6 +308,85 @@ public class HtmlExporterMarkdownTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Export_PutsCommandsAfterReadmeAndLicenseLast(bool hasReadme)
+    {
+        var module = new ModuleInfoModel { Name = "ugit", Version = "1.0.0", SkipDependencies = true };
+        var items = new[]
+        {
+            new DocumentItem { Title = "LICENSE", Kind = "FILE", Source = "Local", FileName = "LICENSE", Content = "License text" },
+            new DocumentItem { Title = "Links", Kind = "FILE", Content = "# Links\n- https://example.org" },
+            new DocumentItem { Title = "about_ugit", Kind = "ABOUT", Source = "Local", Content = "About text" }
+        }.ToList();
+        if (hasReadme)
+            items.Add(new DocumentItem { Title = "README", Kind = "FILE", Source = "Local", FileName = "README.md", Content = "Readme text" });
+        var help = new[]
+        {
+            new DocumentationCommandHelpItem
+            {
+                Command = "Get-Demo",
+                Structured = true,
+                Help = "# Get-Demo\n## SYNOPSIS\nGets NOTES.\n## RELATED LINKS\n### EXAMPLE 1\n```powershell\n@'\n## SYNOPSIS\n'@\n```\n## NOTES\nText"
+            }
+        };
+        var outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
+
+        try
+        {
+            new HtmlExporter().Export(module, items, outputPath, open: false, commandHelp: help);
+
+            var html = File.ReadAllText(outputPath);
+            int Tab(string title)
+            {
+                var index = html.IndexOf(title + "</span>", StringComparison.Ordinal);
+                Assert.True(index >= 0, "Missing tab: " + title);
+                return index;
+            }
+            if (hasReadme)
+                Assert.True(Tab("README") < Tab("Commands"));
+            Assert.True(Tab("Commands") < Tab("Links"));
+            Assert.True(Tab("Commands") < Tab("About"));
+            Assert.True(Tab("About") < Tab("LICENSE"));
+            Assert.Contains(">Synopsis</h3>", html, StringComparison.Ordinal);
+            Assert.Contains(">Related links</h3>", html, StringComparison.Ordinal);
+            Assert.Contains(">Example 1</h4>", html, StringComparison.Ordinal);
+            Assert.Contains(">Notes</h3>", html, StringComparison.Ordinal);
+            Assert.Contains("## SYNOPSIS", html, StringComparison.Ordinal);
+            Assert.Contains("Gets NOTES.", html, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (File.Exists(outputPath))
+            {
+                File.Delete(outputPath);
+            }
+        }
+    }
+
+    [Fact]
+    public void Export_WithFileThatIsBothReadmeAndLicense_RendersItOnce()
+    {
+        var module = new ModuleInfoModel { Name = "ugit", Version = "1.0.0", SkipDependencies = true, SkipCommands = true };
+        var items = new[]
+        {
+            new DocumentItem { Title = "LICENSE-README.md", Kind = "FILE", Source = "Local", FileName = "LICENSE-README.md", Content = "Only once" }
+        };
+        var outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
+
+        try
+        {
+            new HtmlExporter().Export(module, items, outputPath, open: false);
+
+            Assert.Equal(2, File.ReadAllText(outputPath).Split("Only once").Length);
+        }
+        finally
+        {
+            File.Delete(outputPath);
+        }
+    }
+
     [Fact]
     public void RenderHelpMarkdown_Uses_Lists_For_Inputs_And_Outputs()
     {
