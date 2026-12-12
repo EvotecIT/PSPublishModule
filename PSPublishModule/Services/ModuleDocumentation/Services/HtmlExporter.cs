@@ -246,7 +246,7 @@ internal sealed partial class HtmlExporter
                                 bool IsOpening(DocumentItem it)
                                     => MakeShortTabTitle(it) is var title && (title.Contains("README") || title.Contains("Introduction"));
                                 bool IsReference(DocumentItem it)
-                                    => BaseLabel(it.Title ?? string.Empty, it.FileName) is "CHANGELOG" or "LICENSE";
+                                    => !IsOpening(it) && BaseLabel(it.Title ?? string.Empty, it.FileName) is "CHANGELOG" or "LICENSE";
                                 foreach (var it in selected.Where(IsOpening)) AddDocumentTab(it);
                                 AddCommandsTab(tabs, module, commandHelp, log);
                                 foreach (var it in selected.Where(it => !IsOpening(it) && !IsReference(it))) AddDocumentTab(it);

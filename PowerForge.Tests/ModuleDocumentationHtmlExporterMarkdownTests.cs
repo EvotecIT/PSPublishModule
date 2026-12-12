@@ -366,6 +366,28 @@ public class HtmlExporterMarkdownTests
     }
 
     [Fact]
+    public void Export_WithFileThatIsBothReadmeAndLicense_RendersItOnce()
+    {
+        var module = new ModuleInfoModel { Name = "ugit", Version = "1.0.0", SkipDependencies = true, SkipCommands = true };
+        var items = new[]
+        {
+            new DocumentItem { Title = "LICENSE-README.md", Kind = "FILE", Source = "Local", FileName = "LICENSE-README.md", Content = "Only once" }
+        };
+        var outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
+
+        try
+        {
+            new HtmlExporter().Export(module, items, outputPath, open: false);
+
+            Assert.Equal(2, File.ReadAllText(outputPath).Split("Only once").Length);
+        }
+        finally
+        {
+            File.Delete(outputPath);
+        }
+    }
+
+    [Fact]
     public void RenderHelpMarkdown_Uses_Lists_For_Inputs_And_Outputs()
     {
         var model = new CommandHelpModel
