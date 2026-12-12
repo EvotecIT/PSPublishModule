@@ -20,6 +20,7 @@ namespace PowerForge.Generators.Cmdlets {
     [Generator(LanguageNames.CSharp)]
     public sealed class FluentCmdletGenerator : IIncrementalGenerator {
         private const string Automation = "global::System.Management.Automation.";
+        private const string Dictionary = "global::System.Collections.IDictionary";
 
         // PowerShell's common and risk-mitigation parameters, with their aliases.
         private static readonly HashSet<string> CommonParameters = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
@@ -68,7 +69,7 @@ namespace PowerForge.Generators.Cmdlets {
             private readonly StringBuilder _helpers = new StringBuilder();
             private readonly Dictionary<INamedTypeSymbol, string> _helpersByType = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);
             private readonly Dictionary<INamedTypeSymbol, string> _constructorsByType = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);
-            private string? _map;
+            private string? _typed;
             private readonly HashSet<string> _helperNames = new HashSet<string>(StringComparer.Ordinal);
             private readonly HashSet<string> _parameterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             private readonly AttributeData _attribute;
@@ -342,32 +343,31 @@ namespace PowerForge.Generators.Cmdlets {
                 return member + " is " + type + " current ? " + Configure(settings) + "(current, " + map + ", " + path + ") : " + Construct(settings) + "(" + map + ", " + path + ")";
             }
 
-            // A hashtable value converted with PowerShell's own rules, or built from nested hashtables when its type or its items' type is one of the model's.
+            // A hashtable value converted with PowerShell's own rules, or built from nested hashtables when its type or its items' type is one of the model's. A collection of the right type is kept as it is.
             private string Value(ITypeSymbol type, string value, string path) {
                 if (Buildable(type) == null && (Sequence(type) ?? Copied(type)) is ITypeSymbol item && Buildable(item) != null) {
                     string items = Items(item, value, path), name = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(Format);
-                    return "(" + value + " == null ? null : " + (Sequence(type) != null ? "(" + name + ")" + items : "new " + name + "(" + items + ")") + ")";
+                    return "(" + value + " == null ? null : " + Typed(name) + "(" + value + ") ?? " + (Sequence(type) != null ? "(" + name + ")" + items : "new " + name + "(" + items + ")") + ")";
                 }
                 string converted = Automation + "LanguagePrimitives.ConvertTo<" + type.ToDisplayString(Format) + ">(" + value + ")";
                 return Buildable(type) is INamedTypeSymbol built
-                    ? "(" + Map() + "(" + value + ") != null ? " + Construct(built) + "(" + Map() + "(" + value + "), " + path + ") : " + converted + ")"
+                    ? "(" + Typed(Dictionary) + "(" + value + ") != null ? " + Construct(built) + "(" + Typed(Dictionary) + "(" + value + "), " + path + ") : " + converted + ")"
                     : converted;
             }
 
             // The item type of a concrete collection, such as List<T>, that a public constructor fills from an array.
             private ITypeSymbol? Copied(ITypeSymbol type) =>
-                type is INamedTypeSymbol { IsAbstract: false, TypeArguments.Length: 1 } named && named.InstanceConstructors.Any(c => c.DeclaredAccessibility == Accessibility.Public
+                type is INamedTypeSymbol { IsAbstract: false, IsReferenceType: true, TypeArguments.Length: 1 } named && named.InstanceConstructors.Any(c => c.DeclaredAccessibility == Accessibility.Public
                     && c.Parameters.Length == 1 && _compilation.ClassifyConversion(_compilation.CreateArrayTypeSymbol(named.TypeArguments[0]), c.Parameters[0].Type).IsImplicit)
                     ? named.TypeArguments[0] : null;
 
-            // Generates (once) the method that returns a value as a hashtable, or null when it is something else.
-            private string Map() {
-                if (_map == null) {
-                    for (_map = "SettingsMap"; !_helperNames.Add(_map); _map += "2") { }
-                    _helpers.Append("        private static global::System.Collections.IDictionary ").Append(_map).Append("(object value) =>\n            (value is ")
-                        .Append(Automation).Append("PSObject wrapped ? wrapped.BaseObject : value) as global::System.Collections.IDictionary;\n\n");
+            // Generates (once) the method that returns a value as the given type, or null when it is something else.
+            private string Typed(string type) {
+                if (_typed == null) {
+                    for (_typed = "SettingsValue"; !_helperNames.Add(_typed); _typed += "2") { }
+                    _helpers.Append("        private static T ").Append(_typed).Append("<T>(object value) where T : class => (value is " + Automation + "PSObject wrapped ? wrapped.BaseObject : value) as T;\n\n");
                 }
-                return _map;
+                return _typed + "<" + type + ">";
             }
 
             // An array of hashtable values, each converted like a single one.

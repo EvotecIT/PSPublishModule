@@ -225,11 +225,17 @@ public sealed class FluentCmdletGeneratorTests {
                 public IReadOnlyList<Lane>? Rows { get; set; }
                 public Legend? Legend { get; set; }
                 public Footer? Footer { get; set; }
+                public Key? Key { get; set; }
             }
 
             public sealed class Legend {
                 public Legend(List<Lane> entries) { Entries = entries; }
                 public List<Lane> Entries { get; }
+            }
+
+            public sealed class Key {
+                public Key(HashSet<Lane> entries) { Entries = entries; }
+                public HashSet<Lane> Entries { get; }
             }
 
             public sealed class Footer {
@@ -251,6 +257,9 @@ public sealed class FluentCmdletGeneratorTests {
                 public string Label { get; }
                 public int Limit { get; set; }
                 public List<Lane> Parts { get; } = new List<Lane>();
+                public static object Set() => new HashSet<Lane> { new Lane("A") };
+                public static object List() => new List<Lane> { new Lane("A") };
+                public static object Array() => new[] { new Lane("A") };
             }
 
             [FluentCmdlet(typeof(Grid))]
@@ -307,9 +316,25 @@ public sealed class FluentCmdletGeneratorTests {
     }
 
     [Theory]
+    [InlineData("Key.Entries", "Set")]
+    [InlineData("Columns", "Array")]
+    [InlineData("Rows", "List")]
+    [InlineData("Legend.Entries", "List")]
+    public void ACollectionThatAlreadyHasTheTypeIsKept(string key, string collection) {
+        string setting = key.Contains('.') ? key.Replace(".", " = @{ ") + " = $items }" : key + " = $items";
+        using PowerShell powerShell = Script(Planner, "$lane = (New-Grid -Calendar @{ Start = 'S'; Lanes = @{ Label = 'B' } }).Calendar.Lanes[0].GetType(); $items = $lane::" + collection + "()\n"
+            + "$grid = New-Grid -Calendar @{ Start = 'S'; " + setting + " }; [object]::ReferenceEquals($items, $grid.Calendar." + key + ")");
+
+        Collection<PSObject> kept = powerShell.Invoke();
+
+        Assert.Empty(powerShell.Streams.Error);
+        Assert.True((bool)Assert.Single(kept).BaseObject);
+    }
+
+    [Theory]
     [InlineData("@{ End = 'Ends' }", "-Calendar needs Start, or Id and Events.")]
     [InlineData("@{ Start = 'Starts'; Lanes = @{ Label = 'To do' }, @{ Limit = 3 } }", "-Calendar.Lanes[1] needs Label.")]
-    [InlineData("@{ Start = 'Starts'; Finish = 'Ends' }", "-Calendar has no key 'Finish'. Valid keys: End, Span, Lanes, Columns, Rows, Legend, Footer.")]
+    [InlineData("@{ Start = 'Starts'; Finish = 'Ends' }", "-Calendar has no key 'Finish'. Valid keys: End, Span, Lanes, Columns, Rows, Legend, Footer, Key.")]
     public void HashtablesThatCannotCreateSettingsNameTheKey(string calendar, string message) {
         using PowerShell powerShell = Script(Planner, "New-Grid -Calendar " + calendar);
 
