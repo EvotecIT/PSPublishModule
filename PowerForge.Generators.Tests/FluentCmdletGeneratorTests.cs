@@ -343,10 +343,23 @@ public sealed class FluentCmdletGeneratorTests {
         Assert.Equal(message, Assert.Single(powerShell.Streams.Error).Exception.Message);
     }
 
+    [Theory]
+    [InlineData("@{ Start = 'S'; End = 'E' }", "S-E")]
+    [InlineData("@{ End = 'E' }", "Now-E")]
+    public void HashtablesCreateSettingsWhoseConstructorArgumentsAreAllOptional(string calendar, string expected) {
+        string module = Planner.Replace("public Calendar(string start) { Start = start; }", "public Calendar(string start = \"Now\") { Start = start; }", StringComparison.Ordinal);
+        using PowerShell powerShell = Script(module, "$calendar = (New-Grid -Calendar " + calendar + ").Calendar; $calendar.Start + '-' + $calendar.End");
+
+        Collection<PSObject> result = powerShell.Invoke();
+
+        Assert.Empty(powerShell.Streams.Error);
+        Assert.Equal(expected, Assert.Single(result).BaseObject);
+    }
+
     [Fact]
     public void GeneratedMethodsAvoidTheNamesOfCmdletMembersAndParameters() {
         string module = Planner.Replace("public Calendar? Calendar { get; set; }", "public Calendar? Calendar { get; set; }\n            public string? SettingsValue2 { get; set; }", StringComparison.Ordinal)
-            .Replace("public sealed partial class NewGridCommand : PSCmdlet {", "public sealed partial class NewGridCommand : PSCmdlet {\n            [Parameter] public string? SettingsValue { get; set; }", StringComparison.Ordinal);
+            .Replace("public sealed partial class NewGridCommand : PSCmdlet {", "public sealed partial class NewGridCommand : PSCmdlet {\n            [Parameter] public string? SettingsValue { get; set; }\n            public string? CreateSampleCalendar { get; set; }", StringComparison.Ordinal);
 
         Compile(module);
     }
