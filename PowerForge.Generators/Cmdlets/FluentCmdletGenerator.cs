@@ -265,10 +265,7 @@ namespace PowerForge.Generators.Cmdlets {
                     return existing;
                 }
                 string baseName = "Configure" + string.Concat(settings.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", string.Empty).Split('.', '<', '>', ',', ' ', '?').Select(part => part.Length == 0 ? part : char.ToUpperInvariant(part[0]) + part.Substring(1)));
-                string method = baseName;
-                for (int suffix = 2; !_helperNames.Add(method); suffix++) {
-                    method = baseName + suffix;
-                }
+                string method = HelperName(baseName);
                 _helpersByType[settings] = method;
                 string type = settings.ToDisplayString(Format);
                 StringBuilder cases = new StringBuilder();
@@ -361,10 +358,20 @@ namespace PowerForge.Generators.Cmdlets {
                     && c.Parameters.Length == 1 && _compilation.ClassifyConversion(_compilation.CreateArrayTypeSymbol(named.TypeArguments[0]), c.Parameters[0].Type).IsImplicit)
                     ? named.TypeArguments[0] : null;
 
+            // A name for a generated method that no cmdlet member, parameter or other generated method has.
+            private string HelperName(string baseName) {
+                string name = baseName;
+                for (int suffix = 2; Declared(name) || _parameterNames.Contains(name)
+                    || Properties(_model).Any(property => string.Equals(MethodName(property, nullableBool: false), name, StringComparison.OrdinalIgnoreCase)) || !_helperNames.Add(name); suffix++) {
+                    name = baseName + suffix;
+                }
+                return name;
+            }
+
             // Generates (once) the method that returns a value as the given type, or null when it is something else.
             private string Typed(string type) {
                 if (_typed == null) {
-                    for (_typed = "SettingsValue"; !_helperNames.Add(_typed); _typed += "2") { }
+                    _typed = HelperName("SettingsValue");
                     _helpers.Append("        private static T ").Append(_typed).Append("<T>(object value) where T : class => (value is " + Automation + "PSObject wrapped ? wrapped.BaseObject : value) as T;\n\n");
                 }
                 return _typed + "<" + type + ">";

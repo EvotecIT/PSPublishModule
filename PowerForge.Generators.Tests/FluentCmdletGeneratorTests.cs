@@ -343,6 +343,14 @@ public sealed class FluentCmdletGeneratorTests {
         Assert.Equal(message, Assert.Single(powerShell.Streams.Error).Exception.Message);
     }
 
+    [Fact]
+    public void GeneratedMethodsAvoidTheNamesOfCmdletMembersAndParameters() {
+        string module = Planner.Replace("public Calendar? Calendar { get; set; }", "public Calendar? Calendar { get; set; }\n            public string? SettingsValue2 { get; set; }", StringComparison.Ordinal)
+            .Replace("public sealed partial class NewGridCommand : PSCmdlet {", "public sealed partial class NewGridCommand : PSCmdlet {\n            [Parameter] public string? SettingsValue { get; set; }", StringComparison.Ordinal);
+
+        Compile(module);
+    }
+
     private static PowerShell Script(string module, string script) {
         PowerShell powerShell = PowerShell.Create();
         powerShell.AddCommand("Import-Module").AddParameter("Assembly", Compile(module)).Invoke();
