@@ -308,8 +308,10 @@ public class HtmlExporterMarkdownTests
         }
     }
 
-    [Fact]
-    public void Export_WithoutReadme_OpensOnCommandsAndPutsLicenseLast()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Export_PutsCommandsAfterReadmeAndLicenseLast(bool hasReadme)
     {
         var module = new ModuleInfoModel { Name = "ugit", Version = "1.0.0", SkipDependencies = true };
         var items = new[]
@@ -317,7 +319,9 @@ public class HtmlExporterMarkdownTests
             new DocumentItem { Title = "LICENSE", Kind = "FILE", Source = "Local", FileName = "LICENSE", Content = "License text" },
             new DocumentItem { Title = "Links", Kind = "FILE", Content = "# Links\n- https://example.org" },
             new DocumentItem { Title = "about_ugit", Kind = "ABOUT", Source = "Local", Content = "About text" }
-        };
+        }.ToList();
+        if (hasReadme)
+            items.Add(new DocumentItem { Title = "README", Kind = "FILE", Source = "Local", FileName = "README.md", Content = "Readme text" });
         var help = new[]
         {
             new DocumentationCommandHelpItem
@@ -340,6 +344,8 @@ public class HtmlExporterMarkdownTests
                 Assert.True(index >= 0, "Missing tab: " + title);
                 return index;
             }
+            if (hasReadme)
+                Assert.True(Tab("README") < Tab("Commands"));
             Assert.True(Tab("Commands") < Tab("Links"));
             Assert.True(Tab("Commands") < Tab("About"));
             Assert.True(Tab("About") < Tab("LICENSE"));
