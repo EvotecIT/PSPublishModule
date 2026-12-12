@@ -224,11 +224,17 @@ public sealed class FluentCmdletGeneratorTests {
                 public Lane[]? Columns { get; set; }
                 public IReadOnlyList<Lane>? Rows { get; set; }
                 public Legend? Legend { get; set; }
+                public Footer? Footer { get; set; }
             }
 
             public sealed class Legend {
                 public Legend(List<Lane> entries) { Entries = entries; }
                 public List<Lane> Entries { get; }
+            }
+
+            public sealed class Footer {
+                public Footer(string title, Lane[]? entries = null) { Entries = entries; }
+                public Lane[]? Entries { get; }
             }
 
             // Nothing to set after construction.
@@ -286,6 +292,9 @@ public sealed class FluentCmdletGeneratorTests {
     [InlineData("Rows = @{ Label = 'A' }, @{ Label = 'B' }", "A,B")]
     [InlineData("Legend = @{ Entries = @{ Label = 'A' }, $b }", "A,B")]
     [InlineData("Legend = @{ Entries = @() }", "")]
+    [InlineData("Footer = @{ Title = 'T'; Entries = @{ Label = 'A' }, $b }", "A,B")]
+    [InlineData("Footer = @{ Title = 'T'; Entries = @() }", "")]
+    [InlineData("Footer = @{ Title = 'T'; Entries = $null }", null)]
     public void HashtablesCreateTheItemsOfEveryKindOfCollection(string setting, string? labels) {
         using PowerShell powerShell = Script(Planner, "$b = (New-Grid -Calendar @{ Start = 'Starts'; Lanes = @{ Label = 'B' } }).Calendar.Lanes[0]; New-Grid -Calendar @{ Start = 'Starts'; " + setting + " }");
 
@@ -293,14 +302,14 @@ public sealed class FluentCmdletGeneratorTests {
 
         Assert.Empty(powerShell.Streams.Error);
         dynamic calendar = ((dynamic)Assert.Single(grids).BaseObject).Calendar;
-        IEnumerable<object>? lanes = (IEnumerable<object>?)calendar.Columns ?? (IEnumerable<object>?)calendar.Rows ?? (IEnumerable<object>?)calendar.Legend?.Entries;
+        IEnumerable<object>? lanes = (IEnumerable<object>?)calendar.Columns ?? (IEnumerable<object>?)calendar.Rows ?? (IEnumerable<object>?)calendar.Legend?.Entries ?? (IEnumerable<object>?)calendar.Footer?.Entries;
         Assert.Equal(labels, lanes == null ? null : string.Join(",", lanes.Select(lane => (string)((dynamic)lane).Label)));
     }
 
     [Theory]
     [InlineData("@{ End = 'Ends' }", "-Calendar needs Start, or Id and Events.")]
     [InlineData("@{ Start = 'Starts'; Lanes = @{ Label = 'To do' }, @{ Limit = 3 } }", "-Calendar.Lanes[1] needs Label.")]
-    [InlineData("@{ Start = 'Starts'; Finish = 'Ends' }", "-Calendar has no key 'Finish'. Valid keys: End, Span, Lanes, Columns, Rows, Legend.")]
+    [InlineData("@{ Start = 'Starts'; Finish = 'Ends' }", "-Calendar has no key 'Finish'. Valid keys: End, Span, Lanes, Columns, Rows, Legend, Footer.")]
     public void HashtablesThatCannotCreateSettingsNameTheKey(string calendar, string message) {
         using PowerShell powerShell = Script(Planner, "New-Grid -Calendar " + calendar);
 

@@ -423,7 +423,7 @@ namespace PowerForge.Generators.Cmdlets {
                         List<string> arguments = constructor.Parameters.Select(parameter => {
                             string value = "keys[\"" + parameter.Name + "\"]";
                             string path = "path + \"." + Key(parameter) + "\"";
-                            string typed = "(" + parameter.Type.ToDisplayString(Format) + ")" + (Sequence(parameter.Type) is ITypeSymbol item ? Items(item, value, path) : Value(parameter.Type, value, path));
+                            string typed = "(" + parameter.Type.ToDisplayString(Format) + ")" + (Sequence(parameter.Type) is ITypeSymbol item && Buildable(item) == null ? Items(item, value, path) : Value(parameter.Type, value, path));
                             return Required(parameter) ? typed : "keys.ContainsKey(\"" + parameter.Name + "\") ? " + typed + " : " + Default(parameter);
                         }).ToList();
                         body.Append("            if (").Append(string.Join(" && ", constructor.Parameters.Where(Required).Select(p => "keys.ContainsKey(\"" + p.Name + "\")"))).Append(") {\n")
