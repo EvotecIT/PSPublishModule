@@ -1,4 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using System.Threading;
 using HtmlForgeX;
+using HtmlForgeX.Extensions;
+using HtmlForgeX.Markdown;
+using PowerForge;
 
 namespace PSPublishModule;
 
@@ -59,6 +66,15 @@ internal sealed partial class HtmlExporter
             border-left: 3px solid rgba(var(--tblr-primary-rgb, 32, 107, 196), .55);
             font-size: 1.16rem;
             padding-left: .65rem;
+        }
+
+        /* The heading already has a border, so the rule added after it would be a second line. */
+        .hfx-md h2 + hr {
+            display: none;
+        }
+
+        .hfx-md h3 + hr {
+            margin: .5rem 0 .9rem;
         }
 
         .hfx-md h4 {
@@ -124,6 +140,13 @@ internal sealed partial class HtmlExporter
             padding: .9rem 1rem !important;
         }
 
+        /* Prism's light theme paints operators on a white box and adds a white text shadow. */
+        .hfx-md pre code,
+        .hfx-md pre .token {
+            background: transparent !important;
+            text-shadow: none !important;
+        }
+
         .hfx-md blockquote {
             background: rgba(var(--tblr-info-rgb, 66, 153, 225), .07);
             border-left: 4px solid rgba(var(--tblr-info-rgb, 66, 153, 225), .55);
@@ -159,6 +182,13 @@ internal sealed partial class HtmlExporter
             border-bottom: 0;
         }
 
+        /* Below the breakpoint the nested navigation sits above the content, so its side width must not apply. */
+        @media (max-width: 767.98px) {
+            .card-body > .row > .col-12.col-md-auto {
+                min-width: 0 !important;
+            }
+        }
+
         [data-bs-theme="dark"] .hfx-md {
             color: var(--tblr-body-color, #d1d5db);
         }
@@ -177,6 +207,43 @@ internal sealed partial class HtmlExporter
         }
         """));
     }
+
+    private static void AddCommandsTab(TablerTabs tabs, ModuleInfoModel module, IReadOnlyList<DocumentationCommandHelpItem>? commandHelp, Action<string>? log)
+    {
+        if (module.SkipCommands)
+            return;
+
+        var helpItems = commandHelp ?? new DocumentationCommandHelpCollector().Collect(module, log, CancellationToken.None);
+        if (helpItems.Count == 0)
+            return;
+
+        log?.Invoke($"Adding Commands tab with {helpItems.Count} commands...");
+        tabs.AddTab("⚙️ Commands", panel => panel.Tabs(inner =>
+        {
+            ConfigureNestedTabs(inner, navWidth: "20rem");
+            foreach (var entry in helpItems)
+            {
+                var label = $"{EmojiForCommand(entry.Command)} {entry.Command}".Replace("-", "‑");
+                inner.AddTab(label, p =>
+                {
+                    var content = entry.Help ?? "No help available.";
+                    if (entry.Structured)
+                        content = UseSentenceCaseHeadings(content);
+                    else if (module.HelpAsCode)
+                        content = $"```powershell\n{content}\n```";
+                    p.Markdown(PrepareMarkdown(module, content), new MarkdownOptions { HeadingsBaseLevel = 2, AutolinkBareUrls = true });
+                });
+            }
+        }));
+    }
+
+    // External help files need capitalized section names; on the page they read better in sentence case.
+    private static readonly Regex HelpHeading = new(
+        @"^(?<start>## (?=(?:SYNOPSIS|SYNTAX|DESCRIPTION|EXAMPLES|PARAMETERS|INPUTS|OUTPUTS|RELATED LINKS|NOTES)\r?$)[A-Z]|### E(?=XAMPLE \d+\r?$))(?<rest>[^\r\n]*)",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+    private static string UseSentenceCaseHeadings(string markdown)
+        => HelpHeading.Replace(markdown, static match => match.Groups["start"].Value + match.Groups["rest"].Value.ToLowerInvariant());
 
     private static void ConfigureNestedTabs(TablerTabs tabs, string navWidth = "18rem", string navMaxHeight = "70vh")
     {

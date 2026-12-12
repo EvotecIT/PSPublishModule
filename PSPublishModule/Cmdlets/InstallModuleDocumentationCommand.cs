@@ -102,15 +102,15 @@ public sealed partial class InstallModuleDocumentationCommand : PSCmdlet
 
         if (ShouldProcess(modName!, $"Install docs to '{dest}'"))
         {
-            var delivery = ReadDeliveryOptions(modBase!);
+            var delivery = ReadDeliveryOptions(modBase!, modName!);
             var result = installer.Install(modBase!, modName!, modVersion!, dest, OnExists, Force, Open, NoIntro, delivery);
             WriteObject(result);
         }
     }
 
-    private object? ReadDeliveryOptions(string moduleBase)
+    private object? ReadDeliveryOptions(string moduleBase, string moduleName)
     {
-        var manifestPath = Directory.GetFiles(moduleBase, "*.psd1", SearchOption.TopDirectoryOnly).FirstOrDefault();
+        var manifestPath = ModuleManifestLocator.Find(moduleBase, moduleName);
         if (string.IsNullOrEmpty(manifestPath))
             return null;
 

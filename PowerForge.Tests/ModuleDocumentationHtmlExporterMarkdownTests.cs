@@ -309,6 +309,53 @@ public class HtmlExporterMarkdownTests
     }
 
     [Fact]
+    public void Export_WithoutReadme_OpensOnCommandsAndPutsLicenseLast()
+    {
+        var module = new ModuleInfoModel { Name = "ugit", Version = "1.0.0", SkipDependencies = true };
+        var items = new[]
+        {
+            new DocumentItem { Title = "LICENSE", Kind = "FILE", Source = "Local", FileName = "LICENSE", Content = "License text" },
+            new DocumentItem { Title = "about_ugit", Kind = "ABOUT", Source = "Local", Content = "About text" }
+        };
+        var help = new[]
+        {
+            new DocumentationCommandHelpItem
+            {
+                Command = "Get-Demo",
+                Structured = true,
+                Help = "# Get-Demo\n## SYNOPSIS\nGets NOTES.\n## RELATED LINKS\n### EXAMPLE 1\nText"
+            }
+        };
+        var outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
+
+        try
+        {
+            new HtmlExporter().Export(module, items, outputPath, open: false, commandHelp: help);
+
+            var html = File.ReadAllText(outputPath);
+            int Tab(string title)
+            {
+                var index = html.IndexOf(title + "</span>", StringComparison.Ordinal);
+                Assert.True(index >= 0, "Missing tab: " + title);
+                return index;
+            }
+            Assert.True(Tab("Commands") < Tab("About"));
+            Assert.True(Tab("About") < Tab("LICENSE"));
+            Assert.Contains(">Synopsis</h3>", html, StringComparison.Ordinal);
+            Assert.Contains(">Related links</h3>", html, StringComparison.Ordinal);
+            Assert.Contains(">Example 1</h4>", html, StringComparison.Ordinal);
+            Assert.Contains("Gets NOTES.", html, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (File.Exists(outputPath))
+            {
+                File.Delete(outputPath);
+            }
+        }
+    }
+
+    [Fact]
     public void RenderHelpMarkdown_Uses_Lists_For_Inputs_And_Outputs()
     {
         var model = new CommandHelpModel
