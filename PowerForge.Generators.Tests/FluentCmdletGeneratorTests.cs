@@ -221,6 +221,14 @@ public sealed class FluentCmdletGeneratorTests {
                 public string? End { get; set; }
                 public Span? Span { get; set; }
                 public List<Lane> Lanes { get; } = new();
+                public Lane[]? Columns { get; set; }
+                public IReadOnlyList<Lane>? Rows { get; set; }
+                public Legend? Legend { get; set; }
+            }
+
+            public sealed class Legend {
+                public Legend(List<Lane> entries) { Entries = entries; }
+                public List<Lane> Entries { get; }
             }
 
             // Nothing to set after construction.
@@ -272,9 +280,27 @@ public sealed class FluentCmdletGeneratorTests {
     }
 
     [Theory]
+    [InlineData("Columns = @{ Label = 'A' }, $b", "A,B")]
+    [InlineData("Columns = @()", "")]
+    [InlineData("Columns = $null", null)]
+    [InlineData("Rows = @{ Label = 'A' }, @{ Label = 'B' }", "A,B")]
+    [InlineData("Legend = @{ Entries = @{ Label = 'A' }, $b }", "A,B")]
+    [InlineData("Legend = @{ Entries = @() }", "")]
+    public void HashtablesCreateTheItemsOfEveryKindOfCollection(string setting, string? labels) {
+        using PowerShell powerShell = Script(Planner, "$b = (New-Grid -Calendar @{ Start = 'Starts'; Lanes = @{ Label = 'B' } }).Calendar.Lanes[0]; New-Grid -Calendar @{ Start = 'Starts'; " + setting + " }");
+
+        Collection<PSObject> grids = powerShell.Invoke();
+
+        Assert.Empty(powerShell.Streams.Error);
+        dynamic calendar = ((dynamic)Assert.Single(grids).BaseObject).Calendar;
+        IEnumerable<object>? lanes = (IEnumerable<object>?)calendar.Columns ?? (IEnumerable<object>?)calendar.Rows ?? (IEnumerable<object>?)calendar.Legend?.Entries;
+        Assert.Equal(labels, lanes == null ? null : string.Join(",", lanes.Select(lane => (string)((dynamic)lane).Label)));
+    }
+
+    [Theory]
     [InlineData("@{ End = 'Ends' }", "-Calendar needs Start, or Id and Events.")]
     [InlineData("@{ Start = 'Starts'; Lanes = @{ Label = 'To do' }, @{ Limit = 3 } }", "-Calendar.Lanes[1] needs Label.")]
-    [InlineData("@{ Start = 'Starts'; Finish = 'Ends' }", "-Calendar has no key 'Finish'. Valid keys: End, Span, Lanes.")]
+    [InlineData("@{ Start = 'Starts'; Finish = 'Ends' }", "-Calendar has no key 'Finish'. Valid keys: End, Span, Lanes, Columns, Rows, Legend.")]
     public void HashtablesThatCannotCreateSettingsNameTheKey(string calendar, string message) {
         using PowerShell powerShell = Script(Planner, "New-Grid -Calendar " + calendar);
 

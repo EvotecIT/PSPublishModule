@@ -342,13 +342,23 @@ namespace PowerForge.Generators.Cmdlets {
                 return member + " is " + type + " current ? " + Configure(settings) + "(current, " + map + ", " + path + ") : " + Construct(settings) + "(" + map + ", " + path + ")";
             }
 
-            // A hashtable value converted with PowerShell's own rules, or built from a nested hashtable when its type is one of the model's.
+            // A hashtable value converted with PowerShell's own rules, or built from nested hashtables when its type or its items' type is one of the model's.
             private string Value(ITypeSymbol type, string value, string path) {
+                if (Buildable(type) == null && (Sequence(type) ?? Copied(type)) is ITypeSymbol item && Buildable(item) != null) {
+                    string items = Items(item, value, path), name = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(Format);
+                    return "(" + value + " == null ? null : " + (Sequence(type) != null ? "(" + name + ")" + items : "new " + name + "(" + items + ")") + ")";
+                }
                 string converted = Automation + "LanguagePrimitives.ConvertTo<" + type.ToDisplayString(Format) + ">(" + value + ")";
                 return Buildable(type) is INamedTypeSymbol built
                     ? "(" + Map() + "(" + value + ") != null ? " + Construct(built) + "(" + Map() + "(" + value + "), " + path + ") : " + converted + ")"
                     : converted;
             }
+
+            // The item type of a concrete collection, such as List<T>, that a public constructor fills from an array.
+            private ITypeSymbol? Copied(ITypeSymbol type) =>
+                type is INamedTypeSymbol { IsAbstract: false, TypeArguments.Length: 1 } named && named.InstanceConstructors.Any(c => c.DeclaredAccessibility == Accessibility.Public
+                    && c.Parameters.Length == 1 && _compilation.ClassifyConversion(_compilation.CreateArrayTypeSymbol(named.TypeArguments[0]), c.Parameters[0].Type).IsImplicit)
+                    ? named.TypeArguments[0] : null;
 
             // Generates (once) the method that returns a value as a hashtable, or null when it is something else.
             private string Map() {
