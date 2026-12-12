@@ -38,10 +38,10 @@ namespace PowerForge.Generators.Cmdlets {
                     && c.Parameters.Length == 1 && _compilation.ClassifyConversion(_compilation.CreateArrayTypeSymbol(named.TypeArguments[0]), c.Parameters[0].Type).IsImplicit)
                     ? named.TypeArguments[0] : null;
 
-            // A name for a generated method that no cmdlet member, parameter or other generated method has.
+            // A name for a generated method that the cmdlet, its members and parameters, and the other generated methods do not have.
             private string HelperName(string baseName) {
                 string name = baseName;
-                for (int suffix = 2; Declared(name) || _parameterNames.Contains(name)
+                for (int suffix = 2; name == _cmdlet.Name || Declared(name) || _parameterNames.Contains(name)
                     || Properties(_model).Any(property => string.Equals(MethodName(property, nullableBool: false), name, StringComparison.OrdinalIgnoreCase)) || !_helperNames.Add(name); suffix++) {
                     name = baseName + suffix;
                 }

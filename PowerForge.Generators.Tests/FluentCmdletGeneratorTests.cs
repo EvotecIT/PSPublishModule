@@ -364,6 +364,15 @@ public sealed class FluentCmdletGeneratorTests {
         Compile(module);
     }
 
+    [Fact]
+    public void CmdletsAndParametersMayBeNamedLikeGeneratedCode() {
+        string module = Planner.Replace("public sealed partial class NewGridCommand : PSCmdlet {",
+            "public sealed partial class CreateSampleCalendar : PSCmdlet {\n            [Parameter, Alias(\"Calendar\")] public System.Collections.Hashtable? current { get; set; }", StringComparison.Ordinal);
+        Assert.Contains("class CreateSampleCalendar", module, StringComparison.Ordinal);
+
+        Compile(module);
+    }
+
     private static PowerShell Script(string module, string script) {
         PowerShell powerShell = PowerShell.Create();
         powerShell.AddCommand("Import-Module").AddParameter("Assembly", Compile(module)).Invoke();

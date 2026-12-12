@@ -206,7 +206,8 @@ namespace PowerForge.Generators.Cmdlets {
             // How ApplyParameters copies a parameter the cmdlet declares, or null when its type does not fit the property.
             private string? Reuse(IPropertySymbol declared, IPropertySymbol property, ITypeSymbol? item, INamedTypeSymbol? settings, string name) {
                 string member = "model." + Escape(property.Name);
-                string value = Escape(declared.Name);
+                // Qualified, so a parameter named like a local of the generated code, such as current, stays the parameter.
+                string value = "this." + Escape(declared.Name);
                 if (item != null) {
                     if (declared.Type is IArrayTypeSymbol array && _compilation.ClassifyConversion(array.ElementType, item).IsImplicit) {
                         string itemType = item.ToDisplayString(Format);
