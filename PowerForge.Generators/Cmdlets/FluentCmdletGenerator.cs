@@ -67,6 +67,8 @@ namespace PowerForge.Generators.Cmdlets {
             private readonly StringBuilder _apply = new StringBuilder();
             private readonly StringBuilder _helpers = new StringBuilder();
             private readonly Dictionary<INamedTypeSymbol, string> _helpersByType = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);
+            private readonly Dictionary<INamedTypeSymbol, string> _constructorsByType = new Dictionary<INamedTypeSymbol, string>(SymbolEqualityComparer.Default);
+            private string? _map;
             private readonly HashSet<string> _helperNames = new HashSet<string>(StringComparer.Ordinal);
             private readonly HashSet<string> _parameterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             private readonly AttributeData _attribute;
@@ -215,7 +217,7 @@ namespace PowerForge.Generators.Cmdlets {
                 INamedTypeSymbol? dictionary = _compilation.GetTypeByMetadataName("System.Collections.IDictionary");
                 if (settings != null && dictionary != null && _compilation.ClassifyConversion(declared.Type, dictionary).IsImplicit) {
                     return IsSettable(property)
-                        ? "                " + member + " = " + Configure(settings) + "(" + member + Create(property, settings) + ", " + value + ", \"" + name + "\");\n"
+                        ? "                " + member + " = " + Apply(settings, member, value, "\"" + name + "\"") + ";\n"
                         : "                " + Configure(settings) + "(" + member + " ?? throw new global::System.InvalidOperationException(\"" + property.Name + " is not set.\"), " + value + ", \"" + name + "\");\n";
                 }
                 if (!IsSettable(property)) {
@@ -280,11 +282,11 @@ namespace PowerForge.Generators.Cmdlets {
                     if (item != null) {
                         string itemType = item.ToDisplayString(Format);
                         statement = Ensure(property, member, itemType).Replace("                ", "                        ")
-                            + "                        foreach (" + itemType + " item in " + Automation + "LanguagePrimitives.ConvertTo<" + itemType + "[]>(entry.Value)) { ((global::System.Collections.Generic.ICollection<" + itemType + ">)" + member + ").Add(item); }\n";
+                            + "                        foreach (" + itemType + " item in " + Items(item, "entry.Value", "path + \"." + key + "\"") + ") { ((global::System.Collections.Generic.ICollection<" + itemType + ">)" + member + ").Add(item); }\n";
                     } else if (nested != null) {
                         statement = SettingsValue(property, nested, member, "entry.Value", "path + \"." + key + "\"", "                        ");
                     } else if (IsSettable(property)) {
-                        statement = "                        " + member + " = " + Automation + "LanguagePrimitives.ConvertTo<" + property.Type.ToDisplayString(Format) + ">(entry.Value);\n";
+                        statement = "                        " + member + " = " + Value(property.Type, "entry.Value", "path + \"." + key + "\"") + ";\n";
                     } else {
                         continue;
                     }
@@ -317,7 +319,7 @@ namespace PowerForge.Generators.Cmdlets {
             private string SettingsValue(IPropertySymbol property, INamedTypeSymbol settings, string member, string value, string path, string indent) {
                 string type = settings.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(Format);
                 string configure = IsSettable(property)
-                    ? member + " = " + Configure(settings) + "(" + member + Create(property, settings) + ", map, " + path + ");"
+                    ? member + " = " + Apply(settings, member, "map", path) + ";"
                     : Configure(settings) + "(" + member + " ?? throw new global::System.InvalidOperationException(\"" + property.Name + " is not set.\"), map, " + path + ");";
                 string assign = IsSettable(property)
                     ? member + " = typed;"
@@ -329,6 +331,107 @@ namespace PowerForge.Generators.Cmdlets {
                     + indent + "    else { throw new global::System.ArgumentException(\"-\" + " + path + " + \" takes " + (IsSettable(property) ? "a " + settings.Name + " or a hashtable of its properties" : "a hashtable of " + settings.Name + " properties") + ".\"); }\n"
                     + indent + "}\n";
             }
+
+            // Applies the hashtable to the current settings object, or to a new one when the property is unset.
+            private string Apply(INamedTypeSymbol settings, string member, string map, string path) {
+                string type = settings.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(Format);
+                if (Creatable(settings) || Constructors(settings).Count == 0) {
+                    string unset = Creatable(settings) ? "new " + type + "()" : "throw new global::System.InvalidOperationException(\"-\" + " + path + " + \" is not set.\")";
+                    return Configure(settings) + "(" + member + " ?? " + unset + ", " + map + ", " + path + ")";
+                }
+                return member + " is " + type + " current ? " + Configure(settings) + "(current, " + map + ", " + path + ") : " + Construct(settings) + "(" + map + ", " + path + ")";
+            }
+
+            // A hashtable value converted with PowerShell's own rules, or built from a nested hashtable when its type is one of the model's.
+            private string Value(ITypeSymbol type, string value, string path) {
+                string converted = Automation + "LanguagePrimitives.ConvertTo<" + type.ToDisplayString(Format) + ">(" + value + ")";
+                return Buildable(type) is INamedTypeSymbol built
+                    ? "(" + Map() + "(" + value + ") != null ? " + Construct(built) + "(" + Map() + "(" + value + "), " + path + ") : " + converted + ")"
+                    : converted;
+            }
+
+            // Generates (once) the method that returns a value as a hashtable, or null when it is something else.
+            private string Map() {
+                if (_map == null) {
+                    for (_map = "SettingsMap"; !_helperNames.Add(_map); _map += "2") { }
+                    _helpers.Append("        private static global::System.Collections.IDictionary ").Append(_map).Append("(object value) =>\n            (value is ")
+                        .Append(Automation).Append("PSObject wrapped ? wrapped.BaseObject : value) as global::System.Collections.IDictionary;\n\n");
+                }
+                return _map;
+            }
+
+            // An array of hashtable values, each converted like a single one.
+            private string Items(ITypeSymbol item, string value, string path) {
+                string type = item.ToDisplayString(Format);
+                return Buildable(item) == null
+                    ? Automation + "LanguagePrimitives.ConvertTo<" + type + "[]>(" + value + ")"
+                    : "global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Select(" + Automation + "LanguagePrimitives.ConvertTo<object[]>(" + value + ") ?? new object[0], (element, index) => "
+                        + Value(item, "element", path + " + \"[\" + index + \"]\"") + "))";
+            }
+
+            // A public class of the model's assembly that a hashtable can create.
+            private INamedTypeSymbol? Buildable(ITypeSymbol type) =>
+                type is INamedTypeSymbol { TypeKind: TypeKind.Class, SpecialType: SpecialType.None, IsAbstract: false, DeclaredAccessibility: Accessibility.Public } named
+                    && SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _model.ContainingAssembly)
+                    && (Creatable(named) ? IsSettings(named) : Constructors(named).Count > 0)
+                    ? (INamedTypeSymbol)named.WithNullableAnnotation(NullableAnnotation.NotAnnotated) : null;
+
+            // The public constructors whose arguments a hashtable can hold, widest first.
+            private List<IMethodSymbol> Constructors(INamedTypeSymbol type) =>
+                type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public && !type.IsAbstract && c.Parameters.Any(Required) && SetsRequiredMembers(c, type)
+                    && c.Parameters.All(p => p.RefKind == RefKind.None && p.Type.TypeKind != TypeKind.Delegate && p.Type.TypeKind != TypeKind.Pointer && !p.Type.IsRefLikeType)
+                    && !(c.Parameters.Length == 1 && SymbolEqualityComparer.Default.Equals(c.Parameters[0].Type, type)))
+                    .OrderByDescending(c => c.Parameters.Count(Required)).ThenByDescending(c => c.Parameters.Length).ToList();
+
+            private static bool Required(IParameterSymbol parameter) => !parameter.HasExplicitDefaultValue && !parameter.IsParams;
+
+            // Generates (once per type) the method that creates an object from a hashtable, and returns its name. Keys named like
+            // the arguments of a constructor go to it, and the rest are set as properties.
+            private string Construct(INamedTypeSymbol settings) {
+                settings = (INamedTypeSymbol)settings.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+                if (_constructorsByType.TryGetValue(settings, out string? existing)) {
+                    return existing;
+                }
+                string configure = Configure(settings);
+                // A type that holds its own type, such as a node with children, was generated while its properties were.
+                if (_constructorsByType.TryGetValue(settings, out existing)) {
+                    return existing;
+                }
+                string method = "Create" + configure.Substring("Configure".Length);
+                _constructorsByType[settings] = method;
+                string type = settings.ToDisplayString(Format);
+                StringBuilder body = new StringBuilder();
+                if (Creatable(settings)) {
+                    body.Append("            return ").Append(configure).Append("(new ").Append(type).Append("(), values, path);\n");
+                } else {
+                    body.Append("            global::System.Collections.Generic.Dictionary<string, object> keys = new global::System.Collections.Generic.Dictionary<string, object>(global::System.StringComparer.OrdinalIgnoreCase);\n")
+                        .Append("            foreach (global::System.Collections.DictionaryEntry entry in values) {\n")
+                        .Append("                keys[global::System.Convert.ToString(entry.Key, global::System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty] = entry.Value;\n            }\n");
+                    List<string> needs = new List<string>();
+                    foreach (IMethodSymbol constructor in Constructors(settings)) {
+                        needs.Insert(0, string.Join(" and ", constructor.Parameters.Where(Required).Select(Key)));
+                        List<string> arguments = constructor.Parameters.Select(parameter => {
+                            string value = "keys[\"" + parameter.Name + "\"]";
+                            string path = "path + \"." + Key(parameter) + "\"";
+                            string typed = "(" + parameter.Type.ToDisplayString(Format) + ")" + (Sequence(parameter.Type) is ITypeSymbol item ? Items(item, value, path) : Value(parameter.Type, value, path));
+                            return Required(parameter) ? typed : "keys.ContainsKey(\"" + parameter.Name + "\") ? " + typed + " : " + Default(parameter);
+                        }).ToList();
+                        body.Append("            if (").Append(string.Join(" && ", constructor.Parameters.Where(Required).Select(p => "keys.ContainsKey(\"" + p.Name + "\")"))).Append(") {\n")
+                            .Append("                ").Append(type).Append(" created = new ").Append(type).Append('(').Append(string.Join(", ", arguments)).Append(");\n");
+                        foreach (IParameterSymbol parameter in constructor.Parameters) {
+                            body.Append("                keys.Remove(\"").Append(parameter.Name).Append("\");\n");
+                        }
+                        body.Append("                return ").Append(configure).Append("(created, keys, path);\n            }\n");
+                    }
+                    body.Append("            throw new global::System.ArgumentException(\"-\" + path + \" needs ").Append(string.Join(", or ", needs.Distinct())).Append(".\");\n");
+                }
+                _helpers.Append("        // Creates a ").Append(settings.Name).Append(" from a hashtable of its constructor arguments and properties, in any case.\n")
+                    .Append("        private static ").Append(type).Append(' ').Append(method).Append("(global::System.Collections.IDictionary values, string path) {\n")
+                    .Append(body).Append("        }\n\n");
+                return method;
+            }
+
+            private static string Key(IParameterSymbol parameter) => char.ToUpperInvariant(parameter.Name[0]) + parameter.Name.Substring(1);
 
             // The constructor (Constructor = true) or static method (Method = "Name") whose parameters the cmdlet takes; false after an error.
             private bool Factory(out IMethodSymbol? factory) {
@@ -375,9 +478,11 @@ namespace PowerForge.Generators.Cmdlets {
                 BaseTypes(_cmdlet).Skip(1).Select(type => type.GetMembers("NewModel").OfType<IMethodSymbol>().FirstOrDefault(method => method.Parameters.Length == 0 && !method.IsGenericMethod))
                     .FirstOrDefault(method => method != null);
 
-            private bool SetsRequiredMembers(IMethodSymbol constructor) =>
+            private bool SetsRequiredMembers(IMethodSymbol constructor) => SetsRequiredMembers(constructor, _model);
+
+            private static bool SetsRequiredMembers(IMethodSymbol constructor, INamedTypeSymbol type) =>
                 constructor.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute")
-                || !BaseTypes(_model).SelectMany(type => type.GetMembers()).Any(member => member is IPropertySymbol { IsRequired: true } || member is IFieldSymbol { IsRequired: true });
+                || !BaseTypes(type).SelectMany(t => t.GetMembers()).Any(member => member is IPropertySymbol { IsRequired: true } || member is IFieldSymbol { IsRequired: true });
 
             // A model from a referenced assembly must come with its XML documentation, or every parameter loses its help.
             private bool Documented(IMethodSymbol? factory) {
@@ -585,12 +690,6 @@ namespace PowerForge.Generators.Cmdlets {
                 type.TypeKind == TypeKind.Class && type.SpecialType == SpecialType.None && !type.IsAbstract && type.DeclaredAccessibility == Accessibility.Public
                 && SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _model.ContainingAssembly)
                 && Properties(type).Any(p => p.Type.TypeKind != TypeKind.Delegate && (IsSettable(p) || IsReadable(p) && CollectionItem(p.Type) != null));
-
-            // ", new T()" when an unset settings object can be created; otherwise "" (and a null target fails in the helper).
-            private static string Create(IPropertySymbol property, INamedTypeSymbol settings) =>
-                IsSettable(property) && Creatable(settings)
-                    ? " ?? new " + settings.ToDisplayString(Format) + "()"
-                    : " ?? throw new global::System.InvalidOperationException(\"" + property.Name + " is not set.\")";
 
             private static string Ensure(IPropertySymbol property, string member, string itemType) {
                 string definition = property.Type.OriginalDefinition.ToDisplayString();

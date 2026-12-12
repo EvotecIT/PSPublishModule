@@ -203,6 +203,93 @@ public sealed class FluentCmdletGeneratorTests {
         Compile(module);
     }
 
+    private const string Planner = """
+        using System.Collections.Generic;
+        using System.Management.Automation;
+        using PowerForge.Fluent;
+
+        namespace Sample {
+            public sealed class Grid {
+                public Calendar? Calendar { get; set; }
+            }
+
+            public sealed class Calendar {
+                public Calendar(string start) { Start = start; }
+                public Calendar(string id, IReadOnlyList<string> events, int days = 7) { Start = id + ":" + string.Join("+", events) + ":" + days; }
+
+                public string Start { get; }
+                public string? End { get; set; }
+                public Span? Span { get; set; }
+                public List<Lane> Lanes { get; } = new();
+            }
+
+            // Nothing to set after construction.
+            public sealed class Span {
+                public Span(int count, Unit unit) { Count = count; Unit = unit; }
+                public int Count { get; }
+                public Unit Unit { get; }
+            }
+
+            public enum Unit { Day, Week }
+
+            public sealed class Lane {
+                public Lane(string label) { Label = label; }
+                public string Label { get; }
+                public int Limit { get; set; }
+                public List<Lane> Parts { get; } = new List<Lane>();
+            }
+
+            [FluentCmdlet(typeof(Grid))]
+            [Cmdlet(VerbsCommon.New, "Grid")]
+            public sealed partial class NewGridCommand : PSCmdlet {
+                protected override void ProcessRecord() {
+                    Grid grid = new Grid();
+                    ApplyParameters(grid);
+                    WriteObject(grid);
+                }
+            }
+        }
+        """;
+
+    [Fact]
+    public void HashtablesCreateSettingsWhoseConstructorsTakeArguments() {
+        using PowerShell powerShell = Script(Planner, """
+            New-Grid -Calendar @{ start = 'Starts'; End = 'Ends'; Span = @{ Count = '9'; Unit = 'week' }; Lanes = @{ Label = 'To do' }, @{ Label = 'Doing'; Limit = 3; Parts = @{ Label = 'Review' } } }
+            New-Grid -Calendar @{ Id = 'team'; Events = 'a', 'b' }
+            """);
+
+        Collection<PSObject> grids = powerShell.Invoke();
+
+        Assert.Empty(powerShell.Streams.Error);
+        dynamic calendar = ((dynamic)grids[0].BaseObject).Calendar;
+        Assert.Equal("Starts", (string)calendar.Start);
+        Assert.Equal("Ends", (string)calendar.End);
+        Assert.Equal(9, (int)calendar.Span.Count);
+        Assert.Equal("Week", calendar.Span.Unit.ToString());
+        Assert.Equal("To do:0,Doing:3", string.Join(",", ((IEnumerable<object>)calendar.Lanes).Select(lane => ((dynamic)lane).Label + ":" + ((dynamic)lane).Limit)));
+        Assert.Equal("Review", (string)calendar.Lanes[1].Parts[0].Label);
+        Assert.Equal("team:a+b:7", (string)((dynamic)grids[1].BaseObject).Calendar.Start);
+    }
+
+    [Theory]
+    [InlineData("@{ End = 'Ends' }", "-Calendar needs Start, or Id and Events.")]
+    [InlineData("@{ Start = 'Starts'; Lanes = @{ Label = 'To do' }, @{ Limit = 3 } }", "-Calendar.Lanes[1] needs Label.")]
+    [InlineData("@{ Start = 'Starts'; Finish = 'Ends' }", "-Calendar has no key 'Finish'. Valid keys: End, Span, Lanes.")]
+    public void HashtablesThatCannotCreateSettingsNameTheKey(string calendar, string message) {
+        using PowerShell powerShell = Script(Planner, "New-Grid -Calendar " + calendar);
+
+        powerShell.Invoke();
+
+        Assert.Equal(message, Assert.Single(powerShell.Streams.Error).Exception.Message);
+    }
+
+    private static PowerShell Script(string module, string script) {
+        PowerShell powerShell = PowerShell.Create();
+        powerShell.AddCommand("Import-Module").AddParameter("Assembly", Compile(module)).Invoke();
+        powerShell.Commands.Clear();
+        return powerShell.AddScript(script);
+    }
+
     private static Assembly Compile(string source) {
         (Compilation compilation, ImmutableArray<Diagnostic> diagnostics) = Run(source);
         Assert.Empty(diagnostics);
