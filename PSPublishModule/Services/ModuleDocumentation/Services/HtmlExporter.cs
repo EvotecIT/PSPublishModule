@@ -242,11 +242,15 @@ internal sealed partial class HtmlExporter
                                     catch { }
                                 }
 
-                                // The page opens on its first tab, so the history and the license go last.
+                                // The page opens on its first tab: the readme or introduction, otherwise the commands. History and license go last.
+                                bool IsOpening(DocumentItem it)
+                                    => MakeShortTabTitle(it) is var title && (title.Contains("README") || title.Contains("Introduction"));
                                 bool IsReference(DocumentItem it)
                                     => BaseLabel(it.Title ?? string.Empty, it.FileName) is "CHANGELOG" or "LICENSE";
-                                foreach (var it in selected.Where(it => !IsReference(it))) AddDocumentTab(it);
-                                AddCommandsTab(tabs, module, commandHelp, log);
+                                foreach (var it in selected.Where(IsOpening)) AddDocumentTab(it);
+                                if (!selected.Any(IsOpening)) AddCommandsTab(tabs, module, commandHelp, log);
+                                foreach (var it in selected.Where(it => !IsOpening(it) && !IsReference(it))) AddDocumentTab(it);
+                                if (selected.Any(IsOpening)) AddCommandsTab(tabs, module, commandHelp, log);
 
                                 // Scripts group (nested tabs)
                                 var scripts = list.Where(x => string.Equals(x.Kind, "SCRIPT", System.StringComparison.OrdinalIgnoreCase)).ToList();

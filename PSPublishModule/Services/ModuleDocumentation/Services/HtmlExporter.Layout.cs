@@ -238,12 +238,15 @@ internal sealed partial class HtmlExporter
     }
 
     // External help files need capitalized section names; on the page they read better in sentence case.
+    // A fenced block matches as a whole first, so example code is left as written.
     private static readonly Regex HelpHeading = new(
-        @"^(?<start>## (?=(?:SYNOPSIS|SYNTAX|DESCRIPTION|EXAMPLES|PARAMETERS|INPUTS|OUTPUTS|RELATED LINKS|NOTES)\r?$)[A-Z]|### E(?=XAMPLE \d+\r?$))(?<rest>[^\r\n]*)",
+        @"^ {0,3}(?<fence>`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\k<fence>[`~]*[ \t]*\r?$|\z)|^(?<start>## (?=(?:SYNOPSIS|SYNTAX|DESCRIPTION|EXAMPLES|PARAMETERS|INPUTS|OUTPUTS|RELATED LINKS|NOTES)\r?$)[A-Z]|### E(?=XAMPLE \d+\r?$))(?<rest>[^\r\n]*)",
         RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
     private static string UseSentenceCaseHeadings(string markdown)
-        => HelpHeading.Replace(markdown, static match => match.Groups["start"].Value + match.Groups["rest"].Value.ToLowerInvariant());
+        => HelpHeading.Replace(markdown, static match => match.Groups["fence"].Success
+            ? match.Value
+            : match.Groups["start"].Value + match.Groups["rest"].Value.ToLowerInvariant());
 
     private static void ConfigureNestedTabs(TablerTabs tabs, string navWidth = "18rem", string navMaxHeight = "70vh")
     {

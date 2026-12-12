@@ -134,6 +134,10 @@ public sealed partial class InstallModuleDocumentationCommand : PSCmdlet
 
         if (value is PSObject pso)
         {
+            // Manifest values arrive wrapped. Only custom objects keep their data in properties.
+            if (pso.BaseObject is not PSCustomObject)
+                return ConvertPowerShellValue(pso.BaseObject);
+
             var dictionary = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
             foreach (var property in pso.Properties)
             {
@@ -143,10 +147,7 @@ public sealed partial class InstallModuleDocumentationCommand : PSCmdlet
                 dictionary[property.Name] = ConvertPowerShellValue(property.Value);
             }
 
-            if (dictionary.Count > 0)
-                return dictionary;
-
-            return ConvertPowerShellValue(pso.BaseObject);
+            return dictionary;
         }
 
         if (value is string)

@@ -23,8 +23,9 @@ internal static class ModuleManifestLocator
             return candidates.FirstOrDefault();
 
         var folder = new DirectoryInfo(moduleBase);
-        // Installed modules usually sit in <Name>\<Version>, so the parent folder carries the name.
-        var names = new[] { moduleName, folder.Name, folder.Parent?.Name };
+        // Installed modules usually sit in <Name>\<Version>, where the parent folder carries the name.
+        var folderName = Version.TryParse(folder.Name.Split('-')[0], out _) ? folder.Parent?.Name : folder.Name;
+        var names = new[] { moduleName, folderName };
         foreach (var name in names.Where(static name => !string.IsNullOrWhiteSpace(name)))
         {
             var named = candidates.FirstOrDefault(path =>

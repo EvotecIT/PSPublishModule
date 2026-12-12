@@ -315,6 +315,7 @@ public class HtmlExporterMarkdownTests
         var items = new[]
         {
             new DocumentItem { Title = "LICENSE", Kind = "FILE", Source = "Local", FileName = "LICENSE", Content = "License text" },
+            new DocumentItem { Title = "Links", Kind = "FILE", Content = "# Links\n- https://example.org" },
             new DocumentItem { Title = "about_ugit", Kind = "ABOUT", Source = "Local", Content = "About text" }
         };
         var help = new[]
@@ -323,7 +324,7 @@ public class HtmlExporterMarkdownTests
             {
                 Command = "Get-Demo",
                 Structured = true,
-                Help = "# Get-Demo\n## SYNOPSIS\nGets NOTES.\n## RELATED LINKS\n### EXAMPLE 1\nText"
+                Help = "# Get-Demo\n## SYNOPSIS\nGets NOTES.\n## RELATED LINKS\n### EXAMPLE 1\n```powershell\n@'\n## SYNOPSIS\n'@\n```\n## NOTES\nText"
             }
         };
         var outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
@@ -339,11 +340,14 @@ public class HtmlExporterMarkdownTests
                 Assert.True(index >= 0, "Missing tab: " + title);
                 return index;
             }
+            Assert.True(Tab("Commands") < Tab("Links"));
             Assert.True(Tab("Commands") < Tab("About"));
             Assert.True(Tab("About") < Tab("LICENSE"));
             Assert.Contains(">Synopsis</h3>", html, StringComparison.Ordinal);
             Assert.Contains(">Related links</h3>", html, StringComparison.Ordinal);
             Assert.Contains(">Example 1</h4>", html, StringComparison.Ordinal);
+            Assert.Contains(">Notes</h3>", html, StringComparison.Ordinal);
+            Assert.Contains("## SYNOPSIS", html, StringComparison.Ordinal);
             Assert.Contains("Gets NOTES.", html, StringComparison.Ordinal);
         }
         finally
