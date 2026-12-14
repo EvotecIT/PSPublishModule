@@ -1,3 +1,5 @@
+using System.Management.Automation.Language;
+
 namespace PowerForge.Tests;
 
 public sealed partial class PowerShellCompilationArtifactBuilderTests
@@ -103,6 +105,30 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             new[] { folder.FullName, fixture.RootPath }, failures.Add).ToArray();
         Assert.IsType<DirectoryNotFoundException>(Assert.Single(failures));
         Assert.Contains(entries, entry => entry.Name == Path.GetFileName(fixture.ScriptPath));
+    }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("$OFS = ','", false)]
+    [InlineData("$script:ofs = ','", false)]
+    [InlineData("$global:OFS = ','", false)]
+    public void StrictFileHash_ChecksInheritedFieldSeparators(string preference, bool eligible)
+    {
+        var root = Parser.ParseInput($$"""
+            {{preference}}
+            function Read-Digests {
+                try {
+                    if (!(Test-Path '*.bin' -PathType Leaf)) { throw 'missing' }
+                    $r = Get-FileHash '*.bin'
+                    "$($r.Hash)"
+                } catch { exit 1 }
+            }
+            Read-Digests
+            """, out _, out var errors);
+        Assert.Empty(errors);
+        var hash = Assert.IsType<CommandAst>(root.Find(
+            node => node is CommandAst command && command.GetCommandName() == "Get-FileHash", true));
+        Assert.Equal(eligible, PowerShellStrictFileCommandPolicy.TryGetFileHash(hash, null, out _, out _, out _));
     }
 
     [Theory]

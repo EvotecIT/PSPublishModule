@@ -43,19 +43,23 @@ internal static partial class PowerShellStrictFileCommandPolicy
         // where PowerShell joins those values with the default field separator.
         Ast scope = block;
         while (scope.Parent is not null && scope is not ScriptBlockAst) scope = scope.Parent;
-        // The standalone reader implements Continue only. A caller or parent
-        // scope can also set a preference inherited by the current function.
+        // The reader assumes Continue and a space separator. Both preferences
+        // can be inherited from a parent scope outside this function.
         Ast root = scope;
         while (root.Parent is not null) root = root.Parent;
-        if (root.Find(static node => node is VariableExpressionAst variable &&
-                (variable.VariablePath.UserPath.Equals("ErrorActionPreference", StringComparison.OrdinalIgnoreCase) ||
-                 variable.VariablePath.UserPath.EndsWith(":ErrorActionPreference", StringComparison.OrdinalIgnoreCase)), true) is not null)
+        if (root.Find(static node =>
+            {
+                if (node is not VariableExpressionAst variable) return false;
+                var name = variable.VariablePath.UserPath;
+                var unqualified = name.Substring(name.LastIndexOf(':') + 1);
+                return unqualified.Equals("OFS", StringComparison.OrdinalIgnoreCase) ||
+                    unqualified.Equals("ErrorActionPreference", StringComparison.OrdinalIgnoreCase);
+            }, true) is not null)
             return false;
         var observed = false;
         foreach (VariableExpressionAst variable in scope.FindAll(static item => item is VariableExpressionAst, true))
         {
             if (ReferenceEquals(variable, target)) continue;
-            if (variable.VariablePath.UserPath.Equals("OFS", StringComparison.OrdinalIgnoreCase)) return false;
             if (!variable.VariablePath.UserPath.Equals(target.VariablePath.UserPath, StringComparison.OrdinalIgnoreCase)) continue;
             if (variable.Extent.StartOffset < assignment.Extent.EndOffset ||
                 variable.Parent is not MemberExpressionAst { Static: false, Member: StringConstantExpressionAst key } member ||
