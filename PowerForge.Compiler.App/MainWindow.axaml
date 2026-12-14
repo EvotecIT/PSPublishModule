@@ -164,7 +164,7 @@
       <Setter Property="FontSize" Value="14" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="MinHeight" Value="38" />
-      <Setter Property="Padding" Value="0,0,22,0" />
+      <Setter Property="Padding" Value="0,0,12,0" />
     </Style>
 
     <Style Selector="TextBlock.console">
@@ -184,7 +184,7 @@
     <Border Grid.Row="0" Background="{StaticResource PfConsole}" Padding="32,44,32,22">
       <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
         <StackPanel Spacing="4" VerticalAlignment="Center">
-          <TextBlock Text="Turn PowerShell into an executable" FontSize="26" FontWeight="SemiBold"
+          <TextBlock Text="Compile a PowerShell script or module" FontSize="26" FontWeight="SemiBold"
                      FontFamily="Segoe UI Variable Display, Segoe UI, Inter, sans-serif"
                      Foreground="{StaticResource PfConsoleText}" IsVisible="{Binding !HasInput}" />
           <TextBlock Text="{Binding InputName}" FontSize="26" FontWeight="SemiBold"
@@ -249,6 +249,9 @@
               <StackPanel Spacing="4" Margin="0,0,0,8">
                 <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding Fix}" IsVisible="{Binding HasFix}" TextWrapping="Wrap" Classes="muted" />
+                <Expander IsVisible="{Binding HasDetails}" Header="{Binding DetailsLabel}" HorizontalAlignment="Stretch">
+                  <SelectableTextBlock Text="{Binding Details}" TextWrapping="Wrap" FontSize="12" />
+                </Expander>
               </StackPanel>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
@@ -386,6 +389,14 @@
                 <TextBlock Classes="muted" Text="Nothing to fix in this mode." IsVisible="{Binding !HasDiagnostics}" Margin="0,6" />
                 <ScrollViewer>
                   <StackPanel Spacing="8">
+                    <Border Background="{DynamicResource PfSurface}" CornerRadius="8" Padding="12" Margin="0,0,10,8"
+                            IsVisible="{Binding CanUseWholeFolder}">
+                      <StackPanel Spacing="6">
+                        <TextBlock Text="Hybrid passed with the whole folder" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="Your selection is unchanged. Check which extra files would ship before compiling." />
+                        <Button Classes="link" Content="Review file settings…" Click="OnOpenDetails" IsEnabled="{Binding !IsBusy}" />
+                      </StackPanel>
+                    </Border>
                     <Button Classes="link" Content="Download the .NET SDK" Click="OnOpenSdkDownloads"
                             IsVisible="{Binding NeedsSdkSetup}" />
                     <ItemsControl ItemsSource="{Binding Diagnostics}">
@@ -396,11 +407,14 @@
                           <StackPanel Grid.Column="2" Spacing="3">
                             <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
                             <TextBlock Classes="muted" Text="{Binding Fix}" IsVisible="{Binding HasFix}" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Spacing="14">
-                              <TextBlock Classes="muted" Text="{Binding SeverityText}" FontSize="12" FontWeight="SemiBold" />
-                              <TextBlock Classes="mono muted" Text="{Binding Location}" FontSize="12" IsVisible="{Binding HasLocation}" />
-                              <TextBlock Classes="muted" Text="{Binding Code}" FontSize="12" />
-                            </StackPanel>
+                            <Expander IsVisible="{Binding HasDetails}" Header="{Binding DetailsLabel}" HorizontalAlignment="Stretch">
+                              <SelectableTextBlock Text="{Binding Details}" TextWrapping="Wrap" FontSize="12" />
+                            </Expander>
+                            <WrapPanel Orientation="Horizontal">
+                              <TextBlock Classes="muted" Margin="0,0,14,0" Text="{Binding SeverityText}" FontSize="12" FontWeight="SemiBold" />
+                              <TextBlock Classes="mono muted" Margin="0,0,14,0" TextWrapping="Wrap" Text="{Binding Location}" FontSize="12" IsVisible="{Binding HasLocation}" />
+                              <TextBlock Classes="muted" Text="{Binding Code}" FontSize="12" TextWrapping="Wrap" />
+                            </WrapPanel>
                           </StackPanel>
                         </Grid>
                       </DataTemplate>
@@ -435,7 +449,7 @@
               </Grid>
             </TabItem>
 
-            <TabItem Header="Build output" x:Name="OutputTab">
+            <TabItem Header="Output" x:Name="OutputTab">
               <Border Background="{StaticResource PfConsole}" CornerRadius="10" Padding="16,12">
                 <Grid>
                   <TextBlock Classes="console" Text="PS&gt; Compile to see the build here." Foreground="{StaticResource PfConsoleMuted}"
@@ -451,6 +465,33 @@
                   </ScrollViewer>
                 </Grid>
               </Border>
+            </TabItem>
+            <TabItem Header="Functions">
+              <Grid RowDefinitions="Auto,*">
+                <TextBox Text="{Binding UnitFilter}" PlaceholderText="Filter by function, file or execution route" Margin="0,0,6,8" />
+                <ScrollViewer Grid.Row="1">
+                  <StackPanel Spacing="6" Margin="0,0,12,0">
+                    <TextBlock Text="{Binding UnitSummary}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted" Text="{Binding Advice}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                    <ItemsControl ItemsSource="{Binding MatchingUnits}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="engine:UnitDecision">
+                          <Border BorderBrush="{DynamicResource PfStroke}" BorderThickness="0,1,0,0" Padding="0,12">
+                            <StackPanel Spacing="3">
+                              <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0" />
+                                <TextBlock Grid.Column="1" Classes="mixed" Text="{Binding Route}" FontWeight="SemiBold" />
+                              </Grid>
+                              <TextBlock Classes="mono muted" Text="{Binding Location}" FontSize="12" TextWrapping="Wrap" />
+                              <TextBlock Text="{Binding Details}" TextWrapping="Wrap" FontSize="13" />
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </ScrollViewer>
+              </Grid>
             </TabItem>
           </TabControl>
         </Grid>
@@ -474,6 +515,8 @@
 
               <StackPanel Spacing="10">
                 <TextBlock Classes="section" Text="Files to include" />
+                <TextBlock Classes="mixed" IsVisible="{Binding CanUseWholeFolder}" TextWrapping="Wrap"
+                           Text="Hybrid passed with the whole folder. Choose it below, then review the additional files before compiling." />
                 <RadioButton Classes="choice" GroupName="files" IsChecked="{Binding FilesLoadedOnly}">
                   <StackPanel>
                     <TextBlock Text="The script and the files it loads" />

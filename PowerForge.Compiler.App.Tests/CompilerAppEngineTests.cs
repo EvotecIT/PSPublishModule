@@ -176,6 +176,122 @@ public sealed class CompilerAppEngineTests : IDisposable
         Assert.All(result.Modes, static mode => Assert.DoesNotContain(mode.Dependencies, static dependency => dependency.Name == "Add.ps1"));
     }
 
+    [Fact]
+    public async Task DynamicModuleNeedsExplicitFileSelectionBeforeItCanBeReviewed()
+    {
+        Write("Dynamic.psm1", "foreach ($file in $script:Helpers) { . $file.FullName }");
+        var manifest = Write("Dynamic.psd1", "@{ RootModule = 'Dynamic.psm1'; ModuleVersion = '1.0.0' }");
+        var model = new MainWindowViewModel(new CompilerAppEngine());
+        await model.SetInputAsync(manifest);
+
+        Assert.True(model.CanUseWholeFolder);
+        Assert.True(model.FilesLoadedOnly);
+        Assert.False(model.CanCompile);
+        Assert.False(model.HasReview);
+        Assert.Equal(PowerShellCompilationMode.Hybrid, model.SelectedMode?.Mode);
+        Assert.Contains(model.Diagnostics, static item => item.IsError);
+
+        model.OpenDetails();
+        model.NewExclude = "images/**";
+        model.AddExclude();
+        Assert.False(model.CanUseWholeFolder);
+        model.ExcludePatterns.Clear();
+        Assert.True(model.CanUseWholeFolder);
+        model.FilesWholeFolder = true;
+        await model.CloseDetailsAsync();
+        Assert.False(model.CanUseWholeFolder);
+        Assert.True(model.CanCompile);
+        Assert.False(model.HasReview);
+        Assert.True(model.FilesWholeFolder);
+    }
+
+    [Fact]
+    public async Task StrictModuleExplainsHostRequirementAndSearchesPlannedFunctions()
+    {
+        var module = Write("Greetings.psm1", """
+            function Get-Greeting { param([string] $Name) "Hi $Name" }
+            function Get-Count { return 12 }
+            Export-ModuleMember -Function Get-Greeting, Get-Count
+            """);
+        var model = new MainWindowViewModel(new CompilerAppEngine());
+        await model.SetInputAsync(module);
+
+        model.SelectedMode = Assert.Single(model.Modes, static mode => mode.Mode == PowerShellCompilationMode.Strict);
+        Assert.True(model.CanCompile, string.Join(" ", model.Diagnostics.Select(static item => item.Message)));
+        Assert.Contains("PowerShell hosts", model.SelectedVerdict, StringComparison.Ordinal);
+        Assert.Contains("Import the binary module in PowerShell", MainWindowViewModel.DescribeOutcome(CompileOutcome.Native, 2, 0,
+            PowerShellCompilationArtifactKind.BinaryModule), StringComparison.Ordinal);
+        Assert.Contains("Static analysis", model.Advice, StringComparison.Ordinal);
+        model.UnitFilter = "get-GREET ";
+        var unit = Assert.Single(model.MatchingUnits);
+        Assert.Equal("Get-Greeting", unit.Name);
+        Assert.Contains("Greetings.psm1:1", unit.Location, StringComparison.OrdinalIgnoreCase);
+        model.UnitFilter = string.Empty;
+        Assert.Contains(model.MatchingUnits, static item => item.Name == "Get-Count");
+    }
+
+    [Fact]
+    public async Task HybridCountsAnEmittedFunctionWithPowerShellBindingOnlyOnce()
+    {
+        var script = Write("Report.psm1", """
+            function Get-Message {
+                [CmdletBinding()]
+                param([Parameter(ValueFromPipeline = $true)][string]$Name)
+                process { return $Name }
+            }
+            Export-ModuleMember -Function Get-Message
+            """);
+        var model = new MainWindowViewModel(new CompilerAppEngine());
+        await model.SetInputAsync(script);
+        var hybrid = Assert.Single(model.Modes, static mode => mode.Mode == PowerShellCompilationMode.Hybrid);
+
+        Assert.Equal(1, hybrid.Check.TypedUnits);
+        Assert.Equal(1, hybrid.Check.RuntimeUnits);
+        Assert.StartsWith("1 of 1", hybrid.OutcomeText, StringComparison.Ordinal);
+        model.SelectedMode = hybrid;
+        Assert.Contains("PowerShell", Assert.Single(model.MatchingUnits).Route, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GeneratedMethodsStillReportHostedCallsAndParameterBinding()
+    {
+        var function = new PowerShellCompilationUnitExplanation
+        {
+            Name = "Get-Message",
+            Kind = PowerShellCompilationUnitKind.Function,
+            Decision = PowerShellCompilationDecisionKind.Typed,
+            Emitted = true,
+            RuntimeCommandRegions = 2,
+            BoundaryCrossings = 2,
+            UsesNativeFunctionBinding = true
+        };
+
+        var decision = UnitDecision.From("Report.psm1", function);
+
+        Assert.Contains("PowerShell", decision.Route, StringComparison.Ordinal);
+        Assert.Contains(".NET", decision.Route, StringComparison.Ordinal);
+        Assert.Contains("parameter binding", decision.Details, StringComparison.Ordinal);
+        Assert.Contains("command regions: 2", decision.Details, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RepeatedDiagnosticsKeepTheirLocationsAndIndependentCauses()
+    {
+        var first = new CompileDiagnostic(CompileSeverity.Error, "UnsupportedOperator", "operator.questionquestion",
+            "Operator '-questionquestion' has no typed semantic binder for this target.", "A.ps1", 3, 5);
+        var groups = DiagnosticItemViewModel.Group(new[]
+        {
+            first, first with { FilePath = "B.ps1", Line = 15 }, first with { Message = "Different problem." }
+        }).ToArray();
+
+        Assert.Equal(2, groups.Length);
+        Assert.Contains("'??'", groups[0].Message, StringComparison.Ordinal);
+        Assert.Contains(first.Message, groups[0].Details, StringComparison.Ordinal);
+        Assert.Contains("A.ps1 (3,5)", groups[0].Details, StringComparison.Ordinal);
+        Assert.Contains("B.ps1 (15,5)", groups[0].Details, StringComparison.Ordinal);
+        Assert.Equal("Different problem.", groups[1].Message);
+    }
+
     private static string ExpectedHostRid =>
         (OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux") + "-" +
         System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();

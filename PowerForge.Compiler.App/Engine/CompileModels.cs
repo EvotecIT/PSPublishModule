@@ -14,7 +14,7 @@ public enum CompileSeverity
 /// <summary>What a mode would produce for the checked input.</summary>
 public enum CompileOutcome
 {
-    /// <summary>Everything reachable compiles to typed code; no PowerShell runtime needed.</summary>
+    /// <summary>Everything reachable compiles to typed code. Binary modules still require a PowerShell host.</summary>
     Native,
     /// <summary>Some functions compile to typed code, the rest run on the PowerShell runtime.</summary>
     Mixed,
@@ -84,7 +84,10 @@ public sealed record ModeCheck(
     int RuntimeUnits,
     int RejectedUnits,
     IReadOnlyList<CompileDiagnostic> Diagnostics,
-    IReadOnlyList<CompileDependency> Dependencies);
+    IReadOnlyList<CompileDependency> Dependencies)
+{
+    internal CompilationInsights Insights { get; init; } = CompilationInsights.Empty;
+}
 
 /// <summary>Everything a host shows before compiling.</summary>
 public sealed record CheckResult(
@@ -225,7 +228,10 @@ public sealed record CompileReviewResult(
     PowerShellCompilationReview? Review,
     IReadOnlyList<CompileDependency> Dependencies,
     IReadOnlyList<CompileDiagnostic> Diagnostics,
-    string? ModuleSourceDirectory = null);
+    string? ModuleSourceDirectory = null)
+{
+    internal CompilationInsights Insights { get; init; } = CompilationInsights.Empty;
+}
 
 /// <summary>What a build produced.</summary>
 public sealed record CompileResult(

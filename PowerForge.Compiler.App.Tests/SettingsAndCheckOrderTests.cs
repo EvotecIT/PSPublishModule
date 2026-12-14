@@ -81,6 +81,62 @@ public sealed class SettingsAndCheckOrderTests : IDisposable
     }
 
     [Fact]
+    public async Task ASlowAlternativeShowsTheOriginalProblemsAndCannotRecommendFilesForANewerInput()
+    {
+        var engine = new OrderedEngine();
+        var viewModel = new MainWindowViewModel(engine);
+        HoldBlockedModule(engine);
+
+        var first = viewModel.SetInputAsync("Module.psm1");
+        Assert.True(viewModel.IsChecking);
+        Assert.Equal("Unknown file", Assert.Single(viewModel.Diagnostics).Message);
+        Assert.False(viewModel.CanUseWholeFolder);
+        await viewModel.SetInputAsync("New.ps1");
+        var currentStatus = viewModel.StatusText;
+        engine.Alternative.SetResult(true);
+        await first;
+
+        Assert.Equal("New.ps1", viewModel.InputPath);
+        Assert.Equal(currentStatus, viewModel.StatusText);
+        Assert.False(viewModel.CanUseWholeFolder);
+        Assert.True(viewModel.CanCompile);
+    }
+
+    [Fact]
+    public async Task ChangingFileRulesDuringAnAlternativeCheckClearsThePendingStatus()
+    {
+        var engine = new OrderedEngine
+        {
+            Settings = new BuildSettings("Module.psproject.json", "Module.psm1", FileRules.Default, Array.Empty<SavedTarget>())
+        };
+        HoldBlockedModule(engine);
+        var viewModel = new MainWindowViewModel(engine);
+        viewModel.OpenDetails();
+        var opening = viewModel.OpenSettingsAsync("Module.psproject.json");
+        Assert.True(viewModel.IsChecking);
+        viewModel.FilesWholeFolder = true;
+        engine.Alternative.SetResult(true);
+        await opening;
+        viewModel.FilesLoadedOnly = true;
+        await viewModel.CloseDetailsAsync();
+
+        Assert.False(viewModel.IsChecking);
+        Assert.False(viewModel.CanUseWholeFolder);
+        Assert.Contains("file rules changed", viewModel.StatusText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Unknown file", Assert.Single(viewModel.Diagnostics).Message);
+    }
+
+    private static void HoldBlockedModule(OrderedEngine engine)
+    {
+        var original = engine.Hold("Module.psm1");
+        var mode = new ModeCheck(PowerShellCompilationMode.Hybrid, CompileOutcome.Blocked, 0, 0, 1,
+            new[] { new CompileDiagnostic(CompileSeverity.Error, "InputError", "", "Unknown file", "Module.psm1", 1, 1) },
+            Array.Empty<CompileDependency>());
+        original.SetResult(new CheckResult("Module.psm1", PowerShellCompilationArtifactKind.BinaryModule,
+            Array.Empty<string>(), new[] { mode }, null, Array.Empty<CompileDiagnostic>(), TimeSpan.Zero));
+    }
+
+    [Fact]
     public async Task ASavedTargetIsNotAppliedToADifferentScript()
     {
         var engine = new OrderedEngine
@@ -133,6 +189,11 @@ public sealed class SettingsAndCheckOrderTests : IDisposable
             return new CheckResult(path, PowerShellCompilationArtifactKind.Executable, new[] { path }, modes, recommended,
                 Array.Empty<CompileDiagnostic>(), TimeSpan.Zero);
         }
+
+        public TaskCompletionSource<bool> Alternative { get; } = new();
+
+        public Task<bool> CheckWholeFolderAsync(string inputPath, FileRules files, CancellationToken cancellationToken) =>
+            Alternative.Task;
 
         public Task<CheckResult> CheckAsync(string inputPath, FileRules files, CancellationToken cancellationToken,
             PowerShellCompilationArtifactKind? kind = null)

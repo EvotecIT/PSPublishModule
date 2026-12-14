@@ -8,6 +8,10 @@ dotnet run --project PowerForge.Compiler.App -- ./MyScript.ps1
 
 The path argument is optional. Drop a file on the window, use **Open**, or paste a path using **Open path**. Output goes to the `artifacts` folder next to the input unless you choose a different destination.
 
+**Functions** shows how the compiler plans to run each script body and function. Search by name, file or execution route. A .NET method can still call PowerShell or use PowerShell parameter binding. The list puts methods with the most planned crossings first. A loop can run the same call many times. Measure the same workload before comparing speeds. **Review dependencies** updates the list for the selected target.
+
+A Strict executable runs without PowerShell. A Strict binary module contains compiled cmdlets that PowerShell hosts. If the default file selection blocks every mode for a module, the app shows the original diagnostics while checking whether Hybrid can use the whole folder. You can stop this extra check. **Problems** shows the alternative only when it passes. Open **Review file settings**, select the whole folder and check the extra files in **Dependencies** before confirming the build.
+
 ## Build a desktop package
 
 Run this on the platform that will archive the app. Use the RID for that machine, for example `osx-arm64`, `win-x64`, or `linux-x64`.

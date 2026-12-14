@@ -6,10 +6,12 @@ namespace PowerForge.Compiler.App.ViewModels;
 public sealed class ModeCardViewModel : ObservableObject
 {
     private bool _isSelected;
+    private readonly PowerShellCompilationArtifactKind _kind;
 
     /// <summary>Creates a stop.</summary>
-    public ModeCardViewModel(ModeCheck check, bool isRecommended)
+    public ModeCardViewModel(ModeCheck check, bool isRecommended, PowerShellCompilationArtifactKind kind)
     {
+        _kind = kind;
         Check = check;
         IsRecommended = isRecommended;
     }
@@ -27,7 +29,11 @@ public sealed class ModeCardViewModel : ObservableObject
     public string OutcomeText => Check.Outcome switch
     {
         CompileOutcome.Native => "All compiled to .NET",
-        CompileOutcome.Mixed => $"{Check.TypedUnits} of {Check.TypedUnits + Check.RuntimeUnits} compiled to .NET",
+        // A generated method that calls PowerShell contributes to both compiler counters.
+        CompileOutcome.Mixed when Check.Insights.Units.Count > 0 =>
+            $"{Check.TypedUnits} of {Check.Insights.Units.Count} compiled to .NET",
+        CompileOutcome.Mixed => $"{Check.TypedUnits} compiled to .NET",
+        CompileOutcome.Packaged when _kind == PowerShellCompilationArtifactKind.Library => "No emitted methods",
         CompileOutcome.Packaged => "Runs on PowerShell",
         _ => ErrorCount == 1 ? "1 error" : $"{ErrorCount} errors"
     };
@@ -35,10 +41,22 @@ public sealed class ModeCardViewModel : ObservableObject
     /// <summary>One sentence describing what this mode would build.</summary>
     public string Verdict => Check.Outcome switch
     {
-        CompileOutcome.Native => $"{Title} compiles everything to .NET. The executable doesn't need PowerShell to run.",
-        CompileOutcome.Mixed => $"{Title} compiles {Check.TypedUnits} of {Check.TypedUnits + Check.RuntimeUnits} parts to .NET. The rest runs on the PowerShell runtime inside the executable.",
-        CompileOutcome.Packaged => $"{Title} packs the script with the PowerShell runtime. Nothing is compiled to .NET, but it runs anywhere PowerShell would.",
-        _ => $"{Title} can't build this yet. {(ErrorCount == 1 ? "One error blocks it" : $"{ErrorCount} errors block it")}; the problems list shows where."
+        CompileOutcome.Native when _kind == PowerShellCompilationArtifactKind.BinaryModule =>
+            "Strict compiles the cmdlets to .NET. PowerShell hosts the binary module.",
+        CompileOutcome.Native when _kind == PowerShellCompilationArtifactKind.Library =>
+            "Strict produces a .NET library of compiled methods.",
+        CompileOutcome.Native => "The Strict executable runs without PowerShell.",
+        CompileOutcome.Mixed when _kind == PowerShellCompilationArtifactKind.BinaryModule =>
+            "Hybrid compiles eligible functions to .NET. The importing PowerShell session hosts the module.",
+        CompileOutcome.Mixed when _kind == PowerShellCompilationArtifactKind.Library =>
+            "Hybrid produces a .NET library containing eligible methods. Check Functions for omissions.",
+        CompileOutcome.Mixed => "Hybrid compiles eligible code to .NET. The executable includes PowerShell for hosted operations.",
+        CompileOutcome.Packaged when _kind == PowerShellCompilationArtifactKind.BinaryModule =>
+            "This module runs in the importing PowerShell session. No complete function compiles to .NET.",
+        CompileOutcome.Packaged when _kind == PowerShellCompilationArtifactKind.Library =>
+            "No complete method was selected for .NET emission. Check Functions for details.",
+        CompileOutcome.Packaged => "The executable includes the script and the PowerShell runtime.",
+        _ => $"{Title} can’t build this input yet. See Problems for details."
     };
 
     /// <summary>What the mode does, in plain words.</summary>
@@ -84,7 +102,41 @@ public sealed class DiagnosticItemViewModel
     public CompileDiagnostic Diagnostic { get; }
 
     /// <summary>Message text.</summary>
-    public string Message => Diagnostic.Message;
+    public string Message => CompilerMessages.Describe(Diagnostic.Message);
+
+    /// <summary>Original compiler messages, with every affected location retained.</summary>
+    public string Details { get; private init; } = string.Empty;
+
+    /// <summary>Whether the group has additional evidence.</summary>
+    public bool HasDetails => Details.Length > 0;
+
+    /// <summary>Label for the original compiler evidence.</summary>
+    public string DetailsLabel { get; private init; } = "Compiler details";
+
+    internal static IEnumerable<DiagnosticItemViewModel> Group(IEnumerable<CompileDiagnostic> diagnostics)
+    {
+        // Only combine identical causes. A second finding on the same line may be independent.
+        foreach (var group in diagnostics.GroupBy(static d => (d.Severity, d.Code, d.FeatureId, d.Message, d.Fix))
+                     .OrderByDescending(static group => group.Key.Severity)
+                     .ThenBy(static group => group.Key.FeatureId == "semantic.lowering.missing")
+                     .ThenByDescending(static group => group.Count()))
+        {
+            var first = group.First();
+            var items = group.ToArray();
+            if (items.Length == 1 && CompilerMessages.Describe(first.Message) == first.Message)
+            {
+                yield return new DiagnosticItemViewModel(first);
+                continue;
+            }
+
+            var locations = items.Select(static item => $"{item.FilePath} ({item.Line},{item.Column})").Distinct();
+            yield return new DiagnosticItemViewModel(first)
+            {
+                Details = string.Join(Environment.NewLine, locations.Prepend(first.Message)),
+                DetailsLabel = items.Length == 1 ? "Compiler details" : $"Compiler details · {items.Length} occurrences"
+            };
+        }
+    }
 
     /// <summary>Suggested correction, when the compiler provides one.</summary>
     public string Fix => Diagnostic.Fix;

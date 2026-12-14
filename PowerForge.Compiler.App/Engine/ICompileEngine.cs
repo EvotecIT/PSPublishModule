@@ -9,6 +9,9 @@ public interface ICompileEngine
     Task<CheckResult> CheckAsync(string inputPath, FileRules files, CancellationToken cancellationToken,
         PowerShellCompilationArtifactKind? kind = null);
 
+    /// <summary>Tests a whole-folder Hybrid alternative without changing or approving the user's file rules.</summary>
+    Task<bool> CheckWholeFolderAsync(string inputPath, FileRules files, CancellationToken cancellationToken);
+
     /// <summary>Targets the engine can build for the given mode and input kind.</summary>
     IReadOnlyList<CompileTarget> GetTargets(PowerShellCompilationMode mode, PowerShellCompilationArtifactKind kind);
 

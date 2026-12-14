@@ -95,7 +95,14 @@ internal sealed partial class CompilerAppEngine : ICompileEngine
         }
 
         var input = checks.FirstOrDefault(static check => check.ArtifactKind.HasValue);
-        if (input is null)
+        // A failed loader can stop resolution before the compiler reports the artifact kind.
+        var module = (input?.ArtifactKind ?? kind) switch
+        {
+            PowerShellCompilationArtifactKind.BinaryModule => true,
+            null => Directory.Exists(fullPath) || Path.GetExtension(fullPath).ToLowerInvariant() is ".psm1" or ".psd1",
+            _ => false
+        };
+        if (input is null && !module)
         {
             var diagnostics = checks.SelectMany(static check => check.Diagnostics)
                 .Select(MapDiagnostic).Distinct().ToArray();
@@ -103,9 +110,15 @@ internal sealed partial class CompilerAppEngine : ICompileEngine
                 diagnostics, stopwatch.Elapsed);
         }
 
-        return new CheckResult(fullPath, input.ArtifactKind, input.SourceFiles, modes,
-            Recommend(modes), Array.Empty<CompileDiagnostic>(), stopwatch.Elapsed);
+        return new CheckResult(fullPath, input?.ArtifactKind ?? PowerShellCompilationArtifactKind.BinaryModule,
+            input?.SourceFiles ?? Array.Empty<string>(), modes, Recommend(modes), Array.Empty<CompileDiagnostic>(),
+            stopwatch.Elapsed);
     }
+
+    public Task<bool> CheckWholeFolderAsync(string inputPath, FileRules files, CancellationToken cancellationToken) =>
+        Task.Run(() => Compiler.Check(CreateRequest(inputPath, PowerShellCompilationMode.Hybrid,
+            files with { Mode = PowerShellCompilationResourceMode.CompleteModule },
+            kind: PowerShellCompilationArtifactKind.BinaryModule), cancellationToken).CanProceed, cancellationToken);
 
     private static ModeCheck MapModeCheck(PowerShellCompilationMode mode, PowerShellCompilationCheckResult check)
     {
@@ -115,7 +128,7 @@ internal sealed partial class CompilerAppEngine : ICompileEngine
             check.Explanation?.RuntimeFallbackUnits ?? 0,
             check.Explanation?.RejectedUnits ?? 0,
             check.Diagnostics.Select(MapDiagnostic).ToArray(),
-            MapDependencies(check.Dependencies, check.SourcePath));
+            MapDependencies(check.Dependencies, check.SourcePath)) { Insights = CompilationInsights.From(check) };
     }
 
     private static CompileReviewResult Review(CompileRequest request, CancellationToken cancellationToken)
@@ -131,7 +144,7 @@ internal sealed partial class CompilerAppEngine : ICompileEngine
             var diagnostics = check.Diagnostics.Concat(doctor?.Diagnostics ?? Array.Empty<PowerShellCompilationHostDiagnostic>())
                 .Select(MapDiagnostic).ToArray();
             return new CompileReviewResult(doctor is { Succeeded: true } ? check.ProposedReview : null, dependencies,
-                diagnostics, check.ModuleSourceDirectory);
+                diagnostics, check.ModuleSourceDirectory) { Insights = CompilationInsights.From(check) };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
