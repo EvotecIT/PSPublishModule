@@ -574,6 +574,8 @@ public sealed class PowerForgeInstallerDefinitionValidatorTests
     [InlineData("UpgradeSummaryWithoutFolderMemory", "RememberInstallFolder")]
     [InlineData("RememberedPassword", "cannot use Remember")]
     [InlineData("AuthoredInstallFolderValue", "already remembers")]
+    [InlineData("SavedValueOverwritesDirectory", "is reserved for the remembered value")]
+    [InlineData("QuietActionLogsHiddenTarget", "HideTarget")]
     public void Validate_RejectsUnsafeRememberedSettings(string scenario, string expectedMessage)
     {
         var definition = CreateValidDefinition();
@@ -604,6 +606,23 @@ public sealed class PowerForgeInstallerDefinitionValidatorTests
                     Name = "InstallFolder",
                     Value = "[INSTALLFOLDER]"
                 });
+                break;
+            case "SavedValueOverwritesDirectory":
+                // AppSearch would write the remembered data folder into the install directory on every upgrade.
+                definition.InstallDirectoryId = "DATA_SAVED";
+                definition.Inputs.Add(new PowerForgeInstallerInput
+                {
+                    Id = "DataFolder",
+                    PropertyName = "DATA",
+                    Kind = PowerForgeInstallerInputKind.FolderPath,
+                    Remember = true
+                });
+                break;
+            case "QuietActionLogsHiddenTarget":
+                // WixQuietExec logs the command line regardless of HideTarget, which would expose secrets in arguments.
+                var action = CreateExecutableAction("Configure");
+                action.Host = PowerForgeInstallerExecutableActionHost.Quiet;
+                definition.ExecutableActions.Add(action);
                 break;
         }
 

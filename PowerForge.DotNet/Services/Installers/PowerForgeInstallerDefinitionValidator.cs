@@ -219,6 +219,7 @@ internal static partial class PowerForgeInstallerDefinitionValidator
             Require(action.Condition, $"executable action '{action.Id}' Condition");
             Require(action.Return, $"executable action '{action.Id}' Return");
             ValidateExecutableActionReturn(action);
+            ValidateExecutableActionHost(action);
             if (!Enum.IsDefined(typeof(PowerForgeInstallerExecutableActionExecution), action.Execution))
                 throw new InvalidOperationException($"Executable action '{action.Id}' has an invalid Execution phase.");
             if (action.Execution != PowerForgeInstallerExecutableActionExecution.Deferred &&
@@ -487,6 +488,26 @@ internal static partial class PowerForgeInstallerDefinitionValidator
         {
             throw new InvalidOperationException(
                 $"Executable action '{action.Id}' Return must be one of: check, ignore, asyncWait, asyncNoWait.");
+        }
+    }
+
+    private static void ValidateExecutableActionHost(PowerForgeInstallerExecutableAction action)
+    {
+        if (!Enum.IsDefined(typeof(PowerForgeInstallerExecutableActionHost), action.Host))
+            throw new InvalidOperationException($"Executable action '{action.Id}' has an invalid Host.");
+        if (action.Host == PowerForgeInstallerExecutableActionHost.Direct)
+            return;
+        if (action.Return.Trim() is "asyncWait" or "asyncNoWait")
+        {
+            throw new InvalidOperationException(
+                $"Executable action '{action.Id}' uses Host {action.Host}, which waits for the executable. Use Return check or ignore, or Host Direct.");
+        }
+
+        if (action.Host == PowerForgeInstallerExecutableActionHost.Quiet && action.HideTarget)
+        {
+            throw new InvalidOperationException(
+                $"Executable action '{action.Id}' uses Host Quiet, which logs the command line and output even with HideTarget. " +
+                "Set HideTarget to false, or use Host Silent for actions that handle secrets.");
         }
     }
 

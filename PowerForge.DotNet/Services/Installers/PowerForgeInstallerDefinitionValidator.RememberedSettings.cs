@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace PowerForge;
@@ -54,6 +55,13 @@ internal static partial class PowerForgeInstallerDefinitionValidator
                 throw new InvalidOperationException(
                     $"Input '{input.Id}' cannot use Remember: passwords, license keys, hidden inputs and checkboxes are not stored.");
             }
+
+            // Windows Installer reads a registry value starting with '#' as a number, so it would not round-trip.
+            if (input.DefaultValue?.TrimStart().StartsWith("#", StringComparison.Ordinal) == true)
+            {
+                throw new InvalidOperationException(
+                    $"Input '{input.Id}' cannot use Remember with a DefaultValue starting with '#': Windows Installer stores it as a number.");
+            }
         }
 
         if (PowerForgeWixInstallerRememberedSettingsEmitter.RemembersInstallFolderAutomatically(definition) &&
@@ -92,12 +100,26 @@ internal static partial class PowerForgeInstallerDefinitionValidator
                 throw new InvalidOperationException($"IDs starting with '{id.Split('_')[0]}_' are reserved for remembered installer settings: '{id}'.");
         }
 
+        // A search result written into a directory or input property would replace that value on every upgrade.
+        var authoredProperties = definition.Inputs.Select(input => input.PropertyName)
+            .Append(definition.InstallDirectoryId)
+            .Concat(definition.Directories.SelectMany(tree => tree.Segments).Select(segment => segment.Id))
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name.Trim())
+            .ToList();
+        var savedNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var setting in settings)
         {
-            if (definition.Inputs.Any(input => string.Equals(input.PropertyName, setting.SavedPropertyName, StringComparison.Ordinal)))
+            if (authoredProperties.Contains(setting.SavedPropertyName, StringComparer.Ordinal))
             {
                 throw new InvalidOperationException(
-                    $"Input property '{setting.SavedPropertyName}' is reserved for the remembered value of '{setting.PropertyName}'.");
+                    $"Property or directory '{setting.SavedPropertyName}' is reserved for the remembered value of '{setting.PropertyName}'.");
+            }
+
+            if (!savedNames.Add(setting.SavedPropertyName))
+            {
+                throw new InvalidOperationException(
+                    $"Remembered settings '{setting.PropertyName}' and another setting both store their value in '{setting.SavedPropertyName}'. Rename one of them.");
             }
         }
     }

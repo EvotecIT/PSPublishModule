@@ -484,7 +484,7 @@ public sealed class PowerForgeInstallerDialogAction
 /// <summary>
 /// Transactional executable custom action invoked from an installed file.
 /// </summary>
-public sealed class PowerForgeInstallerExecutableAction
+public sealed partial class PowerForgeInstallerExecutableAction
 {
     /// <summary>WiX custom action id.</summary>
     public string Id { get; set; } = string.Empty;

@@ -9,12 +9,8 @@ internal static class PowerForgeWixInstallerExecutableActionEmitter
 {
     private static readonly XNamespace WixNamespace = "http://wixtoolset.org/schemas/v4/wxs";
 
-    /// <summary>
-    /// Synchronous actions run through WixQuietExec. Asynchronous ones must outlive the installer step, so they keep
-    /// the direct executable launch.
-    /// </summary>
     internal static bool RunsHidden(PowerForgeInstallerExecutableAction action)
-        => action.Return.Trim() is "check" or "ignore";
+        => action.Host != PowerForgeInstallerExecutableActionHost.Direct;
 
     internal static bool RequiresUtilExtension(PowerForgeInstallerDefinition definition)
         => definition.ExecutableActions.Any(RunsHidden);
@@ -39,14 +35,14 @@ internal static class PowerForgeWixInstallerExecutableActionEmitter
                 new XAttribute("Value", quiet ? BuildQuietCommandLine(action) : action.Arguments),
                 new XAttribute("Execute", "immediate"));
 
-            // WixQuietExec starts the process without a console window and copies its output into the MSI log.
-            // Arguments are formatted while the action is scheduled, before the deferred session exists.
+            // The Util hosts start the process without a console window. Arguments are formatted while the action is
+            // scheduled, before the deferred session exists.
             var customAction = quiet
                 ? new XElement(
                     WixNamespace + "CustomAction",
                     new XAttribute("Id", action.Id),
                     new XAttribute("BinaryRef", "Wix4UtilCA_$(sys.BUILDARCHSHORT)"),
-                    new XAttribute("DllEntry", "WixQuietExec"),
+                    new XAttribute("DllEntry", action.Host == PowerForgeInstallerExecutableActionHost.Quiet ? "WixQuietExec" : "WixSilentExec"),
                     new XAttribute("Execute", action.Execution.ToString().ToLowerInvariant()),
                     new XAttribute("Return", action.Return.Trim()))
                 : new XElement(

@@ -425,7 +425,8 @@ public sealed class PowerForgeInstallerAuthoringTests
             Arguments = "--install-license --license-path \"[LICENSE_PATH]\" --no-console",
             Condition = "LICENSE_PATH<>\"\" AND NOT REMOVE=\"ALL\"",
             Before = "InstallServices",
-            After = null
+            After = null,
+            Host = PowerForgeInstallerExecutableActionHost.Silent
         });
 
         var xml = new PowerForgeWixInstallerSourceEmitter().EmitSource(definition);
@@ -434,18 +435,22 @@ public sealed class PowerForgeInstallerAuthoringTests
         Assert.NotNull(doc.Descendants(Wix + "CustomAction").SingleOrDefault(e =>
             (string?)e.Attribute("Id") == "InitMonitoringConfig.SetData" &&
             (string?)e.Attribute("Property") == "InitMonitoringConfig" &&
-            ((string?)e.Attribute("Value"))?.StartsWith("\"[#MonitoringExe]\" --init-config", StringComparison.Ordinal) == true &&
+            ((string?)e.Attribute("Value"))?.StartsWith("--init-config", StringComparison.Ordinal) == true &&
             ((string?)e.Attribute("Value"))?.Contains("--init-preset [INIT_PRESET]", StringComparison.Ordinal) == true));
         Assert.NotNull(doc.Descendants(Wix + "CustomAction").SingleOrDefault(e =>
             (string?)e.Attribute("Id") == "InitMonitoringConfig" &&
-            (string?)e.Attribute("DllEntry") == "WixQuietExec" &&
-            (string?)e.Attribute("BinaryRef") == "Wix4UtilCA_$(sys.BUILDARCHSHORT)" &&
+            (string?)e.Attribute("FileRef") == "MonitoringExe" &&
+            (string?)e.Attribute("ExeCommand") == "[InitMonitoringConfig]" &&
             (string?)e.Attribute("Execute") == expectedExecution &&
             (string?)e.Attribute("Impersonate") == "no" &&
             (string?)e.Attribute("HideTarget") == "yes"));
         Assert.NotNull(doc.Descendants(Wix + "CustomAction").SingleOrDefault(e =>
             (string?)e.Attribute("Id") == "InstallMonitoringLicense" &&
-            (string?)e.Attribute("DllEntry") == "WixQuietExec"));
+            (string?)e.Attribute("BinaryRef") == "Wix4UtilCA_$(sys.BUILDARCHSHORT)" &&
+            (string?)e.Attribute("DllEntry") == "WixSilentExec"));
+        Assert.NotNull(doc.Descendants(Wix + "CustomAction").SingleOrDefault(e =>
+            (string?)e.Attribute("Id") == "InstallMonitoringLicense.SetData" &&
+            ((string?)e.Attribute("Value"))?.StartsWith("\"[#MonitoringExe]\" --install-license", StringComparison.Ordinal) == true));
         var sequenceRows = doc.Descendants(Wix + "InstallExecuteSequence")
             .Descendants(Wix + "Custom")
             .ToArray();

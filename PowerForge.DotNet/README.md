@@ -29,6 +29,12 @@ Set `Remember` on other inputs, such as a data folder or port, to store them the
 
 ## Executable actions
 
-`Authoring.ExecutableActions` with `Return` set to `check` or `ignore` run through WiX `WixQuietExec`: no console window opens and the program's output is written to the MSI log. `asyncWait` and `asyncNoWait` actions still start the executable directly.
+`Authoring.ExecutableActions` choose how Windows Installer starts the program with `Host`:
+
+- `Direct` (default) starts the executable itself. It has no time limit and its output isn't logged. Elevated actions run in the installer service session, so no window reaches the user; an impersonated console program can show one.
+- `Quiet` runs it through WiX `WixQuietExec`: no console window, and the command line and output go to the MSI log. It requires `HideTarget: false`, because the log shows the full command line.
+- `Silent` runs it through `WixSilentExec`: no console window and nothing logged, for actions that pass secrets.
+
+`Quiet` and `Silent` need `Return: check` or `ignore`. They fail an action that runs longer than 60 seconds (WiX can't pass a longer timeout to a deferred action) or that leaves a child process holding its output open. Use `Direct` for long-running steps such as data migrations, and for steps that start background processes.
 
 The package targets `net472`, `net8.0` and `net10.0`.

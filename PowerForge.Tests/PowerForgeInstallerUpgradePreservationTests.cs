@@ -2,6 +2,7 @@ using System.Diagnostics;
 
 namespace PowerForge.Tests;
 
+[Collection(WindowsInstallerCollection.Name)]
 public sealed class PowerForgeInstallerUpgradePreservationTests
 {
     [Fact]

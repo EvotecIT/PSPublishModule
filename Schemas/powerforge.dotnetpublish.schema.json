@@ -330,7 +330,8 @@
         "After": { "type": ["string", "null"] },
         "ImpersonateNo": { "type": "boolean" },
         "HideTarget": { "type": "boolean" },
-        "Return": { "type": "string", "minLength": 1 }
+        "Return": { "type": "string", "minLength": 1 },
+        "Host": { "enum": ["Direct", "Quiet", "Silent"] }
       },
       "required": ["Id", "FileRef", "Arguments"]
     },

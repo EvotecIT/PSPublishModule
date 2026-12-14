@@ -288,7 +288,8 @@ internal static partial class DotNetPublishPlanner
                 After = action.After,
                 ImpersonateNo = action.ImpersonateNo,
                 HideTarget = action.HideTarget,
-                Return = action.Return
+                Return = action.Return,
+                Host = action.Host
             });
         }
 

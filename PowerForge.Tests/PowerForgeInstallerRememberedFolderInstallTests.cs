@@ -8,6 +8,7 @@ namespace PowerForge.Tests;
 /// Installs real per-user packages, so it needs no elevation. Opt in with POWERFORGE_RUN_MSI_INSTALL_TESTS=1.
 /// </summary>
 [SupportedOSPlatform("windows")]
+[Collection(WindowsInstallerCollection.Name)]
 public sealed class PowerForgeInstallerRememberedFolderInstallTests
 {
     [Fact]
@@ -38,7 +39,7 @@ public sealed class PowerForgeInstallerRememberedFolderInstallTests
                 "INSTALLFOLDER=" + firstFolder, "DATA_DIR=D:\\CustomData");
             Assert.True(File.Exists(Path.Combine(firstFolder, "probe.exe")));
             Assert.Equal("D:\\CustomData", ReadSetting(settingsKey, "DATA_DIR"));
-            // WixQuietExec copies the program's output into the MSI log; a direct EXE action would not.
+            // A Quiet action copies the program's output into the MSI log; a direct EXE action would not.
             Assert.Contains(
                 File.ReadLines(installLog),
                 line => line.Contains("WixQuietExec:", StringComparison.Ordinal) &&
@@ -120,7 +121,9 @@ public sealed class PowerForgeInstallerRememberedFolderInstallTests
             Id = "RunProbe",
             FileRef = "ProbeExe",
             Arguments = "/user",
-            Condition = "NOT REMOVE=\"ALL\""
+            Condition = "NOT REMOVE=\"ALL\"",
+            Host = PowerForgeInstallerExecutableActionHost.Quiet,
+            HideTarget = false
         });
 
         var workspace = new PowerForgeWixInstallerCompiler().PrepareWorkspace(
@@ -153,8 +156,7 @@ public sealed class PowerForgeInstallerRememberedFolderInstallTests
         Assert.True(build.Start(), "Failed to start the WiX build.");
         var output = build.StandardOutput.ReadToEndAsync();
         var errors = build.StandardError.ReadToEndAsync();
-        using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5)))
-            await build.WaitForExitAsync(timeout.Token);
+        await WaitOrStopAsync(build, TimeSpan.FromMinutes(5), "WiX build");
         Assert.True(build.ExitCode == 0, $"WiX build failed for {version}.{Environment.NewLine}{await output}{Environment.NewLine}{await errors}");
 
         return Assert.Single(
@@ -191,10 +193,27 @@ public sealed class PowerForgeInstallerRememberedFolderInstallTests
             process.StartInfo.ArgumentList.Add(property);
 
         Assert.True(process.Start(), "Failed to start Windows Installer.");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        await process.WaitForExitAsync(timeout.Token);
+        await WaitOrStopAsync(process, TimeSpan.FromMinutes(3), "Windows Installer");
         Assert.True(process.ExitCode is 0 or 3010, $"Windows Installer returned {process.ExitCode}. Log: {logPath}");
         return logPath;
+    }
+
+    /// <summary>
+    /// A cancelled wait leaves the process running, so stop it before cleanup starts deleting what it still uses.
+    /// </summary>
+    private static async Task WaitOrStopAsync(Process process, TimeSpan limit, string description)
+    {
+        using var timeout = new CancellationTokenSource(limit);
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync();
+            throw new TimeoutException($"{description} did not finish within {limit.TotalMinutes} minutes and was stopped.");
+        }
     }
 
     private static async Task TryRunMsiExecAsync(string root, string logName, string operation, string package)

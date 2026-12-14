@@ -32,7 +32,11 @@ internal static class PowerForgeWixInstallerRememberedSettingsEmitter
 
         internal string? DefaultValue { get; }
 
-        internal string SavedPropertyName => PropertyName + "_SAVED";
+        /// <summary>
+        /// Public, secure property that receives the registry search result. Uppercase so Windows Installer accepts it
+        /// as a search and secure property, even when the setting itself is a mixed-case directory ID.
+        /// </summary>
+        internal string SavedPropertyName => PropertyName.ToUpperInvariant() + "_SAVED";
     }
 
     internal static IReadOnlyList<RememberedSetting> Resolve(PowerForgeInstallerDefinition definition)
@@ -107,7 +111,9 @@ internal static class PowerForgeWixInstallerRememberedSettingsEmitter
                     WixNamespace + "SetProperty",
                     new XAttribute("Action", "PowerForgeDefault_" + setting.PropertyName),
                     new XAttribute("Id", setting.PropertyName),
-                    new XAttribute("Value", setting.DefaultValue),
+                    // Property values are literal, but SetProperty values are formatted: escape brackets so the
+                    // default means the same thing it would without Remember.
+                    new XAttribute("Value", PowerForgeWixInstallerFormatting.EscapeFormattedText(setting.DefaultValue)),
                     new XAttribute("After", rememberAction),
                     new XAttribute("Condition", "NOT " + setting.PropertyName));
             }
