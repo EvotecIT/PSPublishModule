@@ -9,6 +9,40 @@ namespace PowerForge.Tests;
 public sealed partial class PowerShellCompilationArtifactBuilderTests
 {
     [Fact]
+    public void Check_BareNestedScriptRequiresHybridEvenWhenTheRootHasNoFunctions()
+    {
+        using var fixture = ArtifactFixture.Create("# Entry point for the nested scripts", ".psm1");
+        var helper = Path.Combine(fixture.RootPath, "Helpers.ps1");
+        File.WriteAllText(helper, "function Get-NestedValue { 42 }");
+        var manifest = Path.ChangeExtension(fixture.ScriptPath, ".psd1");
+        File.WriteAllText(manifest, "@{ RootModule = 'input.psm1'; ModuleVersion = '1.0'; NestedModules = @('Helpers.ps1') }");
+        var compiler = new PowerShellCompiler();
+        var request = new PowerShellCompilationRequest(manifest)
+        {
+            Mode = PowerShellCompilationMode.Strict,
+            OutputDirectory = fixture.OutputPath
+        };
+
+        var strict = compiler.Check(request);
+        Assert.False(strict.CanProceed);
+        Assert.Null(strict.ProposedReview);
+        Assert.Contains(strict.Diagnostics, diagnostic =>
+            diagnostic.Message.Contains("runtime script hook", StringComparison.OrdinalIgnoreCase) &&
+            diagnostic.Message.Contains("Helpers.ps1", StringComparison.OrdinalIgnoreCase));
+
+        request.Mode = PowerShellCompilationMode.Hybrid;
+        var hybrid = compiler.Check(request);
+        Assert.True(hybrid.CanProceed, string.Join(Environment.NewLine, hybrid.Diagnostics.Select(d => d.Message)));
+        Assert.Contains(helper, hybrid.SourceFiles);
+        var build = compiler.BuildReviewed(compiler.Prepare(request), hybrid.ProposedReview!);
+        Assert.True(build.Succeeded, build.Error + build.BuildOutput);
+        var run = RunProcess(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh",
+            "-NoProfile", "-NonInteractive", "-Command",
+            $"Import-Module '{build.ArtifactPath!.Replace("'", "''")}' -ErrorAction Stop; Get-NestedValue");
+        Assert.Equal((0, "42", string.Empty), (run.ExitCode, run.StandardOutput.Trim(), run.StandardError.Trim()));
+    }
+
+    [Fact]
     public void Build_RejectsManifestFileReferenceOutsideModuleRoot()
     {
         using var fixture = ArtifactFixture.Create("function Get-PublicValue { return 1 }", ".psm1");
@@ -40,6 +74,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [InlineData("FormatsToProcess", "missing.format.ps1xml")]
     [InlineData("TypesToProcess", "missing.types.ps1xml")]
+    [InlineData("NestedModules", "Missing.ps1")]
     [InlineData("RequiredAssemblies", "lib/missing.dll")]
     public void Build_RejectsMissingRequiredManifestFileReference(string key, string relativePath)
     {
