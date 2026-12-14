@@ -5,12 +5,18 @@ namespace PowerForge;
 /// <summary>Proves a bounded scalar composite format without relying on sample argument values.</summary>
 internal static class PowerShellRuntimeFreeFormatPolicy
 {
-    internal static bool IsSafe(PowerShellBoundExpression format, PowerShellTypeFact argumentType)
+    internal static bool IsSafe(PowerShellBoundExpression format, PowerShellBoundExpression value)
     {
-        if (argumentType.ClrType != typeof(string) && !PowerShellClrTypeSemantics.IsNumeric(argumentType.ClrType) &&
-            argumentType.Provenance != PowerShellTypeFactProvenance.Int32OrDouble) return false;
+        // Only a comma literal proves both arity and the type at each position.
+        // A variable or a pipeline collection can change length before formatting.
+        var arguments = value is PowerShellBoundArrayExpression { Kind: PowerShellBoundArrayKind.Literal } array
+            ? array.Elements.Select(element => element.Type).ToArray()
+            : new[] { value.Type };
+        if (arguments.Length == 0 || arguments.Any(type => type.ClrType != typeof(string) &&
+            !PowerShellClrTypeSemantics.IsNumeric(type.ClrType) &&
+            type.Provenance != PowerShellTypeFactProvenance.Int32OrDouble)) return false;
         var template = new StringBuilder();
-        return AppendTemplate(format, template) && Validate(template.ToString(), argumentType.ClrType);
+        return AppendTemplate(format, template) && Validate(template.ToString(), arguments);
     }
 
     private static bool AppendTemplate(PowerShellBoundExpression expression, StringBuilder template)
@@ -42,7 +48,7 @@ internal static class PowerShellRuntimeFreeFormatPolicy
         }
     }
 
-    private static bool Validate(string template, Type argumentType)
+    private static bool Validate(string template, PowerShellTypeFact[] arguments)
     {
         var cursor = 0;
         while (cursor < template.Length)
@@ -54,7 +60,15 @@ internal static class PowerShellRuntimeFreeFormatPolicy
                 cursor++;
                 continue;
             }
-            if (character == '}' || cursor >= template.Length || template[cursor++] != '0') return false;
+            if (character == '}' || cursor >= template.Length || !IsDigit(template[cursor])) return false;
+            var index = 0;
+            var indexStart = cursor;
+            while (cursor < template.Length && IsDigit(template[cursor]))
+            {
+                if (cursor - indexStart >= 6) return false;
+                index = index * 10 + template[cursor++] - '0';
+            }
+            if (index >= arguments.Length) return false;
             SkipSpaces(template, ref cursor);
             if (cursor < template.Length && template[cursor] == ',')
             {
@@ -75,7 +89,7 @@ internal static class PowerShellRuntimeFreeFormatPolicy
             {
                 var start = ++cursor;
                 while (cursor < template.Length && template[cursor] != '}') cursor++;
-                if (!IsSafeSpecifier(template.Substring(start, cursor - start), argumentType)) return false;
+                if (!IsSafeSpecifier(template.Substring(start, cursor - start), arguments[index].ClrType)) return false;
             }
             if (cursor >= template.Length || template[cursor++] != '}') return false;
             // Framework interprets an escaped closing brace adjacent to a specifier

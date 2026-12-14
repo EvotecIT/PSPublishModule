@@ -24,10 +24,14 @@ internal static class PowerShellFormatSemanticBinder
                 format, value, new PowerShellTypeFact(typeof(string), PowerShellTypeFactProvenance.Inferred,
                     "Formatting uses the loaded PowerShell host's format and error contract."), usesNativeInvocation: native);
 
-        if (PowerShellRuntimeFreeFormatPolicy.IsSafe(format, value.Type))
+        if (PowerShellRuntimeFreeFormatPolicy.IsSafe(format, value))
+        {
+            if (value is PowerShellBoundArrayExpression array)
+                value = new PowerShellBoundArrayExpression(array.Span, typeof(object[]), array.Kind, array.Elements.ToArray());
             return new PowerShellBoundBinaryExpression(span, PowerShellBoundBinaryOperator.RuntimeFreeScalarFormat,
                 format, value, new PowerShellTypeFact(typeof(string), PowerShellTypeFactProvenance.Inferred,
-                    "The scalar format grammar and every interpolated fragment are statically qualified for CLR formatting."));
+                    "The template, indices and argument types are statically qualified for CLR formatting."));
+        }
 
         diagnostics.Add(new PowerShellSemanticDiagnostic(PowerShellCompilationFeatureIds.ForOperator("format"),
             "Formatting requires a String template and either a qualified scalar argument or native invocation storage; runtime-independent formatting requires a separately proven safe template.", span));
