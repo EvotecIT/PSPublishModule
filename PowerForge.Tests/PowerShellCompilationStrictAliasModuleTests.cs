@@ -48,8 +48,15 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 Remove-Module $m
                 if (Get-Alias Show-Example,Get-Example -ErrorAction Ignore) { throw 'leaked alias' }
             }
+            Set-Alias -Name Show-Example -Value Get-Date -Option Constant,AllScope
+            $ErrorActionPreference='Continue'
+            try { $errors = @(Import-Module '{{manifest}}' -Force 2>&1) }
+            catch { $errors = @($_) }
+            if (-not ($errors | Where-Object { $_ -is [Management.Automation.ErrorRecord] -and
+                    $_.Exception.ToString() -match 'Show-Example' })) { throw "missing alias conflict $errors" }
+            if ((Get-Alias Show-Example).Definition -ne 'Get-Date') { throw 'replaced constant alias' }
             """);
-        Assert.Equal(0, run.ExitCode);
+        Assert.True(run.ExitCode == 0, run.StandardError + run.StandardOutput);
         Assert.Empty(run.StandardError);
         Assert.Contains("literal $notice \"hello\"", run.StandardOutput);
         Assert.Contains("value-1", run.StandardOutput);

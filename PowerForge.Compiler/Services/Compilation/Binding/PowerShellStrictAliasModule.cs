@@ -85,21 +85,34 @@ internal sealed class PowerShellStrictAliasModule
         var statements = new StringBuilder();
         foreach (var operation in _operations)
         {
-            statements.Append("        shell.AddCommand(").Append(Quote(operation.Command)).Append(')');
+            statements.Append("        Invoke(shell.AddCommand(").Append(Quote(operation.Command)).Append(')');
             if (operation.Alias is null)
                 statements.Append(".AddParameter(\"Message\", ").Append(Quote(operation.Value));
             else
                 statements.Append(".AddParameter(\"Name\", ").Append(Quote(operation.Alias))
                     .Append(").AddParameter(\"Value\", ").Append(Quote(operation.Value));
-            statements.AppendLine(").Invoke();").AppendLine("        shell.Commands.Clear();");
+            statements.AppendLine("));");
         }
-        statements.Append("        shell.AddCommand(\"Export-ModuleMember\").AddParameter(\"Alias\", new string[] { ")
-            .Append(string.Join(", ", _aliases.Select(Quote))).AppendLine(" }).Invoke();");
+        statements.Append("        Invoke(shell.AddCommand(\"Export-ModuleMember\").AddParameter(\"Alias\", new string[] { ")
+            .Append(string.Join(", ", _aliases.Select(Quote))).AppendLine(" }));");
         var source = $$"""
             using System.Management.Automation;
             namespace {{ns}};
             public sealed class {{typeName}} : IModuleAssemblyInitializer
             {
+                private static void Invoke(PowerShell shell)
+                {
+                    shell.Invoke();
+                    // A nested SDK pipeline collects nonterminating errors instead of
+                    // exposing them to the importer. Never export a partial alias set.
+                    if (shell.Streams.Error.Count != 0)
+                    {
+                        var error = shell.Streams.Error[0];
+                        throw new RuntimeException(error.ToString(), error.Exception, error);
+                    }
+                    shell.Commands.Clear();
+                }
+
                 public void OnImport()
                 {
                     using var shell = PowerShell.Create(RunspaceMode.CurrentRunspace);
