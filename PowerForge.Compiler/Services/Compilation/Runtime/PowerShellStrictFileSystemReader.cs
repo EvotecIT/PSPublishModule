@@ -7,9 +7,9 @@ namespace PowerForge.Generated.Runtime;
 internal static class PowerShellStrictFileSystemReader
 {
     internal static bool TestLeaf(string path, bool literal)
-        => !string.IsNullOrWhiteSpace(path) && HashInputFiles(path, literal).Any();
+        => !string.IsNullOrWhiteSpace(path) && ResolveHashInputs(path, literal, leavesOnly: true).Any();
 
-    private static IEnumerable<string> HashInputFiles(string path, bool literal)
+    private static IEnumerable<string> ResolveHashInputs(string path, bool literal, bool leavesOnly)
     {
         const string environment = "Env:";
         if (path.StartsWith(environment, StringComparison.OrdinalIgnoreCase))
@@ -27,13 +27,16 @@ internal static class PowerShellStrictFileSystemReader
             !path.StartsWith("FileSystem::", StringComparison.OrdinalIgnoreCase) &&
             !path.StartsWith("Microsoft.PowerShell.Core\\FileSystem::", StringComparison.OrdinalIgnoreCase))
             throw new NotSupportedException("This standalone executable requires a filesystem path.");
-        return ResolveEntries(GetFullPath(path), literal).Where(File.Exists);
+        var matches = ResolveEntries(GetFullPath(path), literal);
+        return leavesOnly ? matches.Where(File.Exists) : matches;
     }
 
     internal static System.Collections.Hashtable ReadHash(string path, bool literal, string algorithm)
     {
         var digests = new List<string>();
-        foreach (var file in HashInputFiles(path, literal))
+        // Test-Path only needs one leaf. Get-FileHash still attempts every
+        // match, including directories, and reports errors independently.
+        foreach (var file in ResolveHashInputs(path, literal, leavesOnly: false))
         {
             try
             {

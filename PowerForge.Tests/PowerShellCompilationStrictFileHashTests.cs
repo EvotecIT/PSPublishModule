@@ -33,6 +33,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             : System.Security.Cryptography.SHA512.HashData(bytes));
         var run = RunProcess(result.ArtifactPath!, file);
         Assert.Equal((0, "digest=" + expected, string.Empty), (run.ExitCode, run.StandardOutput.Trim(), run.StandardError));
+        if (parameter == "Path")
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(fixture.RootPath, "folder.bin"));
+            var mixed = RunProcess(result.ArtifactPath!, Path.Combine(fixture.RootPath, "*.bin"));
+            Assert.Equal((0, "digest=" + expected), (mixed.ExitCode, mixed.StandardOutput.Trim()));
+            Assert.Contains("Get-FileHash:", mixed.StandardError);
+            Assert.Contains(directory.Name, mixed.StandardError);
+        }
         if (OperatingSystem.IsWindows())
         {
             using var locked = File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
