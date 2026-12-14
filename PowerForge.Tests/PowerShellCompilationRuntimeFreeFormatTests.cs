@@ -36,6 +36,11 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("$Label=''; return ('{'+$Label+'{') -f $Value")]
     [InlineData("$Label=''; return ('}'+$Label+'}') -f $Value")]
     [InlineData("return '{1}' -f $Value")]
+    [InlineData("return '{2}' -f $Value,$Value")]
+    [InlineData("return '{999999999999}' -f 1,2")]
+    [InlineData("return '{1:D}' -f 'first','second'")]
+    [InlineData("return '{0} {1}' -f $Labels")]
+    [InlineData("return '{1}' -f $Value,$Labels")]
     [InlineData("return '{0:Q}' -f $Value")]
     [InlineData("return '{0:D}' -f $Value")]
     [InlineData("return '{0:N100}' -f $Value")]
@@ -85,6 +90,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             "[string]$Label=$null; return \"{0:N2}$Label\" -f $Value",
             "return '{{start}} {0:N2} {{end}}' -f $Value",
             "return '{0:N0}/{0:F2}' -f $Value",
+            "return '{1,12:N2}/{0:F2}/{1}' -f $Value,$Value",
+            "return '{2} {0} {{and}} {1}' -f 'alpha','beta','gamma'",
+            "return '{0:D2} {1:X}' -f 7,30",
             "$Number=0; $Number+=$Value; return '{0:N2}' -f $Number",
             "if($Compact){$Label=''}else{$Label='ms'}; return \"{0:N2}$Label\" -f $Value",
             "$__scalarFormat_0='ms'; $__formatTemplate_1='s'; return \"{0:N2}$__scalarFormat_0$__formatTemplate_1\" -f $Value",
@@ -98,14 +106,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             fixture.ScriptPath, fixture.OutputPath, "Generated.RuntimeFreeFormat", PowerShellCompilationArtifactKind.Library,
             PowerShellCompilationMode.Strict, allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(13, result.Manifest!.CompiledMethods);
+        Assert.Equal(bodies.Length + 1, result.Manifest!.CompiledMethods);
         Assert.False(result.Manifest.RequiresPowerShellRuntime);
         Assert.False(result.Manifest.ContainsEmbeddedPowerShellSource);
         Assert.False(result.Manifest.AllowsPowerShellRuntimeEvaluation);
         const string probe = """
             foreach($culture in 'en-US','pl-PL','de-DE') {
                 [Threading.Thread]::CurrentThread.CurrentCulture=[Globalization.CultureInfo]::GetCultureInfo($culture)
-                foreach($index in 0..11) { foreach($compact in $false,$true) {
+                foreach($index in 0..14) { foreach($compact in $false,$true) {
                     foreach($number in 0.0,1234.5,-1.25,[double]::Epsilon,[double]::MinValue,[double]::MaxValue,[double]::NaN,[double]::NegativeInfinity,[double]::PositiveInfinity) {
                         $value=Invoke-Case $index $compact $number
                         [pscustomobject]@{culture=$culture;index=$index;compact=$compact;type=$value.GetType().FullName;value=$value} | ConvertTo-Json -Compress
@@ -126,7 +134,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Empty(compiled.StandardError);
         var originals = original.StandardOutput.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
         var generated = compiled.StandardOutput.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(648, originals.Length);
+        Assert.Equal(bodies.Length * 3 * 2 * 9, originals.Length);
         Assert.Equal(originals.Length, generated.Length);
         for (var index = 0; index < originals.Length; index++)
             Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(
