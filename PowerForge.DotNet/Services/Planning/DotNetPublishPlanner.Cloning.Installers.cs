@@ -145,6 +145,7 @@ internal static partial class DotNetPublishPlanner
             CompanyFolderName = definition.CompanyFolderName,
             UseCompanyFolder = definition.UseCompanyFolder,
             InstallDirectoryName = definition.InstallDirectoryName,
+            UpgradeSummary = definition.UpgradeSummary,
             PayloadComponentGroupId = definition.PayloadComponentGroupId,
             ExitLaunch = definition.ExitLaunch is null
                 ? null

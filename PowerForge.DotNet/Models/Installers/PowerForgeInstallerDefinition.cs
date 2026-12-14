@@ -53,6 +53,9 @@ public sealed class PowerForgeInstallerDefinition
     /// </summary>
     public List<PowerForgeInstallerDialog> Dialogs { get; set; } = new();
 
+    /// <summary>Text shown instead of setup dialogs during a detected major upgrade. The package must resolve its existing install folder.</summary>
+    public string? UpgradeSummary { get; set; }
+
     /// <summary>
     /// Optional action exposed as a checkbox on the final installer page.
     /// </summary>
