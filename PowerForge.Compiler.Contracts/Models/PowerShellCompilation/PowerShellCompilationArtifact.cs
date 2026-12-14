@@ -252,6 +252,9 @@ public sealed class PowerShellCompilationBuildSpec
     // Only the project development workflow can admit source-only changes against this reviewed baseline.
     internal string? DevelopmentBaselineLockSha256 { get; set; }
 
+    /// <summary>Function names that must each have one emitted CLR method with no direct hosted routing.</summary>
+    public string[] RequiredTypedFunctions { get; set; } = Array.Empty<string>();
+
     /// <summary>Optional equivalent-workload runtime boundary profile to bind into manifest evidence.</summary>
     public PowerShellCompilationBoundaryRuntimeProfile? BoundaryRuntimeProfile { get; set; }
 

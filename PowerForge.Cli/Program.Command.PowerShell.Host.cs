@@ -5,7 +5,7 @@ using System.Text.Json;
 internal static partial class Program
 {
     private const string PowerShellCheckUsage =
-        "Usage: powerforge powershell check <path> [--path <additional.ps1> ...] [--entry-point <main.ps1>] [--kind <exe|dll|library>] [--mode <Package|Hybrid|Strict>] [--framework <tfm>] [--target-contract <target.json>] [--semantic-profile <id>] [--rid <rid>] [--self-contained] [--optimization <None|Trimmed|NativeAot>] [--no-single-file] [--resource-mode <Declared|CompleteModule|None>] [--include-resource <pattern>] [--exclude-resource <pattern>] [--out <directory>] [--name <artifact>] [--write-review <review.json>] [--output json]";
+        "Usage: powerforge powershell check <path> [--path <additional.ps1> ...] [--entry-point <main.ps1>] [--require-typed-function <name> ...] [--boundary-profile <profile.json>] [--kind <exe|dll|library>] [--mode <Package|Hybrid|Strict>] [--framework <tfm>] [--target-contract <target.json>] [--semantic-profile <id>] [--rid <rid>] [--self-contained] [--optimization <None|Trimmed|NativeAot>] [--no-single-file] [--resource-mode <Declared|CompleteModule|None>] [--include-resource <pattern>] [--exclude-resource <pattern>] [--out <directory>] [--name <artifact>] [--write-review <review.json>] [--output json]";
 
     private const string PowerShellDoctorUsage =
         "Usage: powerforge powershell doctor [--target-contract <target.json>] [--output json]";
@@ -47,6 +47,8 @@ internal static partial class Program
                 CliJson.SerializeToElement(result, CliJson.Context.PowerShellCompilationCheckResult));
         if (result.Explanation is { } explanation)
             logger.Info($"{explanation.Mode}: {explanation.TypedUnits} typed units, {explanation.RuntimeFallbackUnits} runtime-routed units, {explanation.RejectedUnits} rejected units.");
+        if (result.Recommendation is { BoundaryProfile: not null } advice)
+            logger.Info($"{advice.Action}: {string.Join(" ", advice.Reasons)}");
         WritePowerShellHostDiagnostics(result.Diagnostics, logger);
         foreach (var dependency in result.Dependencies)
             logger.Info($"{dependency.Disposition}: {dependency.RelativePath}");

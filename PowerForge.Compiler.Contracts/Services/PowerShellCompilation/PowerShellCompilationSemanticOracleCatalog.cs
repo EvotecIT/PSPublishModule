@@ -26,11 +26,14 @@ public static class PowerShellCompilationSemanticOracleCatalog
             .ToArray());
 
     /// <summary>Promoted semantic-family provenance linked to applicable native executable cases.</summary>
-    public static IReadOnlyList<PowerShellCompilationSemanticFeatureProvenance> FeatureProvenance { get; } =
-        new ReadOnlyCollection<PowerShellCompilationSemanticFeatureProvenance>(CreateFeatureProvenance()
+    public static IReadOnlyList<PowerShellCompilationSemanticFeatureProvenance> FeatureProvenance => Provenance.Value;
+
+    // Profile selection does not need the qualification case index.
+    private static readonly Lazy<IReadOnlyList<PowerShellCompilationSemanticFeatureProvenance>> Provenance =
+        new(static () => new ReadOnlyCollection<PowerShellCompilationSemanticFeatureProvenance>(CreateFeatureProvenance()
             .OrderBy(static evidence => evidence.FeatureId, StringComparer.Ordinal)
             .ThenBy(static evidence => evidence.ProfileId, StringComparer.Ordinal)
-            .ToArray());
+            .ToArray()));
 
     /// <summary>Returns one known semantic-oracle profile or fails closed for an unknown identity.</summary>
     public static PowerShellCompilationSemanticOracleProfile Get(string profileId)

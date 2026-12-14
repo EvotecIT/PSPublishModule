@@ -49,10 +49,13 @@ public sealed partial class PowerShellCompiler
         spec.Optimization = request.Optimization ?? PowerShellCompilationExecutableOptimization.None;
         spec.SemanticProfileId = profileId;
         spec.TargetContract = selected;
+        spec.RequiredTypedFunctions = PowerShellFunctionRequirements.Normalize(request.RequiredTypedFunctions);
+        spec.BoundaryRuntimeProfile = request.BoundaryRuntimeProfile?.Copy();
         spec.ResourceMode = request.ResourceMode;
         spec.IncludeResource = request.IncludeResource?.ToArray() ?? Array.Empty<string>();
         spec.ExcludeResource = request.ExcludeResource?.ToArray() ?? Array.Empty<string>();
         var target = ResolveTarget(spec);
+        PowerShellCompilationProfileRecommendationService.ValidateBoundaryProfile(target, spec.BoundaryRuntimeProfile);
         PowerShellCompilationArtifactBuilder.ValidateSpec(spec);
         return (input, spec, target);
     }

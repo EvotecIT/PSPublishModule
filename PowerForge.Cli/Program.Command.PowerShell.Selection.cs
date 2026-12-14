@@ -8,7 +8,7 @@ internal static partial class Program
     {
         "--path", "--entry-point", "--kind", "--target", "--out", "--output-directory", "--name",
         "--mode", "--target-contract", "--semantic-profile", "--framework", "--resource-mode",
-        "--include-resource", "--exclude-resource", "--rid", "--optimization", "--output"
+        "--include-resource", "--exclude-resource", "--require-typed-function", "--boundary-profile", "--rid", "--optimization", "--output"
     };
 
     private static readonly string[] PowerShellSelectionFlags =
@@ -87,6 +87,11 @@ internal static partial class Program
             SingleFile = args.Contains("--no-single-file", StringComparer.OrdinalIgnoreCase) ? false : null,
             Optimization = optimization,
             ResourceMode = resourceMode,
+            RequiredTypedFunctions = GetOptionValues(args, "--require-typed-function").ToArray(),
+            BoundaryRuntimeProfile = TryGetOptionValue(args, "--boundary-profile") is { } profile
+                ? JsonSerializer.Deserialize(File.ReadAllText(profile), CliJson.Context.PowerShellCompilationBoundaryRuntimeProfile)
+                    ?? throw new JsonException("The boundary profile was empty.")
+                : null,
             IncludeResource = GetOptionValues(args, "--include-resource").ToArray(),
             ExcludeResource = GetOptionValues(args, "--exclude-resource").ToArray()
         };
