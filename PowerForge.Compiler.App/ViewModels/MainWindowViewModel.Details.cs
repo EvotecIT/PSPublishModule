@@ -297,6 +297,7 @@ public sealed partial class MainWindowViewModel
         _fileMode = mode;
         InvalidateReview();
         OnPropertyChanged(nameof(FilesLoadedOnly));
+        OnPropertyChanged(nameof(CanUseWholeFolder));
         OnPropertyChanged(nameof(FilesWholeFolder));
         OnPropertyChanged(nameof(FilesScriptOnly));
         OnPropertyChanged(nameof(FilesSummary));

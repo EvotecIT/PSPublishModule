@@ -81,6 +81,9 @@ public sealed class ReviewFixTests
         public PowerShellCompilationReview? ConfirmedReview { get; private set; }
         public string? ReviewedOutput { get; private set; }
 
+        public Task<bool> CheckWholeFolderAsync(string inputPath, FileRules files, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<CheckResult> CheckAsync(string inputPath, FileRules files, CancellationToken cancellationToken,
             PowerShellCompilationArtifactKind? kind = null)
         {

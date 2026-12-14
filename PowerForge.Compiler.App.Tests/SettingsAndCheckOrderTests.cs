@@ -81,6 +81,31 @@ public sealed class SettingsAndCheckOrderTests : IDisposable
     }
 
     [Fact]
+    public async Task ASlowAlternativeShowsTheOriginalProblemsAndCannotRecommendFilesForANewerInput()
+    {
+        var engine = new OrderedEngine();
+        var viewModel = new MainWindowViewModel(engine);
+        var original = engine.Hold("Module.psm1");
+        var mode = new ModeCheck(PowerShellCompilationMode.Hybrid, CompileOutcome.Blocked, 0, 0, 1,
+            new[] { new CompileDiagnostic(CompileSeverity.Error, "InputError", "", "Unknown file", "Module.psm1", 1, 1) },
+            Array.Empty<CompileDependency>());
+        original.SetResult(new CheckResult("Module.psm1", PowerShellCompilationArtifactKind.BinaryModule,
+            Array.Empty<string>(), new[] { mode }, null, Array.Empty<CompileDiagnostic>(), TimeSpan.Zero));
+
+        var first = viewModel.SetInputAsync("Module.psm1");
+        Assert.True(viewModel.IsChecking);
+        Assert.Equal("Unknown file", Assert.Single(viewModel.Diagnostics).Message);
+        Assert.False(viewModel.CanUseWholeFolder);
+        await viewModel.SetInputAsync("New.ps1");
+        engine.Alternative.SetResult(true);
+        await first;
+
+        Assert.Equal("New.ps1", viewModel.InputPath);
+        Assert.False(viewModel.CanUseWholeFolder);
+        Assert.True(viewModel.CanCompile);
+    }
+
+    [Fact]
     public async Task ASavedTargetIsNotAppliedToADifferentScript()
     {
         var engine = new OrderedEngine
@@ -133,6 +158,11 @@ public sealed class SettingsAndCheckOrderTests : IDisposable
             return new CheckResult(path, PowerShellCompilationArtifactKind.Executable, new[] { path }, modes, recommended,
                 Array.Empty<CompileDiagnostic>(), TimeSpan.Zero);
         }
+
+        public TaskCompletionSource<bool> Alternative { get; } = new();
+
+        public Task<bool> CheckWholeFolderAsync(string inputPath, FileRules files, CancellationToken cancellationToken) =>
+            Alternative.Task;
 
         public Task<CheckResult> CheckAsync(string inputPath, FileRules files, CancellationToken cancellationToken,
             PowerShellCompilationArtifactKind? kind = null)

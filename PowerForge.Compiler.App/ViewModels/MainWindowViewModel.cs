@@ -86,9 +86,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public bool HasCheck => _check is not null && _check.Modes.Count > 0;
 
     /// <summary>Kind and file count of the checked input.</summary>
-    public string InputSummary => _check?.Kind is { } kind
-        ? $"{DescribeKind(kind)} from {_check.SourceFiles.Count} source file{(_check.SourceFiles.Count == 1 ? string.Empty : "s")}, checked in {_check.Elapsed.TotalSeconds:0.0} s"
-        : string.Empty;
+    public string InputSummary
+    {
+        get
+        {
+            if (_check?.Kind is not { } kind) return string.Empty;
+            var count = _check.SourceFiles.Count;
+            if (count == 0) return $"{DescribeKind(kind)} · source discovery incomplete";
+            return $"{DescribeKind(kind)} from {count} source file{(count == 1 ? string.Empty : "s")}, checked in {_check.Elapsed.TotalSeconds:0.0} s";
+        }
+    }
 
     /// <summary>Output folder; empty means the engine default next to the input.</summary>
     public string OutputDirectory
@@ -201,7 +208,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public bool CanCompile => !IsBusy && SelectedMode is { IsBlocked: false } && SelectedTarget is not null &&
                               (!SignOutput || SelectedCertificate is not null);
 
-    /// <summary>Number of errors and warnings shown.</summary>
+    /// <summary>Number of distinct error and warning groups shown.</summary>
     public string ProblemsHeader
     {
         get
@@ -239,7 +246,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public string ResultTitle => _lastResult is { Succeeded: true } result ? $"Compiled {Path.GetFileName(result.ArtifactPath)}" : string.Empty;
 
     /// <summary>Plain description of what the last build contains.</summary>
-    public string ResultSummary => _lastResult is { Succeeded: true } result ? DescribeOutcome(result.Summary, result.TypedUnits, result.RuntimeUnits) : string.Empty;
+    public string ResultSummary => _lastResult is { Succeeded: true } result ? DescribeOutcome(result.Summary, result.TypedUnits, result.RuntimeUnits, _check?.Kind) : string.Empty;
 
     /// <summary>Full path of the last artifact.</summary>
     public string ResultPath => _lastResult?.ArtifactPath ?? string.Empty;
@@ -299,10 +306,28 @@ public sealed partial class MainWindowViewModel : ObservableObject
         try
         {
             var kind = _pendingSavedTarget?.ExactContract?.ArtifactKind ?? SelectedTarget?.ExactContract?.ArtifactKind;
-            var check = await _engine.CheckAsync(path, CurrentFileRules, operation.Token, kind);
+            var files = CurrentFileRules;
+            var check = await _engine.CheckAsync(path, files, operation.Token, kind);
             // A check that started later owns the window now; a cancelled one may still finish normally.
             if (generation != _checkGeneration) return false;
+            _wholeFolderPassed = false;
             ApplyCheck(check);
+            // Large modules can take much longer with all files. Show the original findings
+            // immediately and leave them available if the user stops the optional check.
+            if (check is { Kind: PowerShellCompilationArtifactKind.BinaryModule, Recommended: null } &&
+                files.Mode == PowerShellCompilationResourceMode.Declared &&
+                check.Modes.Any(static item => item is { Mode: PowerShellCompilationMode.Hybrid, Outcome: CompileOutcome.Blocked }))
+            {
+                StatusText = "Checking whether Hybrid can use the whole folder. You can stop this check without changing your files.";
+                var passed = await _engine.CheckWholeFolderAsync(check.InputPath, files, operation.Token);
+                if (generation != _checkGeneration) return false;
+                operation.Token.ThrowIfCancellationRequested();
+                _wholeFolderPassed = passed;
+                OnPropertyChanged(nameof(CanUseWholeFolder));
+                StatusText = passed
+                    ? "Hybrid passed a separate check with the whole folder. Review the file settings in Problems."
+                    : "Including the whole folder still blocks Hybrid. See Problems for details.";
+            }
             return true;
         }
         catch (OperationCanceledException)
@@ -323,12 +348,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _check = check;
         Modes.Clear();
         foreach (var mode in check.Modes)
-            Modes.Add(new ModeCardViewModel(mode, isRecommended: mode.Mode == check.Recommended));
+            Modes.Add(new ModeCardViewModel(mode, mode.Mode == check.Recommended, check.Kind ?? PowerShellCompilationArtifactKind.Executable));
         OnPropertyChanged(nameof(HasCheck));
         OnPropertyChanged(nameof(InputSummary));
 
         var preferredMode = saved?.Mode ?? previousTarget?.Mode;
         var initial = Modes.FirstOrDefault(card => card.Mode == preferredMode)
+                      ?? (check.Kind == PowerShellCompilationArtifactKind.BinaryModule && check.Recommended is null
+                          ? Modes.FirstOrDefault(static card => card.Mode == PowerShellCompilationMode.Hybrid) : null)
                       ?? Modes.FirstOrDefault(static card => card.IsRecommended) ?? Modes.FirstOrDefault();
         _selectedMode = null;
         SelectedMode = initial;
@@ -346,6 +373,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void RefreshSelectedMode()
     {
+        OnPropertyChanged(nameof(CanUseWholeFolder));
+        RefreshUnits();
         Dependencies.Clear();
         Targets.Clear();
         if (_check is not null && SelectedMode is { } card)
@@ -363,13 +392,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     // The problems list shows the check's findings for the selected mode; a failed build replaces them until the next build or check.
     private void RefreshProblems()
     {
-        Diagnostics.Clear();
-        if (_check is not null)
-        {
-            foreach (var diagnostic in _check.InputDiagnostics) Diagnostics.Add(new DiagnosticItemViewModel(diagnostic));
-            if (SelectedMode is { } card)
-                foreach (var diagnostic in card.Check.Diagnostics) Diagnostics.Add(new DiagnosticItemViewModel(diagnostic));
-        }
+        SetDiagnostics((_check?.InputDiagnostics ?? Array.Empty<CompileDiagnostic>())
+            .Concat(SelectedMode?.Check.Diagnostics ?? Array.Empty<CompileDiagnostic>()));
 
         RaiseListsChanged();
     }
@@ -377,6 +401,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void ClearCheck()
     {
         _check = null;
+        _wholeFolderPassed = false;
+        UnitFilter = string.Empty;
         Modes.Clear();
         _selectedMode = null;
         OnPropertyChanged(nameof(SelectedMode));
@@ -417,8 +443,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             _lastResult = result;
             if (!result.Succeeded)
             {
-                Diagnostics.Clear();
-                foreach (var diagnostic in result.Diagnostics) Diagnostics.Add(new DiagnosticItemViewModel(diagnostic));
+                SetDiagnostics(result.Diagnostics);
                 RaiseListsChanged();
                 StatusText = "The build failed. The problems list shows why.";
             }
@@ -474,10 +499,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 PowerShellCompilationReviewFile.EnsureMatches(savedReview, checkedReview);
             Dependencies.Clear();
             foreach (var dependency in result.Dependencies) Dependencies.Add(dependency);
-            Diagnostics.Clear();
-            foreach (var diagnostic in result.Diagnostics) Diagnostics.Add(new DiagnosticItemViewModel(diagnostic));
+            SetDiagnostics(result.Diagnostics);
             if (result.Review is { } review)
+            {
                 _review = (request, savedReview ?? review, result.ModuleSourceDirectory);
+                _reviewedInsights = result.Insights;
+                RefreshUnits();
+            }
             RaiseListsChanged();
             OnPropertyChanged(nameof(HasReview));
             OnPropertyChanged(nameof(CompileButtonText));
@@ -537,6 +565,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         if (!HasReview) return;
         _review = null;
+        _reviewedInsights = null;
+        RefreshUnits();
         Dependencies.Clear();
         if (SelectedMode is { } card)
             foreach (var dependency in card.Check.Dependencies) Dependencies.Add(dependency);
@@ -606,8 +636,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(ResultContainsReadableSource));
     }
 
-    internal static string DescribeOutcome(CompileOutcome outcome, int typedUnits, int runtimeUnits) => outcome switch
+    internal static string DescribeOutcome(CompileOutcome outcome, int typedUnits, int runtimeUnits,
+        PowerShellCompilationArtifactKind? kind) => outcome switch
     {
+        CompileOutcome.Native when kind == PowerShellCompilationArtifactKind.BinaryModule =>
+            "Compiled the cmdlets to .NET. Import the binary module in PowerShell.",
+        CompileOutcome.Mixed or CompileOutcome.Packaged when kind == PowerShellCompilationArtifactKind.BinaryModule =>
+            $"Compiled {typedUnits} units to .NET. PowerShell hosts the module.",
+        _ when kind == PowerShellCompilationArtifactKind.Library => $"The .NET library contains {typedUnits} compiled units.",
         CompileOutcome.Native => "Everything was compiled to .NET. It runs without PowerShell.",
         CompileOutcome.Mixed when runtimeUnits == 0 => $"Compiled {typedUnits} units to .NET. Includes the PowerShell runtime.",
         CompileOutcome.Mixed => $"Compiled {typedUnits} of {typedUnits + runtimeUnits} units to .NET. {runtimeUnits} run on the included PowerShell runtime.",
