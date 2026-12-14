@@ -16,10 +16,10 @@ public sealed partial class PowerForgeCliPowerShellCompilationTests
             var source = Path.Combine(root, "Example.ps1");
             var review = Path.Combine(root, "review.json");
             var output = Path.Combine(root, "output");
-            File.WriteAllText(source, "param([int] $Count = 3); return [int]($Count + 4)");
+            File.WriteAllText(source, "param([int] $Count = 3); function Get-Offset { return 4 }; return [int]($Count + (Get-Offset))");
 
             var check = await RunCliAsync(repository,
-                new[] { "powershell", "check", source, "--mode", "Strict", "--out", output,
+                new[] { "powershell", "check", source, "--mode", "Strict", "--out", output, "--require-typed-function", "Get-Offset",
                     "--write-review", review, "--output", "json" });
             Assert.True(check.ExitCode == 0, check.StdOut + check.StdErr);
             Assert.False(Directory.Exists(output));
@@ -30,13 +30,13 @@ public sealed partial class PowerForgeCliPowerShellCompilationTests
             Assert.Equal(result.GetProperty("proposedReview").GetRawText(), File.ReadAllText(review));
 
             var wrongTarget = await RunCliAsync(repository,
-                new[] { "powershell", "build", source, "--mode", "Package", "--out", output,
+                new[] { "powershell", "build", source, "--mode", "Package", "--out", output, "--require-typed-function", "Get-Offset",
                     "--reviewed-check", review, "--output", "json" });
             Assert.Equal(1, wrongTarget.ExitCode);
             Assert.Contains("differs from the reviewed target", wrongTarget.StdOut, StringComparison.Ordinal);
             Assert.False(Directory.Exists(output));
 
-            var buildArguments = new[] { "powershell", "build", source, "--mode", "Strict", "--out", output,
+            var buildArguments = new[] { "powershell", "build", source, "--mode", "Strict", "--out", output, "--require-typed-function", "Get-Offset",
                 "--reviewed-check", review, "--output", "json" };
             var build = await RunCliAsync(repository, buildArguments);
             Assert.True(build.ExitCode == 0, build.StdOut + build.StdErr);
@@ -48,7 +48,7 @@ public sealed partial class PowerForgeCliPowerShellCompilationTests
             Assert.Equal("14", run.StdOut.Trim());
 
             var artifactBytes = File.ReadAllBytes(artifact);
-            File.WriteAllText(source, "param([int] $Count = 3); return [int]($Count + 5)");
+            File.WriteAllText(source, "param([int] $Count = 3); function Get-Offset { return 5 }; return [int]($Count + (Get-Offset))");
             var changed = await RunCliAsync(repository, buildArguments);
             Assert.Equal(1, changed.ExitCode);
             Assert.Contains("dependency lock drifted", changed.StdOut, StringComparison.OrdinalIgnoreCase);

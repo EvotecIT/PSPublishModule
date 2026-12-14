@@ -37,6 +37,11 @@ public sealed class PowerShellCompilationRequest
     public PowerShellCompilationExecutableOptimization? Optimization { get; set; }
     /// <summary>Semantic oracle profile for the selected target.</summary>
     public string? SemanticProfileId { get; set; }
+    /// <summary>Function names that must each have one emitted CLR method with no direct hosted routing.</summary>
+    public string[] RequiredTypedFunctions { get; set; } = Array.Empty<string>();
+
+    /// <summary>Optional measured boundary costs for the selected workload and runtime.</summary>
+    public PowerShellCompilationBoundaryRuntimeProfile? BoundaryRuntimeProfile { get; set; }
     /// <summary>Optional resource selection.</summary>
     public PowerShellCompilationResourceMode ResourceMode { get; set; }
     /// <summary>Additional resource patterns evaluated by the dependency planner.</summary>
@@ -50,10 +55,16 @@ public sealed class PowerShellCompilationRequest
 /// <summary>The target and dependency graph shown for review before building.</summary>
 public sealed class PowerShellCompilationReview
 {
-    /// <summary>Serialized review schema.</summary>
+    internal bool IsSupported => RequiredTypedFunctions is not null &&
+        SchemaVersion == (RequiredTypedFunctions.Length == 0 ? 1 : 2);
+
+    /// <summary>Review schema 1 covers dependencies. Schema 2 also requires typed functions.</summary>
     public int SchemaVersion { get; set; } = 1;
     /// <summary>Exact target for which the graph was evaluated.</summary>
     public PowerShellCompilationTargetContract? Target { get; set; }
+    /// <summary>Function names that must each have one emitted CLR method with no direct hosted routing.</summary>
+    public string[] RequiredTypedFunctions { get; set; } = Array.Empty<string>();
+
     /// <summary>Dependency graph covered by the review.</summary>
     public PowerShellCompilationDependencyGraph? DependencyLock { get; set; }
 }

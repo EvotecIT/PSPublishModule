@@ -18,9 +18,13 @@ public static class PowerShellCompilationReviewFile
     {
         if (saved is null) throw new ArgumentNullException(nameof(saved));
         if (current is null) throw new ArgumentNullException(nameof(current));
-        if (saved.SchemaVersion != 1 || saved.Target is null || saved.DependencyLock is null ||
-            current.SchemaVersion != 1 || current.Target is null || current.DependencyLock is null)
+        if (!saved.IsSupported || saved.Target is null || saved.DependencyLock is null ||
+            !current.IsSupported || current.Target is null || current.DependencyLock is null)
             throw new InvalidDataException("The dependency review must contain a supported target and dependency lock.");
+
+        if (!PowerShellFunctionRequirements.Normalize(saved.RequiredTypedFunctions).SequenceEqual(
+                PowerShellFunctionRequirements.Normalize(current.RequiredTypedFunctions), StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("The required typed functions differ from the saved review. Review the current selection before building.");
 
         var savedTarget = PowerShellCompilationTargetContractService.Normalize(saved.Target.Copy());
         var currentTarget = PowerShellCompilationTargetContractService.Normalize(current.Target.Copy());
