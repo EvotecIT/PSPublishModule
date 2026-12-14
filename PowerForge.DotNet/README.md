@@ -25,7 +25,7 @@ msiexec /i Product.msi INSTALLFOLDER="E:\Apps\Product"
 
 Set `Authoring.SettingsRegistryKey` to keep an existing key, or `Authoring.RememberInstallFolder` to `false` to opt out. An install-folder input with its own `RegistrySearch` keeps the older hand-written pattern; remove that input and its `InstallFolder` registry component to switch.
 
-Set `Remember` on other inputs, such as a data folder or port, to store them the same way. The order is command line, then the remembered value, then `DefaultValue`. Passwords, license keys, hidden inputs and checkboxes can't be remembered.
+Set `Remember` on other inputs, such as a data folder or port, to store them the same way. The order is command line, then the remembered value, then `DefaultValue`. Passwords, license keys, hidden inputs and checkboxes can't be remembered. Windows Installer stores a registry value that starts with `#` as a number, so a remembered value shouldn't start with `#`; the validator rejects such a default.
 
 ## Executable actions
 
