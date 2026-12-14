@@ -28,6 +28,8 @@ public sealed class PowerForgeInstallerComponentJsonConverter : JsonConverter<Po
             "Service" => JsonSerializer.Deserialize<PowerForgeInstallerServiceComponent>(json, options)!,
             "RegistryValue" => JsonSerializer.Deserialize<PowerForgeInstallerRegistryValueComponent>(json, options)!,
             "Shortcut" => JsonSerializer.Deserialize<PowerForgeInstallerShortcutComponent>(json, options)!,
+            "UrlShortcut" => JsonSerializer.Deserialize<PowerForgeInstallerUrlShortcutComponent>(json, options)!,
+            "EnvironmentVariable" => JsonSerializer.Deserialize<PowerForgeInstallerEnvironmentVariableComponent>(json, options)!,
             _ => throw new JsonException($"Unsupported installer component Type '{type}'.")
         };
     }
@@ -52,6 +54,8 @@ public sealed class PowerForgeInstallerComponentJsonConverter : JsonConverter<Po
             PowerForgeInstallerServiceComponent => "Service",
             PowerForgeInstallerRegistryValueComponent => "RegistryValue",
             PowerForgeInstallerShortcutComponent => "Shortcut",
+            PowerForgeInstallerUrlShortcutComponent => "UrlShortcut",
+            PowerForgeInstallerEnvironmentVariableComponent => "EnvironmentVariable",
             _ => throw new JsonException($"Unsupported installer component type '{value.GetType().FullName}'.")
         };
 

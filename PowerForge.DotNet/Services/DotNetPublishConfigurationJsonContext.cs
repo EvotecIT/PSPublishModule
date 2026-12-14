@@ -13,6 +13,8 @@ namespace PowerForge;
 [JsonSerializable(typeof(PowerForgeInstallerServiceComponent))]
 [JsonSerializable(typeof(PowerForgeInstallerRegistryValueComponent))]
 [JsonSerializable(typeof(PowerForgeInstallerShortcutComponent))]
+[JsonSerializable(typeof(PowerForgeInstallerUrlShortcutComponent))]
+[JsonSerializable(typeof(PowerForgeInstallerEnvironmentVariableComponent))]
 internal sealed partial class DotNetPublishConfigurationJsonContext : JsonSerializerContext
 {
 }

@@ -18,7 +18,8 @@ public sealed class ReleaseValidationCompositionTests : IDisposable
         const string publish = """
             {"Installers":[{"Id":"setup","Authoring":{"Components":[
               {"Type":"File"},{"Type":"Folder"},{"Type":"RemoveFolder"},
-              {"Type":"Service"},{"Type":"RegistryValue"},{"Type":"Shortcut"}
+              {"Type":"Service"},{"Type":"RegistryValue"},{"Type":"Shortcut"},
+              {"Type":"UrlShortcut"},{"Type":"EnvironmentVariable"}
             ]}}]}
             """;
         var path = Path.Combine(_root, "publish.json");
@@ -41,7 +42,9 @@ public sealed class ReleaseValidationCompositionTests : IDisposable
             item => Assert.IsType<PowerForgeInstallerRemoveFolderComponent>(item),
             item => Assert.IsType<PowerForgeInstallerServiceComponent>(item),
             item => Assert.IsType<PowerForgeInstallerRegistryValueComponent>(item),
-            item => Assert.IsType<PowerForgeInstallerShortcutComponent>(item));
+            item => Assert.IsType<PowerForgeInstallerShortcutComponent>(item),
+            item => Assert.IsType<PowerForgeInstallerUrlShortcutComponent>(item),
+            item => Assert.IsType<PowerForgeInstallerEnvironmentVariableComponent>(item));
     }
 
     [Theory]

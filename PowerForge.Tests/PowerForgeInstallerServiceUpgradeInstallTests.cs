@@ -1,0 +1,124 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using Microsoft.Win32;
+
+namespace PowerForge.Tests;
+
+public sealed class PowerForgeInstallerServiceUpgradeInstallTests
+{
+    private const string ServiceKey = @"SYSTEM\CurrentControlSet\Services\PowerForge.Proof";
+
+    [Fact]
+    public async Task MajorUpgrade_KeepsOperatorServiceSettingsAndSecret_WhenOptedIn()
+    {
+        if (!OperatingSystem.IsWindows() ||
+            !string.Equals(Environment.GetEnvironmentVariable("POWERFORGE_RUN_MSI_INSTALL_TESTS"), "1", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var root = Path.Combine(Path.GetTempPath(), "powerforge-msi-service-" + Guid.NewGuid().ToString("N"));
+        var upgradeCode = Guid.NewGuid().ToString("B").ToUpperInvariant();
+        var secret = "pf-secret-" + Guid.NewGuid().ToString("N");
+        string? v1 = null;
+        string? v2 = null;
+        Directory.CreateDirectory(root);
+        try
+        {
+            v1 = await CompileAsync(root, "1.0.0", upgradeCode);
+            v2 = await CompileAsync(root, "1.0.1", upgradeCode);
+
+            var installLog = await RunMsiExecAsync(root, "install-v1.log", "/i", v1,
+                @"SERVICE_ACCOUNT=NT AUTHORITY\LocalService", "API_KEY=" + secret);
+            Assert.Equal(@"NT AUTHORITY\LocalService", ReadServiceValue("ObjectName"));
+            Assert.NotNull(ReadServiceValue("FailureActions"));
+            Assert.Equal(1, ReadServiceValue("FailureActionsOnNonCrashFailures"));
+            Assert.Equal(secret, Environment.GetEnvironmentVariable("POWERFORGE_PROOF_API_KEY", EnvironmentVariableTarget.Machine));
+            Assert.DoesNotContain(secret, await File.ReadAllTextAsync(installLog), StringComparison.Ordinal);
+            AssertLocalServiceCanWrite(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PowerForge Service Proof"));
+
+            // An operator changes the start type by hand; the upgrade gets no settings on the command line.
+            Assert.Equal(0, await RunAsync("sc.exe", "config", "PowerForge.Proof", "start=", "demand"));
+            var upgradeLog = await RunMsiExecAsync(root, "upgrade-v2.log", "/i", v2);
+
+            Assert.Equal(3, ReadServiceValue("Start"));
+            Assert.Equal(@"NT AUTHORITY\LocalService", ReadServiceValue("ObjectName"));
+            Assert.Equal(secret, Environment.GetEnvironmentVariable("POWERFORGE_PROOF_API_KEY", EnvironmentVariableTarget.Machine));
+            Assert.DoesNotContain(secret, await File.ReadAllTextAsync(upgradeLog), StringComparison.Ordinal);
+        }
+        finally
+        {
+            foreach (var msi in new[] { v2, v1 })
+            {
+                if (msi is null)
+                    continue;
+                try { await RunMsiExecAsync(root, "uninstall-" + Path.GetFileName(Path.GetDirectoryName(msi)) + ".log", "/x", msi); }
+                catch { /* the original assertion is the useful failure */ }
+            }
+
+            try { Directory.Delete(root, recursive: true); } catch { /* best effort */ }
+        }
+    }
+
+    private static async Task<string> CompileAsync(string root, string version, string upgradeCode)
+    {
+        var versionRoot = Path.Combine(root, version);
+        Directory.CreateDirectory(versionRoot);
+        var payload = Path.Combine(versionRoot, "App.exe");
+        await File.WriteAllBytesAsync(payload, new byte[] { 0x4D, 0x5A });
+
+        var definition = PowerForgeInstallerServiceConfigurationTests.CreateServiceInstaller(payload, version, upgradeCode);
+        var service = definition.Components.OfType<PowerForgeInstallerServiceComponent>().Single();
+        service.ControlStart = "none"; // the payload is not a real service executable
+        service.FirewallExceptions.Clear(); // compile tests cover the rule; keep the machine's firewall untouched
+
+        var workspace = Path.Combine(versionRoot, "installer");
+        var result = await new PowerForgeWixInstallerCompiler().CompileAsync(
+            definition,
+            new PowerForgeWixInstallerCompileRequest { WorkingDirectory = workspace });
+        Assert.True(result.Succeeded, result.StdOut + Environment.NewLine + result.StdErr);
+        return Assert.Single(
+            Directory.GetFiles(workspace, "*.msi", SearchOption.AllDirectories),
+            path => !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static object? ReadServiceValue(string name)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(ServiceKey);
+        return key?.GetValue(name);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void AssertLocalServiceCanWrite(string path)
+    {
+        var localService = new SecurityIdentifier(WellKnownSidType.LocalServiceSid, null);
+        var rules = new DirectoryInfo(path).GetAccessControl().GetAccessRules(true, false, typeof(SecurityIdentifier));
+        Assert.Contains(rules.Cast<FileSystemAccessRule>(), rule =>
+            rule.AccessControlType == AccessControlType.Allow &&
+            localService.Equals(rule.IdentityReference) &&
+            ((rule.FileSystemRights & FileSystemRights.WriteData) != 0 || ((int)rule.FileSystemRights & 0x40000000) != 0));
+    }
+
+    private static async Task<string> RunMsiExecAsync(string root, string logName, string operation, string msi, params string[] properties)
+    {
+        var log = Path.Combine(root, logName);
+        var exitCode = await RunAsync("msiexec.exe", new[] { operation, msi, "/qn", "/norestart", "/l*v", log }.Concat(properties).ToArray());
+        Assert.True(exitCode is 0 or 3010, $"Windows Installer returned {exitCode}. Log: {log}");
+        return log;
+    }
+
+    private static async Task<int> RunAsync(string fileName, params string[] arguments)
+    {
+        using var process = new Process { StartInfo = new ProcessStartInfo(fileName) { UseShellExecute = false, CreateNoWindow = true } };
+        foreach (var argument in arguments)
+            process.StartInfo.ArgumentList.Add(argument);
+        Assert.True(process.Start(), $"Failed to start {fileName}.");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        await process.WaitForExitAsync(timeout.Token);
+        return process.ExitCode;
+    }
+}

@@ -37,4 +37,21 @@ Set `Remember` on other inputs, such as a data folder or port, to store them the
 
 `Quiet` and `Silent` need `Return: check` or `ignore`. WiX reads the output until it closes, then gives the executable 60 seconds to exit (it can't pass a longer timeout to a deferred action) and fails the action if it is still running. A child process that keeps the output open makes the install wait for it. Use `Direct` for long-running steps such as data migrations, and for steps that start background processes.
 
+## MSI Windows services
+
+A `Service` component can describe a production service without hand-written WiX or `sc.exe` scripts:
+
+- `Recovery` restarts the service after a failure. `RestartDelaySequenceSeconds` (or `RestartDelaySeconds` three times), `ResetPeriodSeconds` and `ApplyToNonCrashFailures` have the same meaning as in the service lifecycle options. The installer applies them with `sc.exe failure` and `sc.exe failureflag` once the service is registered, because the Windows Installer service configuration tables are documented as unreliable.
+- `Dependencies` lists services, or load-order groups with `Group: true`, that must start first.
+- `StartPropertyName` names a public property that takes `auto`, `demand` or `disabled`. With `PreserveExistingStartType`, an upgrade keeps the start type of the installed service. With `PreserveExistingAccount` and `AccountPropertyName`, it keeps the service account. The order is: a value on the command line, then the existing service's value, then `Start` or `Account`. A service set to `disabled` is not started on install. A preserved user account needs its password again, since Windows keeps no readable copy, and the installer stops with a message when it is missing. Built-in, virtual (`NT SERVICE\...`) and group managed service accounts (`DOMAIN\name$`) need no password. Inputs used for these properties must be `Secure` and have no `DefaultValue`.
+- `FirewallExceptions` opens an inbound port for the service executable. A rule that accepts any address on the `Public` or `All` profile is rejected. Use the `Domain` or `Private` profile, `Scope: LocalSubnet`, or `RemoteAddresses` instead.
+
+Other components that services often need:
+
+- A `Folder` component below `CommonAppDataFolder` can grant a service account `Modify` or `ReadExecute` through `Permissions`, so the data folder needs no manual `icacls`. Folders elsewhere, such as the install folder, are rejected. This keeps a service account from changing program files.
+- `UrlShortcut` creates a `.url` shortcut, for example `http://127.0.0.1:9837` in the Start menu, that opens a local admin console in the browser.
+- `EnvironmentVariable` sets a machine environment variable from a `Value` or from the `ValueProperty` of a declared `Secure` input. Password and license-key inputs must be `Hidden`, so the value stays out of the installer log. By default an upgrade without the property on the command line keeps the current value. A service running as LocalSystem may see a new or changed machine variable only after a restart of Windows.
+
+The log-on-as-a-service right is not granted. Grant it through Group Policy for accounts that need it.
+
 The package targets `net472`, `net8.0` and `net10.0`.
