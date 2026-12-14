@@ -323,7 +323,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 var passed = await _engine.CheckWholeFolderAsync(check.InputPath, files, operation.Token);
                 if (generation != _checkGeneration) return false;
                 operation.Token.ThrowIfCancellationRequested();
-                if (!SameRules(files, CurrentFileRules)) return false;
+                if (!SameRules(files, CurrentFileRules))
+                {
+                    StatusText = "The file rules changed. The whole-folder check was discarded.";
+                    return false;
+                }
                 _wholeFolderProof = passed ? files : null;
                 OnPropertyChanged(nameof(CanUseWholeFolder));
                 StatusText = passed
