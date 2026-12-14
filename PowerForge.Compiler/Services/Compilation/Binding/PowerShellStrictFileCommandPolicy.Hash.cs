@@ -43,6 +43,14 @@ internal static partial class PowerShellStrictFileCommandPolicy
         // where PowerShell joins those values with the default field separator.
         Ast scope = block;
         while (scope.Parent is not null && scope is not ScriptBlockAst) scope = scope.Parent;
+        // The standalone reader implements Continue only. A caller or parent
+        // scope can also set a preference inherited by the current function.
+        Ast root = scope;
+        while (root.Parent is not null) root = root.Parent;
+        if (root.Find(static node => node is VariableExpressionAst variable &&
+                (variable.VariablePath.UserPath.Equals("ErrorActionPreference", StringComparison.OrdinalIgnoreCase) ||
+                 variable.VariablePath.UserPath.EndsWith(":ErrorActionPreference", StringComparison.OrdinalIgnoreCase)), true) is not null)
+            return false;
         var observed = false;
         foreach (VariableExpressionAst variable in scope.FindAll(static item => item is VariableExpressionAst, true))
         {

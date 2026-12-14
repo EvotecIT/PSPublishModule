@@ -7,9 +7,9 @@ namespace PowerForge.Generated.Runtime;
 internal static class PowerShellStrictFileSystemReader
 {
     internal static bool TestLeaf(string path, bool literal)
-        => !string.IsNullOrWhiteSpace(path) && ResolveHashInputs(path, literal, leavesOnly: true).Any();
+        => !string.IsNullOrWhiteSpace(path) && ResolveHashInputs(path, literal, leavesOnly: true, Console.Error).Any();
 
-    private static IEnumerable<string> ResolveHashInputs(string path, bool literal, bool leavesOnly)
+    private static IEnumerable<string> ResolveHashInputs(string path, bool literal, bool leavesOnly, System.IO.TextWriter errors)
     {
         const string environment = "Env:";
         if (path.StartsWith(environment, StringComparison.OrdinalIgnoreCase))
@@ -27,16 +27,24 @@ internal static class PowerShellStrictFileSystemReader
             !path.StartsWith("FileSystem::", StringComparison.OrdinalIgnoreCase) &&
             !path.StartsWith("Microsoft.PowerShell.Core\\FileSystem::", StringComparison.OrdinalIgnoreCase))
             throw new NotSupportedException("This standalone executable requires a filesystem path.");
-        var matches = ResolveEntries(GetFullPath(path), literal);
+        var fullPath = GetFullPath(path);
+        // Open exact inputs even if they disappeared after Test-Path. Only a
+        // wildcard with no matches should produce an empty sequence silently.
+        if (!leavesOnly && (literal || !HasWildcard(fullPath))) return new[] { fullPath };
+        var matches = ResolveEntries(fullPath, literal,
+            error => errors.WriteLine((leavesOnly ? "Test-Path: " : "Get-FileHash: ") + error.Message));
         return leavesOnly ? matches.Where(File.Exists) : matches;
     }
 
     internal static System.Collections.Hashtable ReadHash(string path, bool literal, string algorithm)
+        => ReadHashCore(path, literal, algorithm, Console.Error);
+
+    internal static System.Collections.Hashtable ReadHashCore(string path, bool literal, string algorithm, System.IO.TextWriter errors)
     {
         var digests = new List<string>();
         // Test-Path only needs one leaf. Get-FileHash still attempts every
         // match, including directories, and reports errors independently.
-        foreach (var file in ResolveHashInputs(path, literal, leavesOnly: false))
+        foreach (var file in ResolveHashInputs(path, literal, leavesOnly: false, errors))
         {
             try
             {
@@ -52,7 +60,7 @@ internal static class PowerShellStrictFileSystemReader
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                Console.Error.WriteLine("Get-FileHash: " + error.Message);
+                errors.WriteLine("Get-FileHash: " + error.Message);
             }
         }
         return new System.Collections.Hashtable(StringComparer.OrdinalIgnoreCase) { ["Hash"] = string.Join(" ", digests) };
@@ -108,16 +116,31 @@ internal static class PowerShellStrictFileSystemReader
         return Path.GetFullPath(path);
     }
 
-    internal static string[] ResolveEntries(string fullPath, bool literal)
+    internal static string[] ResolveEntries(string fullPath, bool literal, Action<Exception>? report = null)
     {
         if (literal || !HasWildcard(fullPath))
             return File.Exists(fullPath) || Directory.Exists(fullPath) ? new[] { fullPath } : Array.Empty<string>();
         var parent = Path.GetDirectoryName(fullPath);
         if (string.IsNullOrEmpty(parent)) return Array.Empty<string>();
         var matcher = CreateLeafMatcher(Path.GetFileName(fullPath));
-        return ResolveEntries(parent!, literal: false).Where(Directory.Exists)
-            .SelectMany(directory => Visible(new DirectoryInfo(directory).GetFileSystemInfos()))
+        var directories = ResolveEntries(parent!, literal: false, report).Where(Directory.Exists);
+        return EnumerateMatches(directories, report)
             .Where(entry => matcher.IsMatch(entry.Name)).Select(static entry => entry.FullName).ToArray();
+    }
+
+    internal static IEnumerable<FileSystemInfo> EnumerateMatches(IEnumerable<string> directories, Action<Exception>? report)
+    {
+        foreach (var directory in directories)
+        {
+            FileSystemInfo[] entries;
+            try { entries = Visible(new DirectoryInfo(directory).GetFileSystemInfos()); }
+            catch (Exception error) when (report != null && (error is IOException or UnauthorizedAccessException))
+            {
+                report(error);
+                continue;
+            }
+            foreach (var entry in entries) yield return entry;
+        }
     }
 
     private static void ReportUnresolvedPath(string path, string source, int line, int column, int length,

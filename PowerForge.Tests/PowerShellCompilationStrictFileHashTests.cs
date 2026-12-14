@@ -82,7 +82,31 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         finally { Environment.SetEnvironmentVariable(name, null); }
     }
 
+    [Fact]
+    public void StrictFileHash_ReportsVanishedInputsAndKeepsReadableSiblings()
+    {
+        using var fixture = ArtifactFixture.Create("param()");
+        var folder = Directory.CreateDirectory(Path.Combine(fixture.RootPath, "gone"));
+        var file = Path.Combine(folder.FullName, "sample.bin");
+        File.WriteAllText(file, "sample");
+        Assert.True(Generated.Runtime.PowerShellStrictFileSystemReader.TestLeaf(file, literal: false));
+        File.Delete(file);
+        folder.Delete();
+        using var errors = new StringWriter();
+        var hash = Generated.Runtime.PowerShellStrictFileSystemReader.ReadHashCore(file, false, "SHA256", errors);
+        Assert.Equal(string.Empty, hash["Hash"]);
+        Assert.Contains("Get-FileHash:", errors.ToString());
+        Assert.Contains("sample.bin", errors.ToString());
+
+        var failures = new List<Exception>();
+        var entries = Generated.Runtime.PowerShellStrictFileSystemReader.EnumerateMatches(
+            new[] { folder.FullName, fixture.RootPath }, failures.Add).ToArray();
+        Assert.IsType<DirectoryNotFoundException>(Assert.Single(failures));
+        Assert.Contains(entries, entry => entry.Name == Path.GetFileName(fixture.ScriptPath));
+    }
+
     [Theory]
+    [InlineData("$ErrorActionPreference='Stop'\nif (!(Test-Path 'sample.bin' -PathType Leaf)) { throw 'missing' }", "Get-FileHash 'sample.bin'", "\"$($r.Hash)\"")]
     [InlineData("", "Get-FileHash 'sample.bin'", "\"$($r.Hash)\"")]
     [InlineData("if (!(Test-Path 'sample.bin' -PathType Leaf)) { throw 'missing' }", "Get-FileHash 'other'", "\"$($r.Hash)\"")]
     [InlineData("if (!(Test-Path 'sample.bin' -PathType Leaf)) { throw 'missing' }", "Get-FileHash -LiteralPath 'sample.bin'", "\"$($r.Hash)\"")]
