@@ -320,6 +320,8 @@ public sealed class PowerForgeWixInstallerSourceEmitter
         }
 
         ui.Add(EmitDialogSequence(dialogs));
+        if (!string.IsNullOrWhiteSpace(definition.UpgradeSummary))
+            AddUpgradeSummary(ui, definition.UpgradeSummary!);
         if (definition.ExitLaunch is { Enabled: true } exitLaunch)
             ui.Add(EmitExitLaunchPublish(exitLaunch));
 
@@ -443,6 +445,30 @@ public sealed class PowerForgeWixInstallerSourceEmitter
         return labels.Length == 1
             ? $"Fill the required field before continuing: {labelText}."
             : $"Fill required fields before continuing: {labelText}.";
+    }
+
+    private static void AddUpgradeSummary(XElement ui, string summary)
+    {
+        const string id = "PowerForgeUpgradeDlg";
+        const string condition = "NOT Installed AND WIX_UPGRADE_DETECTED";
+        var dialog = EmitDialog(new PowerForgeInstallerDialog
+        {
+            Id = id,
+            Title = "Upgrade [ProductName] to [ProductVersion]",
+            Description = PowerForgeWixInstallerFormatting.EscapeFormattedText(summary)
+        }, Array.Empty<PowerForgeInstallerInput>(), "LicenseAgreementDlg", "VerifyReadyDlg", null, null);
+        dialog.Elements(WixNamespace + "Control").Single(c => (string?)c.Attribute("Id") == "Description")
+            .SetAttributeValue("Height", "190");
+        ui.Add(dialog);
+
+        // A later matching NewDialog wins over the stock WixUI_InstallDir and custom Back events.
+        foreach (var route in new[] { ("LicenseAgreementDlg", "Next"), ("VerifyReadyDlg", "Back") })
+        {
+            ui.Add(new XElement(WixNamespace + "Publish",
+                new XAttribute("Dialog", route.Item1), new XAttribute("Control", route.Item2),
+                new XAttribute("Event", "NewDialog"), new XAttribute("Value", id),
+                new XAttribute("Order", "10"), new XAttribute("Condition", condition)));
+        }
     }
 
     private static IEnumerable<XElement> EmitDialogSequence(IReadOnlyList<PowerForgeInstallerDialog> dialogs)
@@ -707,15 +733,19 @@ public sealed class PowerForgeWixInstallerSourceEmitter
 
     private static void AddInputControls(XElement dialog, PowerForgeInstallerInput input, int y)
     {
-        dialog.Add(new XElement(
-            WixNamespace + "Control",
-            new XAttribute("Id", input.Id + "Label"),
-            new XAttribute("Type", "Text"),
-            new XAttribute("X", "20"),
-            new XAttribute("Y", y.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-            new XAttribute("Width", "330"),
-            new XAttribute("Height", "15"),
-            new XAttribute("Text", input.Label)));
+        if (input.Kind != PowerForgeInstallerInputKind.Checkbox ||
+            (!string.IsNullOrWhiteSpace(input.Description) && input.Description != input.Label))
+        {
+            dialog.Add(new XElement(
+                WixNamespace + "Control",
+                new XAttribute("Id", input.Id + "Label"),
+                new XAttribute("Type", "Text"),
+                new XAttribute("X", "20"),
+                new XAttribute("Y", y.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                new XAttribute("Width", "330"),
+                new XAttribute("Height", "15"),
+                new XAttribute("Text", input.Label)));
+        }
 
         if (input.Kind == PowerForgeInstallerInputKind.Checkbox)
         {
@@ -998,7 +1028,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
     }
 
     private static bool RequiresUiExtension(PowerForgeInstallerDefinition definition)
-        => definition.Dialogs.Count > 0 ||
+        => !string.IsNullOrWhiteSpace(definition.UpgradeSummary) || definition.Dialogs.Count > 0 ||
            definition.ExitLaunch is { Enabled: true } ||
            definition.LicenseAgreement is { Enabled: true };
 

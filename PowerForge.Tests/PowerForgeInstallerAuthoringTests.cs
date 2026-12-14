@@ -1305,6 +1305,26 @@ public sealed class PowerForgeInstallerAuthoringTests
     }
 
     [Fact]
+    public void EmitSource_MajorUpgrade_ReplacesSetupPagesInBothDirections()
+    {
+        var definition = CreateMonitoringInstaller();
+        definition.UpgradeSummary = "Keep the existing settings.";
+        definition.Inputs.Single(i => i.Id == "RemoveData").Description = null;
+        definition.Dialogs.Add(new PowerForgeInstallerDialog
+        {
+            Id = "RetentionDlg", Title = "Retention", InputIds = { "RemoveData" }
+        });
+        var doc = XDocument.Parse(new PowerForgeWixInstallerSourceEmitter().EmitSource(definition));
+        var routes = doc.Descendants(Wix + "Publish").Where(p => (string?)p.Attribute("Value") == "PowerForgeUpgradeDlg").ToList();
+        Assert.Equal(2, routes.Count);
+        Assert.All(routes, p => Assert.Equal("NOT Installed AND WIX_UPGRADE_DETECTED", (string?)p.Attribute("Condition")));
+        Assert.Contains(routes, p => (string?)p.Attribute("Dialog") == "LicenseAgreementDlg" && (string?)p.Attribute("Control") == "Next");
+        Assert.Contains(routes, p => (string?)p.Attribute("Dialog") == "VerifyReadyDlg" && (string?)p.Attribute("Control") == "Back");
+        var page = doc.Descendants(Wix + "Dialog").Single(p => (string?)p.Attribute("Id") == "RetentionDlg");
+        Assert.Single(page.Elements(Wix + "Control"), c => (string?)c.Attribute("Text") == "Remove data on uninstall");
+    }
+
+    [Fact]
     public void EmitSource_WiresCustomDialogsIntoInstallDirFlow()
     {
         var definition = CreateMonitoringInstaller();

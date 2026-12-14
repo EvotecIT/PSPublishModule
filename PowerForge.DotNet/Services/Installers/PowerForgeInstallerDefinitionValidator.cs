@@ -91,6 +91,10 @@ internal static class PowerForgeInstallerDefinitionValidator
         EnsureUnique(
             definition.Dialogs.Select(dialog => dialog.Id),
             "installer dialog ID");
+        if (!string.IsNullOrWhiteSpace(definition.UpgradeSummary) &&
+            definition.Dialogs.Any(dialog => string.Equals(dialog.Id, "PowerForgeUpgradeDlg", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("PowerForgeUpgradeDlg is reserved for the upgrade summary.");
+
         foreach (var dialog in definition.Dialogs)
         {
             EnsureUnique(

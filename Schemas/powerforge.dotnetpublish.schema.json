@@ -554,6 +554,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/PowerForgeInstallerLaunchCondition" }
         },
+        "UpgradeSummary": { "type": ["string", "null"], "minLength": 1 },
         "Dialogs": {
           "type": "array",
           "items": { "$ref": "#/$defs/PowerForgeInstallerDialog" }
