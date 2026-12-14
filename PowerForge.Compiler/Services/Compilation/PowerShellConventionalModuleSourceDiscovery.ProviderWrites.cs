@@ -5,53 +5,64 @@ namespace PowerForge;
 
 internal static partial class PowerShellConventionalModuleSourceDiscovery
 {
-    private static readonly HashSet<string> ItemSetters = new(StringComparer.OrdinalIgnoreCase)
+    private enum ItemOperation { Set, Create, Copy, Move, Rename, Write }
+
+    private static ItemOperation? GetItemOperation(string name) => name.ToUpperInvariant() switch
     {
-        "Set-Item", "si", "New-Item", "ni"
+        "SET-ITEM" or "SI" => ItemOperation.Set,
+        "NEW-ITEM" or "NI" => ItemOperation.Create,
+        "COPY-ITEM" or "CPI" or "CP" or "COPY" => ItemOperation.Copy,
+        "MOVE-ITEM" or "MI" or "MV" or "MOVE" => ItemOperation.Move,
+        "RENAME-ITEM" or "RNI" or "REN" => ItemOperation.Rename,
+        "CLEAR-ITEM" or "CLI" or "REMOVE-ITEM" or "RI" or "RM" or "DEL" or "ERASE" or "RD" or "RMDIR" or
+        "SET-CONTENT" or "SC" or "ADD-CONTENT" or "AC" or "CLEAR-CONTENT" or "CLC" => ItemOperation.Write,
+        _ => null
     };
 
-    private static readonly HashSet<string> ItemWriters = new(ItemSetters, StringComparer.OrdinalIgnoreCase)
-    {
-        "Clear-Item", "cli", "Remove-Item", "ri", "rm", "del", "erase", "rd", "rmdir",
-        "Copy-Item", "cpi", "cp", "copy", "Move-Item", "mi", "mv", "move", "Rename-Item", "rni", "ren",
-        "Set-Content", "sc", "Add-Content", "ac", "Clear-Content", "clc"
-    };
-
-    private static bool IsQualifiedAliasWrite(CommandAst command)
-        => GetUnqualifiedCommandName(command) is { } name && ItemWriters.Contains(name) &&
-           command.CommandElements.OfType<StringConstantExpressionAst>().Any(element =>
-               element.Value.StartsWith("Microsoft.PowerShell.Core\\Alias::", StringComparison.OrdinalIgnoreCase));
-
-    private static bool TryReadAliasItem(CommandAst command, out string alias, out string target)
+    private static bool TryReadAliasItem(CommandAst command, ScriptBlockAst root, ItemOperation operation,
+        ISet<string>? inherited, out string alias, out string target)
     {
         alias = target = string.Empty;
-        if (GetUnqualifiedCommandName(command) is not { } name || !ItemSetters.Contains(name))
+        var (path, value, newName, literal) = ReadItemArguments(command, operation);
+        if (!PowerShellAliasDefinitionPolicy.IsAliasProviderPath(path, command, root) &&
+            !(operation is ItemOperation.Copy or ItemOperation.Move &&
+              PowerShellAliasDefinitionPolicy.IsAliasProviderPath(value, command, root)))
+            return true; // No alias binding to record.
+        if (operation is not (ItemOperation.Set or ItemOperation.Create) ||
+            path is not StringConstantExpressionAst key)
             return false;
-        var (path, value, literal) = ReadItemArguments(command);
-        if (path is not StringConstantExpressionAst key || value is not StringConstantExpressionAst destination)
+        if (newName is not null && newName is not StringConstantExpressionAst)
             return false;
-        const string qualified = "Microsoft.PowerShell.Core\\Alias::";
-        const string drive = "Alias:";
-        var offset = key.Value.StartsWith(qualified, StringComparison.OrdinalIgnoreCase) ? qualified.Length :
-            key.Value.StartsWith(drive, StringComparison.OrdinalIgnoreCase) ? drive.Length : 0;
-        if (offset == 0) return false;
-        alias = key.Value.Substring(offset).TrimStart(':', '\\', '/');
+        alias = (newName as StringConstantExpressionAst)?.Value ?? key.Value.Substring(key.Value.IndexOf(':') + 1).TrimStart(':', '\\', '/');
+        if (inherited is not null && !inherited.Contains(alias) && !WildcardPattern.ContainsWildcardCharacters(alias))
+        {
+            alias = string.Empty;
+            return true;
+        }
+        if (value is not StringConstantExpressionAst destination)
+            return false;
         target = destination.Value;
         return alias.Length > 0 && target.Length > 0 && (literal || !WildcardPattern.ContainsWildcardCharacters(alias));
     }
 
-    private static bool CanWriteVariableItem(CommandAst command, string variableName)
+    private static bool CanWriteVariableItem(CommandAst command, string variableName, ItemOperation operation)
     {
-        var (path, value, literal) = ReadItemArguments(command);
-        if (TargetsVariable(path, variableName, literal))
+        var (path, value, newName, literal) = ReadItemArguments(command, operation);
+        // Copy reads its source. Move and rename also remove it. Only copy/move
+        // take a second provider path. Set-Item and Set-Content take data.
+        if (operation != ItemOperation.Copy && TargetsVariable(path, variableName, literal))
             return true;
-        // A provider destination can also replace a variable. Bound values passed
-        // to Set-Item are data and need not be statically known.
-        var name = GetUnqualifiedCommandName(command);
-        return name is not null && !ItemSetters.Contains(name) && value is StringConstantExpressionAst destination &&
-               PowerShellVariableRemovalPolicy.ReadVariableProviderName(destination.Value) is { } target &&
-               MatchesVariablePattern(target, variableName);
+        if (operation is ItemOperation.Copy or ItemOperation.Move)
+            return TargetsVariable(value, variableName, literal: false);
+        if (operation == ItemOperation.Rename || operation == ItemOperation.Create && newName is not null)
+            return IsVariablePath(path) &&
+                   (newName is not StringConstantExpressionAst name || MatchesVariablePattern(name.Value, variableName));
+        return false;
     }
+
+    private static bool IsVariablePath(CommandElementAst? path)
+        => path is ArrayLiteralAst array ? array.Elements.Any(IsVariablePath) :
+            path is not StringConstantExpressionAst text || PowerShellVariableRemovalPolicy.ReadVariableProviderName(text.Value) is not null;
 
     private static bool TargetsVariable(CommandElementAst? path, string name, bool literal)
     {
@@ -66,10 +77,12 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
     }
 
     // Read the common literal provider forms without resolving commands in a live runspace.
-    private static (CommandElementAst? Path, CommandElementAst? Value, bool Literal) ReadItemArguments(CommandAst command)
+    private static (CommandElementAst? Path, CommandElementAst? Value, CommandElementAst? NewName, bool Literal) ReadItemArguments(
+        CommandAst command, ItemOperation operation)
     {
         CommandElementAst? path = null;
         CommandElementAst? value = null;
+        CommandElementAst? newName = null;
         var literal = false;
         var positional = new List<CommandElementAst>();
         var elements = command.CommandElements;
@@ -84,7 +97,9 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
             var key = parameter.ParameterName;
             bool Is(string full) => full.StartsWith(key, StringComparison.OrdinalIgnoreCase);
             if (Is("Force") || Is("PassThru") && key.Length > 2 || Is("WhatIf") || Is("Confirm") ||
-                key.Equals("Verbose", StringComparison.OrdinalIgnoreCase) || Is("Debug"))
+                Is("Verbose") || Is("Debug") || Is("Recurse") || Is("Container") ||
+                operation == ItemOperation.Write && (Is("NoNewline") || Is("AsByteStream")) ||
+                key.ToUpperInvariant() is "VB" or "DB" or "WI" or "CF")
                 continue;
             var argument = parameter.Argument ?? (index + 1 < elements.Count ? elements[++index] : null);
             if (Is("LiteralPath") || key.Equals("PSPath", StringComparison.OrdinalIgnoreCase) ||
@@ -94,9 +109,15 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
                 literal = true;
             }
             else if (Is("Path")) path = argument;
-            else if (Is("Value") || Is("Destination") || Is("NewName")) value = argument;
+            else if (operation == ItemOperation.Create && Is("Name") ||
+                     operation == ItemOperation.Rename && Is("NewName")) newName = argument;
+            else if (operation is ItemOperation.Set or ItemOperation.Create && (Is("Value") || Is("Target")) ||
+                     operation is ItemOperation.Copy or ItemOperation.Move && Is("Destination")) value = argument;
         }
 
-        return (path ?? positional.FirstOrDefault(), value ?? positional.ElementAtOrDefault(path is null ? 1 : 0), literal);
+        var second = positional.ElementAtOrDefault(path is null ? 1 : 0);
+        if (operation == ItemOperation.Rename) newName ??= second;
+        else value ??= second;
+        return (path ?? positional.FirstOrDefault(), value, newName, literal);
     }
 }

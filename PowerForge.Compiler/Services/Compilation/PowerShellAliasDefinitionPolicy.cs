@@ -60,7 +60,7 @@ internal static class PowerShellAliasDefinitionPolicy
         for (int i = 1; i < command.CommandElements.Count; i++)
         {
             if (command.CommandElements[i] is not CommandParameterAst parameter ||
-                !MatchesParameter(parameter.ParameterName, "Option"))
+                !MatchesParameter(parameter.ParameterName, "Options"))
                 continue;
             var argument = parameter.Argument ?? (i + 1 < command.CommandElements.Count ? command.CommandElements[i + 1] as ExpressionAst : null);
             return argument is ArrayLiteralAst array ? array.Elements.Any(MayBeAllScope) : MayBeAllScope(argument);
@@ -167,16 +167,21 @@ internal static class PowerShellAliasDefinitionPolicy
         return candidates.Any(candidate => ResolvesToAliasProvider(candidate, command, root, new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
     }
 
+    internal static bool IsAliasProviderPath(Ast? path, CommandAst command, ScriptBlockAst root)
+        => path is ArrayLiteralAst array ? array.Elements.Any(element => IsAliasProviderPath(element, command, root)) :
+            path is not null && ResolvesToAliasProvider(path, command, root, new HashSet<string>(StringComparer.OrdinalIgnoreCase), includeQualified: true);
+
     private static bool ResolvesToAliasProvider(
         Ast expression,
         CommandAst command,
         ScriptBlockAst root,
-        HashSet<string> visited)
+        HashSet<string> visited, bool includeQualified = false)
     {
         if (expression is CommandExpressionAst commandExpression)
-            return ResolvesToAliasProvider(commandExpression.Expression, command, root, visited);
+            return ResolvesToAliasProvider(commandExpression.Expression, command, root, visited, includeQualified);
         if (expression is StringConstantExpressionAst literal)
-            return literal.Value.StartsWith("Alias:", StringComparison.OrdinalIgnoreCase);
+            return literal.Value.StartsWith("Alias:", StringComparison.OrdinalIgnoreCase) ||
+                   includeQualified && literal.Value.StartsWith("Microsoft.PowerShell.Core\\Alias::", StringComparison.OrdinalIgnoreCase);
         if (expression is not VariableExpressionAst variable || !visited.Add(variable.VariablePath.UserPath))
             return false;
         var assignment = root.FindAll(static node => node is AssignmentStatementAst, searchNestedScriptBlocks: true)
@@ -186,7 +191,7 @@ internal static class PowerShellAliasDefinitionPolicy
                                 target.VariablePath.UserPath.Equals(variable.VariablePath.UserPath, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(static candidate => candidate.Extent.StartOffset)
             .FirstOrDefault();
-        return assignment is not null && ResolvesToAliasProvider(assignment.Right, command, root, visited);
+        return assignment is not null && ResolvesToAliasProvider(assignment.Right, command, root, visited, includeQualified);
     }
 
     private static bool MatchesParameter(string authoredName, string fullName)

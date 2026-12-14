@@ -61,6 +61,13 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("", "'x' | Tee-Object -Variable $key | Out-Null")]
     [InlineData("", "Get-Item . -OutVariable $key | Out-Null")]
     [InlineData("", "Set-Item Variable:config -Value 1")]
+    [InlineData("Set-Item Variable:config 'Microsoft.PowerShell.Core\\Alias::hello'", "Set-Item Variable:config 'Alias:hello'")]
+    [InlineData("Set-Alias put Set-Item", "put Variable:config 'Variable:public'")]
+    [InlineData("", "Set-Content -Path Variable:config -Value 'Variable:public'")]
+    [InlineData("", "Rename-Item -Path Variable:other -NewName config")]
+    [InlineData("", "Rename-Item -Path ./other -NewName public")]
+    [InlineData("", "Set-Item -LiteralPath Variable:config -Value Alias:hello")]
+    [InlineData("", "Copy-Item -Path Variable:public -Destination Variable:config")]
     public void Check_CombinedFileListPreservesUnrelatedConfiguration(string setup, string configuration)
     {
         using var fixture = ArtifactFixture.Create($$"""
@@ -110,12 +117,18 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Theory]
-    [InlineData("a*", true)]
-    [InlineData("unrelated*", false)]
-    public void Resolve_CombinedFileListChecksAliasesDeclaredBeforeDiscovery(string pattern, bool writesList)
+    [InlineData("Set-Alias tx Tee-Object", "a*", true)]
+    [InlineData("function Init { Set-Alias -Scope Script tx Tee-Object }; Init", "all", true)]
+    [InlineData("function Init { New-Alias -Scope 1 tx Tee-Object }; Init", "all", true)]
+    [InlineData("function Init { Set-Item Alias:tx Tee-Object }; Set-Alias tx Write-Output -Option AllScope; Init", "all", true)]
+    [InlineData("Set-Item Alias:tx Write-Output -Options AllScope; function Init { si Alias:tx Tee-Object }; Init", "all", true)]
+    [InlineData("function tx { param($Variable) }; function Init { Set-Item Alias:tx Tee-Object }; Init", "all", false)]
+    [InlineData("function tx { param($Variable) }; function Init { Set-Alias -Scope Local tx Tee-Object }; Init", "all", false)]
+    [InlineData("Set-Alias tx Tee-Object", "unrelated*", false)]
+    public void Resolve_CombinedFileListChecksAliasesDeclaredBeforeDiscovery(string setup, string pattern, bool writesList)
     {
         using var fixture = ArtifactFixture.Create($$"""
-            Set-Alias tx Tee-Object
+            {{setup}}
             $public = @(Get-ChildItem -Path $PSScriptRoot/Public/*.ps1)
             $private = @(Get-ChildItem -Path $PSScriptRoot/Private/*.ps1)
             $all = $public + $private
@@ -155,6 +168,16 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("Set-Variable -Name $name -Value $other")]
     [InlineData("Set-Item -LiteralPath Variable:all -Value $other")]
     [InlineData("si Variable:pub* $other")]
+    [InlineData("$dest = 'Variable:all'; Copy-Item Variable:other $dest")]
+    [InlineData("Move-Item -Destination $dest -LiteralPath Variable:other")]
+    [InlineData("Rename-Item Variable:other all -Force")]
+    [InlineData("Set-Alias change rni; change -NewName:all -Path Variable:other -Force")]
+    [InlineData("Set-Item -vb Variable:all 'changed'")]
+    [InlineData("si -db Variable:private 'changed'")]
+    [InlineData("Copy-Item -Recurse Variable:other Variable:all")]
+    [InlineData("Set-Alias put Set-Item; put Alias:tx Tee-Object; Get-Item . | tx -Variable all | Out-Null")]
+    [InlineData("Set-Item Microsoft.PowerShell.Core\\Alias::tx Tee-Object; Get-Item . | tx -Variable all | Out-Null")]
+    [InlineData("New-Item -Path Variable: -Name all -Value $other -Force")]
     [InlineData("Clear-Item -Path Variable:private")]
     [InlineData("Remove-Item -LiteralPath Microsoft.PowerShell.Core\\Variable::all")]
     [InlineData("Set-Alias tx Set-Item; tx Variable:all $other")]

@@ -21,22 +21,9 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
 
     private static bool HasInterveningAssignment(ScriptBlockAst root, string variableName, int producerOffset, int loaderOffset, bool afterLoad = false)
     {
-        // Declarations can precede the producer. Keep all possible literal bindings
-        // since a conditional redefinition need not execute.
         var aliases = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var declaration in root.FindAll(node => node is CommandAst candidate &&
-                     candidate.Extent.StartOffset < loaderOffset && FindAncestor<FunctionDefinitionAst>(candidate, root) is null &&
-                     (PowerShellAliasDefinitionPolicy.IsAliasDefinitionCommand(candidate) ||
-                      PowerShellAliasDefinitionPolicy.TargetsAliasProvider(candidate, root) ||
-                      IsQualifiedAliasWrite(candidate)), true).Cast<CommandAst>())
-        {
-            if (!PowerShellAliasDefinitionPolicy.TryGetLiteralDefinition(declaration, out var alias, out var target) &&
-                !TryReadAliasItem(declaration, out alias, out target))
-                return true;
-            if (!aliases.TryGetValue(alias, out var targets))
-                aliases[alias] = targets = new List<string>();
-            targets.Add(target.Substring(target.LastIndexOf('\\') + 1));
-        }
+        if (!TryCollectAliases(root, loaderOffset, aliases))
+            return true;
 
         return root.Find(
             node => node.Extent.StartOffset >= producerOffset && node.Extent.StartOffset < loaderOffset &&
@@ -46,6 +33,53 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
                         WritesVariable(unary.Child, variableName) ||
                      node is CommandAst command && CanChangeFileList(command, variableName, afterLoad, aliases)),
             searchNestedScriptBlocks: true) is not null;
+    }
+
+    private static bool TryCollectAliases(ScriptBlockAst root, int loaderOffset, Dictionary<string, List<string>> aliases)
+    {
+        // Declarations can precede the producer. Keep all possible literal bindings
+        // since a conditional redefinition need not execute.
+        // Provider writes update the inherited alias object when it has AllScope.
+        // Include PowerShell's built-in shared aliases without querying the build host.
+        var shared = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "?", "%", "cd", "copy", "cp", "del", "dir", "echo", "foreach", "md", "move", "popd", "pushd", "select", "where"
+        };
+        void Record(CommandAst declaration, string alias, string target)
+        {
+            if (PowerShellAliasDefinitionPolicy.MayShareAliasWithChildScopes(declaration))
+                shared.Add(alias);
+            if (!aliases.TryGetValue(alias, out var targets))
+                aliases[alias] = targets = new List<string>();
+            targets.Add(target.Substring(target.LastIndexOf('\\') + 1));
+        }
+
+        // A function can be defined before a shared alias but invoked afterwards.
+        var declarations = root.FindAll(node => node is CommandAst && node.Extent.StartOffset < loaderOffset,
+                     searchNestedScriptBlocks: true).Cast<CommandAst>()
+            .OrderBy(command => FindAncestor<FunctionDefinitionAst>(command, root) is not null);
+        foreach (var declaration in declarations)
+        {
+            var inFunction = FindAncestor<FunctionDefinitionAst>(declaration, root) is not null;
+            if (PowerShellAliasDefinitionPolicy.IsAliasDefinitionCommand(declaration))
+            {
+                if (inFunction && !PowerShellAliasDefinitionPolicy.MayWriteOutsideLocalScope(declaration))
+                    continue;
+                if (!PowerShellAliasDefinitionPolicy.TryGetLiteralDefinition(declaration, out var alias, out var target))
+                    return false;
+                Record(declaration, alias, target);
+            }
+            else if (GetUnqualifiedCommandName(declaration) is { } name)
+            {
+                foreach (var operation in PossibleCommandNames(name, aliases).Select(GetItemOperation).OfType<ItemOperation>().ToArray())
+                {
+                    if (!TryReadAliasItem(declaration, root, operation, inFunction ? shared : null, out var alias, out var target))
+                        return false;
+                    if (alias.Length > 0) Record(declaration, alias, target);
+                }
+            }
+        }
+        return true;
     }
 
     private static IEnumerable<string> PossibleCommandNames(string name, Dictionary<string, List<string>> aliases)
@@ -82,7 +116,7 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
                 tee |= possible.Equals("Tee-Object", StringComparison.OrdinalIgnoreCase) ||
                        possible.Equals("tee", StringComparison.OrdinalIgnoreCase);
                 variableCommand |= VariableWritingCommands.Contains(possible);
-                if (ItemWriters.Contains(possible) && CanWriteVariableItem(command, variableName))
+                if (GetItemOperation(possible) is { } operation && CanWriteVariableItem(command, variableName, operation))
                     return true;
             }
         }
