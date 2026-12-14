@@ -1,5 +1,9 @@
 # Generic compiler corpus
 
+The [external compatibility matrix](Compatibility.md) checks 100 unmodified scripts and 50 modules
+in Strict and Hybrid. It records compiler eligibility, typed units, and a separate set of
+opt-in comparisons between source and generated artifacts.
+
 The [coverage report](../../../Docs/PowerForge.PowerShellCompilation.Coverage.md) records the current public and external results and the commands used to refresh them. `Invoke-PublicCorpus.ps1 -RefreshBaseline` records measured module counts only after the complete module packet succeeds; partial selections cannot refresh it, and Strict timing budgets stay unchanged.
 
 This checked-in corpus is the portable, product-neutral acceptance surface for PowerForge PowerShell compilation. It does not encode module names, command names, paths, or special cases from an external repository.
