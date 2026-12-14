@@ -247,7 +247,8 @@ public sealed partial class PowerShellCompilationArtifactBuilder
                     PowerShellCSharpSymbolRenderer.Identifier(artifactName) + "Methods", spec.TargetFramework, capabilities,
                     moduleManifestPath: spec.ModuleManifestPath);
                 string[]? exportedFunctions = null;
-                if (spec.Kind == PowerShellCompilationArtifactKind.BinaryModule)
+                var aliasInitializer = PowerShellStrictAliasModule.IsInitializer(typed);
+                if (spec.Kind == PowerShellCompilationArtifactKind.BinaryModule && !aliasInitializer)
                 {
                     var exportContract = PowerShellModuleExportContract.TryRead(snapshot.Get(spec.SourcePath).SyntaxRoot);
                     if (spec.Mode == PowerShellCompilationMode.Strict && exportContract?.HasRuntimeControlledExports == true)
@@ -283,13 +284,13 @@ public sealed partial class PowerShellCompilationArtifactBuilder
                     throw new InvalidOperationException($"Strict mode rejected {typed.Diagnostics.Length} compilation blocker(s). {DescribeBlockers(typed.Diagnostics)}");
                 if (spec.Mode == PowerShellCompilationMode.Strict &&
                     plan.Files.Any(file => file.Units.Any(unit => unit.Kind != PowerShellCompilationUnitKind.Function &&
-                        !(typed.RuntimeFreeModule is not null && typed.Methods.Any(method => method.IsModuleInitializer &&
+                        !((typed.RuntimeFreeModule is not null || aliasInitializer) && typed.Methods.Any(method => method.IsModuleInitializer &&
                             PowerShellCompilationPathSafety.PathEquals(method.SourcePath, file.FullPath) &&
                             method.SourceName.Equals(unit.Name, StringComparison.OrdinalIgnoreCase) && method.SourceLine == unit.StartLine)))))
                     throw new InvalidOperationException("Strict DLL compilation rejected a top-level script unit because DLL emitters currently produce typed functions only.");
                 WriteCompiledPowerShellSource(Path.Combine(workspace, "CompiledPowerShell.cs"), typed.SourceCode,
                     spec.SourcePath, sourceRoot, compilationSourcePaths);
-                if (spec.Kind == PowerShellCompilationArtifactKind.BinaryModule)
+                if (spec.Kind == PowerShellCompilationArtifactKind.BinaryModule && !aliasInitializer)
                 {
                     WriteBinaryHostRuntime(workspace, typed);
                     File.WriteAllText(
@@ -312,7 +313,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
                     new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 requiresPowerShellRuntime = spec.Kind == PowerShellCompilationArtifactKind.BinaryModule;
                 if (spec.Kind == PowerShellCompilationArtifactKind.BinaryModule)
-                    PowerShellCommandMetadataBuildSupport.Write(workspace, projectPath, typed, exportedFunctions);
+                    PowerShellCommandMetadataBuildSupport.Write(workspace, projectPath, typed, aliasInitializer ? Array.Empty<string>() : exportedFunctions);
                 usesPowerShellRuntimeFallback = spec.Kind == PowerShellCompilationArtifactKind.BinaryModule &&
                     spec.Mode == PowerShellCompilationMode.Hybrid &&
                     (typed.Methods.Count(static method => method.Lifecycle?.Execution != PowerShellCompilationLifecycleExecution.HostedSteppablePipeline) != plan.TotalUnits || runtimeManifestHooks.Length > 0);

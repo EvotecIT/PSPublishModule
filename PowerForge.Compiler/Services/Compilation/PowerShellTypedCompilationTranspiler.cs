@@ -100,7 +100,10 @@ public sealed partial class PowerShellTypedCompilationTranspiler
         string? guardedExecutableEntryPath = null,
         bool nativeScriptEntry = false,
         string? moduleManifestPath = null)
-        => TranspileCore(documents.Select(static document => document.Path), namespaceName, typeName, targetFramework,
+        => plan.Mode == PowerShellCompilationMode.Strict && documents.Count == 1 &&
+            PowerShellStrictAliasModule.Bind(documents[0], targetFramework, capabilities, moduleManifestPath) is { } aliases
+            ? aliases.Emit(documents[0], namespaceName, typeName)
+            : TranspileCore(documents.Select(static document => document.Path), namespaceName, typeName, targetFramework,
             excludedMethods: null, capabilities, _commandRegistry, _semanticProfileId, _nativeDependencyTypes,
             guardedExecutableEntryPath, nativeScriptEntry: nativeScriptEntry, analyzedDocuments: documents,
             analysisPlan: plan, moduleManifestPath: moduleManifestPath);
