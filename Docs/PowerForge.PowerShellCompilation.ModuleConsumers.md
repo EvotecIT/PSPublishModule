@@ -84,3 +84,31 @@ Use a **separate copy** of the same source and manifest for a `net472` project. 
 Keep the target-specific qualification evidence with the packaged project. The Windows x64 baseline uses PowerShell 7.6.6/`net10.0` and Windows PowerShell 5.1.26100.9444/`net472`; the [assessment](PowerForge.PowerShellCompilation.Assessment.md) records the observed exports, values, command shadowing, and project lifecycle checks. Additional operating systems and architectures require their own execution evidence.
 
 The generated project includes PDBs and a portable `source-map.json` under its emitted source directory. A working authored-source breakpoint, stepping, locals, stack, and exception path has **not** yet been observed. Do not use PDB presence or the map alone as debugger qualification; that [developer-tooling gate](PowerForge.PowerShellCompilation.NextMilestones.md) is deferred from the coverage milestone.
+
+## Load public and private scripts together
+
+Hybrid modules can enumerate their scripts once, combine the lists in a top-level assignment and export the public file names. With declared resources, PowerForge follows both lists and keeps the original export call. PowerShell evaluates that call during import.
+
+```powershell
+$public = @(Get-ChildItem -Path "$PSScriptRoot/Public/*.ps1" -Recurse)
+$private = @(Get-ChildItem -Path "$PSScriptRoot/Private/*.ps1")
+$all = $public + $private
+foreach ($file in $all) {
+    try { . $file.FullName } catch { throw }
+}
+Export-ModuleMember -Function $public.BaseName
+```
+
+Keep the combined list and its inputs unchanged through the loop. The compiler traces one direct concatenation of known lists. If the loader changes the list through an alias, calls a helper to compute it or selects files dynamically, review the dependency list before choosing whole-module resources.
+
+A grouped literal script block such as `. ({ $script:Ready = $true })` runs in the importing scope. PowerForge still discovers dot-sourced files inside that block. A property named `ScriptBlock` can hold a file path at runtime, so the compiler cannot classify an arbitrary property by its name.
+
+### Check the PowerShellGet loaders
+
+The opt-in `Build_PowerShellGetLoaderPreservesCommandsAndFindModuleParameters` test checks the single-file and split layouts against fixed directory hashes. Point `POWERFORGE_PSGET_225` and `POWERFORGE_PSGET_226` at the unmodified `Modules/PowerShellGet` directories from PowerShell 7.6.11 and 7.7.0 for Windows respectively. Set `POWERFORGE_PWSH76_PATH` to the PowerShell 7.6 executable used to import both versions. If the hashes differ, verify the input distributions before running the comparison.
+
+```powershell
+dotnet test PowerForge.Tests/PowerForge.Tests.csproj -c Release --filter FullyQualifiedName~PowerShellGetLoader
+```
+
+The test builds each module in Hybrid mode with declared resources. Separate host processes compare the module version, exported command names and parameters of `Find-Module` without contacting a repository.

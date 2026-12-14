@@ -569,6 +569,7 @@ internal static class PowerShellCompiledModuleManifest
                value.IndexOf('\\') >= 0 ||
                value.StartsWith(".", StringComparison.Ordinal) ||
                extension.Equals(".dll", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".ps1", StringComparison.OrdinalIgnoreCase) ||
                extension.Equals(".psd1", StringComparison.OrdinalIgnoreCase) ||
                extension.Equals(".psm1", StringComparison.OrdinalIgnoreCase);
     }

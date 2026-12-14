@@ -6,13 +6,8 @@ namespace PowerForge;
 /// <summary>
 /// Resolves contained PowerShell source globs from conventional module loaders without executing module code.
 /// </summary>
-internal static class PowerShellConventionalModuleSourceDiscovery
+internal static partial class PowerShellConventionalModuleSourceDiscovery
 {
-    private static readonly HashSet<string> VariableWritingCommands = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Set-Variable", "New-Variable", "Remove-Variable", "Clear-Variable", "set", "sv", "nv", "rv", "clv"
-    };
-
     internal static PowerShellConventionalModuleSourceDiscoveryResult Analyze(string sourcePath, bool rejectChangingFileLists = false,
         PowerShellSourceSnapshot? snapshot = null)
     {
@@ -170,7 +165,7 @@ internal static class PowerShellConventionalModuleSourceDiscovery
                 continue;
 
             var inputs = new List<VariableExpressionAst>();
-            if (!TryReadFileEnumerationInputs(loader.Condition, inputs))
+            if (!TryReadLoaderInputs(root, loader, fileLists, inputs))
                 return false;
             loaders.Add((loader, inputs));
         }
@@ -191,6 +186,9 @@ internal static class PowerShellConventionalModuleSourceDiscovery
                 if (loader.Extent.EndOffset < exportOffset &&
                     !IsEmptyFileListAssignment(producer) &&
                     name.Equals(receiver.VariablePath.UserPath, StringComparison.OrdinalIgnoreCase) &&
+                    // The loop has already loaded its files. The authored export call binds its actual value
+                    // at import, so an unrelated config writer with a dynamic key need not block staging.
+                    !HasInterveningAssignment(root, name, loader.Extent.EndOffset, exportOffset, afterLoad: true) &&
                     !HasUnmodeledFileListUse(root, name, producer.Extent.EndOffset, exportOffset, allowedUses))
                     loadsExportedFiles = true;
             }
@@ -437,13 +435,19 @@ internal static class PowerShellConventionalModuleSourceDiscovery
                     yield return (new PowerShellConventionalLoaderIdentity(sourcePath, dotSource.Extent.StartOffset), direct);
                 continue;
             }
-            if (assignedVariable is null ||
-                assignment!.Extent.EndOffset > loader.Extent.StartOffset ||
-                !loader.Condition.FindAll(
+            if (assignedVariable is null || assignment!.Extent.EndOffset > loader.Extent.StartOffset)
+                continue;
+
+            var inputs = new List<VariableExpressionAst>();
+            var modeled = TryReadLoaderInputs(root, loader, fileLists, inputs);
+            var used = modeled
+                ? inputs.Any(input => input.VariablePath.UserPath.Equals(assignedVariable, StringComparison.OrdinalIgnoreCase))
+                : loader.Condition.Find(
                     node => node is VariableExpressionAst variable &&
                             variable.VariablePath.UserPath.Equals(assignedVariable, StringComparison.OrdinalIgnoreCase) &&
                             !PowerShellAssignmentTargetPolicy.IsDirectAssignmentTarget(variable),
-                    searchNestedScriptBlocks: false).Any())
+                    searchNestedScriptBlocks: false) is not null;
+            if (!used)
                 continue;
 
             var effective = FindEffectiveFileList(fileLists, assignedVariable, loader.Extent.StartOffset);
@@ -451,12 +455,55 @@ internal static class PowerShellConventionalModuleSourceDiscovery
                 effective.Extent.StartOffset >= assignment.Extent.StartOffset)
                 continue;
 
-            var inputs = new List<VariableExpressionAst>();
-            var stable = TryReadFileEnumerationInputs(loader.Condition, inputs) &&
-                inputs.All(input => HasStableFileList(root, loader, input, fileLists));
+            var stable = modeled && inputs.All(input => HasStableFileList(root, loader, input, fileLists));
             foreach (var dotSource in dotSources)
                 yield return (new PowerShellConventionalLoaderIdentity(sourcePath, dotSource.Extent.StartOffset), stable);
         }
+    }
+
+    // Share provenance between staging and export selection. Only follow a single, direct
+    // top-level concatenation. Keep the actual enumeration references for mutation checks.
+    private static bool TryReadLoaderInputs(
+        ScriptBlockAst root, ForEachStatementAst loader,
+        (AssignmentStatementAst Assignment, string Name)[] fileLists,
+        List<VariableExpressionAst> inputs)
+    {
+        if (!TryReadFileEnumerationInputs(loader.Condition, inputs))
+            return false;
+        if (inputs.Count != 1 || root.EndBlock is null)
+            return true;
+
+        var reference = inputs[0];
+        var name = reference.VariablePath.UserPath;
+        var combined = root.EndBlock.Statements.OfType<AssignmentStatementAst>().LastOrDefault(statement =>
+            statement.Extent.EndOffset <= loader.Extent.StartOffset &&
+            statement.Left is VariableExpressionAst { VariablePath.IsUnqualified: true } target &&
+            target.VariablePath.UserPath.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (combined is not { Operator: TokenKind.Equals, Right: CommandExpressionAst
+                { Redirections.Count: 0, Expression: BinaryExpressionAst { Operator: TokenKind.Plus } } })
+            return true;
+
+        var sources = new List<VariableExpressionAst>();
+        if (!TryReadFileEnumerationInputs(combined.Right, sources) || sources.Count < 2 ||
+            HasInterveningAssignment(root, name, combined.Extent.EndOffset, loader.Extent.EndOffset) ||
+            HasUnmodeledFileListUse(root, name, combined.Extent.EndOffset, loader.Extent.EndOffset,
+                new HashSet<VariableExpressionAst> { reference }))
+            return false;
+
+        var allowed = new HashSet<VariableExpressionAst>(sources);
+        foreach (var source in sources)
+        {
+            var sourceName = source.VariablePath.UserPath;
+            var producer = FindEffectiveFileList(fileLists, sourceName, combined.Extent.StartOffset);
+            if (producer is null || MatchesVariable(source, name) ||
+                HasInterveningAssignment(root, sourceName, producer.Extent.EndOffset, loader.Extent.EndOffset) ||
+                HasUnmodeledFileListUse(root, sourceName, producer.Extent.EndOffset, loader.Extent.EndOffset, allowed))
+                return false;
+        }
+
+        inputs.Clear();
+        inputs.AddRange(sources);
+        return true;
     }
 
     private static AssignmentStatementAst? FindEffectiveFileList(
@@ -593,38 +640,6 @@ internal static class PowerShellConventionalModuleSourceDiscovery
                tryBody.Statements.Count == 1 &&
                ReferenceEquals(tryBody.Statements[0], pipeline);
     }
-
-    private static bool HasInterveningAssignment(ScriptBlockAst root, string variableName, int producerOffset, int loaderOffset)
-        => root.Find(
-            node => node.Extent.StartOffset >= producerOffset && node.Extent.StartOffset < loaderOffset &&
-                    (node is AssignmentStatementAst assignment && WritesVariable(assignment.Left, variableName) ||
-                     node is ForEachStatementAst loop && MatchesVariable(loop.Variable, variableName) ||
-                     node is UnaryExpressionAst { TokenKind: TokenKind.PlusPlus or TokenKind.MinusMinus } unary &&
-                        WritesVariable(unary.Child, variableName) ||
-                     node is CommandAst command && CanChangeFileList(command, variableName)),
-            searchNestedScriptBlocks: true) is not null;
-
-    private static bool CanChangeFileList(CommandAst command, string variableName)
-    {
-        var name = GetUnqualifiedCommandName(command);
-        if (name is null || !VariableWritingCommands.Contains(name))
-            return false;
-
-        var elements = command.CommandElements;
-        for (var index = 1; index < elements.Count; index++)
-        {
-            if (elements[index] is not CommandParameterAst parameter ||
-                !"Name".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase))
-                continue;
-            return CouldTargetVariable(parameter.Argument ?? (index + 1 < elements.Count ? elements[index + 1] : null), variableName);
-        }
-        return CouldTargetVariable(elements.Count > 1 ? elements[1] : null, variableName);
-    }
-
-    private static bool CouldTargetVariable(CommandElementAst? argument, string name)
-        => argument is not StringConstantExpressionAst target ||
-           new WildcardPattern(PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(target.Value), WildcardOptions.IgnoreCase)
-               .IsMatch(name);
 
     private static bool WritesVariable(ExpressionAst target, string name) => target switch
     {
