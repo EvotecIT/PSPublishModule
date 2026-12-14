@@ -309,7 +309,8 @@ public sealed partial class PowerShellCompilationAnalyzer
                 case ConvertExpressionAst conversion when IsOrderedHashtableConversion(conversion):
                     break;
                 case ConvertExpressionAst conversion when
-                    capabilities.HasFlag(PowerShellCompilationCapability.PowerShellObjects) &&
+                    (capabilities.HasFlag(PowerShellCompilationCapability.PowerShellObjects) ||
+                     capabilities == PowerShellCompilationCapabilities.TypedExecutable) &&
                     PowerShellObjectConstructionPolicy.IsLiteral(conversion):
                     break;
                 case ConvertExpressionAst conversion when PowerShellCompilationConversionPolicy.CanLower(conversion, targetFramework, capabilities, _semanticProfileId):
@@ -327,7 +328,9 @@ public sealed partial class PowerShellCompilationAnalyzer
                     var semanticResolution = _commandResolver.Resolve(command, localFunctionNames, capabilities);
                     if (capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
                         (PowerShellStrictFilePipelinePolicy.TryGetSource(command, semanticResolution, out _, out _) ||
+                         PowerShellStrictRecordPolicy.TryDescribe(command, localFunctionNames ?? Enumerable.Empty<string>(), out _) ||
                          PowerShellStrictCsvPolicy.TryGetRead(command, localFunctionNames, out _, out _, out _) ||
+                         PowerShellStrictFileCommandPolicy.TryGetRawContent(command, localFunctionNames, out _) ||
                          PowerShellStrictFileCommandPolicy.TryGetResolvePath(command, localFunctionNames, out _, out _) ||
                          PowerShellStrictFileCommandPolicy.TryGetProgress(command, localFunctionNames, out _, out _)))
                         break;

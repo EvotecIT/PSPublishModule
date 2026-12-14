@@ -3,17 +3,24 @@ using System.Text.Json;
 namespace PowerForge.Generated.Runtime;
 
 /// <summary>One ordered record from an authored projection over a closed CLR shape.</summary>
-internal sealed class PowerShellStrictProjectionRecord
+#if POWERFORGE_STRICT_EXECUTABLE
+public
+#else
+internal
+#endif
+sealed class PowerShellStrictProjectionRecord
 {
     private static readonly List<object?> Pending = new();
     internal const string ProjectedTypeName = "System.Management.Automation.PSCustomObject";
 
-    internal PowerShellStrictProjectionRecord(string[] names, string[] values)
+    internal PowerShellStrictProjectionRecord(string[] names, object?[] values)
     {
         Names = names;
-        Values = values;
+        _fields = values;
+        Values = values.Select(static field => field?.ToString() ?? string.Empty).ToArray();
     }
 
+    private readonly object?[] _fields;
     internal string[] Names { get; }
     internal string[] Values { get; }
 
@@ -24,7 +31,13 @@ internal sealed class PowerShellStrictProjectionRecord
         {
             writer.WriteStartObject();
             for (var index = 0; index < Names.Length; index++)
-                writer.WriteString(Names[index], Values[index]);
+                switch (_fields[index])
+                {
+                    case int number: writer.WriteNumber(Names[index], number); break;
+                    case bool flag: writer.WriteBoolean(Names[index], flag); break;
+                    case null: writer.WriteNull(Names[index]); break;
+                    default: writer.WriteString(Names[index], Values[index]); break;
+                }
             writer.WriteEndObject();
         }
         return System.Text.Encoding.UTF8.GetString(stream.ToArray());
@@ -96,7 +109,9 @@ internal sealed class PowerShellStrictProjectionRecord
                 writeScalar(Pending[index]);
         void WriteRow(string[] values)
         {
-            var columns = values.Select((value, index) => value.PadRight(widths[index]));
+            var first = (PowerShellStrictProjectionRecord)Pending[start]!;
+            var columns = values.Select((value, index) => first._fields[index] is int or bool
+                ? value.PadLeft(widths[index]) : value.PadRight(widths[index]));
             var row = string.Join(" ", columns);
             Console.WriteLine(windowsPowerShell ? row : row.TrimEnd());
         }

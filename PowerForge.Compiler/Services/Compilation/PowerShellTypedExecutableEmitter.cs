@@ -111,7 +111,7 @@ internal static class PowerShellTypedExecutableEmitter
         var resultCardinality = method.OutputCardinality.Equals("Collection", StringComparison.Ordinal)
             ? "ResultCardinality.Collection"
             : "ResultCardinality.Scalar";
-        var invocationSource = method.RequiresPowerShellStreams
+        var invocationSource = method.RequiresPowerShellStreams || method.ReturnType == typeof(Generated.Runtime.PowerShellStrictProjectionRecord)
             ? GenerateStreamInvocation(method, invocation, resultCardinality)
             : method.ReturnType == typeof(void)
             ? "            " + invocation + ";" + Environment.NewLine +

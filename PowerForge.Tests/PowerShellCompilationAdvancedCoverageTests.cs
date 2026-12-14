@@ -288,9 +288,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Fact]
-    public void Build_StrictExecutableRejectsPowerShellObjectConstruction()
+    public void Build_StrictExecutableRejectsPowerShellObjectTypeMetadata()
     {
-        using var fixture = ArtifactFixture.Create("return [pscustomobject]@{ Name = 'Ada' }");
+        using var fixture = ArtifactFixture.Create("return [pscustomobject]@{ PSTypeName = 'Customer'; Name = 'Ada' }");
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
             fixture.ScriptPath,
             fixture.OutputPath,

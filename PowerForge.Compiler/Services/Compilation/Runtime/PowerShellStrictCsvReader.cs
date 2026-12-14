@@ -4,7 +4,7 @@ namespace PowerForge.Generated.Runtime;
 
 internal static class PowerShellStrictCsvReader
 {
-    internal static Dictionary<string, string>[] ReadFile(string path, string[] header, bool literal, int sourceLine)
+    internal static Dictionary<string, string>[] ReadFile(string path, string[] header, bool literal, int sourceLine, string separator)
     {
         try
         {
@@ -17,9 +17,9 @@ internal static class PowerShellStrictCsvReader
                     throw new FileNotFoundException($"Cannot perform operation because the wildcard path {path} did not resolve to a file.");
                 if (files.Length != 1)
                     throw new IOException("Cannot perform operation because the path resolved to more than one file. This command cannot operate on multiple files.");
-                return Read(files[0], header).ToArray();
+                return Read(files[0], header, separator[0]).ToArray();
             }
-            return Read(PowerShellStrictFileSystemReader.GetFullPath(path), header).ToArray();
+            return Read(PowerShellStrictFileSystemReader.GetFullPath(path), header, separator[0]).ToArray();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -27,7 +27,7 @@ internal static class PowerShellStrictCsvReader
         }
     }
 
-    private static IEnumerable<Dictionary<string, string>> Read(string path, string[] header, char delimiter = ',')
+    private static IEnumerable<Dictionary<string, string>> Read(string path, string[] header, char delimiter)
     {
         using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         if (reader.Peek() == '#') reader.ReadLine();

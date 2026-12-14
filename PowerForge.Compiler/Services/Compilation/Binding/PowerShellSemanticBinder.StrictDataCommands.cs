@@ -14,7 +14,7 @@ internal sealed partial class PowerShellSemanticBinder
         expression = null;
         var names = functions.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var span = PowerShellSourceParser.GetSpan(document, command.Extent);
-        if (PowerShellStrictCsvPolicy.TryGetRead(command, names, out var csvPath, out var headers, out var literalCsvPath))
+        if (PowerShellStrictCsvPolicy.TryGetRead(command, names, out var csvPath, out var headers, out var literalCsvPath, out var delimiter))
         {
             var path = BindString(csvPath);
             if (path is null) return true;
@@ -22,7 +22,15 @@ internal sealed partial class PowerShellSemanticBinder
                 headers.Select(header => (PowerShellBoundExpression)Literal(header)).ToArray());
             expression = BindIntrinsic(typeof(PowerShellStrictCsvReader), nameof(PowerShellStrictCsvReader.ReadFile),
                 PowerShellStrictCsvPolicy.GetCollectionType(headers), path, headerArray, Literal(literalCsvPath),
-                Literal(PowerShellStrictCatchObservation.GetAuthoredLine(document, command.Extent)));
+                Literal(PowerShellStrictCatchObservation.GetAuthoredLine(document, command.Extent)), Literal(delimiter.ToString()));
+            return true;
+        }
+        if (PowerShellStrictFileCommandPolicy.TryGetRawContent(command, names, out var rawPath))
+        {
+            var path = BindString(rawPath);
+            if (path is not null)
+                expression = BindIntrinsic(typeof(PowerShellStrictFileSystemReader), nameof(PowerShellStrictFileSystemReader.ReadRaw),
+                    StrictPipelineType(typeof(string)), path);
             return true;
         }
         if (PowerShellStrictFileCommandPolicy.TryGetResolvePath(command, names, out var authoredPath, out var literalPath))

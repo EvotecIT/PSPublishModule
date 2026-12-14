@@ -4,6 +4,41 @@ namespace PowerForge;
 
 internal static class PowerShellStrictFileCommandPolicy
 {
+    internal static bool TryGetRawContent(CommandAst command, ISet<string>? localFunctions, out ExpressionAst operand)
+    {
+        operand = null!;
+        if (!IsDirectCommand(command, "Get-Content", "Management", localFunctions) ||
+            command.Parent.Parent is not AssignmentStatementAst
+            {
+                Operator: TokenKind.Equals, Left: ConvertExpressionAst { Child: VariableExpressionAst { VariablePath.IsUnqualified: true } } target,
+                Parent: StatementBlockAst { Parent: TryStatementAst attempt } block
+            } || target.StaticType != typeof(string) || !ReferenceEquals(attempt.Body, block) ||
+            !PowerShellStrictCatchObservation.HasContainingUntypedCatch(command) ||
+            attempt.CatchClauses.Any(static clause => clause.Body.Find(static item => item is VariableExpressionAst v &&
+                (v.VariablePath.UserPath == "_" || v.VariablePath.UserPath.Equals("PSItem", StringComparison.OrdinalIgnoreCase) ||
+                 v.VariablePath.UserPath.Equals("Error", StringComparison.OrdinalIgnoreCase)), true) is not null))
+            return false;
+
+        var elements = command.CommandElements;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var index = 1; index < elements.Count; index++)
+        {
+            if (elements[index] is not CommandParameterAst { Argument: null } parameter ||
+                !seen.Add(parameter.ParameterName)) return false;
+            if (parameter.ParameterName.Equals("Raw", StringComparison.OrdinalIgnoreCase)) continue;
+            if (++index >= elements.Count || elements[index] is not ExpressionAst value) return false;
+            if (parameter.ParameterName.Equals("LiteralPath", StringComparison.OrdinalIgnoreCase) &&
+                value is StringConstantExpressionAst or VariableExpressionAst { Splatted: false })
+                operand = value;
+            else if (value is not StringConstantExpressionAst text ||
+                !(parameter.ParameterName.Equals("ErrorAction", StringComparison.OrdinalIgnoreCase) &&
+                  text.Value.Equals("Stop", StringComparison.OrdinalIgnoreCase) ||
+                  parameter.ParameterName.Equals("Encoding", StringComparison.OrdinalIgnoreCase) &&
+                  text.Value.Equals("UTF8", StringComparison.OrdinalIgnoreCase))) return false;
+        }
+        return operand is not null && seen.Contains("Raw") && seen.Contains("ErrorAction") && seen.Contains("Encoding");
+    }
+
     internal static bool TryGetResolvePath(CommandAst command, ISet<string>? localFunctions,
         out ExpressionAst operand, out bool literal)
     {
