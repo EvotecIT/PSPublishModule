@@ -763,6 +763,36 @@ public sealed partial class DocumentationMetadataNormalizerTests
     }
 
     [Fact]
+    public void Normalize_UsesRuntimeSpellingWhenAuthoredOutputDiffersOnlyByCase()
+    {
+        var command = new DocumentationCommandHelp
+        {
+            Name = "Get-Hyperlink",
+            CommandType = "Cmdlet",
+            RuntimeOutputs = [Type("Demo.WordHyperlink", "Demo.WordHyperlink")],
+            AuthoredOutputs =
+            [
+                new DocumentationTypeHelp
+                {
+                    // Help for a type later renamed only in case; PowerShell resolves the old
+                    // spelling to the renamed type, so only the canonical name is current.
+                    Name = "Demo.WordHyperLink",
+                    ClrTypeName = "Demo.WordHyperLink",
+                    CanonicalTypeName = "Demo.WordHyperlink",
+                    Description = "The hyperlink."
+                }
+            ]
+        };
+
+        DocumentationMetadataNormalizer.Normalize(PayloadWith(command));
+
+        var output = Assert.Single(command.Outputs);
+        Assert.Equal("Demo.WordHyperlink", output.Name);
+        Assert.Equal("Demo.WordHyperlink", output.ClrTypeName);
+        Assert.Equal("The hyperlink.", output.Description);
+    }
+
+    [Fact]
     public void Normalize_PreservesAuthoredFallbackButSuppressesSyntheticObjectOutput()
     {
         var command = new DocumentationCommandHelp

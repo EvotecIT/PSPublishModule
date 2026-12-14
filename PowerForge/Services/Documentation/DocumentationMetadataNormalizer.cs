@@ -462,7 +462,7 @@ internal static class DocumentationMetadataNormalizer
 
                 description = authoredOutput.Description ?? string.Empty;
                 if (!string.IsNullOrWhiteSpace(authoredOutput.Name))
-                    displayName = authoredOutput.Name;
+                    displayName = GetAuthoredDisplayName(authoredOutput.Name!, runtimeOutput);
                 matched = true;
                 break;
             }
@@ -473,7 +473,7 @@ internal static class DocumentationMetadataNormalizer
             {
                 description = foldedAuthoredOutput.Description ?? string.Empty;
                 if (!string.IsNullOrWhiteSpace(foldedAuthoredOutput.Name))
-                    displayName = foldedAuthoredOutput.Name;
+                    displayName = GetAuthoredDisplayName(foldedAuthoredOutput.Name!, runtimeOutput);
             }
 
             if (runtimeIdentityCounts.TryGetValue(identity, out var identityCount) &&
@@ -604,6 +604,27 @@ internal static class DocumentationMetadataNormalizer
 
         match = null!;
         return false;
+    }
+
+    /// <summary>
+    /// Uses the runtime spelling of an output type when the authored name is the same qualified
+    /// CLR type name in different letter case, so a type renamed only in case is not documented
+    /// under its old name. Short and PowerShell-style names keep their authored spelling.
+    /// </summary>
+    private static string GetAuthoredDisplayName(string authoredName, DocumentationTypeHelp runtimeOutput)
+    {
+        var authored = Canonicalize(authoredName);
+        if (!IsQualified(authored)) return authoredName;
+
+        string? caseVariant = null;
+        foreach (var candidate in new[] { runtimeOutput.Name, runtimeOutput.ClrTypeName, runtimeOutput.CanonicalTypeName })
+        {
+            var runtimeName = Canonicalize(candidate);
+            if (runtimeName.Equals(authored, StringComparison.Ordinal)) return authoredName;
+            if (caseVariant is null && runtimeName.Equals(authored, StringComparison.OrdinalIgnoreCase))
+                caseVariant = runtimeName;
+        }
+        return caseVariant ?? authoredName;
     }
 
     private static List<string> GetKeys(DocumentationTypeHelp value)
