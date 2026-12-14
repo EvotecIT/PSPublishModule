@@ -117,6 +117,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Theory]
+    [InlineData("Set-Alias tx Write-Output -Option AllScope; function Retarget { put Alias:tx Tee-Object }; function Install { Set-Alias -Scope Script put Set-Item }; Install; Retarget", "all", true)]
+    [InlineData("Set-Alias tx Write-Output -Option AllScope; function Retarget { put Alias:tx Tee-Object }; Set-Item Alias:put Set-Item; Retarget", "all", true)]
+    [InlineData("function tx { param($Variable) }; function Reset { Remove-Item Alias:localAlias -ErrorAction SilentlyContinue }", "all", false)]
+    [InlineData("function tx { param($Variable) }; function Reset { Clear-Item Alias:localAlias; Copy-Item Alias:one Alias:two; Move-Item Alias:two Alias:three; Rename-Item Alias:three four }", "all", false)]
+    [InlineData("Set-Alias tx Write-Output -Option AllScope; function Reset { Copy-Item Alias:localAlias Alias:tx }", "all", true)]
+    [InlineData("Set-Alias tx Write-Output -Option AllScope; function Reset { Rename-Item Alias:localAlias tx }", "all", true)]
+    [InlineData("Set-Alias tx Write-Output -Option AllScope; Set-Alias put Write-Output -Option AllScope; function Retarget { put Alias:tx Tee-Object }; function Install { Set-Item Alias:put Set-Item }; Install; Retarget", "all", true)]
+    [InlineData("function tx { param($Variable) }; Set-Alias first second; Set-Alias second first; function Reset { first Alias:tx Tee-Object }", "all", false)]
     [InlineData("Set-Alias tx Tee-Object", "a*", true)]
     [InlineData("function Init { Set-Alias -Scope Script tx Tee-Object }; Init", "all", true)]
     [InlineData("function Init { New-Alias -Scope 1 tx Tee-Object }; Init", "all", true)]

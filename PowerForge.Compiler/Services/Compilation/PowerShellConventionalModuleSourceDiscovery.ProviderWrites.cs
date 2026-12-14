@@ -28,6 +28,25 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
             !(operation is ItemOperation.Copy or ItemOperation.Move &&
               PowerShellAliasDefinitionPolicy.IsAliasProviderPath(value, command, root)))
             return true; // No alias binding to record.
+        if (inherited is not null && operation is not (ItemOperation.Set or ItemOperation.Create))
+        {
+            // A local operation cannot retarget an inherited alias unless one of
+            // its operands can name a shared binding. Keep unknown names unsafe.
+            bool LocalName(CommandElementAst? operand)
+            {
+                if (operand is ArrayLiteralAst array) return array.Elements.All(element => LocalName(element));
+                if (operand is not StringConstantExpressionAst text) return false;
+                var name = text.Value.Substring(text.Value.IndexOf(':') + 1).TrimStart(':', '\\', '/');
+                return name.Length > 0 && !WildcardPattern.ContainsWildcardCharacters(name) && !inherited.Contains(name);
+            }
+
+            return LocalName(path) && (operation switch
+            {
+                ItemOperation.Copy or ItemOperation.Move => LocalName(value),
+                ItemOperation.Rename => LocalName(newName),
+                _ => true
+            });
+        }
         if (operation is not (ItemOperation.Set or ItemOperation.Create) ||
             path is not StringConstantExpressionAst key)
             return false;

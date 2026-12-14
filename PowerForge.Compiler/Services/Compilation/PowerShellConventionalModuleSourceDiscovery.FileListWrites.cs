@@ -45,20 +45,25 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
         {
             "?", "%", "cd", "copy", "cp", "del", "dir", "echo", "foreach", "md", "move", "popd", "pushd", "select", "where"
         };
+        bool changed = false;
         void Record(CommandAst declaration, string alias, string target)
         {
             if (PowerShellAliasDefinitionPolicy.MayShareAliasWithChildScopes(declaration))
-                shared.Add(alias);
+                changed |= shared.Add(alias);
             if (!aliases.TryGetValue(alias, out var targets))
                 aliases[alias] = targets = new List<string>();
-            targets.Add(target.Substring(target.LastIndexOf('\\') + 1));
+            var name = target.Substring(target.LastIndexOf('\\') + 1);
+            if (targets.Contains(name, StringComparer.OrdinalIgnoreCase)) return;
+            targets.Add(name);
+            changed = true;
         }
 
-        // A function can be defined before a shared alias but invoked afterwards.
-        var declarations = root.FindAll(node => node is CommandAst && node.Extent.StartOffset < loaderOffset,
-                     searchNestedScriptBlocks: true).Cast<CommandAst>()
-            .OrderBy(command => FindAncestor<FunctionDefinitionAst>(command, root) is not null);
-        foreach (var declaration in declarations)
+        // Function declaration order need not match invocation order. Resolve direct
+        // definitions first, then revisit provider writes until no binding or shared
+        // name is added. Only literal bindings are recorded, so cycles terminate.
+        var candidates = new List<(CommandAst Command, string Name, bool InFunction)>();
+        foreach (var declaration in root.FindAll(node => node is CommandAst && node.Extent.StartOffset < loaderOffset,
+                     searchNestedScriptBlocks: true).Cast<CommandAst>())
         {
             var inFunction = FindAncestor<FunctionDefinitionAst>(declaration, root) is not null;
             if (PowerShellAliasDefinitionPolicy.IsAliasDefinitionCommand(declaration))
@@ -70,15 +75,22 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
                 Record(declaration, alias, target);
             }
             else if (GetUnqualifiedCommandName(declaration) is { } name)
+                candidates.Add((declaration, name, inFunction));
+        }
+
+        do
+        {
+            changed = false;
+            foreach (var (command, name, inFunction) in candidates)
             {
-                foreach (var operation in PossibleCommandNames(name, aliases).Select(GetItemOperation).OfType<ItemOperation>().ToArray())
+                foreach (var operation in PossibleCommandNames(name, aliases).Select(GetItemOperation).OfType<ItemOperation>().Distinct().ToArray())
                 {
-                    if (!TryReadAliasItem(declaration, root, operation, inFunction ? shared : null, out var alias, out var target))
+                    if (!TryReadAliasItem(command, root, operation, inFunction ? shared : null, out var alias, out var target))
                         return false;
-                    if (alias.Length > 0) Record(declaration, alias, target);
+                    if (alias.Length > 0) Record(command, alias, target);
                 }
             }
-        }
+        } while (changed);
         return true;
     }
 
