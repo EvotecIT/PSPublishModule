@@ -103,7 +103,7 @@ internal static class PowerShellVariableRemovalPolicy
         => command.Equals("Remove-Item", StringComparison.OrdinalIgnoreCase) ||
            new[] { "ri", "rm", "del", "erase", "rmdir", "rd" }.Contains(command, StringComparer.OrdinalIgnoreCase);
 
-    private static string? ReadVariableProviderName(string path)
+    internal static string? ReadVariableProviderName(string path)
     {
         const string drive = "Variable:";
         const string provider = "Microsoft.PowerShell.Core\\Variable::";

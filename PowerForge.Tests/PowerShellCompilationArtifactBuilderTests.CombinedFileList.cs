@@ -55,15 +55,49 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         }
     }
 
-    [Fact]
-    public void Check_CombinedFileListRejectsAnExportListOverwrittenAfterTheLoop()
+    [Theory]
+    [InlineData("Set-Item -Path Alias:hello -Value Write-Output", "Get-Item . | Out-Null")]
+    [InlineData("New-Item Alias:hello -Value Write-Output", "Get-Item . | Out-Null")]
+    [InlineData("", "'x' | Tee-Object -Variable $key | Out-Null")]
+    [InlineData("", "Get-Item . -OutVariable $key | Out-Null")]
+    [InlineData("", "Set-Item Variable:config -Value 1")]
+    public void Check_CombinedFileListPreservesUnrelatedConfiguration(string setup, string configuration)
     {
-        using var fixture = ArtifactFixture.Create("""
+        using var fixture = ArtifactFixture.Create($$"""
+            {{setup}}
             $public = @(Get-ChildItem -Path $PSScriptRoot/Public/*.ps1)
             $private = @()
             $all = $public + $private
             foreach ($item in $all) { . $item.FullName }
-            Set-Variable -Name public -Value $other
+            $key = 'config'
+            {{configuration}}
+            Export-ModuleMember -Function $public.BaseName
+            """, ".psm1");
+        var directory = Directory.CreateDirectory(Path.Combine(fixture.RootPath, "Public"));
+        var file = Path.Combine(directory.FullName, "Get-Flavour.ps1");
+        File.WriteAllText(file, "function Get-Flavour { 'vanilla' }");
+        var result = new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Hybrid,
+            OutputDirectory = fixture.OutputPath
+        });
+        Assert.True(result.CanProceed, string.Join(Environment.NewLine, result.Diagnostics.Select(d => d.Message)));
+        Assert.Contains(file, result.SourceFiles);
+    }
+
+    [Theory]
+    [InlineData("Set-Variable -Name public -Value $other")]
+    [InlineData("Set-Item -Path Variable:public -Value $other")]
+    [InlineData("'x' | Tee-Object -Variable public | Out-Null")]
+    [InlineData("Get-Item . -OutVariable public | Out-Null")]
+    public void Check_CombinedFileListRejectsAnExportListOverwrittenAfterTheLoop(string mutation)
+    {
+        using var fixture = ArtifactFixture.Create($$"""
+            $public = @(Get-ChildItem -Path $PSScriptRoot/Public/*.ps1)
+            $private = @()
+            $all = $public + $private
+            foreach ($item in $all) { . $item.FullName }
+            {{mutation}}
             Export-ModuleMember -Function $public.BaseName
             """, ".psm1");
         var result = new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
@@ -119,6 +153,13 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("Get-Item . -ov:+script:all")]
     [InlineData("Get-Item . -PipelineVariable all")]
     [InlineData("Set-Variable -Name $name -Value $other")]
+    [InlineData("Set-Item -LiteralPath Variable:all -Value $other")]
+    [InlineData("si Variable:pub* $other")]
+    [InlineData("Clear-Item -Path Variable:private")]
+    [InlineData("Remove-Item -LiteralPath Microsoft.PowerShell.Core\\Variable::all")]
+    [InlineData("Set-Alias tx Set-Item; tx Variable:all $other")]
+    [InlineData("Set-Item Alias:tx Tee-Object; Get-Item . | tx -Variable all | Out-Null")]
+    [InlineData("Get-Item . -OutVariable $key")]
     [InlineData("$all[0] = $other")]
     [InlineData("$alias = $all; $alias.SetValue($other, 0)")]
     [InlineData("$private = @(Get-ChildItem -Path $PSScriptRoot/Other/*.ps1)")]

@@ -27,9 +27,11 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
         foreach (var declaration in root.FindAll(node => node is CommandAst candidate &&
                      candidate.Extent.StartOffset < loaderOffset && FindAncestor<FunctionDefinitionAst>(candidate, root) is null &&
                      (PowerShellAliasDefinitionPolicy.IsAliasDefinitionCommand(candidate) ||
-                      PowerShellAliasDefinitionPolicy.TargetsAliasProvider(candidate, root)), true).Cast<CommandAst>())
+                      PowerShellAliasDefinitionPolicy.TargetsAliasProvider(candidate, root) ||
+                      IsQualifiedAliasWrite(candidate)), true).Cast<CommandAst>())
         {
-            if (!PowerShellAliasDefinitionPolicy.TryGetLiteralDefinition(declaration, out var alias, out var target))
+            if (!PowerShellAliasDefinitionPolicy.TryGetLiteralDefinition(declaration, out var alias, out var target) &&
+                !TryReadAliasItem(declaration, out alias, out target))
                 return true;
             if (!aliases.TryGetValue(alias, out var targets))
                 aliases[alias] = targets = new List<string>();
@@ -80,6 +82,8 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
                 tee |= possible.Equals("Tee-Object", StringComparison.OrdinalIgnoreCase) ||
                        possible.Equals("tee", StringComparison.OrdinalIgnoreCase);
                 variableCommand |= VariableWritingCommands.Contains(possible);
+                if (ItemWriters.Contains(possible) && CanWriteVariableItem(command, variableName))
+                    return true;
             }
         }
         var elements = command.CommandElements;
@@ -88,21 +92,14 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
             // Common parameters and Tee-Object can write a variable without a variable expression.
             if (elements[index] is VariableExpressionAst { Splatted: true })
                 return true;
-            if (elements[index] is not CommandParameterAst parameter ||
-                !(tee && "Variable".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) &&
-                !VariableWritingParameters.Any(candidate =>
+            if (elements[index] is not CommandParameterAst parameter)
+                continue;
+            var teeVariable = tee && "Variable".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase);
+            if (!teeVariable && !VariableWritingParameters.Any(candidate =>
                     candidate.StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)))
                 continue;
             var argument = parameter.Argument ?? (index + 1 < elements.Count ? elements[index + 1] : null);
-            if (tee && "Variable".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase))
-            {
-                if (CouldTargetVariable(argument, variableName, afterLoad: false))
-                    return true;
-                continue;
-            }
-            if (argument is not StringConstantExpressionAst target ||
-                PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(target.Value.TrimStart('+'))
-                    .Equals(variableName, StringComparison.OrdinalIgnoreCase))
+            if (CouldTargetVariable(argument, variableName, afterLoad, commonParameter: !teeVariable))
                 return true;
         }
 
@@ -119,15 +116,23 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
         return CouldTargetVariable(elements.Count > 1 ? elements[1] : null, variableName, afterLoad);
     }
 
-    private static bool CouldTargetVariable(CommandElementAst? argument, string name, bool afterLoad)
+    private static bool CouldTargetVariable(CommandElementAst? argument, string name, bool afterLoad, bool commonParameter = false)
     {
         if (afterLoad && argument is VariableExpressionAst)
             return false;
         if (argument is not StringConstantExpressionAst target)
             return true;
+        if (commonParameter)
+            return PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(target.Value.TrimStart('+'))
+                .Equals(name, StringComparison.OrdinalIgnoreCase);
+        return MatchesVariablePattern(target.Value, name);
+    }
+
+    private static bool MatchesVariablePattern(string pattern, string name)
+    {
         try
         {
-            return new WildcardPattern(PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(target.Value), WildcardOptions.IgnoreCase)
+            return new WildcardPattern(PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(pattern), WildcardOptions.IgnoreCase)
                 .IsMatch(name);
         }
         catch (WildcardPatternException)
