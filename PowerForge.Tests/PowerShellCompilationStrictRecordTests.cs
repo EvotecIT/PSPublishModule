@@ -7,6 +7,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 {
     [Theory]
     [InlineData("return [pscustomobject]@{ Name = 'Ada' }", "Name\n----\nAda")]
+    [InlineData("[pscustomobject]@{A=\"x`ny\";B=2}", "A   B\n-   -\nx…  2")]
     [InlineData("param([string]$Name='Alpha') [pscustomobject]@{Name=$Name;Count=2;Allowed=$true}", "Name  Count Allowed\n----  ----- -------\nAlpha     2    True")]
     [InlineData("$row = [pscustomobject]@{Name='Ada'; Count=2}; $row.count", "2")]
     [InlineData("$rows = [pscustomobject]@{Name='Ada'}, [pscustomobject]@{Name='Grace'}; $rows.name", "Ada\nGrace")]
@@ -22,6 +23,23 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         var run = RunProcess(result.ArtifactPath!);
         Assert.Equal((0, expected, string.Empty), (run.ExitCode, run.StandardOutput.Trim().Replace("\r\n", "\n"), run.StandardError.Trim()));
+    }
+
+    [Fact]
+    public void StrictRecordPathsRetainHomeAndNormalizeUnixSeparators()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrEmpty(home))
+            Assert.Equal(Path.Combine(home, "child"), PowerForge.Generated.Runtime.PowerShellStrictFileSystemReader.GetFullPath("~//child"));
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = ArtifactFixture.Create("1");
+        var nested = Directory.CreateDirectory(Path.Combine(fixture.RootPath, "data"));
+        var actual = Path.Combine(nested.FullName, "value");
+        var authored = Path.Combine(fixture.RootPath, @"data\value");
+        File.WriteAllText(actual, "nested");
+        Assert.Equal("nested", PowerForge.Generated.Runtime.PowerShellStrictFileSystemReader.ReadRaw(authored));
+        File.WriteAllText(authored, "literal");
+        Assert.Equal("nested", PowerForge.Generated.Runtime.PowerShellStrictFileSystemReader.ReadRaw(authored));
     }
 
     [Theory]

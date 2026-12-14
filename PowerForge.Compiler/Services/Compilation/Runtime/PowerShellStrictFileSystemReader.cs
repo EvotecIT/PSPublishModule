@@ -49,8 +49,10 @@ internal static class PowerShellStrictFileSystemReader
         {
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (!string.IsNullOrEmpty(home))
-                path = path.Length == 1 ? home : Path.Combine(home, path.Substring(2));
+                path = path.Length == 1 ? home : Path.Combine(home, path.Substring(2).TrimStart('/', '\\'));
         }
+        // The PowerShell filesystem provider treats backslashes as separators even for -LiteralPath.
+        if (Path.DirectorySeparatorChar == '/') path = path.Replace('\\', '/');
         return Path.GetFullPath(path);
     }
 

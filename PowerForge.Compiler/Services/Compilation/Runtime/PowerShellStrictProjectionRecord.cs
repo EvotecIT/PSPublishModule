@@ -110,8 +110,16 @@ sealed class PowerShellStrictProjectionRecord
         void WriteRow(string[] values)
         {
             var first = (PowerShellStrictProjectionRecord)Pending[start]!;
-            var columns = values.Select((value, index) => first._fields[index] is int or bool
-                ? value.PadLeft(widths[index]) : value.PadRight(widths[index]));
+            var columns = values.Select((value, index) =>
+            {
+                var lineBreak = value.IndexOfAny(new[] { '\r', '\n' });
+                if (lineBreak >= 0)
+                {
+                    var suffix = windowsPowerShell ? "..." : "…";
+                    value = value.Substring(0, Math.Min(lineBreak, Math.Max(0, widths[index] - suffix.Length))) + suffix;
+                }
+                return first._fields[index] is int or bool ? value.PadLeft(widths[index]) : value.PadRight(widths[index]);
+            });
             var row = string.Join(" ", columns);
             Console.WriteLine(windowsPowerShell ? row : row.TrimEnd());
         }
