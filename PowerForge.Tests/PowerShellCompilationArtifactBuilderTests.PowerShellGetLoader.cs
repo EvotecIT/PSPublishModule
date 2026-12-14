@@ -58,8 +58,8 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     {
         public PowerShellGetLoaderFactAttribute()
         {
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("POWERFORGE_PSGET_225")) &&
-                string.IsNullOrEmpty(Environment.GetEnvironmentVariable("POWERFORGE_PSGET_226")))
+            if (!Directory.Exists(Environment.GetEnvironmentVariable("POWERFORGE_PSGET_225")) ||
+                !Directory.Exists(Environment.GetEnvironmentVariable("POWERFORGE_PSGET_226")))
                 Skip = "Set POWERFORGE_PSGET_225 and POWERFORGE_PSGET_226 to the pinned PowerShellGet module directories.";
         }
     }

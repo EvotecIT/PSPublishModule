@@ -77,6 +77,10 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 
     [Theory]
     [InlineData("Get-ChildItem -Path $PSScriptRoot/Other/*.ps1 -OutVariable all | Out-Null")]
+    [InlineData("Get-ChildItem -Path $PSScriptRoot/Other/*.ps1 | Tee-Object -Variable all | Out-Null")]
+    [InlineData("Get-Item . | tee -Va:script:public | Out-Null")]
+    [InlineData("Get-Item . | Microsoft.PowerShell.Utility\\Tee-Object -Variable private | Out-Null")]
+    [InlineData("Get-Item . | Tee-Object -Variable $target | Out-Null")]
     [InlineData("Get-Item . -ov:+script:all")]
     [InlineData("Get-Item . -PipelineVariable all")]
     [InlineData("Set-Variable -Name $name -Value $other")]

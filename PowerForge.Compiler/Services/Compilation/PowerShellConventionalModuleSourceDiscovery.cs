@@ -664,13 +664,17 @@ internal static class PowerShellConventionalModuleSourceDiscovery
 
     private static bool CanChangeFileList(CommandAst command, string variableName, bool afterLoad)
     {
+        var name = GetUnqualifiedCommandName(command);
+        var tee = string.Equals(name, "Tee-Object", StringComparison.OrdinalIgnoreCase) ||
+                  string.Equals(name, "tee", StringComparison.OrdinalIgnoreCase);
         var elements = command.CommandElements;
         for (var index = 1; index < elements.Count; index++)
         {
-            // Common parameters can write to a variable without referencing it as a PowerShell variable.
+            // Common parameters and Tee-Object can write a variable without a variable expression.
             if (elements[index] is VariableExpressionAst { Splatted: true })
                 return true;
             if (elements[index] is not CommandParameterAst parameter ||
+                !(tee && "Variable".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) &&
                 !VariableWritingParameters.Any(candidate =>
                     candidate.StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)))
                 continue;
@@ -681,7 +685,6 @@ internal static class PowerShellConventionalModuleSourceDiscovery
                 return true;
         }
 
-        var name = GetUnqualifiedCommandName(command);
         if (name is null || !VariableWritingCommands.Contains(name))
             return false;
 
