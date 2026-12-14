@@ -101,7 +101,7 @@ internal sealed partial class PowerShellSemanticAnalyzer
             if (outputs.Any(static cardinality => cardinality == PowerShellOutputCardinality.Unknown))
                 return PowerShellOutputCardinality.Unknown;
             if (outputs.Any(static cardinality => cardinality == PowerShellOutputCardinality.Collection) ||
-                statements.Any(static statement => statement is PowerShellBoundStreamWriteStatement { RuntimeFree: true }))
+                statements.Any(static statement => statement is PowerShellBoundStreamWriteStatement { RuntimeFree: true, Kind: PowerShellStreamCommandKind.Success }))
                 return PowerShellOutputCardinality.Collection;
             if (outputs.Length > 1 && statements.Any(static statement =>
                     statement is PowerShellBoundStreamWriteStatement { Kind: PowerShellStreamCommandKind.Success }))

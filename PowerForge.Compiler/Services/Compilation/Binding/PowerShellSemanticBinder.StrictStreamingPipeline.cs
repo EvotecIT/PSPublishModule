@@ -7,6 +7,7 @@ namespace PowerForge;
 internal sealed partial class PowerShellSemanticBinder
 {
     private sealed record StrictPipelineStage(CommandAst Command, NamedBlockAst? Predicate = null, StrictPipelineMap? Map = null,
+        StrictLengthFilter? LengthFilter = null, StrictSort? Sort = null, bool MeasureSum = false,
         string? ExpandProperty = null, string[]? ProjectProperties = null, int? First = null,
         PowerShellLocalCallSignature? Lifecycle = null);
 
@@ -127,6 +128,10 @@ internal sealed partial class PowerShellSemanticBinder
             input = BindExpression(document, source.Expression, symbols, functions, diagnostics,
                 InferPipelineInputType(source.Expression, symbols), targetFramework, capabilities);
             if (input is null) return true;
+            if (input is PowerShellBoundVariableExpression variable && variable.Type.ClrType == typeof(object[]) &&
+                FindStrictPipelineInitializer(preceding, variable.Symbol) is PowerShellBoundArrayExpression literals &&
+                TrySpecializeLiteralArray(literals) is { } vector)
+                input = vector;
             var type = input.Type.ClrType;
             if (input is not (PowerShellBoundArrayExpression or PowerShellBoundVariableExpression) ||
                 !type.IsArray || type.GetArrayRank() != 1 || !PowerShellStableScalarTypePolicy.IsSupported(type.GetElementType()!))
@@ -164,6 +169,26 @@ internal sealed partial class PowerShellSemanticBinder
                 ? FindStrictPipelineInitializer(preceding, sourceVariable.Symbol) as PowerShellBoundArrayExpression : null);
         if (initializer is null && element.IsValueType && input.ValueState != PowerShellValueState.Known)
             return RejectStrictPipeline(diagnostics, span, "requires a proven non-null array for value-type records");
+
+        if (stages[0].MeasureSum)
+        {
+            if (capture is not null || element != typeof(int) || enumeration != PowerShellForEachEnumerationKind.TypedArray)
+                return RejectStrictPipeline(diagnostics, span, "supports Measure-Object -Sum with expanded Sum on a non-null Int32 array");
+            var sum = new PowerShellBoundClrInvocationExpression(span, typeof(PowerShellStrictPipelineOperations),
+                nameof(PowerShellStrictPipelineOperations.SumInt32), PowerShellClrInvocationKind.StaticMethod, null,
+                PowerShellClrReceiverBehavior.None, new[] { input }, new[] { typeof(int[]) }, StrictPipelineType(typeof(double)));
+            result = new PowerShellBoundStatement[] { StrictSuccessOutput(sum) };
+            return true;
+        }
+
+        if (stages[0].Sort is { } sort)
+        {
+            if (string.Equals(stages[0].Command.GetCommandName(), "sort", StringComparison.OrdinalIgnoreCase))
+                return RejectStrictPipeline(diagnostics, span, "requires Sort-Object because sort can run a native utility on Unix");
+            if (element != typeof(int) || enumeration != PowerShellForEachEnumerationKind.TypedArray)
+                return RejectStrictPipeline(diagnostics, span, "supports Sort-Object only on a non-null Int32 array");
+            input = BindStrictSort(input, span, sort);
+        }
 
         var pipelineLocals = new List<PowerShellBoundLocal>();
         var setup = new List<PowerShellBoundStatement>();
@@ -203,7 +228,7 @@ internal sealed partial class PowerShellSemanticBinder
         var body = BindStages(item);
         if (body is null) return true;
 
-        var nullRecord = initializer is null && input.ValueState != PowerShellValueState.Known &&
+        var nullRecord = !element.IsValueType && initializer is null && input.ValueState != PowerShellValueState.Known &&
             enumeration == PowerShellForEachEnumerationKind.TypedArray
             ? new PowerShellBoundLiteralExpression(span, null, itemType, PowerShellValueState.Null)
             : null;
@@ -230,7 +255,13 @@ internal sealed partial class PowerShellSemanticBinder
                 stageSymbols["_"].Refine(current.Type, current.ValueState);
                 stageSymbols["PSItem"] = stageSymbols["_"];
                 var stageSpan = PowerShellSourceParser.GetSpan(document, stage.Command.Extent);
-                if (stage.Predicate is { } predicate)
+                if (stage.Sort is not null) continue;
+                if (stage.LengthFilter is { } length)
+                {
+                    if (current.Type.ClrType != typeof(string)) return null;
+                    GuardFollowingStages(stageSpan, BindLengthComparison(current, stageSpan, length));
+                }
+                else if (stage.Predicate is { } predicate)
                 {
                     var condition = BindStageExpression(predicate.Statements[0], current, typeof(bool));
                     if (condition is null) return null;
@@ -535,6 +566,17 @@ internal sealed partial class PowerShellSemanticBinder
                         PowerShellMappingCommandSemanticBinder.TryGetRuntimeFreeScriptBlock(command, "FilterScript", out var predicate) &&
                         predicate is { Unnamed: true, Statements.Count: 1 } && IsStrictStageResult(predicate.Statements[0]):
                         discovered.Add(new(command, Predicate: predicate));
+                        continue;
+                    case "powerforge.command.filtering.where-object" when DescribeLengthFilter(command) is { } filter:
+                        discovered.Add(new(command, LengthFilter: filter));
+                        continue;
+                    case "powerforge.command.measurement.measure-object" when index == 1 &&
+                        IsExpandedSum(pipeline, command, localFunctionNames):
+                        discovered.Add(new(command, MeasureSum: true));
+                        index++;
+                        continue;
+                    case "powerforge.command.sorting.sort-object" when index == 1 && DescribeSort(command) is { } sort:
+                        discovered.Add(new(command, Sort: sort));
                         continue;
                     case "powerforge.command.mapping.foreach-object" when
                         PowerShellMappingCommandSemanticBinder.TryGetRuntimeFreeScriptBlock(command, "Process", out var map) &&

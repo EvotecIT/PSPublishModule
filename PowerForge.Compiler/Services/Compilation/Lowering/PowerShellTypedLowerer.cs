@@ -129,11 +129,12 @@ internal sealed partial class PowerShellTypedLowerer
                     function.Symbol.Declaration));
                 continue;
             }
-            if (function.Capabilities.HasFlag(PowerShellRequiredCapability.RuntimeFreeSuccessOutput) &&
+            if ((function.Capabilities & (PowerShellRequiredCapability.RuntimeFreeSuccessOutput |
+                 PowerShellRequiredCapability.RuntimeFreeDiagnostics)) != 0 &&
                 targetCapabilities != PowerShellCompilationCapabilities.TypedExecutable)
             {
                 diagnostics.Add(new PowerShellSemanticDiagnostic(
-                    "PSL1017", "Runtime-free implicit success output requires the Strict executable target.",
+                    "PSL1017", "Runtime-free stream output requires the Strict executable target.",
                     function.Symbol.Declaration));
                 continue;
             }

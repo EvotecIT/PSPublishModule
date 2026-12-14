@@ -6,11 +6,12 @@ internal static class PowerShellStrictCatchObservation
 {
     private static readonly HashSet<string> SupportedDataCommands = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Write-Output", "Write-Progress", "Get-ChildItem", "Select-Object", "select", "Where-Object", "where",
+        "Write-Output", "Write-Warning", "Write-Progress", "Get-ChildItem", "Select-Object", "select", "Where-Object", "where",
         "ForEach-Object", "foreach", "%", "?"
     };
 
-    internal static bool TryClassify(Ast syntax, IEnumerable<string>? localFunctionNames, out PowerShellRuntimeStateIntrinsicKind kind)
+    internal static bool TryClassify(Ast syntax, IEnumerable<string>? localFunctionNames, out PowerShellRuntimeStateIntrinsicKind kind,
+        IReadOnlyDictionary<string, PowerShellLocalCallSignature>? signatures = null)
     {
         kind = syntax switch
         {
@@ -45,7 +46,7 @@ internal static class PowerShellStrictCatchObservation
                statement.Parent is StatementBlockAst body &&
                ReferenceEquals(body.Statements.FirstOrDefault(), statement) &&
                body.Parent is CatchClauseAst { CatchTypes.Count: 0, Parent: TryStatementAst attempt } &&
-               HasBoundedErrorProducers(attempt.Body, localFunctionNames);
+               HasBoundedErrorProducers(attempt.Body, localFunctionNames, signatures);
     }
 
     internal static bool Contains(Ast syntax, IEnumerable<string>? localFunctionNames)
@@ -69,7 +70,8 @@ internal static class PowerShellStrictCatchObservation
     internal static int GetAuthoredLine(ParsedSourceDocument document, IScriptExtent extent)
         => document.AuthoredProjection?.Select(document, new[] { extent }).Statements.Single().StartLine ?? extent.StartLineNumber;
 
-    private static bool HasBoundedErrorProducers(StatementBlockAst body, IEnumerable<string>? localFunctionNames)
+    private static bool HasBoundedErrorProducers(StatementBlockAst body, IEnumerable<string>? localFunctionNames,
+        IReadOnlyDictionary<string, PowerShellLocalCallSignature>? signatures)
     {
         var names = localFunctionNames as HashSet<string> ?? localFunctionNames?.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var found = false;
@@ -95,6 +97,9 @@ internal static class PowerShellStrictCatchObservation
                 continue;
             }
             var name = command.GetCommandName();
+            if (name is not null && names?.Contains(name) == true &&
+                PowerShellStrictStringPredicate.IsClosedCall(command, name, signatures))
+                continue;
             if (name is null || names?.Contains(name) == true || !SupportedDataCommands.Contains(name.Split('\\').Last())) return false;
         }
         return found;

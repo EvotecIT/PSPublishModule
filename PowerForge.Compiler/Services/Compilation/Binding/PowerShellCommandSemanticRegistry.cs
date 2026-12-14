@@ -183,6 +183,16 @@ internal sealed partial class PowerShellCommandSemanticRegistry
             runtimeFree: false,
             moduleNames: new[] { "Microsoft.PowerShell.Core" });
         yield return Contract(
+            "powerforge.command.measurement.measure-object",
+            PowerShellCompilationCommandFamily.HostedRegion,
+            "Measure-Object",
+            new[] { "measure" },
+            PowerShellCompilationCommandOutput.Projected,
+            PowerShellCompilationCommandCardinality.Scalar,
+            "Success",
+            PowerShellCompilationCommandErrors.PowerShellHost,
+            runtimeFree: false);
+        yield return Contract(
             "powerforge.command.sorting.sort-object",
             PowerShellCompilationCommandFamily.Sorting,
             "Sort-Object",

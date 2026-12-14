@@ -78,13 +78,18 @@ internal static class PowerShellInt32RangePolicy
         foreach (var variable in syntax.Body.FindAll(static node => node is VariableExpressionAst, false).Cast<VariableExpressionAst>())
         {
             if (!variable.VariablePath.UserPath.Split(':').Last().Equals(counter.Symbol.Name, StringComparison.OrdinalIgnoreCase)) continue;
-            if (!variable.VariablePath.IsUnqualified || variable.Parent is UnaryExpressionAst or ForEachStatementAst ||
+            if (!variable.VariablePath.IsUnqualified || IsCounterAssignment(variable) || variable.Parent is UnaryExpressionAst or ForEachStatementAst ||
                 variable.Parent is ConvertExpressionAst conversion && conversion.StaticType == typeof(System.Management.Automation.PSReference)) return;
         }
-        if (syntax.Body.FindAll(static node => node is AssignmentStatementAst, false).Cast<AssignmentStatementAst>()
-            .Any(assignment => PowerShellAssignmentTargetPolicy.FindDirectVariable(assignment.Left)?.VariablePath.UserPath
-                .Equals(counter.Symbol.Name, StringComparison.OrdinalIgnoreCase) == true)) return;
         counter.SetInt32Range(new(1, initial.Maximum));
+    }
+
+    private static bool IsCounterAssignment(VariableExpressionAst variable)
+    {
+        Ast target = variable;
+        while (target.Parent is ArrayLiteralAst or AttributedExpressionAst)
+            target = target.Parent;
+        return target.Parent is AssignmentStatementAst assignment && ReferenceEquals(assignment.Left, target);
     }
 
     internal static bool CanDecrement(PowerShellSemanticSymbolBinding target, PowerShellBoundMutationOperator operation)

@@ -541,12 +541,21 @@ internal static class PowerShellCommandIslandPolicy
                 capabilities))
             return false;
 
-        return IsStrictWriteOutput(capabilities, provider!) && outputBinding == PowerShellOutputBindingKind.Default ||
+        return capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
+               IsStrictDiagnosticProvider(provider) &&
+               command.InvocationOperator == TokenKind.Unknown && command.Parent is PipelineAst pipeline &&
+               !PowerShellCommandRegionSemanticBinder.IsBackground(pipeline) &&
+               command.CommandElements.All(static item => item is not CommandParameterAst { Argument: not null }) ||
+               IsStrictWriteOutput(capabilities, provider!) && outputBinding == PowerShellOutputBindingKind.Default ||
                capabilities.HasFlag(PowerShellCompilationCapability.PowerShellStreams) ||
                capabilities.HasFlag(PowerShellCompilationCapability.RuntimeFreeProviderOperations) &&
                provider!.Adapter.RuntimeFree &&
                provider.Adapter.EntryPoint is not null;
     }
+
+    internal static bool IsStrictDiagnosticProvider(PowerShellCompilationCommandProviderContract? provider)
+        => provider?.ProviderId is "powerforge.command.stream.verbose" or "powerforge.command.stream.debug" or
+            "powerforge.command.stream.warning";
 
     internal static bool IsStrictWriteOutput(PowerShellCompilationCapability capabilities, PowerShellCompilationCommandProviderContract provider)
         => capabilities == PowerShellCompilationCapabilities.TypedExecutable &&

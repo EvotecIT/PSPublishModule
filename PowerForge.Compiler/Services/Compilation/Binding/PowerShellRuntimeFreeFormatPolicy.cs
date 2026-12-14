@@ -2,12 +2,12 @@ using System.Text;
 
 namespace PowerForge;
 
-/// <summary>Proves a bounded numeric composite format without relying on sample argument values.</summary>
+/// <summary>Proves a bounded scalar composite format without relying on sample argument values.</summary>
 internal static class PowerShellRuntimeFreeFormatPolicy
 {
     internal static bool IsSafe(PowerShellBoundExpression format, PowerShellTypeFact argumentType)
     {
-        if (!PowerShellClrTypeSemantics.IsNumeric(argumentType.ClrType) &&
+        if (argumentType.ClrType != typeof(string) && !PowerShellClrTypeSemantics.IsNumeric(argumentType.ClrType) &&
             argumentType.Provenance != PowerShellTypeFactProvenance.Int32OrDouble) return false;
         var template = new StringBuilder();
         return AppendTemplate(format, template) && Validate(template.ToString(), argumentType.ClrType);
@@ -88,7 +88,7 @@ internal static class PowerShellRuntimeFreeFormatPolicy
     private static bool IsSafeSpecifier(string specifier, Type argumentType)
     {
         if (specifier.Length == 0) return true;
-        if (specifier.Length > 3) return false;
+        if (argumentType == typeof(string) || specifier.Length > 3) return false;
         var code = char.ToUpperInvariant(specifier[0]);
         if (code is not ('C' or 'E' or 'F' or 'G' or 'N' or 'P') &&
             !(code is 'D' or 'X' && PowerShellClrTypeSemantics.IsIntegral(argumentType))) return false;

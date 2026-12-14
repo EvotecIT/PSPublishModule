@@ -146,6 +146,10 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
         var run = Run(result.ArtifactPath!, "a", "b", "c");
         Assert.Equal((0, expected, string.Empty),
             (run.ExitCode, run.StandardOutput.Trim(), run.StandardError.Trim()));
+
+        // An explicitly bound remaining-arguments parameter cannot collect surplus positional tokens.
+        Assert.Equal(1, Run(result.ArtifactPath!, "a", "b", "-Rest", "c").ExitCode);
+        Assert.Equal(1, Run(result.ArtifactPath!, "-Rest", "c", "a", "b").ExitCode);
     }
 
     [Fact]

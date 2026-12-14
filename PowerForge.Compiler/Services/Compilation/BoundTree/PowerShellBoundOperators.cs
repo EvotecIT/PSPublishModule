@@ -9,6 +9,7 @@ internal enum PowerShellBoundBinaryOperator
     Remainder,
     PowerShellScalarFormat,
     RuntimeFreeScalarFormat,
+    CoalesceString,
     Equal,
     NotEqual,
     NullEqual,

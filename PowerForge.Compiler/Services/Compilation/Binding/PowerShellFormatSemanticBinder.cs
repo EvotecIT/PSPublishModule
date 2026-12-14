@@ -27,7 +27,7 @@ internal static class PowerShellFormatSemanticBinder
         if (PowerShellRuntimeFreeFormatPolicy.IsSafe(format, value.Type))
             return new PowerShellBoundBinaryExpression(span, PowerShellBoundBinaryOperator.RuntimeFreeScalarFormat,
                 format, value, new PowerShellTypeFact(typeof(string), PowerShellTypeFactProvenance.Inferred,
-                    "The numeric format grammar and every interpolated fragment are statically qualified for CLR formatting."));
+                    "The scalar format grammar and every interpolated fragment are statically qualified for CLR formatting."));
 
         diagnostics.Add(new PowerShellSemanticDiagnostic(PowerShellCompilationFeatureIds.ForOperator("format"),
             "Formatting requires a String template and either a qualified scalar argument or native invocation storage; runtime-independent formatting requires a separately proven safe template.", span));

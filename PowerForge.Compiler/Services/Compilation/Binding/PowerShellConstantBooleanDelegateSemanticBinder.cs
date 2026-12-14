@@ -56,7 +56,7 @@ internal static class PowerShellConstantBooleanDelegateSemanticBinder
             value);
     }
 
-    private static bool TryGetBoolean(StatementAst statement, out bool value)
+    internal static bool TryGetBoolean(StatementAst statement, out bool value)
     {
         var pipeline = statement switch
         {

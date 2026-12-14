@@ -57,6 +57,19 @@ internal static partial class PowerShellOperatorSemanticBinder
         if (left is null || right is null) return null;
         var leftType = left.Type.ClrType;
         var rightType = right.Type.ClrType;
+        if (operation == "QuestionQuestion" && capabilities == PowerShellCompilationCapabilities.TypedExecutable)
+        {
+            if (left is PowerShellBoundLiteralExpression { Value: null } &&
+                PowerShellStableScalarTypePolicy.IsSupported(rightType))
+                return right;
+            if (leftType == typeof(string) && rightType == typeof(string) && right is PowerShellBoundLiteralExpression or PowerShellBoundVariableExpression)
+                return new PowerShellBoundBinaryExpression(span, PowerShellBoundBinaryOperator.CoalesceString,
+                    left, right, new PowerShellTypeFact(typeof(string), PowerShellTypeFactProvenance.Inferred,
+                        "String null coalescing evaluates the fallback only for null."));
+            diagnostics.Add(new PowerShellSemanticDiagnostic(PowerShellCompilationFeatureIds.ForOperator("questionquestion"),
+                "Strict ?? requires two strings or a null literal and a stable scalar fallback.", span));
+            return null;
+        }
         if (operation == "Plus" && leftType == typeof(string) && left.ValueState == PowerShellValueState.Known &&
             rightType != typeof(void) && capabilities.HasFlag(PowerShellCompilationCapability.NativeFunctionBinding))
             return Binary(span, PowerShellBoundBinaryOperator.NativeStringConcatenate, left, right, typeof(string));
