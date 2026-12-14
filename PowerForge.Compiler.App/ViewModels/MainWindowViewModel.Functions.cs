@@ -10,9 +10,15 @@ public sealed partial class MainWindowViewModel
     private CompilationInsights Insights => _reviewedInsights ?? SelectedMode?.Check.Insights ?? CompilationInsights.Empty;
 
     /// <summary>Shows a separate successful check without changing the user's selection.</summary>
-    public bool CanUseWholeFolder => _wholeFolderPassed && FilesLoadedOnly;
+    public bool CanUseWholeFolder => _wholeFolderProof is { } proof && SameRules(proof, CurrentFileRules);
 
-    private bool _wholeFolderPassed;
+    private FileRules? _wholeFolderProof;
+
+    private void FileRulesChanged()
+    {
+        InvalidateReview();
+        OnPropertyChanged(nameof(CanUseWholeFolder));
+    }
 
     /// <summary>Search term for the file, function or execution route.</summary>
     public string UnitFilter
@@ -29,7 +35,9 @@ public sealed partial class MainWindowViewModel
 
     /// <summary>The search result count and scope of analysis.</summary>
     public string UnitSummary => Insights.Units.Count == 0 ? "No function or script decisions available."
-        : $"{(_reviewedInsights is null ? "Mode preview" : "Reviewed target")} · {MatchingUnits.Count} of {Insights.Units.Count} functions and script bodies";
+        : $"{AnalysisScope} · {MatchingUnits.Count} of {Insights.Units.Count} functions and script bodies";
+
+    private string AnalysisScope => _reviewedInsights is null ? "Mode preview" : HasReview ? "Reviewed target" : "Blocked target";
 
     /// <summary>Performance guidance supplied by the compiler.</summary>
     public string Advice => Insights.Advice;

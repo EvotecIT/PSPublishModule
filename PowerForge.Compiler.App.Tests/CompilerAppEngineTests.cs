@@ -192,6 +192,11 @@ public sealed class CompilerAppEngineTests : IDisposable
         Assert.Contains(model.Diagnostics, static item => item.IsError);
 
         model.OpenDetails();
+        model.NewExclude = "images/**";
+        model.AddExclude();
+        Assert.False(model.CanUseWholeFolder);
+        model.ExcludePatterns.Clear();
+        Assert.True(model.CanUseWholeFolder);
         model.FilesWholeFolder = true;
         await model.CloseDetailsAsync();
         Assert.False(model.CanUseWholeFolder);

@@ -74,8 +74,27 @@ public sealed class ReviewFixTests
         Assert.False(viewModel.HasReview);
     }
 
+    [Fact]
+    public async Task BlockedTargetDecisionsAreClearedWhenTheSelectionChanges()
+    {
+        var engine = new StubEngine { BlockTarget = true };
+        var model = new MainWindowViewModel(engine);
+        await model.SetInputAsync("Report.ps1");
+        model.CompileCommand.Execute(null);
+
+        Assert.False(model.HasReview);
+        Assert.Contains("Blocked target", model.UnitSummary, StringComparison.Ordinal);
+        Assert.Equal("Get-Report", Assert.Single(model.MatchingUnits).Name);
+        Assert.True(model.HasDiagnostics);
+
+        model.OutputDirectory = "Other";
+        Assert.Empty(model.MatchingUnits);
+        Assert.False(model.HasDiagnostics);
+    }
+
     private sealed class StubEngine : ICompileEngine
     {
+        public bool BlockTarget { get; init; }
         public bool CancelNextCheck { get; set; }
         public PowerShellCompilationReview? LatestReview { get; private set; }
         public PowerShellCompilationReview? ConfirmedReview { get; private set; }
@@ -101,6 +120,12 @@ public sealed class ReviewFixTests
 
         public Task<CompileReviewResult> ReviewAsync(CompileRequest request, CancellationToken cancellationToken)
         {
+            if (BlockTarget)
+                return Task.FromResult(new CompileReviewResult(null, Array.Empty<CompileDependency>(),
+                    new[] { new CompileDiagnostic(CompileSeverity.Error, "target", "", "Target blocked", "Report.ps1", 1, 1) })
+                {
+                    Insights = new CompilationInsights(new[] { new UnitDecision("Get-Report", "Report.ps1:1", "Blocked", "", 0) }, "")
+                });
             LatestReview = new PowerShellCompilationReview();
             ReviewedOutput = request.OutputDirectory;
             return Task.FromResult(new CompileReviewResult(LatestReview,

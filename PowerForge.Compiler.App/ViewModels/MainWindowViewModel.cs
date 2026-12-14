@@ -33,8 +33,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         CancelCommand = new RelayCommand(Cancel, () => IsBusy);
         RecheckCommand = new RelayCommand(() => _ = CheckAsync(InputPath), () => HasInput && !IsBusy);
         Log.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasLog));
-        IncludePatterns.CollectionChanged += (_, _) => InvalidateReview();
-        ExcludePatterns.CollectionChanged += (_, _) => InvalidateReview();
+        IncludePatterns.CollectionChanged += (_, _) => FileRulesChanged();
+        ExcludePatterns.CollectionChanged += (_, _) => FileRulesChanged();
     }
 
     /// <summary>Opens a folder in the system file manager; supplied by the window.</summary>
@@ -293,6 +293,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         Cancel();
         InvalidateReview();
+        _wholeFolderProof = null;
+        OnPropertyChanged(nameof(CanUseWholeFolder));
         var generation = ++_checkGeneration;
         using var operation = BeginOperation();
         // A different input must never be compiled with the previous input's mode and target, even if its check is cancelled.
@@ -310,7 +312,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
             var check = await _engine.CheckAsync(path, files, operation.Token, kind);
             // A check that started later owns the window now; a cancelled one may still finish normally.
             if (generation != _checkGeneration) return false;
-            _wholeFolderPassed = false;
             ApplyCheck(check);
             // Large modules can take much longer with all files. Show the original findings
             // immediately and leave them available if the user stops the optional check.
@@ -322,7 +323,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 var passed = await _engine.CheckWholeFolderAsync(check.InputPath, files, operation.Token);
                 if (generation != _checkGeneration) return false;
                 operation.Token.ThrowIfCancellationRequested();
-                _wholeFolderPassed = passed;
+                if (!SameRules(files, CurrentFileRules)) return false;
+                _wholeFolderProof = passed ? files : null;
                 OnPropertyChanged(nameof(CanUseWholeFolder));
                 StatusText = passed
                     ? "Hybrid passed a separate check with the whole folder. Review the file settings in Problems."
@@ -401,7 +403,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void ClearCheck()
     {
         _check = null;
-        _wholeFolderPassed = false;
         UnitFilter = string.Empty;
         Modes.Clear();
         _selectedMode = null;
@@ -501,11 +502,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
             foreach (var dependency in result.Dependencies) Dependencies.Add(dependency);
             SetDiagnostics(result.Diagnostics);
             if (result.Review is { } review)
-            {
                 _review = (request, savedReview ?? review, result.ModuleSourceDirectory);
-                _reviewedInsights = result.Insights;
-                RefreshUnits();
-            }
+            _reviewedInsights = result.Insights;
+            RefreshUnits();
             RaiseListsChanged();
             OnPropertyChanged(nameof(HasReview));
             OnPropertyChanged(nameof(CompileButtonText));
@@ -563,7 +562,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void InvalidateReview()
     {
-        if (!HasReview) return;
+        if (!HasReview && _reviewedInsights is null) return;
         _review = null;
         _reviewedInsights = null;
         RefreshUnits();
