@@ -68,7 +68,7 @@ $report = [ordered]@{
 }
 $targets = foreach ($entry in $entries) {
     [pscustomobject]@{ entry = $entry; mode = 'Hybrid' }
-    if ($entry.id -eq 'count-characters') { [pscustomobject]@{ entry = $entry; mode = 'Strict' } }
+    if ($entry.id -in 'check-ipv4-address','count-characters') { [pscustomobject]@{ entry = $entry; mode = 'Strict' } }
 }
 foreach ($target in $targets) {
     $entry = $target.entry

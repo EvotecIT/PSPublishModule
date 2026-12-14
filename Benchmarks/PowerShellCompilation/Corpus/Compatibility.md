@@ -33,13 +33,22 @@ fix in [#1462](https://github.com/EvotecIT/PSPublishModule/pull/1462).
 PowerShellForGitHub 0.17.0 lists 32 scripts by filename in `NestedModules`.
 The original check missed them and accepted the empty root in Strict. The updated
 compiler blocks that selection, leaving **zero of 50 modules accepted in Strict**.
-All other acceptance decisions and all selections with typed units stayed the same.
+With [#1463](https://github.com/EvotecIT/PSPublishModule/pull/1463), the unchanged
+`check-ipv4-address.ps1` also passes Strict, bringing the script count to **9 of 100**.
+No previously accepted selection lost all its typed units.
 
-The separate PowerShell 7.6.11 probes below built five artifacts. All six Hybrid cases
-matched the default host. Both Strict cases matched the UTF-8 reference and differed
-from the default Windows code page on the check mark. The Strict character-count
-executable was 196,134 bytes with one emitted unit and verified dependency closure.
-Its Hybrid counterpart was 54,715,431 bytes with zero emitted units.
+The PowerShell 7.6.11 probes below built six artifacts. All six Hybrid cases
+matched the default host. All four Strict cases matched the UTF-8 reference.
+The default Windows code page changed the output in three cases, including the
+successful IPv4 check. The invalid address produced the same warning and exit code 1.
+
+| Script | Strict executable bytes | Strict emitted units | Hybrid executable bytes | Hybrid emitted units |
+|---|---:|---:|---:|---:|
+| check-ipv4-address | 198,194 | 2 | 54,887,475 | 1 |
+| count-characters | 197,670 | 1 | 54,715,431 | 0 |
+
+Both Strict builds passed dependency closure verification with zero runtime-routed units.
+These sizes measure the primary executable alone on Windows x64.
 
 ## Check the original inputs
 
