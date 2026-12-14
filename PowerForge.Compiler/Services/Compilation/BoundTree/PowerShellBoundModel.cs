@@ -62,7 +62,8 @@ internal enum PowerShellDictionaryValueKind
     String,
     Object,
     HelpMetadata,
-    CsvRow
+    CsvRow,
+    ClosedRecord
 }
 
 internal sealed class PowerShellTypeFact

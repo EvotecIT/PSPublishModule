@@ -17,6 +17,20 @@ internal sealed partial class PowerShellSemanticBinder
         var authoredSyntax = syntax;
         syntax = UnwrapExpression(syntax, preservePipeline: capabilities.HasFlag(PowerShellCompilationCapability.NativeFunctionBinding));
         var span = PowerShellSourceParser.GetSpan(document, syntax.Extent);
+        if (capabilities == PowerShellCompilationCapabilities.TypedExecutable)
+        {
+            if (syntax is ConvertExpressionAst output &&
+                PowerShellStrictRecordPolicy.BindOutput(output, span, value => BindExpression(document, value,
+                    symbols, functions, diagnostics, targetFramework: targetFramework, capabilities: capabilities)) is { } projection)
+                return projection;
+            if (PowerShellStrictRecordPolicy.TryDescribe(syntax, functions.Keys, out var record))
+                return PowerShellStrictRecordPolicy.Bind(record, span);
+            if (syntax is MemberExpressionAst { Static: false, Expression: VariableExpressionAst source, Member: StringConstantExpressionAst key } &&
+                symbols.TryGetValue(source.VariablePath.UserPath, out var local) &&
+                local.Type.DictionaryValueKind == PowerShellDictionaryValueKind.ClosedRecord &&
+                local.Type.KnownProperties.ContainsKey(key.Value))
+                return PowerShellStrictRecordPolicy.Read(new PowerShellBoundVariableExpression(span, local.Symbol, local.Type), key.Value, span);
+        }
         if (capabilities == PowerShellCompilationCapabilities.TypedExecutable && syntax is PipelineAst lifecycle &&
             TryGetRuntimeFreePipelineLifecycleSelection(lifecycle, functions, capabilities, out _))
             return BindRuntimeFreePipelineLifecycleInvocation(document, lifecycle, symbols, functions, diagnostics, targetFramework, capabilities);

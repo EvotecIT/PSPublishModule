@@ -109,7 +109,9 @@ internal sealed class PowerShellBoundClrInvocationExpression : PowerShellBoundEx
 
     private static PowerShellSemanticEffect GetDirectEffects(Type declaringType, string memberName, PowerShellBoundExpression? receiver)
         => (receiver?.Effects ?? PowerShellSemanticEffect.None) |
-           (declaringType == typeof(Generated.Runtime.PowerShellStrictFileSystemReader) ? PowerShellSemanticEffect.FileSystem | PowerShellSemanticEffect.NonSuccessStream :
+           (declaringType == typeof(Generated.Runtime.PowerShellStrictFileSystemReader) &&
+            memberName == nameof(Generated.Runtime.PowerShellStrictFileSystemReader.ReadRaw) ? PowerShellSemanticEffect.FileSystem | PowerShellSemanticEffect.TerminatingError :
+            declaringType == typeof(Generated.Runtime.PowerShellStrictFileSystemReader) ? PowerShellSemanticEffect.FileSystem | PowerShellSemanticEffect.NonSuccessStream :
             declaringType == typeof(Generated.Runtime.PowerShellStrictCsvReader) ? PowerShellSemanticEffect.FileSystem | PowerShellSemanticEffect.TerminatingError :
             declaringType == typeof(Generated.Runtime.PowerShellStrictPipelineOperations) ? PowerShellSemanticEffect.TerminatingError :
             declaringType == typeof(Generated.Runtime.PowerShellStrictPipelineComposition) ? PowerShellSemanticEffect.TerminatingError :

@@ -134,6 +134,9 @@ internal sealed partial class PowerShellSemanticBinder
         PowerShellCommandSemanticResolver commandResolver)
     {
         var expression = UnwrapExpression(assignment.Right);
+        if (capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
+            PowerShellStrictRecordPolicy.TryDescribe(expression, functions.Keys, out var record))
+            return record.Type;
         if (capabilities == PowerShellCompilationCapabilities.TypedExecutable && expression is CommandAst csv &&
             PowerShellStrictCsvPolicy.TryGetRead(csv, functions.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), out _, out var headers, out _))
             return PowerShellStrictCsvPolicy.GetCollectionType(headers);

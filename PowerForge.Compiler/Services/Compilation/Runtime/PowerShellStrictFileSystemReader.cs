@@ -6,6 +6,14 @@ namespace PowerForge.Generated.Runtime;
 /// <summary>Enumerates the filesystem records used by a typed recursive pipeline.</summary>
 internal static class PowerShellStrictFileSystemReader
 {
+    internal static string ReadRaw(string path)
+    {
+        if (string.IsNullOrEmpty(path)) throw new ArgumentException("Expected a filesystem path.");
+        using var stream = new FileStream(GetFullPath(path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
+    }
+
     internal static IEnumerable<FileInfo> ReadFiles(string? path)
         => Read(path, filesOnly: true).Cast<FileInfo>();
 
@@ -41,8 +49,10 @@ internal static class PowerShellStrictFileSystemReader
         {
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (!string.IsNullOrEmpty(home))
-                path = path.Length == 1 ? home : Path.Combine(home, path.Substring(2));
+                path = path.Length == 1 ? home : Path.Combine(home, path.Substring(2).TrimStart('/', '\\'));
         }
+        // The PowerShell filesystem provider treats backslashes as separators even for -LiteralPath.
+        if (Path.DirectorySeparatorChar == '/') path = path.Replace('\\', '/');
         return Path.GetFullPath(path);
     }
 

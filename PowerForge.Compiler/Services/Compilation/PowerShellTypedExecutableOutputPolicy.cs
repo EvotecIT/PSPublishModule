@@ -7,7 +7,8 @@ internal static class PowerShellTypedExecutableOutputPolicy
 {
     internal static void EnsureSupported(Type type)
     {
-        if (type == typeof(void) || IsScalar(type) || (type.IsArray && type.GetArrayRank() == 1 && IsScalar(type.GetElementType()!)))
+        if (type == typeof(void) || type == typeof(Generated.Runtime.PowerShellStrictProjectionRecord) ||
+            IsScalar(type) || (type.IsArray && type.GetArrayRank() == 1 && IsScalar(type.GetElementType()!)))
             return;
 
         throw new InvalidOperationException(

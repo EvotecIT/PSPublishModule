@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);POWERFORGE_STRICT_EXECUTABLE</DefineConstants>
     <TargetFramework>{{TARGET_FRAMEWORK}}</TargetFramework>
     <AssemblyName>{{ARTIFACT_NAME}}</AssemblyName>
     <RootNamespace>PowerForge.Compiled</RootNamespace>

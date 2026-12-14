@@ -481,7 +481,9 @@ public sealed class PowerShellCompilationSemanticRuntimeFreeArtifactObserver
             throw new InvalidDataException("The Strict executable emitted a non-object projection payload.");
         var properties = document.RootElement.EnumerateObject().ToArray();
         if (properties.Length is < 1 or > 4 ||
-            properties.Any(static property => property.Name.Length == 0 || property.Value.ValueKind != JsonValueKind.String) ||
+            properties.Any(static property => property.Name.Length == 0 ||
+                property.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null) &&
+                !(property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetInt32(out _))) ||
             properties.Select(static property => property.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != properties.Length)
             throw new InvalidDataException("The Strict executable emitted invalid projected properties.");
         return new PowerShellCompilationSemanticValueObservation
@@ -491,8 +493,16 @@ public sealed class PowerShellCompilationSemanticRuntimeFreeArtifactObserver
             Properties = properties.Select(static property => new PowerShellCompilationSemanticPropertyObservation
             {
                 Name = property.Name,
-                Value = property.Value.GetString()!,
-                TypeName = typeof(string).FullName!
+                Value = property.Value.ToString(),
+                IsNull = property.Value.ValueKind == JsonValueKind.Null,
+                ValueState = property.Value.ValueKind == JsonValueKind.Null ? "Null" : "Value",
+                TypeName = property.Value.ValueKind switch
+                {
+                    JsonValueKind.Number => typeof(int).FullName!,
+                    JsonValueKind.True or JsonValueKind.False => typeof(bool).FullName!,
+                    JsonValueKind.Null => string.Empty,
+                    _ => typeof(string).FullName!
+                }
             }).ToArray()
         };
     }

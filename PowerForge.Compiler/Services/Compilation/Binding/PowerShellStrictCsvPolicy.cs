@@ -9,7 +9,13 @@ internal static class PowerShellStrictCsvPolicy
 
     internal static bool TryGetRead(CommandAst command, ISet<string>? localFunctionNames,
         out ExpressionAst path, out string[] header, out bool literal)
+        => TryGetRead(command, localFunctionNames, out path, out header, out literal, out _);
+
+    internal static bool TryGetRead(CommandAst command, ISet<string>? localFunctionNames,
+        out ExpressionAst path, out string[] header, out bool literal, out char delimiter)
     {
+        delimiter = ',';
+        var hasDelimiter = false;
         path = null!;
         header = Array.Empty<string>();
         literal = false;
@@ -52,7 +58,14 @@ internal static class PowerShellStrictCsvPolicy
                 if (++index >= elements.Count || elements[index] is not ExpressionAst value) return false;
                 argument = value;
             }
-            if (parameter.ParameterName.Equals("Header", StringComparison.OrdinalIgnoreCase))
+            if (parameter.ParameterName.Equals("Delimiter", StringComparison.OrdinalIgnoreCase))
+            {
+                if (hasDelimiter || argument is not StringConstantExpressionAst { Value.Length: 1 } separator ||
+                    separator.Value[0] is '\0' or '\n' or '\r' or '"' or ' ') return false;
+                delimiter = separator.Value[0];
+                hasDelimiter = true;
+            }
+            else if (parameter.ParameterName.Equals("Header", StringComparison.OrdinalIgnoreCase))
             {
                 if (names is not null) return false;
                 names = argument;
