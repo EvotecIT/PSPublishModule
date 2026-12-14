@@ -65,6 +65,25 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Fact]
+    public void Build_StrictExecutableBindsPaddedHexAtDestinationWidth()
+    {
+        using var fixture = ArtifactFixture.Create("param([long]$Wide, [uint64]$Unsigned) \"$Wide/$Unsigned\"");
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
+            fixture.ScriptPath, fixture.OutputPath, "WideBinding", PowerShellCompilationArtifactKind.Executable,
+            PowerShellCompilationMode.Strict, allowUnreviewedDependencyResolution: true));
+        Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
+        const string padded = "0x0FFFFFFFFFFFFFFFF";
+        var run = RunProcess(result.ArtifactPath!, "-Wide", padded, "-Unsigned", padded);
+        Assert.Equal((0, "-1/18446744073709551615", ""), (run.ExitCode, run.StandardOutput.Trim(), run.StandardError));
+        foreach (var invalid in new[] { padded + "F", padded + "KB" })
+        {
+            var rejected = RunProcess(result.ArtifactPath!, "-Wide", invalid);
+            Assert.Equal(1, rejected.ExitCode);
+            Assert.Contains(invalid, rejected.StandardError);
+        }
+    }
+
+    [Fact]
     public void Build_StrictExecutableBindsRealNumberLiteralsAndDecimalTrailingSigns()
     {
         using var fixture = ArtifactFixture.Create(
