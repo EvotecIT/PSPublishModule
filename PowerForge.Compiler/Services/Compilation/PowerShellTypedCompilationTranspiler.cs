@@ -150,7 +150,8 @@ public sealed partial class PowerShellTypedCompilationTranspiler
             documents,
             basePath,
             targetFramework,
-            capabilities);
+            capabilities,
+            moduleManifestPath);
         foreach (var document in documents)
         {
             var filePlan = combinedPlan.Files.Single(file =>

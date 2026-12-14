@@ -24,6 +24,7 @@ public sealed partial class PowerShellCompilationAnalyzer
         PowerShellCommandSemanticRegistry commandRegistry,
         string semanticProfileId,
         PowerShellNativeDependencyTypes? nativeDependencyTypes = null,
+        string? moduleManifestPath = null,
         CancellationToken cancellationToken = default)
     {
         var documents = sourceDocuments.Select(document =>
@@ -36,7 +37,7 @@ public sealed partial class PowerShellCompilationAnalyzer
         if (documents.Length == 1 && structural.Length == 1 && structural[0].Units.Length == 1 &&
             structural[0].Units[0] is { Kind: PowerShellCompilationUnitKind.Script } script &&
             sourceDiagnosticsByPath[documents[0].Path].Length == 0 &&
-            PowerShellStrictAliasModule.Bind(documents[0], targetFramework, capabilities) is not null)
+            PowerShellStrictAliasModule.Bind(documents[0], targetFramework, capabilities, moduleManifestPath) is not null)
         {
             var filePlan = structural[0];
             var initializer = new PowerShellCompilationUnitPlan(script.Name, script.Kind, script.StartLine,

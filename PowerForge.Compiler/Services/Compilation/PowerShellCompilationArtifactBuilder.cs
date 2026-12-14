@@ -151,7 +151,8 @@ public sealed partial class PowerShellCompilationArtifactBuilder
             var nativeDependencyTypes = PowerShellNativeDependencyTypes.Create(nativeManifestPath, dependencyPlan, dependencyGraph, snapshot: snapshot);
             var sourceDocuments = compilationSourcePaths.Select(snapshot.Get).ToArray();
             var analyzer = new PowerShellCompilationAnalyzer(PowerShellCommandSemanticRegistry.Create(commandProviderInputs), spec.SemanticProfileId, nativeDependencyTypes);
-            var plan = analyzer.AnalyzeDocuments(spec.Mode, sourceDocuments, sourceRoot, spec.TargetFramework, capabilities, cancellationToken);
+            var plan = analyzer.AnalyzeDocuments(spec.Mode, sourceDocuments, sourceRoot, spec.TargetFramework, capabilities,
+                nativeManifestPath, cancellationToken);
             // Artifact shaping must use the same resolved target as explain, locks
             // and publication. Source-only analysis intentionally has no delivery target.
             plan = new PowerShellCompilationPlan(plan.Mode, plan.Files, plan.TargetFramework,

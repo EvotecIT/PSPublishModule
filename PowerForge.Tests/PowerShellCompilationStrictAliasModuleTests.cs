@@ -2,9 +2,11 @@ namespace PowerForge.Tests;
 
 public sealed partial class PowerShellCompilationArtifactBuilderTests
 {
-    [Fact]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("Category", "PowerShellCompilerGate")]
-    public void StrictAliasModule_ImportsAndRemovesLiteralAliasesThroughManifest()
+    public void StrictAliasModule_ImportsAndRemovesLiteralAliasesThroughManifest(bool distinctManifestName)
     {
         using var fixture = ArtifactFixture.Create("""
             Write-Warning -Message 'literal $notice "hello"'
@@ -13,6 +15,12 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             Export-ModuleMember -Alias Show-Example,Get-Example
             """, ".psm1");
         var source = WriteAliasManifest(fixture.ScriptPath, "'Show-Example','Get-Example'");
+        if (distinctManifestName)
+        {
+            var facade = Path.Combine(Path.GetDirectoryName(source)!, "Facade.psd1");
+            File.Move(source, facade);
+            source = facade;
+        }
         var compiler = new PowerShellCompiler();
         var request = new PowerShellCompilationRequest(source)
         {
