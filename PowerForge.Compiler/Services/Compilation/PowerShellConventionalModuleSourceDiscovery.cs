@@ -6,19 +6,8 @@ namespace PowerForge;
 /// <summary>
 /// Resolves contained PowerShell source globs from conventional module loaders without executing module code.
 /// </summary>
-internal static class PowerShellConventionalModuleSourceDiscovery
+internal static partial class PowerShellConventionalModuleSourceDiscovery
 {
-    private static readonly HashSet<string> VariableWritingCommands = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Set-Variable", "New-Variable", "Remove-Variable", "Clear-Variable", "set", "sv", "nv", "rv", "clv"
-    };
-
-    private static readonly string[] VariableWritingParameters =
-    {
-        "OutVariable", "ErrorVariable", "WarningVariable", "InformationVariable", "PipelineVariable",
-        "ov", "ev", "wv", "iv", "pv"
-    };
-
     internal static PowerShellConventionalModuleSourceDiscoveryResult Analyze(string sourcePath, bool rejectChangingFileLists = false,
         PowerShellSourceSnapshot? snapshot = null)
     {
@@ -650,61 +639,6 @@ internal static class PowerShellConventionalModuleSourceDiscovery
                ReferenceEquals(loopBody.Statements[0], tryStatement) &&
                tryBody.Statements.Count == 1 &&
                ReferenceEquals(tryBody.Statements[0], pipeline);
-    }
-
-    private static bool HasInterveningAssignment(ScriptBlockAst root, string variableName, int producerOffset, int loaderOffset, bool afterLoad = false)
-        => root.Find(
-            node => node.Extent.StartOffset >= producerOffset && node.Extent.StartOffset < loaderOffset &&
-                    (node is AssignmentStatementAst assignment && WritesVariable(assignment.Left, variableName) ||
-                     node is ForEachStatementAst loop && MatchesVariable(loop.Variable, variableName) ||
-                     node is UnaryExpressionAst { TokenKind: TokenKind.PlusPlus or TokenKind.MinusMinus } unary &&
-                        WritesVariable(unary.Child, variableName) ||
-                     node is CommandAst command && CanChangeFileList(command, variableName, afterLoad)),
-            searchNestedScriptBlocks: true) is not null;
-
-    private static bool CanChangeFileList(CommandAst command, string variableName, bool afterLoad)
-    {
-        var name = GetUnqualifiedCommandName(command);
-        var tee = string.Equals(name, "Tee-Object", StringComparison.OrdinalIgnoreCase) ||
-                  string.Equals(name, "tee", StringComparison.OrdinalIgnoreCase);
-        var elements = command.CommandElements;
-        for (var index = 1; index < elements.Count; index++)
-        {
-            // Common parameters and Tee-Object can write a variable without a variable expression.
-            if (elements[index] is VariableExpressionAst { Splatted: true })
-                return true;
-            if (elements[index] is not CommandParameterAst parameter ||
-                !(tee && "Variable".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) &&
-                !VariableWritingParameters.Any(candidate =>
-                    candidate.StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)))
-                continue;
-            var argument = parameter.Argument ?? (index + 1 < elements.Count ? elements[index + 1] : null);
-            if (argument is not StringConstantExpressionAst target ||
-                PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(target.Value.TrimStart('+'))
-                    .Equals(variableName, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        if (name is null || !VariableWritingCommands.Contains(name))
-            return false;
-
-        for (var index = 1; index < elements.Count; index++)
-        {
-            if (elements[index] is not CommandParameterAst parameter ||
-                !"Name".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase))
-                continue;
-            return CouldTargetVariable(parameter.Argument ?? (index + 1 < elements.Count ? elements[index + 1] : null), variableName, afterLoad);
-        }
-        return CouldTargetVariable(elements.Count > 1 ? elements[1] : null, variableName, afterLoad);
-    }
-
-    private static bool CouldTargetVariable(CommandElementAst? argument, string name, bool afterLoad)
-    {
-        if (afterLoad && argument is VariableExpressionAst)
-            return false;
-        return argument is not StringConstantExpressionAst target ||
-            new WildcardPattern(PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(target.Value), WildcardOptions.IgnoreCase)
-                .IsMatch(name);
     }
 
     private static bool WritesVariable(ExpressionAst target, string name) => target switch
