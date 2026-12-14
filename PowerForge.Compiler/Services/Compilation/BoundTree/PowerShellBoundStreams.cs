@@ -25,7 +25,8 @@ internal sealed class PowerShellBoundStreamWriteStatement : PowerShellBoundState
                 ? PowerShellSemanticEffect.SuccessOutput
                 : PowerShellSemanticEffect.NonSuccessStream) | message.Effects |
                 (usesNativeInvocation || usesCommandHostEnumeration ? PowerShellSemanticEffect.Host | PowerShellSemanticEffect.TerminatingError : 0),
-            (runtimeFree ? PowerShellRequiredCapability.RuntimeFreeSuccessOutput :
+            (runtimeFree && kind != PowerShellStreamCommandKind.Success ? PowerShellRequiredCapability.RuntimeFreeDiagnostics :
+                runtimeFree ? PowerShellRequiredCapability.RuntimeFreeSuccessOutput :
                 provider is { Adapter.RuntimeFree: true, Adapter.EntryPoint: not null }
                 ? PowerShellRequiredCapability.RuntimeFreeProviderOperations
                 : PowerShellRequiredCapability.PowerShellStreams) | message.Capabilities |
@@ -35,8 +36,11 @@ internal sealed class PowerShellBoundStreamWriteStatement : PowerShellBoundState
     {
         if (provider is null && kind != PowerShellStreamCommandKind.Success)
             throw new ArgumentException("Only implicit success output can omit a command provider.", nameof(provider));
-        if (runtimeFree && (provider is not null || usesNativeInvocation || usesCommandHostEnumeration))
-            throw new ArgumentException("Runtime-free implicit output uses only the CLR success stream.", nameof(runtimeFree));
+        if (runtimeFree && (usesNativeInvocation || usesCommandHostEnumeration ||
+            kind == PowerShellStreamCommandKind.Success && provider is not null ||
+            kind != PowerShellStreamCommandKind.Success &&
+                provider?.ProviderId is not ("powerforge.command.stream.verbose" or "powerforge.command.stream.debug")))
+            throw new ArgumentException("Unsupported runtime-free stream binding.", nameof(runtimeFree));
         RuntimeFree = runtimeFree;
         Kind = kind;
         Provider = provider;

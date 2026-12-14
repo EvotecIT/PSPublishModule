@@ -638,6 +638,8 @@ internal sealed partial class PowerShellBoundCSharpBackend
         if (expression.UsesNativeInvocation) return EmitNativeBinary(expression, left, right);
         if (expression.Operation == PowerShellBoundBinaryOperator.NativeStringConcatenate)
             return $"global::System.String.Concat({left}, __nativeFunction.Stringify({right}))";
+        if (expression.Operation == PowerShellBoundBinaryOperator.CoalesceString)
+            return $"({left} ?? {right})";
         if (expression.Operation == PowerShellBoundBinaryOperator.RuntimeFreeScalarFormat)
             return EmitSafeScalarFormat(left, right);
         if (EmitNumericUnionBinary(expression, left, right) is { } numericUnion) return numericUnion;

@@ -2,6 +2,27 @@ namespace PowerForge.Generated.Runtime;
 
 internal static class PowerShellStrictPipelineOperations
 {
+    internal static double SumInt32(int[] source)
+    {
+        double sum = 0;
+        foreach (var value in source) sum += value;
+        return sum;
+    }
+
+    internal static int[] SortInt32(int[] source, bool descending, bool unique)
+    {
+        var sorted = (int[])source.Clone();
+        Array.Sort(sorted);
+        if (descending) Array.Reverse(sorted);
+        if (!unique || sorted.Length < 2) return sorted;
+        var count = 1;
+        for (var index = 1; index < sorted.Length; index++)
+            if (sorted[index] != sorted[count - 1])
+                sorted[count++] = sorted[index];
+        Array.Resize(ref sorted, count);
+        return sorted;
+    }
+
     internal static int IncrementInt32(int value, int sourceLine)
     {
         if (value != int.MaxValue) return value + 1;

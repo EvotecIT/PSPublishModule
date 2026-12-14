@@ -39,6 +39,7 @@ internal static class Program
         {
 {{PROVIDER_WORKER_INITIALIZATION}}
             var values = ParseArguments(args, out var boundParameters);
+{{ENABLE_DIAGNOSTICS}}
 {{INVOCATION}}
         }
         catch (PowerShellScriptExit exit)
@@ -351,11 +352,26 @@ internal static class Program
         WritePowerShellOutput(value);
     }
 
+    private static bool VerboseEnabled = UsesSemanticObservationProtocol();
+    private static bool DebugEnabled = UsesSemanticObservationProtocol();
+
     private static void WritePowerShellVerbose(string value)
-        => WritePowerShellStream("Verbose", value);
+    {
+        if (!VerboseEnabled) return;
+        if (PowerShellStreamsUseObservationProtocol)
+            WritePowerShellStream("Verbose", value);
+        else
+            WritePowerShellDiagnostic("VERBOSE: " + value, standardError: false);
+    }
 
     private static void WritePowerShellDebug(string value)
-        => WritePowerShellStream("Debug", value);
+    {
+        if (!DebugEnabled) return;
+        if (PowerShellStreamsUseObservationProtocol)
+            WritePowerShellStream("Debug", value);
+        else
+            WritePowerShellDiagnostic("DEBUG: " + value, standardError: false);
+    }
 
     private static void WritePowerShellInformation(string value)
         => WritePowerShellStream("Information", value);

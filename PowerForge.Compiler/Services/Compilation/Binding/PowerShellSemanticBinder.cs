@@ -230,8 +230,10 @@ internal sealed partial class PowerShellSemanticBinder
             }
             var diagnosticCount = diagnostics.Count;
             var isTerminal = index == authoredStatements.Length - 1;
-            if (TryBindStrictStreamingStatement(strictStreaming, document, statement, symbols, functions, statements,
-                    diagnostics, isTerminal, targetFramework, out var streaming))
+            if (TryBindStrictAssignments(strictStreaming, document, statement, symbols, functions,
+                    diagnostics, targetFramework, out var streaming) ||
+                TryBindStrictStreamingStatement(strictStreaming, document, statement, symbols, functions, statements,
+                    diagnostics, isTerminal, targetFramework, out streaming))
             {
                 if (streaming is not null)
                 {

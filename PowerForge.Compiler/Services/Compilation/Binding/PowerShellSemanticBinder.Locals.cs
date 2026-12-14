@@ -20,6 +20,8 @@ internal sealed partial class PowerShellSemanticBinder
         var assignments = GetFunctionStatements(function.Body, includeClean)
             .SelectMany(static statement => statement.FindAll(static node => node is AssignmentStatementAst, searchNestedScriptBlocks: false))
             .Cast<AssignmentStatementAst>()
+            .SelectMany(assignment => includeClean && ExpandStrictAssignments(assignment) is { } parts
+                ? parts : new[] { assignment })
             .OrderBy(static assignment => assignment.Extent.StartOffset)
             .ToArray();
         foreach (var assignment in assignments)

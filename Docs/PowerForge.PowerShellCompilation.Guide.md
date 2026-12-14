@@ -29,7 +29,7 @@ manifest shows which methods compiled and where the artifact relies on PowerShel
 | Returned script-block literals and literals in arrays or dictionaries | Unsupported in Strict | Admitted Hybrid module-function bodies compile completely and retain native dynamic scope, module state, closure capture, failures and later invocation; executable roots and functions needing that module owner remain hosted |
 | Literal type aliases registered for delivered managed types | Unsupported in Strict | Authenticated delivered registration scripts identify aliases without executing them during compilation. PowerShell resolves the aliases at invocation, including in admitted nested function declarations and casts |
 | Local callers of native-bound functions | No general native binding in Strict | The call graph selects native invocation storage for callers and callees, preserving basic extra arguments and advanced parameter binding |
-| Multiple assignment to local variables | Unsupported in Strict | Hybrid preserves the number of pipeline records and the assignment order. A single array record stays together |
+| Multiple assignment to local variables | Strict executables accept equal numbers of simple local targets and Int32 or string literals, such as `$x,$y=1,2` | Hybrid preserves the number of pipeline records and the assignment order. A single array record stays together |
 | Function declarations and file loads | Unsupported in Strict | Hybrid registers each supported body at its declaration and preserves command availability before and after a source file loads |
 | Script module startup and `data` statements | No general runtime-free module startup | A qualifying single-file Hybrid module can compile startup assignments, control flow and function declarations. PowerShell binds import arguments, processes dynamic parameters, initializes authored types and runs admitted command and `data` operations in the importing module's scope |
 | Script blocks supplied to native callbacks | Unsupported in Strict | Hybrid can compile the surrounding function while PowerShell invokes the callback and handles `$using:` capture, traps and cleanup |
@@ -115,6 +115,45 @@ powerforge powershell build ./Examples/PowerShellCompilation/Get-FileLineSummary
 Use `linux-x64` and omit the `.exe` suffix on Linux. The example counts all
 lines, then reports the number and total character count of lines that meet the
 minimum length. It reports a missing file as a terminating error.
+
+## Everyday expressions in Strict executables
+
+On .NET 10 a pipeline can use a local array initialized with homogeneous scalar
+literals while the compiler can still prove its contents. The local keeps its
+original array type. For example, each of these scripts can run without a
+PowerShell host.
+
+```powershell
+$names = 'Red', 'Blue', 'Orange'
+$names | Where-Object Length -gt 3
+```
+
+```powershell
+$numbers = 2, 3, 2, 1
+$numbers | Sort-Object -Descending -Unique
+```
+
+```powershell
+$numbers = 1, 2, 3
+$numbers | Measure-Object -Sum | Select-Object -ExpandProperty Sum
+```
+
+The simplified filter accepts string length tests and comparisons against
+Int32 literals. Sorting takes an Int32 array as the first stage and preserves
+the original order in the source array. Spell out `Sort-Object` because `sort`
+can invoke a native program on Unix. The sum form requires the exact numeric
+projection above. Use Hybrid for general measurement objects, custom sorting,
+or arrays whose contents change dynamically.
+
+For string values, Strict accepts a single string argument with a proven
+composite format such as `'Hello {0}' -f $Name`. PowerShell 7 scripts can also use
+`$Name ?? 'missing'` with string operands. An empty string remains empty.
+
+An advanced script with a reachable `Write-Verbose` or `Write-Debug` accepts
+the corresponding `-Verbose` or `-Debug` switch and alias. The executable
+prints these messages only on request during normal console use. Messages
+require a nonempty literal portion. The Windows PowerShell profile excludes
+the interactive `-Debug` switch.
 
 ## Two small Strict programs
 

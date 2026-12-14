@@ -118,8 +118,23 @@ internal static class PowerShellTypedExecutableEmitter
               "            WriteNoResult();" + Environment.NewLine + "            return 0;"
             : "            var result = " + invocation + ";" + Environment.NewLine +
               "            WriteResult(result, " + resultCardinality + ");" + Environment.NewLine + "            return 0;";
+        var diagnosticSwitches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var commonParameters = PowerShellCommonParameterPolicy.GetAvailable(commandBinding, targetFramework);
+        foreach (var parameter in commonParameters)
+        {
+            // Windows PowerShell -Debug can prompt. A console-only switch cannot reproduce that host.
+            if (parameter.Name is not ("Verbose" or "Debug") ||
+                parameter.Name == "Debug" && semanticProfileId == PowerShellCompilationSemanticOracleCatalog.WindowsPowerShell51ProfileId ||
+                !reachableCommandProviders.Any(provider => provider.ProviderId ==
+                    "powerforge.command.stream." + parameter.Name.ToLowerInvariant())) continue;
+            diagnosticSwitches.Add(parameter.Name);
+            parameterSpecs += Environment.NewLine + "        new ParameterSpec(" + PowerShellCSharpLiteral.QuoteString(parameter.Name) +
+                ", false, false, static () => false, " + GenerateValueParser(typeof(bool)) +
+                ", false, true, null, false, " + GenerateStringArray(new[] { parameter.Alias }) +
+                ", false, false, false, Array.Empty<ValidationSpec>()),";
+        }
         var commonParameterNames = string.Join(Environment.NewLine,
-            PowerShellCommonParameterPolicy.GetAvailable(commandBinding, targetFramework).Select(parameter =>
+            commonParameters.Where(parameter => !diagnosticSwitches.Contains(parameter.Name)).Select(parameter =>
                 "        new string[] { " + PowerShellCSharpLiteral.QuoteString(parameter.Name) + ", " +
                 PowerShellCSharpLiteral.QuoteString(parameter.Alias) + " },"));
         var usesConsoleInput = reachableCommandProviders.Any(static provider =>
@@ -161,6 +176,9 @@ internal static class PowerShellTypedExecutableEmitter
         var programSource = ReadTemplate(ProgramTemplate)
             .Replace("{{PARAMETER_SPECS}}", parameterSpecs)
             .Replace("{{COMMON_PARAMETER_NAMES}}", commonParameterNames)
+            .Replace("{{ENABLE_DIAGNOSTICS}}", string.Join(Environment.NewLine, diagnosticSwitches.OrderBy(static name => name, StringComparer.Ordinal)
+                .Select(name => "            if (boundParameters.Contains(" + PowerShellCSharpLiteral.QuoteString(name) + ")) " +
+                    name + "Enabled = (bool)values[" + PowerShellCSharpLiteral.QuoteString(name) + "];")))
             .Replace("{{ACCEPTS_SURPLUS_POSITIONAL_ARGUMENTS}}", commandBinding.IsAdvancedFunction ? "false" : "true")
             .Replace("{{WRITE_PROJECTION_RECORD}}", writeProjection)
             .Replace("{{FINISH_PROJECTION_RECORDS}}", finishProjection)

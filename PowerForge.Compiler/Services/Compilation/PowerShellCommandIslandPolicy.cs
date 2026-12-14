@@ -541,7 +541,12 @@ internal static class PowerShellCommandIslandPolicy
                 capabilities))
             return false;
 
-        return IsStrictWriteOutput(capabilities, provider!) && outputBinding == PowerShellOutputBindingKind.Default ||
+        return capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
+               provider!.ProviderId is "powerforge.command.stream.verbose" or "powerforge.command.stream.debug" &&
+               command.InvocationOperator == TokenKind.Unknown && command.Parent is PipelineAst pipeline &&
+               !PowerShellCommandRegionSemanticBinder.IsBackground(pipeline) &&
+               command.CommandElements.All(static item => item is not CommandParameterAst { Argument: not null }) ||
+               IsStrictWriteOutput(capabilities, provider!) && outputBinding == PowerShellOutputBindingKind.Default ||
                capabilities.HasFlag(PowerShellCompilationCapability.PowerShellStreams) ||
                capabilities.HasFlag(PowerShellCompilationCapability.RuntimeFreeProviderOperations) &&
                provider!.Adapter.RuntimeFree &&

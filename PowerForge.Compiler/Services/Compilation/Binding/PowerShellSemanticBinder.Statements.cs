@@ -574,7 +574,9 @@ internal sealed partial class PowerShellSemanticBinder
             }
             return message is null
                 ? null
-                : new PowerShellBoundStreamWriteStatement(PowerShellSourceParser.GetSpan(document, statement.Extent), streamKind, streamProvider!, message, outputBinding);
+                : new PowerShellBoundStreamWriteStatement(PowerShellSourceParser.GetSpan(document, statement.Extent), streamKind, streamProvider!, message, outputBinding,
+                    runtimeFree: capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
+                        streamProvider!.ProviderId is "powerforge.command.stream.verbose" or "powerforge.command.stream.debug");
         }
         if (statement is PipelineAst mappingPipeline &&
             TryBindRuntimeFreePipelineEnumeration(
@@ -696,8 +698,10 @@ internal sealed partial class PowerShellSemanticBinder
             var statement = syntax.Statements[index];
             var diagnosticCount = diagnostics.Count;
             var isTerminal = terminalOutputReturns && index == syntax.Statements.Count - 1;
-            if (TryBindStrictStreamingStatement(strictStreaming, document, statement, symbols, functions, statements,
-                    diagnostics, isTerminal: false, targetFramework, out var streaming))
+            if (TryBindStrictAssignments(strictStreaming, document, statement, symbols, functions,
+                    diagnostics, targetFramework, out var streaming) ||
+                TryBindStrictStreamingStatement(strictStreaming, document, statement, symbols, functions, statements,
+                    diagnostics, isTerminal: false, targetFramework, out streaming))
             {
                 if (streaming is null) return null;
                 statements.AddRange(streaming);

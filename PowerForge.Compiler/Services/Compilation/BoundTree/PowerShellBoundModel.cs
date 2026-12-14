@@ -176,7 +176,8 @@ internal enum PowerShellRequiredCapability
     PowerShellStatementErrors = 65536,
     PowerShellStopping = 131072,
     NativeFunctionBinding = 262144,
-    RuntimeFreeSuccessOutput = 524288
+    RuntimeFreeSuccessOutput = 524288,
+    RuntimeFreeDiagnostics = 1048576
 }
 
 internal enum PowerShellExecutionDispositionKind
