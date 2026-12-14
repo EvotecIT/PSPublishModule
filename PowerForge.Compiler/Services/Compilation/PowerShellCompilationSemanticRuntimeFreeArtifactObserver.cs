@@ -494,6 +494,8 @@ public sealed class PowerShellCompilationSemanticRuntimeFreeArtifactObserver
             {
                 Name = property.Name,
                 Value = property.Value.ToString(),
+                IsNull = property.Value.ValueKind == JsonValueKind.Null,
+                ValueState = property.Value.ValueKind == JsonValueKind.Null ? "Null" : "Value",
                 TypeName = property.Value.ValueKind switch
                 {
                     JsonValueKind.Number => typeof(int).FullName!,

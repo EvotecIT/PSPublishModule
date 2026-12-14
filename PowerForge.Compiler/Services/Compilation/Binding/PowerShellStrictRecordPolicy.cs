@@ -88,7 +88,8 @@ internal static class PowerShellStrictRecordPolicy
             // Members of the collection itself take precedence over member enumeration.
             if (many && (typeof(object[]).GetMember(key.Value, System.Reflection.BindingFlags.IgnoreCase |
                     System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).Length != 0 ||
-                key.Value.Equals("Count", StringComparison.OrdinalIgnoreCase)))
+                key.Value.Equals("Count", StringComparison.OrdinalIgnoreCase) ||
+                key.Value.Equals("Item", StringComparison.OrdinalIgnoreCase)))
                 return false;
             read = true;
         }

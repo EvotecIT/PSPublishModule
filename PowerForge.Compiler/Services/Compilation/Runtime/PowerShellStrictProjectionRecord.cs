@@ -116,7 +116,11 @@ sealed class PowerShellStrictProjectionRecord
                 if (lineBreak >= 0)
                 {
                     var suffix = windowsPowerShell ? "..." : "…";
-                    value = value.Substring(0, Math.Min(lineBreak, Math.Max(0, widths[index] - suffix.Length))) + suffix;
+                    // Windows PowerShell clips the first line plus dots in cells no wider than its ellipsis.
+                    var width = widths[index];
+                    value = width <= suffix.Length
+                        ? (value.Substring(0, lineBreak) + suffix).Substring(0, width)
+                        : value.Substring(0, Math.Min(lineBreak, width - suffix.Length)) + suffix;
                 }
                 return first._fields[index] is int or bool ? value.PadLeft(widths[index]) : value.PadRight(widths[index]);
             });

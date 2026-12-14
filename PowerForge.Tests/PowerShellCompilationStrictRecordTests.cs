@@ -6,6 +6,8 @@ namespace PowerForge.Tests;
 public sealed partial class PowerShellCompilationArtifactBuilderTests
 {
     [Theory]
+    [InlineData("function Get-Row { [pscustomobject]@{Count=2} }; Get-Row", "Count\n-----\n    2")]
+    [InlineData("$row = [pscustomobject]@{Item='A'}; $row.item", "A")]
     [InlineData("return [pscustomobject]@{ Name = 'Ada' }", "Name\n----\nAda")]
     [InlineData("[pscustomobject]@{A=\"x`ny\";B=2}", "A   B\n-   -\nx…  2")]
     [InlineData("param([string]$Name='Alpha') [pscustomobject]@{Name=$Name;Count=2;Allowed=$true}", "Name  Count Allowed\n----  ----- -------\nAlpha     2    True")]
@@ -60,7 +62,29 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Equal((1, "missing", string.Empty), (missing.ExitCode, missing.StandardOutput.Trim(), missing.StandardError.Trim()));
     }
 
+    [Fact]
+    public void StrictRecordRejectsNonTerminalLocalCallBeforeItsOutputCanBeLost()
+    {
+        using var fixture = ArtifactFixture.Create("function Get-Row { [pscustomobject]@{Count=2} }; Get-Row; $x=1");
+        var compiler = new PowerShellCompiler();
+        var request = new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict, OutputDirectory = fixture.OutputPath
+        };
+        var check = compiler.Check(request);
+        Assert.False(check.CanProceed);
+        Assert.Contains(check.Diagnostics, diagnostic => diagnostic.Message.Contains("continuation", StringComparison.OrdinalIgnoreCase));
+
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
+            fixture.ScriptPath, fixture.OutputPath, "StrictNonTerminal", PowerShellCompilationArtifactKind.Executable,
+            PowerShellCompilationMode.Strict, allowUnreviewedDependencyResolution: true));
+        Assert.False(result.Succeeded);
+        Assert.Contains("continuation", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(fixture.OutputPath));
+    }
+
     [Theory]
+    [InlineData("$r = [pscustomobject]@{Item='A'}, [pscustomobject]@{Item='B'}; $r.iTeM")]
     [InlineData("$r = [pscustomobject]@{Name='A'}; $r.Name='B'; $r.Name")]
     [InlineData("$r = [pscustomobject]@{Name='A'}; $r.Other")]
     [InlineData("$r = [pscustomobject]@{Name='A'}; $r")]
@@ -80,9 +104,38 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 public sealed partial class PowerShellCompilationSemanticOracleTests
 {
     [PinnedSemanticHostFact]
+    public async Task StrictRecordKeepsNarrowMultilineCellsAlignedAcrossHosts()
+    {
+        using var fixture = OracleFixture.Create("param([string]$Name) [pscustomobject]@{A=$Name;B=2}");
+        // A hidden ConsoleHost on Windows can use OEM 437, which replaces U+2026 with a period.
+        // Match the UTF-8 output contract of the generated executable before formatting the first field.
+        var wrapper = Path.Combine(fixture.RootPath, "utf8.ps1");
+        File.WriteAllText(wrapper, """
+            param([string]$Script, [string]$Name)
+            [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+            & $Script $Name
+            """);
+        foreach (var pin in PowerShellCompilationSemanticHostArtifactPinCatalog.Pins)
+        {
+            var build = BuildStrictStreamingFixture(fixture, "StrictNarrowCells", pin.ProfileId);
+            Assert.True(build.Succeeded, build.Error + Environment.NewLine + build.BuildOutput);
+            var host = StrictStreamingHostPath(pin) ??
+                Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+            foreach (var name in new[] { "\n", "x\n", "ab\n", "abc\n" })
+            {
+                var native = await ObserveExitedConsole(host, fixture.RootPath,
+                    new[] { "-NoProfile", "-NonInteractive", "-File", wrapper, fixture.ScriptPath, name }, string.Empty);
+                var compiled = await ObserveExitedConsole(build.ArtifactPath!, fixture.RootPath, new[] { name }, string.Empty);
+                Assert.Equal(0, native.Code);
+                Assert.Equal(native, compiled);
+            }
+        }
+    }
+
+    [PinnedSemanticHostFact]
     public void StrictRecordFieldsPreserveNamesTypesAndOrderAcrossHosts()
     {
-        using var fixture = OracleFixture.Create("param([string]$Name) [pscustomobject]@{Name=$Name;Count=2;Allowed=$true}");
+        using var fixture = OracleFixture.Create("param([string]$Name) $s='seed'; $s=$null; [pscustomobject]@{Name=$Name;Count=2;Allowed=$true;Missing=$s}");
         var observer = new PowerShellCompilationSemanticRuntimeFreeArtifactObserver();
         foreach (var pin in PowerShellCompilationSemanticHostArtifactPinCatalog.Pins)
         {
@@ -92,7 +145,7 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
                 new PowerShellCompilationSemanticOracleRequest(pin.ProfileId, fixture.ScriptPath)
                 {
                     Arguments = new[] { "Alpha" },
-                    ObservedPropertyNames = new[] { "Name", "Count", "Allowed" },
+                    ObservedPropertyNames = new[] { "Name", "Count", "Allowed", "Missing" },
                     HostExecutablePath = StrictStreamingHostPath(pin),
                     ExpectedHostArtifactSha256 = PowerShellCompilationSemanticTestHost.GetIdentity(pin)
                 });
