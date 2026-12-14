@@ -1,0 +1,427 @@
+{
+  "schemaVersion": 1,
+  "packetId": "external-compatibility-net10-v1",
+  "semanticProfile": "PowerForge.Oracle.PowerShell/7.6",
+  "sources": [
+    {
+      "url": "https://codeload.github.com/fleschutz/PowerShell/zip/f071b4d6abb2981d837edc9e0698dbdeffd53082",
+      "sha256": "087ed1b4471c4521ac052aec30e9bceb5c45ba776644b65287f684ae36bac81a",
+      "scripts": [
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/check-ipv4-address.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/check-ps1-file.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/convert-zip2dir.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/count-characters.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/count-lines.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/get-sha512.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-calendar.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-dir-tree.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-empty-dirs.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-anagrams.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/write-pi.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/check-cpu.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/check-day.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/check-drive-space.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/check-drives.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/check-easter-sunday.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/check-file.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/check-hardware.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/check-uptime.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/check-xml-file.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/check-xml-files.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/convert-csv2txt.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/convert-dir2zip.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/convert-image2ascii.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/convert-md2html.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/convert-ps2bat.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/convert-ps2md.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/convert-sql2csv.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/get-sha256.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-aliases.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-ascii-table.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-automatic-variables.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-branches.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-cmdlets.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-commit-stats.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-commits.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-console-colors.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-drives.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-empty-files.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-files.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-fibonacci.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-hidden-files.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-installed-scripts.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-powershell-modules.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-powershell-verbs.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-processes.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-services.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-special-folders.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-system-info.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-tags.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-times.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-timezones.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/list-unused-files.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/search-filename.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/search-files.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/write-changelog.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/write-fractal.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/write-lowercase.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/write-rot13.ps1",
+        "PowerShell-f071b4d6abb2981d837edc9e0698dbdeffd53082/scripts/write-uppercase.ps1"
+      ]
+    },
+    {
+      "url": "https://codeload.github.com/SamErde/PowerShell/zip/786225096078651d0fcbc535136d074b4c500698",
+      "sha256": "9c2fe80428a4aeeb45d45766b404971efa3892dc44b63fdffb770a9e627d5645",
+      "scripts": [
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Custom Object Examples.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Error Information.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/ForEach Differences.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Get Patch Tuesday Variations.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Get Script Path, Name.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Get-Command Examples.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Get-InputProperties.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Get-PSUptime.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/How to Catch Multiple Exception Types.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/How to Split String into Two Variables.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Level-Up Notes/Strings - Split.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Level-Up Notes/Strings.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/New Variable Notes.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Return Multiple Objects from Function.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Show-ExampleStatusWithStopwatch.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Storing Functions in Hash Tables.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/StringBuilder Examples.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Test-Type.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Snippets/Ways to Suppress Output.ps1",
+        "PowerShell-786225096078651d0fcbc535136d074b4c500698/Windows/Get-FileHashes.ps1"
+      ]
+    },
+    {
+      "url": "https://codeload.github.com/dfinke/powershell-algorithms/zip/5e1f95b3111adb8c788786f773e63f087ac3d07b",
+      "sha256": "c8f89de422ca38686b509ef386f666b780f07fc2acffa9c082c0d6623b288021",
+      "scripts": [
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/math/euclidean-algorithm/euclideanAlgorithm.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/math/factorial/factorial.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/math/fibonacci/fibonacci.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/math/fibonacci/fibonacciNth.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/math/integer-partition/integerPartition.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/math/least-common-multiple/leastCommonMultiple.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/math/primality-test/trialDivision.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/search/binary-search/binarySearch.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/search/linear-search/linearSearch.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/sets/cartesian-product/cartesianProduct.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/sets/longest-common-subsequnce/longestCommonSubsequnce.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/sets/longest-increasing-subsequence/dpLongestIncreasingSubsequence.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/sets/maximum-subarray/bfMaximumSubarray.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/sets/maximum-subarray/dpMaximumSubarray.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/sets/permutations/permutateWithRepetitions.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/sets/permutations/permutateWithoutRepetitions.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/sets/power-set/powerSet.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/string/hamming-distance/hammingDistance.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/string/levenshtein-distance/levenshteinDistance.ps1",
+        "powershell-algorithms-5e1f95b3111adb8c788786f773e63f087ac3d07b/src/algorithms/string/longest-common-substring/LongestCommonSubstring.ps1"
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "id": "BuildHelpers",
+      "version": "2.0.16",
+      "sha256": "c4cf3f7664f09f29f19debd2246ab2a95a67648c41066611a5fd8c6421a58155",
+      "entryPoint": "BuildHelpers.psd1"
+    },
+    {
+      "id": "BurntToast",
+      "version": "1.0.0",
+      "sha256": "6d81451c2597d2c8db209ca5c839781f943e8a378494f5762302f237add1aedc",
+      "entryPoint": "BurntToast.psd1"
+    },
+    {
+      "id": "ComputerManagementDsc",
+      "version": "9.1.0",
+      "sha256": "58c5c386838e1c53d2c8446d050db2af902ea164ff05b0c452662cf239d1c134",
+      "entryPoint": "ComputerManagementDsc.psd1"
+    },
+    {
+      "id": "Configuration",
+      "version": "1.6.0",
+      "sha256": "8d1e25e1a15ad60b213086259caa351f5836a8cb63efcb5d827bc219eb985dc1",
+      "entryPoint": "Configuration.psd1"
+    },
+    {
+      "id": "DSCParser",
+      "version": "3.1.0.8",
+      "sha256": "ef02abc04c7648bea0d39b552b9a65b7a3f840de60b67f2f06997a9f06840a3d",
+      "entryPoint": "DSCParser.psd1"
+    },
+    {
+      "id": "DscResource.Common",
+      "version": "0.17.0",
+      "sha256": "db454ce1494616adc878fa8d46661f54cbee7b27195753aecb6b7a4b5e750f68",
+      "entryPoint": "DscResource.Common.psd1"
+    },
+    {
+      "id": "ImportExcel",
+      "version": "7.8.10",
+      "sha256": "d8a1d79dc8cf10c0eea30b68b70459b3fb4cac0042fb756fcb23890671857e4c",
+      "entryPoint": "ImportExcel.psd1"
+    },
+    {
+      "id": "InvokeBuild",
+      "version": "5.14.23",
+      "sha256": "a4c9b093583282ce12cfea0d3ce6299a45f9c9cc3f7818246cb39f743ff737d4",
+      "entryPoint": "InvokeBuild.psd1"
+    },
+    {
+      "id": "Microsoft.PowerShell.Archive",
+      "version": "1.2.6",
+      "sha256": "fc7e304bffcc14ea95828eedf52c5992432c6233fef36416a6f5fb4628d13c47",
+      "entryPoint": "Microsoft.PowerShell.Archive.psd1"
+    },
+    {
+      "id": "Microsoft.PowerShell.ConsoleGuiTools",
+      "version": "0.7.7",
+      "sha256": "ea71a887c48143d7149685a3aa779169cb4dafa60575791a539885df8b073deb",
+      "entryPoint": "Microsoft.PowerShell.ConsoleGuiTools.psd1"
+    },
+    {
+      "id": "Microsoft.PowerShell.Crescendo",
+      "version": "1.1.0",
+      "sha256": "7c047dfb3801f1aa6c11f9174737b8cc13563c34299425d748986c2e1aab0640",
+      "entryPoint": "Microsoft.PowerShell.Crescendo.psd1"
+    },
+    {
+      "id": "Microsoft.PowerShell.PlatyPS",
+      "version": "1.0.1",
+      "sha256": "35dd76309f2644e218bb1191e5da83efa5a1d819506a42a376fe88f9bb40b401",
+      "entryPoint": "Microsoft.PowerShell.PlatyPS.psd1"
+    },
+    {
+      "id": "Microsoft.PowerShell.PSResourceGet",
+      "version": "1.1.1",
+      "sha256": "28ff7ce5e1ed455a0cc2857eb2bb13e674157b8180d48f1d07f65045101bed97",
+      "entryPoint": "Microsoft.PowerShell.PSResourceGet.psd1"
+    },
+    {
+      "id": "Microsoft.PowerShell.ThreadJob",
+      "version": "2.2.0",
+      "sha256": "1678c5a5a5cf8ae65e127ecc77dfb7241513a61a1a398a4f79f44f12767108bc",
+      "entryPoint": "Microsoft.PowerShell.ThreadJob.psd1"
+    },
+    {
+      "id": "ModuleBuilder",
+      "version": "3.1.8",
+      "sha256": "a50fd143ab2c1683bfe4ede16ff0beb9a571215e8733096cd479f141c9fbbdf1",
+      "entryPoint": "ModuleBuilder.psd1"
+    },
+    {
+      "id": "Pansies",
+      "version": "2.6.0",
+      "sha256": "3c92248096b3b6fcaaf2eb723ebb42d8257c95b57cc106981105725d804c77b5",
+      "entryPoint": "Pansies.psd1"
+    },
+    {
+      "id": "Pester",
+      "version": "6.1.0",
+      "sha256": "0207a75ea09f81b27c1ded44898b2bb3c845bafa02045bd64a39e26a53ca41b4",
+      "entryPoint": "Pester.psd1"
+    },
+    {
+      "id": "Plaster",
+      "version": "2.1.5",
+      "sha256": "aba323cdc45f850cae21649ce7652cc1d18cdb17909a3d80f12089fcc0867068",
+      "entryPoint": "Plaster.psd1"
+    },
+    {
+      "id": "platyPS",
+      "version": "0.14.2",
+      "sha256": "12176941c2972577d7adbf4877ad6aebcca0920c416b46ef1131e5a5248ec59b",
+      "entryPoint": "platyPS.psd1"
+    },
+    {
+      "id": "Pode",
+      "version": "2.14.1",
+      "sha256": "38f7bedb4fd40a65d7518fc87de483450fafab22f5274ef82ebcfb0fca8ec6de",
+      "entryPoint": "Pode.psd1"
+    },
+    {
+      "id": "posh-git",
+      "version": "1.1.0",
+      "sha256": "87d9d37eb63d0d1b5f66622ab7ec16cd452a43cec45963ac0e596737750a00cc",
+      "entryPoint": "posh-git.psd1"
+    },
+    {
+      "id": "PoshRSJob",
+      "version": "1.7.4.4",
+      "sha256": "7dc59805bc9476992733cde20cc57dd3051e3b454b1e3e9512fac8c1f764b9da",
+      "entryPoint": "PoshRSJob.psd1"
+    },
+    {
+      "id": "powershell-yaml",
+      "version": "0.4.12",
+      "sha256": "d4602bc7a4a093766520422d53ca8b09acde162286fae11e2ee6c8edfea07810",
+      "entryPoint": "powershell-yaml.psd1"
+    },
+    {
+      "id": "PowerShellForGitHub",
+      "version": "0.17.0",
+      "sha256": "34d55edf860bdd441b1937f37d5b192277f7fca66fc5871de5cdf7bc4790e516",
+      "entryPoint": "PowerShellForGitHub.psd1"
+    },
+    {
+      "id": "PowerShellGet",
+      "version": "2.2.5",
+      "sha256": "6b8cebf2a464eaeb31b0a6d627355c30d9d1899dba0ce3bdd0d4e7afca148673",
+      "entryPoint": "PowerShellGet.psd1"
+    },
+    {
+      "id": "PowerShellHumanizer",
+      "version": "3.2.0",
+      "sha256": "f2f650ee42692661d493fe25e69a2d367b94ba5e1cd19d81870bad78878d5201",
+      "entryPoint": "PowerShellHumanizer.psd1"
+    },
+    {
+      "id": "PSake",
+      "version": "4.9.0",
+      "sha256": "ec0ce1bae2f2fac12c5f24e93f02e077f3dc78d821407524f624e4a3285f767b",
+      "entryPoint": "psake.psd1"
+    },
+    {
+      "id": "PScribo",
+      "version": "0.11.1",
+      "sha256": "36d4d7aaace20b28514a3d59d5c448ede0a7a1773cd26ad87c356845275e6212",
+      "entryPoint": "PScribo.psd1"
+    },
+    {
+      "id": "PSDepend",
+      "version": "0.6.0",
+      "sha256": "5ec1244c12429af80e2da35f2a2e0c137475de84c4428c7d0b4c4ea6a974f963",
+      "entryPoint": "PSDepend.psd1"
+    },
+    {
+      "id": "PSDocs",
+      "version": "0.9.0",
+      "sha256": "798cab96c0db89dcad3b8307bf2ad3236f492b429b354154289f2859aaaf8b9a",
+      "entryPoint": "PSDocs.psd1"
+    },
+    {
+      "id": "PSFolderSize",
+      "version": "1.7.3",
+      "sha256": "77c51855d3bc8d3d4fe194be1da0cfcbf9e2dba37ed80a17f2d18171a8e4b1cf",
+      "entryPoint": "PSFolderSize.psd1"
+    },
+    {
+      "id": "PSFramework",
+      "version": "1.14.457",
+      "sha256": "0c8f6b5c2f72b5512f684bbd3c35cd6ded5a709588d57d9b68cd046d427da1c9",
+      "entryPoint": "PSFramework.psd1"
+    },
+    {
+      "id": "PSFzf",
+      "version": "2.7.12",
+      "sha256": "5d5c55df79d24b5efbb6c6715c12ec12cb34f32dca57f5c90868de7f47a9b1ad",
+      "entryPoint": "PSFzf.psd1"
+    },
+    {
+      "id": "PSGraph",
+      "version": "2.1.38.27",
+      "sha256": "9fde032dbaabc95881f738eade227627807cf20b169a924c2d6025daf0c67090",
+      "entryPoint": "PSGraph.psd1"
+    },
+    {
+      "id": "PSIni",
+      "version": "4.0.1",
+      "sha256": "4d5eb316b7200b0e035cac74d29977b7904a9f7604e8838e1c90a10df84454c1",
+      "entryPoint": "PSIni.psd1"
+    },
+    {
+      "id": "PSKoans",
+      "version": "0.67.1",
+      "sha256": "d22db9146f05b23be84ca1950f2d88e8ccfa4b48d46fffee0d88872e5712af84",
+      "entryPoint": "PSKoans.psd1"
+    },
+    {
+      "id": "PSLogging",
+      "version": "2.5.2",
+      "sha256": "53d976a62ffba69bf6c1eaa6dca01b4f63622804c7455a45702e06e18ccdffc8",
+      "entryPoint": "PSLogging.psd1"
+    },
+    {
+      "id": "PSMarkdown",
+      "version": "1.0.0",
+      "sha256": "c01e92627a56914bb8c3691bc6e3887980db3831d316cc72b812ab7748bdb90b",
+      "entryPoint": "PSMarkdown.psd1"
+    },
+    {
+      "id": "PSMenu",
+      "version": "0.2.0",
+      "sha256": "5af3f4689b336c81a7d1ad8934c5d3fbb61f68e5eff830e0ce489c5411c2dea8",
+      "entryPoint": "PSMenu.psd1"
+    },
+    {
+      "id": "PSProfiler",
+      "version": "1.0.5",
+      "sha256": "884350ac34ae5fff6ef1edbc2f07d2e7df3686fac243ea0d7265b584274b8cb7",
+      "entryPoint": "PSProfiler.psd1"
+    },
+    {
+      "id": "PSReadLine",
+      "version": "2.3.6",
+      "sha256": "b05dcd2e85569f0f941be028e5acaf715824b8ce0ced2a25aa8b2bd775247683",
+      "entryPoint": "PSReadLine.psd1"
+    },
+    {
+      "id": "PSRule",
+      "version": "2.9.0",
+      "sha256": "222554e3a04047fdb580720c9275486ca2ec0dd1982fcc1e75c2f6345fd8fa5f",
+      "entryPoint": "PSRule.psd1"
+    },
+    {
+      "id": "PSScriptAnalyzer",
+      "version": "1.25.0",
+      "sha256": "14e634c828eb98efb9f40b2918ba90f139ed5eccdf663a2a747736d996995d60",
+      "entryPoint": "PSScriptAnalyzer.psd1"
+    },
+    {
+      "id": "PSSlack",
+      "version": "1.0.6",
+      "sha256": "b8aa818701b78b039b3e8e34619c3ede1bf4cb5beb8159860327a5b184c8e1f8",
+      "entryPoint": "PSSlack.psd1"
+    },
+    {
+      "id": "PSSQLite",
+      "version": "1.1.0",
+      "sha256": "dff7ea0c76c7cdbb66e2719bae03a318c2a90649c65fa645171bb21335cefdb4",
+      "entryPoint": "PSSQLite.psd1"
+    },
+    {
+      "id": "PSStringScanner",
+      "version": "1.0.6",
+      "sha256": "06f632ecaec453368964e9aeb753a2278785c81de9709d4ebe2bd7bbf438f995",
+      "entryPoint": "PSStringScanner.psd1"
+    },
+    {
+      "id": "PSToml",
+      "version": "0.4.0",
+      "sha256": "4063afc80b99c480cfab4553c31356e3968a0a03712428de406a291e9ed4ca7a",
+      "entryPoint": "PSToml.psd1"
+    },
+    {
+      "id": "SimplySql",
+      "version": "2.2.0.106",
+      "sha256": "d0e2803c063275f102b86513e5feaa220e4738d838b4f8b00b835b43af9f60f2",
+      "entryPoint": "SimplySql.psd1"
+    },
+    {
+      "id": "Terminal-Icons",
+      "version": "0.11.0",
+      "sha256": "0d5086fbd48b4b12d5c00b1e226393b326b38c3e06dbf8825f522188e9dfe4dd",
+      "entryPoint": "Terminal-Icons.psd1"
+    },
+    {
+      "id": "ThreadJob",
+      "version": "2.1.0",
+      "sha256": "914b4cbde1e189cdf782878afd9d2c6869de9644f1e99b93dcd0bffebc5bb805",
+      "entryPoint": "ThreadJob.psd1"
+    }
+  ]
+}

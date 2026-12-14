@@ -1,0 +1,100 @@
+# External PowerShell compatibility
+
+The [packet](compatibility.net10.json) pins three Git archives and 50 Gallery packages by SHA-256.
+The script selection covers 60 [Fleschutz utilities](https://github.com/fleschutz/PowerShell),
+20 [SamErde examples](https://github.com/SamErde/PowerShell) and
+20 [algorithm implementations](https://github.com/dfinke/powershell-algorithms).
+Each script is checked as an independent entry point in its original tree. Some files declare
+functions only. The module selection includes script modules, modules with binary dependencies,
+and four manifests that already load binary modules. The sources stay upstream.
+
+## Windows x64 results
+
+The [first baseline](compatibility-baseline.win-x64.json) used PowerForge.Compiler 3.0.205
+on .NET 10. The typed column counts accepted inputs where the planner identified at least
+one typed unit. Only a build establishes how many methods reached the final artifact.
+
+| Input | Mode | Resources | Accepted | With typed units |
+|---|---|---|---:|---:|
+| 100 scripts | Strict | Declared | 8 | 8 |
+| 100 scripts | Hybrid | Declared | 92 | 65 |
+| 50 modules | Strict | Declared | 1 | 0 |
+| 50 modules | Hybrid | Declared | 29 | 25 |
+| 50 modules | Hybrid | CompleteModule | 41 | 38 |
+
+PowerShellForGitHub was the sole module accepted in Strict. The planner found zero typed
+units there. The most frequent script blockers in Strict were `syntax.unsupported` (33),
+`syntax.pipeline` (24), `parameter.type` (22) and `syntax.memberexpression` (15).
+Of the nine Hybrid module failures with the full folder, four had binary roots, three
+used non-literal exports (PSake, PSMenu and PSSQLite), and two had dependency conflicts.
+
+The separate PowerShell 7.6.11 probes below built five artifacts. All six Hybrid cases
+matched the default host. Both Strict cases matched the UTF-8 reference and differed
+from the default Windows code page on the check mark. The Strict character-count
+executable was 196,134 bytes with one emitted unit and verified dependency closure.
+Its Hybrid counterpart was 54,715,431 bytes with zero emitted units.
+
+## Check the original inputs
+
+Run from the repository root in PowerShell 7.6 or later. Set `$workspace` to an empty,
+disposable directory outside the checkout with enough room for downloads and extracted archives.
+
+```powershell
+dotnet build PowerForge.Cli -c Release -f net10.0
+$corpus = './Benchmarks/PowerShellCompilation/Corpus'
+$options = @{
+    CliAssemblyPath = './PowerForge.Cli/bin/Release/net10.0/PowerForge.Cli.dll'
+    WorkspacePath = $workspace
+}
+& "$corpus/Invoke-CompatibilityCorpus.ps1" @options
+```
+
+The runner prints the new run directory. Each check invokes `powershell check` in a fresh
+process with the PowerShell 7.6 semantic profile and .NET 10. The check never imports the
+module or runs the script. Use `-Offline` to require cached, verified payloads. The default
+concurrency is two inputs. Change it with `-ThrottleLimit`.
+
+`compatibility.json` reports the number of inputs affected by each error feature. One
+input can have several blockers, and repeated instances of one feature count once per
+input and selection. Check failures, such as a timeout or an invalid CLI response, fail
+the run separately from unsupported inputs. Use the first error and feature list on each
+row to investigate individual cases. Keep raw reports local as diagnostics can contain paths.
+
+Pass the report path as `$evidence` to compare with the Windows x64 baseline.
+
+```powershell
+& "$corpus/Compare-CompatibilityCorpus.ps1" -EvidencePath $evidence
+```
+
+A newly blocked input or the loss of all typed units in a previously typed, accepted
+selection fails comparison. Review gains and losses before running with `-RefreshBaseline`.
+Use `-BaselinePath` for another platform. Refresh requires all 350 distinct results
+for the exact packet. The baseline binds the packet, platform and compiler assembly hash.
+The compiler hash identifies the earlier build and can change between runs.
+
+## Compare built artifacts with the source
+
+Set `$pwsh76` to the PowerShell 7.6 executable. Review the two pinned scripts and two
+module packages before enabling external execution.
+The IPv4 and character-count scripts come from [unfamiliar workflows](unfamiliar-workflows.net10.json).
+PSIni and PSFolderSize use the [independent module observations](Observe-IndependentModuleWorkflow.ps1)
+for configuration round trips, missing files and directory totals. The probes fetch the
+individual script files by hash so the first run also needs network access.
+
+```powershell
+& "$corpus/Invoke-CompatibilityProbes.ps1" @options -PowerShell76Path $pwsh76 -AllowExternalExecution
+```
+
+The runner checks each selection,
+builds it using the reviewed dependency graph, and withdraws the source while executing
+the artifact. It compares process exit codes, empty error streams and exact standard
+output. Strict sets its console to UTF-8. For that selection the runner records both
+the ordinary `pwsh -File` result and a reference invocation with UTF-8 output.
+On Windows a legacy code page can replace the check mark in the character count with
+a question mark. See `matchedDefaultHost` for the unadjusted comparison.
+
+`probes.json` records each primary file size, the size of the full output directory
+including metadata, emitted and runtime-routed units, and whether the compiler verified
+the Strict dependency closure. The recorded elapsed times include process startup and
+serve as diagnostics. Use the [performance suite](../README.md) for speed comparisons.
+These probes cover the named cases and do not test installation or every exported function.
