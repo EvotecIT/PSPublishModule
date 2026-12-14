@@ -14,6 +14,9 @@ namespace PowerForge.Generated.Runtime
 
         internal int SourceLine { get; }
 
+        internal static Exception FromMessage(string message, int line)
+            => new PowerShellScriptCommandError(message, message + Environment.NewLine, line, new Exception(message));
+
         internal void Report() => Console.Error.Write(_diagnostic);
     }
 }

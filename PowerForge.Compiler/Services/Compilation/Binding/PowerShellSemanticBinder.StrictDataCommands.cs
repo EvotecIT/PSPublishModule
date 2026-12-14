@@ -25,6 +25,22 @@ internal sealed partial class PowerShellSemanticBinder
                 Literal(PowerShellStrictCatchObservation.GetAuthoredLine(document, command.Extent)), Literal(delimiter.ToString()));
             return true;
         }
+        if (PowerShellStrictFileCommandPolicy.TryGetLeafTest(command, names, out var testPath, out var literalTest))
+        {
+            var path = BindString(testPath);
+            if (path is not null)
+                expression = BindIntrinsic(typeof(PowerShellStrictFileSystemReader), nameof(PowerShellStrictFileSystemReader.TestLeaf),
+                    StrictPipelineType(typeof(bool)), path, Literal(literalTest));
+            return true;
+        }
+        if (PowerShellStrictFileCommandPolicy.TryGetFileHash(command, names, out var hashPath, out var literalHash, out var algorithm))
+        {
+            var path = BindString(hashPath);
+            if (path is not null)
+                expression = BindIntrinsic(typeof(PowerShellStrictFileSystemReader), nameof(PowerShellStrictFileSystemReader.ReadHash),
+                    PowerShellStrictFileCommandPolicy.HashResult(), path, Literal(literalHash), Literal(algorithm));
+            return true;
+        }
         if (PowerShellStrictFileCommandPolicy.TryGetRawContent(command, names, out var rawPath))
         {
             var path = BindString(rawPath);

@@ -6,6 +6,27 @@ namespace PowerForge.Generated.Runtime;
 /// <summary>Enumerates the filesystem records used by a typed recursive pipeline.</summary>
 internal static class PowerShellStrictFileSystemReader
 {
+    internal static bool TestLeaf(string path, bool literal)
+        => !string.IsNullOrWhiteSpace(path) && ResolveEntries(GetFullPath(path), literal).Any(File.Exists);
+
+    internal static System.Collections.Hashtable ReadHash(string path, bool literal, string algorithm)
+    {
+        var digests = new List<string>();
+        foreach (var file in ResolveEntries(GetFullPath(path), literal).Where(File.Exists))
+        {
+            using var stream = File.OpenRead(file);
+            using System.Security.Cryptography.HashAlgorithm hash = algorithm switch
+            {
+                "SHA256" => System.Security.Cryptography.SHA256.Create(),
+                "SHA384" => System.Security.Cryptography.SHA384.Create(),
+                "SHA512" => System.Security.Cryptography.SHA512.Create(),
+                _ => throw new ArgumentOutOfRangeException(nameof(algorithm))
+            };
+            digests.Add(BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", string.Empty));
+        }
+        return new System.Collections.Hashtable(StringComparer.OrdinalIgnoreCase) { ["Hash"] = string.Join(" ", digests) };
+    }
+
     internal static string ReadRaw(string path)
     {
         if (string.IsNullOrEmpty(path)) throw new ArgumentException("Expected a filesystem path.");
