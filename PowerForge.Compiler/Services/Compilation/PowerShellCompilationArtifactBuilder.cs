@@ -55,6 +55,8 @@ public sealed partial class PowerShellCompilationArtifactBuilder
     {
         if (spec is null) throw new ArgumentNullException(nameof(spec));
         spec = spec.Copy();
+        spec.RequiredTypedFunctions = PowerShellFunctionRequirements.Normalize(spec.RequiredTypedFunctions);
+        spec.BoundaryRuntimeProfile = spec.BoundaryRuntimeProfile?.Copy();
         var progress = logger is null ? PowerShellCompilationBuildProgress.None : new PowerShellCompilationBuildProgress(logger);
         cancellationToken.ThrowIfCancellationRequested();
         PowerShellCompilationProgress.Report(phaseProgress, PowerShellCompilationHostPhase.Resolving);
@@ -121,6 +123,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
             if (dependencyGraph.Cycles.Length > 0)
                 throw new InvalidOperationException("PowerShell compilation dependency graph contains a static dependency cycle: " + string.Join(" -> ", dependencyGraph.Cycles[0]));
             var targetContract = ResolveTargetContract(spec, runtimeIdentifier);
+            PowerShellCompilationProfileRecommendationService.ValidateBoundaryProfile(targetContract, spec.BoundaryRuntimeProfile);
             var toolchain = CaptureToolchain(workspace, targetContract, dependencyGraph, cancellationToken);
             WriteTargetContract(workspace, targetContract);
             var missingDependencies = dependencyPlan
@@ -372,6 +375,9 @@ public sealed partial class PowerShellCompilationArtifactBuilder
                 runtimeManifestHooks.Select(static hook => "Manifest runtime script hook: " + hook),
                 compiledMethodDetails,
                 snapshot);
+            var functionProblems = PowerShellFunctionRequirements.FindProblems(spec.RequiredTypedFunctions, unitDispositionLedger);
+            if (functionProblems.Length != 0)
+                throw new InvalidOperationException(string.Join(Environment.NewLine, functionProblems));
             if (approvedDependencyHash is not null && spec.Kind == PowerShellCompilationArtifactKind.Library &&
                 unitDispositionLedger.OmittedUnits > 0)
                 throw new InvalidOperationException("A reviewed library build cannot omit authored units. Review a source selection that can be compiled in full.");

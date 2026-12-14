@@ -61,12 +61,15 @@ public sealed class PowerShellCompilationProfileRecommendationService
         };
     }
 
-    private static void ValidateBoundaryProfile(
+    internal static void ValidateBoundaryProfile(
         PowerShellCompilationTargetContract target,
         PowerShellCompilationBoundaryRuntimeProfile? profile)
     {
         if (profile is null) return;
         if (profile.SchemaVersion != 1 || string.IsNullOrWhiteSpace(profile.Workload) ||
+            profile.EstimatedOverheadNanosecondsPerBoundary < 0 ||
+            double.IsNaN(profile.EstimatedOverheadNanosecondsPerBoundary) ||
+            double.IsInfinity(profile.EstimatedOverheadNanosecondsPerBoundary) ||
             profile.BoundaryInvocations <= 0 || profile.BaselineDurationNanoseconds < 0 ||
             profile.BoundaryDurationNanoseconds < 0 || profile.EstimatedOverheadRatio is < 0d or > 1d ||
             double.IsNaN(profile.EstimatedOverheadRatio) || double.IsInfinity(profile.EstimatedOverheadRatio))

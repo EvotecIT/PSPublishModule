@@ -36,14 +36,20 @@ public sealed partial class PowerShellCompiler
             cancellationToken.ThrowIfCancellationRequested();
             PowerShellCompilationProgress.Report(progress, PowerShellCompilationHostPhase.Shaping);
             cancellationToken.ThrowIfCancellationRequested();
-            var explanation = PowerShellCompilationExplainShaper.CreateFinalExplanation(input, plan, target.TargetFramework);
+            var ledger = PowerShellCompilationExplainShaper.CreateLedger(input, plan, target.TargetFramework,
+                Array.Empty<PowerShellCompilationCommandProviderContract>());
+            var explanation = PowerShellCompilationExplanationService.CreateFinal(plan, ledger);
             cancellationToken.ThrowIfCancellationRequested();
             var lockGraph = plan.DependencyGraph!;
             var diagnostics = GetDiagnostics(input.ModuleRoot, explanation).ToList();
+            foreach (var problem in PowerShellFunctionRequirements.FindProblems(spec.RequiredTypedFunctions, ledger))
+                diagnostics.Add(Error("powershell.function.required", problem, input.SourcePath,
+                    "Choose a unique function with a typed body or remove the requirement."));
             foreach (var conflict in lockGraph.Conflicts)
                 diagnostics.Add(Error("powershell.dependency.conflict", conflict, input.SourcePath, "Resolve the conflicting dependency before checking again."));
             foreach (var cycle in lockGraph.Cycles)
                 diagnostics.Add(Error("powershell.dependency.cycle", string.Join(" -> ", cycle), input.SourcePath, "Remove the static dependency cycle before checking again."));
+            var canProceed = explanation.CanProceed && diagnostics.All(static item => item.Severity != PowerShellCompilationHostSeverity.Error);
             return new PowerShellCompilationCheckResult
             {
                 ArtifactKind = input.Kind,
@@ -53,12 +59,19 @@ public sealed partial class PowerShellCompiler
                     PowerShellCompilationDependencyPlanner.IsModuleInput(input.SourcePath, input.ModuleManifestPath)
                     ? input.ModuleRoot : null,
                 Explanation = explanation,
-                Recommendation = new PowerShellCompilationProfileRecommendationService().Create(plan, target),
+                Recommendation = !canProceed && plan.CanProceed ? null :
+                    new PowerShellCompilationProfileRecommendationService().Create(plan, target, spec.BoundaryRuntimeProfile),
                 Dependencies = plan.Dependencies,
                 Diagnostics = diagnostics.OrderBy(static diagnostic => diagnostic.FilePath, StringComparer.Ordinal)
                     .ThenBy(static diagnostic => diagnostic.Line).ThenBy(static diagnostic => diagnostic.Column).ToArray(),
-                ProposedReview = explanation.CanProceed && diagnostics.All(static item => item.Severity != PowerShellCompilationHostSeverity.Error)
-                    ? new PowerShellCompilationReview { Target = target, DependencyLock = lockGraph }
+                ProposedReview = canProceed
+                    ? new PowerShellCompilationReview
+                    {
+                        SchemaVersion = spec.RequiredTypedFunctions.Length == 0 ? 1 : 2,
+                        Target = target,
+                        DependencyLock = lockGraph,
+                        RequiredTypedFunctions = spec.RequiredTypedFunctions
+                    }
                     : null
             };
         }
@@ -88,7 +101,7 @@ public sealed partial class PowerShellCompiler
         if (spec is null) throw new ArgumentNullException(nameof(spec));
         if (review is null) throw new ArgumentNullException(nameof(review));
         cancellationToken.ThrowIfCancellationRequested();
-        if (review.SchemaVersion != 1 || review.Target is null || review.DependencyLock is null ||
+        if (!review.IsSupported || review.Target is null || review.DependencyLock is null ||
             spec.AllowUnreviewedDependencyResolution || spec.ExpectedDependencyLock is not null)
             return Refuse(PowerShellCompilationFailureStage.Dependency, "Use one confirmed dependency review from Check.");
         if (spec.ProviderPackages.Length > 0 || spec.CommandProviders.Length > 0 ||
@@ -97,6 +110,10 @@ public sealed partial class PowerShellCompiler
         try
         {
             spec = spec.Copy();
+            spec.RequiredTypedFunctions = PowerShellFunctionRequirements.Normalize(spec.RequiredTypedFunctions);
+            if (!spec.RequiredTypedFunctions.SequenceEqual(PowerShellFunctionRequirements.Normalize(review.RequiredTypedFunctions),
+                StringComparer.OrdinalIgnoreCase))
+                return Refuse(PowerShellCompilationFailureStage.Input, "Required typed functions changed. Run Check again.");
             var target = ResolveTarget(spec);
             var approved = PowerShellCompilationTargetContractService.Normalize(review.Target.Copy());
             if (!string.Equals(target.ContractSha256, approved.ContractSha256, StringComparison.OrdinalIgnoreCase))
@@ -267,7 +284,7 @@ public sealed partial class PowerShellCompiler
         };
 
     private static bool IsInputFailure(Exception error)
-        => error is ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException;
+        => error is ArgumentException or InvalidDataException or IOException or UnauthorizedAccessException or InvalidOperationException or KeyNotFoundException;
 
     private static PowerShellCompilationBuildResult Refuse(PowerShellCompilationFailureStage stage, string message)
         => new()

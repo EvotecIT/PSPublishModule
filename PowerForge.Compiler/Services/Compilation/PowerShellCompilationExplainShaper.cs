@@ -16,6 +16,14 @@ public static class PowerShellCompilationExplainShaper
         PowerShellCompilationPlan plan,
         string targetFramework,
         IEnumerable<PowerShellCompilationCommandProviderContract> commandProviders)
+        => PowerShellCompilationExplanationService.CreateFinal(plan,
+            CreateLedger(input, plan, targetFramework, commandProviders));
+
+    internal static PowerShellCompilationUnitDispositionLedger CreateLedger(
+        PowerShellCompilationResolvedInput input,
+        PowerShellCompilationPlan plan,
+        string targetFramework,
+        IEnumerable<PowerShellCompilationCommandProviderContract> commandProviders)
     {
         if (input is null) throw new ArgumentNullException(nameof(input));
         if (plan is null) throw new ArgumentNullException(nameof(plan));
@@ -24,14 +32,13 @@ public static class PowerShellCompilationExplainShaper
         input = input.ResolveForProfile(GetProfile(input, plan));
         var shaped = Shape(input, plan, targetFramework, out var entry, commandProviders: commandProviders);
         var emittedMethods = GetEmittedMethods(shaped, entry);
-        var ledger = PowerShellCompilationUnitDispositionLedgerBuilder.Create(
+        return PowerShellCompilationUnitDispositionLedgerBuilder.Create(
             plan,
             input.Kind,
             shaped,
             input.SourcePath,
             emittedMethods: emittedMethods,
             snapshot: input.SourceSnapshot);
-        return PowerShellCompilationExplanationService.CreateFinal(plan, ledger);
     }
 
     internal static PowerShellCompiledMethod[] GetEmittedMethods(PowerShellTypedCompilationResult? shaped,

@@ -89,6 +89,8 @@ public sealed class PowerShellCompilationBoundaryEvidence
 /// <summary>Measured cost of equivalent coarse typed work and fine hosted-boundary work.</summary>
 public sealed class PowerShellCompilationBoundaryRuntimeProfile
 {
+    internal PowerShellCompilationBoundaryRuntimeProfile Copy() => (PowerShellCompilationBoundaryRuntimeProfile)MemberwiseClone();
+
     /// <summary>Evidence schema version.</summary>
     public int SchemaVersion { get; set; } = 1;
 

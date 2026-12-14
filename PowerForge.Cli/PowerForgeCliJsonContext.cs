@@ -45,6 +45,7 @@ namespace PowerForge.Cli;
 [JsonSerializable(typeof(PowerShellCompatibilityReport))]
 [JsonSerializable(typeof(PowerShellCompilationPlan))]
 [JsonSerializable(typeof(PowerShellCompilationCheckResult))]
+[JsonSerializable(typeof(PowerShellCompilationBoundaryRuntimeProfile))]
 [JsonSerializable(typeof(PowerShellCompilationReview))]
 [JsonSerializable(typeof(PowerShellCompilationEnvironmentResult))]
 [JsonSerializable(typeof(PowerShellCompilationExplanation))]

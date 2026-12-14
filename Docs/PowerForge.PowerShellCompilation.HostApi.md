@@ -47,6 +47,35 @@ Supply a source path and any mode, kind, target, resource or output settings for
 
 `Explanation` reports compiled, retained and rejected units. `Recommendation` gives the action and reasons for the selected target. `Diagnostics` carries the code, feature ID, message, severity, source location when available and suggested fix. An error blocks the selection. A warning can indicate a retained unit or another advisory. `CanProceed` indicates that the result contains a `ProposedReview`.
 
+### Require typed functions in a mixed module
+
+A module can use PowerShell to read files while keeping a calculation in a
+typed CLR method. Name each function that must meet that requirement on
+both commands.
+
+```powershell
+powerforge powershell check ./Report.psm1 --mode Hybrid --require-typed-function Get-Score --write-review ../report-review.json
+powerforge powershell build ./Report.psm1 --mode Hybrid --require-typed-function Get-Score --reviewed-check ../report-review.json
+```
+
+Repeat `--require-typed-function` for additional names. In C#, set
+`PowerShellCompilationRequest.RequiredTypedFunctions`. Names are case
+insensitive. Each must match one function with a complete emitted CLR body
+and no direct hosted routing in the final compilation ledger. This checks
+the named bodies. It makes no claim about the whole call graph or the need
+for a PowerShell module host. Use Strict for a runtime-free executable.
+
+The compiler checks these requirements again before using a cached build.
+A review with required functions uses schema 2 so older tools reject it.
+Reviews without requirements continue to use schema 1.
+
+Use `--boundary-profile ./profile.json` or set `BoundaryRuntimeProfile` on
+the request to supply measured costs from `PowerShellCompilationBoundaryProfiler`.
+Check reports advice for the workload. Pass the profile to build as well to
+include it in the manifest. Choose a measurement from the same workload
+and runtime. The compiler checks the runtime identifier for platform-specific
+targets and leaves the selected mode unchanged.
+
 ### Dependencies and the reviewed lock
 
 1. Check the intended build. Review the dependency decisions in `Dependencies`, including each `ExternalRequirement` that the target PowerShell must resolve.
