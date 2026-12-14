@@ -217,20 +217,22 @@ internal static class Program
         if (T.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result))
             return result;
 
-        // A direct hex conversion uses the destination width. If it overflows, PowerShell
-        // also accepts a signed literal of a wider width, for example [int]'0xffffffffffffffff'.
-        if (value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) &&
-            T.TryParse(value[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out result))
-            return result;
-
-        if (value.IndexOfAny('.', 'e', 'E') >= 0 &&
-            double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var real))
+        var multiplier = ReadMultiplier(ref value);
+        if (TryReadFraction(value, multiplier, out var real))
             return T.CreateChecked(Math.Round(real, MidpointRounding.ToEven));
-        var number = ParseLiteral(value);
-        return T.CreateChecked(decimal.Round(number, MidpointRounding.ToEven));
+        var number = ParseIntegralLiteral(value, multiplier);
+        try
+        {
+            return T.CreateChecked(number);
+        }
+        catch (OverflowException) when (multiplier == 1 && value.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            // Conversion of a signed literal can overflow an unsigned or narrower destination.
+            return T.Parse(value[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+        }
     }
 
-    private static decimal ParseLiteral(ReadOnlySpan<char> value)
+    private static long ReadMultiplier(ref ReadOnlySpan<char> value)
     {
         var shift = 0;
         if (value.Length > 2 && value[^1] is 'b' or 'B')
@@ -242,6 +244,22 @@ internal static class Program
             if (shift != 0) value = value[..^2];
         }
 
+        return 1L << shift;
+    }
+
+    private static bool TryReadFraction(ReadOnlySpan<char> value, long multiplier, out double result)
+    {
+        result = 0;
+        if (value.IndexOfAny('.', 'e', 'E') < 0) return false;
+        const NumberStyles numeric = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
+        if (!double.TryParse(value, multiplier == 1 ? numeric | NumberStyles.AllowThousands : numeric,
+            CultureInfo.InvariantCulture, out var core)) return false;
+        result = core * multiplier;
+        return true;
+    }
+
+    private static decimal ParseIntegralLiteral(ReadOnlySpan<char> value, long multiplier)
+    {
         var negative = value[0] == '-';
         if (negative || value[0] == '+') value = value[1..];
         var binary = value.StartsWith("0b", StringComparison.OrdinalIgnoreCase);
@@ -264,11 +282,10 @@ internal static class Program
         }
         else
         {
-            const NumberStyles numeric = NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
-            number = decimal.Parse(value, shift == 0 ? numeric | NumberStyles.AllowThousands : numeric,
+            number = decimal.Parse(value, multiplier == 1 ? NumberStyles.AllowThousands : NumberStyles.None,
                 CultureInfo.InvariantCulture);
         }
-        return (negative ? -number : number) * (1L << shift);
+        return (negative ? -number : number) * multiplier;
     }
 
     private static T ParseReal<T>(string text) where T : IFloatingPoint<T>
@@ -277,8 +294,11 @@ internal static class Program
         if (value.IsEmpty) return T.Zero;
         var style = NumberStyles.Float | NumberStyles.AllowThousands;
         if (typeof(T) == typeof(decimal)) style |= NumberStyles.AllowTrailingSign;
-        return T.TryParse(value, style, CultureInfo.InvariantCulture, out var result)
-            ? result : T.CreateChecked(ParseLiteral(value));
+        if (T.TryParse(value, style, CultureInfo.InvariantCulture, out var result)) return result;
+        var multiplier = ReadMultiplier(ref value);
+        return TryReadFraction(value, multiplier, out var real)
+            ? T.CreateChecked(real)
+            : T.CreateChecked(ParseIntegralLiteral(value, multiplier));
     }
 
     private static byte ParseByte(string value, string name) => ParseValue(value, name, ParseInteger<byte>, nameof(Byte));
