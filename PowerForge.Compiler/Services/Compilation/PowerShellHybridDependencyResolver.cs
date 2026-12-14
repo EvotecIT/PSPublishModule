@@ -220,7 +220,8 @@ internal static class PowerShellHybridDependencyResolver
                 }
                 var expression = command.CommandElements.FirstOrDefault()
                     ?? throw new InvalidOperationException($"Dot-source expression at {current}:{command.Extent.StartLineNumber} has no path.");
-                if (expression is ScriptBlockExpressionAst)
+                if (expression is ScriptBlockExpressionAst ||
+                    runtimeAlternatives != PowerShellModuleRuntimeAlternatives.Reject && IsGroupedScriptBlock(expression))
                     continue;
                 if (IsAcceptedConventionalLoader(current, command, conventionalLoaders))
                     continue;
@@ -281,6 +282,18 @@ internal static class PowerShellHybridDependencyResolver
     }
 
     internal static bool IsStandaloneTypeResolutionError(ParseError error) => error.ErrorId == "TypeNotFound";
+
+    // The full runtime traversal still visits any dot-sources inside the literal block.
+    // Never infer that a variable or a property named ScriptBlock is a block rather than a path.
+    private static bool IsGroupedScriptBlock(CommandElementAst operand)
+    {
+        if (operand is not ParenExpressionAst { Pipeline: PipelineAst { PipelineElements.Count: 1 } pipeline } ||
+            pipeline.PipelineElements[0] is not CommandExpressionAst { Redirections.Count: 0 } command)
+            return false;
+        return command.Expression is ScriptBlockExpressionAst ||
+               command.Expression is ConvertExpressionAst { Child: ScriptBlockExpressionAst } cast &&
+               cast.Type.TypeName.GetReflectionType() == typeof(ScriptBlock);
+    }
 
     private static bool IsAcceptedConventionalLoader(
         string sourcePath,
