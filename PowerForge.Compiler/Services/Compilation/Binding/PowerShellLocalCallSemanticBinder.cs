@@ -51,6 +51,7 @@ internal sealed class PowerShellLocalCallSignature
     internal PowerShellCompiledRegionLocalCall? ClosedCollectionFactory { get; }
     internal int PipelineLifecycleParameterIndex { get; }
     internal bool IsPipelineLifecycle => PipelineLifecycleParameterIndex >= 0;
+    internal bool IsClosedStringPredicate { get; set; }
     internal bool PipelineLifecycleReturnsCollection { get; private set; }
     internal bool PipelineLifecycleHasOutputLimit { get; set; }
     internal bool PipelineLifecycleStreamsOutput { get; set; }
@@ -146,7 +147,11 @@ internal static class PowerShellLocalCallSemanticBinder
                 parameters[pipelineLifecycleParameterIndex].Type, capabilities),
             capabilities == PowerShellCompilationCapabilities.TypedExecutable && pipelineLifecycleParameterIndex >= 0
                 ? PowerShellStrictPipelineReduction.TryDescribe(function.Body, parameters[pipelineLifecycleParameterIndex])
-                : null);
+                : null)
+        {
+            IsClosedStringPredicate = capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
+                declaredReturnType == typeof(bool) && PowerShellStrictStringPredicate.IsClosed(function)
+        };
     }
 
     internal static Type? InferReturnType(
@@ -275,6 +280,9 @@ internal static class PowerShellLocalCallSemanticBinder
         {
             StringConstantExpressionAst => typeof(string),
             ConstantExpressionAst constant => constant.Value?.GetType() ?? typeof(object),
+            VariableExpressionAst { Splatted: false } literal when
+                literal.VariablePath.UserPath.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                literal.VariablePath.UserPath.Equals("false", StringComparison.OrdinalIgnoreCase) => typeof(bool),
             VariableExpressionAst variable when knownTypes.TryGetValue(variable.VariablePath.UserPath, out var type) => type,
             ConvertExpressionAst conversion when conversion.StaticType != typeof(object) => conversion.StaticType,
             ArrayLiteralAst array => InferArrayType(array.Elements, knownTypes),

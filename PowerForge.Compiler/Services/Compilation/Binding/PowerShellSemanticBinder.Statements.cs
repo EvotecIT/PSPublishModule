@@ -576,7 +576,7 @@ internal sealed partial class PowerShellSemanticBinder
                 ? null
                 : new PowerShellBoundStreamWriteStatement(PowerShellSourceParser.GetSpan(document, statement.Extent), streamKind, streamProvider!, message, outputBinding,
                     runtimeFree: capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
-                        streamProvider!.ProviderId is "powerforge.command.stream.verbose" or "powerforge.command.stream.debug");
+                        PowerShellCommandIslandPolicy.IsStrictDiagnosticProvider(streamProvider));
         }
         if (statement is PipelineAst mappingPipeline &&
             TryBindRuntimeFreePipelineEnumeration(

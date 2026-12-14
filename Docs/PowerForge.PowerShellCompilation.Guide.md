@@ -149,6 +149,18 @@ For string values, Strict accepts a single string argument with a proven
 composite format such as `'Hello {0}' -f $Name`. PowerShell 7 scripts can also use
 `$Name ?? 'missing'` with string operands. An empty string remains empty.
 
+A local function can return `$true` or `$false` directly and supply the
+condition for `if`. Strict executables also support `Write-Warning` with
+a nonempty literal portion in the message.
+
+A guarded `Read-Host` can share a `try` block with a local string check
+even when the first message in `catch` observes `$Error[0]` and
+`$_.InvocationInfo.ScriptLineNumber`. The check takes a single string,
+matches it against a validated literal regex, and returns a Boolean
+literal from each branch. The pattern can be assigned to a local first.
+Dynamic patterns and helpers with other error sources need a host for
+this form of error reporting.
+
 An advanced script with a reachable `Write-Verbose` or `Write-Debug` accepts
 the corresponding `-Verbose` or `-Debug` switch and alias. The executable
 prints these messages only on request during normal console use. Messages

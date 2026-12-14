@@ -39,7 +39,7 @@ internal sealed class PowerShellBoundStreamWriteStatement : PowerShellBoundState
         if (runtimeFree && (usesNativeInvocation || usesCommandHostEnumeration ||
             kind == PowerShellStreamCommandKind.Success && provider is not null ||
             kind != PowerShellStreamCommandKind.Success &&
-                provider?.ProviderId is not ("powerforge.command.stream.verbose" or "powerforge.command.stream.debug")))
+                !PowerShellCommandIslandPolicy.IsStrictDiagnosticProvider(provider)))
             throw new ArgumentException("Unsupported runtime-free stream binding.", nameof(runtimeFree));
         RuntimeFree = runtimeFree;
         Kind = kind;
