@@ -220,10 +220,10 @@ internal static class Program
         var multiplier = ReadMultiplier(ref value);
         if (TryReadFraction(value, multiplier, out var real))
             return T.CreateChecked(Math.Round(real, MidpointRounding.ToEven));
-        var number = ParseIntegralLiteral(value, multiplier);
         try
         {
-            return T.CreateChecked(number);
+            // A zero-padded hex value can overflow the signed intermediate before conversion.
+            return T.CreateChecked(ParseIntegralLiteral(value, multiplier));
         }
         catch (OverflowException) when (multiplier == 1 && value.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
         {
