@@ -14,6 +14,12 @@ internal static partial class PowerForgeInstallerDefinitionValidator
         @"^\[[A-Z_][A-Z0-9_]*\]$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    // Remote address values that Windows Firewall treats as "any address".
+    private static readonly HashSet<string> UnrestrictedRemoteAddresses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "*", "Any", "Internet", "0.0.0.0/0", "::/0", "0.0.0.0-255.255.255.255"
+    };
+
     private static readonly HashSet<string> ProtectedEnvironmentVariables = new(StringComparer.OrdinalIgnoreCase)
     {
         "PATH", "PATHEXT", "PSModulePath", "ComSpec", "windir", "SystemRoot", "SystemDrive", "TEMP", "TMP",
@@ -40,9 +46,13 @@ internal static partial class PowerForgeInstallerDefinitionValidator
         var inputProperties = new HashSet<string>(
             definition.Inputs.Select(input => input.PropertyName?.Trim() ?? string.Empty),
             StringComparer.Ordinal);
+        var generatedProperties = new HashSet<string>(StringComparer.Ordinal);
         foreach (var generated in PowerForgeWixInstallerServiceConfigurationEmitter.GetGeneratedPropertyNames(definition))
         {
             RequireWixIdentifier(generated, $"generated property '{generated}'");
+            if (!generatedProperties.Add(generated))
+                throw new InvalidOperationException(
+                    $"Generated property '{generated}' is produced by more than one service setting. Use a separate input property for each service.");
             if (inputProperties.Contains(generated))
                 throw new InvalidOperationException($"Input property '{generated}' collides with a property generated for service settings.");
         }
@@ -58,9 +68,6 @@ internal static partial class PowerForgeInstallerDefinitionValidator
         foreach (var variable in variables)
             ValidateEnvironmentVariable(definition, variable);
         EnsureUnique(variables.Select(variable => variable.Name), "installer environment variable name");
-        EnsureUnique(
-            variables.Where(PowerForgeWixInstallerServiceConfigurationEmitter.PreservesEnvironmentValue).Select(variable => variable.ValueProperty),
-            "environment variable ValueProperty with PreserveExistingValue");
     }
 
     private static void ValidateServiceRecovery(PowerForgeInstallerServiceComponent service)
@@ -186,6 +193,12 @@ internal static partial class PowerForgeInstallerDefinitionValidator
                     throw new InvalidOperationException($"Firewall exception '{rule.Id}' RemoteAddresses cannot contain empty values.");
                 if (rule.Scope != PowerForgeInstallerFirewallScope.Any)
                     throw new InvalidOperationException($"Firewall exception '{rule.Id}' cannot combine Scope with RemoteAddresses.");
+                if (rule.Profile is PowerForgeInstallerFirewallProfile.Public or PowerForgeInstallerFirewallProfile.All &&
+                    rule.RemoteAddresses.Any(address => UnrestrictedRemoteAddresses.Contains(address.Trim())))
+                {
+                    throw new InvalidOperationException(
+                        $"Firewall exception '{rule.Id}' would accept any address on public networks. List specific RemoteAddresses or use the Domain or Private profile.");
+                }
             }
             else if (rule.Scope == PowerForgeInstallerFirewallScope.Any &&
                      rule.Profile is PowerForgeInstallerFirewallProfile.Public or PowerForgeInstallerFirewallProfile.All)
@@ -281,9 +294,9 @@ internal static partial class PowerForgeInstallerDefinitionValidator
             throw new InvalidOperationException($"Environment variable component '{variable.Id}' requires a per-machine installer.");
         Require(variable.Name, $"environment variable component '{variable.Id}' Name");
         var name = variable.Name.Trim();
-        if (name.IndexOf('=') >= 0 || name.Any(char.IsWhiteSpace) || "+-!*".IndexOf(name[0]) >= 0)
+        if (name.IndexOfAny(new[] { '=', '"' }) >= 0 || name.Any(char.IsWhiteSpace) || "+-!*".IndexOf(name[0]) >= 0)
             throw new InvalidOperationException(
-                $"Environment variable component '{variable.Id}' Name cannot contain '=' or spaces, or start with +, -, ! or *.");
+                $"Environment variable component '{variable.Id}' Name cannot contain '=', quotes or spaces, or start with +, -, ! or *.");
         if (ProtectedEnvironmentVariables.Contains(name))
             throw new InvalidOperationException($"Environment variable component '{variable.Id}' cannot replace the system variable '{name}'.");
         Require(variable.RegistryKey, $"environment variable component '{variable.Id}' RegistryKey");

@@ -266,8 +266,8 @@ public sealed class PowerForgeInstallerEnvironmentVariableComponent : PowerForge
     public string? ValueProperty { get; set; }
 
     /// <summary>
-    /// Reuses the variable's current machine value when <see cref="ValueProperty"/> is not given on the command line,
-    /// so an upgrade does not clear a configured secret. A value given on the command line wins.
+    /// Keeps the variable's current machine value when <see cref="ValueProperty"/> is empty, so an upgrade does not
+    /// clear a configured secret. When false, an empty <see cref="ValueProperty"/> removes the variable.
     /// </summary>
     public bool PreserveExistingValue { get; set; } = true;
 

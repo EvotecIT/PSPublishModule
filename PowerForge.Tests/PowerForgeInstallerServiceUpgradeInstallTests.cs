@@ -118,7 +118,18 @@ public sealed class PowerForgeInstallerServiceUpgradeInstallTests
             process.StartInfo.ArgumentList.Add(argument);
         Assert.True(process.Start(), $"Failed to start {fileName}.");
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        await process.WaitForExitAsync(timeout.Token);
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Leave no msiexec behind: a running install holds the installer mutex for later tests.
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync();
+            Assert.Fail($"{fileName} did not finish within 3 minutes and was stopped.");
+        }
+
         return process.ExitCode;
     }
 }

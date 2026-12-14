@@ -119,18 +119,29 @@ public sealed class PowerForgeInstallerServiceConfigurationTests
         Assert.Equal("ProductMenuFolder", (string?)shortcut.Attribute("Directory"));
         Assert.Equal("HKCU", (string?)shortcut.Parent!.Element(Wix + "RegistryValue")!.Attribute("Root"));
 
-        var variable = doc.Descendants(Wix + "Environment").Single();
-        Assert.Equal("POWERFORGE_PROOF_API_KEY", (string?)variable.Attribute("Name"));
-        Assert.Equal("[API_KEY]", (string?)variable.Attribute("Value"));
-        Assert.Equal("yes", (string?)variable.Attribute("System"));
+        // The Environment table would log the secret in its action data, so the value is written by an action
+        // whose target and data MSI keeps out of the log.
+        Assert.Empty(doc.Descendants(Wix + "Environment"));
         Assert.Equal("yes", (string?)doc.Descendants(Wix + "Property").Single(p => (string?)p.Attribute("Id") == "API_KEY").Attribute("Hidden"));
+        const string key = "\"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment\" /v \"POWERFORGE_PROOF_API_KEY\"";
+        var write = FindServiceCommand(doc, ".Write");
+        Assert.Equal("\"[SystemFolder]reg.exe\" add " + key + " /t REG_SZ /d \"[API_KEY]\" /f /reg:64", write.Command);
+        Assert.Equal("NOT REMOVE=\"ALL\" AND API_KEY", write.Condition);
+        var writeAction = doc.Descendants(Wix + "CustomAction").Single(c => ((string)c.Attribute("Id")!).EndsWith(".Write", StringComparison.Ordinal));
+        Assert.Equal("yes", (string?)writeAction.Attribute("HideTarget"));
+        Assert.Equal("yes", (string?)doc.Descendants(Wix + "Property").Single(p => (string?)p.Attribute("Id") == (string?)writeAction.Attribute("Id")).Attribute("Hidden"));
 
-        // An upgrade without the secret on the command line keeps the current machine value instead of clearing it.
-        var existing = doc.Descendants(Wix + "Property").Single(p => (string?)p.Attribute("Id") == "API_KEY_EXISTING");
-        Assert.Equal("yes", (string?)existing.Attribute("Hidden"));
-        Assert.Equal(@"SYSTEM\CurrentControlSet\Control\Session Manager\Environment", (string?)existing.Element(Wix + "RegistrySearch")!.Attribute("Key"));
-        Assert.Contains(doc.Descendants(Wix + "SetProperty"), p =>
-            (string?)p.Attribute("Id") == "API_KEY" && (string?)p.Attribute("Condition") == "API_KEY_EXISTING AND NOT API_KEY");
+        // An upgrade without the secret leaves the current value alone: nothing clears it, and the old product's
+        // removal skips the delete while UPGRADINGPRODUCTCODE is set.
+        Assert.DoesNotContain(doc.Descendants(Wix + "Custom"), c => ((string)c.Attribute("Action")!).EndsWith(".Clear", StringComparison.Ordinal));
+        var remove = FindServiceCommand(doc, ".Remove");
+        Assert.Equal("\"[SystemFolder]reg.exe\" delete " + key + " /f /reg:64", remove.Command);
+        Assert.Equal("REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE", remove.Condition);
+
+        // reg.exe takes the value as a quoted argument, so values that would break the quoting stop the install.
+        var guard = doc.Descendants(Wix + "Custom").Single(c => ((string)c.Attribute("Action")!).EndsWith(".Invalid", StringComparison.Ordinal));
+        Assert.Equal("NOT REMOVE=\"ALL\" AND (API_KEY >< PfEnvQuote OR API_KEY >> \"\\\")", (string?)guard.Attribute("Condition"));
+        Assert.Equal("\"", (string?)doc.Descendants(Wix + "Property").Single(p => (string?)p.Attribute("Id") == "PfEnvQuote").Attribute("Value"));
     }
 
     public static TheoryData<string, Action<PowerForgeInstallerDefinition>, string> UnsafeConfigurations => new()
@@ -144,6 +155,7 @@ public sealed class PowerForgeInstallerServiceConfigurationTests
         { "preserved start input not secure", d => Input(d, "SERVICE_START").Secure = false, "must be Secure" },
         { "boot start type from property", d => Service(d).Start = "boot", "Start must be auto, demand or disabled" },
         { "firewall open to any public address", d => { var rule = Service(d).FirewallExceptions[0]; rule.RemoteAddresses.Clear(); rule.Profile = PowerForgeInstallerFirewallProfile.Public; }, "would accept any address on public networks" },
+        { "firewall wildcard address on public networks", d => { var rule = Service(d).FirewallExceptions[0]; rule.RemoteAddresses[0] = "*"; rule.Profile = PowerForgeInstallerFirewallProfile.All; }, "would accept any address on public networks" },
         { "firewall scope with remote addresses", d => Service(d).FirewallExceptions[0].Scope = PowerForgeInstallerFirewallScope.LocalSubnet, "cannot combine Scope with RemoteAddresses" },
         { "firewall port out of range", d => Service(d).FirewallExceptions[0].Port = "70000", "Port must be a number from 1 to 65535" },
         { "permission on program files", d => Folder(d).DirectoryRefId = "INSTALLFOLDER", "only on directories below CommonAppDataFolder" },
@@ -154,6 +166,8 @@ public sealed class PowerForgeInstallerServiceConfigurationTests
         { "environment secret not hidden", d => Input(d, "API_KEY").Hidden = false, "must be Hidden" },
         { "environment from undeclared property", d => Variable(d).ValueProperty = "OTHER_KEY", "must name a declared input" },
         { "environment with value and property", d => Variable(d).Value = "literal", "exactly one of Value or ValueProperty" },
+        { "environment name with quote", d => Variable(d).Name = "API\"KEY", "cannot contain '=', quotes or spaces" },
+        { "account property preserved by two services", d => d.Components.Add(new PowerForgeInstallerServiceComponent { Id = "SecondService", FileId = "SecondServiceExe", Source = Service(d).Source, ServiceName = "PowerForge.Second", DisplayName = "Second", AccountPropertyName = "SERVICE_ACCOUNT", PasswordPropertyName = "SERVICE_PASSWORD", PreserveExistingAccount = true }), "produced by more than one service setting" },
         { "environment in per-user installer", d => d.Product.Scope = PowerForgeInstallerScope.PerUser, "requires a per-machine installer" }
     };
 

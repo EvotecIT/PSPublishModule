@@ -22,6 +22,7 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
     private static readonly XNamespace UtilNamespace = "http://wixtoolset.org/schemas/v4/wxs/util";
     private const string ServicesKey = @"SYSTEM\CurrentControlSet\Services\";
     private const string LocalSystemAclAccount = @"NT AUTHORITY\SYSTEM";
+    private const string QuotePropertyName = "PfEnvQuote";
     private const string MachineEnvironmentKey = @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
 
     internal static readonly string[] StartTypes = { "auto", "demand", "disabled" };
@@ -38,12 +39,18 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
     internal static string ExistingPropertyName(string propertyName) => propertyName.Trim() + "_EXISTING";
 
     internal static string AclAccountPropertyName(PowerForgeInstallerServiceComponent service)
-        => "PF_" + Hash(service) + "_ACL_ACCOUNT";
+        => "PfSvc_" + Hash(service) + "_AclAccount";
 
     internal static string PasswordExemptPropertyName(PowerForgeInstallerServiceComponent service)
-        => "PF_" + Hash(service) + "_PASSWORD_EXEMPT";
+        => "PfSvc_" + Hash(service) + "_PasswordExempt";
 
     internal static string ActionPrefix(PowerForgeInstallerServiceComponent service) => "PFSvc_" + Hash(service);
+
+    internal static string EnvironmentActionPrefix(PowerForgeInstallerEnvironmentVariableComponent variable)
+        => "PFEnv_" + PowerForgeWixInstallerServiceScriptEmitter.HashId(variable.Id).ToUpperInvariant();
+
+    internal static string EnvironmentExistingPropertyName(PowerForgeInstallerEnvironmentVariableComponent variable)
+        => "PFENV_" + PowerForgeWixInstallerServiceScriptEmitter.HashId(variable.Id).ToUpperInvariant() + "_EXISTING";
 
     internal static string StartControlComponentId(PowerForgeInstallerServiceComponent service) => ActionPrefix(service) + ".Start";
 
@@ -62,8 +69,8 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
 
         foreach (var variable in definition.Components.OfType<PowerForgeInstallerEnvironmentVariableComponent>())
         {
-            if (PreservesEnvironmentValue(variable))
-                yield return ExistingPropertyName(variable.ValueProperty!);
+            if (HasValue(variable.ValueProperty))
+                yield return EnvironmentExistingPropertyName(variable);
         }
     }
 
@@ -92,8 +99,8 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
 
         foreach (var variable in definition.Components.OfType<PowerForgeInstallerEnvironmentVariableComponent>())
         {
-            if (PreservesEnvironmentValue(variable))
-                EmitEnvironmentPreservation(variable, elements, sequence);
+            if (HasValue(variable.ValueProperty))
+                EmitEnvironmentCommands(variable, elements, sequence);
         }
 
         foreach (var element in elements)
@@ -102,13 +109,16 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
             yield return sequence;
     }
 
-    private static void EmitEnvironmentPreservation(
+    private static void EmitEnvironmentCommands(
         PowerForgeInstallerEnvironmentVariableComponent variable,
         ICollection<XElement> elements,
         XElement sequence)
     {
+        // The Environment and Registry tables log the formatted value in their ActionData even when the property is
+        // hidden, so a value taken from an input is written by reg.exe in actions whose data MSI does not log.
         var property = variable.ValueProperty!.Trim();
-        var existing = ExistingPropertyName(property);
+        var prefix = EnvironmentActionPrefix(variable);
+        var existing = EnvironmentExistingPropertyName(variable);
         elements.Add(new XElement(
             WixNamespace + "Property",
             new XAttribute("Id", existing),
@@ -121,28 +131,40 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
                 new XAttribute("Key", MachineEnvironmentKey),
                 new XAttribute("Name", variable.Name.Trim()),
                 new XAttribute("Type", "raw"))));
-        var prefix = "PFEnv_" + PowerForgeWixInstallerServiceScriptEmitter.HashId(variable.Id).ToUpperInvariant();
-        AddSetProperty(elements, prefix + ".Existing", property, "[" + existing + "]", "AppSearch",
-            existing + " AND NOT " + property);
 
-        // A raw registry search prefixes '#' to strings that start with '#' or expand '%', so such a value
-        // cannot be copied back unchanged.
-        var guardId = prefix + ".Unreadable";
+        // reg.exe receives the value as a quoted argument, which cannot carry a quote or a trailing backslash.
+        if (!elements.Any(element => element.Name == WixNamespace + "Property" && (string?)element.Attribute("Id") == QuotePropertyName))
+            elements.Add(new XElement(WixNamespace + "Property", new XAttribute("Id", QuotePropertyName), new XAttribute("Value", "\"")));
+        var guardId = prefix + ".Invalid";
         elements.Add(new XElement(
             WixNamespace + "CustomAction",
             new XAttribute("Id", guardId),
-            new XAttribute("Error",
-                "The existing " + PowerForgeWixInstallerFormatting.EscapeFormattedText(variable.Name.Trim()) + " value cannot be reused. Pass " + property + " on the command line.")));
+            new XAttribute("Error", property + " cannot contain double quotes or end with a backslash.")));
         sequence.Add(new XElement(
             WixNamespace + "Custom",
             new XAttribute("Action", guardId),
             new XAttribute("After", "CostFinalize"),
             new XAttribute("Condition", RequireConditionLength(
-                "NOT REMOVE=\"ALL\" AND " + property + " = " + existing + " AND " + existing + " << \"#\""))));
-    }
+                "NOT REMOVE=\"ALL\" AND (" + property + " >< " + QuotePropertyName + " OR " + property + " >> \"\\\")"))));
 
-    internal static bool PreservesEnvironmentValue(PowerForgeInstallerEnvironmentVariableComponent variable)
-        => variable.PreserveExistingValue && HasValue(variable.ValueProperty);
+        var value = "\"HKLM\\" + MachineEnvironmentKey + "\" /v \"" + variable.Name.Trim() + "\"";
+        var writeId = prefix + ".Write";
+        AddQuietExec(elements, sequence, writeId, "reg.exe",
+            "add " + value + " /t REG_SZ /d \"[" + property + "]\" /f /reg:64",
+            "NOT REMOVE=\"ALL\" AND " + property, "After", "WriteRegistryValues", hideTarget: true);
+        AddQuietExec(elements, sequence, prefix + ".WriteRollback", "reg.exe", "delete " + value + " /f /reg:64",
+            "NOT REMOVE=\"ALL\" AND " + property + " AND NOT " + existing, "Before", writeId,
+            execute: "rollback", ignoreFailure: true);
+        if (!variable.PreserveExistingValue)
+        {
+            AddQuietExec(elements, sequence, prefix + ".Clear", "reg.exe", "delete " + value + " /f /reg:64",
+                "NOT REMOVE=\"ALL\" AND NOT " + property, "After", "WriteRegistryValues", ignoreFailure: true);
+        }
+
+        // A major upgrade removes the old product with UPGRADINGPRODUCTCODE set, so the variable survives it.
+        AddQuietExec(elements, sequence, prefix + ".Remove", "reg.exe", "delete " + value + " /f /reg:64",
+            "REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE", "After", "RemoveRegistryValues", ignoreFailure: true);
+    }
 
     private static string EmitAccountPreservation(
         PowerForgeInstallerServiceComponent service,
@@ -226,8 +248,8 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
             WixNamespace + "Custom",
             new XAttribute("Action", invalidId),
             new XAttribute("After", "CostFinalize"),
-            new XAttribute("Condition",
-                "NOT REMOVE=\"ALL\" AND " + string.Join(" AND ", StartTypes.Select(type => start + " <> \"" + type + "\"")))));
+            new XAttribute("Condition", RequireConditionLength(
+                "NOT REMOVE=\"ALL\" AND " + string.Join(" AND ", StartTypes.Select(type => start + " <> \"" + type + "\""))))));
 
         // ServiceInstall stores the start type as a number that MSI does not format, so a different start type is
         // applied after the service is registered and before it is started.
@@ -263,27 +285,55 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
         string after,
         string arguments,
         string condition)
+        => AddQuietExec(elements, sequence, actionId, "sc.exe", arguments, condition, "After", after);
+
+    private static void AddQuietExec(
+        ICollection<XElement> elements,
+        XElement sequence,
+        string actionId,
+        string executable,
+        string arguments,
+        string condition,
+        string position,
+        string anchor,
+        string execute = "deferred",
+        bool hideTarget = false,
+        bool ignoreFailure = false)
     {
+        // The command is stored in the 255-character CustomAction Target column.
+        var command = "\"[SystemFolder]" + executable + "\" " + arguments;
+        if (command.Length > 255)
+        {
+            throw new InvalidOperationException(
+                $"Generated installer command is longer than 255 characters; use shorter service or variable names. Command: {command}");
+        }
+
+        condition = RequireConditionLength(condition);
         var setId = actionId + ".Set";
+        if (hideTarget)
+            elements.Add(new XElement(WixNamespace + "Property", new XAttribute("Id", actionId), new XAttribute("Hidden", "yes")));
         elements.Add(new XElement(
             WixNamespace + "CustomAction",
             new XAttribute("Id", setId),
             new XAttribute("Property", actionId),
-            new XAttribute("Value", "\"[SystemFolder]sc.exe\" " + arguments),
+            new XAttribute("Value", command),
             new XAttribute("Execute", "immediate")));
-        elements.Add(new XElement(
+        var action = new XElement(
             WixNamespace + "CustomAction",
             new XAttribute("Id", actionId),
             new XAttribute("BinaryRef", "Wix4UtilCA_$(sys.BUILDARCHSHORT)"),
             new XAttribute("DllEntry", "WixQuietExec"),
-            new XAttribute("Execute", "deferred"),
-            new XAttribute("Return", "check"),
-            new XAttribute("Impersonate", "no")));
+            new XAttribute("Execute", execute),
+            new XAttribute("Return", ignoreFailure ? "ignore" : "check"),
+            new XAttribute("Impersonate", "no"));
+        if (hideTarget)
+            action.Add(new XAttribute("HideTarget", "yes"));
+        elements.Add(action);
         sequence.Add(
             new XElement(WixNamespace + "Custom", new XAttribute("Action", setId),
                 new XAttribute("Before", actionId), new XAttribute("Condition", condition)),
             new XElement(WixNamespace + "Custom", new XAttribute("Action", actionId),
-                new XAttribute("After", after), new XAttribute("Condition", condition)));
+                new XAttribute(position, anchor), new XAttribute("Condition", condition)));
     }
 
     private static void EmitAclAccount(
@@ -378,6 +428,8 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
                     new XAttribute("Id", StartControlComponentId(service)),
                     new XAttribute("Guid", "*"),
                     new XAttribute("Condition", start + " <> \"disabled\""),
+                    // Re-evaluate the condition on repair and reinstall, so a changed start type takes effect.
+                    new XAttribute("Transitive", "yes"),
                     new XElement(
                         WixNamespace + "ServiceControl",
                         new XAttribute("Id", ActionPrefix(service) + ".StartControl"),
@@ -454,17 +506,16 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
 
     internal static XElement EmitEnvironmentVariableComponent(PowerForgeInstallerEnvironmentVariableComponent variable)
     {
-        // The Environment row stores the [PROPERTY] reference, and MSI masks hidden properties when it logs the value.
-        var value = HasValue(variable.ValueProperty) ? "[" + variable.ValueProperty!.Trim() + "]" : variable.Value!;
+        // A value taken from an input is written by EmitEnvironmentCommands; the component only tracks the feature.
         return new XElement(
             WixNamespace + "Component",
             new XAttribute("Id", variable.Id),
             new XAttribute("Guid", variable.Guid),
-            new XElement(
+            HasValue(variable.ValueProperty) ? null : new XElement(
                 WixNamespace + "Environment",
                 new XAttribute("Id", variable.Id),
                 new XAttribute("Name", variable.Name.Trim()),
-                new XAttribute("Value", value),
+                new XAttribute("Value", variable.Value!),
                 new XAttribute("Action", "set"),
                 new XAttribute("Part", "all"),
                 new XAttribute("System", "yes"),
