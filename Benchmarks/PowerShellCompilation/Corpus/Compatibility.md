@@ -10,7 +10,7 @@ and four manifests that already load binary modules. The sources stay upstream.
 
 ## Windows x64 results
 
-The [first baseline](compatibility-baseline.win-x64.json) used PowerForge.Compiler 3.0.205
+The original measurements used PowerForge.Compiler 3.0.205
 on .NET 10. The typed column counts accepted inputs where the planner identified at least
 one typed unit. Only a build establishes how many methods reached the final artifact.
 
@@ -28,6 +28,13 @@ units there. The most frequent script blockers in Strict were `syntax.unsupporte
 Of the nine Hybrid module failures with the full folder, four had binary roots, three
 used non-literal exports (PSake, PSMenu and PSSQLite), and two had dependency conflicts.
 
+The [current baseline](compatibility-baseline.win-x64.json) includes the nested script
+fix in [#1462](https://github.com/EvotecIT/PSPublishModule/pull/1462).
+PowerShellForGitHub 0.17.0 lists 32 scripts by filename in `NestedModules`.
+The original check missed them and accepted the empty root in Strict. The updated
+compiler blocks that selection, leaving **zero of 50 modules accepted in Strict**.
+All other acceptance decisions and all selections with typed units stayed the same.
+
 The separate PowerShell 7.6.11 probes below built five artifacts. All six Hybrid cases
 matched the default host. Both Strict cases matched the UTF-8 reference and differed
 from the default Windows code page on the check mark. The Strict character-count
@@ -36,7 +43,12 @@ Its Hybrid counterpart was 54,715,431 bytes with zero emitted units.
 
 ## Check the original inputs
 
-Run from the repository root in PowerShell 7.6 or later. Set `$workspace` to an empty,
+Run from the repository root in Windows PowerShell 5.1 or PowerShell 7. The comparison
+script runs in either host. For checks and probes, hosts older than 7.6 start a
+PowerShell 7.6 or later process to use modern .NET process APIs. The checks use
+`POWERFORGE_PWSH76_PATH` when configured and otherwise look for `pwsh` on PATH.
+The probes use the explicit `-PowerShell76Path` and verify the 7.6 version.
+Set `$workspace` to an empty,
 disposable directory outside the checkout with enough room for downloads and extracted archives.
 
 ```powershell

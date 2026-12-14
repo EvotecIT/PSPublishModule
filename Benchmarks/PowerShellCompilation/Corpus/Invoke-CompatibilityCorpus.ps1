@@ -1,14 +1,19 @@
-#requires -Version 7.6
+#requires -Version 5.1
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $CliAssemblyPath,
     [Parameter(Mandatory)] [string] $WorkspacePath,
     [string] $PayloadCachePath,
     [ValidateRange(1,8)] [int] $ThrottleLimit = 2,
-    [switch] $Offline
+    [switch] $Offline,
+    [Parameter(DontShow)] [switch] $CompatibilityWorker
 )
 
 $ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSVersion -lt [version]'7.6') {
+    & (Join-Path $PSScriptRoot 'Start-CompatibilityWorker.ps1') -EntryPoint $PSCommandPath -Parameters $PSBoundParameters
+    return
+}
 $ProgressPreference = 'SilentlyContinue'
 . (Join-Path $PSScriptRoot 'Corpus.Runner.Common.ps1')
 . (Join-Path $PSScriptRoot 'Corpus.Assessment.Acquisition.ps1')

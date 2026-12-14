@@ -1,17 +1,18 @@
-#requires -Version 7.6
+#requires -Version 5.1
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $EvidencePath,
-    [string] $BaselinePath = (Join-Path $PSScriptRoot 'compatibility-baseline.win-x64.json'),
+    [ValidateNotNullOrEmpty()] [string] $BaselinePath,
     [switch] $RefreshBaseline
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $BaselinePath) { $BaselinePath = Join-Path $PSScriptRoot 'compatibility-baseline.win-x64.json' }
 . (Join-Path $PSScriptRoot 'Corpus.Runner.Common.ps1')
 . (Join-Path $PSScriptRoot 'Corpus.Assessment.Acquisition.ps1')
 
 $selection = Read-AssessmentPacket (Join-Path $PSScriptRoot 'compatibility.net10.json')
-$report = Get-Content -LiteralPath $EvidencePath -Raw | ConvertFrom-Json
+$report = Get-Content -LiteralPath $EvidencePath -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($report.schemaVersion -ne 1 -or $report.packetSha256 -cne $selection.Sha256 -or
     $report.semanticProfile -cne $selection.Packet.semanticProfile) { throw 'Compatibility evidence belongs to a different packet.' }
 
@@ -51,13 +52,13 @@ $baseline = [ordered]@{
     acceptedWithTypedUnits = @($typed | Sort-Object)
 }
 if ($RefreshBaseline) {
-    if ((Test-Path -LiteralPath $BaselinePath) -and (Get-Content -LiteralPath $BaselinePath -Raw | ConvertFrom-Json).platform -cne $report.platform) {
+    if ((Test-Path -LiteralPath $BaselinePath) -and (Get-Content -LiteralPath $BaselinePath -Raw -Encoding UTF8 | ConvertFrom-Json).platform -cne $report.platform) {
         throw 'Use a separate baseline per platform.'
     }
     Write-Utf8Json $BaselinePath $baseline
     return
 }
-$previous = Get-Content -LiteralPath $BaselinePath -Raw | ConvertFrom-Json
+$previous = Get-Content -LiteralPath $BaselinePath -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($previous.schemaVersion -ne 1 -or $previous.platform -cne $report.platform -or $previous.packetSha256 -cne $selection.Sha256) {
     throw 'Compatibility baseline belongs to a different packet or platform.'
 }

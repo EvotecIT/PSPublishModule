@@ -51,7 +51,7 @@ function Invoke-CompatibilityCheck {
     try {
         $process = Invoke-OwnedProcess -FileName dotnet -Arguments $arguments -WorkingDirectory $Run
         $record.checkMilliseconds = $process.DurationMilliseconds
-        $response = $process.StandardOutput | ConvertFrom-Json -Depth 100
+        $response = $process.StandardOutput | ConvertFrom-Json
         if ($response.command -cne 'powershell.check' -or $process.ExitCode -notin 0,1 -or $response.success -isnot [bool] -or
             $response.success -ne $response.result.canProceed -or
             $response.exitCode -ne $process.ExitCode -or $response.result.canProceed -isnot [bool] -or

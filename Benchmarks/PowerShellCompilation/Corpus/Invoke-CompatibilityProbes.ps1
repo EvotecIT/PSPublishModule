@@ -1,4 +1,4 @@
-#requires -Version 7.6
+#requires -Version 5.1
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $CliAssemblyPath,
@@ -6,11 +6,16 @@ param(
     [Parameter(Mandatory)] [string] $PowerShell76Path,
     [string] $PayloadCachePath,
     [switch] $Offline,
-    [switch] $AllowExternalExecution
+    [switch] $AllowExternalExecution,
+    [Parameter(DontShow)] [switch] $CompatibilityWorker
 )
 
 $ErrorActionPreference = 'Stop'
 if (-not $AllowExternalExecution) { throw 'These local probes execute third-party code. Review the four pinned workflows before opting in.' }
+if ($PSVersionTable.PSVersion -lt [version]'7.6') {
+    & (Join-Path $PSScriptRoot 'Start-CompatibilityWorker.ps1') -EntryPoint $PSCommandPath -Parameters $PSBoundParameters
+    return
+}
 . (Join-Path $PSScriptRoot 'Corpus.Runner.Common.ps1')
 . (Join-Path $PSScriptRoot 'Corpus.Assessment.Acquisition.ps1')
 . (Join-Path $PSScriptRoot 'Workflows/Unfamiliar/Unfamiliar.Fixtures.ps1')

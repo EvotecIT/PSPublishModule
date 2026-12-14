@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "packetSha256": "e1dd3ad829cbcc3745e5b792fee429d4c4823db64ebf71a912246aded187ca92",
   "platform": "win-x64",
-  "compilerSha256": "FA036A3AE001848184BF870FCA3590073620AA2A6EAD9E2E22AB0E9D96A553E5",
+  "compilerSha256": "CD967F0616BDC954F4EE644AB1F92D16AE6A6ED5D26D93D2D823C9F8AB37A1A1",
   "accepted": [
     "Module/Hybrid/CompleteModule/BuildHelpers",
     "Module/Hybrid/CompleteModule/BurntToast",
@@ -74,7 +74,6 @@
     "Module/Hybrid/Declared/PSStringScanner",
     "Module/Hybrid/Declared/PSToml",
     "Module/Hybrid/Declared/ThreadJob",
-    "Module/Strict/Declared/PowerShellForGitHub",
     "Script/Hybrid/Declared/bfMaximumSubarray",
     "Script/Hybrid/Declared/cartesianProduct",
     "Script/Hybrid/Declared/check-cpu",
