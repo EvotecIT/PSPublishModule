@@ -146,6 +146,8 @@ internal static partial class DotNetPublishPlanner
             UseCompanyFolder = definition.UseCompanyFolder,
             InstallDirectoryName = definition.InstallDirectoryName,
             UpgradeSummary = definition.UpgradeSummary,
+            RememberInstallFolder = definition.RememberInstallFolder,
+            SettingsRegistryKey = definition.SettingsRegistryKey,
             PayloadComponentGroupId = definition.PayloadComponentGroupId,
             ExitLaunch = definition.ExitLaunch is null
                 ? null
@@ -186,6 +188,7 @@ internal static partial class DotNetPublishPlanner
                 MaxLength = input.MaxLength,
                 ValidationPattern = input.ValidationPattern,
                 ValidationMessage = input.ValidationMessage,
+                Remember = input.Remember,
                 RegistrySearch = input.RegistrySearch is null
                     ? null
                     : new PowerForgeInstallerRegistrySearch

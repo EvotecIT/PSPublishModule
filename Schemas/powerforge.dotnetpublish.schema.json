@@ -263,6 +263,7 @@
         "MaxLength": { "type": ["integer", "null"], "minimum": 0 },
         "ValidationPattern": { "type": ["string", "null"] },
         "ValidationMessage": { "type": ["string", "null"] },
+        "Remember": { "type": "boolean" },
         "RegistrySearch": { "anyOf": [{ "$ref": "#/$defs/PowerForgeInstallerRegistrySearch" }, { "type": "null" }] },
         "Choices": {
           "type": "array",
@@ -555,6 +556,8 @@
           "items": { "$ref": "#/$defs/PowerForgeInstallerLaunchCondition" }
         },
         "UpgradeSummary": { "type": ["string", "null"], "minLength": 1 },
+        "RememberInstallFolder": { "type": "boolean" },
+        "SettingsRegistryKey": { "type": ["string", "null"], "minLength": 1 },
         "Dialogs": {
           "type": "array",
           "items": { "$ref": "#/$defs/PowerForgeInstallerDialog" }

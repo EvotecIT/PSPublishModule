@@ -9,6 +9,19 @@ internal static class PowerForgeWixInstallerExecutableActionEmitter
 {
     private static readonly XNamespace WixNamespace = "http://wixtoolset.org/schemas/v4/wxs";
 
+    /// <summary>
+    /// Synchronous actions run through WixQuietExec. Asynchronous ones must outlive the installer step, so they keep
+    /// the direct executable launch.
+    /// </summary>
+    internal static bool RunsHidden(PowerForgeInstallerExecutableAction action)
+        => action.Return.Trim() is "check" or "ignore";
+
+    internal static bool RequiresUtilExtension(PowerForgeInstallerDefinition definition)
+        => definition.ExecutableActions.Any(RunsHidden);
+
+    private static string BuildQuietCommandLine(PowerForgeInstallerExecutableAction action)
+        => "\"[#" + action.FileRef + "]\" " + action.Arguments;
+
     internal static IEnumerable<XElement> EmitActions(PowerForgeInstallerDefinition definition)
     {
         if (definition.ExecutableActions.Count == 0)
@@ -18,22 +31,31 @@ internal static class PowerForgeWixInstallerExecutableActionEmitter
         foreach (var action in definition.ExecutableActions)
         {
             var setDataId = action.Id + ".SetData";
+            var quiet = RunsHidden(action);
             yield return new XElement(
                 WixNamespace + "CustomAction",
                 new XAttribute("Id", setDataId),
                 new XAttribute("Property", action.Id),
-                new XAttribute("Value", action.Arguments),
+                new XAttribute("Value", quiet ? BuildQuietCommandLine(action) : action.Arguments),
                 new XAttribute("Execute", "immediate"));
 
-            var customAction = new XElement(
-                WixNamespace + "CustomAction",
-                new XAttribute("Id", action.Id),
-                new XAttribute("FileRef", action.FileRef),
-                // Installed-file EXE arguments are formatted while the action is
-                // scheduled, before its deferred CustomActionData session exists.
-                new XAttribute("ExeCommand", "[" + action.Id + "]"),
-                new XAttribute("Execute", action.Execution.ToString().ToLowerInvariant()),
-                new XAttribute("Return", action.Return));
+            // WixQuietExec starts the process without a console window and copies its output into the MSI log.
+            // Arguments are formatted while the action is scheduled, before the deferred session exists.
+            var customAction = quiet
+                ? new XElement(
+                    WixNamespace + "CustomAction",
+                    new XAttribute("Id", action.Id),
+                    new XAttribute("BinaryRef", "Wix4UtilCA_$(sys.BUILDARCHSHORT)"),
+                    new XAttribute("DllEntry", "WixQuietExec"),
+                    new XAttribute("Execute", action.Execution.ToString().ToLowerInvariant()),
+                    new XAttribute("Return", action.Return.Trim()))
+                : new XElement(
+                    WixNamespace + "CustomAction",
+                    new XAttribute("Id", action.Id),
+                    new XAttribute("FileRef", action.FileRef),
+                    new XAttribute("ExeCommand", "[" + action.Id + "]"),
+                    new XAttribute("Execute", action.Execution.ToString().ToLowerInvariant()),
+                    new XAttribute("Return", action.Return.Trim()));
             if (action.ImpersonateNo)
                 customAction.Add(new XAttribute("Impersonate", "no"));
             if (action.HideTarget)

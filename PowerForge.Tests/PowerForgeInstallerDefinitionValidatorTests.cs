@@ -570,6 +570,48 @@ public sealed class PowerForgeInstallerDefinitionValidatorTests
         Assert.Contains("at most 3 actions", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("UpgradeSummaryWithoutFolderMemory", "RememberInstallFolder")]
+    [InlineData("RememberedPassword", "cannot use Remember")]
+    [InlineData("AuthoredInstallFolderValue", "already remembers")]
+    public void Validate_RejectsUnsafeRememberedSettings(string scenario, string expectedMessage)
+    {
+        var definition = CreateValidDefinition();
+        switch (scenario)
+        {
+            case "UpgradeSummaryWithoutFolderMemory":
+                // Without folder memory the upgrade summary would skip the folder page and reinstall in the default.
+                definition.UpgradeSummary = "Keeps your settings.";
+                definition.RememberInstallFolder = false;
+                break;
+            case "RememberedPassword":
+                definition.Inputs.Add(new PowerForgeInstallerInput
+                {
+                    Id = "ServicePassword",
+                    PropertyName = "SERVICE_PASSWORD",
+                    Kind = PowerForgeInstallerInputKind.Password,
+                    Remember = true
+                });
+                break;
+            case "AuthoredInstallFolderValue":
+                definition.Components.Add(new PowerForgeInstallerRegistryValueComponent
+                {
+                    Id = "InstallFolderRegistry",
+                    DirectoryRefId = "INSTALLFOLDER",
+                    Guid = "*",
+                    Root = "HKLM",
+                    Key = @"Software\" + definition.Product.Manufacturer + @"\" + definition.Product.Name,
+                    Name = "InstallFolder",
+                    Value = "[INSTALLFOLDER]"
+                });
+                break;
+        }
+
+        var ex = Assert.Throws<InvalidOperationException>(() => PowerForgeInstallerDefinitionValidator.Validate(definition));
+
+        Assert.Contains(expectedMessage, ex.Message, StringComparison.Ordinal);
+    }
+
     private static PowerForgeInstallerDefinition CreateValidDefinition()
     {
         var definition = new PowerForgeInstallerDefinition

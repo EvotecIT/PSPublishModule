@@ -1,0 +1,104 @@
+using System;
+using System.Linq;
+
+namespace PowerForge;
+
+internal static partial class PowerForgeInstallerDefinitionValidator
+{
+    private static readonly string[] RememberedSettingsPrefixes =
+    {
+        "PowerForgeRemember_",
+        "PowerForgeDefault_",
+        "PowerForgeSearch_"
+    };
+
+    private static void ValidateRememberedSettings(PowerForgeInstallerDefinition definition)
+    {
+        var installFolderInput = PowerForgeWixInstallerRememberedSettingsEmitter.FindInstallFolderInput(definition);
+        if (!string.IsNullOrWhiteSpace(definition.UpgradeSummary) &&
+            !PowerForgeWixInstallerRememberedSettingsEmitter.ResolvesExistingInstallFolder(definition))
+        {
+            throw new InvalidOperationException(
+                "UpgradeSummary skips the folder page during upgrades, so the installer must remember the install folder. " +
+                "Enable RememberInstallFolder.");
+        }
+
+        if (definition.SettingsRegistryKey is { } settingsKey &&
+            (string.IsNullOrWhiteSpace(settingsKey) || settingsKey.Trim().StartsWith(@"\", StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException(
+                @"SettingsRegistryKey must be a relative key such as Software\Evotec\Product, or omitted.");
+        }
+
+        foreach (var input in definition.Inputs.Where(input => input.Remember))
+        {
+            if (installFolderInput is not null && ReferenceEquals(input, installFolderInput))
+            {
+                throw new InvalidOperationException(
+                    $"Input '{input.Id}' sets Remember on the install folder. Use RememberInstallFolder instead.");
+            }
+
+            if (input.RegistrySearch is not null)
+            {
+                throw new InvalidOperationException(
+                    $"Input '{input.Id}' sets both Remember and RegistrySearch. Remember writes and reads the value itself; remove RegistrySearch.");
+            }
+
+            // Secrets must not land in the registry, and an unchecked checkbox is an empty value that cannot be told
+            // apart from "nothing remembered", so the default would silently return.
+            if (input.Hidden ||
+                input.Kind is PowerForgeInstallerInputKind.Password
+                    or PowerForgeInstallerInputKind.LicenseKey
+                    or PowerForgeInstallerInputKind.Checkbox)
+            {
+                throw new InvalidOperationException(
+                    $"Input '{input.Id}' cannot use Remember: passwords, license keys, hidden inputs and checkboxes are not stored.");
+            }
+        }
+
+        if (PowerForgeWixInstallerRememberedSettingsEmitter.RemembersInstallFolderAutomatically(definition) &&
+            !string.IsNullOrWhiteSpace(installFolderInput?.DefaultValue))
+        {
+            throw new InvalidOperationException(
+                $"Input '{installFolderInput!.Id}' gives the install folder a DefaultValue, which would always replace the remembered folder. " +
+                "Remove the default or set RememberInstallFolder to false.");
+        }
+
+        var settings = PowerForgeWixInstallerRememberedSettingsEmitter.Resolve(definition);
+        if (settings.Count == 0)
+            return;
+
+        var root = PowerForgeWixInstallerRememberedSettingsEmitter.ResolveRegistryRoot(definition);
+        var key = PowerForgeWixInstallerRememberedSettingsEmitter.ResolveRegistryKey(definition);
+        foreach (var registryValue in definition.Components.OfType<PowerForgeInstallerRegistryValueComponent>())
+        {
+            var duplicate = settings.FirstOrDefault(setting =>
+                string.Equals(registryValue.Root?.Trim(), root, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(registryValue.Key?.Trim(), key, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(registryValue.Name?.Trim(), setting.ValueName, StringComparison.OrdinalIgnoreCase));
+            if (duplicate is not null)
+            {
+                throw new InvalidOperationException(
+                    $"Registry value component '{registryValue.Id}' writes {root}\\{key}\\{duplicate.ValueName}, which the installer already remembers. Remove the component.");
+            }
+        }
+
+        var authoredIds = definition.Components.Select(component => component.Id)
+            .Concat(definition.ExecutableActions.Select(action => action.Id))
+            .Concat(definition.Inputs.Select(input => input.RegistrySearch?.Id));
+        foreach (var id in authoredIds)
+        {
+            if (id is not null && RememberedSettingsPrefixes.Any(prefix => id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException($"IDs starting with '{id.Split('_')[0]}_' are reserved for remembered installer settings: '{id}'.");
+        }
+
+        foreach (var setting in settings)
+        {
+            if (definition.Inputs.Any(input => string.Equals(input.PropertyName, setting.SavedPropertyName, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException(
+                    $"Input property '{setting.SavedPropertyName}' is reserved for the remembered value of '{setting.PropertyName}'.");
+            }
+        }
+    }
+}

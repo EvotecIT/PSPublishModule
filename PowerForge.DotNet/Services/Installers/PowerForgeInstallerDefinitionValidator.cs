@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace PowerForge;
 
-internal static class PowerForgeInstallerDefinitionValidator
+internal static partial class PowerForgeInstallerDefinitionValidator
 {
     internal const string RequiredInputDialogIdPrefix = "PowerForgeRequiredInputDlg";
     internal const string DefaultLicenseAgreementVariableId = "WixUILicenseRtf";
@@ -314,6 +314,8 @@ internal static class PowerForgeInstallerDefinitionValidator
                 }
             }
         }
+
+        ValidateRememberedSettings(definition);
     }
 
     private static void ValidateServiceScriptInstall(

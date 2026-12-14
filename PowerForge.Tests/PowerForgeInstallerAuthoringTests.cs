@@ -434,17 +434,18 @@ public sealed class PowerForgeInstallerAuthoringTests
         Assert.NotNull(doc.Descendants(Wix + "CustomAction").SingleOrDefault(e =>
             (string?)e.Attribute("Id") == "InitMonitoringConfig.SetData" &&
             (string?)e.Attribute("Property") == "InitMonitoringConfig" &&
+            ((string?)e.Attribute("Value"))?.StartsWith("\"[#MonitoringExe]\" --init-config", StringComparison.Ordinal) == true &&
             ((string?)e.Attribute("Value"))?.Contains("--init-preset [INIT_PRESET]", StringComparison.Ordinal) == true));
         Assert.NotNull(doc.Descendants(Wix + "CustomAction").SingleOrDefault(e =>
             (string?)e.Attribute("Id") == "InitMonitoringConfig" &&
-            (string?)e.Attribute("FileRef") == "MonitoringExe" &&
-            (string?)e.Attribute("ExeCommand") == "[InitMonitoringConfig]" &&
+            (string?)e.Attribute("DllEntry") == "WixQuietExec" &&
+            (string?)e.Attribute("BinaryRef") == "Wix4UtilCA_$(sys.BUILDARCHSHORT)" &&
             (string?)e.Attribute("Execute") == expectedExecution &&
             (string?)e.Attribute("Impersonate") == "no" &&
             (string?)e.Attribute("HideTarget") == "yes"));
         Assert.NotNull(doc.Descendants(Wix + "CustomAction").SingleOrDefault(e =>
             (string?)e.Attribute("Id") == "InstallMonitoringLicense" &&
-            (string?)e.Attribute("ExeCommand") == "[InstallMonitoringLicense]"));
+            (string?)e.Attribute("DllEntry") == "WixQuietExec"));
         var sequenceRows = doc.Descendants(Wix + "InstallExecuteSequence")
             .Descendants(Wix + "Custom")
             .ToArray();
@@ -1663,8 +1664,8 @@ public sealed class PowerForgeInstallerAuthoringTests
             (string?)e.Attribute("Id") == "CompanyFolder");
 
         var serviceDirectory = doc.Descendants(Wix + "DirectoryRef")
-            .Single(e => (string?)e.Attribute("Id") == "INSTALLFOLDER")
-            .Descendants(Wix + "Directory")
+            .Where(e => (string?)e.Attribute("Id") == "INSTALLFOLDER")
+            .SelectMany(e => e.Descendants(Wix + "Directory"))
             .Single(e => (string?)e.Attribute("Id") == "SERVICEFOLDER");
         Assert.Equal("Service", (string?)serviceDirectory.Attribute("Name"));
         Assert.NotNull(doc.Descendants(Wix + "DirectoryRef").SingleOrDefault(e =>

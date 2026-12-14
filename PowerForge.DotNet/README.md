@@ -13,6 +13,22 @@
 
 Set `Authoring.UpgradeSummary` to a short explanation of what your installer preserves. On a detected major upgrade, the WiX wizard shows this text between the license agreement and the ready page. Back returns to the summary. First installations keep the folder selection and custom dialogs. Maintenance keeps its normal flow.
 
-Use this option only when the package resolves the existing installation folder without user input and can upgrade without answers to the setup questions. It changes navigation only. Condition first-install actions on `NOT Installed AND NOT WIX_UPGRADE_DETECTED` and preserve existing settings in the installer itself.
+The upgrade summary requires the installer to remember the install folder (the default, see below). It changes navigation only. Condition first-install actions on `NOT Installed AND NOT WIX_UPGRADE_DETECTED` and preserve existing settings in the installer itself.
+
+## Remembered install folder and settings
+
+Generated installers record the chosen install folder under `HKLM\Software\{Manufacturer}\{Product name}` (`HKCU` for per-user packages) as `InstallFolder`, and upgrades and repairs reuse it. A folder given on the command line still wins, so an upgrade can move the application:
+
+```powershell
+msiexec /i Product.msi INSTALLFOLDER="E:\Apps\Product"
+```
+
+Set `Authoring.SettingsRegistryKey` to keep an existing key, or `Authoring.RememberInstallFolder` to `false` to opt out. An install-folder input with its own `RegistrySearch` keeps the older hand-written pattern; remove that input and its `InstallFolder` registry component to switch.
+
+Set `Remember` on other inputs, such as a data folder or port, to store them the same way. The order is command line, then the remembered value, then `DefaultValue`. Passwords, license keys, hidden inputs and checkboxes can't be remembered.
+
+## Executable actions
+
+`Authoring.ExecutableActions` with `Return` set to `check` or `ignore` run through WiX `WixQuietExec`: no console window opens and the program's output is written to the MSI log. `asyncWait` and `asyncNoWait` actions still start the executable directly.
 
 The package targets `net472`, `net8.0` and `net10.0`.
