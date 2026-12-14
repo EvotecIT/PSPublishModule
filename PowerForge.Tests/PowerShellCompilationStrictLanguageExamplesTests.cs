@@ -56,6 +56,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("param([string]$Name='') $Name ?? 'missing'", "")]
     [InlineData("$a='Red','Blue','Orange'; $a | Where-Object Length -gt 3", "Blue\nOrange")]
     [InlineData("$first,$second=12,34; $second", "34")]
+    [InlineData("for ([int]$i=1; $i -gt 0; $i--) { $unused,$I=0,2147483647; return (($i+1) -gt $i) }; return $false", "True")]
     [InlineData("$a=2,3,2,1; $a | Sort-Object -Descending -Unique", "3\n2\n1")]
     [InlineData("$null ?? 'fallback'", "fallback")]
     [InlineData("$a=2147483647,1; $a | Measure-Object -Sum | Select-Object -ExpandProperty Sum", "2147483648")]
