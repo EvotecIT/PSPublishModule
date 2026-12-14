@@ -33,6 +33,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             : System.Security.Cryptography.SHA512.HashData(bytes));
         var run = RunProcess(result.ArtifactPath!, file);
         Assert.Equal((0, "digest=" + expected, string.Empty), (run.ExitCode, run.StandardOutput.Trim(), run.StandardError));
+        if (OperatingSystem.IsWindows())
+        {
+            using var locked = File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var unreadable = RunProcess(result.ArtifactPath!, file);
+            Assert.Equal((0, "digest="), (unreadable.ExitCode, unreadable.StandardOutput.Trim()));
+            Assert.Contains("Get-FileHash:", unreadable.StandardError);
+            Assert.Contains(file, unreadable.StandardError);
+        }
         foreach (var invalid in new[] { file + ".missing", fixture.RootPath })
         {
             var failure = RunProcess(result.ArtifactPath!, invalid);
@@ -41,13 +49,38 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         }
     }
 
+    [Fact]
+    public void StrictFileHash_StandaloneVariableLeafTestRequiresProviderKnowledge()
+    {
+        using var fixture = ArtifactFixture.Create("param([string]$Path) Test-Path -LiteralPath $Path -PathType Leaf");
+        var check = new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict
+        });
+        Assert.False(check.CanProceed);
+        Assert.Contains(check.Diagnostics, item => item.Message.Contains("Test-Path", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void StrictFileHash_InterpretEnvironmentLeavesAsNames()
+    {
+        var name = "PFTest" + Guid.NewGuid().ToString("N");
+        try
+        {
+            Environment.SetEnvironmentVariable(name, "unrelated");
+            Assert.True(Generated.Runtime.PowerShellStrictFileSystemReader.TestLeaf("Env:" + name, literal: true));
+            Assert.False(Generated.Runtime.PowerShellStrictFileSystemReader.TestLeaf("Env:" + name + "Missing", literal: true));
+        }
+        finally { Environment.SetEnvironmentVariable(name, null); }
+    }
+
     [Theory]
-    [InlineData("", "Get-FileHash $Path", "\"$($r.Hash)\"")]
-    [InlineData("if (!(Test-Path $Path -PathType Leaf)) { throw 'missing' }", "Get-FileHash 'other'", "\"$($r.Hash)\"")]
-    [InlineData("if (!(Test-Path $Path -PathType Leaf)) { throw 'missing' }", "Get-FileHash -LiteralPath $Path", "\"$($r.Hash)\"")]
-    [InlineData("if (!(Test-Path $Path -PathType Leaf)) { throw 'missing' }", "Get-FileHash $Path -Algorithm $Name", "\"$($r.Hash)\"")]
-    [InlineData("if (!(Test-Path $Path -PathType Leaf)) { throw 'missing' }", "Get-FileHash $Path", "$r")]
-    [InlineData("if (!(Test-Path $Path -PathType Leaf)) { throw 'missing' }", "Get-FileHash $Path", "\"$($r.Path)\"")]
+    [InlineData("", "Get-FileHash 'sample.bin'", "\"$($r.Hash)\"")]
+    [InlineData("if (!(Test-Path 'sample.bin' -PathType Leaf)) { throw 'missing' }", "Get-FileHash 'other'", "\"$($r.Hash)\"")]
+    [InlineData("if (!(Test-Path 'sample.bin' -PathType Leaf)) { throw 'missing' }", "Get-FileHash -LiteralPath 'sample.bin'", "\"$($r.Hash)\"")]
+    [InlineData("if (!(Test-Path 'sample.bin' -PathType Leaf)) { throw 'missing' }", "Get-FileHash 'sample.bin' -Algorithm $Name", "\"$($r.Hash)\"")]
+    [InlineData("if (!(Test-Path 'sample.bin' -PathType Leaf)) { throw 'missing' }", "Get-FileHash 'sample.bin'", "$r")]
+    [InlineData("if (!(Test-Path 'sample.bin' -PathType Leaf)) { throw 'missing' }", "Get-FileHash 'sample.bin'", "\"$($r.Path)\"")]
     public void StrictFileHash_RejectsUnprovenInputsAndResultEscape(string guard, string command, string output)
     {
         using var fixture = ArtifactFixture.Create("param([string]$Path,[string]$Name) try { " +

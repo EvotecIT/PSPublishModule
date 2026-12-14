@@ -7,22 +7,50 @@ namespace PowerForge.Generated.Runtime;
 internal static class PowerShellStrictFileSystemReader
 {
     internal static bool TestLeaf(string path, bool literal)
-        => !string.IsNullOrWhiteSpace(path) && ResolveEntries(GetFullPath(path), literal).Any(File.Exists);
+        => !string.IsNullOrWhiteSpace(path) && HashInputFiles(path, literal).Any();
+
+    private static IEnumerable<string> HashInputFiles(string path, bool literal)
+    {
+        const string environment = "Env:";
+        if (path.StartsWith(environment, StringComparison.OrdinalIgnoreCase))
+        {
+            var name = path.Substring(environment.Length).TrimStart('\\', '/');
+            var pattern = !literal && HasWildcard(name) ? CreateLeafMatcher(name) : null;
+            var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            // The Environment provider exposes names as leaf paths. Get-FileHash
+            // receives the resolved name, never the environment variable's value.
+            return Environment.GetEnvironmentVariables().Keys.Cast<string>()
+                .Where(key => pattern?.IsMatch(key) ?? key.Equals(name, comparison));
+        }
+        var colon = path.IndexOf(':');
+        if (colon >= 0 && !(colon == 1 && Path.DirectorySeparatorChar == '\\' && char.IsLetter(path[0])) &&
+            !path.StartsWith("FileSystem::", StringComparison.OrdinalIgnoreCase) &&
+            !path.StartsWith("Microsoft.PowerShell.Core\\FileSystem::", StringComparison.OrdinalIgnoreCase))
+            throw new NotSupportedException("This standalone executable requires a filesystem path.");
+        return ResolveEntries(GetFullPath(path), literal).Where(File.Exists);
+    }
 
     internal static System.Collections.Hashtable ReadHash(string path, bool literal, string algorithm)
     {
         var digests = new List<string>();
-        foreach (var file in ResolveEntries(GetFullPath(path), literal).Where(File.Exists))
+        foreach (var file in HashInputFiles(path, literal))
         {
-            using var stream = File.OpenRead(file);
-            using System.Security.Cryptography.HashAlgorithm hash = algorithm switch
+            try
             {
-                "SHA256" => System.Security.Cryptography.SHA256.Create(),
-                "SHA384" => System.Security.Cryptography.SHA384.Create(),
-                "SHA512" => System.Security.Cryptography.SHA512.Create(),
-                _ => throw new ArgumentOutOfRangeException(nameof(algorithm))
-            };
-            digests.Add(BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", string.Empty));
+                using var stream = File.OpenRead(file);
+                using System.Security.Cryptography.HashAlgorithm hash = algorithm switch
+                {
+                    "SHA256" => System.Security.Cryptography.SHA256.Create(),
+                    "SHA384" => System.Security.Cryptography.SHA384.Create(),
+                    "SHA512" => System.Security.Cryptography.SHA512.Create(),
+                    _ => throw new ArgumentOutOfRangeException(nameof(algorithm))
+                };
+                digests.Add(BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", string.Empty));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine("Get-FileHash: " + error.Message);
+            }
         }
         return new System.Collections.Hashtable(StringComparer.OrdinalIgnoreCase) { ["Hash"] = string.Join(" ", digests) };
     }

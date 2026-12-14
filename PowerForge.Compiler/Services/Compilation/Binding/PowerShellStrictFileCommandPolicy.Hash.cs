@@ -12,7 +12,19 @@ internal static partial class PowerShellStrictFileCommandPolicy
         }, PowerShellDictionaryValueKind.ClosedRecord);
 
     internal static bool TryGetLeafTest(CommandAst command, ISet<string>? names, out ExpressionAst path, out bool literal)
-        => TryGetPathAndOption(command, names, false, out path, out literal, out _);
+    {
+        if (!TryGetPathAndOption(command, names, false, out path, out literal, out _)) return false;
+        if (path is StringConstantExpressionAst) return true;
+        // A variable alone is not evidence that Test-Path targets a file.
+        // The paired operation below supplies a filesystem contract at runtime.
+        if (command.Parent.Parent is not ParenExpressionAst { Parent: UnaryExpressionAst unary } ||
+            unary.Parent?.Parent?.Parent is not IfStatementAst { Parent: StatementBlockAst block } guard)
+            return false;
+        var index = block.Statements.IndexOf(guard);
+        return index >= 0 && index + 1 < block.Statements.Count &&
+            block.Statements[index + 1] is AssignmentStatementAst { Right: PipelineAst { PipelineElements.Count: 1 } read } &&
+            read.PipelineElements[0] is CommandAst hash && TryGetFileHash(hash, names, out _, out _, out _);
+    }
 
     internal static bool TryGetFileHash(CommandAst command, ISet<string>? names, out ExpressionAst path,
         out bool literal, out string algorithm)
@@ -65,7 +77,7 @@ internal static partial class PowerShellStrictFileCommandPolicy
                 TokenKind: TokenKind.Not or TokenKind.Exclaim,
                 Child: ParenExpressionAst { Pipeline: PipelineAst { PipelineElements.Count: 1 } test }
             } || test.PipelineElements[0] is not CommandAst command ||
-            !TryGetLeafTest(command, names, out var checkedPath, out var checkedLiteral) || literal != checkedLiteral)
+            !TryGetPathAndOption(command, names, false, out var checkedPath, out var checkedLiteral, out _) || literal != checkedLiteral)
             return false;
         return (path, checkedPath) switch
         {
