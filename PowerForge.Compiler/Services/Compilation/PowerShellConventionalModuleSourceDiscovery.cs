@@ -197,7 +197,9 @@ internal static class PowerShellConventionalModuleSourceDiscovery
                 if (loader.Extent.EndOffset < exportOffset &&
                     !IsEmptyFileListAssignment(producer) &&
                     name.Equals(receiver.VariablePath.UserPath, StringComparison.OrdinalIgnoreCase) &&
-                    !HasInterveningAssignment(root, name, loader.Extent.EndOffset, exportOffset) &&
+                    // The loop has already loaded its files. The authored export call binds its actual value
+                    // at import, so an unrelated config writer with a dynamic key need not block staging.
+                    !HasInterveningAssignment(root, name, loader.Extent.EndOffset, exportOffset, afterLoad: true) &&
                     !HasUnmodeledFileListUse(root, name, producer.Extent.EndOffset, exportOffset, allowedUses))
                     loadsExportedFiles = true;
             }
@@ -650,17 +652,17 @@ internal static class PowerShellConventionalModuleSourceDiscovery
                ReferenceEquals(tryBody.Statements[0], pipeline);
     }
 
-    private static bool HasInterveningAssignment(ScriptBlockAst root, string variableName, int producerOffset, int loaderOffset)
+    private static bool HasInterveningAssignment(ScriptBlockAst root, string variableName, int producerOffset, int loaderOffset, bool afterLoad = false)
         => root.Find(
             node => node.Extent.StartOffset >= producerOffset && node.Extent.StartOffset < loaderOffset &&
                     (node is AssignmentStatementAst assignment && WritesVariable(assignment.Left, variableName) ||
                      node is ForEachStatementAst loop && MatchesVariable(loop.Variable, variableName) ||
                      node is UnaryExpressionAst { TokenKind: TokenKind.PlusPlus or TokenKind.MinusMinus } unary &&
                         WritesVariable(unary.Child, variableName) ||
-                     node is CommandAst command && CanChangeFileList(command, variableName)),
+                     node is CommandAst command && CanChangeFileList(command, variableName, afterLoad)),
             searchNestedScriptBlocks: true) is not null;
 
-    private static bool CanChangeFileList(CommandAst command, string variableName)
+    private static bool CanChangeFileList(CommandAst command, string variableName, bool afterLoad)
     {
         var elements = command.CommandElements;
         for (var index = 1; index < elements.Count; index++)
@@ -688,15 +690,19 @@ internal static class PowerShellConventionalModuleSourceDiscovery
             if (elements[index] is not CommandParameterAst parameter ||
                 !"Name".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase))
                 continue;
-            return CouldTargetVariable(parameter.Argument ?? (index + 1 < elements.Count ? elements[index + 1] : null), variableName);
+            return CouldTargetVariable(parameter.Argument ?? (index + 1 < elements.Count ? elements[index + 1] : null), variableName, afterLoad);
         }
-        return CouldTargetVariable(elements.Count > 1 ? elements[1] : null, variableName);
+        return CouldTargetVariable(elements.Count > 1 ? elements[1] : null, variableName, afterLoad);
     }
 
-    private static bool CouldTargetVariable(CommandElementAst? argument, string name)
-        => argument is not StringConstantExpressionAst target ||
-           new WildcardPattern(PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(target.Value), WildcardOptions.IgnoreCase)
-               .IsMatch(name);
+    private static bool CouldTargetVariable(CommandElementAst? argument, string name, bool afterLoad)
+    {
+        if (afterLoad && argument is VariableExpressionAst)
+            return false;
+        return argument is not StringConstantExpressionAst target ||
+            new WildcardPattern(PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(target.Value), WildcardOptions.IgnoreCase)
+                .IsMatch(name);
+    }
 
     private static bool WritesVariable(ExpressionAst target, string name) => target switch
     {

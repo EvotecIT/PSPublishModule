@@ -16,6 +16,11 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             foreach ($item in $all) {
                 try { . $item.FullName } catch { throw }
             }
+            'topping=chocolate' | ForEach-Object {
+                $name = ($_ -split '=')[0]
+                $value = ($_ -split '=')[1]
+                Set-Variable -Name $name -Value $value
+            }
             Export-ModuleMember -Function $public.BaseName
             """, ".psm1");
         var nested = Directory.CreateDirectory(Path.Combine(fixture.RootPath, "Public", "Nested"));
@@ -23,7 +28,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         File.WriteAllText(Path.Combine(nested.FullName, "Get-Flavour.ps1"),
             "function Get-Flavour { Get-PrivateFlavour }");
         File.WriteAllText(Path.Combine(helpers.FullName, "Initialize.ps1"),
-            "$script:flavour = 'vanilla'; function Get-PrivateFlavour { $script:flavour }");
+            "$script:flavour = 'vanilla'; function Get-PrivateFlavour { $script:flavour + '+' + $script:topping }");
         var unused = Directory.CreateDirectory(Path.Combine(fixture.RootPath, "Unused"));
         var stale = Path.Combine(unused.FullName, "Stale.ps1");
         File.WriteAllText(stale, "throw 'unused file'");
@@ -45,7 +50,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 "-NoProfile", "-NonInteractive", "-Command",
                 $"$m = Import-Module '{path.Replace("'", "''")}' -PassThru -ErrorAction Stop; " +
                 "($m.ExportedCommands.Keys -join ',') + '=' + (Get-Flavour)");
-            Assert.Equal((0, "Get-Flavour=vanilla", string.Empty),
+            Assert.Equal((0, "Get-Flavour=vanilla+chocolate", string.Empty),
                 (run.ExitCode, run.StandardOutput.Trim(), run.StandardError.Trim()));
         }
     }
@@ -74,6 +79,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("Get-ChildItem -Path $PSScriptRoot/Other/*.ps1 -OutVariable all | Out-Null")]
     [InlineData("Get-Item . -ov:+script:all")]
     [InlineData("Get-Item . -PipelineVariable all")]
+    [InlineData("Set-Variable -Name $name -Value $other")]
     [InlineData("$all[0] = $other")]
     [InlineData("$alias = $all; $alias.SetValue($other, 0)")]
     [InlineData("$private = @(Get-ChildItem -Path $PSScriptRoot/Other/*.ps1)")]
