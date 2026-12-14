@@ -2,6 +2,7 @@
 #nullable enable
 using System.Collections;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -65,7 +66,7 @@ internal static class Program
             static parameter => parameter.Name,
             static _ => new List<string>(),
             StringComparer.OrdinalIgnoreCase);
-        var positionalIndex = 0;
+        var positionalTokens = new List<string>();
         var positionalOnly = false;
         var boundEmptyCollections = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var index = 0; index < args.Length; index++)
@@ -105,17 +106,22 @@ internal static class Program
                 continue;
             }
 
-            while (positionalIndex < PositionalParameters.Length &&
-                   !PositionalParameters[positionalIndex].AcceptsRemainingArguments &&
-                   (raw[PositionalParameters[positionalIndex].Name].Count > 0 || boundEmptyCollections.Contains(PositionalParameters[positionalIndex].Name)))
-                positionalIndex++;
-            if (positionalIndex >= PositionalParameters.Length)
+            positionalTokens.Add(token);
+        }
+
+        // Named parameters own their slots even when supplied after positional values.
+        var available = PositionalParameters.Where(parameter =>
+            raw[parameter.Name].Count == 0 && !boundEmptyCollections.Contains(parameter.Name)).ToArray();
+        var positionalIndex = 0;
+        foreach (var token in positionalTokens)
+        {
+            if (positionalIndex >= available.Length)
             {
                 if (AcceptsSurplusPositionalArguments)
                     continue;
                 throw new ArgumentException($"Unexpected positional argument '{token}'.");
             }
-            var positional = PositionalParameters[positionalIndex];
+            var positional = available[positionalIndex];
             AddRawValue(raw, positional, token);
             if (!positional.AcceptsRemainingArguments)
                 positionalIndex++;
@@ -205,17 +211,108 @@ internal static class Program
         return ParseValue(value, parameterName, bool.Parse, nameof(Boolean));
     }
 
-    private static byte ParseByte(string value, string name) => ParseValue(value, name, static text => byte.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture), nameof(Byte));
-    private static sbyte ParseSByte(string value, string name) => ParseValue(value, name, static text => sbyte.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture), nameof(SByte));
-    private static short ParseInt16(string value, string name) => ParseValue(value, name, static text => short.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture), nameof(Int16));
-    private static ushort ParseUInt16(string value, string name) => ParseValue(value, name, static text => ushort.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture), nameof(UInt16));
-    private static int ParseInt32(string value, string name) => ParseValue(value, name, static text => int.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture), nameof(Int32));
-    private static uint ParseUInt32(string value, string name) => ParseValue(value, name, static text => uint.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture), nameof(UInt32));
-    private static long ParseInt64(string value, string name) => ParseValue(value, name, static text => long.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture), nameof(Int64));
-    private static ulong ParseUInt64(string value, string name) => ParseValue(value, name, static text => ulong.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture), nameof(UInt64));
-    private static float ParseSingle(string value, string name) => ParseValue(value, name, static text => float.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture), nameof(Single));
-    private static double ParseDouble(string value, string name) => ParseValue(value, name, static text => double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture), nameof(Double));
-    private static decimal ParseDecimal(string value, string name) => ParseValue(value, name, static text => decimal.Parse(text, NumberStyles.Number, CultureInfo.InvariantCulture), nameof(Decimal));
+    private static T ParseInteger<T>(string text) where T : IBinaryInteger<T>
+    {
+        var value = text.AsSpan().Trim();
+        if (value.IsEmpty) return T.Zero;
+        if (T.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result))
+            return result;
+
+        var multiplier = ReadMultiplier(ref value);
+        if (TryReadFraction(value, multiplier, out var real))
+            return T.CreateChecked(Math.Round(real, MidpointRounding.ToEven));
+        var number = ParseIntegralLiteral(value, multiplier);
+        try
+        {
+            return T.CreateChecked(number);
+        }
+        catch (OverflowException) when (multiplier == 1 && value.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            // Conversion of a signed literal can overflow an unsigned or narrower destination.
+            return T.Parse(value[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+        }
+    }
+
+    private static long ReadMultiplier(ref ReadOnlySpan<char> value)
+    {
+        var shift = 0;
+        if (value.Length > 2 && value[^1] is 'b' or 'B')
+        {
+            shift = char.ToUpperInvariant(value[^2]) switch
+            {
+                'K' => 10, 'M' => 20, 'G' => 30, 'T' => 40, 'P' => 50, _ => 0
+            };
+            if (shift != 0) value = value[..^2];
+        }
+
+        return 1L << shift;
+    }
+
+    private static bool TryReadFraction(ReadOnlySpan<char> value, long multiplier, out double result)
+    {
+        result = 0;
+        if (value.IndexOfAny('.', 'e', 'E') < 0) return false;
+        const NumberStyles numeric = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
+        if (!double.TryParse(value, multiplier == 1 ? numeric | NumberStyles.AllowThousands : numeric,
+            CultureInfo.InvariantCulture, out var core)) return false;
+        result = core * multiplier;
+        return true;
+    }
+
+    private static decimal ParseIntegralLiteral(ReadOnlySpan<char> value, long multiplier)
+    {
+        var negative = value[0] == '-';
+        if (negative || value[0] == '+') value = value[1..];
+        var binary = value.StartsWith("0b", StringComparison.OrdinalIgnoreCase);
+        decimal number;
+        if (binary || value.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            var digits = value[2..];
+            var bits = ulong.Parse(digits, binary ? NumberStyles.AllowBinarySpecifier : NumberStyles.AllowHexSpecifier,
+                CultureInfo.InvariantCulture);
+            // Binary literals use two's complement at exact byte, short, int and long widths.
+            // Unsuffixed hexadecimal literals start at Int32.
+            number = (binary ? digits.Length : digits.Length * 4) switch
+            {
+                8 when binary => unchecked((sbyte)bits),
+                16 when binary => unchecked((short)bits),
+                32 => unchecked((int)bits),
+                64 => unchecked((long)bits),
+                _ => checked((long)bits)
+            };
+        }
+        else
+        {
+            number = decimal.Parse(value, multiplier == 1 ? NumberStyles.AllowThousands : NumberStyles.None,
+                CultureInfo.InvariantCulture);
+        }
+        return (negative ? -number : number) * multiplier;
+    }
+
+    private static T ParseReal<T>(string text) where T : IFloatingPoint<T>
+    {
+        var value = text.AsSpan().Trim();
+        if (value.IsEmpty) return T.Zero;
+        var style = NumberStyles.Float | NumberStyles.AllowThousands;
+        if (typeof(T) == typeof(decimal)) style |= NumberStyles.AllowTrailingSign;
+        if (T.TryParse(value, style, CultureInfo.InvariantCulture, out var result)) return result;
+        var multiplier = ReadMultiplier(ref value);
+        return TryReadFraction(value, multiplier, out var real)
+            ? T.CreateChecked(real)
+            : T.CreateChecked(ParseIntegralLiteral(value, multiplier));
+    }
+
+    private static byte ParseByte(string value, string name) => ParseValue(value, name, ParseInteger<byte>, nameof(Byte));
+    private static sbyte ParseSByte(string value, string name) => ParseValue(value, name, ParseInteger<sbyte>, nameof(SByte));
+    private static short ParseInt16(string value, string name) => ParseValue(value, name, ParseInteger<short>, nameof(Int16));
+    private static ushort ParseUInt16(string value, string name) => ParseValue(value, name, ParseInteger<ushort>, nameof(UInt16));
+    private static int ParseInt32(string value, string name) => ParseValue(value, name, ParseInteger<int>, nameof(Int32));
+    private static uint ParseUInt32(string value, string name) => ParseValue(value, name, ParseInteger<uint>, nameof(UInt32));
+    private static long ParseInt64(string value, string name) => ParseValue(value, name, ParseInteger<long>, nameof(Int64));
+    private static ulong ParseUInt64(string value, string name) => ParseValue(value, name, ParseInteger<ulong>, nameof(UInt64));
+    private static float ParseSingle(string value, string name) => ParseValue(value, name, ParseReal<float>, nameof(Single));
+    private static double ParseDouble(string value, string name) => ParseValue(value, name, ParseReal<double>, nameof(Double));
+    private static decimal ParseDecimal(string value, string name) => ParseValue(value, name, ParseReal<decimal>, nameof(Decimal));
     private static char ParseChar(string value, string name) => ParseValue(value, name, static text => text.Length == 1 ? text[0] : throw new FormatException("A character value must contain exactly one character."), nameof(Char));
     private static DateTime ParseDateTime(string value, string name) => ParseValue(value, name, static text => DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind), nameof(DateTime));
     private static DateTimeOffset ParseDateTimeOffset(string value, string name) => ParseValue(value, name, static text => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind), nameof(DateTimeOffset));
