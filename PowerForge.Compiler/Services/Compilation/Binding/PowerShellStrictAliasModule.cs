@@ -74,7 +74,8 @@ internal sealed class PowerShellStrictAliasModule
            parameter.ParameterName.Equals(name, StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsInitializer(PowerShellTypedCompilationResult typed)
-        => typed.Methods is [{ IsModuleInitializer: true, GeneratedName: "OnImport", SourceName: "<script>" }];
+        => typed.Methods.Length == 1 &&
+           typed.Methods[0] is { IsModuleInitializer: true, GeneratedName: "OnImport", SourceName: "<script>" };
 
     internal PowerShellTypedCompilationResult Emit(ParsedSourceDocument document, string ns, string typeName)
     {

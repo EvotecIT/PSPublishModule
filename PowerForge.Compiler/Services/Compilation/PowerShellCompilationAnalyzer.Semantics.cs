@@ -33,10 +33,12 @@ public sealed partial class PowerShellCompilationAnalyzer
             static document => document.Path,
             document => PowerShellSourceSemanticValidator.Validate(document, semanticProfileId, capabilities, targetFramework),
             PowerShellCompilationPathSafety.PathComparer);
-        if (documents.Length == 1 && structural is [{ Units: [{ Kind: PowerShellCompilationUnitKind.Script } script] } filePlan] &&
+        if (documents.Length == 1 && structural.Length == 1 && structural[0].Units.Length == 1 &&
+            structural[0].Units[0] is { Kind: PowerShellCompilationUnitKind.Script } script &&
             sourceDiagnosticsByPath[documents[0].Path].Length == 0 &&
             PowerShellStrictAliasModule.Bind(documents[0], targetFramework, capabilities) is not null)
         {
+            var filePlan = structural[0];
             var initializer = new PowerShellCompilationUnitPlan(script.Name, script.Kind, script.StartLine,
                 typeof(void).FullName!, script.Parameters, Array.Empty<PowerShellCompilationDiagnostic>());
             return new[] { new PowerShellCompilationFilePlan(filePlan.FullPath, filePlan.RelativePath, new[] { initializer }, filePlan.Diagnostics) };

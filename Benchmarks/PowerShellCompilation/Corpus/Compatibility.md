@@ -32,10 +32,31 @@ The [current baseline](compatibility-baseline.win-x64.json) includes the nested 
 fix in [#1462](https://github.com/EvotecIT/PSPublishModule/pull/1462).
 PowerShellForGitHub 0.17.0 lists 32 scripts by filename in `NestedModules`.
 The original check missed them and accepted the empty root in Strict. The updated
-compiler blocks that selection, leaving **zero of 50 modules accepted in Strict**.
+compiler blocked that selection, leaving zero of 50 modules accepted in Strict.
 With [#1463](https://github.com/EvotecIT/PSPublishModule/pull/1463), the unchanged
-`check-ipv4-address.ps1` also passes Strict, bringing the script count to **9 of 100**.
-No previously accepted selection lost all its typed units.
+`check-ipv4-address.ps1` also passed Strict, bringing the script count to 9 of 100.
+
+### Strict results after formatting, guarded file reads and alias exports
+
+The [Windows baseline](compatibility-baseline.win-x64.json) now records **12 of 100
+scripts** and **1 of 50 modules** in Strict. All 13 have typed units. The Hybrid
+counts above are unchanged. No previously accepted selection lost all its typed units.
+
+| Unmodified input | What the compiler can prove | PowerShell 7.6.11 comparison |
+|---|---|---|
+| `Strings.ps1` | Each index in a composite format refers to a known scalar argument with a compatible specifier. | All 26 output lines matched. |
+| `get-sha256.ps1`, `get-sha512.ps1` | A leaf check guards the same path, and the script reads only the digest as text. | Both scripts matched output and exit status for a file, a missing path and a directory. |
+| `ThreadJob` 2.1.0 | A literal set of aliases is exported by the module and its manifest. | Two import, job and unload cycles matched the warning, alias identity, job result and cleanup. |
+
+`ThreadJob` is a compatibility wrapper. Its compiled initializer runs in the
+owning manifest's scope through a nested DLL and exports an alias to the declared
+`Microsoft.PowerShell.ThreadJob` dependency. The job engine remains external.
+This route targets .NET 10 binary modules and still requires PowerShell as the
+host. It delivers no script module or fallback script. Dynamic alias targets,
+conditional exports and wrappers that forward to bundled scripts remain outside
+this route.
+
+### Earlier execution probes
 
 The PowerShell 7.6.11 probes below built six artifacts. All six Hybrid cases
 matched the default host. All four Strict cases matched the UTF-8 reference.
