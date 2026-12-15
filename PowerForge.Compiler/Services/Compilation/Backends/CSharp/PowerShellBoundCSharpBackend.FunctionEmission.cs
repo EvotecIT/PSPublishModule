@@ -180,6 +180,7 @@ internal sealed partial class PowerShellBoundCSharpBackend
             },
             hostedRegionSiteCount: hostedRegionSiteCount,
             supportsBasicCommandQuerySurface: supportsBasicCommandQuerySurface,
+            supportsBasicSuccessSurface: function.RequiresPowerShellStreams && WritesOnlySuccess(function),
             moduleStateVariableNames: moduleStateVariableNames,
             moduleStateReadSiteCount: moduleStateReadSiteCount,
             writtenModuleStateVariableNames: writtenModuleStateVariableNames,
@@ -190,6 +191,9 @@ internal sealed partial class PowerShellBoundCSharpBackend
             outputTypeDeclarations: function.OutputTypeDeclarations)
         {
             NestedBodies = nestedBodies.ToArray(),
+            UsesStrictTruth = PowerShellLoweredTreeEnumerator.EnumerateExpressions(closureStatements)
+                .Any(static expression => expression is PowerShellLoweredClrInvocationExpression call &&
+                    call.DeclaringType == typeof(Generated.Runtime.PowerShellStrictTruth)),
             NativeSourceDocuments = _nativeSourceDocuments.Documents,
             UsesMessageWriters = _usesMessageWriters
         };

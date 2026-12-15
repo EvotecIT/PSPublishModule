@@ -579,6 +579,22 @@ internal static partial class PowerShellOperatorSemanticBinder
     private static PowerShellTypeFact Fact(Type type, string explanation)
         => new(type, PowerShellTypeFactProvenance.Inferred, explanation);
 
+    internal static PowerShellBoundExpression? BindClosedTruth(PowerShellBoundExpression operand)
+    {
+        var result = Fact(typeof(bool), "Closed PowerShell scalar or array truth conversion.");
+        if (operand is PowerShellBoundLiteralExpression { Value: null })
+            return new PowerShellBoundLiteralExpression(operand.Span, false, result, PowerShellValueState.Known);
+        var type = operand.Type.ClrType;
+        if (type.IsArray && type.GetArrayRank() == 1) type = type.GetElementType()!;
+        if (type != typeof(string) && type != typeof(bool) && type != typeof(double) &&
+            type != typeof(float) && type != typeof(decimal) && type != typeof(sbyte) && type != typeof(byte) &&
+            type != typeof(short) && type != typeof(ushort) && type != typeof(int) && type != typeof(uint) &&
+            type != typeof(long) && type != typeof(ulong)) return null;
+        return new PowerShellBoundClrInvocationExpression(operand.Span, typeof(Generated.Runtime.PowerShellStrictTruth),
+            nameof(Generated.Runtime.PowerShellStrictTruth.IsTrue), PowerShellClrInvocationKind.StaticMethod,
+            null, PowerShellClrReceiverBehavior.None, new[] { operand }, new[] { typeof(object) }, result);
+    }
+
     private static PowerShellBoundExpression? BindTruthiness(
         PowerShellBoundExpression expression,
         PowerShellCompilationCapability capabilities,
@@ -589,7 +605,7 @@ internal static partial class PowerShellOperatorSemanticBinder
     {
         if (expression.Type.ClrType == typeof(bool)) return expression;
         if (!capabilities.HasFlag(PowerShellCompilationCapability.PowerShellLanguageConversions))
-            return Reject(diagnostics, span, code, message);
+            return BindClosedTruth(expression) ?? Reject(diagnostics, span, code, message);
         return new PowerShellBoundConversionExpression(
             expression.Span,
             new PowerShellTypeFact(typeof(bool), PowerShellTypeFactProvenance.Inferred, "PowerShell-hosted truthiness selects one Boolean result."),

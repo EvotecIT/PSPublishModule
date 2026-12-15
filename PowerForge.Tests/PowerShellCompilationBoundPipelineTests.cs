@@ -675,7 +675,7 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
     }
 
     [Fact]
-    public void RuntimeFreeConditionsRejectPowerShellTruthiness()
+    public void RuntimeFreeConditionsCompileStringTruthiness()
     {
         var document = PowerShellSourceParser.Parse(
             "function Test-Value { param([string] $Value) if ($Value) { return $true }; return $false }",
@@ -683,8 +683,10 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
 
         var result = new PowerShellSemanticCompilationPipeline().Compile(new[] { document }, "net10.0");
 
-        Assert.Contains(result.Bound.Diagnostics, static diagnostic => diagnostic.Code == "PSB2301");
-        Assert.Empty(result.Emitted.Methods);
+        Assert.Empty(result.Bound.Diagnostics);
+        var source = Assert.Single(result.Emitted.Methods).Source;
+        Assert.Contains("PowerShellStrictTruth.IsTrue", source);
+        Assert.DoesNotContain("LanguagePrimitives", source);
     }
 
     [Fact]

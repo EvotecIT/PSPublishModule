@@ -155,7 +155,8 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
         var requiresModuleState = PowerShellModuleSessionStatePolicy.RequiresState(cmdlet.Method);
         if (requiresModuleState)
         {
-            builder.AppendLine("        using (global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext.EnterModule(this))");
+            var commonParameters = cmdlet.Method.IsAdvancedFunction ? "true" : "false";
+            builder.AppendLine($"        using (global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext.EnterModule(this, {commonParameters}))");
             builder.AppendLine("        {");
         }
         if (hasPipelineBinding && !cmdlet.Method.RequiresPowerShellStatementErrors)
@@ -165,7 +166,8 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
         if (cmdlet.Method.RequiresPowerShellStatementErrors)
         {
             arguments = arguments.Append("__statementErrors");
-            builder.AppendLine("        var __statementErrors = new global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext(this, " + PowerShellCSharpLiteral.QuoteString(cmdlet.Method.SourceName) + ");");
+            builder.AppendLine("        var __statementErrors = new global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext(this, " +
+                PowerShellCSharpLiteral.QuoteString(cmdlet.Method.SourceName) + ", " + (cmdlet.Method.IsAdvancedFunction ? "true" : "false") + ");");
             builder.AppendLine("        try");
             builder.AppendLine("        {");
             builder.AppendLine("        try");

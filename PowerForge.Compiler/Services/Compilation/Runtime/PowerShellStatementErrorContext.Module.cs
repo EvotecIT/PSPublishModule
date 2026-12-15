@@ -7,8 +7,9 @@ namespace PowerForge.Generated.Runtime
     public sealed partial class PowerShellStatementErrorContext
     {
         /// <summary>Runs a generated command clause in its module's native preference scope.</summary>
-        internal static IDisposable EnterModule(PSCmdlet cmdlet)
-            => new ModuleScope(cmdlet, PowerShellModuleSessionState.Resolve(cmdlet), createInvocationScope: true);
+        internal static IDisposable EnterModule(PSCmdlet cmdlet, bool bindCommonParameters = true)
+            => new ModuleScope(cmdlet, PowerShellModuleSessionState.Resolve(cmdlet), createInvocationScope: true,
+                bindCommonParameters: bindCommonParameters);
 
         /// <summary>Selects module state while PowerShell creates its own lasting lifecycle scopes.</summary>
         internal static IDisposable EnterModuleBinding(PSCmdlet cmdlet)
@@ -33,7 +34,7 @@ namespace PowerForge.Generated.Runtime
             private readonly object? _scope;
             private PSCmdlet? _cmdlet;
 
-            internal ModuleScope(PSCmdlet cmdlet, SessionState state, bool createInvocationScope)
+            internal ModuleScope(PSCmdlet cmdlet, SessionState state, bool createInvocationScope, bool bindCommonParameters = true)
             {
                 _contract = NativeContract.Shared;
                 _context = _contract.GetRequired(_contract.CmdletContext, cmdlet);
@@ -55,8 +56,8 @@ namespace PowerForge.Generated.Runtime
                     _contract.EngineSessionState.SetValue(_context, _state, null);
                     if (createInvocationScope)
                     {
-                        if (bindingFrame is not null) bindingFrame.CompleteInvocationBinding();
-                        else ApplyBoundPreferences(cmdlet);
+                        if (bindingFrame is not null) bindingFrame.CompleteInvocationBinding(bindCommonParameters);
+                        else if (bindCommonParameters) ApplyBoundPreferences(cmdlet);
                     }
                 }
                 catch
