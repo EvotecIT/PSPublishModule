@@ -3,6 +3,23 @@ namespace PowerForge.Tests;
 public sealed partial class PowerShellCompilationArtifactBuilderTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StrictFilePipeline_ReportsVanishedDirectoryOnlyForExplicitChildQuery(bool force)
+    {
+        using var fixture = ArtifactFixture.Create("'test'");
+        var root = Directory.CreateDirectory(Path.Combine(fixture.RootPath, "data"));
+        root.CreateSubdirectory("child");
+        var captured = Assert.Single(Generated.Runtime.PowerShellStrictFileSystemReader.ReadDirectories(root.FullName, force));
+        using var errors = new StringWriter();
+        Assert.True(Generated.Runtime.PowerShellStrictFileSystemReader.IsEmptyDirectoryCore(captured, force, errors));
+        Assert.Empty(errors.ToString());
+        captured.Delete();
+        Assert.True(Generated.Runtime.PowerShellStrictFileSystemReader.IsEmptyDirectoryCore(captured, force, errors));
+        Assert.Equal($"Get-ChildItem: Cannot find path '{captured.FullName}' because it does not exist.", errors.ToString().TrimEnd());
+    }
+
+    [Theory]
     [Trait("Category", "PowerShellCompilerGate")]
     [InlineData("-File | Where-Object Extension -eq '.txt' | Select-Object -ExpandProperty Name")]
     [InlineData("-Directory | Where-Object -Property Name -cne 'skip' | Select-Object -ExpandProperty FullName")]

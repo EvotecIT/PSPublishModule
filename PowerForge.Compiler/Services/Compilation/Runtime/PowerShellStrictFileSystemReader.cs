@@ -90,11 +90,14 @@ internal static class PowerShellStrictFileSystemReader
         => ReadItems(path, force).OfType<DirectoryInfo>();
 
     internal static bool IsEmptyDirectory(DirectoryInfo directory, bool force)
+        => IsEmptyDirectoryCore(directory, force, Console.Error);
+
+    internal static bool IsEmptyDirectoryCore(DirectoryInfo directory, bool force, System.IO.TextWriter errors)
     {
         // FullName is passed to -Path, so brackets retain their wildcard meaning.
         if (HasWildcard(directory.FullName))
-            return ResolveEntries(directory.FullName, literal: false, error => Console.Error.WriteLine(error.Message), force).Length == 0;
-        return ReadDirectory(directory, force).Length == 0;
+            return ResolveEntries(directory.FullName, literal: false, error => errors.WriteLine("Get-ChildItem: " + error.Message), force).Length == 0;
+        return ReadDirectory(directory, force, errors).Length == 0;
     }
 
     // Hidden filters the output, not the descent. A hidden file may be beneath
@@ -322,17 +325,23 @@ internal static class PowerShellStrictFileSystemReader
         => entries.Where(entry => (entry.Attributes & FileAttributes.Hidden) == 0)
             .OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
 
-    private static FileSystemInfo[] ReadDirectory(DirectoryInfo directory, bool includeHidden)
+    private static FileSystemInfo[] ReadDirectory(DirectoryInfo directory, bool includeHidden, System.IO.TextWriter? queryErrors = null)
     {
         try
         {
             var entries = directory.GetFileSystemInfos();
             return includeHidden ? entries.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase).ToArray() : Visible(entries);
         }
-        catch (DirectoryNotFoundException) { return Array.Empty<FileSystemInfo>(); }
+        catch (DirectoryNotFoundException)
+        {
+            // Only a new explicit query reports a missing path. Recursive descent
+            // may silently skip a child that vanished after its parent was read.
+            queryErrors?.WriteLine($"Get-ChildItem: Cannot find path '{directory.FullName}' because it does not exist.");
+            return Array.Empty<FileSystemInfo>();
+        }
         catch (UnauthorizedAccessException error)
         {
-            Console.Error.WriteLine("Get-ChildItem: " + error.Message);
+            (queryErrors ?? Console.Error).WriteLine("Get-ChildItem: " + error.Message);
             return Array.Empty<FileSystemInfo>();
         }
     }
