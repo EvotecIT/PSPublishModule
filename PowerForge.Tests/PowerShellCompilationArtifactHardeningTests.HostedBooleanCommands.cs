@@ -53,9 +53,18 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
                 }
             }
             """);
+        var (source, artifact) = BuildRecordModule(fixture, framework, "ConvertFrom-Text");
+        foreach (var path in new[] { source, artifact })
+        {
+            VerifyRecordInvocation(path, host);
+        }
+    }
+
+    private static (string Source, string Artifact) BuildRecordModule(ArtifactFixture fixture, string framework, string function)
+    {
         var source = Path.ChangeExtension(fixture.ScriptPath, ".psd1");
         File.WriteAllText(source, $$"""
-            @{ RootModule = '{{Path.GetFileName(fixture.ScriptPath)}}'; ModuleVersion = '1.0.0'; FunctionsToExport = 'ConvertFrom-Text' }
+            @{ RootModule = '{{Path.GetFileName(fixture.ScriptPath)}}'; ModuleVersion = '1.0.0'; FunctionsToExport = '{{function}}' }
             """);
         var compiler = new PowerShellCompiler();
         var request = new PowerShellCompilationRequest(source)
@@ -67,56 +76,90 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
         var result = compiler.BuildReviewed(compiler.Prepare(request), check.ProposedReview!);
         Assert.True(result.Succeeded, result.Error + result.BuildOutput);
         Assert.False(result.Manifest!.UsesPowerShellRuntimeFallback);
-        foreach (var path in new[] { source, result.ArtifactPath! })
+        return (source, result.ArtifactPath!);
+    }
+
+    private static void VerifyRecordInvocation(string path, string host)
+    {
+        var run = Run(host, "-NoProfile", "-NonInteractive", "-Command", $$"""
+            $module = Import-Module '{{path.Replace("'", "''")}}' -ErrorAction Stop -PassThru
+            $Error.Clear()
+            @(
+                & $module {
+                    $Text = 'outside'
+                    $trace = [Collections.Generic.List[string]]::new()
+                    $items = foreach ($encoded in 'YQ==','Yg==','Yw==') {
+                        $item = [pscustomobject]@{Trace=$trace; Encoded=$encoded}
+                        $item | Add-Member ScriptMethod ToString {
+                            $priorBytes = Get-Variable bytes -Scope 1 -ValueOnly -EA Ignore
+                            $this.Trace.Add('prior=' + $Text + ':' + (Get-Variable Marker -Scope 1 -ValueOnly -EA Ignore) + ':' + ($priorBytes -join ','))
+                            Set-Variable Marker -Scope 1 -Value $this.Encoded
+                            $this.Encoded
+                        } -Force
+                        $item
+                    }
+                    @('ZA==') + $items | ConvertFrom-Text
+                    $trace
+                    $trace.Clear()
+                    $items = foreach ($encoded in 'YQ==','!','!') {
+                        $item = [pscustomobject]@{Trace=$trace; Encoded=$encoded}
+                        $item | Add-Member ScriptMethod ToString {
+                            $this.Trace.Add([string](Get-Variable ErrorActionPreference -Scope 1 -ValueOnly))
+                            if ($this.Encoded -eq '!') {
+                                Set-Variable ErrorActionPreference -Scope 1 -Value ([System.Management.Automation.ActionPreference]::Continue)
+                                Set-Variable bytes -Scope 1 -Value ([object[]]@(65))
+                            } else {
+                                Set-Variable bytes -Scope 1 -Value ([object[]]@('invalid'))
+                            }
+                            $this.Encoded
+                        } -Force
+                        $item
+                    }
+                    $items | ConvertFrom-Text -EA Stop 2>$null
+                    $trace
+                }
+                $Error.Clear()
+                'YWJj','!','ZGVm' | ConvertFrom-Text -EA SilentlyContinue
+                $Error.Count
+                $Error.Clear()
+                '!' | ConvertFrom-Text -EA SilentlyContinue
+                $Error.Count
+                try { '!' | ConvertFrom-Text -EA Stop } catch { 'caught' }
+            ) -join '|'
+            """);
+        Assert.True(run.ExitCode == 0, run.StandardError);
+        Assert.Equal("d|a|b|c|prior=::100|prior=:YQ==:97|prior=:Yg==:98|a|A|A|Stop|Stop|Continue|abc|abc|def|1|2|caught", run.StandardOutput.Trim());
+    }
+
+    [Theory]
+    [Trait("Category", "PowerShellCompilerGate")]
+    [MemberData(nameof(PowerShellCompilationArtifactBuilderTests.StatementErrorHosts), MemberType = typeof(PowerShellCompilationArtifactBuilderTests))]
+    public void BinaryProcessRecord_BareOutputKeepsCallbackValueTypes(string framework, string host)
+    {
+        using var fixture = ArtifactFixture.Create("""
+            function ConvertFrom-Raw {
+                [CmdletBinding()]
+                param([Parameter(ValueFromPipeline, Mandatory)][string]$Text)
+                process { $bytes = [Convert]::FromBase64String($Text); $bytes }
+            }
+            """, ".psm1");
+        var (source, artifact) = BuildRecordModule(fixture, framework, "ConvertFrom-Raw");
+        foreach (var path in new[] { source, artifact })
         {
             var run = Run(host, "-NoProfile", "-NonInteractive", "-Command", $$"""
                 $module = Import-Module '{{path.Replace("'", "''")}}' -ErrorAction Stop -PassThru
-                $Error.Clear()
-                @(
-                    & $module {
-                        $Text = 'outside'
-                        $trace = [Collections.Generic.List[string]]::new()
-                        $items = foreach ($encoded in 'YQ==','Yg==','Yw==') {
-                            $item = [pscustomobject]@{Trace=$trace; Encoded=$encoded}
-                            $item | Add-Member ScriptMethod ToString {
-                                $priorBytes = Get-Variable bytes -Scope 1 -ValueOnly -EA Ignore
-                                $this.Trace.Add('prior=' + $Text + ':' + (Get-Variable Marker -Scope 1 -ValueOnly -EA Ignore) + ':' + ($priorBytes -join ','))
-                                Set-Variable Marker -Scope 1 -Value $this.Encoded
-                                $this.Encoded
-                            } -Force
-                            $item
-                        }
-                        @('ZA==') + $items | ConvertFrom-Text
-                        $trace
-                        $trace.Clear()
-                        $items = foreach ($encoded in 'YQ==','!','!') {
-                            $item = [pscustomobject]@{Trace=$trace; Encoded=$encoded}
-                            $item | Add-Member ScriptMethod ToString {
-                                $this.Trace.Add([string](Get-Variable ErrorActionPreference -Scope 1 -ValueOnly))
-                                if ($this.Encoded -eq '!') {
-                                    Set-Variable ErrorActionPreference -Scope 1 -Value ([System.Management.Automation.ActionPreference]::Continue)
-                                    Set-Variable bytes -Scope 1 -Value ([object[]]@(65))
-                                } else {
-                                    Set-Variable bytes -Scope 1 -Value ([object[]]@('invalid'))
-                                }
-                                $this.Encoded
-                            } -Force
-                            $item
-                        }
-                        $items | ConvertFrom-Text -EA Stop 2>$null
-                        $trace
-                    }
-                    $Error.Clear()
-                    'YWJj','!','ZGVm' | ConvertFrom-Text -EA SilentlyContinue
-                    $Error.Count
-                    $Error.Clear()
-                    '!' | ConvertFrom-Text -EA SilentlyContinue
-                    $Error.Count
-                    try { '!' | ConvertFrom-Text -EA Stop } catch { 'caught' }
-                ) -join '|'
+                & $module {
+                    $item = [pscustomobject]@{}
+                    $item | Add-Member ScriptMethod ToString {
+                        Set-Variable bytes -Scope 1 -Value ([object[]]@(65,'raw'))
+                        '!'
+                    } -Force
+                    ('YQ==',$item,'Yg==' | ConvertFrom-Raw -EA SilentlyContinue |
+                        ForEach-Object { $_.GetType().Name + '=' + $_ }) -join '|'
+                }
                 """);
             Assert.True(run.ExitCode == 0, run.StandardError);
-            Assert.Equal("d|a|b|c|prior=::100|prior=:YQ==:97|prior=:Yg==:98|a|A|A|Stop|Stop|Continue|abc|abc|def|1|2|caught", run.StandardOutput.Trim());
+            Assert.Equal("Byte=97|Int32=65|String=raw|Byte=98", run.StandardOutput.Trim());
         }
     }
 

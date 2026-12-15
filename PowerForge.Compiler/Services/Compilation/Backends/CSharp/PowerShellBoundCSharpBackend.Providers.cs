@@ -55,8 +55,14 @@ internal sealed partial class PowerShellBoundCSharpBackend
             }
             if (stream.UsesCommandHostEnumeration)
             {
+                // A bare success-stream write has no CLR target type. Keep the
+                // actual object from the invocation, including callback edits.
+                var output = _sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true } &&
+                    stream.Message is PowerShellLoweredVariableExpression { Symbol.Kind: PowerShellSymbolKind.Local } variable
+                    ? "__statementErrors.ReadRecordLocal<object>(" + PowerShellCSharpLiteral.QuoteString(variable.Symbol.Name) + ")"
+                    : EmitExpression(stream.Message);
                 builder.Append(prefix).Append("__statementErrors.WriteOutput((object?)")
-                    .Append(EmitExpression(stream.Message)).Append(", ").Append(successSink).Append(", ")
+                    .Append(output).Append(", ").Append(successSink).Append(", ")
                     .Append(EmitSourceExtentArguments(stream.Message.Span)).AppendLine(");");
                 return;
             }

@@ -140,7 +140,7 @@ internal static class PowerShellStrictFileSystemReader
 
     internal static bool HasWildcard(string path) => path.IndexOfAny(new[] { '*', '?', '[', '`' }) >= 0;
 
-    internal static string GetFullPath(string path)
+    internal static string StripFileSystemProvider(string path)
     {
         const string qualifiedProvider = "Microsoft.PowerShell.Core\\FileSystem::";
         const string provider = "FileSystem::";
@@ -148,6 +148,12 @@ internal static class PowerShellStrictFileSystemReader
             path = path.Substring(qualifiedProvider.Length);
         else if (path.StartsWith(provider, StringComparison.OrdinalIgnoreCase))
             path = path.Substring(provider.Length);
+        return path;
+    }
+
+    internal static string GetFullPath(string path)
+    {
+        path = StripFileSystemProvider(path);
         if (path == "~" || path.Length > 1 && path[0] == '~' && (path[1] == '/' || path[1] == '\\'))
         {
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

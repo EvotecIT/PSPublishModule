@@ -36,6 +36,7 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
     public void StrictPathExistenceMatchesBothPinnedHosts()
     {
         CompareStrictStreamingCases(
+            ("ProviderPrefix", $"Test-Path -LiteralPath 'FileSystem::{new string('a', 245)}'"),
             ("Directory", "Test-Path -LiteralPath '.' -PathType Container"),
             ("Either", "Test-Path '.'"),
             ("Missing", "Test-Path -Path 'missing-proof-5e1e2aa5' -PathType Any"));
