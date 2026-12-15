@@ -1,14 +1,19 @@
-#requires -Version 7.6
+#requires -Version 5.1
 # Run in a fresh pwsh process. Check one authored declaration at a time,
 # without importing a package or evaluating its loader or function body.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $CliAssemblyPath,
     [Parameter(Mandatory)] [string] $WorkspacePath,
-    [Parameter(Mandatory)] [string] $PayloadCachePath
+    [Parameter(Mandatory)] [string] $PayloadCachePath,
+    [Parameter(DontShow)] [switch] $CompatibilityWorker
 )
 
 $ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSVersion -lt [version]'7.6') {
+    & (Join-Path $PSScriptRoot 'Start-CompatibilityWorker.ps1') -EntryPoint $PSCommandPath -Parameters $PSBoundParameters
+    return
+}
 . (Join-Path $PSScriptRoot 'Corpus.Runner.Common.ps1')
 . (Join-Path $PSScriptRoot 'Corpus.Assessment.Acquisition.ps1')
 . (Join-Path $PSScriptRoot 'Corpus.Compatibility.ps1')

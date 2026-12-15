@@ -1,14 +1,19 @@
-#requires -Version 7.6
+#requires -Version 5.1
 # Separate from the fixed compatibility packet. Build only, never import.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $CliAssemblyPath,
     [Parameter(Mandatory)] [string] $WorkspacePath,
     [string] $PayloadCachePath,
-    [switch] $Offline
+    [switch] $Offline,
+    [Parameter(DontShow)] [switch] $CompatibilityWorker
 )
 
 $ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSVersion -lt [version]'7.6') {
+    & (Join-Path $PSScriptRoot 'Start-CompatibilityWorker.ps1') -EntryPoint $PSCommandPath -Parameters $PSBoundParameters
+    return
+}
 . (Join-Path $PSScriptRoot 'Corpus.Runner.Common.ps1')
 $cli = (Resolve-Path -LiteralPath $CliAssemblyPath).Path
 if (!$PayloadCachePath) { $PayloadCachePath = Join-Path $WorkspacePath 'payloads' }

@@ -179,8 +179,9 @@ The compiler hash identifies the earlier build and can change between runs.
 ## Check individual functions and additional Gallery packages
 
 The following optional checks use the same `$corpus`, `$workspace` and `$options`
-as above. Run the first in a fresh PowerShell 7.6 process after filling the
-compatibility cache. It loads the compiler from the CLI directory in process.
+as above. Older hosts use the same PowerShell 7.6 worker as the compatibility
+runner. After filling the compatibility cache, start a fresh session for the
+first check. It loads the compiler from the CLI directory in process.
 
 ```powershell
 & "$corpus/Measure-CompatibilityFunctions.ps1" @options -PayloadCachePath "$workspace/payloads"
