@@ -9,7 +9,7 @@ internal sealed partial class PowerShellSemanticBinder
     private sealed record StrictPipelineStage(CommandAst Command, NamedBlockAst? Predicate = null, StrictPipelineMap? Map = null,
         StrictLengthFilter? LengthFilter = null, StrictSort? Sort = null, bool MeasureSum = false,
         string? ExpandProperty = null, string[]? ProjectProperties = null, int? First = null,
-        PowerShellLocalCallSignature? Lifecycle = null);
+        PowerShellLocalCallSignature? Lifecycle = null, StrictTextFilter? TextFilter = null);
 
     private sealed record StrictPipelineMap(StatementAst Result, StatementAst? Counter = null, bool CounterAfterResult = false);
 
@@ -140,14 +140,19 @@ internal sealed partial class PowerShellSemanticBinder
         }
         else if (pipeline.PipelineElements[0] is CommandAst command &&
                  PowerShellStrictFilePipelinePolicy.TryGetSource(command, _commandResolver.Resolve(command, localFunctionNames, capabilities),
-                     out var authoredPath, out var filesOnly))
+                     out var authoredPath, out var kind))
         {
             var path = BindExpression(document, authoredPath, symbols, functions, diagnostics, typeof(string), targetFramework, capabilities);
             if (path is null) return true;
             if (path.Type.ClrType != typeof(string))
                 return RejectStrictPipeline(diagnostics, path.Span, "requires a string filesystem path");
-            element = filesOnly ? typeof(FileInfo) : typeof(FileSystemInfo);
-            var method = filesOnly ? nameof(PowerShellStrictFileSystemReader.ReadFiles) : nameof(PowerShellStrictFileSystemReader.ReadItems);
+            (element, var method) = kind switch
+            {
+                StrictChildItemKind.Files => (typeof(FileInfo), nameof(PowerShellStrictFileSystemReader.ReadFiles)),
+                StrictChildItemKind.Directories => (typeof(DirectoryInfo), nameof(PowerShellStrictFileSystemReader.ReadDirectories)),
+                StrictChildItemKind.Hidden => (typeof(FileSystemInfo), nameof(PowerShellStrictFileSystemReader.ReadHidden)),
+                _ => (typeof(FileSystemInfo), nameof(PowerShellStrictFileSystemReader.ReadItems))
+            };
             input = new PowerShellBoundClrInvocationExpression(PowerShellSourceParser.GetSpan(document, command.Extent),
                 typeof(PowerShellStrictFileSystemReader), method, PowerShellClrInvocationKind.StaticMethod, null,
                 PowerShellClrReceiverBehavior.None, new[] { path }, new[] { typeof(string) },
@@ -260,6 +265,15 @@ internal sealed partial class PowerShellSemanticBinder
                 {
                     if (current.Type.ClrType != typeof(string)) return null;
                     GuardFollowingStages(stageSpan, BindLengthComparison(current, stageSpan, length));
+                }
+                else if (stage.TextFilter is { } text)
+                {
+                    if (BindStrictPipelineProperty(current, stageSpan, text.Property) is not { } member ||
+                        member.Type.ClrType != typeof(string)) return null;
+                    var literal = new PowerShellBoundLiteralExpression(stageSpan, text.Value,
+                        StrictPipelineType(typeof(string)), PowerShellValueState.Known);
+                    GuardFollowingStages(stageSpan, new PowerShellBoundBinaryExpression(stageSpan, text.Operator,
+                        member, literal, StrictPipelineType(typeof(bool))));
                 }
                 else if (stage.Predicate is { } predicate)
                 {
@@ -482,11 +496,15 @@ internal sealed partial class PowerShellSemanticBinder
         // same scalar shape on both pinned hosts. Other properties can be
         // adapted, invoke user code or report a nonterminating error per record.
         var type = record.Type.ClrType;
-        if (type == typeof(FileSystemInfo) || type == typeof(FileInfo))
+        if (type == typeof(FileSystemInfo) || type == typeof(FileInfo) || type == typeof(DirectoryInfo))
         {
-            var fileProperty = property.Equals(nameof(FileSystemInfo.FullName), StringComparison.OrdinalIgnoreCase)
-                ? nameof(FileSystemInfo.FullName)
-                : property.Equals(nameof(FileSystemInfo.Name), StringComparison.OrdinalIgnoreCase) ? nameof(FileSystemInfo.Name) : null;
+            var fileProperty = property.ToUpperInvariant() switch
+            {
+                "FULLNAME" => nameof(FileSystemInfo.FullName),
+                "NAME" => nameof(FileSystemInfo.Name),
+                "EXTENSION" => nameof(FileSystemInfo.Extension),
+                _ => null
+            };
             return fileProperty is null ? null : new PowerShellBoundClrMemberExpression(span, type, fileProperty, false,
                 record, PowerShellClrReceiverBehavior.None, StrictPipelineType(typeof(string)));
         }
@@ -511,7 +529,8 @@ internal sealed partial class PowerShellSemanticBinder
     private static PowerShellBoundExpression? BindStrictProjectionRecord(
         PowerShellBoundVariableExpression record, SourceSpan span, string[] properties)
     {
-        if (record.Type.ClrType != typeof(FileSystemInfo) && record.Type.ClrType != typeof(FileInfo)) return null;
+        if (record.Type.ClrType != typeof(FileSystemInfo) && record.Type.ClrType != typeof(FileInfo) &&
+            record.Type.ClrType != typeof(DirectoryInfo)) return null;
         var values = new List<PowerShellBoundExpression>(properties.Length);
         var names = new List<PowerShellBoundExpression>(properties.Length);
         foreach (var property in properties)
@@ -569,6 +588,9 @@ internal sealed partial class PowerShellSemanticBinder
                         continue;
                     case "powerforge.command.filtering.where-object" when DescribeLengthFilter(command) is { } filter:
                         discovered.Add(new(command, LengthFilter: filter));
+                        continue;
+                    case "powerforge.command.filtering.where-object" when DescribeTextFilter(command) is { } text:
+                        discovered.Add(new(command, TextFilter: text));
                         continue;
                     case "powerforge.command.measurement.measure-object" when index == 1 &&
                         IsExpandedSum(pipeline, command, localFunctionNames):

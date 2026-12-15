@@ -38,6 +38,27 @@ internal sealed partial class PowerShellSemanticBinder
             ? PowerShellBoundBinaryOperator.LogicalOr : PowerShellBoundBinaryOperator.LogicalAnd, guard, comparison, boolean);
     }
 
+    private sealed record StrictTextFilter(string Property, PowerShellBoundBinaryOperator Operator, string Value);
+
+    private static StrictTextFilter? DescribeTextFilter(CommandAst command)
+    {
+        var args = command.CommandElements;
+        var index = args.Count == 5 && args[1] is CommandParameterAst { Argument: null } parameter &&
+            parameter.ParameterName.Equals("Property", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+        if (args.Count != index + 3 || args[index] is not StringConstantExpressionAst property ||
+            args[index + 1] is not CommandParameterAst { Argument: null } comparison ||
+            args[index + 2] is not StringConstantExpressionAst value) return null;
+        PowerShellBoundBinaryOperator? operation = comparison.ParameterName.ToLowerInvariant() switch
+        {
+            "eq" => PowerShellBoundBinaryOperator.EqualIgnoreCase,
+            "ne" => PowerShellBoundBinaryOperator.NotEqualIgnoreCase,
+            "ceq" => PowerShellBoundBinaryOperator.EqualCaseSensitive,
+            "cne" => PowerShellBoundBinaryOperator.NotEqualCaseSensitive,
+            _ => null
+        };
+        return operation.HasValue ? new(property.Value, operation.Value, value.Value) : null;
+    }
+
     private static StrictLengthFilter? DescribeLengthFilter(CommandAst command)
     {
         var elements = command.CommandElements;
