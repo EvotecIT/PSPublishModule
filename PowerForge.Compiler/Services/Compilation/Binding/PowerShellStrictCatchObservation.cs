@@ -78,7 +78,14 @@ internal static class PowerShellStrictCatchObservation
         foreach (var operation in body.FindAll(static node => node is ThrowStatementAst or CommandAst or InvokeMemberExpressionAst,
                      searchNestedScriptBlocks: false))
         {
-            if (operation is ThrowStatementAst) return false;
+            if (operation is ThrowStatementAst thrown)
+            {
+                if (thrown.Pipeline is not PipelineAst pipeline ||
+                    pipeline.GetPureExpression() is not (StringConstantExpressionAst or ExpandableStringExpressionAst))
+                    return false;
+                found = true;
+                continue;
+            }
             if (operation is InvokeMemberExpressionAst invocation)
             {
                 if (invocation is not { Static: true, Expression: TypeExpressionAst timer, Arguments: null or { Count: 0 },
@@ -90,6 +97,8 @@ internal static class PowerShellStrictCatchObservation
             }
             var command = (CommandAst)operation;
             if (IsConsoleCommand(command, names) && PowerShellRuntimeStateCommandSemanticBinder.TryGetConsoleErrorRoute(command, out _) ||
+                PowerShellStrictFileCommandPolicy.TryGetLeafTest(command, names, out _, out _) ||
+                PowerShellStrictFileCommandPolicy.TryGetFileHash(command, names, out _, out _, out _) ||
                 PowerShellStrictCsvPolicy.TryGetRead(command, names, out _, out _, out _) ||
                 PowerShellStrictFileCommandPolicy.TryGetResolvePath(command, names, out _, out _))
             {

@@ -199,6 +199,7 @@ internal static class PowerShellTypedExecutableCompiler
             .OfType<PowerShellLoweredClrInvocationExpression>()
             .Select(static invocation => invocation.DeclaringType)
             .Where(static type => type == typeof(Generated.Runtime.PowerShellStrictFileSystemReader) ||
+                type == typeof(Generated.Runtime.PowerShellScriptCommandError) ||
                 type == typeof(Generated.Runtime.PowerShellStrictCsvReader) ||
                 type == typeof(Generated.Runtime.PowerShellStrictRecord) ||
                 type == typeof(Generated.Runtime.PowerShellStrictPipelineOperations) ||
@@ -210,7 +211,8 @@ internal static class PowerShellTypedExecutableCompiler
                 function.Parameters.Any(static parameter => PowerShellTypedLowerer.IsStrictStageType(parameter.ClrType))) &&
             !runtimeSources.Contains(nameof(Generated.Runtime.PowerShellStrictPipelineComposition), StringComparer.Ordinal))
             runtimeSources = runtimeSources.Append(nameof(Generated.Runtime.PowerShellStrictPipelineComposition)).ToArray();
-        if (expressions.OfType<PowerShellLoweredRuntimeStateExpression>().Any(static expression =>
+        if (!runtimeSources.Contains(nameof(Generated.Runtime.PowerShellScriptCommandError)) &&
+            expressions.OfType<PowerShellLoweredRuntimeStateExpression>().Any(static expression =>
                 expression.Kind == PowerShellRuntimeStateIntrinsicKind.CaughtCommandErrorLine))
             runtimeSources = runtimeSources.Append(nameof(Generated.Runtime.PowerShellScriptCommandError)).ToArray();
         return new PowerShellTypedExecutableCompilation(

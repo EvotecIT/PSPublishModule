@@ -2,7 +2,7 @@ using System.Management.Automation.Language;
 
 namespace PowerForge;
 
-internal static class PowerShellStrictFileCommandPolicy
+internal static partial class PowerShellStrictFileCommandPolicy
 {
     internal static bool TryGetRawContent(CommandAst command, ISet<string>? localFunctions, out ExpressionAst operand)
     {

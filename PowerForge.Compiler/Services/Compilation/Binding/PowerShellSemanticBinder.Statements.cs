@@ -380,6 +380,17 @@ internal sealed partial class PowerShellSemanticBinder
             }
             var expression = BindExpression(document, throwStatement.Pipeline, symbols, functions, diagnostics, targetFramework: targetFramework, capabilities: capabilities);
             if (expression is null) return null;
+            if (capabilities == PowerShellCompilationCapabilities.TypedExecutable && expression.Type.ClrType == typeof(string) &&
+                PowerShellStrictCatchObservation.HasContainingUntypedCatch(throwStatement))
+            {
+                var span = PowerShellSourceParser.GetSpan(document, statement.Extent);
+                var line = new PowerShellBoundLiteralExpression(span, PowerShellStrictCatchObservation.GetAuthoredLine(document, statement.Extent),
+                    LiteralType(typeof(int), "Source line of the throw statement."), PowerShellValueState.Known);
+                expression = new PowerShellBoundClrInvocationExpression(span, typeof(Generated.Runtime.PowerShellScriptCommandError),
+                    nameof(Generated.Runtime.PowerShellScriptCommandError.FromMessage), PowerShellClrInvocationKind.StaticMethod,
+                    null, PowerShellClrReceiverBehavior.None, new[] { expression, line }, new[] { typeof(string), typeof(int) },
+                    StrictPipelineType(typeof(Exception)));
+            }
             if (!typeof(Exception).IsAssignableFrom(expression.Type.ClrType) &&
                 !capabilities.HasFlag(PowerShellCompilationCapability.NativeFunctionBinding))
             {

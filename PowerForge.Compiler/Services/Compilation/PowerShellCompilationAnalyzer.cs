@@ -330,6 +330,8 @@ public sealed partial class PowerShellCompilationAnalyzer
                         (PowerShellStrictFilePipelinePolicy.TryGetSource(command, semanticResolution, out _, out _) ||
                          PowerShellStrictRecordPolicy.TryDescribe(command, localFunctionNames ?? Enumerable.Empty<string>(), out _) ||
                          PowerShellStrictCsvPolicy.TryGetRead(command, localFunctionNames, out _, out _, out _) ||
+                         PowerShellStrictFileCommandPolicy.TryGetLeafTest(command, localFunctionNames, out _, out _) ||
+                         PowerShellStrictFileCommandPolicy.TryGetFileHash(command, localFunctionNames, out _, out _, out _) ||
                          PowerShellStrictFileCommandPolicy.TryGetRawContent(command, localFunctionNames, out _) ||
                          PowerShellStrictFileCommandPolicy.TryGetResolvePath(command, localFunctionNames, out _, out _) ||
                          PowerShellStrictFileCommandPolicy.TryGetProgress(command, localFunctionNames, out _, out _)))
