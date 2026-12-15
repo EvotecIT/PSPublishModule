@@ -19,12 +19,16 @@ internal static class PowerForgeWixInstallerRememberedSettingsEmitter
 
     internal sealed class RememberedSetting
     {
-        internal RememberedSetting(string propertyName, string valueName, string? defaultValue)
+        internal RememberedSetting(string propertyName, string valueName, string? defaultValue, bool isInstallFolder = false)
         {
             PropertyName = propertyName;
             ValueName = valueName;
             DefaultValue = defaultValue;
+            IsInstallFolder = isInstallFolder;
         }
+
+        /// <summary>True for the install folder, which is restored in both sequences.</summary>
+        internal bool IsInstallFolder { get; }
 
         internal string PropertyName { get; }
 
@@ -43,7 +47,7 @@ internal static class PowerForgeWixInstallerRememberedSettingsEmitter
     {
         var settings = new List<RememberedSetting>();
         if (RemembersInstallFolderAutomatically(definition))
-            settings.Add(new RememberedSetting(definition.InstallDirectoryId, InstallFolderValueName, defaultValue: null));
+            settings.Add(new RememberedSetting(definition.InstallDirectoryId, InstallFolderValueName, defaultValue: null, isInstallFolder: true));
 
         foreach (var input in definition.Inputs.Where(input => input.Remember))
         {
@@ -103,9 +107,11 @@ internal static class PowerForgeWixInstallerRememberedSettingsEmitter
                 new XAttribute("Id", setting.PropertyName),
                 new XAttribute("Value", "[" + setting.SavedPropertyName + "]"),
                 new XAttribute("After", "AppSearch"),
-                // "first" runs it in the UI sequence, or in the execute sequence only for a silent install, so a value
-                // the user cleared in the dialogs is not restored afterwards.
-                new XAttribute("Sequence", "first"),
+                // Inputs use "first" (the UI sequence, or the execute sequence only for a silent install), so a value
+                // the user cleared in the dialogs is not restored afterwards. The install folder runs in both: a
+                // mixed-case directory ID is a private property that does not reach the elevated execute sequence,
+                // and the folder always has a value, so the execute-side copy never undoes a change made in the UI.
+                new XAttribute("Sequence", setting.IsInstallFolder ? "both" : "first"),
                 new XAttribute("Condition", setting.SavedPropertyName + " AND NOT " + setting.PropertyName));
 
             if (setting.DefaultValue is not null)

@@ -38,18 +38,20 @@ public sealed class PowerForgeInstallerRememberedSettingsEmitTests
         // Search and secure properties must be uppercase, even when the directory ID is not.
         var saved = Assert.Single(doc.Descendants(Wix + "Property"), e => (string?)e.Attribute("Id") == "APPLICATIONFOLDER_SAVED");
         Assert.NotNull(saved.Element(Wix + "RegistrySearch"));
+        // The folder is a private property, so it is restored again in the elevated execute sequence.
         Assert.Single(doc.Descendants(Wix + "SetProperty"), e =>
             (string?)e.Attribute("Id") == "ApplicationFolder" &&
-            (string?)e.Attribute("Value") == "[APPLICATIONFOLDER_SAVED]");
+            (string?)e.Attribute("Value") == "[APPLICATIONFOLDER_SAVED]" &&
+            (string?)e.Attribute("Sequence") == "both");
 
         // SetProperty formats its value, so the literal brackets of the default must be escaped.
         Assert.Single(doc.Descendants(Wix + "SetProperty"), e =>
             (string?)e.Attribute("Id") == "ARCHIVE_DIR" &&
             (string?)e.Attribute("Value") == @"C:\Data\[\[]archive[\]]");
 
-        // Running these only before the dialogs keeps a value the user cleared from being restored.
+        // Inputs are set only before the dialogs, so a value the user cleared is not restored.
         Assert.All(
-            doc.Descendants(Wix + "SetProperty").Where(e => ((string?)e.Attribute("Action"))?.StartsWith("PowerForge", System.StringComparison.Ordinal) == true),
+            doc.Descendants(Wix + "SetProperty").Where(e => (string?)e.Attribute("Id") == "ARCHIVE_DIR"),
             e => Assert.Equal("first", (string?)e.Attribute("Sequence")));
     }
 }
