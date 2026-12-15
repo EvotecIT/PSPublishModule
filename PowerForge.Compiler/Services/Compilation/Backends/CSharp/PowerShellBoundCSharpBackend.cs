@@ -83,11 +83,7 @@ internal sealed partial class PowerShellBoundCSharpBackend
                 return;
             case PowerShellLoweredLocalDeclarationStatement declaration:
                 builder.Append(prefix).Append(PowerShellCSharpSymbolRenderer.TypeName(declaration.ClrType)).Append(' ')
-                    .Append(PowerShellCSharpSymbolRenderer.Identifier(declaration.Symbol.Name));
-                if (_sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true })
-                    builder.Append(" = __statementErrors.ReadRecordLocal<").Append(PowerShellCSharpSymbolRenderer.TypeName(declaration.ClrType))
-                        .Append(">(").Append(PowerShellCSharpLiteral.QuoteString(declaration.Symbol.Name)).AppendLine(");");
-                else builder.AppendLine(" = default!;");
+                    .Append(PowerShellCSharpSymbolRenderer.Identifier(declaration.Symbol.Name)).AppendLine(" = default!;");
                 return;
             case PowerShellLoweredAssignmentStatement assignment:
                 builder.Append(prefix);
@@ -320,6 +316,12 @@ internal sealed partial class PowerShellBoundCSharpBackend
             PowerShellLoweredTransportedScriptBlockExpression block => "__nativeFunction.CreateTransportedScriptBlock(" +
                 _nativeSourceDocuments.Reference(block.SourceDocument) + ", " + block.Span.StartOffset + ", " + block.Span.EndOffset + ")",
             PowerShellLoweredNativeLifecycleExpression lifecycle => "(__nativeFunction.LifecycleClause == " + lifecycle.Clause.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")",
+            // Convert callback-written values only at the consuming statement.
+            // A successful assignment can overwrite an incompatible prior value.
+            PowerShellLoweredVariableExpression variable when variable.Symbol.Kind == PowerShellSymbolKind.Local &&
+                _sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true } =>
+                "__statementErrors.ReadRecordLocal<" + PowerShellCSharpSymbolRenderer.TypeName(variable.ClrType) +
+                ">(" + PowerShellCSharpLiteral.QuoteString(variable.Symbol.Name) + ")",
             PowerShellLoweredVariableExpression variable => RenderStorage(variable.Symbol),
             PowerShellLoweredConstantBooleanDelegateExpression booleanDelegate => EmitConstantBooleanDelegate(booleanDelegate),
             PowerShellLoweredRuntimeStateExpression runtime => EmitRuntimeState(runtime),

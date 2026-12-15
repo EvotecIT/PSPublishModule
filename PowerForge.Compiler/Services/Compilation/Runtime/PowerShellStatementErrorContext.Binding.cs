@@ -13,8 +13,12 @@ namespace PowerForge.Generated.Runtime
 
         internal static void PrepareStringPipeline(PSCmdlet command, string name)
         {
-            if (!command.MyInvocation.BoundParameters.ContainsKey(name))
-                PipelineStrings.Add(command, name);
+            if (command.MyInvocation.BoundParameters.ContainsKey(name)) return;
+            PipelineStrings.Add(command, name);
+            // Pipeline transformations run after command-line binding. Expose
+            // common parameters before the first callback and keep later edits.
+            var frame = BindingFrames.GetValue(command, cmdlet => new BindingFrame(cmdlet, NativeContract.Shared, true));
+            frame.CompleteInvocationBinding(true);
         }
 
         internal static void ReleaseStringPipeline(PSCmdlet command)
@@ -56,6 +60,7 @@ namespace PowerForge.Generated.Runtime
             internal readonly SessionState Session;
             internal readonly object State, Scope, Context;
             private readonly HashSet<string> _bound = new(StringComparer.OrdinalIgnoreCase);
+            private bool _preferencesApplied;
             private readonly Dictionary<string, PropertyInfo> _parameters = new(StringComparer.OrdinalIgnoreCase);
             private readonly object? _tuple;
             private readonly Dictionary<string, int> _tupleIndices;
@@ -127,7 +132,8 @@ namespace PowerForge.Generated.Runtime
             internal void CompleteInvocationBinding(bool bindCommonParameters)
             {
                 CaptureBoundParameters();
-                if (!bindCommonParameters) return;
+                if (!bindCommonParameters || _preferencesApplied) return;
+                _preferencesApplied = true;
                 var variables = (IDictionary<string, PSVariable>)Contract.GetRequired(Contract.ScopeVariables, Scope);
                 // Native functions apply their bound common preferences after argument conversion.
                 // Unbound preferences retain any mutations made by a conversion callback.

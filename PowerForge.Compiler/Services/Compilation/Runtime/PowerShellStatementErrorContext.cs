@@ -25,7 +25,12 @@ namespace PowerForge.Generated.Runtime
         }
 
         internal T ReadRecordLocal<T>(string key)
-            => _recordLocals != null && _recordLocals.TryGetValue(key, out var variable) && variable.Value is T value ? value : default!;
+        {
+            if (_recordLocals == null || !_recordLocals.TryGetValue(key, out var variable)) return default!;
+            var value = variable.Value;
+            if (value is null) return default!;
+            return value is T typed ? typed : LanguagePrimitives.ConvertTo<T>(value);
+        }
 
         internal void WriteRecordLocal(string key, object? value)
         {
@@ -74,7 +79,8 @@ namespace PowerForge.Generated.Runtime
             // an inherited string and a bound ActionPreference can take different native paths.
             // A basic function treats -ErrorAction as loose input. Only an advanced
             // function lets that argument override the inherited preference.
-            var preference = bindCommonParameters && cmdlet.MyInvocation.BoundParameters.TryGetValue("ErrorAction", out var boundPreference)
+            var preference = bindCommonParameters && !PipelineStrings.TryGetValue(cmdlet, out _) &&
+                cmdlet.MyInvocation.BoundParameters.TryGetValue("ErrorAction", out var boundPreference)
                 ? boundPreference
                 : cmdlet.SessionState.PSVariable.GetValue("ErrorActionPreference", ActionPreference.Continue);
             _preferenceTuple = _contract.CreateTuple("ErrorActionPreference", preference);

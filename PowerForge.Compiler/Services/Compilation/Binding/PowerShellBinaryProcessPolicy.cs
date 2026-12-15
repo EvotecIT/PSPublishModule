@@ -2,9 +2,23 @@ using System.Management.Automation.Language;
 
 namespace PowerForge;
 
-/// <summary>Qualifies independent process records for the generated cmdlet's ProcessRecord method.</summary>
+/// <summary>Qualifies process-only functions for the generated cmdlet's ProcessRecord method.</summary>
 internal static class PowerShellBinaryProcessPolicy
 {
+    private static bool CanReuseParameter(ParameterAst parameter)
+    {
+        // The method prologue runs per record. Neither a copied mutable struct
+        // nor a newly constructed default would preserve invocation state.
+        var type = parameter.StaticType;
+        if (type.IsValueType && !type.IsPrimitive && !type.IsEnum &&
+            type != typeof(decimal) && type != typeof(DateTime) &&
+            type != typeof(TimeSpan) && type != typeof(System.Management.Automation.SwitchParameter))
+            return false;
+        return parameter.DefaultValue is null ||
+               parameter.DefaultValue is ConstantExpressionAst &&
+               (type.IsValueType || type == typeof(string) || type == typeof(object));
+    }
+
     internal static bool CanBind(ScriptBlockAst body, PowerShellCompilationCapability capabilities)
     {
         if (capabilities != PowerShellCompilationCapabilities.BinaryModule ||
@@ -18,12 +32,7 @@ internal static class PowerShellBinaryProcessPolicy
         // declarations. Statement errors must preserve a preceding record's value.
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "true", "false", "null" };
         foreach (var parameter in PowerShellParameterSyntax.GetParameters(body))
-            // The method prologue runs per record. Recreating a mutable default
-            // would discard mutations that belong to the invocation.
-            if (parameter.DefaultValue is not null &&
-                (parameter.DefaultValue is not ConstantExpressionAst ||
-                 parameter.StaticType.IsArray || parameter.StaticType.IsByRef ||
-                 !parameter.StaticType.IsValueType && parameter.StaticType != typeof(string) && parameter.StaticType != typeof(object)) ||
+            if (!CanReuseParameter(parameter) ||
                 parameter.Name.VariablePath.UserPath.Equals("__recordLocals", StringComparison.OrdinalIgnoreCase) ||
                 !names.Add(parameter.Name.VariablePath.UserPath)) return false;
         foreach (var statement in process.Statements.OfType<AssignmentStatementAst>())

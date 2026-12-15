@@ -15,11 +15,15 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
             ("SplitSlice", "'a,b,c'.Split(',')[3..0]"));
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(256, 1)]
+    [InlineData(128, 32)]
+    [InlineData(33000, 1)]
     [Trait("Category", "PowerShellCompilerGate")]
-    public void StrictPathExistenceRejectsOverlongProviderInputs()
+    public void StrictPathExistenceRejectsOverlongProviderInputs(int length, int segments)
     {
-        using var fixture = OracleFixture.Create($"Test-Path -LiteralPath '{new string('a', 33000)}'");
+        var path = string.Join("/", Enumerable.Repeat(new string('a', length), segments));
+        using var fixture = OracleFixture.Create($"Test-Path -LiteralPath '{path}'");
         var check = new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
         {
             Mode = PowerShellCompilationMode.Strict, TargetFramework = "net10.0"

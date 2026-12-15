@@ -21,7 +21,9 @@ internal static partial class PowerShellStrictFileCommandPolicy
             return false;
         // Exists hides path length failures. Keep oversized literals with the
         // provider, whose error behavior differs across hosts and filesystems.
-        if (System.Text.Encoding.UTF8.GetByteCount(text.Value) >= 4096) return false;
+        if (System.Text.Encoding.UTF8.GetByteCount(text.Value) >= 4096 ||
+            text.Value.Split('/', '\\').Any(static part => System.Text.Encoding.UTF8.GetByteCount(part) > 255))
+            return false;
         // A drive name may resolve to a session-defined provider. Require an
         // explicit filesystem provider or a relative path without a drive.
         if (text.Value.IndexOf(':') >= 0 && !PowerShellCommandIslandPolicy.IsSafeHostedProviderPath(text))

@@ -88,7 +88,25 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
                         }
                         @('ZA==') + $items | ConvertFrom-Text
                         $trace
+                        $trace.Clear()
+                        $items = foreach ($encoded in 'YQ==','!','!') {
+                            $item = [pscustomobject]@{Trace=$trace; Encoded=$encoded}
+                            $item | Add-Member ScriptMethod ToString {
+                                $this.Trace.Add([string](Get-Variable ErrorActionPreference -Scope 1 -ValueOnly))
+                                if ($this.Encoded -eq '!') {
+                                    Set-Variable ErrorActionPreference -Scope 1 -Value ([System.Management.Automation.ActionPreference]::Continue)
+                                    Set-Variable bytes -Scope 1 -Value ([object[]]@(65))
+                                } else {
+                                    Set-Variable bytes -Scope 1 -Value ([object[]]@('invalid'))
+                                }
+                                $this.Encoded
+                            } -Force
+                            $item
+                        }
+                        $items | ConvertFrom-Text -EA Stop 2>$null
+                        $trace
                     }
+                    $Error.Clear()
                     'YWJj','!','ZGVm' | ConvertFrom-Text -EA SilentlyContinue
                     $Error.Count
                     $Error.Clear()
@@ -98,19 +116,21 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
                 ) -join '|'
                 """);
             Assert.True(run.ExitCode == 0, run.StandardError);
-            Assert.Equal("d|a|b|c|prior=::100|prior=:YQ==:97|prior=:Yg==:98|abc|abc|def|1|2|caught", run.StandardOutput.Trim());
+            Assert.Equal("d|a|b|c|prior=::100|prior=:YQ==:97|prior=:Yg==:98|a|A|A|Stop|Stop|Continue|abc|abc|def|1|2|caught", run.StandardOutput.Trim());
         }
     }
 
-    [Fact]
+    [Theory]
     [Trait("Category", "PowerShellCompilerGate")]
-    public void BinaryProcessRecord_RejectsReinitializingMutableDefaults()
+    [InlineData("[int[]]$Buffer = 7", "$Buffer[0]; [Array]::Clear($Buffer, 0, 1)")]
+    [InlineData("[Threading.SpinWait]$Spinner", "$Spinner.SpinOnce(); $Spinner.Count")]
+    public void BinaryProcessRecord_RejectsReinitializingMutableParameters(string parameter, string body)
     {
-        using var fixture = ArtifactFixture.Create("""
+        using var fixture = ArtifactFixture.Create($$"""
             function Get-Buffer {
                 [CmdletBinding()]
-                param([Parameter(ValueFromPipeline)][int]$Number, [int[]]$Buffer = 7)
-                process { $Buffer[0]; [Array]::Clear($Buffer, 0, 1) }
+                param([Parameter(ValueFromPipeline)][int]$Number, {{parameter}})
+                process { {{body}} }
             }
             """, ".psm1");
         var check = new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
