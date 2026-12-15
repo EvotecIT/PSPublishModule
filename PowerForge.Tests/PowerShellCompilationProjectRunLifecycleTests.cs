@@ -120,8 +120,8 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             observed = first.Processes;
             await WriteWatchedSourceAsync(fixture.ScriptPath, source + "\n# edited source\n", cancellation.Token);
             var second = await ReadProcessesAfter(first.Marker);
-            Assert.All(first.Processes, process => Assert.True(process.HasExited));
             observed = observed.Concat(second.Processes).ToArray();
+            Assert.All(first.Processes, process => Assert.True(process.HasExited));
             cancellation.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => watch);
             Assert.All(second.Processes, process => Assert.True(process.HasExited));
@@ -145,7 +145,29 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 using var reader = new StreamReader(stream);
                 var content = reader.ReadToEnd();
                 if (content.EndsWith(Environment.NewLine, StringComparison.Ordinal) && content != previous)
-                    return (content, content.Split(',').Select(value => Process.GetProcessById(int.Parse(value))).ToArray());
+                {
+                    // GetProcessById can defer opening a Windows handle until HasExited.
+                    // Bind both handles while the application and its child are alive,
+                    // before a rebuild can recycle either PID for an unrelated process.
+                    var processes = new List<Process>();
+                    try
+                    {
+                        foreach (var value in content.Split(','))
+                        {
+                            var process = Process.GetProcessById(int.Parse(value));
+                            processes.Add(process);
+                            _ = process.SafeHandle;
+                        }
+                        Assert.Equal(2, processes.Count);
+                        Assert.Equal("pwsh", processes[1].ProcessName, ignoreCase: true);
+                        return (content, processes.ToArray());
+                    }
+                    catch
+                    {
+                        foreach (var process in processes) process.Dispose();
+                        throw;
+                    }
+                }
                 await Task.Delay(50, cancellation.Token);
             }
         }

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "packetSha256": "e1dd3ad829cbcc3745e5b792fee429d4c4823db64ebf71a912246aded187ca92",
   "platform": "win-x64",
-  "compilerSha256": "08FBF6CFC2F44FAC042B895A2027CAF95BD86C3E74C1C970CD65B4E66AE7499E",
+  "compilerSha256": "704FDF2988DE3E611556DA3AD8A23DF6DE798A53D587A4B76727A4B446B34636",
   "accepted": [
     "Module/Hybrid/CompleteModule/BuildHelpers",
     "Module/Hybrid/CompleteModule/BurntToast",
