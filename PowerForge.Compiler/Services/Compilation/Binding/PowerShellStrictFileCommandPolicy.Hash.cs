@@ -19,6 +19,9 @@ internal static partial class PowerShellStrictFileCommandPolicy
             text.Value.IndexOf('\0') >= 0 || text.Value.EndsWith("::", StringComparison.Ordinal) ||
             !literal && text.Value.IndexOfAny(new[] { '*', '?', '[', '`' }) >= 0)
             return false;
+        // Exists hides path length failures. Keep oversized literals with the
+        // provider, whose error behavior differs across hosts and filesystems.
+        if (System.Text.Encoding.UTF8.GetByteCount(text.Value) >= 4096) return false;
         // A drive name may resolve to a session-defined provider. Require an
         // explicit filesystem provider or a relative path without a drive.
         if (text.Value.IndexOf(':') >= 0 && !PowerShellCommandIslandPolicy.IsSafeHostedProviderPath(text))

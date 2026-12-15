@@ -15,6 +15,19 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
             ("SplitSlice", "'a,b,c'.Split(',')[3..0]"));
     }
 
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void StrictPathExistenceRejectsOverlongProviderInputs()
+    {
+        using var fixture = OracleFixture.Create($"Test-Path -LiteralPath '{new string('a', 33000)}'");
+        var check = new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict, TargetFramework = "net10.0"
+        });
+        Assert.False(check.CanProceed);
+        Assert.Contains(check.Diagnostics, diagnostic => diagnostic.FeatureId == "command.test-path");
+    }
+
     [PinnedSemanticHostFact]
     public void StrictPathExistenceMatchesBothPinnedHosts()
     {

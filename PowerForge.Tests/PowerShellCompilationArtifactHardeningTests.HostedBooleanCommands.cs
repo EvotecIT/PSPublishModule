@@ -8,8 +8,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
 {
     [Theory]
     [Trait("Category", "PowerShellCompilerGate")]
-    [InlineData("net10.0", "pwsh")]
-    [InlineData("net472", "powershell")]
+    [MemberData(nameof(PowerShellCompilationArtifactBuilderTests.StatementErrorHosts), MemberType = typeof(PowerShellCompilationArtifactBuilderTests))]
     public void BinaryProcessRecord_EmitsEachBoundRecord(string framework, string host)
     {
         using var fixture = ArtifactFixture.Create("""
@@ -40,8 +39,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
 
     [Theory]
     [Trait("Category", "PowerShellCompilerGate")]
-    [InlineData("net10.0", "pwsh")]
-    [InlineData("net472", "powershell")]
+    [MemberData(nameof(PowerShellCompilationArtifactBuilderTests.StatementErrorHosts), MemberType = typeof(PowerShellCompilationArtifactBuilderTests))]
     public void BinaryProcessRecord_PreservesLocalsOnlyWithinOneInvocation(string framework, string host)
     {
         using var fixture = ArtifactFixture.Create(". $PSScriptRoot/Decode.ps1", ".psm1");
