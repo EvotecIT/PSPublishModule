@@ -5,6 +5,22 @@ namespace PowerForge;
 
 internal sealed partial class PowerShellSemanticBinder
 {
+    private static PowerShellBoundExpression BindFileSequence(SourceSpan span, PowerShellBoundExpression path,
+        Type element, string method, bool force, string include, string exclude)
+    {
+        var arguments = new List<PowerShellBoundExpression> { path,
+            new PowerShellBoundLiteralExpression(path.Span, force, StrictPipelineType(typeof(bool)), PowerShellValueState.Known) };
+        if (include.Length != 0 || exclude.Length != 0)
+        {
+            method = nameof(PowerShellStrictFileSystemReader.ReadFilteredFiles);
+            foreach (var suffixes in new[] { include, exclude })
+                arguments.Add(new PowerShellBoundLiteralExpression(span, suffixes, StrictPipelineType(typeof(string)), PowerShellValueState.Known));
+        }
+        return new PowerShellBoundClrInvocationExpression(span, typeof(PowerShellStrictFileSystemReader), method,
+            PowerShellClrInvocationKind.StaticMethod, null, PowerShellClrReceiverBehavior.None, arguments.ToArray(),
+            arguments.Select(argument => argument.Type.ClrType).ToArray(), StrictPipelineType(typeof(IEnumerable<>).MakeGenericType(element)));
+    }
+
     private sealed record StrictLengthFilter(PowerShellBoundBinaryOperator Operator, int Threshold);
     private sealed record StrictSort(bool Descending, bool Unique);
 
@@ -83,20 +99,28 @@ internal sealed partial class PowerShellSemanticBinder
     }
 
     // Avoid constructing a PowerShell measure-info object when the only
-    // observer is a direct projection of its numeric Sum property.
-    private enum StrictMeasurement { Count, Sum }
+    // observer is a direct projection of the requested numeric property.
+    private enum StrictMeasurement { Count, Sum, Minimum, Maximum, Average }
 
     private StrictMeasurement? ExpandedMeasurement(PipelineAst pipeline, CommandAst measure, ISet<string> localFunctions)
     {
         var operation = measure.CommandElements.Count switch
         {
             1 => StrictMeasurement.Count,
-            2 when measure.CommandElements[1] is CommandParameterAst { Argument: null } sum &&
-                sum.ParameterName.Equals("Sum", StringComparison.OrdinalIgnoreCase) => StrictMeasurement.Sum,
+            2 when measure.CommandElements[1] is CommandParameterAst { Argument: null } option =>
+                option.ParameterName.ToLowerInvariant() switch
+                {
+                    "sum" => StrictMeasurement.Sum,
+                    "minimum" => StrictMeasurement.Minimum,
+                    "maximum" => StrictMeasurement.Maximum,
+                    "average" => StrictMeasurement.Average,
+                    _ => (StrictMeasurement?)null
+                },
             _ => (StrictMeasurement?)null
         };
-        return operation.HasValue && pipeline.PipelineElements.Count == 3 &&
-           pipeline.PipelineElements[2] is CommandAst
+        var count = pipeline.PipelineElements.Count;
+        return operation.HasValue && count >= 3 && ReferenceEquals(pipeline.PipelineElements[count - 2], measure) &&
+           pipeline.PipelineElements[count - 1] is CommandAst
            {
                InvocationOperator: TokenKind.Unknown, Redirections.Count: 0, CommandElements.Count: 3
            } select &&

@@ -74,6 +74,16 @@ internal static class PowerShellStrictFileSystemReader
         return reader.ReadToEnd();
     }
 
+    internal static IEnumerable<FileInfo> ReadFilteredFiles(string? path, bool force, string include, string exclude)
+    {
+        var allowed = include.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+        var skipped = exclude.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var file in ReadFiles(path, force))
+            if ((allowed.Length == 0 || allowed.Any(suffix => file.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))) &&
+                !skipped.Any(suffix => file.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)))
+                yield return file;
+    }
+
     internal static IEnumerable<FileInfo> ReadFiles(string? path, bool force = false)
         => Read(path, filesOnly: true, includeHidden: force, explicitKindSwitch: true).Cast<FileInfo>();
 

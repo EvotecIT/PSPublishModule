@@ -19,6 +19,22 @@ internal static class PowerShellStrictPipelineOperations
         return sum;
     }
 
+    internal static double AddInt32(double sum, int value) => sum + value;
+
+    internal static double AverageInt32(int[] source) => SumInt32(source) / source.Length;
+
+    internal static double MinimumInt32(int[] source) => Extreme(source, false);
+
+    internal static double MaximumInt32(int[] source) => Extreme(source, true);
+
+    private static double Extreme(int[] source, bool maximum)
+    {
+        var result = source[0];
+        foreach (var value in source)
+            if (maximum ? value > result : value < result) result = value;
+        return result;
+    }
+
     internal static int[] SortInt32(int[] source, bool descending, bool unique)
     {
         var sorted = (int[])source.Clone();

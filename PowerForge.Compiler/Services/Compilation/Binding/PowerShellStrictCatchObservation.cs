@@ -70,6 +70,14 @@ internal static class PowerShellStrictCatchObservation
     internal static int GetAuthoredLine(ParsedSourceDocument document, IScriptExtent extent)
         => document.AuthoredProjection?.Select(document, new[] { extent }).Statements.Single().StartLine ?? extent.StartLineNumber;
 
+    internal static bool IsDayOffset(InvokeMemberExpressionAst invocation) =>
+        invocation is { Static: false, Member: StringConstantExpressionAst method, Arguments.Count: 1,
+            Expression: ParenExpressionAst { Pipeline: PipelineAst { PipelineElements.Count: 1 } pipeline } } &&
+        method.Value.Equals(nameof(DateTime.AddDays), StringComparison.OrdinalIgnoreCase) &&
+        invocation.Arguments[0] is UnaryExpressionAst { TokenKind: TokenKind.Minus, Child: VariableExpressionAst } &&
+        pipeline.PipelineElements[0] is CommandAst { CommandElements.Count: 1, InvocationOperator: TokenKind.Unknown,
+            Redirections.Count: 0 } command && string.Equals(command.GetCommandName(), "Get-Date", StringComparison.OrdinalIgnoreCase);
+
     private static bool HasBoundedErrorProducers(StatementBlockAst body, IEnumerable<string>? localFunctionNames,
         IReadOnlyDictionary<string, PowerShellLocalCallSignature>? signatures)
     {
@@ -88,6 +96,11 @@ internal static class PowerShellStrictCatchObservation
             }
             if (operation is InvokeMemberExpressionAst invocation)
             {
+                if (IsDayOffset(invocation) && names?.Contains("Get-Date") != true)
+                {
+                    found = true;
+                    continue;
+                }
                 if (invocation is not { Static: true, Expression: TypeExpressionAst timer, Arguments: null or { Count: 0 },
                         Member: StringConstantExpressionAst method } ||
                     timer.TypeName.GetReflectionType() != typeof(System.Diagnostics.Stopwatch) ||
@@ -96,6 +109,8 @@ internal static class PowerShellStrictCatchObservation
                 continue;
             }
             var command = (CommandAst)operation;
+            if (command.Parent?.Parent?.Parent is InvokeMemberExpressionAst date && IsDayOffset(date) &&
+                names?.Contains("Get-Date") != true) continue;
             if (IsConsoleCommand(command, names) && PowerShellRuntimeStateCommandSemanticBinder.TryGetConsoleErrorRoute(command, out _) ||
                 PowerShellStrictFileCommandPolicy.TryGetLeafTest(command, names, out _, out _) ||
                 PowerShellStrictFileCommandPolicy.TryGetFileHash(command, names, out _, out _, out _) ||

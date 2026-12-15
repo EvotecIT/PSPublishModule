@@ -92,7 +92,8 @@ internal sealed partial class PowerShellSemanticBinder
         {
             PowerShellBoundLiteralExpression literal =>
                 literal.Value is null || PowerShellStableScalarTypePolicy.IsSupported(literal.Type),
-            PowerShellBoundVariableExpression variable => variable.Symbol.StableKey == current?.StableKey,
+            PowerShellBoundVariableExpression variable => variable.Symbol.StableKey == current?.StableKey ||
+                current is not null && variable.Type.ClrType == typeof(DateTime) && variable.Symbol.Kind == PowerShellSymbolKind.Local,
             PowerShellBoundConversionExpression conversion =>
                 ((conversion.Type.ClrType == conversion.Operand.Type.ClrType && conversion.Type.ClrType != typeof(string)) ||
                  conversion.Type.ClrType == typeof(long) && conversion.Operand.Type.ClrType == typeof(int)) &&
@@ -101,7 +102,8 @@ internal sealed partial class PowerShellSemanticBinder
                 receiver.Symbol.StableKey == current?.StableKey &&
                 (member.DeclaringType == typeof(FileInfo) && member.MemberName is nameof(FileInfo.Length) or nameof(FileInfo.Name) or nameof(FileInfo.FullName) ||
                  (member.DeclaringType == typeof(FileSystemInfo) || member.DeclaringType == typeof(DirectoryInfo)) &&
-                    member.MemberName is nameof(FileSystemInfo.Name) or nameof(FileSystemInfo.FullName)),
+                    member.MemberName is nameof(FileSystemInfo.Name) or nameof(FileSystemInfo.FullName) or
+                        nameof(FileSystemInfo.LastAccessTime) or nameof(FileSystemInfo.LastWriteTime) or nameof(FileSystemInfo.CreationTime)),
             PowerShellBoundInterpolatedStringExpression text =>
                 text.Parts.All(part => part.Expression is null || IsTotalStrictStageExpression(part.Expression, current)),
             PowerShellBoundUnaryExpression { Operation: PowerShellBoundUnaryOperator.LogicalNot } unary =>
@@ -124,7 +126,8 @@ internal sealed partial class PowerShellSemanticBinder
             PowerShellBoundBinaryOperator.LessThan or PowerShellBoundBinaryOperator.LessThanOrEqual or
             PowerShellBoundBinaryOperator.GreaterThan or PowerShellBoundBinaryOperator.GreaterThanOrEqual =>
             binary.Left.Type.ClrType == binary.Right.Type.ClrType &&
-            (binary.Left.Type.ClrType == typeof(int) || binary.Left.Type.ClrType == typeof(long)),
+            (binary.Left.Type.ClrType == typeof(int) || binary.Left.Type.ClrType == typeof(long) ||
+             binary.Left.Type.ClrType == typeof(DateTime)),
             PowerShellBoundBinaryOperator.Add or PowerShellBoundBinaryOperator.Subtract or
             PowerShellBoundBinaryOperator.Multiply => PowerShellInt32RangePolicy.GetRange(binary) is not null,
             _ => false
