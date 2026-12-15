@@ -315,10 +315,15 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             .SelectMany(unit => unit.Diagnostics).Select(diagnostic => diagnostic.Message)));
     }
 
-    [Fact]
-    public void RuntimeFreeModule_RejectsInferenceOnMutableFields()
+    [Theory]
+    [InlineData("function Set-Counter { param() $script:Count++ }")]
+    [InlineData("if ($true) { $Count = 2 }")]
+    [InlineData("if ($true) { $local:COUNT++ }")]
+    [InlineData("foreach ($Count in 1,2) { }")]
+    public void RuntimeFreeModule_RejectsInferenceOnMutableFields(string mutation)
     {
-        using var fixture = ArtifactFixture.Create("$script:Count = 1; function Set-Counter { param() $script:Count++ }", ".psm1");
+        using var fixture = ArtifactFixture.Create("$script:Count = 1\n" + mutation +
+            "\nfunction Get-Counter { [OutputType([int])] param() return $script:Count }", ".psm1");
         var semantic = new PowerShellSemanticCompilationPipeline().Compile(
             new[] { PowerShellSourceParser.ParseFile(fixture.ScriptPath) }, "net10.0", PowerShellCompilationCapabilities.TypedLibrary);
         Assert.Contains(semantic.Bound.Diagnostics, diagnostic => diagnostic.Code == "PSB2950");

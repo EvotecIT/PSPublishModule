@@ -118,9 +118,16 @@ internal sealed class PowerShellRuntimeFreeModuleDefinition
             assignment.Right is not CommandExpressionAst { Expression: ConstantExpressionAst { Value: string or int } literal })
             return null;
         var name = field.VariablePath.UserPath;
+        var fieldName = name.Substring("script:".Length);
         foreach (var document in documents)
         {
             if (document.Path.EndsWith(".powerforge-analysis.ps1", StringComparison.OrdinalIgnoreCase)) continue;
+            // In the module initializer, unqualified and local variables can
+            // name the same storage. A function's locals have their own scope.
+            if (document.SyntaxRoot.Find(node => node is VariableExpressionAst candidate &&
+                !candidate.VariablePath.IsScript &&
+                candidate.VariablePath.UserPath.Split(':').Last().Equals(fieldName, StringComparison.OrdinalIgnoreCase),
+                searchNestedScriptBlocks: false) is not null) return null;
             foreach (var reference in document.SyntaxRoot.FindAll(static node => node is VariableExpressionAst, true)
                          .Cast<VariableExpressionAst>())
             {
