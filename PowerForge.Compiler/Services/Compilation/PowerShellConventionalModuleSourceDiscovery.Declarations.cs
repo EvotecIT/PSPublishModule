@@ -20,7 +20,10 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
             foreach (var statement in body.EndBlock!.Statements)
             {
                 if (statement is not FunctionDefinitionAst function || function.IsFilter || function.IsWorkflow ||
-                    function.Name.Contains(':') || !names.Add(function.Name))
+                    function.Name.Contains(':') || !names.Add(function.Name) ||
+                    function.Body.ParamBlock?.Attributes.Any(attribute =>
+                        attribute.TypeName.FullName.EndsWith("Alias", StringComparison.OrdinalIgnoreCase) ||
+                        attribute.TypeName.FullName.EndsWith("AliasAttribute", StringComparison.OrdinalIgnoreCase)) == true)
                     return null;
             }
         }
@@ -38,12 +41,17 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
         var root = document.SyntaxRoot;
         if (!document.Path.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) || document.Errors.Length != 0 ||
             !IsPlainBody(root) || root.EndBlock!.Statements.Count < 2 ||
+            root.EndBlock.Statements[0] is not PipelineAst ||
+            root.EndBlock.Statements.Last() is not PipelineAst { PipelineElements.Count: 1 } last ||
+            last.PipelineElements[0] is not CommandAst { CommandElements.Count: 3, InvocationOperator: TokenKind.Unknown } export ||
+            !string.Equals(export.GetCommandName(), "Export-ModuleMember", StringComparison.OrdinalIgnoreCase) ||
+            export.CommandElements[1] is not CommandParameterAst { Argument: null } parameter ||
+            !parameter.ParameterName.Equals("Function", StringComparison.OrdinalIgnoreCase) ||
             root.Find(node => node is RedirectionAst ||
                 node is PipelineAst pipeline && pipeline.GetType().GetProperty("Background")?.GetValue(pipeline) is true, true) is not null ||
             PowerShellModuleExportContract.TryRead(root) is not
                 { HasRuntimeControlledExports: false, Commands.Length: 1, Functions.Length: > 0, HasWildcardFunctions: false } exports ||
-            !ReferenceEquals(exports.Commands[0].Parent, root.EndBlock.Statements.Last()) ||
-            exports.Commands[0].InvocationOperator != TokenKind.Unknown)
+            !ReferenceEquals(exports.Commands[0], export))
             return null;
 
         var folder = Path.GetDirectoryName(document.Path)!;

@@ -36,15 +36,17 @@ compiler blocked that selection, leaving zero of 50 modules accepted in Strict.
 With [#1463](https://github.com/EvotecIT/PSPublishModule/pull/1463), the unchanged
 `check-ipv4-address.ps1` also passed Strict, bringing the script count to 9 of 100.
 
-### Strict results after formatting, guarded file reads and alias exports
+### Current Strict results
 
-The [Windows baseline](compatibility-baseline.win-x64.json) now records **12 of 100
-scripts** and **1 of 50 modules** in Strict. All 13 have typed units. The Hybrid
-counts above are unchanged. No previously accepted selection lost all its typed units.
+The [Windows baseline](compatibility-baseline.win-x64.json) records **13 of 100
+scripts** and **1 of 50 modules** in Strict. All 14 have typed units. The Hybrid
+acceptance counts above are unchanged. PowerShellGet gained one typed unit
+(118 to 119) in both Hybrid resource modes. No selection lost typed coverage.
 
 | Unmodified input | What the compiler can prove | PowerShell 7.6.11 comparison |
 |---|---|---|
 | `Strings.ps1` | Each index in a composite format refers to a known scalar argument with a compatible specifier. | All 26 output lines matched. |
+| `list-hidden-files.ps1` | Recursive enumeration selects hidden items and reads their file-system properties. | The same three hidden items and exit code matched on a mixed directory tree. |
 | `get-sha256.ps1`, `get-sha512.ps1` | A leaf check guards the same path, and the script reads only the digest as text. | Both scripts matched output and exit status for a file, a missing path and a directory. |
 | `ThreadJob` 2.1.0 | A literal set of aliases is exported by the module and its manifest. | Two import, job and unload cycles matched the warning, alias identity, job result and cleanup. |
 
@@ -55,6 +57,26 @@ This route targets .NET 10 binary modules and still requires PowerShell as the
 host. It delivers no script module or fallback script. Dynamic alias targets,
 conditional exports and wrappers that forward to bundled scripts remain outside
 this route.
+
+### Declaration-only script modules
+
+Strict binary modules can replace literal dot-sourcing and simple directory
+loaders with compiled declarations. For example, a script module can load
+private helpers and explicitly export a public entry point.
+
+```powershell
+Get-ChildItem -Path "$PSScriptRoot/Private/*.ps1" | ForEach-Object { . $_.FullName }
+Get-ChildItem -Path "$PSScriptRoot/Public/*.ps1" | ForEach-Object { . $_.FullName }
+Export-ModuleMember -Function Get-Double
+```
+
+The compiler checks the complete file set and rejects duplicate functions,
+loader shadowing and executable startup statements in those files. In a separate
+probe, a module containing the unchanged `Get-EscapedString` and
+`Test-DateStringContainsTimeZone` functions from PowerShellGet and
+ComputerManagementDsc matched the original exports, XML escaping and time-zone
+checks. Neither entire package passed Strict. The corpus still counts only
+unmodified packages.
 
 ### Earlier execution probes
 

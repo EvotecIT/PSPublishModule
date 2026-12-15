@@ -52,6 +52,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("function Get-ChildItem {}")]
     [InlineData("function ForEach-Object {}")]
     [InlineData("function Export-ModuleMember {}")]
+    [InlineData("function Invoke-Alternate { [Alias('Get-ChildItem')]param() }")]
     [InlineData("function Get-Double {}")]
     [InlineData("trap { continue }")]
     public void StrictModuleLoader_RejectsUnsafeSourceFiles(string extra)
@@ -70,6 +71,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("Get-ChildItem -Path", "Get-ChildItem -LiteralPath")]
     [InlineData("Get-ChildItem -Path", "Get-ChildItem -Recurse -Path")]
     [InlineData("Public", "Private")]
+    [InlineData("-Function Get-Double", "-Function Get-Double -Function Get-Scale")]
     [InlineData("Export-ModuleMember -Function Get-Double", "Export-ModuleMember -Function *")]
     public void StrictModuleLoader_RejectsUnprovenLoaders(string original, string replacement)
     {
