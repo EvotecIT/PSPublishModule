@@ -107,14 +107,29 @@ internal static class PowerShellLocalCallSemanticBinder
         foreach (var command in document.SyntaxRoot.FindAll(static node => node is CommandAst, true).Cast<CommandAst>())
         {
             if (!string.Equals(command.GetCommandName(), function.Name, StringComparison.OrdinalIgnoreCase)) continue;
-            if (command.InvocationOperator != TokenKind.Unknown || command.CommandElements.Count != parameters.Length + 1 ||
+            if (command.InvocationOperator != TokenKind.Unknown ||
                 command.Parent is not PipelineAst { PipelineElements.Count: 1 }) return null;
             var types = new Type[parameters.Length];
+            // Infer only complete positional or complete, exactly named calls.
+            // Mixed argument reordering and abbreviations require a full signature.
+            var named = command.CommandElements.Count > 1 && command.CommandElements[1] is CommandParameterAst;
+            if (command.CommandElements.Count != 1 + types.Length * (named ? 2 : 1)) return null;
             for (var index = 0; index < types.Length; index++)
             {
-                if (command.CommandElements[index + 1] is not ConstantExpressionAst { Value: int or string } value)
+                var slot = index;
+                var offset = index + 1;
+                if (named)
+                {
+                    if (command.CommandElements[2 * index + 1] is not CommandParameterAst { Argument: null } argument)
+                        return null;
+                    slot = Array.FindIndex(parameters, parameter =>
+                        argument.ParameterName.Equals(parameter.Name.VariablePath.UserPath, StringComparison.OrdinalIgnoreCase));
+                    if (slot < 0 || types[slot] is not null) return null;
+                    offset = 2 * index + 2;
+                }
+                if (command.CommandElements[offset] is not ConstantExpressionAst { Value: int or string } value)
                     return null;
-                types[index] = value.Value.GetType();
+                types[slot] = value.Value.GetType();
             }
             if (shape is not null && !shape.SequenceEqual(types)) return null;
             shape = types;

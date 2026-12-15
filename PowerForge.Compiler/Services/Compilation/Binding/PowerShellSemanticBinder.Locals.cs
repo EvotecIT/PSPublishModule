@@ -28,6 +28,28 @@ internal sealed partial class PowerShellSemanticBinder
         additionalLocals.Add(new PowerShellBoundLocal(symbol, type));
     }
 
+    // PowerShell size literals change width at 1TB. Keep each arm's actual
+    // boxed value so that subsequent language operators see the original type.
+    private static bool HasMixedIntegerCases(string name, AssignmentStatementAst first, AssignmentStatementAst[] assignments)
+    {
+        if (first.Parent?.Parent is not SwitchStatementAst owner ||
+            first.Right is not CommandExpressionAst { Expression: ConstantExpressionAst { Value: int or long } }) return false;
+        var narrow = false;
+        var wide = false;
+        foreach (var write in assignments)
+        {
+            if (!string.Equals(PowerShellAssignmentTargetPolicy.FindDirectVariable(write.Left)?.VariablePath.UserPath,
+                    name, StringComparison.OrdinalIgnoreCase)) continue;
+            if (write.Parent?.Parent != owner || write.Operator != TokenKind.Equals ||
+                write.Left is not VariableExpressionAst { VariablePath.IsUnqualified: true } ||
+                write.Right is not CommandExpressionAst { Expression: ConstantExpressionAst { Value: int or long } literal })
+                return false;
+            narrow |= literal.Value is int;
+            wide |= literal.Value is long;
+        }
+        return narrow && wide;
+    }
+
     private PowerShellBoundLocal[] DeclareLocals(
         ParsedSourceDocument document,
         FunctionDefinitionAst function,
@@ -66,6 +88,10 @@ internal sealed partial class PowerShellSemanticBinder
             var type = closedAlternatives.TryGetValue(name, out var closedAlternative)
                 ? closedAlternative.CreateTypeFact()
                 : ResolveAssignmentType(assignment, functions, capabilities, targetFramework, commandResolver);
+            if (capabilities == PowerShellCompilationCapabilities.BinaryModule &&
+                HasMixedIntegerCases(name, assignment, assignments))
+                type = new PowerShellTypeFact(typeof(object), PowerShellTypeFactProvenance.Widened,
+                    "Switch arms assign boxed Int32 and Int64 constants.");
             if (type.Provenance == PowerShellTypeFactProvenance.Unknown &&
                 UnwrapExpression(assignment.Right) is VariableExpressionAst copied &&
                 symbols.TryGetValue(copied.VariablePath.UserPath, out var copiedSymbol) &&

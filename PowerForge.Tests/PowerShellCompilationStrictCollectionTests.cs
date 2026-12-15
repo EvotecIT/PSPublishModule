@@ -7,6 +7,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("$x=1..4; $x -is [int[]]")]
     [InlineData("(1..4) -is [int[]]")]
     [InlineData("$x=1..4; $x[0]='changed'")]
+    [InlineData("function Get-Square($x){ return [int]($x * $x) }; Get-Square -x 10; Get-Square -X 'bad'")]
     [InlineData("function Get-Square($x){ return [int]($x * $x) }; Get-Square 10; Get-Square 'bad'")]
     [InlineData("function Get-Square($x){ return [int]($x * $x) }; Get-Square 10; Get-Square")]
     [InlineData("$x='a,b'.Split(','); $x=$null; $x[-1]")]

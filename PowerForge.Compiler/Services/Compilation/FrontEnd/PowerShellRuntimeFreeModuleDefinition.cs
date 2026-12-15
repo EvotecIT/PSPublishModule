@@ -68,7 +68,7 @@ internal sealed class PowerShellRuntimeFreeModuleDefinition
                 type is null || !IsSupportedFieldType(type))
             {
                 Report(source, statement,
-                    "Persistent module declarations require an explicitly typed scalar or a read-only string or integer literal.", diagnostics);
+                    "Persistent module declarations require an explicitly typed scalar or a read-only string, numeric or Boolean literal.", diagnostics);
                 continue;
             }
             var name = variable.VariablePath.UserPath.Substring(7);
@@ -115,8 +115,16 @@ internal sealed class PowerShellRuntimeFreeModuleDefinition
     private static Type? InferReadOnlyField(AssignmentStatementAst assignment, IReadOnlyList<ParsedSourceDocument> documents)
     {
         if (assignment.Left is not VariableExpressionAst { VariablePath.IsScript: true } field ||
-            assignment.Right is not CommandExpressionAst { Expression: ConstantExpressionAst { Value: string or int } literal })
+            assignment.Right is not CommandExpressionAst initializer)
             return null;
+        var type = initializer.Expression switch
+        {
+            ConstantExpressionAst { Value: string or int or long or double or decimal } literal => literal.Value.GetType(),
+            VariableExpressionAst flag when flag.VariablePath.UserPath.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                                            flag.VariablePath.UserPath.Equals("false", StringComparison.OrdinalIgnoreCase) => typeof(bool),
+            _ => null
+        };
+        if (type is null) return null;
         var name = field.VariablePath.UserPath;
         var fieldName = name.Substring("script:".Length);
         foreach (var document in documents)
@@ -137,7 +145,7 @@ internal sealed class PowerShellRuntimeFreeModuleDefinition
                     return null;
             }
         }
-        return literal.Value.GetType();
+        return type;
     }
 
     private static StatementAst[] GetInitializerStatements(ScriptBlockAst root,

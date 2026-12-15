@@ -295,6 +295,22 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             diagnostic.Message.Contains("constructor parameters", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("$true", "bool", typeof(bool))]
+    [InlineData("1TB", "long", typeof(long))]
+    [InlineData("1.5", "double", typeof(double))]
+    [InlineData("1.5d", "decimal", typeof(decimal))]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void RuntimeFreeModule_ReadOnlyScalarFieldPreservesType(string literal, string type, Type expected)
+    {
+        using var fixture = ArtifactFixture.Create("$script:Limit = " + literal +
+            "\nfunction Get-Limit { [OutputType([" + type + "])] param() return $script:Limit }", ".psm1");
+        var result = new PowerShellSemanticCompilationPipeline().Compile(
+            new[] { PowerShellSourceParser.ParseFile(fixture.ScriptPath) }, "net10.0", PowerShellCompilationCapabilities.TypedLibrary);
+        Assert.Empty(result.Lowered.Diagnostics);
+        Assert.Equal(expected, Assert.Single(result.RuntimeFreeModule!.Fields).Type.ClrType);
+    }
+
     [Fact]
     [Trait("Category", "PowerShellCompilerGate")]
     public void RuntimeFreeModule_BindsInitializerAndFieldsThroughCanonicalPipeline()

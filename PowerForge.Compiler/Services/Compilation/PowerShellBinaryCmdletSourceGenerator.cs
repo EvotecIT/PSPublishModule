@@ -372,7 +372,8 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
         var sets = namedSets.Length == 0 ? new[] { string.Empty } : namedSets;
         var expanded = parameter.Bindings.SelectMany(binding =>
             string.IsNullOrWhiteSpace(binding.ParameterSetName)
-                ? sets.Select(setName => CloneBinding(binding, setName))
+                ? sets.Where(setName => !PowerShellParameterContractBinder.HasSpecificBinding(parameter, setName))
+                    .Select(setName => CloneBinding(binding, setName))
                 : new[] { binding });
         return expanded.Select(binding =>
         {

@@ -17,6 +17,7 @@ internal enum PowerShellRuntimeStateIntrinsicKind
     CurrentCulture,
     CurrentUICulture,
     LanguageMode,
+    ParameterSetName,
     WhatIfPreference,
     ActionPreference,
     ConfirmPreference,
@@ -116,6 +117,19 @@ internal static class PowerShellRuntimeStateIntrinsicPolicy
             return kind != PowerShellRuntimeStateIntrinsicKind.None;
         }
 
+        if (capabilities == PowerShellCompilationCapabilities.BinaryModule &&
+            ast is MemberExpressionAst { Static: false, Expression: VariableExpressionAst { Splatted: false } command,
+                Member: StringConstantExpressionAst property } and not InvokeMemberExpressionAst &&
+            command.VariablePath.UserPath.Equals("PSCmdlet", StringComparison.OrdinalIgnoreCase) &&
+            property.Value.Equals("ParameterSetName", StringComparison.OrdinalIgnoreCase) &&
+            PowerShellAdvancedFunctionPolicy.IsAdvancedBody(body) &&
+            !PowerShellParameterSyntax.GetParameters(body).Any(static p =>
+                p.Name.VariablePath.UserPath.Equals("PSCmdlet", StringComparison.OrdinalIgnoreCase)))
+        {
+            kind = PowerShellRuntimeStateIntrinsicKind.ParameterSetName;
+            return true;
+        }
+
         if (IsExecutionContextLanguageMode(ast, body) &&
             capabilities.HasFlag(PowerShellCompilationCapability.PowerShellHostTypes))
         {
@@ -165,6 +179,7 @@ internal static class PowerShellRuntimeStateIntrinsicPolicy
             .Any(node => TryClassify(node, body, targetFramework, capabilities, out var kind) &&
                          kind is PowerShellRuntimeStateIntrinsicKind.PSVersion or
                              PowerShellRuntimeStateIntrinsicKind.LanguageMode or
+                             PowerShellRuntimeStateIntrinsicKind.ParameterSetName or
                              PowerShellRuntimeStateIntrinsicKind.WhatIfPreference or
                              PowerShellRuntimeStateIntrinsicKind.ActionPreference or
                              PowerShellRuntimeStateIntrinsicKind.ConfirmPreference or
@@ -200,6 +215,7 @@ internal static class PowerShellRuntimeStateIntrinsicPolicy
             PowerShellRuntimeStateIntrinsicKind.CurrentCulture or
             PowerShellRuntimeStateIntrinsicKind.CurrentUICulture => typeof(string),
             PowerShellRuntimeStateIntrinsicKind.LanguageMode => typeof(System.Management.Automation.PSLanguageMode),
+            PowerShellRuntimeStateIntrinsicKind.ParameterSetName => typeof(string),
             PowerShellRuntimeStateIntrinsicKind.ActionPreference => typeof(System.Management.Automation.ActionPreference),
             PowerShellRuntimeStateIntrinsicKind.ConfirmPreference => typeof(System.Management.Automation.ConfirmImpact),
             PowerShellRuntimeStateIntrinsicKind.ErrorCollection => typeof(System.Collections.ArrayList),
@@ -235,6 +251,7 @@ internal static class PowerShellRuntimeStateIntrinsicPolicy
             PowerShellRuntimeStateIntrinsicKind.CurrentCulture => "global::System.Globalization.CultureInfo.CurrentCulture.Name",
             PowerShellRuntimeStateIntrinsicKind.CurrentUICulture => "global::System.Globalization.CultureInfo.CurrentUICulture.Name",
             PowerShellRuntimeStateIntrinsicKind.WhatIfPreference => "__whatIfPreference",
+            PowerShellRuntimeStateIntrinsicKind.ParameterSetName => "(string)__runtimeState[\"ParameterSetName\"]!",
             PowerShellRuntimeStateIntrinsicKind.CurrentLocalDateTime => "global::System.DateTime.Now",
             _ => throw new InvalidOperationException($"Runtime-state intrinsic '{kind}' requires expression-specific emission.")
         };
