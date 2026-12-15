@@ -28,6 +28,23 @@ internal static partial class PowerShellOperatorSemanticBinder
             return nativeLeft is null || nativeRight is null ? null : BindNativeBinary(span, operation, nativeLeft, nativeRight, capabilities,
                 operatorSpan, PowerShellSourceParser.GetSourceLines(document, operatorSpan));
         }
+        if (operation == "DotDot" && capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
+            IsLiteralInt32Range(syntax))
+        {
+            if (!IsRangeSequence(syntax))
+            {
+                diagnostics.Add(new PowerShellSemanticDiagnostic("PSB2703",
+                    "A specialized range requires sequence consumption without observing the PowerShell Object[] container.", span));
+                return null;
+            }
+            var start = bindOperand(syntax.Left);
+            var end = bindOperand(syntax.Right);
+            if (start is null || end is null) return null;
+            return new PowerShellBoundClrInvocationExpression(span, typeof(Generated.Runtime.PowerShellStrictRange),
+                nameof(Generated.Runtime.PowerShellStrictRange.Create), PowerShellClrInvocationKind.StaticMethod, null,
+                PowerShellClrReceiverBehavior.None, new[] { start, end }, new[] { typeof(int), typeof(int) },
+                new PowerShellTypeFact(typeof(int[]), PowerShellTypeFactProvenance.Inferred, "Closed Int32 range."));
+        }
         if (operation is "Is" or "IsNot")
             return BindTypeTest(document, syntax, span, operation == "IsNot", bindOperand, diagnostics, targetFramework, capabilities);
         if (operation is "Match" or "Imatch" or "Cmatch" or "Notmatch" or "Inotmatch" or "Cnotmatch")
@@ -479,6 +496,30 @@ internal static partial class PowerShellOperatorSemanticBinder
             return Reject(diagnostics, span, "PSB2228", $"Operator '-{operation.ToLowerInvariant()}' requires scalar String operands.");
         return new PowerShellBoundStringSplitExpression(span, input, pattern, operation == "Isplit");
     }
+
+    // PowerShell stores range values in Object[]. The generated Int32[] is
+    // interchangeable only when the caller observes individual elements.
+    private static bool IsRangeSequence(BinaryExpressionAst range)
+    {
+        static bool Consumed(Ast node) =>
+            node.Parent is CommandExpressionAst { Parent: PipelineAst pipeline } &&
+            pipeline.Parent is NamedBlockAst or StatementBlockAst or ForEachStatementAst;
+
+        if (Consumed(range) || range.Parent is IndexExpressionAst index && ReferenceEquals(index.Index, range))
+            return true;
+        if (range.Parent is not CommandExpressionAst { Parent: AssignmentStatementAst
+                { Operator: TokenKind.Equals, Left: VariableExpressionAst variable, Parent: NamedBlockAst block } } ||
+            !variable.VariablePath.IsUnqualified || block.Parent is not ScriptBlockAst body) return false;
+        // All named blocks of a function share one invocation scope.
+        return body.FindAll(node => node is VariableExpressionAst other && !ReferenceEquals(other, variable) &&
+            other.VariablePath.UserPath.Split(':').Last().Equals(variable.VariablePath.UserPath, StringComparison.OrdinalIgnoreCase),
+            searchNestedScriptBlocks: true).All(Consumed);
+    }
+
+    internal static bool IsLiteralInt32Range(Ast? expression) =>
+        expression is BinaryExpressionAst { Operator: TokenKind.DotDot,
+            Left: ConstantExpressionAst { Value: int first }, Right: ConstantExpressionAst { Value: int last } } &&
+        Math.Abs((long)last - first) < int.MaxValue;
 
     private static PowerShellBoundExpression? BindStringJoin(
         ParsedSourceDocument document,

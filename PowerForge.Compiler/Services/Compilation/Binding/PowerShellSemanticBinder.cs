@@ -127,7 +127,8 @@ internal sealed partial class PowerShellSemanticBinder
         var bindingCapabilities = hasRuntimeFreeLifecycle
             ? capabilities | PowerShellCompilationCapability.PipelineParameterBinding
             : capabilities;
-        var parameters = BindParameters(document, function, symbols, diagnostics, targetFramework, bindingCapabilities);
+        functions.TryGetValue(function.Name, out var signature);
+        var parameters = BindParameters(document, function, symbols, diagnostics, targetFramework, bindingCapabilities, signature);
         if (parameters is null) return null;
         if (_runtimeFreeModule is not null)
             foreach (var field in _runtimeFreeModule.Fields)
@@ -385,7 +386,8 @@ internal sealed partial class PowerShellSemanticBinder
         IDictionary<string, PowerShellSemanticSymbolBinding> symbols,
         ICollection<PowerShellSemanticDiagnostic> diagnostics,
         string? targetFramework,
-        PowerShellCompilationCapability capabilities)
+        PowerShellCompilationCapability capabilities,
+        PowerShellLocalCallSignature? signature)
     {
         var parameters = new List<PowerShellBoundParameter>();
         var invalid = false;
@@ -405,6 +407,9 @@ internal sealed partial class PowerShellSemanticBinder
             var clrType = dependencyParameter ? typeof(object) : parameter.StaticType == typeof(System.Management.Automation.SwitchParameter)
                 ? typeof(bool)
                 : parameter.StaticType;
+            if (capabilities == PowerShellCompilationCapabilities.TypedExecutable && clrType == typeof(object) &&
+                signature is not null && parameters.Count < signature.Parameters.Length)
+                clrType = signature.Parameters[parameters.Count].Type;
             if (!PowerShellCompilationParameterTypePolicy.CanUseInMethod(clrType, targetFramework, capabilities))
             {
                 diagnostics.Add(new PowerShellSemanticDiagnostic(
@@ -445,6 +450,7 @@ internal sealed partial class PowerShellSemanticBinder
                         ? $"Parameter '${name}' has an authored SwitchParameter contract represented as Boolean only when its object identity is not observed."
                         : hasAuthoredType
                             ? $"Parameter '${name}' has an authored type constraint."
+                            : clrType != typeof(object) ? "Every local call supplies the same literal argument type."
                             : $"Untyped parameter '${name}' preserves the PowerShell host's object-valued parameter contract.");
             var symbol = new PowerShellSymbolId(PowerShellSymbolKind.Parameter, document.DocumentId, name, span, function.Name + "/parameter/" + name);
             if (capabilities.HasFlag(PowerShellCompilationCapability.NativeFunctionBinding)) type = PowerShellTypeFact.Unknown;

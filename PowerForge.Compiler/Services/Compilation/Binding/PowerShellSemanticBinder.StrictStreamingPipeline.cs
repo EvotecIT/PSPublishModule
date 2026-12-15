@@ -133,7 +133,7 @@ internal sealed partial class PowerShellSemanticBinder
                 TrySpecializeLiteralArray(literals) is { } vector)
                 input = vector;
             var type = input.Type.ClrType;
-            if (input is not (PowerShellBoundArrayExpression or PowerShellBoundVariableExpression) ||
+            if ((input is not (PowerShellBoundArrayExpression or PowerShellBoundVariableExpression) && !IsStrictRange(input)) ||
                 !type.IsArray || type.GetArrayRank() != 1 || !PowerShellStableScalarTypePolicy.IsSupported(type.GetElementType()!))
                 return RejectStrictPipeline(diagnostics, span, "requires a one-dimensional, statically typed stable-scalar array");
             element = type.GetElementType()!;
@@ -175,7 +175,11 @@ internal sealed partial class PowerShellSemanticBinder
         var initializer = input as PowerShellBoundArrayExpression ??
             (input is PowerShellBoundVariableExpression sourceVariable
                 ? FindStrictPipelineInitializer(preceding, sourceVariable.Symbol) as PowerShellBoundArrayExpression : null);
-        if (initializer is null && element.IsValueType && input.ValueState != PowerShellValueState.Known)
+        static bool IsStrictRange(PowerShellBoundExpression? value) =>
+            value is PowerShellBoundClrInvocationExpression call && call.DeclaringType == typeof(Generated.Runtime.PowerShellStrictRange);
+        if (initializer is null && element.IsValueType && input.ValueState != PowerShellValueState.Known &&
+            !IsStrictRange(input) && !(input is PowerShellBoundVariableExpression local &&
+                IsStrictRange(FindStrictPipelineInitializer(preceding, local.Symbol))))
             return RejectStrictPipeline(diagnostics, span, "requires a proven non-null array for value-type records");
 
         if (stages[0].Measurement == StrictMeasurement.Count)

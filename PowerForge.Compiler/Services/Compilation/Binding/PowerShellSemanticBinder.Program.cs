@@ -69,7 +69,9 @@ internal sealed partial class PowerShellSemanticBinder
             .Where(group => HasTypedFunctionShape(group.Single().Syntax.Body, capabilities))
             .ToDictionary(
                 static group => group.Key,
-                group => PowerShellLocalCallSemanticBinder.CreateSignature(group.Single().Document, group.Single().Syntax, group.Single().Symbol, targetFramework, capabilities, _semanticProfile.ProfileId),
+                group => PowerShellLocalCallSemanticBinder.CreateSignature(group.Single().Document, group.Single().Syntax, group.Single().Symbol, targetFramework, capabilities, _semanticProfile.ProfileId,
+                    inferLocalArguments: capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
+                        orderedDocuments.Length == 2 && orderedDocuments.Any(static item => item.AuthoredProjection is not null)),
                 StringComparer.OrdinalIgnoreCase);
         foreach (var signature in functionsByName.Values)
             if (!signature.IsPipelineLifecycle && analyzedReturnTypes is not null &&

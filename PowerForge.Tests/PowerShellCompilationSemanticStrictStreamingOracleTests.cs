@@ -6,6 +6,25 @@ namespace PowerForge.Tests;
 public sealed partial class PowerShellCompilationSemanticOracleTests
 {
     [PinnedSemanticHostFact]
+    public void StrictLocalArgumentsAndSlicesMatchBothPinnedHosts()
+    {
+        CompareStrictStreamingCases(
+            ("LocalInteger", "function Get-Square($x){ return [int]($x * $x) }; Get-Square 10"),
+            ("LocalString", "function Get-Name($x){return \"Hello $x\"}; Get-Name 'joe'"),
+            ("SplitLocal", "$x='a,b'.Split(','); $x[-1]"),
+            ("SplitSlice", "'a,b,c'.Split(',')[3..0]"));
+    }
+
+    [PinnedSemanticHostFact]
+    public void StrictRangeSourcesMatchBothPinnedHosts()
+    {
+        CompareStrictStreamingCases(
+            ("DescendingRange", "$items = 4..0; $items | Where-Object { $_ -gt 1 }"),
+            ("AscendingRange", "1..4 | ForEach-Object { $_ }"),
+            ("SingleRange", "3..3 | Where-Object { $_ -eq 3 }"));
+    }
+
+    [PinnedSemanticHostFact]
     public void StrictStreamingFilterAndMapMatchBothPinnedHosts()
     {
         CompareStrictStreamingCases(
