@@ -87,7 +87,11 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         Assert.Equal(new[] { "Grace", "Ready", "1" }, RunModuleProof(result.ArtifactPath!, "Invoke-ObjectFlow").Split(Environment.NewLine));
         var generated = File.ReadAllText(Path.Combine(result.GeneratedSourcePath!, "CompiledPowerShell.cs"));
-        Assert.DoesNotContain("Add-Member", generated, StringComparison.OrdinalIgnoreCase);
+        // The invocation line is retained as diagnostic source text. Verify the
+        // compiled operation and the absence of a command or fallback boundary.
+        Assert.False(result.Manifest!.UsesPowerShellRuntimeFallback);
+        Assert.Empty(result.Manifest.CommandProviders);
+        Assert.Contains(".Properties.Add(new global::System.Management.Automation.PSNoteProperty(\"Status\"", generated, StringComparison.Ordinal);
         Assert.Contains("PSObject.AsPSObject", generated, StringComparison.Ordinal);
     }
 

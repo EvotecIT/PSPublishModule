@@ -180,6 +180,7 @@ internal sealed partial class PowerShellBoundCSharpBackend
             },
             hostedRegionSiteCount: hostedRegionSiteCount,
             supportsBasicCommandQuerySurface: supportsBasicCommandQuerySurface,
+            supportsBasicSuccessSurface: function.RequiresPowerShellStreams && WritesOnlySuccess(function),
             moduleStateVariableNames: moduleStateVariableNames,
             moduleStateReadSiteCount: moduleStateReadSiteCount,
             writtenModuleStateVariableNames: writtenModuleStateVariableNames,

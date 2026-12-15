@@ -539,6 +539,9 @@ internal sealed partial class PowerShellSemanticBinder
         }
         if (condition.Type.ClrType != typeof(bool) && !capabilities.HasFlag(PowerShellCompilationCapability.PowerShellLanguageConversions))
         {
+            if (condition is not PowerShellBoundMutationExpression &&
+                PowerShellOperatorSemanticBinder.BindClosedTruth(condition) is { } closed)
+                return closed;
             var message = condition is PowerShellBoundMutationExpression { Operation: PowerShellBoundMutationOperator.Assign } mutation
                 ? $"Local variable '${mutation.Target.Name}' may remain unassigned because its assignment occurs only while evaluating a dynamic-truthiness condition."
                 : "PowerShell truthiness conversion is dynamic; typed conditions must already be Boolean.";

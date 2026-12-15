@@ -165,7 +165,8 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
         if (cmdlet.Method.RequiresPowerShellStatementErrors)
         {
             arguments = arguments.Append("__statementErrors");
-            builder.AppendLine("        var __statementErrors = new global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext(this, " + PowerShellCSharpLiteral.QuoteString(cmdlet.Method.SourceName) + ");");
+            builder.AppendLine("        var __statementErrors = new global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext(this, " +
+                PowerShellCSharpLiteral.QuoteString(cmdlet.Method.SourceName) + ", " + (cmdlet.Method.IsAdvancedFunction ? "true" : "false") + ");");
             builder.AppendLine("        try");
             builder.AppendLine("        {");
             builder.AppendLine("        try");

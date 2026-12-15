@@ -471,7 +471,9 @@ public sealed partial class PowerShellTypedCompilationTranspiler
     {
         if (emitted.NativeFunctionBinding is not null || !capabilities.HasFlag(PowerShellCompilationCapability.PowerShellHostTypes) ||
             PowerShellAdvancedFunctionPolicy.IsAdvanced(source.Function) ||
-            !emitted.RequiresPowerShellStreams && !emitted.RequiresPowerShellCommandRegions && !emitted.RequiresPowerShellStatementErrors && !emitted.RequiresPowerShellStopping ||
+            // Stopping and local statement continuation are execution services.
+            // Neither needs a command region or a common-parameter stream binding.
+            (!emitted.RequiresPowerShellStreams || emitted.SupportsBasicSuccessSurface) && !emitted.RequiresPowerShellCommandRegions ||
             emitted.SupportsBasicCommandQuerySurface && !emitted.RequiresPowerShellStatementErrors && !emitted.RequiresPowerShellStopping)
             return;
         throw new PowerShellCSharpEmissionException(
@@ -758,6 +760,7 @@ internal sealed class PowerShellCSharpMethodEmission
         string? outputScalarization = null,
         int hostedRegionSiteCount = 0,
         bool supportsBasicCommandQuerySurface = false,
+        bool supportsBasicSuccessSurface = false,
         string[]? moduleStateVariableNames = null,
         int moduleStateReadSiteCount = 0,
         string[]? writtenModuleStateVariableNames = null,
@@ -798,6 +801,7 @@ internal sealed class PowerShellCSharpMethodEmission
         OutputScalarization = outputScalarization ?? string.Empty;
         HostedRegionSiteCount = hostedRegionSiteCount;
         SupportsBasicCommandQuerySurface = supportsBasicCommandQuerySurface;
+        SupportsBasicSuccessSurface = supportsBasicSuccessSurface;
         ModuleStateVariableNames = moduleStateVariableNames ?? Array.Empty<string>();
         ModuleStateReadSiteCount = Math.Max(0, moduleStateReadSiteCount);
         WrittenModuleStateVariableNames = writtenModuleStateVariableNames ?? Array.Empty<string>();
@@ -838,6 +842,7 @@ internal sealed class PowerShellCSharpMethodEmission
     internal string OutputScalarization { get; }
     internal int HostedRegionSiteCount { get; }
     internal bool SupportsBasicCommandQuerySurface { get; }
+    internal bool SupportsBasicSuccessSurface { get; }
     internal string[] ModuleStateVariableNames { get; }
     internal int ModuleStateReadSiteCount { get; }
     internal string[] WrittenModuleStateVariableNames { get; }

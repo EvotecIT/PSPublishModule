@@ -32,7 +32,7 @@ namespace PowerForge.Generated.Runtime
         // synthetic scope and hosted command adapters need their own preference slot.
         private object PreferenceTuple => _preferenceTuple ??= _contract.CreateTuple("ErrorActionPreference", ActionPreference.Continue);
 
-        internal PowerShellStatementErrorContext(PSCmdlet cmdlet, string sourceName)
+        internal PowerShellStatementErrorContext(PSCmdlet cmdlet, string sourceName, bool bindCommonParameters = true)
         {
             _contract = NativeContract.Shared;
             if (cmdlet is null) throw new ArgumentNullException(nameof(cmdlet));
@@ -50,7 +50,9 @@ namespace PowerForge.Generated.Runtime
             _redirectError = routing.Redirect;
             // Preserve the raw inherited preference. In Windows PowerShell 5.1,
             // an inherited string and a bound ActionPreference can take different native paths.
-            var preference = cmdlet.MyInvocation.BoundParameters.TryGetValue("ErrorAction", out var boundPreference)
+            // A basic function treats -ErrorAction as loose input. Only an advanced
+            // function lets that argument override the inherited preference.
+            var preference = bindCommonParameters && cmdlet.MyInvocation.BoundParameters.TryGetValue("ErrorAction", out var boundPreference)
                 ? boundPreference
                 : cmdlet.SessionState.PSVariable.GetValue("ErrorActionPreference", ActionPreference.Continue);
             _preferenceTuple = _contract.CreateTuple("ErrorActionPreference", preference);
