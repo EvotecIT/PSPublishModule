@@ -235,10 +235,12 @@ public sealed partial class PowerShellCompilationAnalyzer
         var localFunctionNames = capabilities.HasFlag(PowerShellCompilationCapability.LocalFunctionCalls)
             ? PowerShellLocalFunctionDiscovery.DiscoverNames(documents)
             : null;
+        var loader = mode == PowerShellCompilationMode.Strict && capabilities == PowerShellCompilationCapabilities.BinaryModule
+            ? PowerShellConventionalModuleSourceDiscovery.ProveDeclarations(documents) : null;
         var structural = documents.Select(document =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return AnalyzeFile(document, basePath, analysisTargetFramework, capabilities, localFunctionNames);
+            return AnalyzeFile(document, basePath, analysisTargetFramework, capabilities, localFunctionNames, ReferenceEquals(loader, document));
         }).ToArray();
         var analyzed = mode == PowerShellCompilationMode.Package
             ? structural

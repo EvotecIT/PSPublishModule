@@ -71,7 +71,8 @@ public sealed partial class PowerShellCompilationAnalyzer
         string basePath,
         string? targetFramework,
         PowerShellCompilationCapability capabilities,
-        ISet<string>? localFunctionNames)
+        ISet<string>? localFunctionNames,
+        bool declarationLoader)
     {
         var file = document.Path;
         var ast = document.SyntaxRoot;
@@ -105,7 +106,7 @@ public sealed partial class PowerShellCompilationAnalyzer
             ast,
             excludeFunctionDefinitions: true,
             excludeModuleExports: Path.GetExtension(file).Equals(".psm1", StringComparison.OrdinalIgnoreCase));
-        if (topLevelStatements.Length > 0 || ast.ParamBlock is not null || HasUnsupportedNamedBlocks(ast))
+        if (!declarationLoader && (topLevelStatements.Length > 0 || ast.ParamBlock is not null || HasUnsupportedNamedBlocks(ast)))
         {
             var scriptUnit = AnalyzeUnit("<script>", PowerShellCompilationUnitKind.Script, ast, file, topLevelStatements, targetFramework, capabilities, localFunctionNames);
             units.Add(scriptUnit);

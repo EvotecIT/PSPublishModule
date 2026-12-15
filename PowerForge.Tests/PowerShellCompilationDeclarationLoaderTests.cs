@@ -1,0 +1,99 @@
+namespace PowerForge.Tests;
+
+public sealed partial class PowerShellCompilationArtifactBuilderTests
+{
+    private const string DeclarationLoader = """
+        Get-ChildItem -Path "$PSScriptRoot/Private/*.ps1" | ForEach-Object { . $_.FullName }
+        Get-ChildItem "$PSScriptRoot/Public/*.ps1" | ForEach-Object -Process { . $PSItem.FullName }
+        Export-ModuleMember -Function Get-Double
+        """;
+
+    private static void WriteDeclarations(string root, string extra = "")
+    {
+        var helpers = Directory.CreateDirectory(Path.Combine(root, "Private"));
+        var commands = Directory.CreateDirectory(Path.Combine(root, "Public"));
+        File.WriteAllText(Path.Combine(helpers.FullName, "Get-Scale.ps1"),
+            "function Get-Scale { [CmdletBinding()]param([int]$Number) return $Number * 2 }\n" + extra);
+        File.WriteAllText(Path.Combine(commands.FullName, "Get-Double.ps1"),
+            "function Get-Double { [CmdletBinding()]param([int]$Number) return (Get-Scale $Number) }");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void StrictModuleLoader_ImportsPublicFunctionsWithPrivateHelpers(bool literal)
+    {
+        var source = literal ? """
+            . "${PSScriptRoot}/Private/Get-Scale.ps1"
+            . "$PSScriptRoot/Public/Get-Double.ps1"
+            Export-ModuleMember -Function Get-Double
+            """ : DeclarationLoader.Replace("$PSScriptRoot/Public", "${PSScriptRoot}/Public");
+        using var fixture = ArtifactFixture.Create(source, ".psm1");
+        WriteDeclarations(fixture.RootPath);
+        const string probe = "Get-Double 9; if (Get-Command Get-Scale -ErrorAction Ignore) { throw 'Private helper leaked' }";
+        var expected = RunModuleProof(fixture.ScriptPath, probe);
+        Assert.Equal("18", expected);
+        var resolved = new PowerShellCompilationInputResolver().Resolve(fixture.ScriptPath, mode: PowerShellCompilationMode.Strict);
+        Assert.Equal(3, resolved.CompilationSourceFiles.Length);
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
+            fixture.ScriptPath, fixture.OutputPath, "DeclarationLoader", PowerShellCompilationArtifactKind.BinaryModule,
+            PowerShellCompilationMode.Strict, allowUnreviewedDependencyResolution: true)
+        {
+            CompilationSourcePaths = resolved.CompilationSourceFiles,
+            RuntimeSourcePaths = resolved.SourceFiles
+        });
+        Assert.True(result.Succeeded, result.Error + result.BuildOutput);
+        Assert.Equal(expected, RunModuleProof(result.ArtifactPath!, probe));
+    }
+
+    [Theory]
+    [InlineData(". \"$PSScriptRoot}/Public/Get-Double.ps1\"")]
+    [InlineData("Get-ChildItem -Path \"$PSScriptRoot}/Public/*.ps1\" | ForEach-Object { . $_.FullName }")]
+    public void StrictModuleLoader_RejectsLiteralBraceAfterRoot(string loader)
+    {
+        using var fixture = ArtifactFixture.Create(
+            ". \"$PSScriptRoot/Private/Get-Scale.ps1\"\n" + loader + "\nExport-ModuleMember -Function Get-Double", ".psm1");
+        WriteDeclarations(fixture.RootPath);
+        Assert.False(new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict
+        }).CanProceed);
+    }
+
+    [Theory]
+    [InlineData("Write-Output 'startup'")]
+    [InlineData("function Get-ChildItem {}")]
+    [InlineData("function ForEach-Object {}")]
+    [InlineData("function Export-ModuleMember {}")]
+    [InlineData("function Invoke-Alternate { [Alias('Get-ChildItem')]param() }")]
+    [InlineData("function Get-Double {}")]
+    [InlineData("trap { continue }")]
+    public void StrictModuleLoader_RejectsUnsafeSourceFiles(string extra)
+    {
+        using var fixture = ArtifactFixture.Create(DeclarationLoader, ".psm1");
+        WriteDeclarations(fixture.RootPath, extra);
+        Assert.False(new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict
+        }).CanProceed);
+    }
+
+    [Theory]
+    [InlineData(". $_.FullName", "Write-Output $_; . $_.FullName")]
+    [InlineData(". $_.FullName", ". $_.FullName()")]
+    [InlineData("Get-ChildItem -Path", "Get-ChildItem -LiteralPath")]
+    [InlineData("Get-ChildItem -Path", "Get-ChildItem -Recurse -Path")]
+    [InlineData("Public", "Private")]
+    [InlineData("-Function Get-Double", "-Function Get-Double -Function Get-Scale")]
+    [InlineData("Export-ModuleMember -Function Get-Double", "Export-ModuleMember -Function *")]
+    public void StrictModuleLoader_RejectsUnprovenLoaders(string original, string replacement)
+    {
+        using var fixture = ArtifactFixture.Create(DeclarationLoader.Replace(original, replacement), ".psm1");
+        WriteDeclarations(fixture.RootPath);
+        Assert.False(new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict
+        }).CanProceed);
+    }
+}

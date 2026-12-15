@@ -322,7 +322,10 @@ public sealed class PowerShellCompilationInputResolver
         }
         else
         {
-            var conventionalDiscovery = PowerShellConventionalModuleSourceDiscovery.Analyze(sourcePath, snapshot: snapshot);
+            var declarations = resolvedKind == PowerShellCompilationArtifactKind.BinaryModule && resolvedMode == PowerShellCompilationMode.Strict
+                ? PowerShellConventionalModuleSourceDiscovery.DiscoverDeclarations(snapshot.Get(sourcePath))
+                : null;
+            var conventionalDiscovery = declarations ?? PowerShellConventionalModuleSourceDiscovery.Analyze(sourcePath, snapshot: snapshot);
             recursiveSourceDirectories = conventionalDiscovery.RecursiveSourceDirectories;
             var conventionalSources = conventionalDiscovery.SourcePaths;
             var runtimeHooks = manifestPath is null
@@ -337,8 +340,9 @@ public sealed class PowerShellCompilationInputResolver
                 ? PowerShellModuleRuntimeAlternatives.Stage
                 : PowerShellModuleRuntimeAlternatives.Reject;
             compilationSourceFiles = PowerShellHybridDependencyResolver.DiscoverModuleScopeDependencies(
-                    sourcePath, null, null, hybridModule ? PowerShellModuleRuntimeAlternatives.Skip : runtimeAlternatives, snapshot)
+                    sourcePath, null, declarations?.Loaders, hybridModule ? PowerShellModuleRuntimeAlternatives.Skip : runtimeAlternatives, snapshot)
                 .Concat(conventionalSources)
+                .Distinct(PowerShellCompilationPathSafety.PathComparer)
                 .Where(file => IsPowerShellSource(file))
                 .Where(file => !runtimeHookSet.Contains(file))
                 // The root establishes the parser's document identity base for both explain and build.
