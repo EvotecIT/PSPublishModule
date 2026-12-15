@@ -49,6 +49,20 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
     }
 
     [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void Analyze_RejectsShadowedParameterSetReceiver()
+    {
+        using var fixture = ArtifactFixture.Create(
+            "function Get-Value { [CmdletBinding()] param() $PSCmdlet = 'shadow'; return $PSCmdlet.ParameterSetName }");
+        var plan = new PowerShellCompilationAnalyzer().Analyze(new PowerShellCompilationSpec(
+            fixture.ScriptPath, PowerShellCompilationMode.Strict, targetFramework: "net10.0",
+            capabilities: PowerShellCompilationCapabilities.BinaryModule));
+        var unit = Assert.Single(Assert.Single(plan.Files).Units);
+        Assert.False(unit.IsCompilable);
+        Assert.Contains(unit.Diagnostics, item => item.Message.Contains("ParameterSetName", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Analyze_RejectsDuplicateEffectiveParameterSetMetadata()
     {
         using var fixture = ArtifactFixture.Create(

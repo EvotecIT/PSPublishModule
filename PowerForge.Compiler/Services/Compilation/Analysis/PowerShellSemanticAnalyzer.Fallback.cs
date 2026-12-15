@@ -98,6 +98,13 @@ internal sealed partial class PowerShellSemanticAnalyzer
                         $"Typed non-void unit '{function.Symbol.Name}' must end with an explicit return statement on every reachable path."));
                 }
                 var shouldProcessTarget = GetCallees(function, lookup).FirstOrDefault(ContainsShouldProcess);
+                if (GetCallees(function, lookup).Any(static target => EnumerateStatements(target.Body)
+                        .SelectMany(EnumerateDirectExpressions).SelectMany(EnumerateExpressions)
+                        .OfType<PowerShellBoundRuntimeStateExpression>()
+                        .Any(static state => state.Kind == PowerShellRuntimeStateIntrinsicKind.ParameterSetName)))
+                    return function.WithAnalysis(disposition: new PowerShellExecutionDisposition(
+                        PowerShellExecutionDispositionKind.Fallback, "call.parameter-set.command-identity",
+                        "A local call cannot reuse its caller's selected parameter set."));
                 var nativeBindingTarget = GetNativeBindingTargetRequiringClrCall(function, lookup);
                 if (nativeBindingTarget is not null)
                     return function.WithAnalysis(disposition: new PowerShellExecutionDisposition(

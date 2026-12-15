@@ -95,7 +95,7 @@ internal static class PowerShellParameterSemanticValidator
         }
 
         valid &= ValidateBindingNames(document, paramBlock, targetFramework, diagnostics);
-        valid &= ValidateBindingContract(document, paramBlock, parameters, diagnostics);
+        valid &= ValidateBindingContract(document, paramBlock, parameters, diagnostics, capabilities);
         return valid;
     }
 
@@ -226,7 +226,7 @@ internal static class PowerShellParameterSemanticValidator
         return valid;
     }
 
-    private static bool ValidateBindingContract(ParsedSourceDocument document, PowerShellParameterSyntax paramBlock, IReadOnlyList<PowerShellCompilationParameter> parameters, ICollection<PowerShellSemanticDiagnostic> diagnostics)
+    private static bool ValidateBindingContract(ParsedSourceDocument document, PowerShellParameterSyntax paramBlock, IReadOnlyList<PowerShellCompilationParameter> parameters, ICollection<PowerShellSemanticDiagnostic> diagnostics, PowerShellCompilationCapability capabilities)
     {
         var valid = true;
         var defaultSet = PowerShellAdvancedFunctionPolicy.GetBodyBinding(paramBlock.Body).DefaultParameterSetName;
@@ -235,7 +235,9 @@ internal static class PowerShellParameterSemanticValidator
         var sets = namedSets.Length == 0 ? new[] { string.Empty } : namedSets;
         var effective = parameters.SelectMany(parameter => parameter.Bindings.SelectMany(binding =>
             string.IsNullOrWhiteSpace(binding.ParameterSetName)
-                ? sets.Select(set => (parameter.Name, Set: set, Binding: binding))
+                ? sets.Where(set => capabilities != PowerShellCompilationCapabilities.BinaryModule ||
+                        !PowerShellParameterContractBinder.HasSpecificBinding(parameter, set))
+                    .Select(set => (parameter.Name, Set: set, Binding: binding))
                 : new[] { (parameter.Name, Set: binding.ParameterSetName, Binding: binding) })).ToArray();
         var duplicateMembership = effective.GroupBy(static item => item.Name + "\0" + item.Set, StringComparer.OrdinalIgnoreCase).FirstOrDefault(static group => group.Count() > 1);
         if (duplicateMembership is not null)

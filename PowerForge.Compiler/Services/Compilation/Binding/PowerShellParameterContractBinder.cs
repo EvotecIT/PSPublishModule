@@ -38,6 +38,18 @@ internal static class PowerShellParameterContractBinder
             defaultValue);
     }
 
+    // Keep an explicit all-sets pipeline declaration intact. Empty or duplicate
+    // all-sets declarations still go through duplicate membership validation.
+    internal static bool HasPipelineDefault(PowerShellCompilationParameter parameter)
+        => parameter.Bindings.Count() > 1 &&
+           parameter.Bindings.Count(static binding => string.IsNullOrEmpty(binding.ParameterSetName)) == 1 &&
+           parameter.Bindings.Any(static binding => string.IsNullOrEmpty(binding.ParameterSetName) &&
+               binding.ValueFromPipeline && binding.Position.HasValue);
+
+    internal static bool HasSpecificBinding(PowerShellCompilationParameter parameter, string set)
+        => set.Length > 0 && HasPipelineDefault(parameter) &&
+           parameter.Bindings.Any(binding => set.Equals(binding.ParameterSetName, StringComparison.OrdinalIgnoreCase));
+
     internal static PowerShellCompilationParameterBinding[] GetBindings(ParameterAst parameter)
     {
         var attributes = parameter.Attributes.OfType<AttributeAst>()

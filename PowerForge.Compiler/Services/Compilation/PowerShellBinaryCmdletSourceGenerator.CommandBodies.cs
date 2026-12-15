@@ -48,7 +48,10 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
         for (var index = 0; index < cmdlet.Method.Parameters.Length; index++)
         {
             var parameter = cmdlet.Method.Parameters[index];
-            foreach (var binding in GetEffectiveBindings(cmdlet.Method, parameter, index))
+            // PowerShell uses the named declaration for set-specific metadata, but the
+            // all-sets declaration still participates in positional and pipeline binding.
+            foreach (var binding in PowerShellParameterContractBinder.HasPipelineDefault(parameter)
+                         ? parameter.Bindings.ToArray() : GetEffectiveBindings(cmdlet.Method, parameter, index))
                 builder.AppendLine("    " + GenerateParameterAttribute(binding));
             if (parameter.Aliases.Length > 0)
                 builder.AppendLine($"    [Alias({string.Join(", ", parameter.Aliases.Select(PowerShellCSharpLiteral.QuoteString))})]");
@@ -112,6 +115,7 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
             builder.AppendLine("        var moduleState = global::PowerForge.Generated.Runtime.PowerShellModuleSessionState.Resolve(this);");
             builder.AppendLine("        var values = new global::System.Collections.Generic.Dictionary<string, object?>(global::System.StringComparer.OrdinalIgnoreCase);");
             builder.AppendLine("        values[\"LanguageMode\"] = moduleState.LanguageMode;");
+            builder.AppendLine("        values[\"ParameterSetName\"] = ParameterSetName;");
             foreach (var preference in new[] { "VerbosePreference", "DebugPreference", "WarningPreference", "InformationPreference", "ErrorActionPreference", "ProgressPreference", "ConfirmPreference" })
                 builder.AppendLine($"        values[{PowerShellCSharpLiteral.QuoteString(preference)}] = moduleState.PSVariable.GetValue({PowerShellCSharpLiteral.QuoteString(preference)});");
             builder.AppendLine("        var errors = moduleState.PSVariable.GetValue(\"Error\") as global::System.Collections.ICollection;");

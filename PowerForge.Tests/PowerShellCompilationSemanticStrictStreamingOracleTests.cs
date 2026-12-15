@@ -9,6 +9,7 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
     public void StrictLocalArgumentsAndSlicesMatchBothPinnedHosts()
     {
         CompareStrictStreamingCases(
+            ("NamedLocal", "function Get-Label($text,$number){return \"$text $number\"}; Get-Label -Number 7 -text 'file'"),
             ("LocalInteger", "function Get-Square($x){ return [int]($x * $x) }; Get-Square 10"),
             ("LocalString", "function Get-Name($x){return \"Hello $x\"}; Get-Name 'joe'"),
             ("SplitLocal", "$x='a,b'.Split(','); $x[-1]"),

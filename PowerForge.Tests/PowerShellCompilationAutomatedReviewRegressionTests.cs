@@ -197,6 +197,46 @@ public sealed class PowerShellCompilationAutomatedReviewRegressionTests
     }
 
     [Theory]
+    [Trait("Category", "PowerShellCompilerGate")]
+    [InlineData("net10.0", "pwsh")]
+    [InlineData("net472", "powershell")]
+    public void Build_BinaryModulePreservesSelectedParameterSetAndPipelineDefault(string targetFramework, string host)
+    {
+        using var fixture = Fixture.Create("""
+            function Get-Scale {
+                [CmdletBinding()]
+                param(
+                    [Parameter(ParameterSetName='Large')]
+                    [Parameter(ParameterSetName='Small')]
+                    [Parameter(Mandatory, Position=0, ValueFromPipeline, ValueFromPipelineByPropertyName)]
+                    [int]$Size,
+                    [Parameter(Mandatory,ParameterSetName='Large')][switch]$Large,
+                    [Parameter(Mandatory,ParameterSetName='Small')][switch]$Small
+                )
+                switch ($PSCmdlet.ParameterSetName) {
+                    'Large' { $factor = 1TB }
+                    default { $factor = 1KB }
+                }
+                $factor
+                $Size
+            }
+            Export-ModuleMember -Function Get-Scale
+            """, ".psm1");
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
+            fixture.ScriptPath, fixture.OutputPath, "PowerForge.SelectedSet",
+            PowerShellCompilationArtifactKind.BinaryModule, PowerShellCompilationMode.Strict,
+            allowUnreviewedDependencyResolution: true) { TargetFramework = targetFramework });
+        Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
+        const string observation = "$ErrorActionPreference='Stop'; [Console]::Write((@(Get-Scale 7 -Large; 8,9 | Get-Scale -Small) -join '|'))";
+        var original = Run(host, "-NoProfile", "-NonInteractive", "-Command",
+            $"Import-Module -Name '{fixture.ScriptPath.Replace("'", "''", StringComparison.Ordinal)}' -Force; " + observation);
+        var generated = Run(host, "-NoProfile", "-NonInteractive", "-Command",
+            $"Import-Module -Name '{result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal)}' -Force; " + observation);
+        Assert.Equal((0, "1099511627776|7|1024|9", string.Empty), Normalize(original));
+        Assert.Equal(Normalize(original), Normalize(generated));
+    }
+
+    [Theory]
     [InlineData("net10.0", "pwsh")]
     [InlineData("net472", "powershell")]
     public void Build_BinaryModulePreservesOutputTypeListsAndParameterSets(string targetFramework, string host)
