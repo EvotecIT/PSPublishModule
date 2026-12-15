@@ -107,16 +107,34 @@ public sealed class PowerForgeInstallerServiceUpgradeInstallTests
     private static async Task<string> RunMsiExecAsync(string root, string logName, string operation, string msi, params string[] properties)
     {
         var log = Path.Combine(root, logName);
-        var exitCode = await RunAsync("msiexec.exe", new[] { operation, msi, "/qn", "/norestart", "/l*v", log }.Concat(properties).ToArray());
+        // msiexec only accepts NAME="value"; a fully quoted "NAME=value with spaces" token makes it show its help and return 1639.
+        var arguments = string.Join(" ", new[] { operation, Quote(msi), "/qn", "/norestart", "/l*v", Quote(log) }
+            .Concat(properties.Select(property =>
+            {
+                var separator = property.IndexOf('=');
+                return property.Substring(0, separator + 1) + Quote(property.Substring(separator + 1));
+            })));
+        var exitCode = await RunAsync(new ProcessStartInfo("msiexec.exe", arguments));
         Assert.True(exitCode is 0 or 3010, $"Windows Installer returned {exitCode}. Log: {log}");
         return log;
     }
 
-    private static async Task<int> RunAsync(string fileName, params string[] arguments)
+    private static string Quote(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
+
+    private static Task<int> RunAsync(string fileName, params string[] arguments)
     {
-        using var process = new Process { StartInfo = new ProcessStartInfo(fileName) { UseShellExecute = false, CreateNoWindow = true } };
+        var startInfo = new ProcessStartInfo(fileName);
         foreach (var argument in arguments)
-            process.StartInfo.ArgumentList.Add(argument);
+            startInfo.ArgumentList.Add(argument);
+        return RunAsync(startInfo);
+    }
+
+    private static async Task<int> RunAsync(ProcessStartInfo startInfo)
+    {
+        var fileName = startInfo.FileName;
+        startInfo.UseShellExecute = false;
+        startInfo.CreateNoWindow = true;
+        using var process = new Process { StartInfo = startInfo };
         Assert.True(process.Start(), $"Failed to start {fileName}.");
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         try
