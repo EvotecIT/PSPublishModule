@@ -200,6 +200,7 @@ internal static class PowerShellTypedExecutableCompiler
             .Select(static invocation => invocation.DeclaringType)
             .Where(static type => type == typeof(Generated.Runtime.PowerShellStrictFileSystemReader) ||
                 type == typeof(Generated.Runtime.PowerShellStrictTruth) ||
+                type == typeof(Generated.Runtime.PowerShellStrictString) ||
                 type == typeof(Generated.Runtime.PowerShellScriptCommandError) ||
                 type == typeof(Generated.Runtime.PowerShellStrictCsvReader) ||
                 type == typeof(Generated.Runtime.PowerShellStrictRecord) ||

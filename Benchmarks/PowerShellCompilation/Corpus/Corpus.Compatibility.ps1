@@ -66,7 +66,9 @@ function Invoke-CompatibilityCheck {
             $record.firstError = $errors[0].message.Replace($Run, '<run>')
         }
         $explanation = Get-CorpusProperty $result 'explanation'
+        $record.hasPlan = $null -ne $explanation
         if ($explanation) {
+            $record.functionCoverage = Get-CompatibilityFunctionCoverage $explanation
             $record.typedUnits = $explanation.typedUnits
             $record.runtimeFallbackUnits = $explanation.runtimeFallbackUnits
             $record.rejectedUnits = $explanation.rejectedUnits

@@ -4,6 +4,30 @@ namespace PowerForge;
 
 internal sealed partial class PowerShellSemanticBinder
 {
+    // At an unconditional literal overwrite the previous inferred storage is
+    // dead. Keep its identity for earlier reads and bind subsequent reads afresh.
+    private static void SplitLiteralLocalLifetime(ParsedSourceDocument document, StatementAst statement,
+        IDictionary<string, PowerShellSemanticSymbolBinding> symbols, List<PowerShellSemanticSymbolBinding> replaced,
+        List<PowerShellBoundLocal> additionalLocals)
+    {
+        if (statement is not AssignmentStatementAst { Operator: TokenKind.Equals, Left: VariableExpressionAst variable } assignment ||
+            !variable.VariablePath.IsUnqualified || UnwrapExpression(assignment.Right) is not StringConstantExpressionAst ||
+            !symbols.TryGetValue(variable.VariablePath.UserPath, out var previous) ||
+            previous.Symbol.Kind != PowerShellSymbolKind.Local || !previous.Type.ClrType.IsArray ||
+            previous.Type.Provenance != PowerShellTypeFactProvenance.Inferred ||
+            previous.Symbol.Name.Equals("null", StringComparison.OrdinalIgnoreCase)) return;
+        var span = PowerShellSourceParser.GetSpan(document, variable.Extent);
+        var storage = "__pfLiteral" + variable.Extent.StartOffset;
+        while (symbols.Values.Any(binding => PowerShellClrSymbolMapper.MapIdentifier(binding.Symbol.Name)
+                   .Equals(storage, StringComparison.OrdinalIgnoreCase))) storage += "_";
+        var symbol = new PowerShellSymbolId(PowerShellSymbolKind.Local, document.DocumentId, storage,
+            span, previous.Symbol.StableKey + "/literal/" + variable.Extent.StartOffset);
+        replaced.Add(previous);
+        var type = new PowerShellTypeFact(typeof(string), PowerShellTypeFactProvenance.Inferred, "Unconditional string assignment.");
+        symbols[variable.VariablePath.UserPath] = new PowerShellSemanticSymbolBinding(symbol, type);
+        additionalLocals.Add(new PowerShellBoundLocal(symbol, type));
+    }
+
     private PowerShellBoundLocal[] DeclareLocals(
         ParsedSourceDocument document,
         FunctionDefinitionAst function,
