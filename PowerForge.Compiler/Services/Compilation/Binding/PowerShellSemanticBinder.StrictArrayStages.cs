@@ -84,10 +84,18 @@ internal sealed partial class PowerShellSemanticBinder
 
     // Avoid constructing a PowerShell measure-info object when the only
     // observer is a direct projection of its numeric Sum property.
-    private bool IsExpandedSum(PipelineAst pipeline, CommandAst measure, ISet<string> localFunctions)
-        => pipeline.PipelineElements.Count == 3 && measure.CommandElements.Count == 2 &&
-           measure.CommandElements[1] is CommandParameterAst { Argument: null } sum &&
-           sum.ParameterName.Equals("Sum", StringComparison.OrdinalIgnoreCase) &&
+    private enum StrictMeasurement { Count, Sum }
+
+    private StrictMeasurement? ExpandedMeasurement(PipelineAst pipeline, CommandAst measure, ISet<string> localFunctions)
+    {
+        var operation = measure.CommandElements.Count switch
+        {
+            1 => StrictMeasurement.Count,
+            2 when measure.CommandElements[1] is CommandParameterAst { Argument: null } sum &&
+                sum.ParameterName.Equals("Sum", StringComparison.OrdinalIgnoreCase) => StrictMeasurement.Sum,
+            _ => (StrictMeasurement?)null
+        };
+        return operation.HasValue && pipeline.PipelineElements.Count == 3 &&
            pipeline.PipelineElements[2] is CommandAst
            {
                InvocationOperator: TokenKind.Unknown, Redirections.Count: 0, CommandElements.Count: 3
@@ -97,7 +105,8 @@ internal sealed partial class PowerShellSemanticBinder
            select.CommandElements[1] is CommandParameterAst { Argument: null } expand &&
            expand.ParameterName.Equals("ExpandProperty", StringComparison.OrdinalIgnoreCase) &&
            select.CommandElements[2] is StringConstantExpressionAst property &&
-           property.Value.Equals("Sum", StringComparison.OrdinalIgnoreCase);
+           property.Value.Equals(operation.Value.ToString(), StringComparison.OrdinalIgnoreCase) ? operation : null;
+    }
 
     private static StrictSort? DescribeSort(CommandAst command)
     {

@@ -7,8 +7,9 @@ internal enum StrictChildItemKind { All, Files, Directories, FileAttribute, Dire
 internal static class PowerShellStrictFilePipelinePolicy
 {
     internal static bool TryGetSource(CommandAst command, PowerShellCommandInvocationResolution resolution,
-        out ExpressionAst path, out StrictChildItemKind kind)
+        out ExpressionAst path, out StrictChildItemKind kind, out bool force)
     {
+        force = false;
         path = null!;
         kind = StrictChildItemKind.All;
         if (resolution is not { IsProvider: true, Contract.ProviderId: "powerforge.command.path-read.children" } ||
@@ -28,6 +29,12 @@ internal static class PowerShellStrictFilePipelinePolicy
             {
                 if (operand is not null || elements[index] is not ExpressionAst expression) return false;
                 operand = expression;
+                continue;
+            }
+            if (parameter.ParameterName.Equals("Force", StringComparison.OrdinalIgnoreCase))
+            {
+                if (force || parameter.Argument is not null) return false;
+                force = true;
                 continue;
             }
             if (parameter.ParameterName.Equals("Recurse", StringComparison.OrdinalIgnoreCase))
@@ -76,4 +83,26 @@ internal static class PowerShellStrictFilePipelinePolicy
         path = operand;
         return true;
     }
+
+    internal static bool IsChildQuery(CommandAst command, PowerShellCommandInvocationResolution resolution)
+        => resolution is { IsProvider: true, Contract.ProviderId: "powerforge.command.path-read.children" } &&
+           string.Equals(command.GetCommandName()?.Split('\\').Last(), "Get-ChildItem", StringComparison.OrdinalIgnoreCase) &&
+           command.InvocationOperator == TokenKind.Unknown && command.Redirections.Count == 0 &&
+           command.CommandElements.Count is 2 or 3 &&
+           command.CommandElements[1] is MemberExpressionAst { Static: false,
+               Expression: VariableExpressionAst { Splatted: false } variable, Member: StringConstantExpressionAst member } access &&
+           access is not InvokeMemberExpressionAst && variable.VariablePath.UserPath == "_" &&
+           member.Value.Equals("FullName", StringComparison.OrdinalIgnoreCase) &&
+           (command.CommandElements.Count == 2 || command.CommandElements[2] is CommandParameterAst { Argument: null } flag &&
+               flag.ParameterName.Equals("Force", StringComparison.OrdinalIgnoreCase)) &&
+           command.Parent is PipelineAst { PipelineElements.Count: 1, Parent: StatementBlockAst { Parent: ArrayExpressionAst } } pipeline &&
+           !PowerShellCommandRegionSemanticBinder.IsBackground(pipeline);
+
+    internal static CommandAst? EmptyDirectoryQuery(Ast? expression)
+        => expression is BinaryExpressionAst { Operator: TokenKind.Ieq, Right: ConstantExpressionAst { Value: 0 },
+            Left: MemberExpressionAst { Static: false, Expression: ArrayExpressionAst array, Member: StringConstantExpressionAst count } left } &&
+           left is not InvokeMemberExpressionAst && count.Value.Equals("Count", StringComparison.OrdinalIgnoreCase) &&
+           array.SubExpression.Statements.Count == 1 && array.SubExpression.Traps is not { Count: > 0 } &&
+           array.SubExpression.Statements[0] is PipelineAst { PipelineElements.Count: 1 } query
+            ? query.PipelineElements[0] as CommandAst : null;
 }

@@ -2,6 +2,16 @@ namespace PowerForge.Generated.Runtime;
 
 internal static class PowerShellStrictPipelineOperations
 {
+    internal static int Count(Array? source)
+    {
+        if (source is null) return 0;
+        if (source is not string[] values) return source.Length;
+        var count = 0;
+        foreach (var value in values)
+            if (value is not null) count++;
+        return count;
+    }
+
     internal static double SumInt32(int[] source)
     {
         double sum = 0;
