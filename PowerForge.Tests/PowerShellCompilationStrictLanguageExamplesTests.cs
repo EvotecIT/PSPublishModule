@@ -60,6 +60,8 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("$a=2,3,2,1; $a | Sort-Object -Descending -Unique", "3\n2\n1")]
     [InlineData("$null ?? 'fallback'", "fallback")]
     [InlineData("$a=2147483647,1; $a | Measure-Object -Sum | Select-Object -ExpandProperty Sum", "2147483648")]
+    [InlineData("$a=3,3,7; $a | Measure-Object | Select-Object -ExpandProperty Count", "3")]
+    [InlineData("$a='Red','','Blue'; $a | Measure-Object | Select-Object -ExpandProperty Count", "3")]
     [InlineData("[int[]]$a=3,1,1; $a | Sort-Object -Unique; $a", "1\n3\n3\n1\n1")]
     [InlineData("[string[]]$a=$null; $a | Where-Object Length -lt 0 | ForEach-Object { 'null record' }", "null record")]
     [InlineData("$a='Red','','Blue'; $a | Where-Object Length", "Red\nBlue")]

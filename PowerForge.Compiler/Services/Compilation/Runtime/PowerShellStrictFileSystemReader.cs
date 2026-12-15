@@ -74,25 +74,34 @@ internal static class PowerShellStrictFileSystemReader
         return reader.ReadToEnd();
     }
 
-    internal static IEnumerable<FileInfo> ReadFiles(string? path)
-        => Read(path, filesOnly: true, explicitKindSwitch: true).Cast<FileInfo>();
+    internal static IEnumerable<FileInfo> ReadFiles(string? path, bool force = false)
+        => Read(path, filesOnly: true, includeHidden: force, explicitKindSwitch: true).Cast<FileInfo>();
 
-    internal static IEnumerable<FileInfo> ReadFileAttribute(string? path)
-        => Read(path, filesOnly: true).Cast<FileInfo>();
+    internal static IEnumerable<FileInfo> ReadFileAttribute(string? path, bool force = false)
+        => Read(path, filesOnly: true, includeHidden: force).Cast<FileInfo>();
 
-    internal static IEnumerable<FileSystemInfo> ReadItems(string? path)
-        => Read(path, filesOnly: false);
+    internal static IEnumerable<FileSystemInfo> ReadItems(string? path, bool force = false)
+        => Read(path, filesOnly: false, includeHidden: force);
 
-    internal static IEnumerable<DirectoryInfo> ReadDirectories(string? path)
-        => Read(path, filesOnly: false, explicitKindSwitch: true).OfType<DirectoryInfo>();
+    internal static IEnumerable<DirectoryInfo> ReadDirectories(string? path, bool force = false)
+        => Read(path, filesOnly: false, includeHidden: force, explicitKindSwitch: true).OfType<DirectoryInfo>();
 
-    internal static IEnumerable<DirectoryInfo> ReadDirectoryAttribute(string? path)
-        => ReadItems(path).OfType<DirectoryInfo>();
+    internal static IEnumerable<DirectoryInfo> ReadDirectoryAttribute(string? path, bool force = false)
+        => ReadItems(path, force).OfType<DirectoryInfo>();
+
+    internal static bool IsEmptyDirectory(DirectoryInfo directory, bool force)
+    {
+        // FullName is passed to -Path, so brackets retain their wildcard meaning.
+        if (HasWildcard(directory.FullName))
+            return ResolveEntries(directory.FullName, literal: false, error => Console.Error.WriteLine(error.Message))
+                .All(path => !force && (File.GetAttributes(path) & FileAttributes.Hidden) != 0);
+        return ReadDirectory(directory, force).Length == 0;
+    }
 
     // Hidden filters the output, not the descent. A hidden file may be beneath
     // a visible parent and a hidden folder may contain other hidden entries.
-    internal static IEnumerable<FileSystemInfo> ReadHidden(string? path)
-        => Read(path, filesOnly: false, includeHidden: true)
+    internal static IEnumerable<FileSystemInfo> ReadHidden(string? path, bool force = false)
+        => Read(path, filesOnly: false, includeHidden: true, hiddenOnly: true)
             .Where(item => (item.Attributes & FileAttributes.Hidden) != 0);
 
     internal static string ResolvePath(string path, bool literal, string source, int line, int column, int length,
@@ -187,7 +196,7 @@ internal static class PowerShellStrictFileSystemReader
     }
 
     private static IEnumerable<FileSystemInfo> Read(string? path, bool filesOnly, bool includeHidden = false,
-        bool explicitKindSwitch = false)
+        bool explicitKindSwitch = false, bool hiddenOnly = false)
     {
         var fullPath = string.IsNullOrEmpty(path) ? Environment.CurrentDirectory : GetFullPath(path!);
         if (Directory.Exists(fullPath))
@@ -206,7 +215,7 @@ internal static class PowerShellStrictFileSystemReader
         // The actual expansion below owns error reporting, including missing parents.
         var expandStar = leaf == "*" && !explicitKindSwitch &&
             !ResolveEntries(fullPath, literal: false, report: _ => { }).Any(File.Exists);
-        foreach (var entry in ResolveChildRoots(expandStar ? fullPath : parent!, filesOnly, includeHidden))
+        foreach (var entry in ResolveChildRoots(expandStar ? fullPath : parent!, filesOnly, includeHidden, hiddenOnly))
         {
             if (entry is FileInfo)
             {
@@ -225,7 +234,7 @@ internal static class PowerShellStrictFileSystemReader
 
     // Attribute filters constrain the final expanded root. Intermediate
     // containers remain traversable even when they do not match that filter.
-    private static IEnumerable<FileSystemInfo> ResolveChildRoots(string path, bool filesOnly, bool hidden, bool intermediate = false)
+    private static IEnumerable<FileSystemInfo> ResolveChildRoots(string path, bool filesOnly, bool includeHidden, bool hiddenOnly, bool intermediate = false)
     {
         if (!HasWildcard(path))
         {
@@ -240,14 +249,14 @@ internal static class PowerShellStrictFileSystemReader
         var parent = Path.GetDirectoryName(path);
         if (string.IsNullOrEmpty(parent)) yield break;
         var matcher = CreateLeafMatcher(Path.GetFileName(path));
-        foreach (var root in ResolveChildRoots(parent!, filesOnly, hidden, intermediate: true).OfType<DirectoryInfo>())
+        foreach (var root in ResolveChildRoots(parent!, filesOnly, includeHidden, hiddenOnly, intermediate: true).OfType<DirectoryInfo>())
         {
-            var entries = ReadDirectory(root, hidden);
+            var entries = ReadDirectory(root, includeHidden);
             foreach (var item in entries.OrderBy(item => item is FileInfo))
             {
                 if (!matcher.IsMatch(item.Name)) continue;
                 if (intermediate ? item is DirectoryInfo :
-                    (!filesOnly || item is FileInfo) && (!hidden || (item.Attributes & FileAttributes.Hidden) != 0))
+                    (!filesOnly || item is FileInfo) && (!hiddenOnly || (item.Attributes & FileAttributes.Hidden) != 0))
                     yield return item;
             }
         }

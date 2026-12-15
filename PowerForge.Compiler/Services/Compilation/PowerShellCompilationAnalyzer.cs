@@ -328,7 +328,8 @@ public sealed partial class PowerShellCompilationAnalyzer
                     var commandName = command.GetCommandName();
                     var semanticResolution = _commandResolver.Resolve(command, localFunctionNames, capabilities);
                     if (capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
-                        (PowerShellStrictFilePipelinePolicy.TryGetSource(command, semanticResolution, out _, out _) ||
+                        (PowerShellStrictFilePipelinePolicy.TryGetSource(command, semanticResolution, out _, out _, out _) ||
+                         PowerShellStrictFilePipelinePolicy.IsChildQuery(command, semanticResolution) ||
                          PowerShellStrictRecordPolicy.TryDescribe(command, localFunctionNames ?? Enumerable.Empty<string>(), out _) ||
                          PowerShellStrictCsvPolicy.TryGetRead(command, localFunctionNames, out _, out _, out _) ||
                          PowerShellStrictFileCommandPolicy.TryGetLeafTest(command, localFunctionNames, out _, out _) ||

@@ -100,7 +100,8 @@ internal sealed partial class PowerShellSemanticBinder
             PowerShellBoundClrMemberExpression { Receiver: PowerShellBoundVariableExpression receiver } member =>
                 receiver.Symbol.StableKey == current?.StableKey &&
                 (member.DeclaringType == typeof(FileInfo) && member.MemberName is nameof(FileInfo.Length) or nameof(FileInfo.Name) or nameof(FileInfo.FullName) ||
-                 member.DeclaringType == typeof(FileSystemInfo) && member.MemberName is nameof(FileSystemInfo.Name) or nameof(FileSystemInfo.FullName)),
+                 (member.DeclaringType == typeof(FileSystemInfo) || member.DeclaringType == typeof(DirectoryInfo)) &&
+                    member.MemberName is nameof(FileSystemInfo.Name) or nameof(FileSystemInfo.FullName)),
             PowerShellBoundInterpolatedStringExpression text =>
                 text.Parts.All(part => part.Expression is null || IsTotalStrictStageExpression(part.Expression, current)),
             PowerShellBoundUnaryExpression { Operation: PowerShellBoundUnaryOperator.LogicalNot } unary =>

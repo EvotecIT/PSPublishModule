@@ -8,6 +8,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("-Directory | Where-Object -Property Name -cne 'skip' | Select-Object -ExpandProperty FullName")]
     [InlineData("-Attributes Hidden | Select-Object -ExpandProperty Name")]
     [InlineData("-Attributes Directory | Select-Object -ExpandProperty FullName")]
+    [InlineData("-Attributes Directory -Force | Where-Object { @(Get-ChildItem $_.FullName -Force).Count -eq 0 } | ForEach-Object { \"empty $($_.FullName)\" }")]
+    [InlineData("-Directory -Force | Where-Object { @(Get-ChildItem $_.FullName).Count -eq 0 } | Select-Object -ExpandProperty Name")]
+    [InlineData("-File -Force | Select-Object -ExpandProperty FullName")]
     [InlineData("-Attributes !Directory | Select-Object -ExpandProperty FullName")]
     [InlineData("-Hidden | Where-Object Name -ne 'skip' | Select-Object -ExpandProperty FullName")]
     public void StrictFilePipeline_MatchesRecursivePowerShellOutput(string stages)
@@ -15,6 +18,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         using var fixture = ArtifactFixture.Create("param([string]$Path)\nGet-ChildItem -Path $Path -Recurse " + stages);
         var root = Path.Combine(fixture.RootPath, "data");
         var hidden = OperatingSystem.IsWindows() ? "hidden" : ".hidden";
+        if (stages.Contains("-Force", StringComparison.Ordinal))
+        {
+            Directory.CreateDirectory(Path.Combine(root, "empty"));
+            var folder = Directory.CreateDirectory(Path.Combine(root, "only-hidden"));
+            var path = Path.Combine(folder.FullName, hidden);
+            File.WriteAllText(path, "hidden");
+            if (OperatingSystem.IsWindows()) File.SetAttributes(path, FileAttributes.Hidden);
+        }
         foreach (var name in new[] { "visible", hidden, "skip" })
         {
             var folder = Directory.CreateDirectory(Path.Combine(root, name));
@@ -101,6 +112,11 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [InlineData("-Directory -File")]
     [InlineData("-Hidden:$false")]
+    [InlineData("-Directory -Force -Force")]
+    [InlineData("-Directory -Force:$false")]
+    [InlineData("-Directory | Where-Object { @(Get-ChildItem $_.FullName -Force:$false).Count -eq 0 }")]
+    [InlineData("-Directory | Where-Object { @(Get-ChildItem $_.FullName -Recurse).Count -eq 0 }")]
+    [InlineData("-Directory | Where-Object { @(Get-ChildItem $_.FullName; 1).Count -eq 0 }")]
     [InlineData("-Attributes Hidden+Directory")]
     [InlineData("-File | Where-Object Extension -eq $Path")]
     public void StrictFilePipeline_RejectsUnprovenFilters(string stages)

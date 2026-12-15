@@ -7,7 +7,7 @@ namespace PowerForge;
 internal sealed partial class PowerShellSemanticBinder
 {
     private sealed record StrictPipelineStage(CommandAst Command, NamedBlockAst? Predicate = null, StrictPipelineMap? Map = null,
-        StrictLengthFilter? LengthFilter = null, StrictSort? Sort = null, bool MeasureSum = false,
+        StrictLengthFilter? LengthFilter = null, StrictSort? Sort = null, StrictMeasurement? Measurement = null,
         string? ExpandProperty = null, string[]? ProjectProperties = null, int? First = null,
         PowerShellLocalCallSignature? Lifecycle = null, StrictTextFilter? TextFilter = null);
 
@@ -140,7 +140,7 @@ internal sealed partial class PowerShellSemanticBinder
         }
         else if (pipeline.PipelineElements[0] is CommandAst command &&
                  PowerShellStrictFilePipelinePolicy.TryGetSource(command, _commandResolver.Resolve(command, localFunctionNames, capabilities),
-                     out var authoredPath, out var kind))
+                     out var authoredPath, out var kind, out var force))
         {
             var path = BindExpression(document, authoredPath, symbols, functions, diagnostics, typeof(string), targetFramework, capabilities);
             if (path is null) return true;
@@ -157,7 +157,8 @@ internal sealed partial class PowerShellSemanticBinder
             };
             input = new PowerShellBoundClrInvocationExpression(PowerShellSourceParser.GetSpan(document, command.Extent),
                 typeof(PowerShellStrictFileSystemReader), method, PowerShellClrInvocationKind.StaticMethod, null,
-                PowerShellClrReceiverBehavior.None, new[] { path }, new[] { typeof(string) },
+                PowerShellClrReceiverBehavior.None, new[] { path, new PowerShellBoundLiteralExpression(path.Span,
+                    force, StrictPipelineType(typeof(bool)), PowerShellValueState.Known) }, new[] { typeof(string), typeof(bool) },
                 StrictPipelineType(typeof(IEnumerable<>).MakeGenericType(element)));
             enumeration = PowerShellForEachEnumerationKind.RuntimeFreeEnumerable;
         }
@@ -177,7 +178,18 @@ internal sealed partial class PowerShellSemanticBinder
         if (initializer is null && element.IsValueType && input.ValueState != PowerShellValueState.Known)
             return RejectStrictPipeline(diagnostics, span, "requires a proven non-null array for value-type records");
 
-        if (stages[0].MeasureSum)
+        if (stages[0].Measurement == StrictMeasurement.Count)
+        {
+            if (capture is not null || enumeration != PowerShellForEachEnumerationKind.TypedArray ||
+                (element != typeof(int) && element != typeof(string)))
+                return RejectStrictPipeline(diagnostics, span, "requires a non-null integer or string array for expanded Count");
+            var count = new PowerShellBoundClrInvocationExpression(span, typeof(PowerShellStrictPipelineOperations),
+                nameof(PowerShellStrictPipelineOperations.Count), PowerShellClrInvocationKind.StaticMethod, null,
+                PowerShellClrReceiverBehavior.None, new[] { input }, new[] { typeof(Array) }, StrictPipelineType(typeof(int)));
+            result = new PowerShellBoundStatement[] { StrictSuccessOutput(count) };
+            return true;
+        }
+        if (stages[0].Measurement == StrictMeasurement.Sum)
         {
             if (capture is not null || element != typeof(int) || enumeration != PowerShellForEachEnumerationKind.TypedArray)
                 return RejectStrictPipeline(diagnostics, span, "supports Measure-Object -Sum with expanded Sum on a non-null Int32 array");
@@ -468,6 +480,18 @@ internal sealed partial class PowerShellSemanticBinder
 
         PowerShellBoundExpression? BindStageExpression(StatementAst syntax, PowerShellBoundVariableExpression current, Type? requiredType)
         {
+            if (requiredType == typeof(bool) && current.Type.ClrType == typeof(DirectoryInfo) &&
+                PowerShellStrictFilePipelinePolicy.EmptyDirectoryQuery(UnwrapExpression(syntax)) is { } query &&
+                PowerShellStrictFilePipelinePolicy.IsChildQuery(query, _commandResolver.Resolve(query, localFunctionNames, capabilities)))
+            {
+                var span = PowerShellSourceParser.GetSpan(document, syntax.Extent);
+                var flag = new PowerShellBoundLiteralExpression(span, query.CommandElements.Count == 3,
+                    StrictPipelineType(typeof(bool)), PowerShellValueState.Known);
+                return new PowerShellBoundClrInvocationExpression(span, typeof(PowerShellStrictFileSystemReader),
+                    nameof(PowerShellStrictFileSystemReader.IsEmptyDirectory), PowerShellClrInvocationKind.StaticMethod,
+                    null, PowerShellClrReceiverBehavior.None, new PowerShellBoundExpression[] { current, flag },
+                    new[] { typeof(DirectoryInfo), typeof(bool) }, StrictPipelineType(typeof(bool)));
+            }
             var expression = BindExpression(document, syntax, stageSymbols, functions, diagnostics,
                 targetFramework: targetFramework, capabilities: capabilities);
             if (expression is null) return null;
@@ -595,8 +619,8 @@ internal sealed partial class PowerShellSemanticBinder
                         discovered.Add(new(command, TextFilter: text));
                         continue;
                     case "powerforge.command.measurement.measure-object" when index == 1 &&
-                        IsExpandedSum(pipeline, command, localFunctionNames):
-                        discovered.Add(new(command, MeasureSum: true));
+                        ExpandedMeasurement(pipeline, command, localFunctionNames) is { } measurement:
+                        discovered.Add(new(command, Measurement: measurement));
                         index++;
                         continue;
                     case "powerforge.command.sorting.sort-object" when index == 1 && DescribeSort(command) is { } sort:
