@@ -271,8 +271,9 @@ internal sealed class PowerShellLoweredFunction
         PowerShellNativeFunctionBinding? nativeFunctionBinding = null,
         string sourcePath = "", string sourceText = "", Type? successOutputType = null,
         PowerShellOutputTypeDeclaration[]? outputTypeDeclarations = null,
-        PowerShellLoweredStrictLifecycle? strictLifecycle = null)
+        PowerShellLoweredStrictLifecycle? strictLifecycle = null, bool processRecord = false)
     {
+        ProcessRecord = processRecord;
         Symbol = symbol;
         GeneratedName = generatedName;
         ReturnType = returnType;
@@ -339,6 +340,7 @@ internal sealed class PowerShellLoweredFunction
     internal Type? SuccessOutputType { get; }
     internal PowerShellImmutableArray<PowerShellLoweredStatement> Statements { get; }
     internal PowerShellLoweredStrictLifecycle? StrictLifecycle { get; }
+    internal bool ProcessRecord { get; }
     internal SourceSpan Span { get; }
 }
 

@@ -380,7 +380,7 @@ internal static partial class PowerShellClrMemberSemanticBinder
         var parameters = selected.GetParameters();
         for (var index = 0; index < arguments.Length; index++)
             arguments[index] = NormalizeLiteralArgument(arguments[index], argumentSyntax[index], parameters[index].ParameterType);
-        var argumentConversions = CreateArgumentConversions(arguments, parameters);
+        var argumentConversions = CreateArgumentConversions(arguments, parameters, argumentSyntax, capabilities);
 
         var receiverByReference = false;
         // Enum receivers are immutable values; their methods do not require writable storage.
@@ -453,7 +453,7 @@ internal static partial class PowerShellClrMemberSemanticBinder
         var parameters = selected.GetParameters();
         for (var index = 0; index < arguments.Length; index++)
             arguments[index] = NormalizeLiteralArgument(arguments[index], argumentSyntax[index], parameters[index].ParameterType);
-        var argumentConversions = CreateArgumentConversions(arguments, parameters);
+        var argumentConversions = CreateArgumentConversions(arguments, parameters, argumentSyntax, capabilities);
 
         return new PowerShellBoundClrInvocationExpression(
             span,

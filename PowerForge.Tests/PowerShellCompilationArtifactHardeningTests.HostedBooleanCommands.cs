@@ -6,6 +6,329 @@ namespace PowerForge.Tests;
 
 public sealed partial class PowerShellCompilationArtifactHardeningTests
 {
+    [Theory]
+    [Trait("Category", "PowerShellCompilerGate")]
+    [MemberData(nameof(PowerShellCompilationArtifactBuilderTests.StatementErrorHosts), MemberType = typeof(PowerShellCompilationArtifactBuilderTests))]
+    public void BinaryProcessRecord_EmitsEachBoundRecord(string framework, string host)
+    {
+        using var fixture = ArtifactFixture.Create("""
+            function Get-Label {
+                [CmdletBinding()]
+                param([Parameter(ValueFromPipeline, Mandatory)][int]$Number, [string]$Prefix = 'item')
+                process { "$Prefix-$Number" }
+            }
+            Export-ModuleMember -Function Get-Label
+            """, ".psm1");
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
+            fixture.ScriptPath, fixture.OutputPath, "PowerForge.ProcessLabel",
+            PowerShellCompilationArtifactKind.BinaryModule, PowerShellCompilationMode.Strict,
+            allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
+        Assert.True(result.Succeeded, result.Error + result.BuildOutput);
+        Assert.False(result.Manifest!.UsesPowerShellRuntimeFallback);
+        foreach (var path in new[] { fixture.ScriptPath, result.ArtifactPath! })
+        {
+            var run = Run(host, "-NoProfile", "-NonInteractive", "-Command", $$"""
+                $ErrorActionPreference = 'Stop'
+                Import-Module '{{path.Replace("'", "''")}}'
+                @(3,1,3 | Get-Label; Get-Label -Number 7 -Prefix 'n'; @() | Get-Label) -join '|'
+                """);
+            Assert.True(run.ExitCode == 0, run.StandardError);
+            Assert.Equal("item-3|item-1|item-3|n-7", run.StandardOutput.Trim());
+        }
+    }
+
+    [Theory]
+    [Trait("Category", "PowerShellCompilerGate")]
+    [MemberData(nameof(PowerShellCompilationArtifactBuilderTests.StatementErrorHosts), MemberType = typeof(PowerShellCompilationArtifactBuilderTests))]
+    public void BinaryProcessRecord_PreservesLocalsOnlyWithinOneInvocation(string framework, string host)
+    {
+        using var fixture = ArtifactFixture.Create(". $PSScriptRoot/Decode.ps1", ".psm1");
+        File.WriteAllText(Path.Combine(fixture.RootPath, "Decode.ps1"), """
+            function ConvertFrom-Text {
+                [CmdletBinding()]
+                param([Parameter(ValueFromPipeline, Mandatory)][string]$Text)
+                process {
+                    $bytes = [Convert]::FromBase64String($Text)
+                    [System.Text.Encoding]::UTF8.GetString($bytes)
+                }
+            }
+            """);
+        var (source, artifact) = BuildRecordModule(fixture, framework, "ConvertFrom-Text");
+        foreach (var path in new[] { source, artifact })
+        {
+            VerifyRecordInvocation(path, host);
+        }
+    }
+
+    private static (string Source, string Artifact) BuildRecordModule(ArtifactFixture fixture, string framework, string function)
+    {
+        var source = Path.ChangeExtension(fixture.ScriptPath, ".psd1");
+        File.WriteAllText(source, $$"""
+            @{ RootModule = '{{Path.GetFileName(fixture.ScriptPath)}}'; ModuleVersion = '1.0.0'; FunctionsToExport = '{{function}}' }
+            """);
+        var compiler = new PowerShellCompiler();
+        var request = new PowerShellCompilationRequest(source)
+        {
+            Mode = PowerShellCompilationMode.Strict, OutputDirectory = fixture.OutputPath, TargetFramework = framework
+        };
+        var check = compiler.Check(request);
+        Assert.True(check.CanProceed, string.Join(Environment.NewLine, check.Diagnostics.Select(item => item.Message)));
+        var result = compiler.BuildReviewed(compiler.Prepare(request), check.ProposedReview!);
+        Assert.True(result.Succeeded, result.Error + result.BuildOutput);
+        Assert.False(result.Manifest!.UsesPowerShellRuntimeFallback);
+        return (source, result.ArtifactPath!);
+    }
+
+    private static void VerifyRecordInvocation(string path, string host)
+    {
+        var run = Run(host, "-NoProfile", "-NonInteractive", "-Command", $$"""
+            $module = Import-Module '{{path.Replace("'", "''")}}' -ErrorAction Stop -PassThru
+            $Error.Clear()
+            @(
+                & $module {
+                    $Text = 'outside'
+                    $trace = [Collections.Generic.List[string]]::new()
+                    $items = foreach ($encoded in 'YQ==','Yg==','Yw==') {
+                        $item = [pscustomobject]@{Trace=$trace; Encoded=$encoded}
+                        $item | Add-Member ScriptMethod ToString {
+                            $priorBytes = Get-Variable bytes -Scope 1 -ValueOnly -EA Ignore
+                            $this.Trace.Add('prior=' + $Text + ':' + (Get-Variable Marker -Scope 1 -ValueOnly -EA Ignore) + ':' + ($priorBytes -join ','))
+                            Set-Variable Marker -Scope 1 -Value $this.Encoded
+                            $this.Encoded
+                        } -Force
+                        $item
+                    }
+                    @('ZA==') + $items | ConvertFrom-Text
+                    $trace
+                    $trace.Clear()
+                    $items = foreach ($encoded in 'YQ==','!','!') {
+                        $item = [pscustomobject]@{Trace=$trace; Encoded=$encoded}
+                        $item | Add-Member ScriptMethod ToString {
+                            $this.Trace.Add([string](Get-Variable ErrorActionPreference -Scope 1 -ValueOnly))
+                            if ($this.Encoded -eq '!') {
+                                Set-Variable ErrorActionPreference -Scope 1 -Value ([System.Management.Automation.ActionPreference]::Continue)
+                                Set-Variable bytes -Scope 1 -Value ([object[]]@(65))
+                            } else {
+                                Set-Variable bytes -Scope 1 -Value ([object[]]@('invalid'))
+                            }
+                            $this.Encoded
+                        } -Force
+                        $item
+                    }
+                    $items | ConvertFrom-Text -EA Stop 2>$null
+                    $trace
+                }
+                $Error.Clear()
+                'YWJj','!','ZGVm' | ConvertFrom-Text -EA SilentlyContinue
+                $Error.Count
+                $Error.Clear()
+                $global:bytes = [byte[]]@(65)
+                '!' | ConvertFrom-Text -EA SilentlyContinue
+                $Error.Count
+                & $module {
+                    $item = [pscustomobject]@{}
+                    $item | Add-Member ScriptMethod ToString {
+                        Remove-Variable bytes -Scope 1 -EA Ignore
+                        '!'
+                    } -Force
+                    'Yg==',$item | ConvertFrom-Text -EA SilentlyContinue
+                    $item | Add-Member ScriptMethod ToString {
+                        Set-Variable bytes -Scope 1 -Value ([object[]]@('invalid'))
+                        '!'
+                    } -Force
+                    $global:Error.Clear()
+                    $item | ConvertFrom-Text -EA SilentlyContinue
+                    $global:Error[0].FullyQualifiedErrorId
+                    $item | Add-Member ScriptMethod ToString {
+                        Set-Variable bytes -Scope 1 -Value ([byte[]]@(65))
+                        '!'
+                    } -Force
+                    $global:Error.Clear()
+                    ConvertFrom-Text -Text $item -EA SilentlyContinue
+                    $global:Error.Count
+                }
+                try { '!' | ConvertFrom-Text -EA Stop } catch { 'caught' }
+            ) -join '|'
+            """);
+        Assert.True(run.ExitCode == 0, run.StandardError);
+        Assert.Equal("d|a|b|c|prior=::100|prior=:YQ==:97|prior=:Yg==:98|a|A|A|Stop|Stop|Continue|abc|abc|def|1|2|b|b|MethodArgumentConversionInvalidCastArgument|A|1|caught", run.StandardOutput.Trim());
+    }
+
+    [Theory]
+    [Trait("Category", "PowerShellCompilerGate")]
+    [MemberData(nameof(PowerShellCompilationArtifactBuilderTests.StatementErrorHosts), MemberType = typeof(PowerShellCompilationArtifactBuilderTests))]
+    public void BinaryProcessRecord_EnumeratesRetainedScalarsAndEvaluatesArgumentsBeforeConversion(string framework, string host)
+    {
+        using var fixture = ArtifactFixture.Create("""
+            function ConvertFrom-Label {
+                [CmdletBinding()]
+                param([Parameter(ValueFromPipeline, Mandatory)][string]$Text)
+                process {
+                    $value = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Text))
+                    $value
+                    $bytes = [Convert]::FromBase64String($Text)
+                    [Text.Encoding]::UTF8.GetString($bytes, [int]::Parse('bad'), 1)
+                }
+            }
+            """, ".psm1");
+        var (source, artifact) = BuildRecordModule(fixture, framework, "ConvertFrom-Label");
+        foreach (var path in new[] { source, artifact })
+        {
+            var run = Run(host, "-NoProfile", "-NonInteractive", "-Command", $$"""
+                $module = Import-Module '{{path.Replace("'", "''")}}' -ErrorAction Stop -PassThru
+                & $module {
+                    $item = [pscustomobject]@{}
+                    $item | Add-Member ScriptMethod ToString {
+                        Set-Variable value -Scope 1 -Value ([object[]]@(65,'raw'))
+                        Set-Variable bytes -Scope 1 -Value ([object[]]@('invalid'))
+                        '!'
+                    } -Force
+                    ('YQ==',$item | ConvertFrom-Label -EA SilentlyContinue |
+                        ForEach-Object { $_.GetType().Name + '=' + $_ }) -join '|'
+                    $global:Error[0].FullyQualifiedErrorId
+                }
+                """);
+            Assert.True(run.ExitCode == 0, run.StandardError);
+            Assert.Equal("String=a|Int32=65|String=raw\nFormatException", run.StandardOutput.Trim().Replace("\r", ""));
+        }
+    }
+
+    [Theory]
+    [Trait("Category", "PowerShellCompilerGate")]
+    [MemberData(nameof(PowerShellCompilationArtifactBuilderTests.StatementErrorHosts), MemberType = typeof(PowerShellCompilationArtifactBuilderTests))]
+    public void BinaryProcessRecord_BareOutputKeepsCallbackValueTypes(string framework, string host)
+    {
+        using var fixture = ArtifactFixture.Create("""
+            function ConvertFrom-Raw {
+                [CmdletBinding()]
+                param([Parameter(ValueFromPipeline, Mandatory)][string]$Text)
+                process {
+                    $bytes = [Convert]::FromBase64String($Text)
+                    $bytes -is [object[]]
+                    $bytes -isnot [byte[]]
+                    $bytes
+                }
+            }
+            """, ".psm1");
+        var (source, artifact) = BuildRecordModule(fixture, framework, "ConvertFrom-Raw");
+        foreach (var path in new[] { source, artifact })
+        {
+            var run = Run(host, "-NoProfile", "-NonInteractive", "-Command", $$"""
+                $module = Import-Module '{{path.Replace("'", "''")}}' -ErrorAction Stop -PassThru
+                & $module {
+                    $item = [pscustomobject]@{}
+                    $item | Add-Member ScriptMethod ToString {
+                        Set-Variable bytes -Scope 1 -Value ([object[]]@(65,'raw'))
+                        '!'
+                    } -Force
+                    ('YQ==',$item,'Yg==' | ConvertFrom-Raw -EA SilentlyContinue |
+                        ForEach-Object { $_.GetType().Name + '=' + $_ }) -join '|'
+                }
+                """);
+            Assert.True(run.ExitCode == 0, run.StandardError);
+            Assert.Equal("Boolean=False|Boolean=False|Byte=97|Boolean=True|Boolean=True|Int32=65|String=raw|Boolean=False|Boolean=False|Byte=98", run.StandardOutput.Trim());
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void BinaryProcessRecord_RejectsStaticOverloadChoiceForRetainedVariables()
+    {
+        using var fixture = ArtifactFixture.Create("""
+            function ConvertTo-Flag {
+                [CmdletBinding()]
+                param([Parameter(ValueFromPipeline, Mandatory)][string]$Text)
+                process {
+                    $value = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Text))
+                    [Convert]::ToBoolean($value)
+                }
+            }
+            """, ".psm1");
+        var check = new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict, TargetFramework = "net10.0"
+        });
+        Assert.False(check.CanProceed);
+        Assert.Contains(check.Diagnostics, diagnostic => diagnostic.Message.Contains("retained process local", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [Trait("Category", "PowerShellCompilerGate")]
+    [InlineData("[int[]]$Buffer = 7", "$Buffer[0]; [Array]::Clear($Buffer, 0, 1)")]
+    [InlineData("[Threading.SpinWait]$Spinner", "$Spinner.SpinOnce(); $Spinner.Count")]
+    public void BinaryProcessRecord_RejectsReinitializingMutableParameters(string parameter, string body)
+    {
+        using var fixture = ArtifactFixture.Create($$"""
+            function Get-Buffer {
+                [CmdletBinding()]
+                param([Parameter(ValueFromPipeline)][int]$Number, {{parameter}})
+                process { {{body}} }
+            }
+            """, ".psm1");
+        var check = new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict, TargetFramework = "net10.0"
+        });
+        Assert.False(check.CanProceed);
+    }
+
+    [Theory]
+    [Trait("Category", "PowerShellCompilerGate")]
+    [InlineData("$total += $Text; $total")]
+    [InlineData("$ErrorActionPreference = [string]::Concat('S', 'top'); [Convert]::FromBase64String($Text)")]
+    [InlineData("$VerbosePreference = [string]::Concat('S', 'top'); $Text")]
+    [InlineData("$bytes = [Convert]::FromBase64String($Text); $bytes[0]")]
+    [InlineData("$input")]
+    [InlineData("$x = $Text.Trim(); $x = $Text.Trim(); $x")]
+    [InlineData("$Text = $Text.Trim(); $Text")]
+    [InlineData("$n = [int]::Parse($Text); $n")]
+    public void BinaryProcessRecord_RejectsUnprovenRecordState(string body)
+    {
+        using var fixture = ArtifactFixture.Create($$"""
+            function Get-Record {
+                [CmdletBinding()]
+                param([Parameter(ValueFromPipeline, Mandatory)][string]$Text)
+                process { {{body}} }
+            }
+            """, ".psm1");
+        var check = new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict, TargetFramework = "net10.0"
+        });
+        Assert.False(check.CanProceed);
+    }
+
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void Build_BinaryModulePreservesWildcardAndLiteralFileSystemQueries()
+    {
+        using var fixture = ArtifactFixture.Create("""
+            function Test-Pattern { [CmdletBinding()] param([string]$Path) return [bool](Microsoft.PowerShell.Management\Test-Path "FileSystem::$Path" -PathType Leaf -EA Ignore) }
+            function Test-Exact { [CmdletBinding()] param([string]$Path) return [bool](Microsoft.PowerShell.Management\Test-Path -LiteralPath "FileSystem::$Path" -EA Ignore) }
+            function Test-Directory { [CmdletBinding()] param([string]$Path) return [bool](Microsoft.PowerShell.Management\Test-Path -Path "FileSystem::$Path" -PathType Container -EA Ignore) }
+            """, ".psm1");
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
+            fixture.ScriptPath, fixture.OutputPath, "PowerForge.PathQueries",
+            PowerShellCompilationArtifactKind.BinaryModule, PowerShellCompilationMode.Strict,
+            allowUnreviewedDependencyResolution: true) { TargetFramework = "net10.0" });
+        Assert.True(result.Succeeded, result.Error + result.BuildOutput);
+        File.WriteAllText(Path.Combine(fixture.RootPath, "case1.txt"), "yes");
+        var command = $$"""
+            $ErrorActionPreference = 'Stop'
+            $root = '{{fixture.RootPath.Replace("'", "''")}}'
+            $pattern = Join-Path $root 'case[1].txt'
+            foreach ($path in '{{fixture.ScriptPath.Replace("'", "''")}}','{{result.ArtifactPath!.Replace("'", "''")}}') {
+                $module = Import-Module $path -PassThru
+                @((Test-Pattern $pattern),(Test-Exact $pattern),(Test-Directory $root)) -join '|'
+                Remove-Module $module
+            }
+            """;
+        var run = Run("pwsh", "-NoProfile", "-NonInteractive", "-Command", command);
+        Assert.True(run.ExitCode == 0, run.StandardError);
+        Assert.Equal(new[] { "True|False|True", "True|False|True" },
+            run.StandardOutput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
+    }
+
     [Fact]
     public void Transpile_BinaryModuleBindsBoundedHostedBooleanCommands()
     {

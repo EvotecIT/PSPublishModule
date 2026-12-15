@@ -11,6 +11,36 @@ namespace PowerForge.Generated.Runtime
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public sealed partial class PowerShellStatementErrorContext : IDisposable
     {
+        // The cmdlet instance owns record state. A failed assignment leaves
+        // the last completed write visible to the next statement.
+        private System.Collections.Generic.IDictionary<string, PSVariable>? _recordLocals;
+        private BindingFrame? _recordFrame;
+
+        internal void BindRecordLocals(PSCmdlet command, System.Collections.Generic.IDictionary<string, PSVariable> defaults)
+        {
+            // String conversion callbacks and the compiled body share one
+            // invocation scope, including removals and writes by callbacks.
+            if (PipelineStrings.TryGetValue(command, out _)) BindingFrames.TryGetValue(command, out _recordFrame);
+            _recordLocals = defaults;
+        }
+
+        internal object? ReadRecordLocal(string key)
+            => _recordFrame != null ? _recordFrame.ReadLocal(key)
+                : _recordLocals!.TryGetValue(key, out var variable) ? variable.Value : null;
+
+        internal T ConvertRecordArgument<T>(object? value, string parameter, string member)
+        {
+            if (value is null) return default!;
+            return value is T typed ? typed : ConvertArgument<T>(value, parameter, member);
+        }
+
+        internal void WriteRecordLocal(string key, object? value)
+        {
+            if (_recordFrame != null) _recordFrame.WriteLocal(key, value);
+            else if (_recordLocals!.TryGetValue(key, out var variable)) variable.Value = value;
+            else _recordLocals[key] = new PSVariable(key, value);
+        }
+
         private readonly NativeContract _contract;
         private object? _preferenceTuple;
         private readonly object _context;
@@ -52,7 +82,8 @@ namespace PowerForge.Generated.Runtime
             // an inherited string and a bound ActionPreference can take different native paths.
             // A basic function treats -ErrorAction as loose input. Only an advanced
             // function lets that argument override the inherited preference.
-            var preference = bindCommonParameters && cmdlet.MyInvocation.BoundParameters.TryGetValue("ErrorAction", out var boundPreference)
+            var preference = bindCommonParameters && !PipelineStrings.TryGetValue(cmdlet, out _) &&
+                cmdlet.MyInvocation.BoundParameters.TryGetValue("ErrorAction", out var boundPreference)
                 ? boundPreference
                 : cmdlet.SessionState.PSVariable.GetValue("ErrorActionPreference", ActionPreference.Continue);
             _preferenceTuple = _contract.CreateTuple("ErrorActionPreference", preference);

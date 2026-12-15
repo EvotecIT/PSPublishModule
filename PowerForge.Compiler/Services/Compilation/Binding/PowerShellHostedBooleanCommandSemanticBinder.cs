@@ -34,7 +34,7 @@ internal static class PowerShellHostedBooleanCommandSemanticBinder
         {
             diagnostics.Add(new PowerShellSemanticDiagnostic(
                 provider.FeatureId,
-                "Boolean Test-Path requires one scalar -LiteralPath/-PSPath value, explicit -ErrorAction Ignore, optional literal -PathType Any, Container, or Leaf, and optional -IsValid.",
+                "Boolean Test-Path requires one scalar Path or LiteralPath value, explicit -ErrorAction Ignore, optional literal -PathType Any, Container, or Leaf, and optional -IsValid.",
                 span));
             return null;
         }
@@ -112,6 +112,12 @@ internal static class PowerShellHostedBooleanCommandSemanticBinder
                     pathParameter = "LiteralPath";
                     path = argument;
                 }
+                else if (parameter.ParameterName.Equals("Path", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (path is not null) return false;
+                    pathParameter = "Path";
+                    path = argument;
+                }
                 else if (parameter.ParameterName.Equals("PathType", StringComparison.OrdinalIgnoreCase))
                 {
                     if (pathType is not null || argument is not StringConstantExpressionAst literal || !PathTypes.Contains(literal.Value))
@@ -130,7 +136,9 @@ internal static class PowerShellHostedBooleanCommandSemanticBinder
                 continue;
             }
 
-            return false;
+            if (path is not null || command.CommandElements[index] is not ExpressionAst positional) return false;
+            pathParameter = "Path";
+            path = positional;
         }
         return path is not null && errorAction is not null;
     }

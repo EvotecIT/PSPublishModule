@@ -112,6 +112,7 @@ internal static class PowerShellStrictCatchObservation
             if (command.Parent?.Parent?.Parent is InvokeMemberExpressionAst date && IsDayOffset(date) &&
                 names?.Contains("Get-Date") != true) continue;
             if (IsConsoleCommand(command, names) && PowerShellRuntimeStateCommandSemanticBinder.TryGetConsoleErrorRoute(command, out _) ||
+                PowerShellStrictFileCommandPolicy.TryGetExistenceTest(command, names, out _, out _) ||
                 PowerShellStrictFileCommandPolicy.TryGetLeafTest(command, names, out _, out _) ||
                 PowerShellStrictFileCommandPolicy.TryGetFileHash(command, names, out _, out _, out _) ||
                 PowerShellStrictCsvPolicy.TryGetRead(command, names, out _, out _, out _) ||

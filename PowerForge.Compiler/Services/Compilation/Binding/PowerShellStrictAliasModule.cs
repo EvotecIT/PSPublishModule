@@ -7,8 +7,9 @@ namespace PowerForge;
 /// <summary>Compiles a literal alias facade into an import-time method in the manifest's module scope.</summary>
 internal sealed class PowerShellStrictAliasModule
 {
-    private readonly List<(string Command, string Value, string? Alias)> _operations = new();
+    private readonly List<(string Command, string Value, string? Alias, bool IgnoreErrors)> _operations = new();
     private readonly List<string> _aliases = new();
+    private bool _explicitExport;
 
     internal static PowerShellStrictAliasModule? Bind(ParsedSourceDocument document, string? framework,
         PowerShellCompilationCapability capabilities, string? manifestPath = null)
@@ -19,7 +20,7 @@ internal sealed class PowerShellStrictAliasModule
             root.ParamBlock is not null || root.BeginBlock is not null || root.ProcessBlock is not null ||
             root.DynamicParamBlock is not null || PowerShellSourceParser.HasUsingStatements(root) ||
             root.ScriptRequirements is not null || root.GetType().GetProperty("CleanBlock")?.GetValue(root) is not null ||
-            root.EndBlock is not { Unnamed: true, Statements.Count: >= 2 } block || block.Traps?.Count > 0)
+            root.EndBlock is not { Unnamed: true, Statements.Count: > 0 } block || block.Traps?.Count > 0)
             return null;
 
         var result = new PowerShellStrictAliasModule();
@@ -31,34 +32,39 @@ internal sealed class PowerShellStrictAliasModule
                 command.CommandElements[0] is not StringConstantExpressionAst name)
                 return null;
             var args = command.CommandElements;
-            if (ReferenceEquals(statement, block.Statements.Last()))
+            if (name.Value.Equals("Export-ModuleMember", StringComparison.OrdinalIgnoreCase))
             {
-                if (!name.Value.Equals("Export-ModuleMember", StringComparison.OrdinalIgnoreCase) ||
+                if (!ReferenceEquals(statement, block.Statements.Last()) ||
                     args.Count != 3 || !Parameter(args[1], "Alias") || result._aliases.Count == 0)
                     return null;
                 var exports = args[2] is ArrayLiteralAst array ? array.Elements.Cast<CommandElementAst>() : new[] { args[2] };
                 if (!exports.Select(item => (item as StringConstantExpressionAst)?.Value)
                     .SequenceEqual(result._aliases, StringComparer.OrdinalIgnoreCase)) return null;
+                result._explicitExport = true;
             }
             else if (name.Value.Equals("Write-Warning", StringComparison.OrdinalIgnoreCase) &&
                      args.Count == 3 && Parameter(args[1], "Message") &&
                      args[2] is StringConstantExpressionAst { Value.Length: > 0 } message)
-                result._operations.Add((name.Value, message.Value, null));
-            else if (name.Value.Equals("Set-Alias", StringComparison.OrdinalIgnoreCase) && args.Count == 5 &&
+                result._operations.Add((name.Value, message.Value, null, false));
+            else if (name.Value.Equals("Set-Alias", StringComparison.OrdinalIgnoreCase) && args.Count is 5 or 7 &&
                      Parameter(args[1], "Name") && args[2] is StringConstantExpressionAst alias &&
                      Parameter(args[3], "Value") && args[4] is StringConstantExpressionAst target &&
                      Regex.IsMatch(alias.Value, @"\A[A-Za-z][A-Za-z0-9_-]*\z") &&
-                     Regex.IsMatch(target.Value, @"\A[A-Za-z0-9_.-]+\\[A-Za-z][A-Za-z0-9_-]*\z") &&
+                     (args.Count == 5
+                         ? Regex.IsMatch(target.Value, @"\A[A-Za-z0-9_.-]+\\[A-Za-z][A-Za-z0-9_-]*\z")
+                         : Parameter(args[5], "ErrorAction") && args[6] is StringConstantExpressionAst action &&
+                           action.Value.Equals("Ignore", StringComparison.OrdinalIgnoreCase) &&
+                           Regex.IsMatch(target.Value, @"\A[A-Za-z]+-[A-Za-z][A-Za-z0-9_]*\z")) &&
                      !result._aliases.Contains(alias.Value, StringComparer.OrdinalIgnoreCase))
             {
                 result._aliases.Add(alias.Value);
-                result._operations.Add((name.Value, target.Value, alias.Value));
+                result._operations.Add((name.Value, target.Value, alias.Value, args.Count == 7));
             }
             else return null;
         }
 
         var manifest = PowerShellCompiledModuleManifest.ResolveSourceManifest(document.Path, manifestPath);
-        if (!File.Exists(manifest) || !string.Equals(PowerShellCompiledModuleManifest.ReadRootModule(manifest),
+        if (result._aliases.Count == 0 || !File.Exists(manifest) || !string.Equals(PowerShellCompiledModuleManifest.ReadRootModule(manifest),
                 Path.GetFileName(document.Path), StringComparison.OrdinalIgnoreCase) ||
             ModuleManifestValueReader.ReadTopLevelModuleReferencePaths(manifest, "NestedModules").Any() ||
             ModuleManifestValueReader.ReadTopLevelLiteralStringOrArrayOrThrow(manifest, "FunctionsToExport") is not { Length: 0 } ||
@@ -91,9 +97,12 @@ internal sealed class PowerShellStrictAliasModule
             else
                 statements.Append(".AddParameter(\"Name\", ").Append(Quote(operation.Alias))
                     .Append(").AddParameter(\"Value\", ").Append(Quote(operation.Value));
+            if (operation.IgnoreErrors)
+                statements.Append(").AddParameter(\"ErrorAction\", ActionPreference.Ignore");
             statements.AppendLine("));");
         }
-        statements.Append("        Invoke(shell.AddCommand(\"Export-ModuleMember\").AddParameter(\"Alias\", new string[] { ")
+        var exportCommand = _explicitExport ? "Export-ModuleMember" : @"Microsoft.PowerShell.Core\Export-ModuleMember";
+        statements.Append("        Invoke(shell.AddCommand(").Append(Quote(exportCommand)).Append(").AddParameter(\"Alias\", new string[] { ")
             .Append(string.Join(", ", _aliases.Select(Quote))).AppendLine(" }));");
         var source = $$"""
             using System.Management.Automation;

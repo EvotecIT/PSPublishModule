@@ -214,7 +214,7 @@ internal sealed partial class PowerShellTypedLowerer
                 .Distinct(StringComparer.Ordinal)
                 .OrderBy(static key => key, StringComparer.Ordinal)
                 .ToArray();
-            if (sharesLifecycleLocals)
+            if (sharesLifecycleLocals || function.Scope.ProcessRecord)
                 predeclared = localTypes.Keys.OrderBy(static key => key, StringComparer.Ordinal).ToArray();
             foreach (var key in predeclared)
             {
@@ -269,7 +269,7 @@ internal sealed partial class PowerShellTypedLowerer
                     .Skip(function.Body.Span.StartLine - 1).Take(function.Body.Span.EndLine - function.Body.Span.StartLine + 1)),
                 PowerShellSuccessOutputTypePolicy.Resolve(function, boundFunctions),
                 function.OutputTypeDeclarations,
-                LowerStrictLifecycle(function, statements, predeclared.Length)));
+                LowerStrictLifecycle(function, statements, predeclared.Length), function.Scope.ProcessRecord));
         }
 
         CloseLoweringDependencies(functions, program, diagnostics);

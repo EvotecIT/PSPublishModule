@@ -16,6 +16,33 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
             ("SplitSlice", "'a,b,c'.Split(',')[3..0]"));
     }
 
+    [Theory]
+    [InlineData(256, 1)]
+    [InlineData(128, 32)]
+    [InlineData(33000, 1)]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void StrictPathExistenceRejectsOverlongProviderInputs(int length, int segments)
+    {
+        var path = string.Join("/", Enumerable.Repeat(new string('a', length), segments));
+        using var fixture = OracleFixture.Create($"Test-Path -LiteralPath '{path}'");
+        var check = new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict, TargetFramework = "net10.0"
+        });
+        Assert.False(check.CanProceed);
+        Assert.Contains(check.Diagnostics, diagnostic => diagnostic.FeatureId == "command.test-path");
+    }
+
+    [PinnedSemanticHostFact]
+    public void StrictPathExistenceMatchesBothPinnedHosts()
+    {
+        CompareStrictStreamingCases(
+            ("ProviderPrefix", $"Test-Path -LiteralPath 'FileSystem::{new string('a', 245)}'"),
+            ("Directory", "Test-Path -LiteralPath '.' -PathType Container"),
+            ("Either", "Test-Path '.'"),
+            ("Missing", "Test-Path -Path 'missing-proof-5e1e2aa5' -PathType Any"));
+    }
+
     [PinnedSemanticHostFact]
     public void StrictRangeSourcesMatchBothPinnedHosts()
     {

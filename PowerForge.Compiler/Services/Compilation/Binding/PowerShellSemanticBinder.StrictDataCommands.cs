@@ -25,6 +25,14 @@ internal sealed partial class PowerShellSemanticBinder
                 Literal(PowerShellStrictCatchObservation.GetAuthoredLine(document, command.Extent)), Literal(delimiter.ToString()));
             return true;
         }
+        if (PowerShellStrictFileCommandPolicy.TryGetExistenceTest(command, names, out var candidate, out var directory))
+        {
+            var path = BindString(candidate);
+            if (path is not null)
+                expression = BindIntrinsic(typeof(PowerShellStrictFileSystemReader), nameof(PowerShellStrictFileSystemReader.TestExists),
+                    StrictPipelineType(typeof(bool)), path, Literal(directory));
+            return true;
+        }
         if (PowerShellStrictFileCommandPolicy.TryGetLeafTest(command, names, out var testPath, out var literalTest))
         {
             var path = BindString(testPath);

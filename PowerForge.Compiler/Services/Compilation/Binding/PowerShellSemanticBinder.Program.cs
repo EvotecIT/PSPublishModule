@@ -268,6 +268,7 @@ internal sealed partial class PowerShellSemanticBinder
             body.BeginBlock is null &&
             body.ProcessBlock is null &&
             GetCleanBlock(body) is null) ||
+           PowerShellBinaryProcessPolicy.CanBind(body, capabilities) ||
            PowerShellRuntimeFreePipelineLifecyclePolicy.TryGetPipelineParameter(body, capabilities, out _, out _) ||
            body.DynamicParamBlock is null && capabilities.HasFlag(PowerShellCompilationCapability.NativeFunctionBinding) ||
            PowerShellNativeFunctionBindingPolicy.SupportsDynamicParameters(body, capabilities);

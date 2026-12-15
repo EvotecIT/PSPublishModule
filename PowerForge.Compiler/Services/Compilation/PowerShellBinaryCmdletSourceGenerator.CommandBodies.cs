@@ -37,12 +37,21 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
             GetCmdletOutputTypeName(cmdlet.Method.ReturnType)) is { } inferredOutputType)
             builder.AppendLine($"[OutputType(typeof({GetGeneratedTypeName(inferredOutputType)}))]");
         var requiresProviderCancellation = cmdlet.Method.RequiresProviderCancellation;
-        var implementsDisposable = requiresProviderCancellation ||
+        var pipelineString = cmdlet.Method.UsesProcessRecord
+            ? cmdlet.Method.Parameters.SingleOrDefault(PowerShellNativeStringPipelineBindingPolicy.RequiresScriptBinding)
+            : null;
+        var hasRecordStrings = cmdlet.Method.UsesProcessRecord &&
+            cmdlet.Method.Parameters.Any(static parameter => parameter.TypeName == typeof(string).FullName);
+        var recordLocals = "new string[] { " +
+            string.Join(", ", cmdlet.Method.ProcessRecordLocals.Select(PowerShellCSharpLiteral.QuoteString)) + " }";
+        var implementsDisposable = hasRecordStrings || requiresProviderCancellation ||
             cmdlet.Method.Lifecycle?.Execution == PowerShellCompilationLifecycleExecution.HostedSteppablePipeline;
         builder.AppendLine($"public sealed class {cmdlet.ClassName} : PSCmdlet{(implementsDisposable ? ", global::System.IDisposable" : string.Empty)}");
         builder.AppendLine("{");
         builder.AppendLine("    // Reserved storage for the authored CLR command name; finalized before artifact hashing and signing.");
         builder.AppendLine("    private const string " + GetCommandIdentityStorage(cmdlet.Method) + " = " + PowerShellCSharpLiteral.QuoteString(cmdlet.Method.SourceName) + ";");
+        if (cmdlet.Method.UsesProcessRecord && cmdlet.Method.RequiresPowerShellStatementErrors)
+            builder.AppendLine("    private readonly global::System.Collections.Generic.Dictionary<string, PSVariable> __recordLocals = new(global::System.StringComparer.OrdinalIgnoreCase);");
         if (requiresProviderCancellation)
             AppendProviderCancellationMembers(builder);
         for (var index = 0; index < cmdlet.Method.Parameters.Length; index++)
@@ -57,7 +66,10 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
                 builder.AppendLine($"    [Alias({string.Join(", ", parameter.Aliases.Select(PowerShellCSharpLiteral.QuoteString))})]");
             var propertyType = parameter.IsSwitch ? "SwitchParameter" : GetGeneratedTypeName(parameter.TypeName);
             if (parameter.TypeName == typeof(string).FullName)
-                builder.AppendLine($"    [global::PowerForge.Generated.Runtime.PowerShellStringParameterAttribute({(cmdlet.Method.IsAdvancedFunction ? "true" : "false")})]");
+            {
+                var locals = hasRecordStrings ? ", " + recordLocals : string.Empty;
+                builder.AppendLine($"    [global::PowerForge.Generated.Runtime.PowerShellStringParameterAttribute({(cmdlet.Method.IsAdvancedFunction ? "true" : "false")}{locals})]");
+            }
             if (RequiresInvariantParameterConversion(parameter))
                 builder.AppendLine($"    [{InvariantParameterAttributeName}(typeof({propertyType}))]");
             if (parameter.AllowNull)
@@ -146,12 +158,20 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
             builder.AppendLine();
         }
         var hasPipelineBinding = cmdlet.Method.Parameters.Any(static parameter => parameter.AcceptsPipelineInput);
-        if (hasPipelineBinding)
+        if (hasPipelineBinding || hasRecordStrings)
         {
             builder.AppendLine("    protected override void BeginProcessing()");
-            builder.AppendLine("        => global::PowerForge.Generated.Runtime.PowerShellCommandVariableScope.PrepareInputBinding(this);");
+            builder.AppendLine("    {");
+            if (hasPipelineBinding)
+                builder.AppendLine("        global::PowerForge.Generated.Runtime.PowerShellCommandVariableScope.PrepareInputBinding(this);");
+            if (hasRecordStrings)
+                builder.AppendLine("        global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext.PrepareStringPipeline(this, " +
+                    PowerShellCSharpLiteral.QuoteString(pipelineString?.Name ?? string.Empty) + ", " + recordLocals + ");");
+            builder.AppendLine("    }");
+            if (hasRecordStrings)
+                builder.AppendLine("    void global::System.IDisposable.Dispose() => global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext.ReleaseStringPipeline(this);");
         }
-        var lifecycleMethod = hasPipelineBinding
+        var lifecycleMethod = hasPipelineBinding && !cmdlet.Method.UsesProcessRecord
             ? "EndProcessing"
             : "ProcessRecord";
         builder.AppendLine($"    protected override void {lifecycleMethod}()");
@@ -172,6 +192,8 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
             arguments = arguments.Append("__statementErrors");
             builder.AppendLine("        var __statementErrors = new global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext(this, " +
                 PowerShellCSharpLiteral.QuoteString(cmdlet.Method.SourceName) + ", " + (cmdlet.Method.IsAdvancedFunction ? "true" : "false") + ");");
+            if (cmdlet.Method.UsesProcessRecord)
+                builder.AppendLine("        __statementErrors.BindRecordLocals(this, __recordLocals);");
             builder.AppendLine("        try");
             builder.AppendLine("        {");
             builder.AppendLine("        try");

@@ -6,6 +6,33 @@ namespace PowerForge.Generated.Runtime;
 /// <summary>Enumerates the filesystem records used by a typed recursive pipeline.</summary>
 internal static class PowerShellStrictFileSystemReader
 {
+    internal static bool TestExists(string path, bool directoryOnly)
+        => TestResolvedPath(path, directoryOnly, Console.Error);
+
+    internal static bool TestResolvedPath(string path, bool directoryOnly, System.IO.TextWriter errors)
+    {
+        try
+        {
+            // Exists suppresses length errors added by the working directory.
+            var attributes = File.GetAttributes(GetFullPath(path));
+            return !directoryOnly || (attributes & FileAttributes.Directory) != 0;
+        }
+        catch (PathTooLongException error)
+        {
+            errors.WriteLine("Test-Path: " + error.Message + " (ItemExistsPathTooLongError)");
+            return false;
+        }
+        catch (UnauthorizedAccessException error)
+        {
+            errors.WriteLine("Test-Path: " + error.Message + " (ItemExistsUnauthorizedAccessError)");
+            return false;
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
     internal static bool TestLeaf(string path, bool literal)
         => !string.IsNullOrWhiteSpace(path) && ResolveHashInputs(path, literal, leavesOnly: true, Console.Error).Any();
 
@@ -134,7 +161,7 @@ internal static class PowerShellStrictFileSystemReader
 
     internal static bool HasWildcard(string path) => path.IndexOfAny(new[] { '*', '?', '[', '`' }) >= 0;
 
-    internal static string GetFullPath(string path)
+    internal static string StripFileSystemProvider(string path)
     {
         const string qualifiedProvider = "Microsoft.PowerShell.Core\\FileSystem::";
         const string provider = "FileSystem::";
@@ -142,6 +169,12 @@ internal static class PowerShellStrictFileSystemReader
             path = path.Substring(qualifiedProvider.Length);
         else if (path.StartsWith(provider, StringComparison.OrdinalIgnoreCase))
             path = path.Substring(provider.Length);
+        return path;
+    }
+
+    internal static string GetFullPath(string path)
+    {
+        path = StripFileSystemProvider(path);
         if (path == "~" || path.Length > 1 && path[0] == '~' && (path[1] == '/' || path[1] == '\\'))
         {
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

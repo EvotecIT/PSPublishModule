@@ -128,8 +128,13 @@ internal sealed partial class PowerShellBoundCSharpBackend
         if (invocation.RawArgumentTemporaries.Length != 0)
         {
             for (var index = 0; index < invocation.Arguments.Length; index++)
-                body.Append(PowerShellCSharpSymbolRenderer.TypeName(invocation.Arguments[index].ClrType)).Append(' ')
-                    .Append(invocation.RawArgumentTemporaries[index]).Append(" = ").Append(EmitExpression(invocation.Arguments[index])).Append("; ");
+            {
+                var argument = invocation.Arguments[index];
+                var storage = invocation.ArgumentConversions[index].Kind == PowerShellClrArgumentConversionKind.RetainedLocal
+                    ? "object?" : PowerShellCSharpSymbolRenderer.TypeName(argument.ClrType);
+                body.Append(storage).Append(' ')
+                    .Append(invocation.RawArgumentTemporaries[index]).Append(" = ").Append(EmitExpression(argument)).Append("; ");
+            }
             if (invocation.ReceiverBehavior == PowerShellClrReceiverBehavior.PowerShellRuntimeException)
                 body.Append("if (").Append(receiver).Append(" is null) throw __statementErrors.NullInvocation(); ");
             for (var index = 0; index < invocation.Arguments.Length; index++)
@@ -138,6 +143,10 @@ internal sealed partial class PowerShellBoundCSharpBackend
                 var value = conversion.Kind switch
                 {
                     PowerShellClrArgumentConversionKind.None => invocation.RawArgumentTemporaries[index],
+                    PowerShellClrArgumentConversionKind.RetainedLocal =>
+                        "__statementErrors.ConvertRecordArgument<" + PowerShellCSharpSymbolRenderer.TypeName(invocation.ParameterTypes[index]) +
+                        ">(" + invocation.RawArgumentTemporaries[index] + ", " + PowerShellCSharpLiteral.QuoteString(conversion.ParameterName) +
+                        ", " + PowerShellCSharpLiteral.QuoteString(invocation.MemberName) + ")",
                     PowerShellClrArgumentConversionKind.Int32OrDoubleToInt32 =>
                         "__statementErrors.ConvertArgument<int>(" + invocation.RawArgumentTemporaries[index] + ", " +
                         PowerShellCSharpLiteral.QuoteString(conversion.ParameterName) + ", " + PowerShellCSharpLiteral.QuoteString(invocation.MemberName) + ")",
@@ -153,7 +162,8 @@ internal sealed partial class PowerShellBoundCSharpBackend
         {
             for (var index = 0; index < invocation.Arguments.Length; index++)
                 body.Append(PowerShellCSharpSymbolRenderer.TypeName(invocation.ParameterTypes[index])).Append(' ')
-                    .Append(invocation.ArgumentTemporaries[index]).Append(" = ").Append(EmitExpression(invocation.Arguments[index])).Append("; ");
+                    .Append(invocation.ArgumentTemporaries[index]).Append(" = ")
+                    .Append(EmitExpression(invocation.Arguments[index])).Append("; ");
             if (invocation.ReceiverBehavior == PowerShellClrReceiverBehavior.PowerShellRuntimeException)
                 body.Append("if (").Append(receiver).Append(" is null) throw __statementErrors.NullInvocation(); ");
         }

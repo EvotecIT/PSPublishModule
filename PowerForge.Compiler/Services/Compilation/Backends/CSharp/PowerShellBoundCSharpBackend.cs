@@ -95,6 +95,11 @@ internal sealed partial class PowerShellBoundCSharpBackend
                     assignment.Value,
                     assignment.NormalizeNullString,
                     assignment.IntegralSemantics, assignment.PreserveStatementErrors)).AppendLine(";");
+                if (_sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true } &&
+                    assignment.Target.Kind == PowerShellSymbolKind.Local)
+                    builder.Append(prefix).Append("__statementErrors.WriteRecordLocal(")
+                        .Append(PowerShellCSharpLiteral.QuoteString(assignment.Target.Name)).Append(", ")
+                        .Append(PowerShellCSharpSymbolRenderer.Identifier(assignment.Target.Name)).AppendLine(");");
                 return;
             case PowerShellLoweredModuleVariableAssignmentStatement assignment:
                 builder.Append(prefix).Append("__writePowerShellModuleVariable(")
@@ -311,6 +316,11 @@ internal sealed partial class PowerShellBoundCSharpBackend
             PowerShellLoweredTransportedScriptBlockExpression block => "__nativeFunction.CreateTransportedScriptBlock(" +
                 _nativeSourceDocuments.Reference(block.SourceDocument) + ", " + block.Span.StartOffset + ", " + block.Span.EndOffset + ")",
             PowerShellLoweredNativeLifecycleExpression lifecycle => "(__nativeFunction.LifecycleClause == " + lifecycle.Clause.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")",
+            // A retained PowerShell variable is untyped. Only a typed consumer
+            // can request conversion, after any overwriting assignment.
+            PowerShellLoweredVariableExpression variable when variable.Symbol.Kind == PowerShellSymbolKind.Local &&
+                _sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true } =>
+                "__statementErrors.ReadRecordLocal(" + PowerShellCSharpLiteral.QuoteString(variable.Symbol.Name) + ")",
             PowerShellLoweredVariableExpression variable => RenderStorage(variable.Symbol),
             PowerShellLoweredConstantBooleanDelegateExpression booleanDelegate => EmitConstantBooleanDelegate(booleanDelegate),
             PowerShellLoweredRuntimeStateExpression runtime => EmitRuntimeState(runtime),
