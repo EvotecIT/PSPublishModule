@@ -104,6 +104,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         }).CanProceed);
     }
 
+    [Trait("Category", "PowerShellCompilerGate")]
     [Theory]
     [InlineData("Filter = '*.ps1'; OutVariable = 'Public'")]
     [InlineData("Filter = $env:Extension")]
@@ -123,6 +124,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         }).CanProceed);
     }
 
+    [Trait("Category", "PowerShellCompilerGate")]
     [Theory]
     [InlineData("$Public", "$null")]
     [InlineData("$file", "$PID")]

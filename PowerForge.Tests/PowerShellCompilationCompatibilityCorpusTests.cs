@@ -3,6 +3,7 @@ namespace PowerForge.Tests;
 public sealed partial class PowerShellCompilationArtifactHardeningTests
 {
     [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
     public void CompatibilityBlockers_CountInputsByLaneAndSeparateEarlyFailures()
     {
         using var fixture = ArtifactFixture.Create("throw 'must not execute'\nfunction Invoke-Outer { process { function Inner {} ; Get-Date; Get-Date } }");

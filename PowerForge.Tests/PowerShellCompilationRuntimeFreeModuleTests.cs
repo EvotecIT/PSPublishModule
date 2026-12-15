@@ -315,6 +315,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             .SelectMany(unit => unit.Diagnostics).Select(diagnostic => diagnostic.Message)));
     }
 
+    [Trait("Category", "PowerShellCompilerGate")]
     [Theory]
     [InlineData("function Set-Counter { param() $script:Count++ }")]
     [InlineData("if ($true) { $Count = 2 }")]
