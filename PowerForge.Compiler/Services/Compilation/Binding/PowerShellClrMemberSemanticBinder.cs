@@ -186,6 +186,12 @@ internal static partial class PowerShellClrMemberSemanticBinder
         }
         if (!target.IsStatic && target.Type == typeof(PSObject))
             return Reject(diagnostics, "PSB2612", "PSCustomObject reads are compiled only for a statically known note-property shape; other members require preservation of adapted-object identity.", span);
+        if (!target.IsStatic && target.Type == typeof(string) && name.Equals("Count", StringComparison.OrdinalIgnoreCase) &&
+            capabilities == PowerShellCompilationCapabilities.TypedExecutable)
+            return new PowerShellBoundClrInvocationExpression(span, typeof(Generated.Runtime.PowerShellStrictString),
+                nameof(Generated.Runtime.PowerShellStrictString.Count), PowerShellClrInvocationKind.StaticMethod, null,
+                PowerShellClrReceiverBehavior.None, new[] { target.Receiver! }, new[] { typeof(string) },
+                new PowerShellTypeFact(typeof(int), PowerShellTypeFactProvenance.Inferred, "Non-null strings count as one scalar."));
         if (!target.IsStatic && IsClrArray(target.Type) && name.Equals("Count", StringComparison.OrdinalIgnoreCase))
         {
             return new PowerShellBoundClrMemberExpression(
@@ -304,6 +310,17 @@ internal static partial class PowerShellClrMemberSemanticBinder
             arguments[index] = argument;
         }
 
+        if (!target.IsStatic && target.Type == typeof(string) && name.Equals("Split", StringComparison.OrdinalIgnoreCase) &&
+            capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
+            arguments.Length is 1 or 2 && argumentSyntax[0] is StringConstantExpressionAst { Value.Length: 1 } &&
+            (arguments.Length == 1 || argumentSyntax[1] is ConstantExpressionAst { Value: int and >= 0 }))
+        {
+            var values = new[] { target.Receiver! }.Concat(arguments).ToArray();
+            return new PowerShellBoundClrInvocationExpression(span, typeof(Generated.Runtime.PowerShellStrictString),
+                nameof(Generated.Runtime.PowerShellStrictString.Split), PowerShellClrInvocationKind.StaticMethod, null,
+                PowerShellClrReceiverBehavior.None, values, values.Select(value => value.Type.ClrType).ToArray(),
+                new PowerShellTypeFact(typeof(string[]), PowerShellTypeFactProvenance.Inferred, "Literal separator split."));
+        }
         var flags = BindingFlags.Public | (target.IsStatic ? BindingFlags.Static | BindingFlags.FlattenHierarchy : BindingFlags.Instance);
         var selected = SelectBest(
             target.Type.GetMethods(flags).Where(candidate =>

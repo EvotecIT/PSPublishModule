@@ -563,9 +563,7 @@ internal sealed partial class PowerShellSemanticBinder
             var message = BindExpression(document, messageSyntax, symbols, functions, diagnostics, expectedType, targetFramework, capabilities);
             if (strictOutput && message is not null)
             {
-                var type = message.Type.ClrType;
-                if (!PowerShellStableScalarTypePolicy.IsSupported(type) &&
-                    !(type.IsArray && type.GetArrayRank() == 1 && PowerShellStableScalarTypePolicy.IsSupported(type.GetElementType()!)) &&
+                if (!IsStableOutputType(message.Type.ClrType) &&
                     message.ValueState != PowerShellValueState.Null &&
                     message is not PowerShellBoundArrayExpression { Elements.Length: 0 })
                 {
@@ -651,7 +649,7 @@ internal sealed partial class PowerShellSemanticBinder
             if (capabilities == PowerShellCompilationCapabilities.TypedExecutable && !isTerminal &&
                 emitsOutput && !allowNonTerminalSuccessOutput &&
                 expression is not PowerShellBoundInvocationExpression &&
-                PowerShellStableScalarTypePolicy.IsSupported(expression.Type))
+                (PowerShellStableScalarTypePolicy.IsSupported(expression.Type) || IsStableOutputType(expression.Type.ClrType)))
                 return StrictSuccessOutput(expression);
             if (!isTerminal && !allowNonTerminalSuccessOutput && emitsOutput &&
                 capabilities.HasFlag(PowerShellCompilationCapability.PowerShellStreams) &&
@@ -676,6 +674,10 @@ internal sealed partial class PowerShellSemanticBinder
         }
         return null;
     }
+
+    private static bool IsStableOutputType(Type type) =>
+        PowerShellStableScalarTypePolicy.IsSupported(type) ||
+        type.IsArray && type.GetArrayRank() == 1 && PowerShellStableScalarTypePolicy.IsSupported(type.GetElementType()!);
 
     private static bool IsClosedCollectionFactoryAssignment(
         StatementAst statement,

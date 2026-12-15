@@ -1,5 +1,18 @@
 # External PowerShell compatibility
 
+Each run writes `blockers.json` beside `compatibility.json`. Compare lanes
+separately. `affected` counts distinct inputs per feature. `nearest` lists the
+diagnostic set of each blocked input with a plan. `combinations` ranks observed
+sets of one to three features. `exact` lists inputs with that set, and `covered`
+also includes inputs with a subset. A single diagnostic can mask later errors,
+so these counts identify candidates for testing and cannot predict acceptance.
+
+`withoutPlan` separates failures before a plan was available, such as unresolved
+source paths. `coverage` counts the function decisions in each plan, excluding
+script units. The counts overlap. A function can emit typed code and still
+route commands through PowerShell. Build and execution checks are still needed
+to verify the artifact and runtime behavior.
+
 The [packet](compatibility.net10.json) pins three Git archives and 50 Gallery packages by SHA-256.
 The script selection covers 60 [Fleschutz utilities](https://github.com/fleschutz/PowerShell),
 20 [SamErde examples](https://github.com/SamErde/PowerShell) and

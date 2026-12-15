@@ -3,6 +3,48 @@ namespace PowerForge.Tests;
 public sealed partial class PowerShellCompilationArtifactHardeningTests
 {
     [Fact]
+    public void CompatibilityBlockers_CountInputsByLaneAndSeparateEarlyFailures()
+    {
+        var corpus = Path.Combine(FindCorpusRepositoryRoot(), "Benchmarks", "PowerShellCompilation", "Corpus");
+        var command = $$"""
+            $corpus = '{{corpus.Replace("'", "''", StringComparison.Ordinal)}}'
+            $ErrorActionPreference = 'Stop'
+            . (Join-Path $corpus 'Corpus.Blockers.ps1')
+            $counts = Get-CompatibilityFunctionCoverage @{ files = @(@{ units = @(
+                [pscustomobject]@{ kind = 'Function'; emitted = $true; decision = 'RuntimeFallback'; retainedHostedSource = $false }
+                [pscustomobject]@{ kind = 'Script'; emitted = $true; decision = 'Typed'; retainedHostedSource = $false }
+            ) }) }
+            if ($counts.total -ne 1 -or $counts.emitted -ne 1 -or $counts.runtimeRouted -ne 1 -or
+                $counts.retainedSource -ne 0) { throw 'Incorrect function coverage' }
+            function New-Check($id, $features, $plan = $true, $mode = 'Strict') {
+                [pscustomobject]@{ id = $id; kind = 'Module'; mode = $mode; resources = 'Declared'
+                    status = 'Blocked'; hasPlan = $plan; blockers = $features; firstError = 'blocked'
+                    functionCoverage = $counts }
+            }
+            $rows = @(
+                New-Check 'one' @('a','a')
+                New-Check 'two' @('b','a')
+                New-Check 'three' @('a','b','c')
+                New-Check 'early' @('a') $false
+                New-Check 'other' @('a') $true 'Hybrid'
+            )
+            $lanes = Get-CompatibilityBlockers $rows | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+            $strict = $lanes | Where-Object mode -eq Strict
+            if ($lanes.Count -ne 2 -or $strict.affected[0].inputs -ne 3) { throw 'Diagnostic or lane double counted' }
+            if ($strict.withoutPlan.id -ne 'early' -or $strict.coverage.Count -ne 3) { throw 'Early failure misclassified' }
+            $pair = $strict.combinations | Where-Object signature -eq 'a + b'
+            if ($pair.exact -join ',' -ne 'two' -or $pair.covered -join ',' -ne 'one,two') { throw 'Wrong set coverage' }
+            if ($strict.combinations[0].coveredCount -ne 3) { throw 'Wrong priority' }
+            """;
+        var host = Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh";
+        foreach (var executable in OperatingSystem.IsWindows() ? new[] { host, "powershell.exe" } : new[] { host })
+        {
+            var result = Run(executable, "-NoProfile", "-NonInteractive", "-Command", command);
+            Assert.True(result.ExitCode == 0, executable + ": " + result.StandardOutput + result.StandardError);
+        }
+    }
+
+    [Fact]
     public void CompatibilityComparisonRejectsOffsettingLossesAndDuplicateCheckRefreshes()
     {
         using var fixture = ArtifactFixture.Create("42");

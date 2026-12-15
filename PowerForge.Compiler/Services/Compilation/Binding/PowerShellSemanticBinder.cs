@@ -179,11 +179,14 @@ internal sealed partial class PowerShellSemanticBinder
             ? new StrictStreamingBinding(localFunctionNames, pipelineLocals)
             : null;
         var bodyIsValid = true;
+        var replacedLocals = new List<PowerShellSemanticSymbolBinding>();
         var lastFailedStatementIndex = -1;
         for (var index = 0; index < authoredStatements.Length; index++)
         {
             var authoredStatementIndex = index;
             var statement = authoredStatements[index];
+            if (strictStreaming is not null)
+                SplitLiteralLocalLifetime(document, statement, symbols, replacedLocals, pipelineLocals);
             if (PowerShellObjectSemanticBinder.TryBindAddMember(
                     document,
                     statement,
@@ -267,7 +270,7 @@ internal sealed partial class PowerShellSemanticBinder
         if (functions[function.Name].ClosedCollectionFactory is not null && bodyIsValid &&
             !capabilities.HasFlag(PowerShellCompilationCapability.NativeFunctionBinding))
             PowerShellClosedLocalCollectionFactoryPolicy.NormalizeBoundReturn(statements, statementBindings);
-        var refinedTypes = symbols.Values.ToDictionary(static binding => binding.Symbol.StableKey, static binding => binding.Type, StringComparer.Ordinal);
+        var refinedTypes = symbols.Values.Concat(replacedLocals).ToDictionary(static binding => binding.Symbol.StableKey, static binding => binding.Type, StringComparer.Ordinal);
         locals = locals.Select(local => new PowerShellBoundLocal(local.Symbol, refinedTypes[local.Symbol.StableKey]))
             .Concat(pipelineLocals).ToArray();
         // A fully bound body may still need its authored PowerShell header after cmdlet shaping.

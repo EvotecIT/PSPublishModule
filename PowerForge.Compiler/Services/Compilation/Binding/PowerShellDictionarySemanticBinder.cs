@@ -67,14 +67,25 @@ internal static class PowerShellDictionarySemanticBinder
         PowerShellCompilationCapability capabilities,
         ICollection<PowerShellSemanticDiagnostic> diagnostics)
     {
+        var target = bindExpression(syntax.Target, null);
+        if (target is null) return null;
+        if (capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
+            syntax.Target is InvokeMemberExpressionAst { Member: StringConstantExpressionAst member } &&
+            member.Value.Equals("Split", StringComparison.OrdinalIgnoreCase) &&
+            target is PowerShellBoundClrInvocationExpression call &&
+            call.DeclaringType == typeof(Generated.Runtime.PowerShellStrictString) &&
+            bindExpression(syntax.Index, typeof(int)) is { } position && position.Type.ClrType == typeof(int))
+            return new PowerShellBoundClrInvocationExpression(PowerShellSourceParser.GetSpan(document, syntax.Extent),
+                typeof(Generated.Runtime.PowerShellStrictString), nameof(Generated.Runtime.PowerShellStrictString.At),
+                PowerShellClrInvocationKind.StaticMethod, null, PowerShellClrReceiverBehavior.None,
+                new PowerShellBoundExpression[] { call, position }, new[] { typeof(string[]), typeof(int) },
+                new PowerShellTypeFact(typeof(string), PowerShellTypeFactProvenance.Inferred, "A split element or null."));
         if (!IsDirectReturnValue(syntax))
         {
             diagnostics.Add(new PowerShellSemanticDiagnostic("PSB2703", "Typed indexing is value-producing only as a direct return; indexed mutation has a separate statement contract.", PowerShellSourceParser.GetSpan(document, syntax.Extent)));
             return null;
         }
         var ordinaryTargetSyntax = syntax.Target is VariableExpressionAst or StringConstantExpressionAst or ArrayLiteralAst;
-        var target = bindExpression(syntax.Target, null);
-        if (target is null) return null;
         if (PowerShellModuleStateOriginPolicy.IsDerived(target))
         {
             if (!PowerShellModuleStateOriginPolicy.IsExactAuthoredTypedRead(syntax.Target, target))

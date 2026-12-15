@@ -35,6 +35,7 @@ $rows = @($items | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
     $ErrorActionPreference = 'Stop'
     . (Join-Path $using:helpers 'Corpus.Runner.Common.ps1')
     . (Join-Path $using:helpers 'Corpus.Compatibility.ps1')
+    . (Join-Path $using:helpers 'Corpus.Blockers.ps1')
     $item = $_
     Write-Host "Checking $($item.id)"
     Invoke-CompatibilityCheck $item $using:cli $using:run $using:profileId Strict Declared
@@ -54,5 +55,10 @@ $report = [ordered]@{
     checks = $rows
 }
 Write-Utf8Json (Join-Path $run 'compatibility.json') $report
+. (Join-Path $PSScriptRoot 'Corpus.Blockers.ps1')
+Write-Utf8Json (Join-Path $run 'blockers.json') ([ordered]@{
+    packetSha256 = $selection.Sha256; compilerSha256 = $compilerHash
+    lanes = @(Get-CompatibilityBlockers $rows)
+})
 $report.summary | ForEach-Object { [pscustomobject] $_ } | Format-Table kind,mode,resources,submitted,accepted,acceptedWithTypedUnits,blocked,errors
 if ($rows.Count -ne 350 -or $rows.status -contains 'Error') { throw 'Incomplete compatibility evidence. Inspect compatibility.json.' }

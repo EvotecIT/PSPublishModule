@@ -172,13 +172,18 @@ internal static class PowerShellCompilationParameterTypePolicy
 
     internal static PowerShellCompilationParameterTypeCapability ClassifyUntyped(
         PowerShellCompilationCapability capabilities)
-        => CanUseUntypedObject(capabilities)
+        // Local calls in a standalone executable can preserve the original CLR
+        // value. This does not grant process argument binding or dynamic dispatch.
+        => capabilities == PowerShellCompilationCapabilities.TypedExecutable
+            ? PowerShellCompilationParameterTypeCapability.ClrMethod
+            : CanUseUntypedObject(capabilities)
             ? PowerShellCompilationParameterTypeCapability.ClrMethod |
               PowerShellCompilationParameterTypeCapability.PowerShellHost
             : PowerShellCompilationParameterTypeCapability.None;
 
     internal static bool CanUseUntypedObject(PowerShellCompilationCapability capabilities)
-        => capabilities.HasFlag(PowerShellCompilationCapability.UntypedObjectParameters);
+        => capabilities == PowerShellCompilationCapabilities.TypedExecutable ||
+           capabilities.HasFlag(PowerShellCompilationCapability.UntypedObjectParameters);
 
     internal static bool CanUseInMethod(
         Type type,
