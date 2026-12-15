@@ -616,13 +616,21 @@ internal static class DocumentationMetadataNormalizer
         var authored = Canonicalize(authoredName);
         if (!IsQualified(authored)) return authoredName;
 
+        // The resolved names come first: a string-form [OutputType] can keep the old spelling in Name
+        // while the CLR and canonical names carry the type's current spelling.
+        var candidates = string.IsNullOrWhiteSpace(runtimeOutput.ClrTypeName) && string.IsNullOrWhiteSpace(runtimeOutput.CanonicalTypeName)
+            ? new[] { runtimeOutput.Name }
+            : new[] { runtimeOutput.CanonicalTypeName, runtimeOutput.ClrTypeName };
+
         string? caseVariant = null;
-        foreach (var candidate in new[] { runtimeOutput.Name, runtimeOutput.ClrTypeName, runtimeOutput.CanonicalTypeName })
+        foreach (var candidate in candidates)
         {
             var runtimeName = Canonicalize(candidate);
+            if (runtimeName.Length == 0) continue;
             if (runtimeName.Equals(authored, StringComparison.Ordinal)) return authoredName;
+            // Return the runtime spelling as written; the canonical key drops whitespace that can be significant.
             if (caseVariant is null && runtimeName.Equals(authored, StringComparison.OrdinalIgnoreCase))
-                caseVariant = runtimeName;
+                caseVariant = candidate!.Trim();
         }
         return caseVariant ?? authoredName;
     }

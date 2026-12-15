@@ -793,6 +793,34 @@ public sealed partial class DocumentationMetadataNormalizerTests
     }
 
     [Fact]
+    public void Normalize_PrefersResolvedSpellingWhenRuntimeNameKeepsTheOldCase()
+    {
+        var runtime = Type("Demo.WordHyperLink", "Demo.WordHyperlink");
+        var command = new DocumentationCommandHelp
+        {
+            Name = "Get-Hyperlink",
+            CommandType = "Cmdlet",
+            RuntimeOutputs = [runtime],
+            AuthoredOutputs =
+            [
+                new DocumentationTypeHelp
+                {
+                    Name = "Demo.WordHyperLink",
+                    ClrTypeName = "Demo.WordHyperLink",
+                    CanonicalTypeName = "Demo.WordHyperlink",
+                    Description = "The hyperlink."
+                }
+            ]
+        };
+
+        DocumentationMetadataNormalizer.Normalize(PayloadWith(command));
+
+        var output = Assert.Single(command.Outputs);
+        Assert.Equal("Demo.WordHyperlink", output.Name);
+        Assert.Equal("The hyperlink.", output.Description);
+    }
+
+    [Fact]
     public void Normalize_PreservesAuthoredFallbackButSuppressesSyntheticObjectOutput()
     {
         var command = new DocumentationCommandHelp
