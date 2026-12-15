@@ -1,3 +1,44 @@
+# Inventory is independent of the loader. Files may include tests and examples
+# that are never imported. Never execute, dot-source or resolve package code.
+function Get-CompatibilitySourceInventory {
+    param([Parameter(Mandatory)] [string] $Root)
+
+    $files = @(Get-ChildItem -LiteralPath $Root -File -Recurse -Force |
+        Where-Object Extension -in '.ps1','.psm1' | Sort-Object FullName)
+    $invalid = [Collections.Generic.List[string]]::new()
+    $functions = @(foreach ($file in $files) {
+        $relative = $file.FullName.Substring($Root.TrimEnd('/','\').Length + 1).Replace('\','/')
+        $tokens = $errors = $null
+        $tree = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+        if ($errors.Count) { $invalid.Add($relative); continue }
+        foreach ($definition in $tree.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+                $node.Parent -is [System.Management.Automation.Language.NamedBlockAst] -and
+                $node.Parent.Parent -eq $tree
+        }, $false)) {
+            $body = $definition.Body
+            $calls = @($body.FindAll({
+                param($node)
+                $node -is [System.Management.Automation.Language.CommandAst]
+            }, $false) | ForEach-Object {
+                $name = $_.GetCommandName()
+                if ($name) { $name } else { '<dynamic>' }
+            } | Sort-Object -Unique)
+            [ordered]@{
+                file = $relative; line = $definition.Extent.StartLineNumber; name = $definition.Name
+                processBlock = $null -ne $body.ProcessBlock
+                beginBlock = $null -ne $body.BeginBlock
+                commands = $calls
+            }
+        }
+    })
+    [ordered]@{
+        files = $files.Count; parseFailures = $invalid.ToArray()
+        topLevelFunctions = $functions.Count; functions = $functions
+    }
+}
+
 function Get-CompatibilityFunctionCoverage {
     param($Explanation)
     $functions = @($Explanation.files | ForEach-Object { $_.units } | Where-Object kind -eq Function)

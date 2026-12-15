@@ -13,6 +13,13 @@ script units. The counts overlap. A function can emit typed code and still
 route commands through PowerShell. Build and execution checks are still needed
 to verify the artifact and runtime behavior.
 
+`module-source-inventory.json` lists top-level function declarations in the
+extracted PowerShell sources for all 50 packages, including those without a
+plan. It records parse failures, file and line, begin and process blocks, and
+direct command names. It includes examples and tests. Nested script blocks and
+functions are outside this count. The inventory never imports package code.
+Use it to investigate patterns, and use the check lanes for acceptance.
+
 The [packet](compatibility.net10.json) pins three Git archives and 50 Gallery packages by SHA-256.
 The script selection covers 60 [Fleschutz utilities](https://github.com/fleschutz/PowerShell),
 20 [SamErde examples](https://github.com/SamErde/PowerShell) and
@@ -51,9 +58,9 @@ With [#1463](https://github.com/EvotecIT/PSPublishModule/pull/1463), the unchang
 
 ### Current Strict results
 
-The [Windows baseline](compatibility-baseline.win-x64.json) records **16 of 100
-scripts** and **1 of 50 modules** in Strict. All 17 have typed units. One of the
-three additional scripts, `integerPartition`, declares an empty function with an
+The [Windows baseline](compatibility-baseline.win-x64.json) records **17 of 100
+scripts** and **1 of 50 modules** in Strict. All 18 have typed units.
+The `integerPartition` script declares an empty function with an
 untyped argument. It exercises binding and provides no algorithm to compare.
 Hybrid acceptance and typed coverage stayed unchanged across all three selections.
 
@@ -63,6 +70,7 @@ Hybrid acceptance and typed coverage stayed unchanged across all three selection
 | `Strings - Split.ps1` | A literal string replaces an inferred array. One-character splits support counts and signed indexes. | All 32 output lines and the exit code matched. |
 | `list-empty-dirs.ps1` | The recursive directory pipeline includes hidden entries and checks each directory with a nested child count. | Four selected directories, the summary and the exit code matched on a mixed tree. |
 | `list-hidden-files.ps1` | Recursive enumeration selects hidden items and reads their file-system properties. | The same three hidden items and exit code matched on a mixed directory tree. |
+| `list-unused-files.ps1` | A recursive pipeline compares each item's last access time with a date cutoff. | The selected file, summary and exit code matched on a tree with one old and one recent file. An out-of-range day count also matched the error text, source line and exit code. |
 | `get-sha256.ps1`, `get-sha512.ps1` | A leaf check guards the same path, and the script reads only the digest as text. | Both scripts matched output and exit status for a file, a missing path and a directory. |
 | `ThreadJob` 2.1.0 | A literal set of aliases is exported by the module and its manifest. | Two import, job and unload cycles matched the warning, alias identity, job result and cleanup. |
 
@@ -87,12 +95,17 @@ Export-ModuleMember -Function Get-Double
 ```
 
 An alternative loader captures the file lists as arrays. Strict can infer the
-public names when each public file declares its namesake function.
+public names when each public file declares its namesake function. The following
+loader shares a literal filter and error policy between both directories. Its
+catch block rethrows the original import error.
 
 ```powershell
-$Public = @(Get-ChildItem -Path "$PSScriptRoot/Public/*.ps1")
-$Private = @(Get-ChildItem -Path "$PSScriptRoot/Private/*.ps1")
-foreach ($import in @($Public + $Private)) { . $import.FullName }
+$dotSourceParams = @{ Filter = '*.ps1'; ErrorAction = 'Stop' }
+$Public = @(Get-ChildItem -Path "$PSScriptRoot/Public" @dotSourceParams)
+$Private = @(Get-ChildItem -Path "$PSScriptRoot/Private" @dotSourceParams)
+foreach ($import in @($Public + $Private)) {
+    try { . $import.FullName } catch { throw }
+}
 Export-ModuleMember -Function $Public.BaseName
 ```
 

@@ -18,6 +18,11 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
         if (document.Errors.Length > 0)
             throw new InvalidOperationException($"Conventional module source discovery could not parse '{rootPath}'.");
 
+        // Output overlap and source selection must see the same closed,
+        // nonrecursive loader even when the path also contains a wildcard.
+        if (ast.EndBlock?.Statements.FirstOrDefault() is { } first && ReadLoaderOptions(first) is not null &&
+            DiscoverDeclarations(document) is { } declarations) return declarations;
+
         var discovered = new HashSet<string>(PowerShellCompilationPathSafety.PathComparer);
         var discoveredDirectories = new HashSet<string>(PowerShellCompilationPathSafety.PathComparer);
         var recursiveDirectories = new HashSet<string>(PowerShellCompilationPathSafety.PathComparer);
@@ -153,6 +158,17 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
             !member.Value.Equals("BaseName", StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrEmpty(root.Extent.File))
             return false;
+
+        // The general writer analysis rejects arbitrary splats. A closed
+        // declaration loop proves its options before resolving any files.
+        if (IsPlainBody(root) && root.EndBlock is { Statements.Count: >= 4 } end &&
+            ReadLoaderOptions(end.Statements[0]) is not null &&
+            end.Statements.Last() is PipelineAst { PipelineElements.Count: 1 } final &&
+            final.PipelineElements[0] is CommandAst export && IsPublicFileExport(export) &&
+            ReferenceEquals(export.CommandElements[2], argument) &&
+            root.Find(static node => node is RedirectionAst || node is PipelineAst pipe &&
+                pipe.GetType().GetProperty("Background")?.GetValue(pipe) is true, true) is null &&
+            ReadDeclarationLoop(root, static _ => true) is not null) return true;
 
         var exportOffset = argument.Extent.StartOffset;
         var fileLists = FindFileListAssignments(root, HasLocalEnumerationFunction(root)).ToArray();

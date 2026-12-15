@@ -56,6 +56,16 @@ $report = [ordered]@{
 }
 Write-Utf8Json (Join-Path $run 'compatibility.json') $report
 . (Join-Path $PSScriptRoot 'Corpus.Blockers.ps1')
+Write-Utf8Json (Join-Path $run 'module-source-inventory.json') ([ordered]@{
+    packetSha256 = $selection.Sha256
+    modules = @(foreach ($item in $items | Where-Object kind -eq Module) {
+        $root = Join-Path $run "source/$($item.archiveSha256)"
+        [ordered]@{
+            id = $item.id; archiveSha256 = $item.archiveSha256
+            inventory = Get-CompatibilitySourceInventory -Root $root
+        }
+    })
+})
 Write-Utf8Json (Join-Path $run 'blockers.json') ([ordered]@{
     packetSha256 = $selection.Sha256; compilerSha256 = $compilerHash
     lanes = @(Get-CompatibilityBlockers $rows)

@@ -179,7 +179,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     public void RuntimeFreeModule_GeneratedInstanceExecutesLifetimeWithoutPowerShell(string requestedTypeName)
     {
         using var fixture = ArtifactFixture.Create(RuntimeFreeCounterModule + "\n" +
-            "[int]$script:__ModuleState = 17\n" +
+            "$script:__ModuleState = 17\n" +
             "function Get-InternalName { [OutputType([int])] param() return $script:__ModuleState }\n" +
             "function Set-Last { [OutputType([int])] param([int[]]$Values) foreach ($script:Count in $Values) {} return $script:Count }\n" +
             "function Get-Inherited { [OutputType([int])] param() return $Count }\n" +
@@ -313,6 +313,21 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationMode.Strict, targetFramework: "net10.0", capabilities: PowerShellCompilationCapabilities.TypedLibrary));
         Assert.True(plan.CanProceed, string.Join(Environment.NewLine, plan.Files.SelectMany(file => file.Units)
             .SelectMany(unit => unit.Diagnostics).Select(diagnostic => diagnostic.Message)));
+    }
+
+    [Trait("Category", "PowerShellCompilerGate")]
+    [Theory]
+    [InlineData("function Set-Counter { param() $script:Count++ }")]
+    [InlineData("if ($true) { $Count = 2 }")]
+    [InlineData("if ($true) { $local:COUNT++ }")]
+    [InlineData("foreach ($Count in 1,2) { }")]
+    public void RuntimeFreeModule_RejectsInferenceOnMutableFields(string mutation)
+    {
+        using var fixture = ArtifactFixture.Create("$script:Count = 1\n" + mutation +
+            "\nfunction Get-Counter { [OutputType([int])] param() return $script:Count }", ".psm1");
+        var semantic = new PowerShellSemanticCompilationPipeline().Compile(
+            new[] { PowerShellSourceParser.ParseFile(fixture.ScriptPath) }, "net10.0", PowerShellCompilationCapabilities.TypedLibrary);
+        Assert.Contains(semantic.Bound.Diagnostics, diagnostic => diagnostic.Code == "PSB2950");
     }
 
     [Theory]
