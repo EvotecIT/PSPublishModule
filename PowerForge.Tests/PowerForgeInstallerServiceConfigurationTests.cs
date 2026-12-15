@@ -144,6 +144,9 @@ public sealed class PowerForgeInstallerServiceConfigurationTests
         Assert.Equal("NOT REMOVE=\"ALL\" AND (API_KEY >< PfEnvQuote OR API_KEY >> \"\\\")", (string?)guard.Attribute("Condition"));
         Assert.Equal("\"", (string?)doc.Descendants(Wix + "Property").Single(p => (string?)p.Attribute("Id") == "PfEnvQuote").Attribute("Value"));
 
+        // reg.exe does not notify running programs, so the package broadcasts the environment change.
+        Assert.Single(doc.Descendants(Util + "BroadcastEnvironmentChange"));
+
         // Rollback puts back a plain previous value without logging it, and deletes a variable that did not exist.
         var restore = doc.Descendants(Wix + "CustomAction").Single(c => ((string)c.Attribute("Id")!).EndsWith(".WriteRestore", StringComparison.Ordinal));
         Assert.Equal("rollback", (string?)restore.Attribute("Execute"));
@@ -181,6 +184,7 @@ public sealed class PowerForgeInstallerServiceConfigurationTests
         { "preserved account without property", d => Service(d).AccountPropertyName = null, "PreserveExistingAccount requires AccountPropertyName" },
         { "preserved account input with default", d => Input(d, "SERVICE_ACCOUNT").DefaultValue = "LocalSystem", "cannot set DefaultValue, RegistrySearch or Remember" },
         { "preserved start input not secure", d => Input(d, "SERVICE_START").Secure = false, "must be Secure" },
+        { "start and account share a property", d => Service(d).StartPropertyName = "SERVICE_ACCOUNT", "is also used as a service account or password property" },
         { "boot start type from property", d => Service(d).Start = "boot", "Start must be auto, demand or disabled" },
         { "firewall open to any public address", d => { var rule = Service(d).FirewallExceptions[0]; rule.RemoteAddresses.Clear(); rule.Profile = PowerForgeInstallerFirewallProfile.Public; }, "would accept any address on public networks" },
         { "firewall wildcard address on public networks", d => { var rule = Service(d).FirewallExceptions[0]; rule.RemoteAddresses[0] = "*"; rule.Profile = PowerForgeInstallerFirewallProfile.All; }, "would accept any address on public networks" },

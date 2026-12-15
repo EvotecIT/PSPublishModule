@@ -104,6 +104,11 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
                 EmitEnvironmentCommands(variable, elements, sequence);
         }
 
+        // reg.exe does not notify running programs, so the util broadcast after InstallFinalize lets Explorer pick up
+        // the change, as MSI does for Environment rows.
+        if (definition.Components.OfType<PowerForgeInstallerEnvironmentVariableComponent>().Any(variable => HasValue(variable.ValueProperty)))
+            elements.Add(new XElement(UtilNamespace + "BroadcastEnvironmentChange"));
+
         foreach (var element in elements)
             yield return element;
         if (sequence.HasElements)
@@ -144,7 +149,7 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
         sequence.Add(new XElement(
             WixNamespace + "Custom",
             new XAttribute("Action", guardId),
-            new XAttribute("After", "CostFinalize"),
+            new XAttribute("After", "InstallValidate"),
             new XAttribute("Condition", RequireConditionLength(
                 "NOT REMOVE=\"ALL\" AND (" + property + " >< " + QuotePropertyName + " OR " + property + " >> \"\\\")"))));
 
@@ -222,7 +227,7 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
         sequence.Add(new XElement(
             WixNamespace + "Custom",
             new XAttribute("Action", guardId),
-            new XAttribute("After", "CostFinalize"),
+            new XAttribute("After", "InstallValidate"),
             new XAttribute("Condition", RequireConditionLength(
                 "NOT REMOVE=\"ALL\" AND " + existing + " AND " + account + " = " + existing + " AND NOT " + exempt +
                 (password is null ? string.Empty : " AND NOT " + password)))));
@@ -263,7 +268,7 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
         sequence.Add(new XElement(
             WixNamespace + "Custom",
             new XAttribute("Action", invalidId),
-            new XAttribute("After", "CostFinalize"),
+            new XAttribute("After", "InstallValidate"),
             new XAttribute("Condition", RequireConditionLength(
                 "NOT REMOVE=\"ALL\" AND " + string.Join(" AND ", StartTypes.Select(type => start + " <> \"" + type + "\""))))));
 

@@ -132,6 +132,16 @@ internal static partial class PowerForgeInstallerDefinitionValidator
                 $"Service component '{service.Id}' Start must be auto, demand or disabled when StartPropertyName is set.");
         if (service.ServiceName.IndexOf('"') >= 0)
             throw new InvalidOperationException($"Service component '{service.Id}' ServiceName cannot contain quotes when StartPropertyName is set.");
+        // A start type and an account resolve to different values, so they cannot share one property.
+        var start = service.StartPropertyName!.Trim();
+        if (definition.Components.OfType<PowerForgeInstallerServiceComponent>().Any(other =>
+                string.Equals(other.AccountPropertyName?.Trim(), start, StringComparison.Ordinal) ||
+                string.Equals(other.PasswordPropertyName?.Trim(), start, StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException(
+                $"Service component '{service.Id}' StartPropertyName '{start}' is also used as a service account or password property.");
+        }
+
         RequirePrecedenceInput(definition, service, service.StartPropertyName!, "StartPropertyName", "Start");
     }
 

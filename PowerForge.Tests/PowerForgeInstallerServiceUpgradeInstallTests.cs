@@ -6,6 +6,11 @@ using Microsoft.Win32;
 
 namespace PowerForge.Tests;
 
+/// <summary>
+/// Opt-in Windows Installer checks that a generated service MSI keeps the operator's service account, start type and
+/// secret environment variable across a major upgrade. They install real packages, so they need elevation and
+/// <c>POWERFORGE_RUN_MSI_INSTALL_TESTS=1</c>.
+/// </summary>
 [Collection(WindowsInstallerCollection.Name)]
 public sealed class PowerForgeInstallerServiceUpgradeInstallTests
 {
@@ -25,6 +30,8 @@ public sealed class PowerForgeInstallerServiceUpgradeInstallTests
         var secret = "pf-secret-" + Guid.NewGuid().ToString("N");
         string? v1 = null;
         string? v2 = null;
+        string? installed = null;
+        var passed = false;
         Directory.CreateDirectory(root);
         try
         {
@@ -33,6 +40,7 @@ public sealed class PowerForgeInstallerServiceUpgradeInstallTests
 
             var installLog = await RunMsiExecAsync(root, "install-v1.log", "/i", v1,
                 @"SERVICE_ACCOUNT=NT AUTHORITY\LocalService", "API_KEY=" + secret);
+            installed = v1;
             Assert.Equal(@"NT AUTHORITY\LocalService", ReadServiceValue("ObjectName"));
             Assert.NotNull(ReadServiceValue("FailureActions"));
             Assert.Equal(1, ReadServiceValue("FailureActionsOnNonCrashFailures"));
@@ -44,23 +52,32 @@ public sealed class PowerForgeInstallerServiceUpgradeInstallTests
             // An operator changes the start type by hand; the upgrade gets no settings on the command line.
             Assert.Equal(0, await RunAsync("sc.exe", "config", "PowerForge.Proof", "start=", "demand"));
             var upgradeLog = await RunMsiExecAsync(root, "upgrade-v2.log", "/i", v2);
+            installed = v2;
 
             Assert.Equal(3, ReadServiceValue("Start"));
             Assert.Equal(@"NT AUTHORITY\LocalService", ReadServiceValue("ObjectName"));
             Assert.Equal(secret, Environment.GetEnvironmentVariable("POWERFORGE_PROOF_API_KEY", EnvironmentVariableTarget.Machine));
             Assert.DoesNotContain(secret, await File.ReadAllTextAsync(upgradeLog), StringComparison.Ordinal);
+            passed = true;
         }
         finally
         {
-            foreach (var msi in new[] { v2, v1 })
+            // Only the last installed package is present: the upgrade already removed the older one.
+            string? cleanupFailure = null;
+            if (installed is not null)
             {
-                if (msi is null)
-                    continue;
-                try { await RunMsiExecAsync(root, "uninstall-" + Path.GetFileName(Path.GetDirectoryName(msi)) + ".log", "/x", msi); }
-                catch { /* the original assertion is the useful failure */ }
+                try { await RunMsiExecAsync(root, "uninstall.log", "/x", installed); }
+                catch (Exception ex) { cleanupFailure = ex.Message; }
             }
 
-            try { Directory.Delete(root, recursive: true); } catch { /* best effort */ }
+            // Keep the logs for any failure. A failed test body stays the reported failure.
+            if (passed && cleanupFailure is null)
+            {
+                try { Directory.Delete(root, recursive: true); } catch { /* best effort */ }
+            }
+
+            if (passed && cleanupFailure is not null)
+                Assert.Fail($"Uninstalling the test package failed; logs are in {root}. {cleanupFailure}");
         }
     }
 
