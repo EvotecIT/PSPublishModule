@@ -79,13 +79,14 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
                         $items = foreach ($encoded in 'YQ==','Yg==','Yw==') {
                             $item = [pscustomobject]@{Trace=$trace; Encoded=$encoded}
                             $item | Add-Member ScriptMethod ToString {
-                                $this.Trace.Add('prior=' + $Text + ':' + (Get-Variable Marker -Scope 1 -ValueOnly -EA Ignore))
+                                $priorBytes = Get-Variable bytes -Scope 1 -ValueOnly -EA Ignore
+                                $this.Trace.Add('prior=' + $Text + ':' + (Get-Variable Marker -Scope 1 -ValueOnly -EA Ignore) + ':' + ($priorBytes -join ','))
                                 Set-Variable Marker -Scope 1 -Value $this.Encoded
                                 $this.Encoded
                             } -Force
                             $item
                         }
-                        $items | ConvertFrom-Text
+                        @('ZA==') + $items | ConvertFrom-Text
                         $trace
                     }
                     'YWJj','!','ZGVm' | ConvertFrom-Text -EA SilentlyContinue
@@ -97,7 +98,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
                 ) -join '|'
                 """);
             Assert.True(run.ExitCode == 0, run.StandardError);
-            Assert.Equal("a|b|c|prior=:|prior=:YQ==|prior=:Yg==|abc|abc|def|1|2|caught", run.StandardOutput.Trim());
+            Assert.Equal("d|a|b|c|prior=::100|prior=:YQ==:97|prior=:Yg==:98|abc|abc|def|1|2|caught", run.StandardOutput.Trim());
         }
     }
 

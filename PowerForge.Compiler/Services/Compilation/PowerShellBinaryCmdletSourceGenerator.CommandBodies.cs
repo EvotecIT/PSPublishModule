@@ -47,7 +47,7 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
         builder.AppendLine("    // Reserved storage for the authored CLR command name; finalized before artifact hashing and signing.");
         builder.AppendLine("    private const string " + GetCommandIdentityStorage(cmdlet.Method) + " = " + PowerShellCSharpLiteral.QuoteString(cmdlet.Method.SourceName) + ";");
         if (cmdlet.Method.UsesProcessRecord && cmdlet.Method.RequiresPowerShellStatementErrors)
-            builder.AppendLine("    private readonly global::System.Collections.Generic.Dictionary<string, object?> __recordLocals = new();");
+            builder.AppendLine("    private readonly global::System.Collections.Generic.Dictionary<string, PSVariable> __recordLocals = new(global::System.StringComparer.OrdinalIgnoreCase);");
         if (requiresProviderCancellation)
             AppendProviderCancellationMembers(builder);
         for (var index = 0; index < cmdlet.Method.Parameters.Length; index++)
@@ -181,7 +181,7 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
             builder.AppendLine("        var __statementErrors = new global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext(this, " +
                 PowerShellCSharpLiteral.QuoteString(cmdlet.Method.SourceName) + ", " + (cmdlet.Method.IsAdvancedFunction ? "true" : "false") + ");");
             if (cmdlet.Method.UsesProcessRecord)
-                builder.AppendLine("        __statementErrors.RecordLocals = __recordLocals;");
+                builder.AppendLine("        __statementErrors.BindRecordLocals(this, __recordLocals);");
             builder.AppendLine("        try");
             builder.AppendLine("        {");
             builder.AppendLine("        try");

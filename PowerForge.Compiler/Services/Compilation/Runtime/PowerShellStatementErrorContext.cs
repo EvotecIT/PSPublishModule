@@ -13,10 +13,25 @@ namespace PowerForge.Generated.Runtime
     {
         // The cmdlet instance owns record state. A failed assignment leaves
         // the last completed write visible to the next statement.
-        internal System.Collections.Generic.Dictionary<string, object?>? RecordLocals { get; set; }
+        private System.Collections.Generic.IDictionary<string, PSVariable>? _recordLocals;
+
+        internal void BindRecordLocals(PSCmdlet command, System.Collections.Generic.IDictionary<string, PSVariable> defaults)
+        {
+            // String conversion callbacks and the compiled body share one
+            // invocation scope, including removals and writes by callbacks.
+            _recordLocals = PipelineStrings.TryGetValue(command, out _) && BindingFrames.TryGetValue(command, out var frame)
+                ? (System.Collections.Generic.IDictionary<string, PSVariable>)frame.Contract.GetRequired(frame.Contract.ScopeVariables, frame.Scope)
+                : defaults;
+        }
 
         internal T ReadRecordLocal<T>(string key)
-            => RecordLocals != null && RecordLocals.TryGetValue(key, out var value) ? (T)value! : default!;
+            => _recordLocals != null && _recordLocals.TryGetValue(key, out var variable) && variable.Value is T value ? value : default!;
+
+        internal void WriteRecordLocal(string key, object? value)
+        {
+            if (_recordLocals!.TryGetValue(key, out var variable)) variable.Value = value;
+            else _recordLocals[key] = new PSVariable(key, value);
+        }
 
         private readonly NativeContract _contract;
         private object? _preferenceTuple;

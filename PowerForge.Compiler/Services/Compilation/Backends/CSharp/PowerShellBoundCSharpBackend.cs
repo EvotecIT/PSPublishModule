@@ -101,9 +101,9 @@ internal sealed partial class PowerShellBoundCSharpBackend
                     assignment.IntegralSemantics, assignment.PreserveStatementErrors)).AppendLine(";");
                 if (_sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true } &&
                     assignment.Target.Kind == PowerShellSymbolKind.Local)
-                    builder.Append(prefix).Append("__statementErrors.RecordLocals![")
-                        .Append(PowerShellCSharpLiteral.QuoteString(assignment.Target.Name)).Append("] = ")
-                        .Append(PowerShellCSharpSymbolRenderer.Identifier(assignment.Target.Name)).AppendLine(";");
+                    builder.Append(prefix).Append("__statementErrors.WriteRecordLocal(")
+                        .Append(PowerShellCSharpLiteral.QuoteString(assignment.Target.Name)).Append(", ")
+                        .Append(PowerShellCSharpSymbolRenderer.Identifier(assignment.Target.Name)).AppendLine(");");
                 return;
             case PowerShellLoweredModuleVariableAssignmentStatement assignment:
                 builder.Append(prefix).Append("__writePowerShellModuleVariable(")
