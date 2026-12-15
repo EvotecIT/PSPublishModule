@@ -33,6 +33,8 @@ public sealed class PowerForgeWixInstallerSourceEmitter
             rootAttributes.Add(new XAttribute(XNamespace.Xmlns + "util", UtilNamespace.NamespaceName));
         if (needsUi)
             rootAttributes.Add(new XAttribute(XNamespace.Xmlns + "ui", UiNamespace.NamespaceName));
+        if (PowerForgeWixInstallerServiceConfigurationEmitter.RequiresFirewallExtension(definition))
+            rootAttributes.Add(new XAttribute(XNamespace.Xmlns + "fw", PowerForgeWixInstallerServiceConfigurationEmitter.FirewallNamespace.NamespaceName));
 
         var package = new XElement(
             WixNamespace + "Package",
@@ -48,6 +50,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
         EmitLaunchConditions(package, definition);
         EmitProperties(package, definition);
         package.Add(PowerForgeWixInstallerRememberedSettingsEmitter.EmitPackageElements(definition));
+        package.Add(PowerForgeWixInstallerServiceConfigurationEmitter.EmitPackageElements(definition));
         EmitLicenseAgreement(package, definition);
         EmitExitLaunchAction(package, definition);
         EmitDialogShellExecuteAction(package, definition);
@@ -62,6 +65,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
         root.Add(EmitDirectories(definition));
         root.Add(EmitComponents(definition));
         root.Add(PowerForgeWixInstallerRememberedSettingsEmitter.EmitComponents(definition));
+        root.Add(PowerForgeWixInstallerServiceConfigurationEmitter.EmitComponents(definition));
 
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
         return document.ToString(SaveOptions.None);
@@ -143,6 +147,14 @@ public sealed class PowerForgeWixInstallerSourceEmitter
             packageReferences.Add(new XElement(
                 "PackageReference",
                 new XAttribute("Include", "WixToolset.UI.wixext"),
+                new XAttribute("Version", options.SdkVersion)));
+        }
+
+        if (PowerForgeWixInstallerServiceConfigurationEmitter.RequiresFirewallExtension(definition))
+        {
+            packageReferences.Add(new XElement(
+                "PackageReference",
+                new XAttribute("Include", "WixToolset.Firewall.wixext"),
                 new XAttribute("Version", options.SdkVersion)));
         }
 
@@ -860,6 +872,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
         foreach (var component in definition.Components)
             feature.Add(new XElement(WixNamespace + "ComponentRef", new XAttribute("Id", component.Id)));
         feature.Add(PowerForgeWixInstallerRememberedSettingsEmitter.EmitComponentRefs(definition));
+        feature.Add(PowerForgeWixInstallerServiceConfigurationEmitter.EmitComponentRefs(definition));
 
         if (!string.IsNullOrWhiteSpace(definition.PayloadComponentGroupId))
         {
@@ -938,19 +951,19 @@ public sealed class PowerForgeWixInstallerSourceEmitter
         {
             var directoryRef = new XElement(WixNamespace + "DirectoryRef", new XAttribute("Id", group.Key));
             foreach (var component in group)
-                directoryRef.Add(EmitComponent(component));
+                directoryRef.Add(EmitComponent(definition, component));
             fragment.Add(directoryRef);
         }
 
         return fragment;
     }
 
-    private static XElement EmitComponent(PowerForgeInstallerComponent component)
+    private static XElement EmitComponent(PowerForgeInstallerDefinition definition, PowerForgeInstallerComponent component)
     {
         if (component is PowerForgeInstallerFileComponent file)
             return EmitFileComponent(file);
         if (component is PowerForgeInstallerFolderComponent folder)
-            return EmitFolderComponent(folder);
+            return EmitFolderComponent(definition, folder);
         if (component is PowerForgeInstallerRemoveFolderComponent removeFolder)
             return EmitRemoveFolderComponent(removeFolder);
         if (component is PowerForgeInstallerServiceComponent service)
@@ -959,6 +972,10 @@ public sealed class PowerForgeWixInstallerSourceEmitter
             return EmitRegistryValueComponent(registryValue);
         if (component is PowerForgeInstallerShortcutComponent shortcut)
             return EmitShortcutComponent(shortcut);
+        if (component is PowerForgeInstallerUrlShortcutComponent urlShortcut)
+            return PowerForgeWixInstallerServiceConfigurationEmitter.EmitUrlShortcutComponent(urlShortcut);
+        if (component is PowerForgeInstallerEnvironmentVariableComponent environmentVariable)
+            return PowerForgeWixInstallerServiceConfigurationEmitter.EmitEnvironmentVariableComponent(environmentVariable);
 
         throw new NotSupportedException($"Unsupported installer component type '{component.GetType().FullName}'.");
     }
@@ -983,12 +1000,14 @@ public sealed class PowerForgeWixInstallerSourceEmitter
         return component;
     }
 
-    private static XElement EmitFolderComponent(PowerForgeInstallerFolderComponent folder)
+    private static XElement EmitFolderComponent(PowerForgeInstallerDefinition definition, PowerForgeInstallerFolderComponent folder)
     {
         var component = CreateComponent(folder);
         if (folder.Permanent)
             component.Add(new XAttribute("Permanent", "yes"));
-        component.Add(new XElement(WixNamespace + "CreateFolder"));
+        component.Add(new XElement(
+            WixNamespace + "CreateFolder",
+            PowerForgeWixInstallerServiceConfigurationEmitter.EmitFolderPermissions(definition, folder)));
         return component;
     }
 
@@ -1030,15 +1049,18 @@ public sealed class PowerForgeWixInstallerSourceEmitter
 
         if (service.ScriptInstall?.SuppressServiceControl != true)
         {
+            var controlStart = PowerForgeWixInstallerServiceConfigurationEmitter.ResolveServiceControlStart(service);
             component.Add(new XElement(
                 WixNamespace + "ServiceControl",
                 new XAttribute("Id", service.Id + "Control"),
                 new XAttribute("Name", service.ServiceName),
-                new XAttribute("Start", service.ControlStart),
+                controlStart is null ? null : new XAttribute("Start", controlStart),
                 new XAttribute("Stop", service.ControlStop),
                 new XAttribute("Remove", service.ControlRemove),
                 new XAttribute("Wait", "yes")));
         }
+
+        component.Add(PowerForgeWixInstallerServiceConfigurationEmitter.EmitFirewallExceptions(service));
 
         return component;
     }
@@ -1053,6 +1075,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
            definition.ExitLaunch is { Enabled: true } ||
            HasDialogActions(definition) ||
            PowerForgeWixInstallerExecutableActionEmitter.RequiresUtilExtension(definition) ||
+           PowerForgeWixInstallerServiceConfigurationEmitter.RequiresUtilExtension(definition) ||
            PowerForgeWixInstallerServiceScriptEmitter.RequiresUtilExtension(definition);
 
     private static bool HasDialogActions(PowerForgeInstallerDefinition definition)
@@ -1086,6 +1109,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
             serviceInstall.Add(new XAttribute("Description", service.Description!));
         if (!string.IsNullOrWhiteSpace(service.Arguments))
             serviceInstall.Add(new XAttribute("Arguments", service.Arguments!));
+        serviceInstall.Add(PowerForgeWixInstallerServiceConfigurationEmitter.EmitServiceInstallChildren(service));
         return serviceInstall;
     }
 

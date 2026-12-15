@@ -626,7 +626,7 @@ public sealed class PowerForgeInstallerFileComponent : PowerForgeInstallerCompon
 /// <summary>
 /// Folder component emitted with CreateFolder.
 /// </summary>
-public sealed class PowerForgeInstallerFolderComponent : PowerForgeInstallerComponent
+public sealed partial class PowerForgeInstallerFolderComponent : PowerForgeInstallerComponent
 {
     /// <summary>
     /// Marks the folder component as permanent.
@@ -653,7 +653,7 @@ public sealed class PowerForgeInstallerRemoveFolderComponent : PowerForgeInstall
 /// <summary>
 /// Windows service component with ServiceInstall and ServiceControl metadata.
 /// </summary>
-public sealed class PowerForgeInstallerServiceComponent : PowerForgeInstallerComponent
+public sealed partial class PowerForgeInstallerServiceComponent : PowerForgeInstallerComponent
 {
     /// <summary>
     /// WiX file id for the service executable.

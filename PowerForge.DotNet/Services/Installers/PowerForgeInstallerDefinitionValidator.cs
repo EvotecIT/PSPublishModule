@@ -317,6 +317,7 @@ internal static partial class PowerForgeInstallerDefinitionValidator
         }
 
         ValidateRememberedSettings(definition);
+        ValidateServiceConfiguration(definition);
     }
 
     private static void ValidateServiceScriptInstall(

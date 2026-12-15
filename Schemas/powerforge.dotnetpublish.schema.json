@@ -386,7 +386,11 @@
         "Id": { "type": "string", "minLength": 1 },
         "DirectoryRefId": { "type": "string", "minLength": 1 },
         "Guid": { "type": "string", "minLength": 1 },
-        "Permanent": { "type": "boolean" }
+        "Permanent": { "type": "boolean" },
+        "Permissions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PowerForgeInstallerFolderPermission" }
+        }
       },
       "required": ["Type", "Id"]
     },
@@ -430,6 +434,23 @@
             { "$ref": "#/$defs/PowerForgeInstallerServiceScriptInstall" },
             { "type": "null" }
           ]
+        },
+        "Recovery": {
+          "anyOf": [
+            { "$ref": "#/$defs/PowerForgeInstallerServiceRecovery" },
+            { "type": "null" }
+          ]
+        },
+        "Dependencies": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PowerForgeInstallerServiceDependency" }
+        },
+        "StartPropertyName": { "type": ["string", "null"], "pattern": "^[A-Z_][A-Z0-9_]*$" },
+        "PreserveExistingAccount": { "type": "boolean" },
+        "PreserveExistingStartType": { "type": "boolean" },
+        "FirewallExceptions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PowerForgeInstallerFirewallException" }
         }
       },
       "required": ["Type", "Id", "FileId", "Source", "ServiceName", "DisplayName"]
@@ -516,6 +537,94 @@
         }
       ]
     },
+    "PowerForgeInstallerServiceRecovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ResetPeriodSeconds": { "type": "integer", "minimum": 0 },
+        "RestartDelaySeconds": { "type": "integer", "minimum": 0, "maximum": 2147483 },
+        "RestartDelaySequenceSeconds": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 2147483 }
+        },
+        "ApplyToNonCrashFailures": { "type": "boolean" }
+      }
+    },
+    "PowerForgeInstallerServiceDependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Name": { "type": "string", "minLength": 1 },
+        "Group": { "type": "boolean" }
+      },
+      "required": ["Name"]
+    },
+    "PowerForgeInstallerFirewallException": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Id": { "type": "string", "minLength": 1 },
+        "Name": { "type": "string", "minLength": 1 },
+        "Description": { "type": ["string", "null"] },
+        "Port": { "type": "string", "pattern": "^([0-9]{1,5}|\\[[A-Z_][A-Z0-9_]*\\])$" },
+        "Protocol": { "type": "string", "enum": ["Tcp", "Udp"] },
+        "Profile": { "type": "string", "enum": ["Domain", "Private", "Public", "All"] },
+        "Scope": { "type": "string", "enum": ["Any", "LocalSubnet"] },
+        "RemoteAddresses": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "IgnoreFailure": { "type": "boolean" }
+      },
+      "required": ["Id", "Name", "Port"]
+    },
+    "PowerForgeInstallerFolderPermission": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ServiceId": { "type": "string", "minLength": 1 },
+        "Access": { "type": "string", "enum": ["Modify", "ReadExecute"] }
+      },
+      "required": ["ServiceId"]
+    },
+    "PowerForgeInstallerUrlShortcutComponent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Type": { "const": "UrlShortcut" },
+        "Id": { "type": "string", "minLength": 1 },
+        "DirectoryRefId": { "type": "string", "minLength": 1 },
+        "Guid": { "type": "string", "minLength": 1 },
+        "ShortcutId": { "type": "string", "minLength": 1 },
+        "Name": { "type": "string", "minLength": 1 },
+        "Url": { "type": "string", "pattern": "^\\s*[Hh][Tt][Tt][Pp][Ss]?://" },
+        "EscapeLiteralBrackets": { "type": "boolean" },
+        "IconFile": { "type": ["string", "null"] },
+        "RegistryKey": { "type": "string", "minLength": 1 },
+        "RegistryValueName": { "type": "string", "minLength": 1 }
+      },
+      "required": ["Type", "Id", "ShortcutId", "Name", "Url"]
+    },
+    "PowerForgeInstallerEnvironmentVariableComponent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Type": { "const": "EnvironmentVariable" },
+        "Id": { "type": "string", "minLength": 1 },
+        "DirectoryRefId": { "type": "string", "minLength": 1 },
+        "Guid": { "type": "string", "minLength": 1 },
+        "Name": { "type": "string", "minLength": 1 },
+        "Value": { "type": ["string", "null"] },
+        "ValueProperty": { "type": ["string", "null"], "minLength": 1 },
+        "PreserveExistingValue": { "type": "boolean" },
+        "RegistryKey": { "type": "string", "minLength": 1 }
+      },
+      "required": ["Type", "Id", "Name"],
+      "oneOf": [
+        { "required": ["Value"], "properties": { "Value": { "type": "string", "pattern": "\\S" } } },
+        { "required": ["ValueProperty"], "properties": { "ValueProperty": { "type": "string", "pattern": "\\S" } } }
+      ]
+    },
     "PowerForgeInstallerComponent": {
       "oneOf": [
         { "$ref": "#/$defs/PowerForgeInstallerFileComponent" },
@@ -523,7 +632,9 @@
         { "$ref": "#/$defs/PowerForgeInstallerRemoveFolderComponent" },
         { "$ref": "#/$defs/PowerForgeInstallerServiceComponent" },
         { "$ref": "#/$defs/PowerForgeInstallerRegistryValueComponent" },
-        { "$ref": "#/$defs/PowerForgeInstallerShortcutComponent" }
+        { "$ref": "#/$defs/PowerForgeInstallerShortcutComponent" },
+        { "$ref": "#/$defs/PowerForgeInstallerUrlShortcutComponent" },
+        { "$ref": "#/$defs/PowerForgeInstallerEnvironmentVariableComponent" }
       ]
     },
     "PowerForgeInstallerDefinition": {

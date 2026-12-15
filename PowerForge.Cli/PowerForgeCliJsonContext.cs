@@ -88,6 +88,8 @@ namespace PowerForge.Cli;
 [JsonSerializable(typeof(PowerForgeInstallerServiceScriptInstall))]
 [JsonSerializable(typeof(PowerForgeInstallerRegistryValueComponent))]
 [JsonSerializable(typeof(PowerForgeInstallerShortcutComponent))]
+[JsonSerializable(typeof(PowerForgeInstallerUrlShortcutComponent))]
+[JsonSerializable(typeof(PowerForgeInstallerEnvironmentVariableComponent))]
 [JsonSerializable(typeof(PowerForgeBundlePostProcessRequest))]
 [JsonSerializable(typeof(PowerForgeBundlePostProcessResult))]
 [JsonSerializable(typeof(StoreSubmissionSpec))]

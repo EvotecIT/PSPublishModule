@@ -314,7 +314,15 @@ internal static partial class DotNetPublishPlanner
             },
             PowerForgeInstallerFolderComponent folder => new PowerForgeInstallerFolderComponent
             {
-                Permanent = folder.Permanent
+                Permanent = folder.Permanent,
+                Permissions = folder.Permissions
+                    .Where(permission => permission is not null)
+                    .Select(permission => new PowerForgeInstallerFolderPermission
+                    {
+                        ServiceId = permission.ServiceId,
+                        Access = permission.Access
+                    })
+                    .ToList()
             },
             PowerForgeInstallerRemoveFolderComponent removeFolder => new PowerForgeInstallerRemoveFolderComponent
             {
@@ -337,7 +345,23 @@ internal static partial class DotNetPublishPlanner
                 ControlStart = service.ControlStart,
                 ControlStop = service.ControlStop,
                 ControlRemove = service.ControlRemove,
-                ScriptInstall = CloneServiceScriptInstall(service.ScriptInstall)
+                ScriptInstall = CloneServiceScriptInstall(service.ScriptInstall),
+                Recovery = CloneServiceRecovery(service.Recovery),
+                Dependencies = service.Dependencies
+                    .Where(dependency => dependency is not null)
+                    .Select(dependency => new PowerForgeInstallerServiceDependency
+                    {
+                        Name = dependency.Name,
+                        Group = dependency.Group
+                    })
+                    .ToList(),
+                StartPropertyName = service.StartPropertyName,
+                PreserveExistingAccount = service.PreserveExistingAccount,
+                PreserveExistingStartType = service.PreserveExistingStartType,
+                FirewallExceptions = service.FirewallExceptions
+                    .Where(rule => rule is not null)
+                    .Select(CloneFirewallException)
+                    .ToList()
             },
             PowerForgeInstallerRegistryValueComponent registryValue => new PowerForgeInstallerRegistryValueComponent
             {
@@ -360,6 +384,24 @@ internal static partial class DotNetPublishPlanner
                 RegistryKey = shortcut.RegistryKey,
                 RegistryValueName = shortcut.RegistryValueName
             },
+            PowerForgeInstallerUrlShortcutComponent urlShortcut => new PowerForgeInstallerUrlShortcutComponent
+            {
+                ShortcutId = urlShortcut.ShortcutId,
+                Name = urlShortcut.Name,
+                Url = urlShortcut.Url,
+                EscapeLiteralBrackets = urlShortcut.EscapeLiteralBrackets,
+                IconFile = urlShortcut.IconFile,
+                RegistryKey = urlShortcut.RegistryKey,
+                RegistryValueName = urlShortcut.RegistryValueName
+            },
+            PowerForgeInstallerEnvironmentVariableComponent environmentVariable => new PowerForgeInstallerEnvironmentVariableComponent
+            {
+                Name = environmentVariable.Name,
+                Value = environmentVariable.Value,
+                ValueProperty = environmentVariable.ValueProperty,
+                PreserveExistingValue = environmentVariable.PreserveExistingValue,
+                RegistryKey = environmentVariable.RegistryKey
+            },
             _ => throw new NotSupportedException($"Unsupported installer component type '{component.GetType().FullName}'.")
         };
 
@@ -368,6 +410,34 @@ internal static partial class DotNetPublishPlanner
         clone.Guid = component.Guid;
         return clone;
     }
+
+    private static PowerForgeInstallerServiceRecovery? CloneServiceRecovery(PowerForgeInstallerServiceRecovery? recovery)
+    {
+        if (recovery is null)
+            return null;
+
+        return new PowerForgeInstallerServiceRecovery
+        {
+            ResetPeriodSeconds = recovery.ResetPeriodSeconds,
+            RestartDelaySeconds = recovery.RestartDelaySeconds,
+            RestartDelaySequenceSeconds = (recovery.RestartDelaySequenceSeconds ?? Array.Empty<int>()).ToArray(),
+            ApplyToNonCrashFailures = recovery.ApplyToNonCrashFailures
+        };
+    }
+
+    private static PowerForgeInstallerFirewallException CloneFirewallException(PowerForgeInstallerFirewallException rule)
+        => new()
+        {
+            Id = rule.Id,
+            Name = rule.Name,
+            Description = rule.Description,
+            Port = rule.Port,
+            Protocol = rule.Protocol,
+            Profile = rule.Profile,
+            Scope = rule.Scope,
+            RemoteAddresses = rule.RemoteAddresses.ToList(),
+            IgnoreFailure = rule.IgnoreFailure
+        };
 
     private static PowerForgeInstallerServiceScriptInstall? CloneServiceScriptInstall(PowerForgeInstallerServiceScriptInstall? script)
     {
