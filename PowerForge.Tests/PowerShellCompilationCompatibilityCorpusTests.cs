@@ -4,6 +4,42 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
 {
     [Fact]
     [Trait("Category", "PowerShellCompilerGate")]
+    public void CompatibilityBlockers_IsolateDeclarationsWithoutLoadingPackageOrCountingExamples()
+    {
+        using var fixture = ArtifactFixture.Create("throw 'never run loader'\nfunction Get-Outer { function Inner {} }", ".psm1");
+        var corpus = Path.Combine(FindCorpusRepositoryRoot(), "Benchmarks", "PowerShellCompilation", "Corpus");
+        var command = $$"""
+            $ErrorActionPreference = 'Stop'
+            . '{{corpus.Replace("'", "''", StringComparison.Ordinal)}}/Corpus.Blockers.ps1'
+            $root = '{{fixture.RootPath.Replace("'", "''", StringComparison.Ordinal)}}'
+            foreach ($folder in 'Examples','Private','Public','Tests','Tools') {
+                $dir = New-Item -ItemType Directory -Path (Join-Path $root $folder) -Force
+                Set-Content -LiteralPath (Join-Path $dir.FullName 'one.ps1') -Value 'function Get-Duplicate { return 1 }'
+            }
+            $inventory = Get-CompatibilitySourceInventory $root -IncludeDefinition
+            $outer = $inventory.functions | Where-Object { $_.category -eq 'Module' }
+            if ($inventory.topLevelFunctions -ne 6 -or $outer.definition -cne 'function Get-Outer { function Inner {} }') { throw 'Incorrect extraction' }
+            $categories = $inventory.functions | ForEach-Object { $_.category } | Sort-Object
+            if (($categories -join ',') -ne 'Example,Module,Other,Private,Public,Test') { throw 'Incorrect categories' }
+            $rows = @(
+                [ordered]@{category='Private';status='Typed'}
+                [ordered]@{category='Private';status='Typed'}
+                [ordered]@{category='Private';status='Hosted'}
+                [ordered]@{category='Public';status='Typed'}
+            )
+            $summary = @(Get-IsolatedFunctionSummary $rows)
+            $group = $summary | Where-Object { $_.category -eq 'Private' -and $_.status -eq 'Typed' }
+            if ($summary.Count -ne 3 -or $group['count'] -ne 2) { throw 'Conflated source categories or statuses' }
+            """;
+        foreach (var host in OperatingSystem.IsWindows() ? new[] { "pwsh", "powershell.exe" } : new[] { "pwsh" })
+        {
+            var result = Run(host, "-NoProfile", "-NonInteractive", "-Command", command);
+            Assert.True(result.ExitCode == 0, host + result.StandardError + result.StandardOutput);
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
     public void CompatibilityBlockers_CountInputsByLaneAndSeparateEarlyFailures()
     {
         using var fixture = ArtifactFixture.Create("throw 'must not execute'\nfunction Invoke-Outer { process { function Inner {} ; Get-Date; Get-Date } }");
