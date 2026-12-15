@@ -9,7 +9,7 @@ internal sealed partial class PowerShellSemanticBinder
     private sealed record StrictPipelineStage(CommandAst Command, NamedBlockAst? Predicate = null, StrictPipelineMap? Map = null,
         StrictLengthFilter? LengthFilter = null, StrictSort? Sort = null, StrictMeasurement? Measurement = null,
         string? ExpandProperty = null, string[]? ProjectProperties = null, int? First = null,
-        PowerShellLocalCallSignature? Lifecycle = null, StrictTextFilter? TextFilter = null);
+        PowerShellLocalCallSignature? Lifecycle = null, StrictTextFilter? TextFilter = null, bool Discard = false);
 
     private sealed record StrictPipelineMap(StatementAst Result, StatementAst? Counter = null, bool CounterAfterResult = false);
 
@@ -140,7 +140,7 @@ internal sealed partial class PowerShellSemanticBinder
         }
         else if (pipeline.PipelineElements[0] is CommandAst command &&
                  PowerShellStrictFilePipelinePolicy.TryGetSource(command, _commandResolver.Resolve(command, localFunctionNames, capabilities),
-                     out var authoredPath, out var kind, out var force))
+                     out var authoredPath, out var kind, out var force, out var include, out var exclude))
         {
             var path = BindExpression(document, authoredPath, symbols, functions, diagnostics, typeof(string), targetFramework, capabilities);
             if (path is null) return true;
@@ -155,11 +155,8 @@ internal sealed partial class PowerShellSemanticBinder
                 StrictChildItemKind.Hidden => (typeof(FileSystemInfo), nameof(PowerShellStrictFileSystemReader.ReadHidden)),
                 _ => (typeof(FileSystemInfo), nameof(PowerShellStrictFileSystemReader.ReadItems))
             };
-            input = new PowerShellBoundClrInvocationExpression(PowerShellSourceParser.GetSpan(document, command.Extent),
-                typeof(PowerShellStrictFileSystemReader), method, PowerShellClrInvocationKind.StaticMethod, null,
-                PowerShellClrReceiverBehavior.None, new[] { path, new PowerShellBoundLiteralExpression(path.Span,
-                    force, StrictPipelineType(typeof(bool)), PowerShellValueState.Known) }, new[] { typeof(string), typeof(bool) },
-                StrictPipelineType(typeof(IEnumerable<>).MakeGenericType(element)));
+            input = BindFileSequence(PowerShellSourceParser.GetSpan(document, command.Extent), path, element, method,
+                force, include, exclude);
             enumeration = PowerShellForEachEnumerationKind.RuntimeFreeEnumerable;
         }
         else
@@ -193,14 +190,24 @@ internal sealed partial class PowerShellSemanticBinder
             result = new PowerShellBoundStatement[] { StrictSuccessOutput(count) };
             return true;
         }
-        if (stages[0].Measurement == StrictMeasurement.Sum)
+        if (stages[0].Measurement is { } metric)
         {
             if (capture is not null || element != typeof(int) || enumeration != PowerShellForEachEnumerationKind.TypedArray)
-                return RejectStrictPipeline(diagnostics, span, "supports Measure-Object -Sum with expanded Sum on a non-null Int32 array");
-            var sum = new PowerShellBoundClrInvocationExpression(span, typeof(PowerShellStrictPipelineOperations),
-                nameof(PowerShellStrictPipelineOperations.SumInt32), PowerShellClrInvocationKind.StaticMethod, null,
+                return RejectStrictPipeline(diagnostics, span, $"supports Measure-Object -{metric} with expanded {metric} on a non-null Int32 array");
+            // Unlike Sum, these properties are null on empty input.
+            if (metric != StrictMeasurement.Sum && initializer is not { Elements.Length: > 0 })
+                return RejectStrictPipeline(diagnostics, span, $"requires a proven non-empty array for Measure-Object -{metric}");
+            var method = metric switch
+            {
+                StrictMeasurement.Average => nameof(PowerShellStrictPipelineOperations.AverageInt32),
+                StrictMeasurement.Minimum => nameof(PowerShellStrictPipelineOperations.MinimumInt32),
+                StrictMeasurement.Maximum => nameof(PowerShellStrictPipelineOperations.MaximumInt32),
+                _ => nameof(PowerShellStrictPipelineOperations.SumInt32)
+            };
+            var measurement = new PowerShellBoundClrInvocationExpression(span, typeof(PowerShellStrictPipelineOperations),
+                method, PowerShellClrInvocationKind.StaticMethod, null,
                 PowerShellClrReceiverBehavior.None, new[] { input }, new[] { typeof(int[]) }, StrictPipelineType(typeof(double)));
-            result = new PowerShellBoundStatement[] { StrictSuccessOutput(sum) };
+            result = new PowerShellBoundStatement[] { StrictSuccessOutput(measurement) };
             return true;
         }
 
@@ -279,6 +286,39 @@ internal sealed partial class PowerShellSemanticBinder
                 stageSymbols["PSItem"] = stageSymbols["_"];
                 var stageSpan = PowerShellSourceParser.GetSpan(document, stage.Command.Extent);
                 if (stage.Sort is not null) continue;
+                if (stage.Discard)
+                {
+                    if (capture is not null) return null;
+                    continue;
+                }
+                if (stage.Measurement is { } operation)
+                {
+                    if (capture is not null || enumeration != PowerShellForEachEnumerationKind.TypedArray ||
+                        operation is not (StrictMeasurement.Count or StrictMeasurement.Sum) ||
+                        operation == StrictMeasurement.Sum && current.Type.ClrType != typeof(int))
+                    {
+                        RejectStrictPipeline(diagnostics, stageSpan, "requires array input for streamed Count or Int32 Sum");
+                        return null;
+                    }
+                    var sum = operation == StrictMeasurement.Sum;
+                    var accumulator = CreateLocal(CreatePipelineOutputName(symbols, stage.Command.Extent.StartOffset),
+                        sum ? typeof(double) : typeof(int), stageSpan);
+                    setup.Add(new PowerShellBoundAssignmentStatement(stageSpan, accumulator.Symbol, sum
+                        ? new PowerShellBoundLiteralExpression(stageSpan, 0d, accumulator.Type, PowerShellValueState.Known)
+                        : StrictIntLiteral(stageSpan, 0)));
+                    PowerShellBoundExpression next = sum
+                        ? new PowerShellBoundClrInvocationExpression(stageSpan, typeof(PowerShellStrictPipelineOperations),
+                            nameof(PowerShellStrictPipelineOperations.AddInt32), PowerShellClrInvocationKind.StaticMethod, null,
+                            PowerShellClrReceiverBehavior.None, new PowerShellBoundExpression[] { accumulator, current },
+                            new[] { typeof(double), typeof(int) }, accumulator.Type)
+                        : new PowerShellBoundBinaryExpression(stageSpan, PowerShellBoundBinaryOperator.Add,
+                            accumulator, StrictIntLiteral(stageSpan, 1), accumulator.Type);
+                    var update = new PowerShellBoundAssignmentStatement(stageSpan, accumulator.Symbol, next);
+                    statements.Add(current.Type.ClrType.IsValueType ? update :
+                        StrictPipelineIf(stageSpan, StrictPipelineRecordIsNotNull(stageSpan, current), new[] { update }));
+                    suffix.Add(StrictSuccessOutput(accumulator));
+                    continue;
+                }
                 if (stage.LengthFilter is { } length)
                 {
                     if (current.Type.ClrType != typeof(string)) return null;
@@ -358,7 +398,7 @@ internal sealed partial class PowerShellSemanticBinder
                     statements.Add(append);
                 }
             }
-            if (stages.Last() is { First: null, Lifecycle: null })
+            if (stages.Last() is { First: null, Lifecycle: null, Measurement: null, Discard: false })
             {
                 var output = BindRecordOutput(current);
                 if (output is null) return null;
@@ -605,6 +645,13 @@ internal sealed partial class PowerShellSemanticBinder
             if (pipeline.PipelineElements[index] is not CommandAst { InvocationOperator: TokenKind.Unknown, Redirections.Count: 0 } command)
                 return false;
             var terminal = index == pipeline.PipelineElements.Count - 1;
+            if (terminal && command.CommandElements.Count == 1 &&
+                string.Equals(command.GetCommandName(), "Out-Null", StringComparison.OrdinalIgnoreCase) &&
+                !localFunctionNames.Contains("Out-Null"))
+            {
+                discovered.Add(new(command, Discard: true));
+                continue;
+            }
             var resolution = _commandResolver.Resolve(command, localFunctionNames, PowerShellCompilationCapabilities.TypedExecutable);
             var provider = resolution.IsProvider ? resolution.Contract : null;
             if (provider is not null)
@@ -622,7 +669,7 @@ internal sealed partial class PowerShellSemanticBinder
                     case "powerforge.command.filtering.where-object" when DescribeTextFilter(command) is { } text:
                         discovered.Add(new(command, TextFilter: text));
                         continue;
-                    case "powerforge.command.measurement.measure-object" when index == 1 &&
+                    case "powerforge.command.measurement.measure-object" when
                         ExpandedMeasurement(pipeline, command, localFunctionNames) is { } measurement:
                         discovered.Add(new(command, Measurement: measurement));
                         index++;

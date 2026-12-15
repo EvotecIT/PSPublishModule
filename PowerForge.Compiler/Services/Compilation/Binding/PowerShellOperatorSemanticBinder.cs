@@ -263,6 +263,7 @@ internal static partial class PowerShellOperatorSemanticBinder
             var leftRelationalType = Nullable.GetUnderlyingType(leftType) ?? leftType;
             var rightRelationalType = Nullable.GetUnderlyingType(rightType) ?? rightType;
             if (relational &&
+                !(capabilities == PowerShellCompilationCapabilities.TypedExecutable && leftType == typeof(DateTime) && rightType == typeof(DateTime)) &&
                 !(PowerShellClrTypeSemantics.IsNumeric(leftRelationalType) && PowerShellClrTypeSemantics.IsNumeric(rightRelationalType)) &&
                 !(leftRelationalType == typeof(char) && rightRelationalType == typeof(char)))
                 return Reject(diagnostics, span, "PSB2212", $"Relational comparison for CLR type '{leftType.FullName}' is not supported by the conservative compiler.");

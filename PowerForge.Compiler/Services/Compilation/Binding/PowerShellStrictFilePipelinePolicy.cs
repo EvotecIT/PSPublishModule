@@ -8,7 +8,12 @@ internal static class PowerShellStrictFilePipelinePolicy
 {
     internal static bool TryGetSource(CommandAst command, PowerShellCommandInvocationResolution resolution,
         out ExpressionAst path, out StrictChildItemKind kind, out bool force)
+        => TryGetSource(command, resolution, out path, out kind, out force, out _, out _);
+
+    internal static bool TryGetSource(CommandAst command, PowerShellCommandInvocationResolution resolution,
+        out ExpressionAst path, out StrictChildItemKind kind, out bool force, out string include, out string exclude)
     {
+        include = exclude = string.Empty;
         force = false;
         path = null!;
         kind = StrictChildItemKind.All;
@@ -66,6 +71,15 @@ internal static class PowerShellStrictFilePipelinePolicy
                 operand = value;
                 continue;
             }
+            if (parameter.ParameterName.Equals("Include", StringComparison.OrdinalIgnoreCase) ||
+                parameter.ParameterName.Equals("Exclude", StringComparison.OrdinalIgnoreCase))
+            {
+                var which = parameter.ParameterName.Equals("Include", StringComparison.OrdinalIgnoreCase);
+                if ((which ? include : exclude).Length != 0 || !TryReadExtensions(value, out var extensions)) return false;
+                if (which) include = extensions;
+                else exclude = extensions;
+                continue;
+            }
             if (!parameter.ParameterName.Equals("Attributes", StringComparison.OrdinalIgnoreCase) ||
                 kind != StrictChildItemKind.All || value is not StringConstantExpressionAst attribute)
                 return false;
@@ -79,9 +93,27 @@ internal static class PowerShellStrictFilePipelinePolicy
             if (kind == StrictChildItemKind.All) return false;
         }
 
+        if ((include.Length != 0 || exclude.Length != 0) && kind != StrictChildItemKind.Files) return false;
         if (!recursive || operand is null || operand is VariableExpressionAst { Splatted: true }) return false;
         path = operand;
         return true;
+    }
+
+    // Restrict wildcards to a leading star followed by a literal suffix.
+    private static bool TryReadExtensions(ExpressionAst value, out string extensions)
+    {
+        extensions = string.Empty;
+        var suffixes = new List<string>();
+        foreach (var item in value is ArrayLiteralAst array ? array.Elements.AsEnumerable() : new[] { value })
+        {
+            if (item is not StringConstantExpressionAst literal || literal.Value.Length < 3 ||
+                !literal.Value.StartsWith("*.", StringComparison.Ordinal) ||
+                literal.Value.Skip(2).Any(c => !(c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '.')))
+                return false;
+            suffixes.Add(literal.Value.Substring(1));
+        }
+        extensions = string.Join(",", suffixes);
+        return suffixes.Count > 0;
     }
 
     internal static bool IsChildQuery(CommandAst command, PowerShellCommandInvocationResolution resolution)

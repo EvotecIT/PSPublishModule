@@ -10,6 +10,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("$a=1,2; $a[0]='two'; $a | Where-Object { $_ -gt 0 }", "stable-scalar array")]
     [InlineData("[string[]]$a='2','10'; $a | Sort-Object", "Sort-Object")]
     [InlineData("[string[]]$a='1','2'; $a | Measure-Object -Sum | Select-Object -ExpandProperty Sum", "Measure-Object -Sum")]
+    [InlineData("[int[]]$a=@(); $a | Measure-Object -Average | Select-Object -ExpandProperty Average", "non-empty")]
     [InlineData("[int[]]$a=2,10; $a | sort", "Sort-Object")]
     public void Check_StrictLanguageExamplesRejectUnprovenStages(string source, string reason)
     {
@@ -61,6 +62,13 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("$null ?? 'fallback'", "fallback")]
     [InlineData("$a=2147483647,1; $a | Measure-Object -Sum | Select-Object -ExpandProperty Sum", "2147483648")]
     [InlineData("[string[]]$a=$null; $a | Measure-Object | Select-Object -ExpandProperty Count", "0")]
+    [InlineData("$a=3,7,2; $a | Measure-Object -Average | Select-Object -ExpandProperty Average", "4")]
+    [InlineData("$a=3,7,2; $a | Measure-Object -Maximum | Select-Object -ExpandProperty Maximum", "7")]
+    [InlineData("$a=3,7,2; $a | Measure-Object -Minimum | Select-Object -ExpandProperty Minimum", "2")]
+    [InlineData("1,2,3 | Where-Object { $_ -gt 1 } | Measure-Object | Select-Object -ExpandProperty Count", "2")]
+    [InlineData("1,2,3 | Where-Object { $_ -gt 4 } | Measure-Object | Select-Object -ExpandProperty Count", "0")]
+    [InlineData("1,2,3 | Where-Object { $_ -gt 1 } | Measure-Object -Sum | Select-Object -ExpandProperty Sum", "5")]
+    [InlineData("1,2,3 | ForEach-Object { $_ } | Out-Null; 'after'", "after")]
     [InlineData("$a=3,3,7; $a | Measure-Object | Select-Object -ExpandProperty Count", "3")]
     [InlineData("$a='Red','','Blue'; $a | Measure-Object | Select-Object -ExpandProperty Count", "3")]
     [InlineData("[int[]]$a=3,1,1; $a | Sort-Object -Unique; $a", "1\n3\n3\n1\n1")]
