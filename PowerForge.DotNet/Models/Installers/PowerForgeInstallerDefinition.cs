@@ -6,7 +6,7 @@ namespace PowerForge;
 /// <summary>
 /// Describes a Windows installer in host-neutral PowerForge terms before it is emitted as WiX source.
 /// </summary>
-public sealed class PowerForgeInstallerDefinition
+public sealed partial class PowerForgeInstallerDefinition
 {
     /// <summary>
     /// Product and package identity for the generated installer.
@@ -53,7 +53,7 @@ public sealed class PowerForgeInstallerDefinition
     /// </summary>
     public List<PowerForgeInstallerDialog> Dialogs { get; set; } = new();
 
-    /// <summary>Text shown instead of setup dialogs during a detected major upgrade. The package must resolve its existing install folder.</summary>
+    /// <summary>Text shown instead of setup dialogs during a detected major upgrade. Requires <see cref="RememberInstallFolder"/> or an install-folder input with its own registry search.</summary>
     public string? UpgradeSummary { get; set; }
 
     /// <summary>
@@ -226,7 +226,7 @@ public enum PowerForgeInstallerMajorUpgradeSchedule
 /// <summary>
 /// User or silent-install input exposed as an MSI property.
 /// </summary>
-public sealed class PowerForgeInstallerInput
+public sealed partial class PowerForgeInstallerInput
 {
     /// <summary>
     /// Logical input id.
@@ -484,7 +484,7 @@ public sealed class PowerForgeInstallerDialogAction
 /// <summary>
 /// Transactional executable custom action invoked from an installed file.
 /// </summary>
-public sealed class PowerForgeInstallerExecutableAction
+public sealed partial class PowerForgeInstallerExecutableAction
 {
     /// <summary>WiX custom action id.</summary>
     public string Id { get; set; } = string.Empty;

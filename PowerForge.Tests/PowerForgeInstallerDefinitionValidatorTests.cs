@@ -570,6 +570,107 @@ public sealed class PowerForgeInstallerDefinitionValidatorTests
         Assert.Contains("at most 3 actions", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("UpgradeSummaryWithoutFolderMemory", "RememberInstallFolder")]
+    [InlineData("RememberedPassword", "cannot use Remember")]
+    [InlineData("AuthoredInstallFolderValue", "already remembers")]
+    [InlineData("SavedValueOverwritesDirectory", "is reserved for the remembered value")]
+    [InlineData("QuietActionLogsHiddenTarget", "HideTarget")]
+    [InlineData("RememberedValueNameDiffersOnlyByCase", "already writes")]
+    [InlineData("MixedCaseRememberedFolder", "uppercase InstallDirectoryId")]
+    [InlineData("OptionalRememberedDefault", "Set Required")]
+    [InlineData("RememberedNameTooLong", "too long")]
+    public void Validate_RejectsUnsafeRememberedSettings(string scenario, string expectedMessage)
+    {
+        var definition = CreateValidDefinition();
+        switch (scenario)
+        {
+            case "UpgradeSummaryWithoutFolderMemory":
+                // Without folder memory the upgrade summary would skip the folder page and reinstall in the default.
+                definition.UpgradeSummary = "Keeps your settings.";
+                definition.RememberInstallFolder = false;
+                break;
+            case "RememberedPassword":
+                definition.Inputs.Add(new PowerForgeInstallerInput
+                {
+                    Id = "ServicePassword",
+                    PropertyName = "SERVICE_PASSWORD",
+                    Kind = PowerForgeInstallerInputKind.Password,
+                    Remember = true
+                });
+                break;
+            case "AuthoredInstallFolderValue":
+                definition.Components.Add(new PowerForgeInstallerRegistryValueComponent
+                {
+                    Id = "InstallFolderRegistry",
+                    DirectoryRefId = "INSTALLFOLDER",
+                    Guid = "*",
+                    Root = "HKLM",
+                    Key = @"Software\" + definition.Product.Manufacturer + @"\" + definition.Product.Name,
+                    Name = "InstallFolder",
+                    Value = "[INSTALLFOLDER]"
+                });
+                break;
+            case "SavedValueOverwritesDirectory":
+                // AppSearch would write the remembered data folder into the install directory on every upgrade.
+                definition.InstallDirectoryId = "DATA_SAVED";
+                definition.Inputs.Add(new PowerForgeInstallerInput
+                {
+                    Id = "DataFolder",
+                    PropertyName = "DATA",
+                    Kind = PowerForgeInstallerInputKind.FolderPath,
+                    Remember = true
+                });
+                break;
+            case "QuietActionLogsHiddenTarget":
+                // WixQuietExec logs the command line regardless of HideTarget, which would expose secrets in arguments.
+                var action = CreateExecutableAction("Configure");
+                action.Host = PowerForgeInstallerExecutableActionHost.Quiet;
+                definition.ExecutableActions.Add(action);
+                break;
+            case "MixedCaseRememberedFolder":
+                // A private directory property would not carry the folder picked in the dialogs to an elevated install.
+                definition.InstallDirectoryId = "ApplicationFolder";
+                break;
+            case "RememberedNameTooLong":
+                // The generated PowerForgeRemember_ identifiers would pass WiX's 72-character limit.
+                definition.Inputs.Add(new PowerForgeInstallerInput
+                {
+                    Id = "LongName",
+                    PropertyName = new string('A', 54),
+                    Kind = PowerForgeInstallerInputKind.FolderPath,
+                    Remember = true
+                });
+                break;
+            case "OptionalRememberedDefault":
+                // A cleared value is stored as empty and reads back as missing, so the default would return.
+                definition.Inputs.Add(new PowerForgeInstallerInput
+                {
+                    Id = "Port",
+                    PropertyName = "PORT",
+                    Kind = PowerForgeInstallerInputKind.Text,
+                    DefaultValue = "8080",
+                    Remember = true
+                });
+                break;
+            case "RememberedValueNameDiffersOnlyByCase":
+                // Registry names ignore case, so this input would share the InstallFolder value of the install folder.
+                definition.InstallDirectoryId = "APPDIR";
+                definition.Inputs.Add(new PowerForgeInstallerInput
+                {
+                    Id = "LegacyFolder",
+                    PropertyName = "INSTALLFOLDER",
+                    Kind = PowerForgeInstallerInputKind.FolderPath,
+                    Remember = true
+                });
+                break;
+        }
+
+        var ex = Assert.Throws<InvalidOperationException>(() => PowerForgeInstallerDefinitionValidator.Validate(definition));
+
+        Assert.Contains(expectedMessage, ex.Message, StringComparison.Ordinal);
+    }
+
     private static PowerForgeInstallerDefinition CreateValidDefinition()
     {
         var definition = new PowerForgeInstallerDefinition

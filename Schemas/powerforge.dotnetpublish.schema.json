@@ -263,6 +263,7 @@
         "MaxLength": { "type": ["integer", "null"], "minimum": 0 },
         "ValidationPattern": { "type": ["string", "null"] },
         "ValidationMessage": { "type": ["string", "null"] },
+        "Remember": { "type": "boolean" },
         "RegistrySearch": { "anyOf": [{ "$ref": "#/$defs/PowerForgeInstallerRegistrySearch" }, { "type": "null" }] },
         "Choices": {
           "type": "array",
@@ -329,7 +330,8 @@
         "After": { "type": ["string", "null"] },
         "ImpersonateNo": { "type": "boolean" },
         "HideTarget": { "type": "boolean" },
-        "Return": { "type": "string", "minLength": 1 }
+        "Return": { "type": "string", "minLength": 1 },
+        "Host": { "enum": ["Direct", "Quiet", "Silent"] }
       },
       "required": ["Id", "FileRef", "Arguments"]
     },
@@ -555,6 +557,8 @@
           "items": { "$ref": "#/$defs/PowerForgeInstallerLaunchCondition" }
         },
         "UpgradeSummary": { "type": ["string", "null"], "minLength": 1 },
+        "RememberInstallFolder": { "type": "boolean" },
+        "SettingsRegistryKey": { "type": ["string", "null"], "minLength": 1 },
         "Dialogs": {
           "type": "array",
           "items": { "$ref": "#/$defs/PowerForgeInstallerDialog" }

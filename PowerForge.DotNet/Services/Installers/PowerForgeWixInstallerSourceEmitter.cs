@@ -47,6 +47,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
 
         EmitLaunchConditions(package, definition);
         EmitProperties(package, definition);
+        package.Add(PowerForgeWixInstallerRememberedSettingsEmitter.EmitPackageElements(definition));
         EmitLicenseAgreement(package, definition);
         EmitExitLaunchAction(package, definition);
         EmitDialogShellExecuteAction(package, definition);
@@ -60,6 +61,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
         var root = new XElement(WixNamespace + "Wix", rootAttributes, package);
         root.Add(EmitDirectories(definition));
         root.Add(EmitComponents(definition));
+        root.Add(PowerForgeWixInstallerRememberedSettingsEmitter.EmitComponents(definition));
 
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), root);
         return document.ToString(SaveOptions.None);
@@ -172,11 +174,24 @@ public sealed class PowerForgeWixInstallerSourceEmitter
             new XAttribute("Id", "WIXUI_INSTALLDIR"),
             new XAttribute("Value", definition.InstallDirectoryId)));
 
+        // A remembered folder is restored before the dialogs only, so the elevated install must be allowed to receive it.
+        var remembersFolder = PowerForgeWixInstallerRememberedSettingsEmitter.RemembersInstallFolderAutomatically(definition);
+        var installFolderInput = PowerForgeWixInstallerRememberedSettingsEmitter.FindInstallFolderInput(definition);
+        if (remembersFolder && installFolderInput is null)
+        {
+            package.Add(new XElement(
+                WixNamespace + "Property",
+                new XAttribute("Id", definition.InstallDirectoryId),
+                new XAttribute("Secure", "yes")));
+        }
+
         foreach (var input in definition.Inputs)
         {
-            string? defaultValue = NormalizeDefaultValue(input);
+            // A remembered input gets its default from a later SetProperty, after the saved value is applied.
+            string? defaultValue = input.Remember ? null : NormalizeDefaultValue(input);
+            var secure = input.Secure || input.Remember || (remembersFolder && ReferenceEquals(input, installFolderInput));
             if (string.IsNullOrWhiteSpace(defaultValue) &&
-                !input.Secure &&
+                !secure &&
                 !input.Hidden &&
                 input.RegistrySearch is null)
             {
@@ -189,7 +204,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
 
             if (!string.IsNullOrWhiteSpace(defaultValue))
                 property.Add(new XAttribute("Value", defaultValue!));
-            if (input.Secure)
+            if (secure)
                 property.Add(new XAttribute("Secure", "yes"));
             if (input.Hidden)
                 property.Add(new XAttribute("Hidden", "yes"));
@@ -204,7 +219,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
                     new XAttribute("Type", input.RegistrySearch.Type)));
             }
 
-        package.Add(property);
+            package.Add(property);
         }
     }
 
@@ -844,6 +859,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
 
         foreach (var component in definition.Components)
             feature.Add(new XElement(WixNamespace + "ComponentRef", new XAttribute("Id", component.Id)));
+        feature.Add(PowerForgeWixInstallerRememberedSettingsEmitter.EmitComponentRefs(definition));
 
         if (!string.IsNullOrWhiteSpace(definition.PayloadComponentGroupId))
         {
@@ -1036,6 +1052,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
         => definition.Components.OfType<PowerForgeInstallerRemoveFolderComponent>().Any() ||
            definition.ExitLaunch is { Enabled: true } ||
            HasDialogActions(definition) ||
+           PowerForgeWixInstallerExecutableActionEmitter.RequiresUtilExtension(definition) ||
            PowerForgeWixInstallerServiceScriptEmitter.RequiresUtilExtension(definition);
 
     private static bool HasDialogActions(PowerForgeInstallerDefinition definition)
