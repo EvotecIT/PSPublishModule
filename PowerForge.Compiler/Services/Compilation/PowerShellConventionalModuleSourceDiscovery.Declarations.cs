@@ -11,12 +11,22 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
     {
         if (documents.Count < 2 || DiscoverDeclarations(documents[0]) is not { } found) return null;
         var remaining = new HashSet<string>(found.SourcePaths, PowerShellCompilationPathSafety.PathComparer);
+        var byName = documents[0].SyntaxRoot.EndBlock!.Statements.Last() is PipelineAst last &&
+            last.PipelineElements[0] is CommandAst export && IsPublicFileExport(export);
+        var publicCount = 0;
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "Get-ChildItem", "ForEach-Object", "Export-ModuleMember" };
         foreach (var file in documents.Skip(1))
         {
             var body = file.SyntaxRoot;
             if (!remaining.Remove(file.Path) || file.Errors.Length != 0 || !IsPlainBody(body)) return null;
+            if (byName && string.Equals(Path.GetFileName(Path.GetDirectoryName(file.Path)), "Public", StringComparison.OrdinalIgnoreCase))
+            {
+                var name = Path.GetFileNameWithoutExtension(file.Path);
+                if (!body.EndBlock!.Statements.OfType<FunctionDefinitionAst>()
+                    .Any(function => function.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return null;
+                publicCount++;
+            }
             foreach (var statement in body.EndBlock!.Statements)
             {
                 if (statement is not FunctionDefinitionAst function || function.IsFilter || function.IsWorkflow ||
@@ -27,7 +37,7 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
                     return null;
             }
         }
-        return remaining.Count == 0 ? documents[0] : null;
+        return remaining.Count == 0 && (!byName || publicCount > 0) ? documents[0] : null;
     }
 
     private static bool IsPlainBody(ScriptBlockAst body) =>
@@ -41,17 +51,20 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
         var root = document.SyntaxRoot;
         if (!document.Path.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) || document.Errors.Length != 0 ||
             !IsPlainBody(root) || root.EndBlock!.Statements.Count < 2 ||
-            root.EndBlock.Statements[0] is not PipelineAst ||
             root.EndBlock.Statements.Last() is not PipelineAst { PipelineElements.Count: 1 } last ||
             last.PipelineElements[0] is not CommandAst { CommandElements.Count: 3, InvocationOperator: TokenKind.Unknown } export ||
             !string.Equals(export.GetCommandName(), "Export-ModuleMember", StringComparison.OrdinalIgnoreCase) ||
             export.CommandElements[1] is not CommandParameterAst { Argument: null } parameter ||
             !parameter.ParameterName.Equals("Function", StringComparison.OrdinalIgnoreCase) ||
             root.Find(node => node is RedirectionAst ||
-                node is PipelineAst pipeline && pipeline.GetType().GetProperty("Background")?.GetValue(pipeline) is true, true) is not null ||
-            PowerShellModuleExportContract.TryRead(root) is not
+                node is PipelineAst pipeline && pipeline.GetType().GetProperty("Background")?.GetValue(pipeline) is true, true) is not null)
+            return null;
+        var lists = root.EndBlock.Statements[0] is AssignmentStatementAst;
+        var contract = PowerShellModuleExportContract.TryRead(root);
+        if (!(lists && contract is { HasRuntimeControlledExports: true } && IsPublicFileExport(export)) &&
+            (contract is not
                 { HasRuntimeControlledExports: false, Commands.Length: 1, Functions.Length: > 0, HasWildcardFunctions: false } exports ||
-            !ReferenceEquals(exports.Commands[0], export))
+            !ReferenceEquals(exports.Commands[0], export)))
             return null;
 
         var folder = Path.GetDirectoryName(document.Path)!;
@@ -59,6 +72,7 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
         var paths = new HashSet<string>(PowerShellCompilationPathSafety.PathComparer);
         var directories = new List<string>();
         var loaders = new List<PowerShellConventionalLoaderIdentity>();
+        if (lists) return DiscoverListDeclarations(document, folder);
         foreach (var statement in root.EndBlock.Statements.Take(root.EndBlock.Statements.Count - 1))
         {
             if (statement is PipelineAst { PipelineElements.Count: 1 } single &&
@@ -90,18 +104,8 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
             if (parts.Length != 2 || parts[1] != "*.ps1" ||
                 !(parts[0].Equals("Public", StringComparison.OrdinalIgnoreCase) ||
                   parts[0].Equals("Private", StringComparison.OrdinalIgnoreCase))) return null;
-            var directory = Path.Combine(folder, parts[0]);
-            if (!Directory.Exists(directory)) return null;
-            PowerShellCompilationPathSafety.EnsureNoLinks(folder, directory, $"Module loader traverses a link at '{directory}'.");
-            directories.Add(directory);
+            if (!AddDeclarationDirectory(folder, parts[0], paths, directories)) return null;
             loaders.Add(new PowerShellConventionalLoaderIdentity(document.Path, dot.Extent.StartOffset));
-            foreach (var path in Directory.EnumerateFileSystemEntries(directory))
-            {
-                if (!path.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) continue;
-                PowerShellCompilationPathSafety.EnsureNoLinks(folder, path, $"Module loader traverses a link at '{path}'.");
-                if ((File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.Hidden)) != 0 ||
-                    WildcardPattern.ContainsWildcardCharacters(path) || !paths.Add(path)) return null;
-            }
         }
         return paths.Count == 0 ? null : new PowerShellConventionalModuleSourceDiscoveryResult(
             paths.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray(),

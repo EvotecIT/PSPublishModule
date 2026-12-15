@@ -115,7 +115,8 @@ internal static class PowerShellCompiledModuleManifest
         string targetFramework,
         Action<string, string> verifyCopiedInput,
         PowerShellSourceSnapshot snapshot,
-        IEnumerable<string>? retainedSourcePaths = null)
+        IEnumerable<string>? retainedSourcePaths = null,
+        bool strict = false)
     {
         var sourceManifest = ResolveSourceManifest(sourcePath, moduleManifestPath);
         if (!File.Exists(sourceManifest))
@@ -128,7 +129,8 @@ internal static class PowerShellCompiledModuleManifest
         var compiled = typed.Methods.Where(static method => method.NativeFunctionBinding is null).Select(static method => method.SourceName).ToArray();
         var compiledSet = compiled.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var fallback = allFunctions.Where(name => !compiledSet.Contains(name)).ToArray();
-        var explicitExports = PowerShellModuleExportContract.TryRead(snapshot.Get(sourcePath).SyntaxRoot);
+        var explicitExports = PowerShellModuleExportContract.ReadForBuild(snapshot.Get(sourcePath),
+            typed.SourcePaths.Select(snapshot.Get).ToArray(), strict);
         var explicitCompiled = explicitExports?.SelectFunctions(compiled) ?? compiled;
         var explicitFallback = explicitExports?.SelectFunctions(fallback) ?? fallback;
 

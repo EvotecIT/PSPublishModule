@@ -119,7 +119,7 @@ public sealed partial class PowerShellCompilationArtifactBuilder
             typed,
             spec.TargetFramework,
             verifyCopiedInput,
-            snapshot) ?? throw new InvalidOperationException("The sibling module manifest was not available during artifact publication.");
+            snapshot, strict: spec.Mode == PowerShellCompilationMode.Strict) ?? throw new InvalidOperationException("The sibling module manifest was not available during artifact publication.");
         var primaryManifest = manifestFiles[0].Path;
         files.AddRange(manifestFiles.Select(file => CreateManifestArtifactFile(file, primaryManifest)));
         return new CopiedArtifact(primaryManifest, files.ToArray());
