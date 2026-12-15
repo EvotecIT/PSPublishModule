@@ -23,6 +23,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("pipeline")]
     [InlineData("loop")]
     [InlineData("filenames")]
+    [InlineData("rethrow")]
+    [InlineData("splat")]
+    [InlineData("splatNames")]
     [Trait("Category", "PowerShellCompilerGate")]
     public void StrictModuleLoader_ImportsPublicFunctionsWithPrivateHelpers(string kind)
     {
@@ -31,13 +34,26 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             . "$PSScriptRoot/Public/Get-Double.ps1"
             Export-ModuleMember -Function Get-Double
             """ : DeclarationLoader.Replace("$PSScriptRoot/Public", "${PSScriptRoot}/Public");
-        if (kind is "loop" or "filenames")
+        if (kind is "loop" or "filenames" or "rethrow")
             source = """
                 $Public = @(Get-ChildItem -Path "$PSScriptRoot/Public/*.ps1" -ErrorAction SilentlyContinue)
                 $Private = @(Get-ChildItem "$PSScriptRoot/Private/*.ps1")
                 foreach ($import in @($Public + $Private)) { . $import.FullName }
                 Export-ModuleMember -Function
                 """ + (kind == "loop" ? " Get-Double" : " $Public.BaseName");
+        if (kind == "rethrow")
+            source = source.Replace(". $import.FullName", "try { . $import.FullName } catch { throw }");
+        if (kind is "splat" or "splatNames")
+            source = """
+                $dotSourceParams = @{ Filter = '*.ps1'; ErrorAction = 'Stop' }
+                $Public = @(Get-ChildItem -Path "$PSScriptRoot/Public" @dotSourceParams)
+                $Private = @(Get-ChildItem "$PSScriptRoot/Private" @dotSourceParams)
+                foreach ($import in @($Public + $Private)) { try { . $import.FullName } catch { throw } }
+                Export-ModuleMember -Function Get-Double
+                """;
+        if (kind == "splatNames")
+            source = source.Replace("\" @dotSourceParams", "/*.ps1\" @dotSourceParams")
+                .Replace("-Function Get-Double", "-Function $Public.BaseName");
         using var fixture = ArtifactFixture.Create(source, ".psm1");
         WriteDeclarations(fixture.RootPath);
         const string probe = "Get-Double 9; if (Get-Command Get-Scale -ErrorAction Ignore) { throw 'Private helper leaked' }";
@@ -89,8 +105,30 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Theory]
+    [InlineData("Filter = '*.ps1'; OutVariable = 'Public'")]
+    [InlineData("Filter = $env:Extension")]
+    [InlineData("Filter = '*.ps1'; Recurse = $true")]
+    public void StrictModuleLoader_RejectsOpenEnumerationOptions(string options)
+    {
+        using var fixture = ArtifactFixture.Create($$"""
+            $loaderOptions = @{ {{options}} }
+            $Public = @(Get-ChildItem -Path "$PSScriptRoot/Public" @loaderOptions)
+            foreach ($file in $Public) { . $file.FullName }
+            Export-ModuleMember -Function Get-Double
+            """, ".psm1");
+        WriteDeclarations(fixture.RootPath);
+        Assert.False(new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict
+        }).CanProceed);
+    }
+
+    [Theory]
     [InlineData("$Public", "$null")]
     [InlineData("$file", "$PID")]
+    [InlineData(". $file.FullName", "try { . $file.FullName } catch { }")]
+    [InlineData(". $file.FullName", "try { . $file.FullName } catch { throw } finally { Write-Output 1 }")]
+    [InlineData(". $file.FullName", "try { . $file.FullName | Out-Null } catch { throw }")]
     [InlineData(". $file.FullName", ". $file.FullName()")]
     [InlineData(". $file.FullName", ". $file.FullName; Write-Output 1")]
     [InlineData("$Public.BaseName", "$Public.Name")]

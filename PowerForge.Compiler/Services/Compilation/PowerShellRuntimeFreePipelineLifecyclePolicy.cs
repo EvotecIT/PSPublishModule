@@ -34,9 +34,9 @@ internal static class PowerShellRuntimeFreePipelineLifecyclePolicy
         var clean = GetCleanBlock(body);
         if (body.DynamicParamBlock is not null ||
             clean is not null && capabilities != PowerShellCompilationCapabilities.TypedExecutable ||
-            body.BeginBlock is null || body.ProcessBlock is null)
+            body.ProcessBlock is null)
         {
-            reason = "Runtime-free pipeline lifecycle lowering requires begin and process blocks, with clean available only for Strict executables.";
+            reason = "Runtime-free pipeline lifecycle lowering requires a process block, with clean available only for Strict executables.";
             return false;
         }
         var parameters = PowerShellParameterSyntax.GetParameters(body).ToArray();
@@ -107,7 +107,7 @@ internal static class PowerShellRuntimeFreePipelineLifecyclePolicy
             return false;
         }
         if (capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
-            (body.BeginBlock.Find(static node => node is ReturnStatementAst or ExitStatementAst, searchNestedScriptBlocks: false) is not null ||
+            (body.BeginBlock?.Find(static node => node is ReturnStatementAst or ExitStatementAst, searchNestedScriptBlocks: false) is not null ||
              body.EndBlock is { } endBlock && endBlock.Find(node =>
                  node is ExitStatementAst || node is ReturnStatementAst && !ReferenceEquals(node, endBlock.Statements.LastOrDefault()),
                  searchNestedScriptBlocks: false) is not null))

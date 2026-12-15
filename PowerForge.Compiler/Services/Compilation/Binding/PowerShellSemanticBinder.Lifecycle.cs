@@ -76,7 +76,9 @@ internal sealed partial class PowerShellSemanticBinder
             return null;
         }
         var cleanSymbols = CloneSymbols(symbols);
-        var begin = BindLifecycleBlock(document, function.Body.BeginBlock!, symbols, functions, diagnostics, terminalLast: false, allowTopLevelSuccessOutput: strict, semanticOutputType, targetFramework, capabilities);
+        var begin = function.Body.BeginBlock is null
+            ? new PowerShellBoundBlock(PowerShellSourceParser.GetSpan(document, function.Body.Extent), Array.Empty<PowerShellBoundStatement>())
+            : BindLifecycleBlock(document, function.Body.BeginBlock, symbols, functions, diagnostics, terminalLast: false, allowTopLevelSuccessOutput: strict, semanticOutputType, targetFramework, capabilities);
         var processBaselineSymbols = CloneSymbols(symbols);
         var processSymbols = CloneSymbols(processBaselineSymbols);
         PrepareLoopFlowState(processSymbols, functions, capabilities, function.Body.ProcessBlock);

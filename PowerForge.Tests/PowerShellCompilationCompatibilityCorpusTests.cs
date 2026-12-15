@@ -5,11 +5,18 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
     [Fact]
     public void CompatibilityBlockers_CountInputsByLaneAndSeparateEarlyFailures()
     {
+        using var fixture = ArtifactFixture.Create("throw 'must not execute'\nfunction Invoke-Outer { process { function Inner {} ; Get-Date; Get-Date } }");
         var corpus = Path.Combine(FindCorpusRepositoryRoot(), "Benchmarks", "PowerShellCompilation", "Corpus");
         var command = $$"""
             $corpus = '{{corpus.Replace("'", "''", StringComparison.Ordinal)}}'
             $ErrorActionPreference = 'Stop'
             . (Join-Path $corpus 'Corpus.Blockers.ps1')
+            $root = '{{fixture.RootPath.Replace("'", "''", StringComparison.Ordinal)}}'
+            Set-Content -LiteralPath (Join-Path $root 'Broken.psm1') -Value 'function Bad {'
+            $inventory = Get-CompatibilitySourceInventory $root
+            if ($inventory.topLevelFunctions -ne 1 -or $inventory.functions[0].name -ne 'Invoke-Outer' -or
+                !$inventory.functions[0].processBlock -or ($inventory.functions[0].commands -join ',') -ne 'Get-Date' -or
+                ($inventory.parseFailures -join ',') -ne 'Broken.psm1') { throw 'Incorrect source inventory' }
             $counts = Get-CompatibilityFunctionCoverage @{ files = @(@{ units = @(
                 [pscustomobject]@{ kind = 'Function'; emitted = $true; decision = 'RuntimeFallback'; retainedHostedSource = $false }
                 [pscustomobject]@{ kind = 'Script'; emitted = $true; decision = 'Typed'; retainedHostedSource = $false }

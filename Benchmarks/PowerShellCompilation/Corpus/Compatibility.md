@@ -13,6 +13,13 @@ script units. The counts overlap. A function can emit typed code and still
 route commands through PowerShell. Build and execution checks are still needed
 to verify the artifact and runtime behavior.
 
+`module-source-inventory.json` lists top-level function declarations in the
+extracted PowerShell sources for all 50 packages, including those without a
+plan. It records parse failures, file and line, begin and process blocks, and
+direct command names. It includes examples and tests. Nested script blocks and
+functions are outside this count. The inventory never imports package code.
+Use it to investigate patterns, and use the check lanes for acceptance.
+
 The [packet](compatibility.net10.json) pins three Git archives and 50 Gallery packages by SHA-256.
 The script selection covers 60 [Fleschutz utilities](https://github.com/fleschutz/PowerShell),
 20 [SamErde examples](https://github.com/SamErde/PowerShell) and

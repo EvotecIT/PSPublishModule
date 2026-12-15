@@ -60,12 +60,15 @@ internal sealed class PowerShellRuntimeFreeModuleDefinition
         foreach (var statement in statements)
         {
             if (statement is not AssignmentStatementAst assignment) continue;
-            if (assignment.Operator != TokenKind.Equals || assignment.Left is not ConvertExpressionAst
-                { Child: VariableExpressionAst variable } declaration || !variable.VariablePath.IsScript ||
-                !IsSupportedFieldType(declaration.StaticType))
+            var declaration = assignment.Left;
+            var constraint = declaration as ConvertExpressionAst;
+            var variable = (constraint?.Child ?? declaration) as VariableExpressionAst;
+            var type = constraint?.StaticType ?? InferReadOnlyField(assignment, documents);
+            if (assignment.Operator != TokenKind.Equals || variable is null || !variable.VariablePath.IsScript ||
+                type is null || !IsSupportedFieldType(type))
             {
                 Report(source, statement,
-                    "Persistent module declarations require one explicitly typed scalar '$script:Name = value' assignment.", diagnostics);
+                    "Persistent module declarations require an explicitly typed scalar or a read-only string or integer literal.", diagnostics);
                 continue;
             }
             var name = variable.VariablePath.UserPath.Substring(7);
@@ -81,8 +84,9 @@ internal sealed class PowerShellRuntimeFreeModuleDefinition
             }
             var span = PowerShellSourceParser.GetSpan(source, declaration.Extent);
             fields.Add(new PowerShellBoundLocal(new PowerShellSymbolId(PowerShellSymbolKind.ModuleState,
-                source.DocumentId, name, span), new PowerShellTypeFact(declaration.StaticType,
-                PowerShellTypeFactProvenance.Explicit, "An authored module declaration fixes this instance field's CLR representation.")));
+                source.DocumentId, name, span), new PowerShellTypeFact(type,
+                constraint is null ? PowerShellTypeFactProvenance.Inferred : PowerShellTypeFactProvenance.Explicit,
+                constraint is null ? "Read-only module literal." : "An authored module declaration fixes this instance field's CLR representation.")));
         }
         foreach (var function in documents.SelectMany(static document => document.SyntaxRoot.FindAll(
                      static node => node is FunctionDefinitionAst, searchNestedScriptBlocks: false)).Cast<FunctionDefinitionAst>())
@@ -104,6 +108,29 @@ internal sealed class PowerShellRuntimeFreeModuleDefinition
             new StatementBlockAst(root.Extent, statements.Select(static statement => (StatementAst)statement.Copy()), null), false);
         var initializer = new FunctionDefinitionAst(root.Extent, false, false, initializerName, null, body);
         return new PowerShellRuntimeFreeModuleDefinition(source, fields.ToArray(), initializer);
+    }
+
+    // An untyped variable may change its representation on any later write.
+    // Admit only direct reads from explicit script scope in a return statement.
+    private static Type? InferReadOnlyField(AssignmentStatementAst assignment, IReadOnlyList<ParsedSourceDocument> documents)
+    {
+        if (assignment.Left is not VariableExpressionAst { VariablePath.IsScript: true } field ||
+            assignment.Right is not CommandExpressionAst { Expression: ConstantExpressionAst { Value: string or int } literal })
+            return null;
+        var name = field.VariablePath.UserPath;
+        foreach (var document in documents)
+        {
+            if (document.Path.EndsWith(".powerforge-analysis.ps1", StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (var reference in document.SyntaxRoot.FindAll(static node => node is VariableExpressionAst, true)
+                         .Cast<VariableExpressionAst>())
+            {
+                if (ReferenceEquals(reference, field) ||
+                    !reference.VariablePath.UserPath.Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
+                if (reference.Parent is not CommandExpressionAst { Parent: PipelineAst { Parent: ReturnStatementAst } })
+                    return null;
+            }
+        }
+        return literal.Value.GetType();
     }
 
     private static StatementAst[] GetInitializerStatements(ScriptBlockAst root,
