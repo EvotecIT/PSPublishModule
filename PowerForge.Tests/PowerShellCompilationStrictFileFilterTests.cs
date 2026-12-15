@@ -2,15 +2,17 @@ namespace PowerForge.Tests;
 
 public sealed partial class PowerShellCompilationArtifactBuilderTests
 {
-    [Fact]
+    [Theory]
+    [InlineData("int", "")]
+    [InlineData("double", "-File")]
     [Trait("Category", "PowerShellCompilerGate")]
-    public void StrictDateFilterPreservesCutoffAndCaughtErrorLine()
+    public void StrictDateFilterPreservesCutoffAndCaughtErrorLine(string offsetType, string fileSwitch)
     {
-        using var fixture = ArtifactFixture.Create("""
-            param([string] $Path, [int] $Days = 30)
+        using var fixture = ArtifactFixture.Create($$"""
+            param([string] $Path, [{{offsetType}}] $Days = 30)
             try {
                 $cutoff = (Get-Date).AddDays(-$Days)
-                Get-ChildItem -Path $Path -Recurse | Where-Object { $_.LastWriteTime -le $cutoff } |
+                Get-ChildItem -Path $Path -Recurse {{fileSwitch}} | Where-Object { $_.LastWriteTime -le $cutoff } |
                     Select-Object -ExpandProperty Name
             } catch {
                 "$($Error[0]) (line $($_.InvocationInfo.ScriptLineNumber))"
@@ -57,6 +59,14 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         var run = RunProcess(result.ArtifactPath!, tree);
         Assert.Equal(0, run.ExitCode);
         Assert.Empty(run.StandardError);
-        Assert.Equal("main.PS1\nreadme.txt", run.StandardOutput.Replace("\r\n", "\n").TrimEnd());
+        Assert.Equal("readme.txt\nmain.PS1", run.StandardOutput.Replace("\r\n", "\n").TrimEnd());
+        File.WriteAllText(Path.Combine(nested, "nested.ps1"), "");
+        var wildcard = RunProcess(result.ArtifactPath!, Path.Combine(tree, "*.ps1"));
+        Assert.Equal(0, wildcard.ExitCode);
+        Assert.Empty(wildcard.StandardError);
+        Assert.Equal("main.PS1", wildcard.StandardOutput.TrimEnd());
+        var explicitFile = RunProcess(result.ArtifactPath!, Path.Combine(tree, "main.PS1"));
+        Assert.Equal(0, explicitFile.ExitCode);
+        Assert.Equal("main.PS1", explicitFile.StandardOutput.TrimEnd());
     }
 }

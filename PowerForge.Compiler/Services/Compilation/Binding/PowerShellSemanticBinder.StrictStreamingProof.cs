@@ -100,8 +100,9 @@ internal sealed partial class PowerShellSemanticBinder
                 IsTotalStrictStageExpression(conversion.Operand, current),
             PowerShellBoundClrMemberExpression { Receiver: PowerShellBoundVariableExpression receiver } member =>
                 receiver.Symbol.StableKey == current?.StableKey &&
-                (member.DeclaringType == typeof(FileInfo) && member.MemberName is nameof(FileInfo.Length) or nameof(FileInfo.Name) or nameof(FileInfo.FullName) ||
-                 (member.DeclaringType == typeof(FileSystemInfo) || member.DeclaringType == typeof(DirectoryInfo)) &&
+                (member.DeclaringType == typeof(FileInfo) && member.MemberName == nameof(FileInfo.Length) ||
+                 (member.DeclaringType == typeof(FileSystemInfo) || member.DeclaringType == typeof(DirectoryInfo) ||
+                  member.DeclaringType == typeof(FileInfo)) &&
                     member.MemberName is nameof(FileSystemInfo.Name) or nameof(FileSystemInfo.FullName) or
                         nameof(FileSystemInfo.LastAccessTime) or nameof(FileSystemInfo.LastWriteTime) or nameof(FileSystemInfo.CreationTime)),
             PowerShellBoundInterpolatedStringExpression text =>

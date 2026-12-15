@@ -303,26 +303,33 @@ internal static partial class PowerShellClrMemberSemanticBinder
                 target.Type == typeof(DateTime) && !target.IsStatic && argumentSyntax.Length == 1 &&
                 name.Equals("AddDays", StringComparison.OrdinalIgnoreCase) &&
                 argumentSyntax[index] is UnaryExpressionAst { TokenKind: TokenKind.Minus, Child: VariableExpressionAst days } &&
-                bindExpression(days, null) is { } offset && offset.Type.ClrType == typeof(int))
+                bindExpression(days, null) is { } offset)
             {
+                var type = new PowerShellTypeFact(typeof(double), PowerShellTypeFactProvenance.Inferred, "DateTime day offset.");
                 if (PowerShellStrictCatchObservation.IsDayOffset(syntax) &&
                     PowerShellStrictCatchObservation.HasContainingUntypedCatch(syntax))
                 {
+                    if (offset.Type.ClrType != typeof(int) && offset.Type.ClrType != typeof(double))
+                        return Reject(diagnostics, "PSB2624", "A caught AddDays offset requires an Int32 or Double variable.", span);
+                    PowerShellBoundExpression amount = offset.Type.ClrType == typeof(double)
+                        ? offset : new PowerShellBoundConversionExpression(offset.Span, type, offset);
                     var line = new PowerShellBoundLiteralExpression(span, PowerShellStrictCatchObservation.GetAuthoredLine(document, syntax.Extent),
                         new PowerShellTypeFact(typeof(int), PowerShellTypeFactProvenance.Literal, "Date call line."), PowerShellValueState.Known);
                     return new PowerShellBoundClrInvocationExpression(span, typeof(Generated.Runtime.PowerShellScriptCommandError),
                         nameof(Generated.Runtime.PowerShellScriptCommandError.SubtractDays), PowerShellClrInvocationKind.StaticMethod,
-                        null, PowerShellClrReceiverBehavior.None, new[] { target.Receiver!, offset, line },
-                        new[] { typeof(DateTime), typeof(int), typeof(int) },
+                        null, PowerShellClrReceiverBehavior.None, new[] { target.Receiver!, amount, line },
+                        new[] { typeof(DateTime), typeof(double), typeof(int) },
                         new PowerShellTypeFact(typeof(DateTime), PowerShellTypeFactProvenance.Inferred, "Date cutoff."));
                 }
                 // AddDays accepts Double. Widen before negation so Int32.MinValue
                 // is not wrapped and every Int32 is represented exactly.
-                var type = new PowerShellTypeFact(typeof(double), PowerShellTypeFactProvenance.Inferred, "DateTime day offset.");
-                arguments[index] = new PowerShellBoundBinaryExpression(offset.Span, PowerShellBoundBinaryOperator.Subtract,
-                    new PowerShellBoundLiteralExpression(offset.Span, 0d, type, PowerShellValueState.Known),
-                    new PowerShellBoundConversionExpression(offset.Span, type, offset), type);
-                continue;
+                if (offset.Type.ClrType == typeof(int))
+                {
+                    arguments[index] = new PowerShellBoundBinaryExpression(offset.Span, PowerShellBoundBinaryOperator.Subtract,
+                        new PowerShellBoundLiteralExpression(offset.Span, 0d, type, PowerShellValueState.Known),
+                        new PowerShellBoundConversionExpression(offset.Span, type, offset), type);
+                    continue;
+                }
             }
             var argument = bindExpression(argumentSyntax[index], null);
             if (argument is null) return null;

@@ -78,7 +78,8 @@ internal static class PowerShellStrictFileSystemReader
     {
         var allowed = include.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
         var skipped = exclude.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-        foreach (var file in ReadFiles(path, force))
+        foreach (var file in Read(path, filesOnly: true, includeHidden: force, explicitKindSwitch: true,
+                     filtered: true, hasInclude: allowed.Length != 0).Cast<FileInfo>())
             if ((allowed.Length == 0 || allowed.Any(suffix => file.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))) &&
                 !skipped.Any(suffix => file.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)))
                 yield return file;
@@ -212,18 +213,32 @@ internal static class PowerShellStrictFileSystemReader
     }
 
     private static IEnumerable<FileSystemInfo> Read(string? path, bool filesOnly, bool includeHidden = false,
-        bool explicitKindSwitch = false, bool hiddenOnly = false)
+        bool explicitKindSwitch = false, bool hiddenOnly = false, bool filtered = false, bool hasInclude = false)
     {
         var fullPath = string.IsNullOrEmpty(path) ? Environment.CurrentDirectory : GetFullPath(path!);
         if (Directory.Exists(fullPath))
         {
-            foreach (var record in Descendants(new DirectoryInfo(fullPath), filesOnly, includeHidden))
+            foreach (var record in Descendants(new DirectoryInfo(fullPath), filesOnly, includeHidden, filtered))
                 yield return record;
             yield break;
         }
         var parent = Path.GetDirectoryName(fullPath);
         if (string.IsNullOrEmpty(parent)) yield break;
         var leaf = Path.GetFileName(fullPath);
+        // With an explicit Include the provider expands a non-star leaf as
+        // supplied. It does not turn the leaf into another recursive filter.
+        if (hasInclude && leaf != "*")
+        {
+            if (File.Exists(fullPath) && !HasWildcard(fullPath))
+            {
+                var file = new FileInfo(fullPath);
+                if (includeHidden || (file.Attributes & FileAttributes.Hidden) == 0) yield return file;
+            }
+            else
+                foreach (var entry in ResolveChildRoots(fullPath, filesOnly, includeHidden, hiddenOnly))
+                    if (entry is FileInfo) yield return entry;
+            yield break;
+        }
         var matcher = CreateLeafMatcher(leaf);
         // For a trailing star the provider walks the parent when an explicit
         // -File/-Directory switch is present or the unfiltered glob finds a file.
@@ -241,7 +256,7 @@ internal static class PowerShellStrictFileSystemReader
             var directory = (DirectoryInfo)entry;
             if (expandStar && !CanDescend(directory)) continue;
             var records = leaf == "*"
-                ? Descendants(directory, filesOnly, includeHidden)
+                ? Descendants(directory, filesOnly, includeHidden, filtered)
                 : Search(directory, matcher, filesOnly, includeHidden);
             foreach (var record in records)
                 yield return record;
@@ -300,19 +315,24 @@ internal static class PowerShellStrictFileSystemReader
         return new Regex(pattern.Append("\\z").ToString(), RegexOptions.IgnoreCase | RegexOptions.Singleline, TimeSpan.FromSeconds(2));
     }
 
-    private static IEnumerable<FileSystemInfo> Descendants(DirectoryInfo directory, bool filesOnly, bool includeHidden)
+    private static IEnumerable<FileSystemInfo> Descendants(DirectoryInfo directory, bool filesOnly, bool includeHidden,
+        bool childrenFirst = false)
     {
         var entries = ReadDirectory(directory, includeHidden);
         var folders = entries.OfType<DirectoryInfo>().ToArray();
         if (!filesOnly)
             foreach (var folder in folders)
                 yield return folder;
-        foreach (var file in entries.OfType<FileInfo>())
-            yield return file;
+        // Include and Exclude use provider-side traversal, with child
+        // directories visited before the current directory's files.
+        if (!childrenFirst)
+            foreach (var file in entries.OfType<FileInfo>()) yield return file;
         foreach (var folder in folders)
             if (CanDescend(folder))
-                foreach (var child in Descendants(folder, filesOnly, includeHidden))
+                foreach (var child in Descendants(folder, filesOnly, includeHidden, childrenFirst))
                     yield return child;
+        if (childrenFirst)
+            foreach (var file in entries.OfType<FileInfo>()) yield return file;
     }
 
     private static IEnumerable<FileSystemInfo> Search(DirectoryInfo directory, Regex matcher, bool filesOnly, bool includeHidden)

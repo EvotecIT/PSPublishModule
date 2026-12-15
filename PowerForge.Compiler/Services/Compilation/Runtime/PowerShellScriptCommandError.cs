@@ -17,9 +17,9 @@ namespace PowerForge.Generated.Runtime
         internal static Exception FromMessage(string message, int line)
             => new PowerShellScriptCommandError(message, message + Environment.NewLine, line, new Exception(message));
 
-        internal static DateTime SubtractDays(DateTime value, int days, int line)
+        internal static DateTime SubtractDays(DateTime value, double days, int line)
         {
-            try { return value.AddDays(-(double)days); }
+            try { return value.AddDays(-days); }
             catch (ArgumentOutOfRangeException error)
             {
                 var message = $"Exception calling \"AddDays\" with \"1\" argument(s): \"{error.Message}\"";
