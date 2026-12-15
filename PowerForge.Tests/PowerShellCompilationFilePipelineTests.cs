@@ -58,6 +58,16 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             ComparePattern("*");
             File.WriteAllText(Path.Combine(root, "visible.txt"), "visible");
             ComparePattern("*");
+            var nested = Directory.CreateDirectory(Path.Combine(root, "visible", hidden));
+            var nestedFile = Path.Combine(nested.FullName, hidden + ".txt");
+            File.WriteAllText(nestedFile, "nested");
+            if (OperatingSystem.IsWindows())
+            {
+                nested.Attributes |= FileAttributes.Hidden;
+                File.SetAttributes(nestedFile, FileAttributes.Hidden);
+            }
+            ComparePattern("*/" + hidden + "/*.txt");
+            ComparePattern("*/*/*.txt");
 
             void ComparePattern(string suffix)
             {

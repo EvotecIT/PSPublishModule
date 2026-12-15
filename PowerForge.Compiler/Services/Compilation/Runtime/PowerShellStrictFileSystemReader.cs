@@ -224,9 +224,9 @@ internal static class PowerShellStrictFileSystemReader
         }
     }
 
-    // A wildcard parent is expanded by the provider with the attribute filter
-    // already applied. Literal parents do not need to satisfy that filter.
-    private static IEnumerable<FileSystemInfo> ResolveChildRoots(string path, bool filesOnly, bool hidden)
+    // Attribute filters constrain the final expanded root. Intermediate
+    // containers remain traversable even when they do not match that filter.
+    private static IEnumerable<FileSystemInfo> ResolveChildRoots(string path, bool filesOnly, bool hidden, bool intermediate = false)
     {
         if (!HasWildcard(path))
         {
@@ -241,12 +241,16 @@ internal static class PowerShellStrictFileSystemReader
         var parent = Path.GetDirectoryName(path);
         if (string.IsNullOrEmpty(parent)) yield break;
         var matcher = CreateLeafMatcher(Path.GetFileName(path));
-        foreach (var root in ResolveChildRoots(parent!, filesOnly, hidden).OfType<DirectoryInfo>())
+        foreach (var root in ResolveChildRoots(parent!, filesOnly, hidden, intermediate: true).OfType<DirectoryInfo>())
         {
             var entries = ReadDirectory(root, hidden);
             foreach (var item in entries.OrderBy(item => item is FileInfo))
-                if ((!filesOnly || item is FileInfo) && (!hidden || (item.Attributes & FileAttributes.Hidden) != 0) &&
-                    matcher.IsMatch(item.Name)) yield return item;
+            {
+                if (!matcher.IsMatch(item.Name)) continue;
+                if (intermediate ? item is DirectoryInfo :
+                    (!filesOnly || item is FileInfo) && (!hidden || (item.Attributes & FileAttributes.Hidden) != 0))
+                    yield return item;
+            }
         }
     }
 
