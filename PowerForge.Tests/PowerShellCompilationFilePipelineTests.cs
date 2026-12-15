@@ -3,6 +3,26 @@ namespace PowerForge.Tests;
 public sealed partial class PowerShellCompilationArtifactBuilderTests
 {
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void StrictFilePipeline_QueriesReplacementFileAtCapturedPath(bool hidden, bool force)
+    {
+        using var fixture = ArtifactFixture.Create("'test'");
+        var root = Directory.CreateDirectory(Path.Combine(fixture.RootPath, "data"));
+        root.CreateSubdirectory(hidden ? ".child" : "child");
+        var captured = Assert.Single(Generated.Runtime.PowerShellStrictFileSystemReader.ReadDirectories(root.FullName, true));
+        captured.Delete();
+        File.WriteAllText(captured.FullName, "replacement");
+        if (hidden && OperatingSystem.IsWindows()) File.SetAttributes(captured.FullName, FileAttributes.Hidden);
+        using var errors = new StringWriter();
+        Assert.Equal(hidden && !force, Generated.Runtime.PowerShellStrictFileSystemReader.IsEmptyDirectoryCore(captured, force, errors));
+        if (hidden && !force) Assert.Contains(captured.FullName, errors.ToString());
+        else Assert.Empty(errors.ToString());
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void StrictFilePipeline_ReportsVanishedDirectoryOnlyForExplicitChildQuery(bool force)

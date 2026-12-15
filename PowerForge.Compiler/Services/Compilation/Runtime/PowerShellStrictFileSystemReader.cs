@@ -332,6 +332,16 @@ internal static class PowerShellStrictFileSystemReader
             var entries = directory.GetFileSystemInfos();
             return includeHidden ? entries.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase).ToArray() : Visible(entries);
         }
+        catch (IOException) when (queryErrors is not null && File.Exists(directory.FullName))
+        {
+            // A file can replace the directory after the outer enumeration.
+            // Get-ChildItem on an explicit file path returns the file itself.
+            var file = new FileInfo(directory.FullName);
+            if (includeHidden || (file.Attributes & FileAttributes.Hidden) == 0)
+                return new FileSystemInfo[] { file };
+            queryErrors!.WriteLine($"Get-ChildItem: Could not find item {file.FullName}.");
+            return Array.Empty<FileSystemInfo>();
+        }
         catch (DirectoryNotFoundException)
         {
             // Only a new explicit query reports a missing path. Recursive descent
