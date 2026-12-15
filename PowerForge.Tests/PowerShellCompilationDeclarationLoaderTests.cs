@@ -25,10 +25,10 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     public void StrictModuleLoader_ImportsPublicFunctionsWithPrivateHelpers(bool literal)
     {
         var source = literal ? """
-            . "$PSScriptRoot/Private/Get-Scale.ps1"
+            . "${PSScriptRoot}/Private/Get-Scale.ps1"
             . "$PSScriptRoot/Public/Get-Double.ps1"
             Export-ModuleMember -Function Get-Double
-            """ : DeclarationLoader;
+            """ : DeclarationLoader.Replace("$PSScriptRoot/Public", "${PSScriptRoot}/Public");
         using var fixture = ArtifactFixture.Create(source, ".psm1");
         WriteDeclarations(fixture.RootPath);
         const string probe = "Get-Double 9; if (Get-Command Get-Scale -ErrorAction Ignore) { throw 'Private helper leaked' }";
@@ -45,6 +45,20 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         });
         Assert.True(result.Succeeded, result.Error + result.BuildOutput);
         Assert.Equal(expected, RunModuleProof(result.ArtifactPath!, probe));
+    }
+
+    [Theory]
+    [InlineData(". \"$PSScriptRoot}/Public/Get-Double.ps1\"")]
+    [InlineData("Get-ChildItem -Path \"$PSScriptRoot}/Public/*.ps1\" | ForEach-Object { . $_.FullName }")]
+    public void StrictModuleLoader_RejectsLiteralBraceAfterRoot(string loader)
+    {
+        using var fixture = ArtifactFixture.Create(
+            ". \"$PSScriptRoot/Private/Get-Scale.ps1\"\n" + loader + "\nExport-ModuleMember -Function Get-Double", ".psm1");
+        WriteDeclarations(fixture.RootPath);
+        Assert.False(new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict
+        }).CanProceed);
     }
 
     [Theory]

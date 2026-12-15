@@ -7,7 +7,7 @@ namespace PowerForge;
 internal static partial class PowerShellCompilationSourcePathPlanner
 {
     private static readonly Regex ScriptRootPath = new(
-        @"^\$(?:\{)?PSScriptRoot(?:\})?(?<suffix>[\\/].+)$",
+        @"^\$(?:PSScriptRoot|\{PSScriptRoot\})(?<suffix>[\\/].+)\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Reads a script-root literal; callers retain their own wildcard and containment policy.</summary>
