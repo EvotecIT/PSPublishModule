@@ -576,6 +576,7 @@ public sealed class PowerForgeInstallerDefinitionValidatorTests
     [InlineData("AuthoredInstallFolderValue", "already remembers")]
     [InlineData("SavedValueOverwritesDirectory", "is reserved for the remembered value")]
     [InlineData("QuietActionLogsHiddenTarget", "HideTarget")]
+    [InlineData("RememberedValueNameDiffersOnlyByCase", "already writes")]
     public void Validate_RejectsUnsafeRememberedSettings(string scenario, string expectedMessage)
     {
         var definition = CreateValidDefinition();
@@ -623,6 +624,17 @@ public sealed class PowerForgeInstallerDefinitionValidatorTests
                 var action = CreateExecutableAction("Configure");
                 action.Host = PowerForgeInstallerExecutableActionHost.Quiet;
                 definition.ExecutableActions.Add(action);
+                break;
+            case "RememberedValueNameDiffersOnlyByCase":
+                // Registry names ignore case, so this input would share the InstallFolder value of the install folder.
+                definition.InstallDirectoryId = "APPDIR";
+                definition.Inputs.Add(new PowerForgeInstallerInput
+                {
+                    Id = "LegacyFolder",
+                    PropertyName = "INSTALLFOLDER",
+                    Kind = PowerForgeInstallerInputKind.FolderPath,
+                    Remember = true
+                });
                 break;
         }
 

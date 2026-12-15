@@ -103,6 +103,9 @@ internal static class PowerForgeWixInstallerRememberedSettingsEmitter
                 new XAttribute("Id", setting.PropertyName),
                 new XAttribute("Value", "[" + setting.SavedPropertyName + "]"),
                 new XAttribute("After", "AppSearch"),
+                // "first" runs it in the UI sequence, or in the execute sequence only for a silent install, so a value
+                // the user cleared in the dialogs is not restored afterwards.
+                new XAttribute("Sequence", "first"),
                 new XAttribute("Condition", setting.SavedPropertyName + " AND NOT " + setting.PropertyName));
 
             if (setting.DefaultValue is not null)
@@ -115,6 +118,7 @@ internal static class PowerForgeWixInstallerRememberedSettingsEmitter
                     // default means the same thing it would without Remember.
                     new XAttribute("Value", PowerForgeWixInstallerFormatting.EscapeFormattedText(setting.DefaultValue)),
                     new XAttribute("After", rememberAction),
+                    new XAttribute("Sequence", "first"),
                     new XAttribute("Condition", "NOT " + setting.PropertyName));
             }
         }

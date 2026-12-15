@@ -46,5 +46,10 @@ public sealed class PowerForgeInstallerRememberedSettingsEmitTests
         Assert.Single(doc.Descendants(Wix + "SetProperty"), e =>
             (string?)e.Attribute("Id") == "ARCHIVE_DIR" &&
             (string?)e.Attribute("Value") == @"C:\Data\[\[]archive[\]]");
+
+        // Running these only before the dialogs keeps a value the user cleared from being restored.
+        Assert.All(
+            doc.Descendants(Wix + "SetProperty").Where(e => ((string?)e.Attribute("Action"))?.StartsWith("PowerForge", System.StringComparison.Ordinal) == true),
+            e => Assert.Equal("first", (string?)e.Attribute("Sequence")));
     }
 }

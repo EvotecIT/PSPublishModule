@@ -19,15 +19,16 @@ public enum PowerForgeInstallerExecutableActionHost
     Direct,
 
     /// <summary>
-    /// Run through WixQuietExec: no console window, and the command line and output go to the MSI log. The action fails
-    /// if the executable runs longer than 60 seconds or leaves a child process holding its output open. Requires
+    /// Run through WixQuietExec: no console window, and the command line and output go to the MSI log. WiX reads the
+    /// output until it closes and then waits up to 60 seconds for the executable to exit; the action fails if it is
+    /// still running then. A child process that keeps the output open makes the install wait for it. Requires
     /// <see cref="PowerForgeInstallerExecutableAction.HideTarget"/> to be false, because the log shows the full command line.
     /// </summary>
     Quiet,
 
     /// <summary>
-    /// Run through WixSilentExec: no console window and nothing logged. Has the same 60-second limit as
-    /// <see cref="Quiet"/>.
+    /// Run through WixSilentExec: no console window and nothing logged. Waits for the output and the exit the same way
+    /// as <see cref="Quiet"/>.
     /// </summary>
     Silent
 }

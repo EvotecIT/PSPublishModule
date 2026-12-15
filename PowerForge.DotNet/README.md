@@ -35,6 +35,6 @@ Set `Remember` on other inputs, such as a data folder or port, to store them the
 - `Quiet` runs it through WiX `WixQuietExec`: no console window, and the command line and output go to the MSI log. It requires `HideTarget: false`, because the log shows the full command line.
 - `Silent` runs it through `WixSilentExec`: no console window and nothing logged, for actions that pass secrets.
 
-`Quiet` and `Silent` need `Return: check` or `ignore`. They fail an action that runs longer than 60 seconds (WiX can't pass a longer timeout to a deferred action) or that leaves a child process holding its output open. Use `Direct` for long-running steps such as data migrations, and for steps that start background processes.
+`Quiet` and `Silent` need `Return: check` or `ignore`. WiX reads the output until it closes, then gives the executable 60 seconds to exit (it can't pass a longer timeout to a deferred action) and fails the action if it is still running. A child process that keeps the output open makes the install wait for it. Use `Direct` for long-running steps such as data migrations, and for steps that start background processes.
 
 The package targets `net472`, `net8.0` and `net10.0`.

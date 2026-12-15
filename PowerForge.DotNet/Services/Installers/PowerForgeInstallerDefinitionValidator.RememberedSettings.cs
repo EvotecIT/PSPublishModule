@@ -108,6 +108,9 @@ internal static partial class PowerForgeInstallerDefinitionValidator
             .Select(name => name.Trim())
             .ToList();
         var savedNames = new HashSet<string>(StringComparer.Ordinal);
+        // Registry value names are case-insensitive, and WiX derives the same component GUID for both, so InstallFolder
+        // and an input named INSTALLFOLDER would collide.
+        var valueNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var setting in settings)
         {
             if (authoredProperties.Contains(setting.SavedPropertyName, StringComparer.Ordinal))
@@ -120,6 +123,12 @@ internal static partial class PowerForgeInstallerDefinitionValidator
             {
                 throw new InvalidOperationException(
                     $"Remembered settings '{setting.PropertyName}' and another setting both store their value in '{setting.SavedPropertyName}'. Rename one of them.");
+            }
+
+            if (!valueNames.Add(setting.ValueName))
+            {
+                throw new InvalidOperationException(
+                    $"Remembered setting '{setting.PropertyName}' writes the registry value '{setting.ValueName}', which another remembered setting already writes. Rename one of them.");
             }
         }
     }
