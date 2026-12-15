@@ -53,7 +53,10 @@ internal sealed partial class PowerShellBoundCSharpBackend
                     .Append(EmitExpression(stream.Message)).Append(", ").Append(successSink).AppendLine(");");
                 return;
             }
-            if (stream.UsesCommandHostEnumeration)
+            // A conversion callback can replace an inferred scalar with a collection.
+            if (stream.UsesCommandHostEnumeration ||
+                (_sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true } &&
+                 stream.Message is PowerShellLoweredVariableExpression { Symbol.Kind: PowerShellSymbolKind.Local }))
             {
                 builder.Append(prefix).Append("__statementErrors.WriteOutput((object?)")
                     .Append(EmitExpression(stream.Message)).Append(", ").Append(successSink).Append(", ")

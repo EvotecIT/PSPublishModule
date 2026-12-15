@@ -15,7 +15,7 @@ internal sealed class PowerShellDefiniteAssignmentPass : IPowerShellSemanticPass
                 assigned.UnionWith(function.Locals.Where(static local => local.Symbol.Kind == PowerShellSymbolKind.ModuleState)
                     .Select(static local => local.Symbol.StableKey));
             var locals = function.Locals.ToDictionary(static local => local.Symbol.StableKey, static local => local.Type, StringComparer.Ordinal);
-            Analyze(function.Body, assigned, locals, diagnostics);
+            Analyze(function.Body, assigned, locals, diagnostics, function.Scope.ProcessRecord);
         }
         return program.WithDiagnostics(PowerShellSemanticAnalyzer.OrderDiagnostics(diagnostics));
     }
@@ -24,7 +24,8 @@ internal sealed class PowerShellDefiniteAssignmentPass : IPowerShellSemanticPass
         PowerShellBoundBlock block,
         ISet<string> assigned,
         IReadOnlyDictionary<string, PowerShellTypeFact> locals,
-        ICollection<PowerShellSemanticDiagnostic> diagnostics)
+        ICollection<PowerShellSemanticDiagnostic> diagnostics,
+        bool processBody = false)
     {
         foreach (var statement in block.Statements)
         {
@@ -69,7 +70,9 @@ internal sealed class PowerShellDefiniteAssignmentPass : IPowerShellSemanticPass
                 if (boundary.Body.Statements.Length == 1 && boundary.Body.Statements[0] is PowerShellBoundAssignmentStatement
                     { Operation: PowerShellBoundMutationOperator.Assign, Value: PowerShellBoundClrInvocationExpression } initialization &&
                     locals.TryGetValue(initialization.Target.StableKey, out var targetType) &&
-                    !targetType.ClrType.IsValueType && targetType.ClrType != typeof(string) &&
+                    // Process-only functions retain top-level locals in untyped slots.
+                    // A failed string assignment can leave null or a callback value.
+                    !targetType.ClrType.IsValueType && (processBody || targetType.ClrType != typeof(string)) &&
                     targetType.Provenance != PowerShellTypeFactProvenance.Int32OrDouble)
                     // Direct reference-valued CLR calls use a null initial slot when
                     // their first assignment fails. Later failures preserve that slot.

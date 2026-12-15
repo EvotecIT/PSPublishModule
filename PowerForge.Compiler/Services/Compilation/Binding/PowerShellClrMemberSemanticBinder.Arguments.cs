@@ -117,13 +117,17 @@ internal static partial class PowerShellClrMemberSemanticBinder
         return score;
     }
 
-    private static PowerShellClrArgumentConversion[] CreateArgumentConversions(PowerShellBoundExpression[] arguments, ParameterInfo[] parameters)
+    private static PowerShellClrArgumentConversion[] CreateArgumentConversions(PowerShellBoundExpression[] arguments, ParameterInfo[] parameters,
+        ExpressionAst[] argumentSyntax, PowerShellCompilationCapability capabilities)
         => arguments.Select((argument, index) =>
-            argument.Type.Provenance == PowerShellTypeFactProvenance.Int32OrDouble && parameters[index].ParameterType == typeof(int)
+            capabilities == PowerShellCompilationCapabilities.BinaryModule &&
+            argument is PowerShellBoundVariableExpression { Symbol.Kind: PowerShellSymbolKind.Local } && IsProcessArgument(argumentSyntax[index])
+                ? new PowerShellClrArgumentConversion(PowerShellClrArgumentConversionKind.RetainedLocal, parameters[index].Name ?? string.Empty)
+                : argument.Type.Provenance == PowerShellTypeFactProvenance.Int32OrDouble && parameters[index].ParameterType == typeof(int)
                 ? new PowerShellClrArgumentConversion(PowerShellClrArgumentConversionKind.Int32OrDoubleToInt32, parameters[index].Name ?? string.Empty)
                 : RequiresObjectUnwrapping(argument) && parameters[index].ParameterType == typeof(object)
                     ? new PowerShellClrArgumentConversion(PowerShellClrArgumentConversionKind.PowerShellObjectToClrObject, parameters[index].Name ?? string.Empty)
-                : new PowerShellClrArgumentConversion(PowerShellClrArgumentConversionKind.None, parameters[index].Name ?? string.Empty)).ToArray();
+                : default).ToArray();
 
     private static bool RequiresObjectUnwrapping(PowerShellBoundExpression argument)
         => argument.Type.Provenance != PowerShellTypeFactProvenance.Int32OrDouble &&

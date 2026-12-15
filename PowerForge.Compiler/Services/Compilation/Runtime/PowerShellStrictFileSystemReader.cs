@@ -22,7 +22,12 @@ internal static class PowerShellStrictFileSystemReader
             errors.WriteLine("Test-Path: " + error.Message + " (ItemExistsPathTooLongError)");
             return false;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (UnauthorizedAccessException error)
+        {
+            errors.WriteLine("Test-Path: " + error.Message + " (ItemExistsUnauthorizedAccessError)");
+            return false;
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or NotSupportedException)
         {
             return false;
         }

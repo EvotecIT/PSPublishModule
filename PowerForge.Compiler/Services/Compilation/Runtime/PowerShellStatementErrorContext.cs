@@ -28,9 +28,8 @@ namespace PowerForge.Generated.Runtime
             => _recordFrame != null ? _recordFrame.ReadLocal(key)
                 : _recordLocals!.TryGetValue(key, out var variable) ? variable.Value : null;
 
-        internal T ReadRecordArgument<T>(string key, string parameter, string member)
+        internal T ConvertRecordArgument<T>(object? value, string parameter, string member)
         {
-            var value = ReadRecordLocal(key);
             if (value is null) return default!;
             return value is T typed ? typed : ConvertArgument<T>(value, parameter, member);
         }

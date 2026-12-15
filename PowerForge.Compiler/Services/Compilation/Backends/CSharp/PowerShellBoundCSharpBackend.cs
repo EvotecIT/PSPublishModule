@@ -570,19 +570,10 @@ internal sealed partial class PowerShellBoundCSharpBackend
                invocation.MemberName == nameof(Generated.Runtime.PowerShellStrictString.At) ? call + "!" : call;
     }
 
-    private string EmitClrArgument(PowerShellLoweredClrInvocationExpression invocation, int index, Type? storage = null)
-        => invocation.Arguments[index] is PowerShellLoweredVariableExpression { Symbol.Kind: PowerShellSymbolKind.Local } variable &&
-            _sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true }
-            ? "__statementErrors.ReadRecordArgument<" + PowerShellCSharpSymbolRenderer.TypeName(storage ?? invocation.ParameterTypes[index]) +
-              ">(" + PowerShellCSharpLiteral.QuoteString(variable.Symbol.Name) + ", " +
-              PowerShellCSharpLiteral.QuoteString(invocation.ArgumentConversions[index].ParameterName ?? string.Empty) + ", " +
-              PowerShellCSharpLiteral.QuoteString(invocation.MemberName) + ")"
-            : EmitExpression(invocation.Arguments[index]);
-
     private string EmitClrInvocation(PowerShellLoweredClrInvocationExpression invocation)
     {
         if (invocation.PreserveStatementErrors) return EmitProtectedClrInvocation(invocation);
-        var arguments = string.Join(", ", invocation.Arguments.Select((_, index) => EmitClrArgument(invocation, index)));
+        var arguments = string.Join(", ", invocation.Arguments.Select(EmitExpression));
         if (invocation.InvocationKind == PowerShellClrInvocationKind.Constructor)
             return $"new {PowerShellCSharpSymbolRenderer.TypeName(invocation.DeclaringType)}({arguments})";
         if (invocation.InvocationKind == PowerShellClrInvocationKind.StaticMethod)

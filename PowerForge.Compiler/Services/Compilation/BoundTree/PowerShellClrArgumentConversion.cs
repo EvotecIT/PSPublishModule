@@ -4,6 +4,7 @@ namespace PowerForge;
 internal enum PowerShellClrArgumentConversionKind
 {
     None,
+    RetainedLocal,
     Int32OrDoubleToInt32,
     PowerShellObjectToClrObject
 }

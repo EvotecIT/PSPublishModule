@@ -157,6 +157,45 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
     [Theory]
     [Trait("Category", "PowerShellCompilerGate")]
     [MemberData(nameof(PowerShellCompilationArtifactBuilderTests.StatementErrorHosts), MemberType = typeof(PowerShellCompilationArtifactBuilderTests))]
+    public void BinaryProcessRecord_EnumeratesRetainedScalarsAndEvaluatesArgumentsBeforeConversion(string framework, string host)
+    {
+        using var fixture = ArtifactFixture.Create("""
+            function ConvertFrom-Label {
+                [CmdletBinding()]
+                param([Parameter(ValueFromPipeline, Mandatory)][string]$Text)
+                process {
+                    $value = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Text))
+                    $value
+                    $bytes = [Convert]::FromBase64String($Text)
+                    [Text.Encoding]::UTF8.GetString($bytes, [int]::Parse('bad'), 1)
+                }
+            }
+            """, ".psm1");
+        var (source, artifact) = BuildRecordModule(fixture, framework, "ConvertFrom-Label");
+        foreach (var path in new[] { source, artifact })
+        {
+            var run = Run(host, "-NoProfile", "-NonInteractive", "-Command", $$"""
+                $module = Import-Module '{{path.Replace("'", "''")}}' -ErrorAction Stop -PassThru
+                & $module {
+                    $item = [pscustomobject]@{}
+                    $item | Add-Member ScriptMethod ToString {
+                        Set-Variable value -Scope 1 -Value ([object[]]@(65,'raw'))
+                        Set-Variable bytes -Scope 1 -Value ([object[]]@('invalid'))
+                        '!'
+                    } -Force
+                    ('YQ==',$item | ConvertFrom-Label -EA SilentlyContinue |
+                        ForEach-Object { $_.GetType().Name + '=' + $_ }) -join '|'
+                    $global:Error[0].FullyQualifiedErrorId
+                }
+                """);
+            Assert.True(run.ExitCode == 0, run.StandardError);
+            Assert.Equal("String=a|Int32=65|String=raw\nFormatException", run.StandardOutput.Trim().Replace("\r", ""));
+        }
+    }
+
+    [Theory]
+    [Trait("Category", "PowerShellCompilerGate")]
+    [MemberData(nameof(PowerShellCompilationArtifactBuilderTests.StatementErrorHosts), MemberType = typeof(PowerShellCompilationArtifactBuilderTests))]
     public void BinaryProcessRecord_BareOutputKeepsCallbackValueTypes(string framework, string host)
     {
         using var fixture = ArtifactFixture.Create("""
