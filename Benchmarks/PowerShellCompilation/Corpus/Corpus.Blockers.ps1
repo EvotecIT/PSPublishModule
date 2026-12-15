@@ -1,7 +1,7 @@
 # Inventory is independent of the loader. Files may include tests and examples
 # that are never imported. Never execute, dot-source or resolve package code.
 function Get-CompatibilitySourceInventory {
-    param([Parameter(Mandatory)] [string] $Root)
+    param([Parameter(Mandatory)] [string] $Root, [switch] $IncludeDefinition)
 
     $files = @(Get-ChildItem -LiteralPath $Root -File -Recurse -Force |
         Where-Object Extension -in '.ps1','.psm1' | Sort-Object FullName)
@@ -25,17 +25,37 @@ function Get-CompatibilitySourceInventory {
                 $name = $_.GetCommandName()
                 if ($name) { $name } else { '<dynamic>' }
             } | Sort-Object -Unique)
-            [ordered]@{
+            $record = [ordered]@{
                 file = $relative; line = $definition.Extent.StartLineNumber; name = $definition.Name
+                category = Get-CompatibilitySourceCategory $relative
                 processBlock = $null -ne $body.ProcessBlock
                 beginBlock = $null -ne $body.BeginBlock
                 commands = $calls
             }
+            if ($IncludeDefinition) { $record.definition = $definition.Extent.Text }
+            $record
         }
     })
     [ordered]@{
         files = $files.Count; parseFailures = $invalid.ToArray()
         topLevelFunctions = $functions.Count; functions = $functions
+    }
+}
+
+function Get-CompatibilitySourceCategory {
+    param([string] $RelativePath)
+    if ($RelativePath -match '(^|/)(tests?|specs?|fixtures?)/|\.(tests?|spec)\.ps1$') { return 'Test' }
+    if ($RelativePath -match '(^|/)(examples?|samples?|demos?)/') { return 'Example' }
+    if ($RelativePath -match '(^|/)(private|internal)/') { return 'Private' }
+    if ($RelativePath -match '(^|/)public/') { return 'Public' }
+    if ($RelativePath -match '\.psm1$') { return 'Module' }
+    return 'Other'
+}
+
+function Get-IsolatedFunctionSummary {
+    param([AllowEmptyCollection()] [object[]] $Rows)
+    $Rows | Group-Object { $_.category }, { $_.status } | Sort-Object Name | ForEach-Object {
+        [ordered]@{ category = $_.Group[0].category; status = $_.Group[0].status; count = $_.Count }
     }
 }
 

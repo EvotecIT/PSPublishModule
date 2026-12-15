@@ -176,6 +176,56 @@ Use `-BaselinePath` for another platform. Refresh requires all 350 distinct resu
 for the exact packet. The baseline binds the packet, platform and compiler assembly hash.
 The compiler hash identifies the earlier build and can change between runs.
 
+## Check individual functions and additional Gallery packages
+
+The following optional checks use the same `$corpus`, `$workspace` and `$options`
+as above. Run the first in a fresh PowerShell 7.6 process after filling the
+compatibility cache. It loads the compiler from the CLI directory in process.
+
+```powershell
+& "$corpus/Measure-CompatibilityFunctions.ps1" @options -PayloadCachePath "$workspace/payloads"
+& "$corpus/Test-StrictGalleryModules.ps1" @options
+```
+
+`isolated-functions.json` records each top-level declaration by package,
+file and line. The check uses the original function text alone in a temporary
+module. It omits the loader, helpers, module state and export rules. Path
+categories are hints. Files with parse errors are recorded separately and
+example and test paths are excluded from compilation.
+
+* **Typed** means the plan emits the function without hosted regions, retained
+  source, native binding or shaping fallback.
+* **Hosted** means Strict accepts the declaration with additional host support.
+* **Blocked** and **NoPlan** distinguish rejected plans from earlier errors.
+  One declaration can have multiple blockers.
+
+These are planning results. Only a check against the original package can
+contribute to the 50-module total.
+
+On Windows with PowerShell 7.6.6 the inventory found 3,542 declarations,
+including 26 excluded examples and tests. Of the 3,516 checked, 64 were
+typed, 77 hosted, 3,342 blocked and 33 returned no plan. Two newly typed
+functions, Pester's `Convert-TimeSpan` and PScribo's `Out-HtmlLineBreak`,
+also matched their source outputs when built together in a small module.
+Both original packages still have other blockers.
+
+The second command verifies three additional Gallery package hashes, checks
+their original manifests and builds the corresponding binary modules from
+the recorded reviews. It never imports them. Pass `-Offline` to require cached
+Gallery payloads. Normal .NET restore requirements still apply.
+
+Separate source and binary execution probes on Windows with PowerShell 7.6.6
+and 7.6.11 gave the following results over two import and removal cycles.
+
+| Gallery package | Compiled behavior | Matched observations |
+|---|---|---|
+| ConvertBase64Strings 0.0.1 | Two process functions loaded from literal dot-sourced files, zero runtime-routed units | Unicode round trips, invalid input between valid records, fresh invocation after failure and stopping errors |
+| PowerShell-Core-Compatibility-Alias 0.1.0 | One alias initializer, zero runtime-routed units | Alias ownership, Set-Content writes and removal |
+| BandwidthConverter 1.0.0 | One compiled function with a hosted Write-Output region | All four parameter sets, positional arguments, pipeline values and property binding |
+
+All three require a PowerShell host. This additional sample is separate from
+the compatibility baseline and was selected to exercise these features.
+
 ## Compare built artifacts with the source
 
 Set `$pwsh76` to the PowerShell 7.6 executable. Review the two pinned scripts and two
