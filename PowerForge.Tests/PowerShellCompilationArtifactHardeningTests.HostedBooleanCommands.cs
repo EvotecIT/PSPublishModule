@@ -140,7 +140,12 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             function ConvertFrom-Raw {
                 [CmdletBinding()]
                 param([Parameter(ValueFromPipeline, Mandatory)][string]$Text)
-                process { $bytes = [Convert]::FromBase64String($Text); $bytes }
+                process {
+                    $bytes = [Convert]::FromBase64String($Text)
+                    $bytes -is [object[]]
+                    $bytes -isnot [byte[]]
+                    $bytes
+                }
             }
             """, ".psm1");
         var (source, artifact) = BuildRecordModule(fixture, framework, "ConvertFrom-Raw");
@@ -159,7 +164,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
                 }
                 """);
             Assert.True(run.ExitCode == 0, run.StandardError);
-            Assert.Equal("Byte=97|Int32=65|String=raw|Byte=98", run.StandardOutput.Trim());
+            Assert.Equal("Boolean=False|Boolean=False|Byte=97|Boolean=True|Boolean=True|Int32=65|String=raw|Boolean=False|Boolean=False|Byte=98", run.StandardOutput.Trim());
         }
     }
 
@@ -186,6 +191,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
     [Theory]
     [Trait("Category", "PowerShellCompilerGate")]
     [InlineData("$total += $Text; $total")]
+    [InlineData("$bytes = [Convert]::FromBase64String($Text); $bytes[0]")]
     [InlineData("$input")]
     [InlineData("$x = $Text.Trim(); $x = $Text.Trim(); $x")]
     [InlineData("$Text = $Text.Trim(); $Text")]

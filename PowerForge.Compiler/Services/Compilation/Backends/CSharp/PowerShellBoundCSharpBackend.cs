@@ -316,12 +316,11 @@ internal sealed partial class PowerShellBoundCSharpBackend
             PowerShellLoweredTransportedScriptBlockExpression block => "__nativeFunction.CreateTransportedScriptBlock(" +
                 _nativeSourceDocuments.Reference(block.SourceDocument) + ", " + block.Span.StartOffset + ", " + block.Span.EndOffset + ")",
             PowerShellLoweredNativeLifecycleExpression lifecycle => "(__nativeFunction.LifecycleClause == " + lifecycle.Clause.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")",
-            // Convert callback-written values only at the consuming statement.
-            // A successful assignment can overwrite an incompatible prior value.
+            // A retained PowerShell variable is untyped. Only a typed consumer
+            // can request conversion, after any overwriting assignment.
             PowerShellLoweredVariableExpression variable when variable.Symbol.Kind == PowerShellSymbolKind.Local &&
                 _sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true } =>
-                "__statementErrors.ReadRecordLocal<" + PowerShellCSharpSymbolRenderer.TypeName(variable.ClrType) +
-                ">(" + PowerShellCSharpLiteral.QuoteString(variable.Symbol.Name) + ")",
+                "__statementErrors.ReadRecordLocal<object>(" + PowerShellCSharpLiteral.QuoteString(variable.Symbol.Name) + ")",
             PowerShellLoweredVariableExpression variable => RenderStorage(variable.Symbol),
             PowerShellLoweredConstantBooleanDelegateExpression booleanDelegate => EmitConstantBooleanDelegate(booleanDelegate),
             PowerShellLoweredRuntimeStateExpression runtime => EmitRuntimeState(runtime),
@@ -571,10 +570,18 @@ internal sealed partial class PowerShellBoundCSharpBackend
                invocation.MemberName == nameof(Generated.Runtime.PowerShellStrictString.At) ? call + "!" : call;
     }
 
+    private string EmitClrArgument(PowerShellLoweredExpression argument, Type parameterType)
+        => argument is PowerShellLoweredVariableExpression { Symbol.Kind: PowerShellSymbolKind.Local } variable &&
+            _sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true }
+            ? "__statementErrors.ReadRecordLocal<" + PowerShellCSharpSymbolRenderer.TypeName(parameterType) +
+              ">(" + PowerShellCSharpLiteral.QuoteString(variable.Symbol.Name) + ")"
+            : EmitExpression(argument);
+
     private string EmitClrInvocation(PowerShellLoweredClrInvocationExpression invocation)
     {
         if (invocation.PreserveStatementErrors) return EmitProtectedClrInvocation(invocation);
-        var arguments = string.Join(", ", invocation.Arguments.Select(EmitExpression));
+        var arguments = string.Join(", ", invocation.Arguments.Select((argument, index) =>
+            EmitClrArgument(argument, invocation.ParameterTypes[index])));
         if (invocation.InvocationKind == PowerShellClrInvocationKind.Constructor)
             return $"new {PowerShellCSharpSymbolRenderer.TypeName(invocation.DeclaringType)}({arguments})";
         if (invocation.InvocationKind == PowerShellClrInvocationKind.StaticMethod)
