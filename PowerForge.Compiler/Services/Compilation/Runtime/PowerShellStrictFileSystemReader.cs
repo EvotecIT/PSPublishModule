@@ -75,10 +75,25 @@ internal static class PowerShellStrictFileSystemReader
     }
 
     internal static IEnumerable<FileInfo> ReadFiles(string? path)
+        => Read(path, filesOnly: true, explicitKindSwitch: true).Cast<FileInfo>();
+
+    internal static IEnumerable<FileInfo> ReadFileAttribute(string? path)
         => Read(path, filesOnly: true).Cast<FileInfo>();
 
     internal static IEnumerable<FileSystemInfo> ReadItems(string? path)
         => Read(path, filesOnly: false);
+
+    internal static IEnumerable<DirectoryInfo> ReadDirectories(string? path)
+        => Read(path, filesOnly: false, explicitKindSwitch: true).OfType<DirectoryInfo>();
+
+    internal static IEnumerable<DirectoryInfo> ReadDirectoryAttribute(string? path)
+        => ReadItems(path).OfType<DirectoryInfo>();
+
+    // Hidden filters the output, not the descent. A hidden file may be beneath
+    // a visible parent and a hidden folder may contain other hidden entries.
+    internal static IEnumerable<FileSystemInfo> ReadHidden(string? path)
+        => Read(path, filesOnly: false, includeHidden: true)
+            .Where(item => (item.Attributes & FileAttributes.Hidden) != 0);
 
     internal static string ResolvePath(string path, bool literal, string source, int line, int column, int length,
         string authoredLine, string invokedName, bool windowsPowerShell)
@@ -171,12 +186,13 @@ internal static class PowerShellStrictFileSystemReader
         Console.Error.WriteLine(linePadding + "| " + message);
     }
 
-    private static IEnumerable<FileSystemInfo> Read(string? path, bool filesOnly)
+    private static IEnumerable<FileSystemInfo> Read(string? path, bool filesOnly, bool includeHidden = false,
+        bool explicitKindSwitch = false)
     {
         var fullPath = string.IsNullOrEmpty(path) ? Environment.CurrentDirectory : GetFullPath(path!);
         if (Directory.Exists(fullPath))
         {
-            foreach (var record in Descendants(new DirectoryInfo(fullPath), filesOnly))
+            foreach (var record in Descendants(new DirectoryInfo(fullPath), filesOnly, includeHidden))
                 yield return record;
             yield break;
         }
@@ -184,9 +200,57 @@ internal static class PowerShellStrictFileSystemReader
         if (string.IsNullOrEmpty(parent)) yield break;
         var leaf = Path.GetFileName(fullPath);
         var matcher = CreateLeafMatcher(leaf);
-        foreach (var directory in ResolveEntries(parent!, literal: false).Where(Directory.Exists))
-            foreach (var record in Search(new DirectoryInfo(directory), matcher, filesOnly))
+        // For a trailing star the provider walks the parent when an explicit
+        // -File/-Directory switch is present or the unfiltered glob finds a file.
+        // Otherwise each expanded container becomes a starting point.
+        // The actual expansion below owns error reporting, including missing parents.
+        var expandStar = leaf == "*" && !explicitKindSwitch &&
+            !ResolveEntries(fullPath, literal: false, report: _ => { }).Any(File.Exists);
+        foreach (var entry in ResolveChildRoots(expandStar ? fullPath : parent!, filesOnly, includeHidden))
+        {
+            if (entry is FileInfo)
+            {
+                if (matcher.IsMatch(entry.Name)) yield return entry;
+                continue;
+            }
+            var directory = (DirectoryInfo)entry;
+            if (expandStar && !CanDescend(directory)) continue;
+            var records = leaf == "*"
+                ? Descendants(directory, filesOnly, includeHidden)
+                : Search(directory, matcher, filesOnly, includeHidden);
+            foreach (var record in records)
                 yield return record;
+        }
+    }
+
+    // Attribute filters constrain the final expanded root. Intermediate
+    // containers remain traversable even when they do not match that filter.
+    private static IEnumerable<FileSystemInfo> ResolveChildRoots(string path, bool filesOnly, bool hidden, bool intermediate = false)
+    {
+        if (!HasWildcard(path))
+        {
+            if (Directory.Exists(path)) yield return new DirectoryInfo(path);
+            else if (!File.Exists(path))
+            {
+                var separator = Path.DirectorySeparatorChar;
+                Console.Error.WriteLine($"Get-ChildItem: Cannot find path '{path.TrimEnd(separator)}{separator}' because it does not exist.");
+            }
+            yield break;
+        }
+        var parent = Path.GetDirectoryName(path);
+        if (string.IsNullOrEmpty(parent)) yield break;
+        var matcher = CreateLeafMatcher(Path.GetFileName(path));
+        foreach (var root in ResolveChildRoots(parent!, filesOnly, hidden, intermediate: true).OfType<DirectoryInfo>())
+        {
+            var entries = ReadDirectory(root, hidden);
+            foreach (var item in entries.OrderBy(item => item is FileInfo))
+            {
+                if (!matcher.IsMatch(item.Name)) continue;
+                if (intermediate ? item is DirectoryInfo :
+                    (!filesOnly || item is FileInfo) && (!hidden || (item.Attributes & FileAttributes.Hidden) != 0))
+                    yield return item;
+            }
+        }
     }
 
     private static Regex CreateLeafMatcher(string leaf)
@@ -211,9 +275,9 @@ internal static class PowerShellStrictFileSystemReader
         return new Regex(pattern.Append("\\z").ToString(), RegexOptions.IgnoreCase | RegexOptions.Singleline, TimeSpan.FromSeconds(2));
     }
 
-    private static IEnumerable<FileSystemInfo> Descendants(DirectoryInfo directory, bool filesOnly)
+    private static IEnumerable<FileSystemInfo> Descendants(DirectoryInfo directory, bool filesOnly, bool includeHidden)
     {
-        var entries = ReadDirectory(directory);
+        var entries = ReadDirectory(directory, includeHidden);
         var folders = entries.OfType<DirectoryInfo>().ToArray();
         if (!filesOnly)
             foreach (var folder in folders)
@@ -222,19 +286,19 @@ internal static class PowerShellStrictFileSystemReader
             yield return file;
         foreach (var folder in folders)
             if (CanDescend(folder))
-                foreach (var child in Descendants(folder, filesOnly))
+                foreach (var child in Descendants(folder, filesOnly, includeHidden))
                     yield return child;
     }
 
-    private static IEnumerable<FileSystemInfo> Search(DirectoryInfo directory, Regex matcher, bool filesOnly)
+    private static IEnumerable<FileSystemInfo> Search(DirectoryInfo directory, Regex matcher, bool filesOnly, bool includeHidden)
     {
-        var entries = ReadDirectory(directory);
+        var entries = ReadDirectory(directory, includeHidden);
         foreach (var folder in entries.OfType<DirectoryInfo>())
         {
             if (!filesOnly && matcher.IsMatch(folder.Name))
                 yield return folder;
             if (CanDescend(folder))
-                foreach (var child in Search(folder, matcher, filesOnly))
+                foreach (var child in Search(folder, matcher, filesOnly, includeHidden))
                     yield return child;
         }
         foreach (var file in entries.OfType<FileInfo>())
@@ -246,9 +310,13 @@ internal static class PowerShellStrictFileSystemReader
         => entries.Where(entry => (entry.Attributes & FileAttributes.Hidden) == 0)
             .OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
 
-    private static FileSystemInfo[] ReadDirectory(DirectoryInfo directory)
+    private static FileSystemInfo[] ReadDirectory(DirectoryInfo directory, bool includeHidden)
     {
-        try { return Visible(directory.GetFileSystemInfos()); }
+        try
+        {
+            var entries = directory.GetFileSystemInfos();
+            return includeHidden ? entries.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase).ToArray() : Visible(entries);
+        }
         catch (DirectoryNotFoundException) { return Array.Empty<FileSystemInfo>(); }
         catch (UnauthorizedAccessException error)
         {
