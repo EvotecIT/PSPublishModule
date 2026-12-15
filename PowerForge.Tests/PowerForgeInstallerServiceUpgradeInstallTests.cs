@@ -6,6 +6,7 @@ using Microsoft.Win32;
 
 namespace PowerForge.Tests;
 
+[Collection(WindowsInstallerCollection.Name)]
 public sealed class PowerForgeInstallerServiceUpgradeInstallTests
 {
     private const string ServiceKey = @"SYSTEM\CurrentControlSet\Services\PowerForge.Proof";

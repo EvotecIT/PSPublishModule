@@ -129,6 +129,7 @@ public sealed class PowerForgeInstallerServiceConfigurationTests
         Assert.Equal("NOT REMOVE=\"ALL\" AND API_KEY", write.Condition);
         var writeAction = doc.Descendants(Wix + "CustomAction").Single(c => ((string)c.Attribute("Id")!).EndsWith(".Write", StringComparison.Ordinal));
         Assert.Equal("yes", (string?)writeAction.Attribute("HideTarget"));
+        Assert.Equal("WixSilentExec", (string?)writeAction.Attribute("DllEntry"));
         Assert.Equal("yes", (string?)doc.Descendants(Wix + "Property").Single(p => (string?)p.Attribute("Id") == (string?)writeAction.Attribute("Id")).Attribute("Hidden"));
 
         // An upgrade without the secret leaves the current value alone: nothing clears it, and the old product's
@@ -151,7 +152,7 @@ public sealed class PowerForgeInstallerServiceConfigurationTests
         { "self dependency", d => Service(d).Dependencies.Add(new PowerForgeInstallerServiceDependency { Name = "PowerForge.Proof" }), "cannot depend on itself" },
         { "preserved start type without property", d => Service(d).StartPropertyName = null, "PreserveExistingStartType requires StartPropertyName" },
         { "preserved account without property", d => Service(d).AccountPropertyName = null, "PreserveExistingAccount requires AccountPropertyName" },
-        { "preserved account input with default", d => Input(d, "SERVICE_ACCOUNT").DefaultValue = "LocalSystem", "cannot set DefaultValue or RegistrySearch" },
+        { "preserved account input with default", d => Input(d, "SERVICE_ACCOUNT").DefaultValue = "LocalSystem", "cannot set DefaultValue, RegistrySearch or Remember" },
         { "preserved start input not secure", d => Input(d, "SERVICE_START").Secure = false, "must be Secure" },
         { "boot start type from property", d => Service(d).Start = "boot", "Start must be auto, demand or disabled" },
         { "firewall open to any public address", d => { var rule = Service(d).FirewallExceptions[0]; rule.RemoteAddresses.Clear(); rule.Profile = PowerForgeInstallerFirewallProfile.Public; }, "would accept any address on public networks" },
@@ -168,6 +169,8 @@ public sealed class PowerForgeInstallerServiceConfigurationTests
         { "environment with value and property", d => Variable(d).Value = "literal", "exactly one of Value or ValueProperty" },
         { "environment name with quote", d => Variable(d).Name = "API\"KEY", "cannot contain '=', quotes or spaces" },
         { "account property preserved by two services", d => d.Components.Add(new PowerForgeInstallerServiceComponent { Id = "SecondService", FileId = "SecondServiceExe", Source = Service(d).Source, ServiceName = "PowerForge.Second", DisplayName = "Second", AccountPropertyName = "SERVICE_ACCOUNT", PasswordPropertyName = "SERVICE_PASSWORD", PreserveExistingAccount = true }), "produced by more than one service setting" },
+        { "environment input remembered", d => { var input = Input(d, "API_KEY"); input.Kind = PowerForgeInstallerInputKind.Text; input.Hidden = false; input.Remember = true; }, "cannot set Remember because environment variable" },
+        { "service start input remembered", d => Input(d, "SERVICE_START").Remember = true, "cannot set DefaultValue, RegistrySearch or Remember" },
         { "environment in per-user installer", d => d.Product.Scope = PowerForgeInstallerScope.PerUser, "requires a per-machine installer" }
     };
 
@@ -288,7 +291,7 @@ public sealed class PowerForgeInstallerServiceConfigurationTests
         var run = doc.Descendants(Wix + "Custom").Single(c => ((string)c.Attribute("Action")!).EndsWith(suffix, StringComparison.Ordinal));
         var action = (string)run.Attribute("Action")!;
         var command = doc.Descendants(Wix + "CustomAction").Single(c => (string?)c.Attribute("Property") == action);
-        Assert.Equal("WixQuietExec", (string?)doc.Descendants(Wix + "CustomAction").Single(c => (string?)c.Attribute("Id") == action).Attribute("DllEntry"));
+        Assert.Contains((string?)doc.Descendants(Wix + "CustomAction").Single(c => (string?)c.Attribute("Id") == action).Attribute("DllEntry"), new[] { "WixQuietExec", "WixSilentExec" });
         return ((string)command.Attribute("Value")!, (string)run.Attribute("After")!, (string)run.Attribute("Condition")!);
     }
 

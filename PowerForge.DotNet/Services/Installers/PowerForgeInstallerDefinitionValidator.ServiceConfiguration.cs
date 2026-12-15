@@ -159,9 +159,9 @@ internal static partial class PowerForgeInstallerDefinitionValidator
         if (!input.Secure)
             throw new InvalidOperationException(
                 $"Input '{input.Id}' must be Secure because service component '{service.Id}' reads it through {propertyLabel}.");
-        if (!string.IsNullOrWhiteSpace(input.DefaultValue) || input.RegistrySearch is not null)
+        if (!string.IsNullOrWhiteSpace(input.DefaultValue) || input.RegistrySearch is not null || input.Remember)
             throw new InvalidOperationException(
-                $"Input '{input.Id}' cannot set DefaultValue or RegistrySearch because service component '{service.Id}' resolves {propertyLabel}. Set the service {defaultLabel} instead.");
+                $"Input '{input.Id}' cannot set DefaultValue, RegistrySearch or Remember because service component '{service.Id}' resolves {propertyLabel}. Set the service {defaultLabel} instead.");
     }
 
     private static void ValidateFirewallExceptions(PowerForgeInstallerServiceComponent service)
@@ -318,6 +318,10 @@ internal static partial class PowerForgeInstallerDefinitionValidator
         if (!input.Hidden && input.Kind is PowerForgeInstallerInputKind.Password or PowerForgeInstallerInputKind.LicenseKey)
             throw new InvalidOperationException(
                 $"Input '{input.Id}' must be Hidden so environment variable component '{variable.Id}' keeps the secret out of the installer log.");
+        // Remember would copy the value into the product's registry key in plain text; the variable itself already persists.
+        if (input.Remember)
+            throw new InvalidOperationException(
+                $"Input '{input.Id}' cannot set Remember because environment variable component '{variable.Id}' already keeps its value across upgrades.");
         if (variable.PreserveExistingValue && (!string.IsNullOrWhiteSpace(input.DefaultValue) || input.RegistrySearch is not null))
             throw new InvalidOperationException(
                 $"Input '{input.Id}' cannot set DefaultValue or RegistrySearch while environment variable component '{variable.Id}' preserves the existing value.");

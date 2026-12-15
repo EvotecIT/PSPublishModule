@@ -115,7 +115,7 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
         XElement sequence)
     {
         // The Environment and Registry tables log the formatted value in their ActionData even when the property is
-        // hidden, so a value taken from an input is written by reg.exe in actions whose data MSI does not log.
+        // hidden, so a value taken from an input is written by reg.exe through WixSilentExec, which logs nothing.
         var property = variable.ValueProperty!.Trim();
         var prefix = EnvironmentActionPrefix(variable);
         var existing = EnvironmentExistingPropertyName(variable);
@@ -322,7 +322,8 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
             WixNamespace + "CustomAction",
             new XAttribute("Id", actionId),
             new XAttribute("BinaryRef", "Wix4UtilCA_$(sys.BUILDARCHSHORT)"),
-            new XAttribute("DllEntry", "WixQuietExec"),
+            // WixQuietExec logs the command line even with HideTarget, so a command that carries a secret runs silently.
+            new XAttribute("DllEntry", hideTarget ? "WixSilentExec" : "WixQuietExec"),
             new XAttribute("Execute", execute),
             new XAttribute("Return", ignoreFailure ? "ignore" : "check"),
             new XAttribute("Impersonate", "no"));
