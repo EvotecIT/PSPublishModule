@@ -2,7 +2,7 @@ using System.Management.Automation.Language;
 
 namespace PowerForge;
 
-internal enum StrictChildItemKind { All, Files, Directories, Hidden }
+internal enum StrictChildItemKind { All, Files, Directories, FileAttribute, DirectoryAttribute, Hidden }
 
 internal static class PowerShellStrictFilePipelinePolicy
 {
@@ -64,8 +64,8 @@ internal static class PowerShellStrictFilePipelinePolicy
                 return false;
             kind = attribute.Value.ToUpperInvariant() switch
             {
-                "!DIRECTORY" => StrictChildItemKind.Files,
-                "DIRECTORY" => StrictChildItemKind.Directories,
+                "!DIRECTORY" => StrictChildItemKind.FileAttribute,
+                "DIRECTORY" => StrictChildItemKind.DirectoryAttribute,
                 "HIDDEN" => StrictChildItemKind.Hidden,
                 _ => StrictChildItemKind.All
             };

@@ -7,6 +7,8 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("-File | Where-Object Extension -eq '.txt' | Select-Object -ExpandProperty Name")]
     [InlineData("-Directory | Where-Object -Property Name -cne 'skip' | Select-Object -ExpandProperty FullName")]
     [InlineData("-Attributes Hidden | Select-Object -ExpandProperty Name")]
+    [InlineData("-Attributes Directory | Select-Object -ExpandProperty FullName")]
+    [InlineData("-Attributes !Directory | Select-Object -ExpandProperty FullName")]
     [InlineData("-Hidden | Where-Object Name -ne 'skip' | Select-Object -ExpandProperty FullName")]
     public void StrictFilePipeline_MatchesRecursivePowerShellOutput(string stages)
     {
@@ -44,10 +46,23 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Empty(missing.StandardOutput);
         Assert.Contains("Get-ChildItem: Cannot find path", missing.StandardError);
         Assert.Contains(Path.Combine(root, "absent"), missing.StandardError);
+        var missingGlob = RunProcess(result.ArtifactPath!, Path.Combine(root, "absent", "*"));
+        Assert.Equal(missing.StandardError, missingGlob.StandardError);
         var unmatched = RunProcess(result.ArtifactPath!, Path.Combine(root, "absent*.txt"));
         Assert.Equal(0, unmatched.ExitCode);
         Assert.Empty(unmatched.StandardOutput);
         Assert.Empty(unmatched.StandardError);
+        if (stages.StartsWith("-Attributes", StringComparison.Ordinal) || stages.StartsWith("-Directory", StringComparison.Ordinal))
+        {
+            Directory.CreateDirectory(Path.Combine(root, "visible", "child"));
+            var star = Path.Combine(root, "*");
+            var expected = RunProcess(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh",
+                "-NoProfile", "-File", fixture.ScriptPath, star);
+            var compiled = RunProcess(result.ArtifactPath!, star);
+            Assert.Equal(0, expected.ExitCode);
+            Assert.Equal(expected.ExitCode, compiled.ExitCode);
+            Assert.Equal(expected.StandardOutput, compiled.StandardOutput);
+        }
         if (stages.StartsWith("-Hidden", StringComparison.Ordinal))
         {
             ComparePattern("*");

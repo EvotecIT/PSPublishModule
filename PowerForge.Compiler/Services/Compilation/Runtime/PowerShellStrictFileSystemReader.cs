@@ -75,12 +75,18 @@ internal static class PowerShellStrictFileSystemReader
     }
 
     internal static IEnumerable<FileInfo> ReadFiles(string? path)
+        => Read(path, filesOnly: true, explicitKindSwitch: true).Cast<FileInfo>();
+
+    internal static IEnumerable<FileInfo> ReadFileAttribute(string? path)
         => Read(path, filesOnly: true).Cast<FileInfo>();
 
     internal static IEnumerable<FileSystemInfo> ReadItems(string? path)
         => Read(path, filesOnly: false);
 
     internal static IEnumerable<DirectoryInfo> ReadDirectories(string? path)
+        => Read(path, filesOnly: false, explicitKindSwitch: true).OfType<DirectoryInfo>();
+
+    internal static IEnumerable<DirectoryInfo> ReadDirectoryAttribute(string? path)
         => ReadItems(path).OfType<DirectoryInfo>();
 
     // Hidden filters the output, not the descent. A hidden file may be beneath
@@ -180,7 +186,8 @@ internal static class PowerShellStrictFileSystemReader
         Console.Error.WriteLine(linePadding + "| " + message);
     }
 
-    private static IEnumerable<FileSystemInfo> Read(string? path, bool filesOnly, bool includeHidden = false)
+    private static IEnumerable<FileSystemInfo> Read(string? path, bool filesOnly, bool includeHidden = false,
+        bool explicitKindSwitch = false)
     {
         var fullPath = string.IsNullOrEmpty(path) ? Environment.CurrentDirectory : GetFullPath(path!);
         if (Directory.Exists(fullPath))
@@ -193,7 +200,13 @@ internal static class PowerShellStrictFileSystemReader
         if (string.IsNullOrEmpty(parent)) yield break;
         var leaf = Path.GetFileName(fullPath);
         var matcher = CreateLeafMatcher(leaf);
-        foreach (var entry in ResolveChildRoots(parent!, filesOnly, includeHidden))
+        // For a trailing star the provider walks the parent when an explicit
+        // -File/-Directory switch is present or the unfiltered glob finds a file.
+        // Otherwise each expanded container becomes a starting point.
+        // The actual expansion below owns error reporting, including missing parents.
+        var expandStar = leaf == "*" && !explicitKindSwitch &&
+            !ResolveEntries(fullPath, literal: false, report: _ => { }).Any(File.Exists);
+        foreach (var entry in ResolveChildRoots(expandStar ? fullPath : parent!, filesOnly, includeHidden))
         {
             if (entry is FileInfo)
             {
@@ -201,21 +214,7 @@ internal static class PowerShellStrictFileSystemReader
                 continue;
             }
             var directory = (DirectoryInfo)entry;
-            if (leaf == "*" && !HasWildcard(parent!) && includeHidden)
-            {
-                var entries = ReadDirectory(directory, true);
-                // PowerShell decides whether to walk the parent before applying
-                // -Hidden. Without a visible file it expands each hidden root.
-                if (!entries.OfType<FileInfo>().Any(file => (file.Attributes & FileAttributes.Hidden) == 0))
-                {
-                    var matching = entries.Where(item => (item.Attributes & FileAttributes.Hidden) != 0);
-                    foreach (var folder in matching.OfType<DirectoryInfo>().Where(CanDescend))
-                        foreach (var child in Descendants(folder, false, true))
-                            yield return child;
-                    foreach (var file in matching.OfType<FileInfo>()) yield return file;
-                    continue;
-                }
-            }
+            if (expandStar && !CanDescend(directory)) continue;
             var records = leaf == "*"
                 ? Descendants(directory, filesOnly, includeHidden)
                 : Search(directory, matcher, filesOnly, includeHidden);

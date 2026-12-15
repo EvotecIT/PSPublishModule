@@ -150,6 +150,8 @@ internal sealed partial class PowerShellSemanticBinder
             {
                 StrictChildItemKind.Files => (typeof(FileInfo), nameof(PowerShellStrictFileSystemReader.ReadFiles)),
                 StrictChildItemKind.Directories => (typeof(DirectoryInfo), nameof(PowerShellStrictFileSystemReader.ReadDirectories)),
+                StrictChildItemKind.FileAttribute => (typeof(FileInfo), nameof(PowerShellStrictFileSystemReader.ReadFileAttribute)),
+                StrictChildItemKind.DirectoryAttribute => (typeof(DirectoryInfo), nameof(PowerShellStrictFileSystemReader.ReadDirectoryAttribute)),
                 StrictChildItemKind.Hidden => (typeof(FileSystemInfo), nameof(PowerShellStrictFileSystemReader.ReadHidden)),
                 _ => (typeof(FileSystemInfo), nameof(PowerShellStrictFileSystemReader.ReadItems))
             };
