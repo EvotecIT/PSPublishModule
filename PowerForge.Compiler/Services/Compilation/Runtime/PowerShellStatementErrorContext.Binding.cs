@@ -13,8 +13,9 @@ namespace PowerForge.Generated.Runtime
 
         internal static void PrepareStringPipeline(PSCmdlet command, string name, string[] locals)
         {
-            if (command.MyInvocation.BoundParameters.ContainsKey(name)) return;
-            PipelineStrings.Add(command, name);
+            // Explicit arguments transform before BeginProcessing. Reuse that
+            // scope but reset only a parameter actually supplied by the pipeline.
+            PipelineStrings.Add(command, command.MyInvocation.BoundParameters.ContainsKey(name) ? string.Empty : name);
             // Pipeline transformations run after command-line binding. Expose
             // common parameters before the first callback and keep later edits.
             var frame = BindingFrames.GetValue(command, cmdlet => new BindingFrame(cmdlet, NativeContract.Shared, true, locals));
@@ -36,7 +37,7 @@ namespace PowerForge.Generated.Runtime
         }
 
         /// <summary>Gives script argument conversion the callee scope that native function binding creates.</summary>
-        internal static IDisposable EnterStringParameterBinding(EngineIntrinsics engine, bool advancedFunction)
+        internal static IDisposable EnterStringParameterBinding(EngineIntrinsics engine, bool advancedFunction, string[] locals)
         {
             var contract = NativeContract.Shared;
             var callerState = contract.GetRequired(contract.NativeSessionState, engine.SessionState);
@@ -45,10 +46,10 @@ namespace PowerForge.Generated.Runtime
             if (processor is null || contract.ProcessorCommand.GetValue(processor, null) is not PSCmdlet cmdlet ||
                 cmdlet.GetType().Assembly != typeof(PowerShellStatementErrorContext).Assembly)
                 return EmptyBindingScope.Instance;
-            var frame = BindingFrames.GetValue(cmdlet, command => new BindingFrame(command, contract, advancedFunction));
+            var frame = BindingFrames.GetValue(cmdlet, command => new BindingFrame(command, contract, advancedFunction, locals));
             // Restore only the unbound parameter. Conversion callbacks can create
             // other variables that must survive until the command is disposed.
-            if (!PipelineStrings.TryGetValue(cmdlet, out var input)) return new BindingActivation(frame);
+            if (!PipelineStrings.TryGetValue(cmdlet, out var input) || input.Length == 0) return new BindingActivation(frame);
             frame.InitializePipelineString(input);
             return new BindingActivation(frame, convertingRecord: true);
         }

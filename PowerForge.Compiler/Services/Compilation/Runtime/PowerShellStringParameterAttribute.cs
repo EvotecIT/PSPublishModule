@@ -10,15 +10,20 @@ namespace PowerForge.Generated.Runtime
     public sealed class PowerShellStringParameterAttribute : ArgumentTransformationAttribute
     {
         private readonly bool _advancedFunction;
+        private readonly string[] _locals;
 
         /// <summary>Creates a conversion with the authored function's array-to-string binding policy.</summary>
-        public PowerShellStringParameterAttribute(bool advancedFunction) => _advancedFunction = advancedFunction;
+        public PowerShellStringParameterAttribute(bool advancedFunction, params string[] locals)
+        {
+            _advancedFunction = advancedFunction;
+            _locals = locals;
+        }
 
         /// <summary>Preserves null normalization, reference dereferencing, conversion errors, and host input tracking.</summary>
         public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)
         {
             var contract = NativeContract.Shared;
-            using var bindingScope = PowerShellStatementErrorContext.EnterStringParameterBinding(engineIntrinsics, _advancedFunction);
+            using var bindingScope = PowerShellStatementErrorContext.EnterStringParameterBinding(engineIntrinsics, _advancedFunction, _locals);
             try
             {
                 return contract.Transform.Invoke(contract.Converter,

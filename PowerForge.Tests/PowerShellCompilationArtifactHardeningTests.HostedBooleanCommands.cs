@@ -139,12 +139,19 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
                     $global:Error.Clear()
                     $item | ConvertFrom-Text -EA SilentlyContinue
                     $global:Error[0].FullyQualifiedErrorId
+                    $item | Add-Member ScriptMethod ToString {
+                        Set-Variable bytes -Scope 1 -Value ([byte[]]@(65))
+                        '!'
+                    } -Force
+                    $global:Error.Clear()
+                    ConvertFrom-Text -Text $item -EA SilentlyContinue
+                    $global:Error.Count
                 }
                 try { '!' | ConvertFrom-Text -EA Stop } catch { 'caught' }
             ) -join '|'
             """);
         Assert.True(run.ExitCode == 0, run.StandardError);
-        Assert.Equal("d|a|b|c|prior=::100|prior=:YQ==:97|prior=:Yg==:98|a|A|A|Stop|Stop|Continue|abc|abc|def|1|2|b|b|MethodArgumentConversionInvalidCastArgument|caught", run.StandardOutput.Trim());
+        Assert.Equal("d|a|b|c|prior=::100|prior=:YQ==:97|prior=:Yg==:98|a|A|A|Stop|Stop|Continue|abc|abc|def|1|2|b|b|MethodArgumentConversionInvalidCastArgument|A|1|caught", run.StandardOutput.Trim());
     }
 
     [Theory]
