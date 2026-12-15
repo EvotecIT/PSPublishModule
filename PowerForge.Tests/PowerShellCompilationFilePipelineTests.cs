@@ -39,6 +39,38 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Equal(0, actual.ExitCode);
         Assert.Empty(actual.StandardError);
         Assert.Equal(reference.StandardOutput, actual.StandardOutput);
+        var missing = RunProcess(result.ArtifactPath!, Path.Combine(root, "absent", "file.txt"));
+        Assert.Equal(0, missing.ExitCode);
+        Assert.Empty(missing.StandardOutput);
+        Assert.Contains("Get-ChildItem: Cannot find path", missing.StandardError);
+        Assert.Contains(Path.Combine(root, "absent"), missing.StandardError);
+        var unmatched = RunProcess(result.ArtifactPath!, Path.Combine(root, "absent*.txt"));
+        Assert.Equal(0, unmatched.ExitCode);
+        Assert.Empty(unmatched.StandardOutput);
+        Assert.Empty(unmatched.StandardError);
+        if (stages.StartsWith("-Hidden", StringComparison.Ordinal))
+        {
+            ComparePattern("*");
+            ComparePattern("*/*.txt");
+            var leaf = Path.Combine(root, hidden + ".txt");
+            File.WriteAllText(leaf, "hidden");
+            if (OperatingSystem.IsWindows()) File.SetAttributes(leaf, FileAttributes.Hidden);
+            ComparePattern("*");
+            File.WriteAllText(Path.Combine(root, "visible.txt"), "visible");
+            ComparePattern("*");
+
+            void ComparePattern(string suffix)
+            {
+                var pattern = Path.Combine(root, suffix);
+                var expected = RunProcess(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh",
+                    "-NoProfile", "-File", fixture.ScriptPath, pattern);
+                var compiled = RunProcess(result.ArtifactPath!, pattern);
+                Assert.Equal(0, expected.ExitCode);
+                Assert.NotEmpty(expected.StandardOutput);
+                Assert.Equal(expected.ExitCode, compiled.ExitCode);
+                Assert.Equal(expected.StandardOutput, compiled.StandardOutput);
+            }
+        }
     }
 
     [Theory]

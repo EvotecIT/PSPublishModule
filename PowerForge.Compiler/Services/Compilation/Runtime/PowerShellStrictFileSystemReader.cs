@@ -193,9 +193,61 @@ internal static class PowerShellStrictFileSystemReader
         if (string.IsNullOrEmpty(parent)) yield break;
         var leaf = Path.GetFileName(fullPath);
         var matcher = CreateLeafMatcher(leaf);
-        foreach (var directory in ResolveEntries(parent!, literal: false).Where(Directory.Exists))
-            foreach (var record in Search(new DirectoryInfo(directory), matcher, filesOnly, includeHidden))
+        foreach (var entry in ResolveChildRoots(parent!, filesOnly, includeHidden))
+        {
+            if (entry is FileInfo)
+            {
+                if (matcher.IsMatch(entry.Name)) yield return entry;
+                continue;
+            }
+            var directory = (DirectoryInfo)entry;
+            if (leaf == "*" && !HasWildcard(parent!) && includeHidden)
+            {
+                var entries = ReadDirectory(directory, true);
+                // PowerShell decides whether to walk the parent before applying
+                // -Hidden. Without a visible file it expands each hidden root.
+                if (!entries.OfType<FileInfo>().Any(file => (file.Attributes & FileAttributes.Hidden) == 0))
+                {
+                    var matching = entries.Where(item => (item.Attributes & FileAttributes.Hidden) != 0);
+                    foreach (var folder in matching.OfType<DirectoryInfo>().Where(CanDescend))
+                        foreach (var child in Descendants(folder, false, true))
+                            yield return child;
+                    foreach (var file in matching.OfType<FileInfo>()) yield return file;
+                    continue;
+                }
+            }
+            var records = leaf == "*"
+                ? Descendants(directory, filesOnly, includeHidden)
+                : Search(directory, matcher, filesOnly, includeHidden);
+            foreach (var record in records)
                 yield return record;
+        }
+    }
+
+    // A wildcard parent is expanded by the provider with the attribute filter
+    // already applied. Literal parents do not need to satisfy that filter.
+    private static IEnumerable<FileSystemInfo> ResolveChildRoots(string path, bool filesOnly, bool hidden)
+    {
+        if (!HasWildcard(path))
+        {
+            if (Directory.Exists(path)) yield return new DirectoryInfo(path);
+            else if (!File.Exists(path))
+            {
+                var separator = Path.DirectorySeparatorChar;
+                Console.Error.WriteLine($"Get-ChildItem: Cannot find path '{path.TrimEnd(separator)}{separator}' because it does not exist.");
+            }
+            yield break;
+        }
+        var parent = Path.GetDirectoryName(path);
+        if (string.IsNullOrEmpty(parent)) yield break;
+        var matcher = CreateLeafMatcher(Path.GetFileName(path));
+        foreach (var root in ResolveChildRoots(parent!, filesOnly, hidden).OfType<DirectoryInfo>())
+        {
+            var entries = ReadDirectory(root, hidden);
+            foreach (var item in entries.OrderBy(item => item is FileInfo))
+                if ((!filesOnly || item is FileInfo) && (!hidden || (item.Attributes & FileAttributes.Hidden) != 0) &&
+                    matcher.IsMatch(item.Name)) yield return item;
+        }
     }
 
     private static Regex CreateLeafMatcher(string leaf)
