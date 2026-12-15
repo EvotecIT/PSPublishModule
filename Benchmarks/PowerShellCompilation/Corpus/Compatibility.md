@@ -38,14 +38,17 @@ With [#1463](https://github.com/EvotecIT/PSPublishModule/pull/1463), the unchang
 
 ### Current Strict results
 
-The [Windows baseline](compatibility-baseline.win-x64.json) records **13 of 100
-scripts** and **1 of 50 modules** in Strict. All 14 have typed units. The Hybrid
-acceptance counts above are unchanged. PowerShellGet gained one typed unit
-(118 to 119) in both Hybrid resource modes. No selection lost typed coverage.
+The [Windows baseline](compatibility-baseline.win-x64.json) records **16 of 100
+scripts** and **1 of 50 modules** in Strict. All 17 have typed units. One of the
+three additional scripts, `integerPartition`, declares an empty function with an
+untyped argument. It exercises binding and provides no algorithm to compare.
+Hybrid acceptance and typed coverage stayed unchanged across all three selections.
 
 | Unmodified input | What the compiler can prove | PowerShell 7.6.11 comparison |
 |---|---|---|
 | `Strings.ps1` | Each index in a composite format refers to a known scalar argument with a compatible specifier. | All 26 output lines matched. |
+| `Strings - Split.ps1` | A literal string replaces an inferred array. One-character splits support counts and signed indexes. | All 32 output lines and the exit code matched. |
+| `list-empty-dirs.ps1` | The recursive directory pipeline includes hidden entries and checks each directory with a nested child count. | Four selected directories, the summary and the exit code matched on a mixed tree. |
 | `list-hidden-files.ps1` | Recursive enumeration selects hidden items and reads their file-system properties. | The same three hidden items and exit code matched on a mixed directory tree. |
 | `get-sha256.ps1`, `get-sha512.ps1` | A leaf check guards the same path, and the script reads only the digest as text. | Both scripts matched output and exit status for a file, a missing path and a directory. |
 | `ThreadJob` 2.1.0 | A literal set of aliases is exported by the module and its manifest. | Two import, job and unload cycles matched the warning, alias identity, job result and cleanup. |
@@ -70,12 +73,23 @@ Get-ChildItem -Path "$PSScriptRoot/Public/*.ps1" | ForEach-Object { . $_.FullNam
 Export-ModuleMember -Function Get-Double
 ```
 
+An alternative loader captures the file lists as arrays. Strict can infer the
+public names when each public file declares its namesake function.
+
+```powershell
+$Public = @(Get-ChildItem -Path "$PSScriptRoot/Public/*.ps1")
+$Private = @(Get-ChildItem -Path "$PSScriptRoot/Private/*.ps1")
+foreach ($import in @($Public + $Private)) { . $import.FullName }
+Export-ModuleMember -Function $Public.BaseName
+```
+
 The compiler checks the complete file set and rejects duplicate functions,
 loader shadowing and executable startup statements in those files. In a separate
 probe, a module containing the unchanged `Get-EscapedString` and
 `Test-DateStringContainsTimeZone` functions from PowerShellGet and
 ComputerManagementDsc matched the original exports, XML escaping and time-zone
-checks. Neither entire package passed Strict. The corpus still counts only
+checks over two import and removal cycles. The compiled manifest loaded one DLL
+in PowerShell with zero runtime-routed units. Neither entire package passed Strict. The corpus still counts only
 unmodified packages.
 
 ### Earlier execution probes
