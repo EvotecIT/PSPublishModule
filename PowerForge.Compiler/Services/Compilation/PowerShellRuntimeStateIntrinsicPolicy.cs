@@ -123,8 +123,8 @@ internal static class PowerShellRuntimeStateIntrinsicPolicy
             command.VariablePath.UserPath.Equals("PSCmdlet", StringComparison.OrdinalIgnoreCase) &&
             property.Value.Equals("ParameterSetName", StringComparison.OrdinalIgnoreCase) &&
             PowerShellAdvancedFunctionPolicy.IsAdvancedBody(body) &&
-            !PowerShellParameterSyntax.GetParameters(body).Any(static p =>
-                p.Name.VariablePath.UserPath.Equals("PSCmdlet", StringComparison.OrdinalIgnoreCase)))
+            !IsAssignmentTarget(ast) && !HasLocalDefinition(body, "PSCmdlet") &&
+            !HasLocalDefinition(body, "local:PSCmdlet") && !HasLocalDefinition(body, "private:PSCmdlet"))
         {
             kind = PowerShellRuntimeStateIntrinsicKind.ParameterSetName;
             return true;
