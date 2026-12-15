@@ -17,6 +17,20 @@ namespace PowerForge.Generated.Runtime
                 PipelineStrings.Add(command, name);
         }
 
+        internal static void ReleaseStringPipeline(PSCmdlet command)
+        {
+            if (!PipelineStrings.Remove(command) || !BindingFrames.TryGetValue(command, out var frame)) return;
+            BindingFrames.Remove(command);
+            var contract = frame.Contract;
+            var previous = contract.GetRequired(contract.CurrentScope, frame.State);
+            try
+            {
+                contract.CurrentScope.SetValue(frame.State, frame.Scope, null);
+                NativeContract.Invoke(contract.RemoveScope, frame.State, frame.Scope);
+            }
+            finally { contract.CurrentScope.SetValue(frame.State, previous, null); }
+        }
+
         /// <summary>Gives script argument conversion the callee scope that native function binding creates.</summary>
         internal static IDisposable EnterStringParameterBinding(EngineIntrinsics engine, bool advancedFunction)
         {
@@ -27,18 +41,12 @@ namespace PowerForge.Generated.Runtime
             if (processor is null || contract.ProcessorCommand.GetValue(processor, null) is not PSCmdlet cmdlet ||
                 cmdlet.GetType().Assembly != typeof(PowerShellStatementErrorContext).Assembly)
                 return EmptyBindingScope.Instance;
-            // The native binder restores the unbound string before converting each
-            // record. The previous ProcessRecord scope has already been removed.
-            if (PipelineStrings.TryGetValue(cmdlet, out var input))
-            {
-                BindingFrames.Remove(cmdlet);
-                var record = new BindingFrame(cmdlet, contract, advancedFunction);
-                record.InitializePipelineString(input);
-                BindingFrames.Add(cmdlet, record);
-                return new BindingActivation(record, convertingRecord: true);
-            }
             var frame = BindingFrames.GetValue(cmdlet, command => new BindingFrame(command, contract, advancedFunction));
-            return new BindingActivation(frame);
+            // Restore only the unbound parameter. Conversion callbacks can create
+            // other variables that must survive until the command is disposed.
+            if (!PipelineStrings.TryGetValue(cmdlet, out var input)) return new BindingActivation(frame);
+            frame.InitializePipelineString(input);
+            return new BindingActivation(frame, convertingRecord: true);
         }
 
         private sealed class BindingFrame
@@ -85,6 +93,7 @@ namespace PowerForge.Generated.Runtime
 
             internal void InitializePipelineString(string name)
             {
+                _bound.Remove(name);
                 if (_tupleIndices.TryGetValue(name, out var index))
                     NativeContract.Invoke(Contract.SetTupleValue, _tuple, index, string.Empty);
                 else

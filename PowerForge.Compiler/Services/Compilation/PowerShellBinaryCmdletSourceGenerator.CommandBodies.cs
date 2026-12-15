@@ -37,7 +37,10 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
             GetCmdletOutputTypeName(cmdlet.Method.ReturnType)) is { } inferredOutputType)
             builder.AppendLine($"[OutputType(typeof({GetGeneratedTypeName(inferredOutputType)}))]");
         var requiresProviderCancellation = cmdlet.Method.RequiresProviderCancellation;
-        var implementsDisposable = requiresProviderCancellation ||
+        var pipelineString = cmdlet.Method.UsesProcessRecord
+            ? cmdlet.Method.Parameters.SingleOrDefault(PowerShellNativeStringPipelineBindingPolicy.RequiresScriptBinding)
+            : null;
+        var implementsDisposable = pipelineString is not null || requiresProviderCancellation ||
             cmdlet.Method.Lifecycle?.Execution == PowerShellCompilationLifecycleExecution.HostedSteppablePipeline;
         builder.AppendLine($"public sealed class {cmdlet.ClassName} : PSCmdlet{(implementsDisposable ? ", global::System.IDisposable" : string.Empty)}");
         builder.AppendLine("{");
@@ -149,11 +152,12 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
             builder.AppendLine("    protected override void BeginProcessing()");
             builder.AppendLine("    {");
             builder.AppendLine("        global::PowerForge.Generated.Runtime.PowerShellCommandVariableScope.PrepareInputBinding(this);");
-            if (cmdlet.Method.UsesProcessRecord && cmdlet.Method.Parameters.SingleOrDefault(
-                    PowerShellNativeStringPipelineBindingPolicy.RequiresScriptBinding) is { } input)
+            if (pipelineString is { } input)
                 builder.AppendLine("        global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext.PrepareStringPipeline(this, " +
                     PowerShellCSharpLiteral.QuoteString(input.Name) + ");");
             builder.AppendLine("    }");
+            if (pipelineString is not null)
+                builder.AppendLine("    void global::System.IDisposable.Dispose() => global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext.ReleaseStringPipeline(this);");
         }
         var lifecycleMethod = hasPipelineBinding && !cmdlet.Method.UsesProcessRecord
             ? "EndProcessing"

@@ -74,7 +74,9 @@ namespace PowerForge.Generated.Runtime
                 _cmdlet = null;
                 try
                 {
-                    if (_scope is not null) NativeContract.Invoke(_contract.RemoveScope, _state, _scope);
+                    if (_scope is not null && !(PipelineStrings.TryGetValue(cmdlet, out _) &&
+                        BindingFrames.TryGetValue(cmdlet, out var frame) && ReferenceEquals(frame.Scope, _scope)))
+                        NativeContract.Invoke(_contract.RemoveScope, _state, _scope);
                 }
                 finally
                 {
