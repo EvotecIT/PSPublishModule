@@ -5,6 +5,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [InlineData("int", "")]
     [InlineData("double", "-File")]
+    [InlineData("float", "-File")]
     [Trait("Category", "PowerShellCompilerGate")]
     public void StrictDateFilterPreservesCutoffAndCaughtErrorLine(string offsetType, string fileSwitch)
     {

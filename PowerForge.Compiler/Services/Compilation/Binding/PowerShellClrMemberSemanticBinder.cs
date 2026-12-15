@@ -309,8 +309,9 @@ internal static partial class PowerShellClrMemberSemanticBinder
                 if (PowerShellStrictCatchObservation.IsDayOffset(syntax) &&
                     PowerShellStrictCatchObservation.HasContainingUntypedCatch(syntax))
                 {
-                    if (offset.Type.ClrType != typeof(int) && offset.Type.ClrType != typeof(double))
-                        return Reject(diagnostics, "PSB2624", "A caught AddDays offset requires an Int32 or Double variable.", span);
+                    if (offset.Type.ClrType != typeof(int) && offset.Type.ClrType != typeof(double) &&
+                        offset.Type.ClrType != typeof(float))
+                        return Reject(diagnostics, "PSB2624", "A caught AddDays offset requires an Int32, Single or Double variable.", span);
                     PowerShellBoundExpression amount = offset.Type.ClrType == typeof(double)
                         ? offset : new PowerShellBoundConversionExpression(offset.Span, type, offset);
                     var line = new PowerShellBoundLiteralExpression(span, PowerShellStrictCatchObservation.GetAuthoredLine(document, syntax.Extent),
