@@ -106,6 +106,7 @@ internal sealed partial class PowerShellSemanticBinder
                          symbols.TryGetValue(variable.VariablePath.UserPath, out var binding) ? binding.Type : null;
             Type? collectionType = condition switch
             {
+                _ when includeClean && PowerShellOperatorSemanticBinder.IsLiteralInt32Range(condition) => typeof(int[]),
                 VariableExpressionAst => source?.ClrType,
                 ExpressionAst expression when expression.StaticType != typeof(object) => expression.StaticType,
                 _ => null
@@ -158,6 +159,9 @@ internal sealed partial class PowerShellSemanticBinder
         PowerShellCommandSemanticResolver commandResolver)
     {
         var expression = UnwrapExpression(assignment.Right);
+        if (capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
+            assignment.Left is VariableExpressionAst && PowerShellOperatorSemanticBinder.IsLiteralInt32Range(expression))
+            return new PowerShellTypeFact(typeof(int[]), PowerShellTypeFactProvenance.Inferred, "Closed Int32 range.");
         if (capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
             PowerShellStrictRecordPolicy.TryDescribe(expression, functions.Keys, out var record))
             return record.Type;

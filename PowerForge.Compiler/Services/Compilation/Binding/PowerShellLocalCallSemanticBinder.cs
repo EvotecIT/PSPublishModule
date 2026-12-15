@@ -93,22 +93,53 @@ internal sealed class PowerShellLocalCallSignature
 /// <summary>Applies deterministic local-function parameter binding before call-graph analysis.</summary>
 internal static class PowerShellLocalCallSemanticBinder
 {
+    // Only a closed executable can prove the arguments of every local call.
+    private static Type[]? InferLiteralArguments(ParsedSourceDocument document, FunctionDefinitionAst function)
+    {
+        if (document.AuthoredProjection is not null || function.Name.Equals("Invoke", StringComparison.OrdinalIgnoreCase))
+            return null;
+        var parameters = PowerShellParameterSyntax.GetParameters(function.Body).ToArray();
+        if (parameters.Length == 0 || parameters.Any(p => p.Attributes.Count != 0 || p.DefaultValue is not null) ||
+            function.Body.ParamBlock?.Attributes.Count > 0 ||
+            function.Body.Find(static node => node is AssignmentStatementAst or UnaryExpressionAst or ForEachStatementAst, true) is not null)
+            return null;
+        Type[]? shape = null;
+        foreach (var command in document.SyntaxRoot.FindAll(static node => node is CommandAst, true).Cast<CommandAst>())
+        {
+            if (!string.Equals(command.GetCommandName(), function.Name, StringComparison.OrdinalIgnoreCase)) continue;
+            if (command.InvocationOperator != TokenKind.Unknown || command.CommandElements.Count != parameters.Length + 1 ||
+                command.Parent is not PipelineAst { PipelineElements.Count: 1 }) return null;
+            var types = new Type[parameters.Length];
+            for (var index = 0; index < types.Length; index++)
+            {
+                if (command.CommandElements[index + 1] is not ConstantExpressionAst { Value: int or string } value)
+                    return null;
+                types[index] = value.Value.GetType();
+            }
+            if (shape is not null && !shape.SequenceEqual(types)) return null;
+            shape = types;
+        }
+        return shape;
+    }
+
     internal static PowerShellLocalCallSignature CreateSignature(
         ParsedSourceDocument document,
         FunctionDefinitionAst function,
         PowerShellSymbolId symbol,
         string? targetFramework,
         PowerShellCompilationCapability capabilities,
-        string semanticProfileId = PowerShellCompilationSemanticOracleCatalog.PowerShell76ProfileId)
+        string semanticProfileId = PowerShellCompilationSemanticOracleCatalog.PowerShell76ProfileId,
+        bool inferLocalArguments = false)
     {
+        var inferred = inferLocalArguments ? InferLiteralArguments(document, function) : null;
         var parameters = PowerShellParameterSyntax.GetParameters(function.Body)
-            .Select(parameter =>
+            .Select((parameter, index) =>
             {
                 var name = parameter.Name.VariablePath.UserPath;
                 var span = PowerShellSourceParser.GetSpan(document, parameter.Extent);
                 var parameterSymbol = new PowerShellSymbolId(PowerShellSymbolKind.Parameter, document.DocumentId, name, span, function.Name + "/parameter/" + name);
                 var type = parameter.StaticType == typeof(System.Management.Automation.SwitchParameter) ? typeof(bool) : parameter.StaticType;
-                return new PowerShellLocalCallParameter(parameterSymbol, type, PowerShellParameterContractBinder.Bind(parameter, targetFramework, capabilities, semanticProfileId));
+                return new PowerShellLocalCallParameter(parameterSymbol, inferred?[index] ?? type, PowerShellParameterContractBinder.Bind(parameter, targetFramework, capabilities, semanticProfileId));
             })
             .ToArray();
         PowerShellOutputTypeSemanticPolicy.TryResolve(

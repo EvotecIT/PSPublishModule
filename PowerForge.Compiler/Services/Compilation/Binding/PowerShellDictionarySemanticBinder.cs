@@ -60,6 +60,23 @@ internal static class PowerShellDictionarySemanticBinder
             entries.ToArray());
     }
 
+    // Restrict local reads to the next output statement. Control flow and
+    // intervening writes can invalidate the split's non-null result.
+    private static bool IsFreshSplit(IndexExpressionAst index)
+    {
+        if (index.Target is not VariableExpressionAst variable || !variable.VariablePath.IsUnqualified ||
+            index.Parent is not CommandExpressionAst { Parent: PipelineAst { PipelineElements.Count: 1 } output } ||
+            output.Parent is not NamedBlockAst block) return false;
+        var position = block.Statements.IndexOf(output);
+        return position > 0 && block.Statements[position - 1] is AssignmentStatementAst
+        {
+            Operator: TokenKind.Equals, Left: VariableExpressionAst target,
+            Right: CommandExpressionAst { Expression: InvokeMemberExpressionAst { Static: false,
+                Member: StringConstantExpressionAst method, Expression: StringConstantExpressionAst } }
+        } && method.Value.Equals("Split", StringComparison.OrdinalIgnoreCase) &&
+            target.VariablePath.UserPath.Equals(variable.VariablePath.UserPath, StringComparison.OrdinalIgnoreCase);
+    }
+
     internal static PowerShellBoundExpression? BindIndex(
         ParsedSourceDocument document,
         IndexExpressionAst syntax,
@@ -70,16 +87,23 @@ internal static class PowerShellDictionarySemanticBinder
         var target = bindExpression(syntax.Target, null);
         if (target is null) return null;
         if (capabilities == PowerShellCompilationCapabilities.TypedExecutable &&
-            syntax.Target is InvokeMemberExpressionAst { Member: StringConstantExpressionAst member } &&
-            member.Value.Equals("Split", StringComparison.OrdinalIgnoreCase) &&
-            target is PowerShellBoundClrInvocationExpression call &&
-            call.DeclaringType == typeof(Generated.Runtime.PowerShellStrictString) &&
-            bindExpression(syntax.Index, typeof(int)) is { } position && position.Type.ClrType == typeof(int))
-            return new PowerShellBoundClrInvocationExpression(PowerShellSourceParser.GetSpan(document, syntax.Extent),
-                typeof(Generated.Runtime.PowerShellStrictString), nameof(Generated.Runtime.PowerShellStrictString.At),
-                PowerShellClrInvocationKind.StaticMethod, null, PowerShellClrReceiverBehavior.None,
-                new PowerShellBoundExpression[] { call, position }, new[] { typeof(string[]), typeof(int) },
-                new PowerShellTypeFact(typeof(string), PowerShellTypeFactProvenance.Inferred, "A split element or null."));
+            target.Type.ClrType == typeof(string[]) &&
+            (target is PowerShellBoundClrInvocationExpression call &&
+             call.DeclaringType == typeof(Generated.Runtime.PowerShellStrictString) &&
+             call.MemberName == nameof(Generated.Runtime.PowerShellStrictString.Split) || IsFreshSplit(syntax)))
+        {
+            bool slice = PowerShellOperatorSemanticBinder.IsLiteralInt32Range(syntax.Index);
+            var splitIndexType = slice ? typeof(int[]) : typeof(int);
+            if ((!slice || syntax.Parent is CommandExpressionAst { Parent: PipelineAst { PipelineElements.Count: 1, Parent: NamedBlockAst } }) &&
+                bindExpression(syntax.Index, splitIndexType) is { } position && position.Type.ClrType == splitIndexType)
+                return new PowerShellBoundClrInvocationExpression(PowerShellSourceParser.GetSpan(document, syntax.Extent),
+                    typeof(Generated.Runtime.PowerShellStrictString), slice ? nameof(Generated.Runtime.PowerShellStrictString.Slice) :
+                        nameof(Generated.Runtime.PowerShellStrictString.At),
+                    PowerShellClrInvocationKind.StaticMethod, null, PowerShellClrReceiverBehavior.None,
+                    new[] { target, position }, new[] { typeof(string[]), splitIndexType },
+                    new PowerShellTypeFact(slice ? typeof(string[]) : typeof(string), PowerShellTypeFactProvenance.Inferred,
+                        slice ? "Output of a string slice." : "A split element or null."));
+        }
         if (!IsDirectReturnValue(syntax))
         {
             diagnostics.Add(new PowerShellSemanticDiagnostic("PSB2703", "Typed indexing is value-producing only as a direct return; indexed mutation has a separate statement contract.", PowerShellSourceParser.GetSpan(document, syntax.Extent)));
