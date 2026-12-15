@@ -441,6 +441,18 @@ uses the active PowerShell runtime.
 
 ## Basic functions with ordinary named commands
 
+Strict binary modules can now emit basic functions that only need success
+output, local statement error handling or loop cancellation. A valid bound
+`-ErrorAction` controls advanced functions. Basic functions keep the inherited
+preference for local statement errors.
+
+The exported command is a binary cmdlet. PowerShell validates common parameters
+before invoking it. For example, a basic source function may ignore
+`-ErrorAction notAPreference`, but a binary cmdlet rejects that value during
+binding. Callers that rely on loose common parameter arguments need a native
+function surface. This restriction also applies to previously supported basic
+functions exported as binary cmdlets.
+
 The shared selector now chooses native Hybrid function binding when a basic function contains an ordinary single named-command pipeline. This preserves loose common-parameter-looking arguments and module command lookup while allowing the surrounding function to emit. The SDK still executes the command. Unchanged Set-TimeSynchronization matches offline configuration, provider failures and metadata on both Windows hosts; refusing global and in-memory module providers prevent real registry/service changes. Synthetic mixed and transitive command workflows retain the same public binding behavior.
 
 The basic command-host checkpoint reached **523/565 emitted, 42 retained**, with no losses. Strict keeps the unqualified basic surface closed. Dynamic invocation, unsupported lifecycle/type/storage shapes and runtime-free command adapters retain their separate gates. See the [comparison](../Benchmarks/PowerShellCompilation/Corpus/m29a-basic-command-host-comparison.net10.json) and assessment for exact evidence and qualification limits.

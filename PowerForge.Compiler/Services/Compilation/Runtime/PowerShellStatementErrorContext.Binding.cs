@@ -90,9 +90,10 @@ namespace PowerForge.Generated.Runtime
                 }
             }
 
-            internal void CompleteInvocationBinding()
+            internal void CompleteInvocationBinding(bool bindCommonParameters)
             {
                 CaptureBoundParameters();
+                if (!bindCommonParameters) return;
                 var variables = (IDictionary<string, PSVariable>)Contract.GetRequired(Contract.ScopeVariables, Scope);
                 // Native functions apply their bound common preferences after argument conversion.
                 // Unbound preferences retain any mutations made by a conversion callback.

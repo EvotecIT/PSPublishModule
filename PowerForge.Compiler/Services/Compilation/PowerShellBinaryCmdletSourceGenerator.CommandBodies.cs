@@ -155,7 +155,8 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
         var requiresModuleState = PowerShellModuleSessionStatePolicy.RequiresState(cmdlet.Method);
         if (requiresModuleState)
         {
-            builder.AppendLine("        using (global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext.EnterModule(this))");
+            var commonParameters = cmdlet.Method.IsAdvancedFunction ? "true" : "false";
+            builder.AppendLine($"        using (global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext.EnterModule(this, {commonParameters}))");
             builder.AppendLine("        {");
         }
         if (hasPipelineBinding && !cmdlet.Method.RequiresPowerShellStatementErrors)
