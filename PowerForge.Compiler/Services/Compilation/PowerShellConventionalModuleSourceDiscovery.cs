@@ -533,7 +533,7 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
                  Expression: ArrayExpressionAst { SubExpression.Statements.Count: 1 } array
              } && ReferenceEquals(array.SubExpression.Statements[0], pipeline));
 
-    private static IEnumerable<CommandAst> GetPipelineDotSourceLoaders(CommandAst producer, ScriptBlockAst root)
+    private static IEnumerable<CommandAst> GetPipelineDotSourceLoaders(CommandAst producer, ScriptBlockAst root, bool declarationsOnly = false)
     {
         if (producer.Parent is not PipelineAst { PipelineElements.Count: 2 } pipeline ||
             !ReferenceEquals(pipeline.Parent, root.EndBlock) ||
@@ -541,15 +541,18 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
             !string.Equals(producer.GetCommandName(), "Get-ChildItem", StringComparison.OrdinalIgnoreCase) ||
             pipeline.PipelineElements[1] is not CommandAst consumer ||
             !string.Equals(consumer.GetCommandName(), "ForEach-Object", StringComparison.OrdinalIgnoreCase) ||
-            HasUnsafePrecedingModuleAction(root, pipeline) ||
-            consumer.CommandElements.Count != 3 ||
-            consumer.CommandElements[1] is not CommandParameterAst parameter ||
-            !parameter.ParameterName.Equals("Process", StringComparison.OrdinalIgnoreCase) ||
-            consumer.CommandElements[2] is not ScriptBlockExpressionAst block ||
+            !declarationsOnly && HasUnsafePrecedingModuleAction(root, pipeline) ||
+            !(declarationsOnly && consumer.CommandElements.Count == 2 ||
+              consumer.CommandElements.Count == 3 &&
+              consumer.CommandElements[1] is CommandParameterAst { Argument: null } parameter &&
+              parameter.ParameterName.Equals("Process", StringComparison.OrdinalIgnoreCase)) ||
+            consumer.CommandElements[consumer.CommandElements.Count - 1] is not ScriptBlockExpressionAst block ||
             block.ScriptBlock.EndBlock is not { } endBlock)
             yield break;
 
         var statements = endBlock.Statements;
+        if (declarationsOnly && (!IsPlainBody(block.ScriptBlock) || statements.Count != 1))
+            yield break;
         if (statements.Count is < 1 or > 2 ||
             statements.Count == 2 && !IsLoaderVerboseStatement(statements[0]) ||
             statements[statements.Count - 1] is not PipelineAst { PipelineElements.Count: 1 } dotPipeline ||
