@@ -514,6 +514,7 @@ public sealed partial class PowerShellTypedCompilationTranspiler
         method.ConditionalDeclarationOffset = source.ConditionalDeclarationOffset;
         method.NativeFunctionBinding = emitted.NativeFunctionBinding;
         method.UsesMessageWriters = emitted.UsesMessageWriters;
+        method.UsesStrictTruth = emitted.UsesStrictTruth;
         if (emitted.NativeFunctionBinding is { } native && (native.HasBegin || native.HasProcess || native.HasClean))
         {
             method.Lifecycle = PowerShellNativeLifecycleContract.Create(native, source.Unit.Parameters, emitted.CommandBinding);
@@ -843,6 +844,7 @@ internal sealed class PowerShellCSharpMethodEmission
     internal int HostedRegionSiteCount { get; }
     internal bool SupportsBasicCommandQuerySurface { get; }
     internal bool SupportsBasicSuccessSurface { get; }
+    internal bool UsesStrictTruth { get; set; }
     internal string[] ModuleStateVariableNames { get; }
     internal int ModuleStateReadSiteCount { get; }
     internal string[] WrittenModuleStateVariableNames { get; }

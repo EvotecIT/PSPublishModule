@@ -276,6 +276,7 @@ public sealed class PowerShellCompiledMethod
     public bool RequiresPowerShellStreams { get; }
 
     internal bool UsesMessageWriters { get; set; } = true;
+    internal bool UsesStrictTruth { get; set; }
 
     /// <summary>Whether the generated method expects a cooperative provider cancellation token.</summary>
     public bool RequiresProviderCancellation { get; }

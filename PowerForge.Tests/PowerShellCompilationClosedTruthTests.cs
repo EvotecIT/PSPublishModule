@@ -38,6 +38,24 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 
     [Fact]
     [Trait("Category", "PowerShellCompilerGate")]
+    public void ClosedTruth_LibraryShipsAndExecutesTruthConversion()
+    {
+        using var fixture = ArtifactFixture.Create(
+            "function Test-Value { param([string] $Value) if ($Value) { return $true }; return $false }");
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
+            fixture.ScriptPath, fixture.OutputPath, "ClosedTruthLibrary", PowerShellCompilationArtifactKind.Library,
+            PowerShellCompilationMode.Strict, allowUnreviewedDependencyResolution: true));
+        Assert.True(result.Succeeded, result.Error + result.BuildOutput);
+        Assert.False(result.Manifest!.RequiresPowerShellRuntime);
+        var assembly = System.Reflection.Assembly.Load(File.ReadAllBytes(result.ArtifactPath!));
+        var test = Assert.Single(assembly.GetExportedTypes().SelectMany(type => type.GetMethods()),
+            method => method.IsStatic && method.ReturnType == typeof(bool) && method.GetParameters().Length == 1);
+        Assert.Equal(false, test.Invoke(null, new object?[] { null }));
+        Assert.Equal(true, test.Invoke(null, new object?[] { "0" }));
+    }
+
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
     public void ClosedTruth_ExecutableMatchesPowerShellForStringConditions()
     {
         using var fixture = ArtifactFixture.Create("""

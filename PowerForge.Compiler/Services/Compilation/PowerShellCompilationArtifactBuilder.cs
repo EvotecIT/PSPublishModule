@@ -291,6 +291,8 @@ public sealed partial class PowerShellCompilationArtifactBuilder
                     throw new InvalidOperationException("Strict DLL compilation rejected a top-level script unit because DLL emitters currently produce typed functions only.");
                 WriteCompiledPowerShellSource(Path.Combine(workspace, "CompiledPowerShell.cs"), typed.SourceCode,
                     spec.SourcePath, sourceRoot, compilationSourcePaths);
+                if (typed.Methods.Any(static method => method.UsesStrictTruth))
+                    WriteExecutableRuntimeSource(workspace, nameof(Generated.Runtime.PowerShellStrictTruth));
                 if (spec.Kind == PowerShellCompilationArtifactKind.BinaryModule && !aliasInitializer)
                 {
                     WriteBinaryHostRuntime(workspace, typed);
