@@ -509,9 +509,10 @@ internal static partial class PowerShellOperatorSemanticBinder
             return true;
         if (range.Parent is not CommandExpressionAst { Parent: AssignmentStatementAst
                 { Operator: TokenKind.Equals, Left: VariableExpressionAst variable, Parent: NamedBlockAst block } } ||
-            !variable.VariablePath.IsUnqualified) return false;
-        return block.FindAll(node => node is VariableExpressionAst other && !ReferenceEquals(other, variable) &&
-            other.VariablePath.UserPath.Equals(variable.VariablePath.UserPath, StringComparison.OrdinalIgnoreCase),
+            !variable.VariablePath.IsUnqualified || block.Parent is not ScriptBlockAst body) return false;
+        // All named blocks of a function share one invocation scope.
+        return body.FindAll(node => node is VariableExpressionAst other && !ReferenceEquals(other, variable) &&
+            other.VariablePath.UserPath.Split(':').Last().Equals(variable.VariablePath.UserPath, StringComparison.OrdinalIgnoreCase),
             searchNestedScriptBlocks: true).All(Consumed);
     }
 
