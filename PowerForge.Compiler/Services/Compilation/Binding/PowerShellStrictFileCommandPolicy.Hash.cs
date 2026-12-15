@@ -11,6 +11,22 @@ internal static partial class PowerShellStrictFileCommandPolicy
             ["Hash"] = new(typeof(string), PowerShellTypeFactProvenance.Inferred, "Uppercase hexadecimal digest.")
         }, PowerShellDictionaryValueKind.ClosedRecord);
 
+    internal static bool TryGetExistenceTest(CommandAst command, ISet<string>? names, out ExpressionAst path, out bool directory)
+    {
+        directory = false;
+        if (!TryGetPathAndOption(command, names, false, out path, out var literal, out var option, existence: true) ||
+            path is not StringConstantExpressionAst text || string.IsNullOrWhiteSpace(text.Value) ||
+            text.Value.IndexOf('\0') >= 0 || text.Value.EndsWith("::", StringComparison.Ordinal) ||
+            !literal && text.Value.IndexOfAny(new[] { '*', '?', '[', '`' }) >= 0)
+            return false;
+        // A drive name may resolve to a session-defined provider. Require an
+        // explicit filesystem provider or a relative path without a drive.
+        if (text.Value.IndexOf(':') >= 0 && !PowerShellCommandIslandPolicy.IsSafeHostedProviderPath(text))
+            return false;
+        directory = option == "CONTAINER";
+        return true;
+    }
+
     internal static bool TryGetLeafTest(CommandAst command, ISet<string>? names, out ExpressionAst path, out bool literal)
     {
         if (!TryGetPathAndOption(command, names, false, out path, out literal, out _)) return false;
@@ -101,7 +117,7 @@ internal static partial class PowerShellStrictFileCommandPolicy
     }
 
     private static bool TryGetPathAndOption(CommandAst command, ISet<string>? names, bool hash,
-        out ExpressionAst path, out bool literal, out string option)
+        out ExpressionAst path, out bool literal, out string option, bool existence = false)
     {
         path = null!;
         literal = false;
@@ -118,7 +134,8 @@ internal static partial class PowerShellStrictFileCommandPolicy
                 {
                     if (option.Length != 0 || elements[i] is not StringConstantExpressionAst value) return false;
                     option = value.Value.ToUpperInvariant();
-                    if (hash ? option is not ("SHA256" or "SHA384" or "SHA512") : option != "LEAF") return false;
+                    if (hash ? option is not ("SHA256" or "SHA384" or "SHA512") :
+                        existence ? option is not ("ANY" or "CONTAINER") : option != "LEAF") return false;
                     continue;
                 }
                 literal = parameter.ParameterName.Equals("LiteralPath", StringComparison.OrdinalIgnoreCase);
@@ -133,6 +150,6 @@ internal static partial class PowerShellStrictFileCommandPolicy
             path = (ExpressionAst)elements[i];
         }
         if (hash && option.Length == 0) option = "SHA256";
-        return path is not null && option.Length > 0;
+        return path is not null && (existence || option.Length > 0);
     }
 }

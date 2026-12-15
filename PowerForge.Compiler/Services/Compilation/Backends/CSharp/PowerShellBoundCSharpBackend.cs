@@ -83,7 +83,11 @@ internal sealed partial class PowerShellBoundCSharpBackend
                 return;
             case PowerShellLoweredLocalDeclarationStatement declaration:
                 builder.Append(prefix).Append(PowerShellCSharpSymbolRenderer.TypeName(declaration.ClrType)).Append(' ')
-                    .Append(PowerShellCSharpSymbolRenderer.Identifier(declaration.Symbol.Name)).AppendLine(" = default!;");
+                    .Append(PowerShellCSharpSymbolRenderer.Identifier(declaration.Symbol.Name));
+                if (_sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true })
+                    builder.Append(" = __statementErrors.ReadRecordLocal<").Append(PowerShellCSharpSymbolRenderer.TypeName(declaration.ClrType))
+                        .Append(">(").Append(PowerShellCSharpLiteral.QuoteString(declaration.Symbol.Name)).AppendLine(");");
+                else builder.AppendLine(" = default!;");
                 return;
             case PowerShellLoweredAssignmentStatement assignment:
                 builder.Append(prefix);
@@ -95,6 +99,11 @@ internal sealed partial class PowerShellBoundCSharpBackend
                     assignment.Value,
                     assignment.NormalizeNullString,
                     assignment.IntegralSemantics, assignment.PreserveStatementErrors)).AppendLine(";");
+                if (_sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true } &&
+                    assignment.Target.Kind == PowerShellSymbolKind.Local)
+                    builder.Append(prefix).Append("__statementErrors.RecordLocals![")
+                        .Append(PowerShellCSharpLiteral.QuoteString(assignment.Target.Name)).Append("] = ")
+                        .Append(PowerShellCSharpSymbolRenderer.Identifier(assignment.Target.Name)).AppendLine(";");
                 return;
             case PowerShellLoweredModuleVariableAssignmentStatement assignment:
                 builder.Append(prefix).Append("__writePowerShellModuleVariable(")

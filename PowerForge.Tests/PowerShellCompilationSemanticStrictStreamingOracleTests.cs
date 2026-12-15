@@ -16,6 +16,15 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
     }
 
     [PinnedSemanticHostFact]
+    public void StrictPathExistenceMatchesBothPinnedHosts()
+    {
+        CompareStrictStreamingCases(
+            ("Directory", "Test-Path -LiteralPath '.' -PathType Container"),
+            ("Either", "Test-Path '.'"),
+            ("Missing", "Test-Path -Path 'missing-proof-5e1e2aa5' -PathType Any"));
+    }
+
+    [PinnedSemanticHostFact]
     public void StrictRangeSourcesMatchBothPinnedHosts()
     {
         CompareStrictStreamingCases(

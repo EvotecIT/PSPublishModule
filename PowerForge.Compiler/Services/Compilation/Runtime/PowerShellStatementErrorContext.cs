@@ -11,6 +11,13 @@ namespace PowerForge.Generated.Runtime
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public sealed partial class PowerShellStatementErrorContext : IDisposable
     {
+        // The cmdlet instance owns record state. A failed assignment leaves
+        // the last completed write visible to the next statement.
+        internal System.Collections.Generic.Dictionary<string, object?>? RecordLocals { get; set; }
+
+        internal T ReadRecordLocal<T>(string key)
+            => RecordLocals != null && RecordLocals.TryGetValue(key, out var value) ? (T)value! : default!;
+
         private readonly NativeContract _contract;
         private object? _preferenceTuple;
         private readonly object _context;

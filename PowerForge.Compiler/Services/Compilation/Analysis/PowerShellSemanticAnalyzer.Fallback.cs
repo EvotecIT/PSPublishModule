@@ -97,6 +97,10 @@ internal sealed partial class PowerShellSemanticAnalyzer
                         "control.return.fallthrough",
                         $"Typed non-void unit '{function.Symbol.Name}' must end with an explicit return statement on every reachable path."));
                 }
+                if (GetCallees(function, lookup).Any(static target => target.Scope.ProcessRecord))
+                    return function.WithAnalysis(disposition: new PowerShellExecutionDisposition(
+                        PowerShellExecutionDispositionKind.Fallback, "call.process-record.command-identity",
+                        "A process block requires its own cmdlet invocation and record binding."));
                 var shouldProcessTarget = GetCallees(function, lookup).FirstOrDefault(ContainsShouldProcess);
                 var nativeBindingTarget = GetNativeBindingTargetRequiringClrCall(function, lookup);
                 if (nativeBindingTarget is not null)

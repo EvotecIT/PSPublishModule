@@ -239,6 +239,7 @@ internal sealed partial class PowerShellCommandSemanticRegistry
             ModuleNames = new[] { "Microsoft.PowerShell.Management" },
             Parameters = new[]
             {
+                new PowerShellCompilationCommandParameterContract { Name = "Path", Position = 0 },
                 new PowerShellCompilationCommandParameterContract { Name = "LiteralPath", Aliases = new[] { "PSPath" }, Position = -1 },
                 new PowerShellCompilationCommandParameterContract { Name = "PathType", Position = -1 },
                 new PowerShellCompilationCommandParameterContract { Name = "IsValid", Position = -1 },

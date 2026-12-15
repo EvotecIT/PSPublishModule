@@ -63,6 +63,38 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Contains("value-2", run.StandardOutput);
     }
 
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void StrictAliasModule_ManifestExportsCompatibilityAliasWithoutScriptFallback()
+    {
+        using var fixture = ArtifactFixture.Create("Set-Alias -Name Show-Example -Value Write-Output -ErrorAction Ignore", ".psm1");
+        var source = WriteAliasManifest(fixture.ScriptPath, "'Show-Example'");
+        var compiler = new PowerShellCompiler();
+        var request = new PowerShellCompilationRequest(source)
+        {
+            Mode = PowerShellCompilationMode.Strict, OutputDirectory = fixture.OutputPath, TargetFramework = "net10.0"
+        };
+        var check = compiler.Check(request);
+        Assert.True(check.CanProceed);
+        var result = compiler.BuildReviewed(compiler.Prepare(request), check.ProposedReview!);
+        Assert.True(result.Succeeded, result.Error + result.BuildOutput);
+        Assert.False(result.Manifest!.UsesPowerShellRuntimeFallback);
+        Assert.Empty(Directory.GetFiles(fixture.OutputPath, "*.psm1", SearchOption.AllDirectories));
+        var run = RunProcess(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh",
+            "-NoProfile", "-NonInteractive", "-Command", $$"""
+            $ErrorActionPreference='Stop'
+            foreach ($path in '{{source.Replace("'", "''")}}','{{result.ArtifactPath!.Replace("'", "''")}}') {
+                $module = Import-Module $path -PassThru
+                if ((Get-Alias Show-Example).Definition -ne 'Write-Output') { throw 'definition' }
+                Show-Example 'loaded'
+                Remove-Module $module
+                if (Get-Alias Show-Example -ErrorAction Ignore) { throw 'leaked' }
+            }
+            """);
+        Assert.True(run.ExitCode == 0, run.StandardError);
+        Assert.Equal(new[] { "loaded", "loaded" }, run.StandardOutput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
+    }
+
     [Theory]
     [InlineData("Set-Alias -Name Show-Example -Value $command")]
     [InlineData("Set-Alias -Name Show-Example -Value Write-Output")]

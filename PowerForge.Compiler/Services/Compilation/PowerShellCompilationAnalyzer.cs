@@ -230,7 +230,8 @@ public sealed partial class PowerShellCompilationAnalyzer
 
         AnalyzeUnsupportedNamedBlock(root.DynamicParamBlock, "dynamicparam", root, file, diagnostics, localVariables, targetFramework, unitCapabilities, localFunctionNames, reportLifecycleDiagnostic: true);
         AnalyzeUnsupportedNamedBlock(root.BeginBlock, "begin", root, file, diagnostics, localVariables, targetFramework, unitCapabilities, localFunctionNames, reportLifecycleDiagnostic: !runtimeFreeLifecycle);
-        AnalyzeUnsupportedNamedBlock(root.ProcessBlock, "process", root, file, diagnostics, localVariables, targetFramework, unitCapabilities, localFunctionNames, reportLifecycleDiagnostic: !runtimeFreeLifecycle);
+        AnalyzeUnsupportedNamedBlock(root.ProcessBlock, "process", root, file, diagnostics, localVariables, targetFramework, unitCapabilities, localFunctionNames,
+            reportLifecycleDiagnostic: !runtimeFreeLifecycle && !PowerShellBinaryProcessPolicy.CanBind(root, capabilities));
         AnalyzeUnsupportedNamedBlock(GetNamedBlock(root, "CleanBlock"), "clean", root, file, diagnostics, localVariables, targetFramework, unitCapabilities, localFunctionNames,
             reportLifecycleDiagnostic: !runtimeFreeLifecycle || _semanticProfileId != PowerShellCompilationSemanticOracleCatalog.PowerShell76ProfileId);
 
@@ -332,6 +333,7 @@ public sealed partial class PowerShellCompilationAnalyzer
                          PowerShellStrictFilePipelinePolicy.IsChildQuery(command, semanticResolution) ||
                          PowerShellStrictRecordPolicy.TryDescribe(command, localFunctionNames ?? Enumerable.Empty<string>(), out _) ||
                          PowerShellStrictCsvPolicy.TryGetRead(command, localFunctionNames, out _, out _, out _) ||
+                         PowerShellStrictFileCommandPolicy.TryGetExistenceTest(command, localFunctionNames, out _, out _) ||
                          PowerShellStrictFileCommandPolicy.TryGetLeafTest(command, localFunctionNames, out _, out _) ||
                          PowerShellStrictFileCommandPolicy.TryGetFileHash(command, localFunctionNames, out _, out _, out _) ||
                          PowerShellStrictFileCommandPolicy.TryGetRawContent(command, localFunctionNames, out _) ||

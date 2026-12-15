@@ -513,6 +513,8 @@ public sealed partial class PowerShellTypedCompilationTranspiler
         method.NestedBodies = emitted.NestedBodies;
         method.ConditionalDeclarationOffset = source.ConditionalDeclarationOffset;
         method.NativeFunctionBinding = emitted.NativeFunctionBinding;
+        method.UsesProcessRecord = emitted.NativeFunctionBinding is null &&
+            PowerShellBinaryProcessPolicy.CanBind(source.Function.Body, PowerShellCompilationCapabilities.BinaryModule);
         method.UsesMessageWriters = emitted.UsesMessageWriters;
         method.UsesStrictTruth = emitted.UsesStrictTruth;
         if (emitted.NativeFunctionBinding is { } native && (native.HasBegin || native.HasProcess || native.HasClean))

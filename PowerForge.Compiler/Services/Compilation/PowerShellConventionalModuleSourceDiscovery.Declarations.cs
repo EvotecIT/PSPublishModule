@@ -50,22 +50,31 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
     {
         var root = document.SyntaxRoot;
         if (!document.Path.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) || document.Errors.Length != 0 ||
-            !IsPlainBody(root) || root.EndBlock!.Statements.Count < 2 ||
-            root.EndBlock.Statements.Last() is not PipelineAst { PipelineElements.Count: 1 } last ||
-            last.PipelineElements[0] is not CommandAst { CommandElements.Count: 3, InvocationOperator: TokenKind.Unknown } export ||
-            !string.Equals(export.GetCommandName(), "Export-ModuleMember", StringComparison.OrdinalIgnoreCase) ||
-            export.CommandElements[1] is not CommandParameterAst { Argument: null } parameter ||
-            !parameter.ParameterName.Equals("Function", StringComparison.OrdinalIgnoreCase) ||
+            !IsPlainBody(root) || root.EndBlock!.Statements.Count == 0 ||
             root.Find(node => node is RedirectionAst ||
                 node is PipelineAst pipeline && pipeline.GetType().GetProperty("Background")?.GetValue(pipeline) is true, true) is not null)
             return null;
         var lists = root.EndBlock.Statements[0] is AssignmentStatementAst;
-        var contract = PowerShellModuleExportContract.TryRead(root);
-        if (!(lists && contract is { HasRuntimeControlledExports: true } && IsPublicFileExport(export)) &&
-            (contract is not
-                { HasRuntimeControlledExports: false, Commands.Length: 1, Functions.Length: > 0, HasWildcardFunctions: false } exports ||
-            !ReferenceEquals(exports.Commands[0], export)))
-            return null;
+        // A literal dot-source list has no export side effects. Leave its default
+        // exports to the ordinary manifest intersection after proving every file.
+        var directOnly = root.EndBlock.Statements.All(statement =>
+            statement is PipelineAst { PipelineElements.Count: 1 } pipeline &&
+            pipeline.PipelineElements[0] is CommandAst { InvocationOperator: TokenKind.Dot, CommandElements.Count: 1 });
+        if (!directOnly)
+        {
+            if (root.EndBlock.Statements.Count < 2 ||
+                root.EndBlock.Statements.Last() is not PipelineAst { PipelineElements.Count: 1 } last ||
+                last.PipelineElements[0] is not CommandAst { CommandElements.Count: 3, InvocationOperator: TokenKind.Unknown } export ||
+                !string.Equals(export.GetCommandName(), "Export-ModuleMember", StringComparison.OrdinalIgnoreCase) ||
+                export.CommandElements[1] is not CommandParameterAst { Argument: null } parameter ||
+                !parameter.ParameterName.Equals("Function", StringComparison.OrdinalIgnoreCase)) return null;
+            var contract = PowerShellModuleExportContract.TryRead(root);
+            if (!(lists && contract is { HasRuntimeControlledExports: true } && IsPublicFileExport(export)) &&
+                (contract is not
+                    { HasRuntimeControlledExports: false, Commands.Length: 1, Functions.Length: > 0, HasWildcardFunctions: false } exports ||
+                !ReferenceEquals(exports.Commands[0], export)))
+                return null;
+        }
 
         var folder = Path.GetDirectoryName(document.Path)!;
         if (WildcardPattern.ContainsWildcardCharacters(folder)) return null;
@@ -73,7 +82,7 @@ internal static partial class PowerShellConventionalModuleSourceDiscovery
         var directories = new List<string>();
         var loaders = new List<PowerShellConventionalLoaderIdentity>();
         if (lists) return DiscoverListDeclarations(document, folder);
-        foreach (var statement in root.EndBlock.Statements.Take(root.EndBlock.Statements.Count - 1))
+        foreach (var statement in root.EndBlock.Statements.Take(root.EndBlock.Statements.Count - (directOnly ? 0 : 1)))
         {
             if (statement is PipelineAst { PipelineElements.Count: 1 } single &&
                 single.PipelineElements[0] is CommandAst { InvocationOperator: TokenKind.Dot, CommandElements.Count: 1 } direct &&

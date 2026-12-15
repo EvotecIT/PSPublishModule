@@ -52,7 +52,10 @@ internal static class PowerShellParameterSemanticValidator
             if (capabilities.HasFlag(PowerShellCompilationCapability.PipelineParameterBinding) &&
                 capabilities.HasFlag(PowerShellCompilationCapability.PowerShellHostTypes) &&
                 !capabilities.HasFlag(PowerShellCompilationCapability.ClrPipelineCollectionBinding) &&
-                PowerShellNativeStringPipelineBindingPolicy.RequiresScriptBinding(contract))
+                PowerShellNativeStringPipelineBindingPolicy.RequiresScriptBinding(contract) &&
+                !(parameters.Count == 1 && parameter.DefaultValue is null && contract.Bindings.Count() == 1 &&
+                  contract.Bindings.Single() is { Mandatory: true, ValueFromPipeline: true, ValueFromPipelineByPropertyName: false } &&
+                  PowerShellBinaryProcessPolicy.CanBind(function.Body, capabilities)))
             {
                 diagnostics.Add(new PowerShellSemanticDiagnostic(
                     PowerShellNativeStringPipelineBindingPolicy.DiagnosticCode,

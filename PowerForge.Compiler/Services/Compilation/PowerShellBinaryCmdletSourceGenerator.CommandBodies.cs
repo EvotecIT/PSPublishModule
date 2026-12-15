@@ -43,6 +43,8 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
         builder.AppendLine("{");
         builder.AppendLine("    // Reserved storage for the authored CLR command name; finalized before artifact hashing and signing.");
         builder.AppendLine("    private const string " + GetCommandIdentityStorage(cmdlet.Method) + " = " + PowerShellCSharpLiteral.QuoteString(cmdlet.Method.SourceName) + ";");
+        if (cmdlet.Method.UsesProcessRecord && cmdlet.Method.RequiresPowerShellStatementErrors)
+            builder.AppendLine("    private readonly global::System.Collections.Generic.Dictionary<string, object?> __recordLocals = new();");
         if (requiresProviderCancellation)
             AppendProviderCancellationMembers(builder);
         for (var index = 0; index < cmdlet.Method.Parameters.Length; index++)
@@ -147,7 +149,7 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
             builder.AppendLine("    protected override void BeginProcessing()");
             builder.AppendLine("        => global::PowerForge.Generated.Runtime.PowerShellCommandVariableScope.PrepareInputBinding(this);");
         }
-        var lifecycleMethod = hasPipelineBinding
+        var lifecycleMethod = hasPipelineBinding && !cmdlet.Method.UsesProcessRecord
             ? "EndProcessing"
             : "ProcessRecord";
         builder.AppendLine($"    protected override void {lifecycleMethod}()");
@@ -168,6 +170,8 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
             arguments = arguments.Append("__statementErrors");
             builder.AppendLine("        var __statementErrors = new global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext(this, " +
                 PowerShellCSharpLiteral.QuoteString(cmdlet.Method.SourceName) + ", " + (cmdlet.Method.IsAdvancedFunction ? "true" : "false") + ");");
+            if (cmdlet.Method.UsesProcessRecord)
+                builder.AppendLine("        __statementErrors.RecordLocals = __recordLocals;");
             builder.AppendLine("        try");
             builder.AppendLine("        {");
             builder.AppendLine("        try");

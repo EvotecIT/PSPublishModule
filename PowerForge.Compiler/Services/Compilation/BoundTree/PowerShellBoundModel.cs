@@ -519,13 +519,15 @@ internal sealed class PowerShellBoundLocal
 
 internal sealed class PowerShellLexicalScope
 {
-    internal PowerShellLexicalScope(PowerShellSymbolId owner, PowerShellSymbolId[] symbols)
+    internal PowerShellLexicalScope(PowerShellSymbolId owner, PowerShellSymbolId[] symbols, bool processRecord = false)
     {
+        ProcessRecord = processRecord;
         Owner = owner;
         Symbols = symbols ?? Array.Empty<PowerShellSymbolId>();
     }
 
     internal PowerShellSymbolId Owner { get; }
+    internal bool ProcessRecord { get; }
     internal PowerShellImmutableArray<PowerShellSymbolId> Symbols { get; }
 }
 

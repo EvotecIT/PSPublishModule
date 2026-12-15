@@ -164,7 +164,9 @@ internal sealed partial class PowerShellSemanticBinder
                 functions[function.Name].PipelineLifecycleStreamsOutput,
                 functionDiagnosticStart,
                 outputTypeContract.Declarations);
-        var authoredStatements = function.Body.EndBlock?.Statements.ToArray() ?? Array.Empty<StatementAst>();
+        var clause = PowerShellBinaryProcessPolicy.CanBind(function.Body, capabilities)
+            ? function.Body.ProcessBlock : function.Body.EndBlock;
+        var authoredStatements = clause?.Statements.ToArray() ?? Array.Empty<StatementAst>();
         var localFunctionNames = functions.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var runtimeTailStart = nativeFunctionBinding is null && capabilities.HasFlag(PowerShellCompilationCapability.PowerShellStreams)
             ? PowerShellCommandIslandPolicy.FindRuntimeTailStart(authoredStatements, function.Body, localFunctionNames, capabilities, _commandResolver)
@@ -274,6 +276,11 @@ internal sealed partial class PowerShellSemanticBinder
         var refinedTypes = symbols.Values.Concat(replacedLocals).ToDictionary(static binding => binding.Symbol.StableKey, static binding => binding.Type, StringComparer.Ordinal);
         locals = locals.Select(local => new PowerShellBoundLocal(local.Symbol, refinedTypes[local.Symbol.StableKey]))
             .Concat(pipelineLocals).ToArray();
+        // A failed first assignment leaves an unset variable. CLR value defaults
+        // would expose a fabricated zero or false to subsequent statements.
+        if (clause is not null && clause == function.Body.ProcessBlock &&
+            locals.Any(static local => local.Type.ClrType is not { IsValueType: false }))
+            return null;
         // A fully bound body may still need its authored PowerShell header after cmdlet shaping.
         // Keep the ordinary terminal-region candidate so that final shaping can retain that header
         // while delegating the proven body through the same region ABI.
@@ -364,7 +371,7 @@ internal sealed partial class PowerShellSemanticBinder
             functionSymbol,
             parameters,
             locals,
-            new PowerShellLexicalScope(functionSymbol, scopeSymbols),
+            new PowerShellLexicalScope(functionSymbol, scopeSymbols, clause is not null && clause == function.Body.ProcessBlock),
             PowerShellCommentHelpBinder.Bind(function, functionSymbol),
             PowerShellAdvancedFunctionPolicy.GetAliases(function),
             PowerShellAdvancedFunctionPolicy.GetBodyBinding(function.Body),

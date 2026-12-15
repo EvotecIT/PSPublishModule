@@ -6,6 +6,12 @@ namespace PowerForge.Generated.Runtime;
 /// <summary>Enumerates the filesystem records used by a typed recursive pipeline.</summary>
 internal static class PowerShellStrictFileSystemReader
 {
+    internal static bool TestExists(string path, bool directoryOnly)
+    {
+        var fullPath = GetFullPath(path);
+        return Directory.Exists(fullPath) || !directoryOnly && File.Exists(fullPath);
+    }
+
     internal static bool TestLeaf(string path, bool literal)
         => !string.IsNullOrWhiteSpace(path) && ResolveHashInputs(path, literal, leavesOnly: true, Console.Error).Any();
 
