@@ -29,6 +29,7 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
 
     internal static bool RequiresUtilExtension(PowerForgeInstallerDefinition definition)
         => definition.Components.OfType<PowerForgeInstallerUrlShortcutComponent>().Any() ||
+           definition.Components.OfType<PowerForgeInstallerEnvironmentVariableComponent>().Any(variable => HasValue(variable.ValueProperty)) ||
            definition.Components.OfType<PowerForgeInstallerFolderComponent>().Any(folder => folder.Permissions.Count > 0) ||
            definition.Components.OfType<PowerForgeInstallerServiceComponent>()
                .Any(service => HasStartProperty(service) || (service.ScriptInstall is null && service.Recovery is not null));
@@ -152,18 +153,33 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
         AddQuietExec(elements, sequence, writeId, "reg.exe",
             "add " + value + " /t REG_SZ /d \"[" + property + "]\" /f /reg:64",
             "NOT REMOVE=\"ALL\" AND " + property, "After", "WriteRegistryValues", hideTarget: true);
-        AddQuietExec(elements, sequence, prefix + ".WriteRollback", "reg.exe", "delete " + value + " /f /reg:64",
-            "NOT REMOVE=\"ALL\" AND " + property + " AND NOT " + existing, "Before", writeId,
-            execute: "rollback", ignoreFailure: true);
+        // Each change has a rollback inverse: delete a variable that did not exist, or put back the previous value.
+        // A raw registry search returns a plain string unchanged but prefixes '#' to an expandable string or to a
+        // string that starts with '#', so only plain values without a quote or trailing backslash can be put back.
+        var restorable = " AND " + existing + " AND NOT " + existing + " << \"#\" AND NOT " + existing + " >< " + QuotePropertyName +
+            " AND NOT " + existing + " >> \"\\\"";
+        var delete = "delete " + value + " /f /reg:64";
+        var restore = "add " + value + " /t REG_SZ /d \"[" + existing + "]\" /f /reg:64";
+        var writeCondition = "NOT REMOVE=\"ALL\" AND " + property;
+        AddQuietExec(elements, sequence, prefix + ".WriteRollback", "reg.exe", delete,
+            writeCondition + " AND NOT " + existing, "Before", writeId, execute: "rollback", ignoreFailure: true);
+        AddQuietExec(elements, sequence, prefix + ".WriteRestore", "reg.exe", restore,
+            writeCondition + restorable, "Before", writeId, execute: "rollback", hideTarget: true, ignoreFailure: true);
         if (!variable.PreserveExistingValue)
         {
-            AddQuietExec(elements, sequence, prefix + ".Clear", "reg.exe", "delete " + value + " /f /reg:64",
-                "NOT REMOVE=\"ALL\" AND NOT " + property, "After", "WriteRegistryValues", ignoreFailure: true);
+            var clearId = prefix + ".Clear";
+            var clearCondition = "NOT REMOVE=\"ALL\" AND NOT " + property;
+            AddQuietExec(elements, sequence, clearId, "reg.exe", delete, clearCondition, "After", "WriteRegistryValues", ignoreFailure: true);
+            AddQuietExec(elements, sequence, prefix + ".ClearRestore", "reg.exe", restore,
+                clearCondition + restorable, "Before", clearId, execute: "rollback", hideTarget: true, ignoreFailure: true);
         }
 
         // A major upgrade removes the old product with UPGRADINGPRODUCTCODE set, so the variable survives it.
-        AddQuietExec(elements, sequence, prefix + ".Remove", "reg.exe", "delete " + value + " /f /reg:64",
-            "REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE", "After", "RemoveRegistryValues", ignoreFailure: true);
+        var removeId = prefix + ".Remove";
+        var removeCondition = "REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE";
+        AddQuietExec(elements, sequence, removeId, "reg.exe", delete, removeCondition, "After", "RemoveRegistryValues", ignoreFailure: true);
+        AddQuietExec(elements, sequence, prefix + ".RemoveRestore", "reg.exe", restore,
+            removeCondition + restorable, "Before", removeId, execute: "rollback", hideTarget: true, ignoreFailure: true);
     }
 
     private static string EmitAccountPreservation(

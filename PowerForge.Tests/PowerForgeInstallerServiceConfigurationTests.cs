@@ -143,6 +143,33 @@ public sealed class PowerForgeInstallerServiceConfigurationTests
         var guard = doc.Descendants(Wix + "Custom").Single(c => ((string)c.Attribute("Action")!).EndsWith(".Invalid", StringComparison.Ordinal));
         Assert.Equal("NOT REMOVE=\"ALL\" AND (API_KEY >< PfEnvQuote OR API_KEY >> \"\\\")", (string?)guard.Attribute("Condition"));
         Assert.Equal("\"", (string?)doc.Descendants(Wix + "Property").Single(p => (string?)p.Attribute("Id") == "PfEnvQuote").Attribute("Value"));
+
+        // Rollback puts back a plain previous value without logging it, and deletes a variable that did not exist.
+        var restore = doc.Descendants(Wix + "CustomAction").Single(c => ((string)c.Attribute("Id")!).EndsWith(".WriteRestore", StringComparison.Ordinal));
+        Assert.Equal("rollback", (string?)restore.Attribute("Execute"));
+        Assert.Equal("WixSilentExec", (string?)restore.Attribute("DllEntry"));
+        var existing = (string)doc.Descendants(Wix + "RegistrySearch").Single(r => (string?)r.Attribute("Name") == "POWERFORGE_PROOF_API_KEY").Parent!.Attribute("Id")!;
+        var restoreValue = doc.Descendants(Wix + "CustomAction").Single(c => (string?)c.Attribute("Property") == (string?)restore.Attribute("Id"));
+        Assert.Equal("\"[SystemFolder]reg.exe\" add " + key + " /t REG_SZ /d \"[" + existing + "]\" /f /reg:64", (string?)restoreValue.Attribute("Value"));
+        var restoreRun = doc.Descendants(Wix + "Custom").Single(c => (string?)c.Attribute("Action") == (string?)restore.Attribute("Id"));
+        Assert.Equal((string?)writeAction.Attribute("Id"), (string?)restoreRun.Attribute("Before"));
+        Assert.Contains("AND NOT " + existing + " << \"#\"", (string)restoreRun.Attribute("Condition")!, StringComparison.Ordinal);
+        Assert.Contains(doc.Descendants(Wix + "Custom"), c =>
+            ((string)c.Attribute("Action")!).EndsWith(".RemoveRestore", StringComparison.Ordinal) &&
+            ((string)c.Attribute("Condition")!).StartsWith("REMOVE=\"ALL\" AND NOT UPGRADINGPRODUCTCODE AND " + existing, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EmitProjectFile_IncludesUtilExtensionForEnvironmentVariableFromInput()
+    {
+        var definition = CreateServiceInstaller("App.exe");
+        definition.Components.RemoveAll(component => component is not PowerForgeInstallerEnvironmentVariableComponent);
+
+        var project = XDocument.Parse(new PowerForgeWixInstallerSourceEmitter().EmitProjectFile(
+            definition,
+            new PowerForgeWixInstallerProjectOptions { SourceFile = "Generated.wxs" }));
+
+        Assert.Contains(project.Descendants("PackageReference"), e => (string?)e.Attribute("Include") == "WixToolset.Util.wixext");
     }
 
     public static TheoryData<string, Action<PowerForgeInstallerDefinition>, string> UnsafeConfigurations => new()
