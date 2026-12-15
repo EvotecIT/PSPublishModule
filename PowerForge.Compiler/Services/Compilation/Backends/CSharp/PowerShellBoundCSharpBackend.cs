@@ -551,6 +551,15 @@ internal sealed partial class PowerShellBoundCSharpBackend
         return $"new global::System.Func<object?>(() => {{ var {dictionaryTemporary} = (global::System.Collections.IDictionary?)({receiver}); return {dictionaryTemporary} is null ? null : {dictionaryTemporary}.Contains({name}) ? {dictionaryTemporary}[{name}] : {fallback}; }})()";
     }
 
+    private static string EmitStaticCall(PowerShellLoweredClrInvocationExpression invocation, string arguments)
+    {
+        var call = $"{PowerShellCSharpSymbolRenderer.TypeName(invocation.DeclaringType)}.{invocation.MemberName}({arguments})";
+        // Generated string storage is unannotated. Preserve a missing element as
+        // null at runtime, including when it crosses a generated method boundary.
+        return invocation.DeclaringType == typeof(Generated.Runtime.PowerShellStrictString) &&
+               invocation.MemberName == nameof(Generated.Runtime.PowerShellStrictString.At) ? call + "!" : call;
+    }
+
     private string EmitClrInvocation(PowerShellLoweredClrInvocationExpression invocation)
     {
         if (invocation.PreserveStatementErrors) return EmitProtectedClrInvocation(invocation);
@@ -558,7 +567,7 @@ internal sealed partial class PowerShellBoundCSharpBackend
         if (invocation.InvocationKind == PowerShellClrInvocationKind.Constructor)
             return $"new {PowerShellCSharpSymbolRenderer.TypeName(invocation.DeclaringType)}({arguments})";
         if (invocation.InvocationKind == PowerShellClrInvocationKind.StaticMethod)
-            return $"{PowerShellCSharpSymbolRenderer.TypeName(invocation.DeclaringType)}.{invocation.MemberName}({arguments})";
+            return EmitStaticCall(invocation, arguments);
         if (invocation.Receiver is null) throw new InvalidOperationException("Instance CLR invocation has no lowered receiver.");
         var receiver = EmitExpression(invocation.Receiver);
         if (invocation.ReceiverBehavior == PowerShellClrReceiverBehavior.NormalizeNullString)

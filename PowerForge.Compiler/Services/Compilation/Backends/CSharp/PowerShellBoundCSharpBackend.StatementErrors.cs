@@ -161,7 +161,7 @@ internal sealed partial class PowerShellBoundCSharpBackend
         var operation = invocation.InvocationKind switch
         {
             PowerShellClrInvocationKind.Constructor => "new " + PowerShellCSharpSymbolRenderer.TypeName(invocation.DeclaringType) + "(" + arguments + ")",
-            PowerShellClrInvocationKind.StaticMethod => PowerShellCSharpSymbolRenderer.TypeName(invocation.DeclaringType) + "." + invocation.MemberName + "(" + arguments + ")",
+            PowerShellClrInvocationKind.StaticMethod => EmitStaticCall(invocation, arguments),
             _ => receiver + "." + invocation.MemberName + "(" + arguments + ")"
         };
         body.Append("try { ");
