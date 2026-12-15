@@ -184,6 +184,28 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
         }
     }
 
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void BinaryProcessRecord_RejectsStaticOverloadChoiceForRetainedVariables()
+    {
+        using var fixture = ArtifactFixture.Create("""
+            function ConvertTo-Flag {
+                [CmdletBinding()]
+                param([Parameter(ValueFromPipeline, Mandatory)][string]$Text)
+                process {
+                    $value = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Text))
+                    [Convert]::ToBoolean($value)
+                }
+            }
+            """, ".psm1");
+        var check = new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict, TargetFramework = "net10.0"
+        });
+        Assert.False(check.CanProceed);
+        Assert.Contains(check.Diagnostics, diagnostic => diagnostic.Message.Contains("retained process local", StringComparison.Ordinal));
+    }
+
     [Theory]
     [Trait("Category", "PowerShellCompilerGate")]
     [InlineData("[int[]]$Buffer = 7", "$Buffer[0]; [Array]::Clear($Buffer, 0, 1)")]

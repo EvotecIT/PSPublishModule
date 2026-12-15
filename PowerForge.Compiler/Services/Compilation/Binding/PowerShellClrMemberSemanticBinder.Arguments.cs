@@ -20,6 +20,18 @@ internal static partial class PowerShellClrMemberSemanticBinder
         var candidatesWithParameters = candidates
             .Select(candidate => new { Candidate = (MethodBase)candidate, Parameters = candidate.GetParameters() }).ToArray();
         var shapes = candidatesWithParameters.Where(match => match.Parameters.Length == arguments.Length).ToArray();
+        // A conversion callback can replace an untyped process local before
+        // a failing assignment. Its inferred type cannot select an overload.
+        if (capabilities == PowerShellCompilationCapabilities.BinaryModule &&
+            arguments.Any(static argument => argument is PowerShellBoundVariableExpression { Symbol.Kind: PowerShellSymbolKind.Local }) &&
+            argumentSyntax.Length != 0 && IsProcessArgument(argumentSyntax[0]) &&
+            candidatesWithParameters.Count(match => CouldAcceptArgumentCount(match.Parameters, arguments.Length) &&
+                !match.Parameters.Any(static parameter => IsStackOnly(parameter.ParameterType))) != 1)
+        {
+            diagnostics.Add(new PowerShellSemanticDiagnostic("PSB2623",
+                $"CLR invocation of {description} with a retained process local requires runtime overload selection.", span));
+            return null;
+        }
         var numericUnion = arguments.Any(static argument => argument.Type.Provenance == PowerShellTypeFactProvenance.Int32OrDouble);
         var dynamicObject = arguments.Any(static argument => argument.Type.ClrType == typeof(object) ||
             typeof(PSObject).IsAssignableFrom(argument.Type.ClrType));
@@ -54,6 +66,19 @@ internal static partial class PowerShellClrMemberSemanticBinder
         }
         return matches[0].Candidate;
     }
+
+    private static bool IsProcessArgument(Ast syntax)
+    {
+        for (Ast? current = syntax; current != null; current = current.Parent)
+            if (current is NamedBlockAst block)
+                return block.Parent is ScriptBlockAst body && ReferenceEquals(body.ProcessBlock, block);
+        return false;
+    }
+
+    // A PowerShell variable cannot hold a boxed ref struct such as ReadOnlySpan<byte>.
+    private static bool IsStackOnly(Type type)
+        => type.IsValueType && type.CustomAttributes.Any(static attribute =>
+            attribute.AttributeType.FullName == "System.Runtime.CompilerServices.IsByRefLikeAttribute");
 
     private static bool CouldAcceptArgumentCount(ParameterInfo[] parameters, int count)
     {
