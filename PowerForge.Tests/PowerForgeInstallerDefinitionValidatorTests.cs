@@ -579,6 +579,7 @@ public sealed class PowerForgeInstallerDefinitionValidatorTests
     [InlineData("RememberedValueNameDiffersOnlyByCase", "already writes")]
     [InlineData("MixedCaseRememberedFolder", "uppercase InstallDirectoryId")]
     [InlineData("OptionalRememberedDefault", "Set Required")]
+    [InlineData("RememberedNameTooLong", "too long")]
     public void Validate_RejectsUnsafeRememberedSettings(string scenario, string expectedMessage)
     {
         var definition = CreateValidDefinition();
@@ -630,6 +631,16 @@ public sealed class PowerForgeInstallerDefinitionValidatorTests
             case "MixedCaseRememberedFolder":
                 // A private directory property would not carry the folder picked in the dialogs to an elevated install.
                 definition.InstallDirectoryId = "ApplicationFolder";
+                break;
+            case "RememberedNameTooLong":
+                // The generated PowerForgeRemember_ identifiers would pass WiX's 72-character limit.
+                definition.Inputs.Add(new PowerForgeInstallerInput
+                {
+                    Id = "LongName",
+                    PropertyName = new string('A', 54),
+                    Kind = PowerForgeInstallerInputKind.FolderPath,
+                    Remember = true
+                });
                 break;
             case "OptionalRememberedDefault":
                 // A cleared value is stored as empty and reads back as missing, so the default would return.

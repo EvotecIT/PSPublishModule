@@ -13,6 +13,8 @@ internal static partial class PowerForgeInstallerDefinitionValidator
         "PowerForgeSearch_"
     };
 
+    private const int MaxWixIdentifierLength = 72;
+
     private static void ValidateRememberedSettings(PowerForgeInstallerDefinition definition)
     {
         var installFolderInput = PowerForgeWixInstallerRememberedSettingsEmitter.FindInstallFolderInput(definition);
@@ -126,6 +128,14 @@ internal static partial class PowerForgeInstallerDefinitionValidator
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Select(name => name.Trim())
             .ToList();
+        // WiX identifiers are limited to 72 characters, and the generated ones add a prefix to the property name.
+        var longestPrefix = RememberedSettingsPrefixes.Max(prefix => prefix.Length);
+        foreach (var setting in settings.Where(setting => setting.PropertyName.Length + longestPrefix > MaxWixIdentifierLength))
+        {
+            throw new InvalidOperationException(
+                $"Remembered setting '{setting.PropertyName}' is too long: keep remembered property names to {MaxWixIdentifierLength - longestPrefix} characters.");
+        }
+
         var savedNames = new HashSet<string>(StringComparer.Ordinal);
         // Registry value names are case-insensitive, and WiX derives the same component GUID for both, so InstallFolder
         // and an input named INSTALLFOLDER would collide.

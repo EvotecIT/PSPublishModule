@@ -36,6 +36,9 @@ public sealed class PowerForgeInstallerRememberedSettingsEmitTests
         PowerForgeInstallerDefinitionValidator.Validate(definition);
         var doc = XDocument.Parse(new PowerForgeWixInstallerSourceEmitter().EmitSource(definition));
 
+        // The folder is restored before the dialogs only, so it must be allowed to reach the elevated install.
+        Assert.Single(doc.Descendants(Wix + "Property"), e =>
+            (string?)e.Attribute("Id") == "APPLICATIONFOLDER" && (string?)e.Attribute("Secure") == "yes");
         var saved = Assert.Single(doc.Descendants(Wix + "Property"), e => (string?)e.Attribute("Id") == "APPLICATIONFOLDER_SAVED");
         Assert.NotNull(saved.Element(Wix + "RegistrySearch"));
         Assert.Single(doc.Descendants(Wix + "SetProperty"), e =>

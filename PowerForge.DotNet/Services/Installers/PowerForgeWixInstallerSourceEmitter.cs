@@ -174,11 +174,22 @@ public sealed class PowerForgeWixInstallerSourceEmitter
             new XAttribute("Id", "WIXUI_INSTALLDIR"),
             new XAttribute("Value", definition.InstallDirectoryId)));
 
+        // A remembered folder is restored before the dialogs only, so the elevated install must be allowed to receive it.
+        var remembersFolder = PowerForgeWixInstallerRememberedSettingsEmitter.RemembersInstallFolderAutomatically(definition);
+        var installFolderInput = PowerForgeWixInstallerRememberedSettingsEmitter.FindInstallFolderInput(definition);
+        if (remembersFolder && installFolderInput is null)
+        {
+            package.Add(new XElement(
+                WixNamespace + "Property",
+                new XAttribute("Id", definition.InstallDirectoryId),
+                new XAttribute("Secure", "yes")));
+        }
+
         foreach (var input in definition.Inputs)
         {
             // A remembered input gets its default from a later SetProperty, after the saved value is applied.
             string? defaultValue = input.Remember ? null : NormalizeDefaultValue(input);
-            var secure = input.Secure || input.Remember;
+            var secure = input.Secure || input.Remember || (remembersFolder && ReferenceEquals(input, installFolderInput));
             if (string.IsNullOrWhiteSpace(defaultValue) &&
                 !secure &&
                 !input.Hidden &&
