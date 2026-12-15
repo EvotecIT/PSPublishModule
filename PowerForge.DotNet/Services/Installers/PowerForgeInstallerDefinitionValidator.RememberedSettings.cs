@@ -31,6 +31,16 @@ internal static partial class PowerForgeInstallerDefinitionValidator
                 @"SettingsRegistryKey must be a relative key such as Software\Evotec\Product, or omitted.");
         }
 
+        // A mixed-case directory ID is a private property: the folder picked in the dialogs would not reach the elevated
+        // execute sequence, which would then install into the remembered or default folder instead.
+        if (PowerForgeWixInstallerRememberedSettingsEmitter.RemembersInstallFolderAutomatically(definition) &&
+            !PublicMsiPropertyPattern.IsMatch(definition.InstallDirectoryId.Trim()))
+        {
+            throw new InvalidOperationException(
+                $"RememberInstallFolder needs an uppercase InstallDirectoryId such as INSTALLFOLDER; '{definition.InstallDirectoryId}' is a private property. " +
+                "Rename it or set RememberInstallFolder to false.");
+        }
+
         foreach (var input in definition.Inputs.Where(input => input.Remember))
         {
             if (installFolderInput is not null && ReferenceEquals(input, installFolderInput))
@@ -54,6 +64,15 @@ internal static partial class PowerForgeInstallerDefinitionValidator
             {
                 throw new InvalidOperationException(
                     $"Input '{input.Id}' cannot use Remember: passwords, license keys, hidden inputs and checkboxes are not stored.");
+            }
+
+            // A cleared optional value is saved as empty, which reads back the same as "nothing remembered", so the
+            // default would return on the next upgrade.
+            if (!input.Required && !string.IsNullOrWhiteSpace(input.DefaultValue))
+            {
+                throw new InvalidOperationException(
+                    $"Input '{input.Id}' uses Remember with a DefaultValue but is optional, so clearing it would bring the default back on the next upgrade. " +
+                    "Set Required or remove the default.");
             }
 
             // Windows Installer reads a registry value starting with '#' as a number, so it would not round-trip.

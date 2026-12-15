@@ -105,6 +105,7 @@ public sealed class PowerForgeInstallerRememberedFolderInstallTests
             PropertyName = "DATA_DIR",
             Kind = PowerForgeInstallerInputKind.FolderPath,
             DefaultValue = "auto",
+            Required = true,
             Remember = true
         });
         definition.Components.Add(new PowerForgeInstallerFileComponent

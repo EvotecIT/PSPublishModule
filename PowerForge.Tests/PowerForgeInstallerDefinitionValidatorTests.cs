@@ -577,6 +577,8 @@ public sealed class PowerForgeInstallerDefinitionValidatorTests
     [InlineData("SavedValueOverwritesDirectory", "is reserved for the remembered value")]
     [InlineData("QuietActionLogsHiddenTarget", "HideTarget")]
     [InlineData("RememberedValueNameDiffersOnlyByCase", "already writes")]
+    [InlineData("MixedCaseRememberedFolder", "uppercase InstallDirectoryId")]
+    [InlineData("OptionalRememberedDefault", "Set Required")]
     public void Validate_RejectsUnsafeRememberedSettings(string scenario, string expectedMessage)
     {
         var definition = CreateValidDefinition();
@@ -624,6 +626,21 @@ public sealed class PowerForgeInstallerDefinitionValidatorTests
                 var action = CreateExecutableAction("Configure");
                 action.Host = PowerForgeInstallerExecutableActionHost.Quiet;
                 definition.ExecutableActions.Add(action);
+                break;
+            case "MixedCaseRememberedFolder":
+                // A private directory property would not carry the folder picked in the dialogs to an elevated install.
+                definition.InstallDirectoryId = "ApplicationFolder";
+                break;
+            case "OptionalRememberedDefault":
+                // A cleared value is stored as empty and reads back as missing, so the default would return.
+                definition.Inputs.Add(new PowerForgeInstallerInput
+                {
+                    Id = "Port",
+                    PropertyName = "PORT",
+                    Kind = PowerForgeInstallerInputKind.Text,
+                    DefaultValue = "8080",
+                    Remember = true
+                });
                 break;
             case "RememberedValueNameDiffersOnlyByCase":
                 // Registry names ignore case, so this input would share the InstallFolder value of the install folder.

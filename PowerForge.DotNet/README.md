@@ -23,9 +23,9 @@ Generated installers record the chosen install folder under `HKLM\Software\{Manu
 msiexec /i Product.msi INSTALLFOLDER="E:\Apps\Product"
 ```
 
-Set `Authoring.SettingsRegistryKey` to keep an existing key, or `Authoring.RememberInstallFolder` to `false` to opt out. An install-folder input with its own `RegistrySearch` keeps the older hand-written pattern; remove that input and its `InstallFolder` registry component to switch.
+Set `Authoring.SettingsRegistryKey` to keep an existing key, or `Authoring.RememberInstallFolder` to `false` to opt out. A remembered install folder needs an uppercase `InstallDirectoryId` (the default `INSTALLFOLDER` is fine), because a mixed-case ID is a private property that an elevated install never receives from the dialogs. An install-folder input with its own `RegistrySearch` keeps the older hand-written pattern; remove that input and its `InstallFolder` registry component to switch.
 
-Set `Remember` on other inputs, such as a data folder or port, to store them the same way. The order is command line, then the remembered value, then `DefaultValue`. Passwords, license keys, hidden inputs and checkboxes can't be remembered. Windows Installer stores a registry value that starts with `#` as a number, so a remembered value shouldn't start with `#`; the validator rejects such a default.
+Set `Remember` on other inputs, such as a data folder or port, to store them the same way. The order is command line, then the remembered value, then `DefaultValue`. Passwords, license keys, hidden inputs and checkboxes can't be remembered. A remembered input with a `DefaultValue` must be `Required`: a cleared value is stored as empty, which reads back as "nothing remembered", so the default would return. Windows Installer stores a registry value that starts with `#` as a number, so a remembered value shouldn't start with `#`; the validator rejects such a default.
 
 ## Executable actions
 
