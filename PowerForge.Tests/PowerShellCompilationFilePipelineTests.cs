@@ -21,6 +21,12 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         if (stages.Contains("-Force", StringComparison.Ordinal))
         {
             Directory.CreateDirectory(Path.Combine(root, "empty"));
+            if (stages.Contains("FullName -Force", StringComparison.Ordinal))
+            {
+                Directory.CreateDirectory(Path.Combine(root, ".d[1]"));
+                var match = Directory.CreateDirectory(Path.Combine(root, ".d1"));
+                if (OperatingSystem.IsWindows()) match.Attributes |= FileAttributes.Hidden;
+            }
             var folder = Directory.CreateDirectory(Path.Combine(root, "only-hidden"));
             var path = Path.Combine(folder.FullName, hidden);
             File.WriteAllText(path, "hidden");

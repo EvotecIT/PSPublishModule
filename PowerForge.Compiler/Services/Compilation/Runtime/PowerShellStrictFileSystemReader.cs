@@ -93,8 +93,7 @@ internal static class PowerShellStrictFileSystemReader
     {
         // FullName is passed to -Path, so brackets retain their wildcard meaning.
         if (HasWildcard(directory.FullName))
-            return ResolveEntries(directory.FullName, literal: false, error => Console.Error.WriteLine(error.Message))
-                .All(path => !force && (File.GetAttributes(path) & FileAttributes.Hidden) != 0);
+            return ResolveEntries(directory.FullName, literal: false, error => Console.Error.WriteLine(error.Message), force).Length == 0;
         return ReadDirectory(directory, force).Length == 0;
     }
 
@@ -140,24 +139,28 @@ internal static class PowerShellStrictFileSystemReader
         return Path.GetFullPath(path);
     }
 
-    internal static string[] ResolveEntries(string fullPath, bool literal, Action<Exception>? report = null)
+    internal static string[] ResolveEntries(string fullPath, bool literal, Action<Exception>? report = null, bool includeHidden = false)
     {
         if (literal || !HasWildcard(fullPath))
             return File.Exists(fullPath) || Directory.Exists(fullPath) ? new[] { fullPath } : Array.Empty<string>();
         var parent = Path.GetDirectoryName(fullPath);
         if (string.IsNullOrEmpty(parent)) return Array.Empty<string>();
         var matcher = CreateLeafMatcher(Path.GetFileName(fullPath));
-        var directories = ResolveEntries(parent!, literal: false, report).Where(Directory.Exists);
-        return EnumerateMatches(directories, report)
+        var directories = ResolveEntries(parent!, literal: false, report, includeHidden).Where(Directory.Exists);
+        return EnumerateMatches(directories, report, includeHidden)
             .Where(entry => matcher.IsMatch(entry.Name)).Select(static entry => entry.FullName).ToArray();
     }
 
-    internal static IEnumerable<FileSystemInfo> EnumerateMatches(IEnumerable<string> directories, Action<Exception>? report)
+    internal static IEnumerable<FileSystemInfo> EnumerateMatches(IEnumerable<string> directories, Action<Exception>? report, bool includeHidden = false)
     {
         foreach (var directory in directories)
         {
             FileSystemInfo[] entries;
-            try { entries = Visible(new DirectoryInfo(directory).GetFileSystemInfos()); }
+            try
+            {
+                entries = new DirectoryInfo(directory).GetFileSystemInfos();
+                if (!includeHidden) entries = Visible(entries);
+            }
             catch (Exception error) when (report != null && (error is IOException or UnauthorizedAccessException))
             {
                 report(error);
