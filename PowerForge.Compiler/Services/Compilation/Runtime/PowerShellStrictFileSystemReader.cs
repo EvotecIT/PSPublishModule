@@ -7,9 +7,25 @@ namespace PowerForge.Generated.Runtime;
 internal static class PowerShellStrictFileSystemReader
 {
     internal static bool TestExists(string path, bool directoryOnly)
+        => TestResolvedPath(path, directoryOnly, Console.Error);
+
+    internal static bool TestResolvedPath(string path, bool directoryOnly, System.IO.TextWriter errors)
     {
-        var fullPath = GetFullPath(path);
-        return Directory.Exists(fullPath) || !directoryOnly && File.Exists(fullPath);
+        try
+        {
+            // Exists suppresses length errors added by the working directory.
+            var attributes = File.GetAttributes(GetFullPath(path));
+            return !directoryOnly || (attributes & FileAttributes.Directory) != 0;
+        }
+        catch (PathTooLongException error)
+        {
+            errors.WriteLine("Test-Path: " + error.Message + " (ItemExistsPathTooLongError)");
+            return false;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     internal static bool TestLeaf(string path, bool literal)

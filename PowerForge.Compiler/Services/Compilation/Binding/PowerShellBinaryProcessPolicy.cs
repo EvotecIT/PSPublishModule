@@ -5,6 +5,12 @@ namespace PowerForge;
 /// <summary>Qualifies process-only functions for the generated cmdlet's ProcessRecord method.</summary>
 internal static class PowerShellBinaryProcessPolicy
 {
+    private static bool IsReserved(string name)
+        => PowerShellAssignmentTargetPolicy.IsAutomaticVariable(name) ||
+           PowerShellRuntimeStateIntrinsicPolicy.IsActionPreference(name) ||
+           name.EndsWith("Preference", StringComparison.OrdinalIgnoreCase) ||
+           name.Equals("__recordLocals", StringComparison.OrdinalIgnoreCase);
+
     private static bool CanReuseParameter(ParameterAst parameter)
     {
         // The method prologue runs per record. Neither a copied mutable struct
@@ -43,14 +49,14 @@ internal static class PowerShellBinaryProcessPolicy
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "true", "false", "null" };
         foreach (var parameter in PowerShellParameterSyntax.GetParameters(body))
             if (!CanReuseParameter(parameter) ||
-                parameter.Name.VariablePath.UserPath.Equals("__recordLocals", StringComparison.OrdinalIgnoreCase) ||
+                IsReserved(parameter.Name.VariablePath.UserPath) ||
                 !names.Add(parameter.Name.VariablePath.UserPath)) return false;
         var locals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var statement in process.Statements.OfType<AssignmentStatementAst>())
         {
             if (statement is not { Operator: TokenKind.Equals, Left: VariableExpressionAst { VariablePath.IsUnqualified: true } target,
                     Right: CommandExpressionAst { Expression: InvokeMemberExpressionAst } } ||
-                !names.Add(target.VariablePath.UserPath)) return false;
+                IsReserved(target.VariablePath.UserPath) || !names.Add(target.VariablePath.UserPath)) return false;
             locals.Add(target.VariablePath.UserPath);
         }
         return process.Find(node => node is AssignmentStatementAst assignment && assignment.Parent != process ||

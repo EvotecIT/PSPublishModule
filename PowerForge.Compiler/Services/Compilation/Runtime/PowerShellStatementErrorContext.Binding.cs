@@ -11,13 +11,13 @@ namespace PowerForge.Generated.Runtime
         private static readonly ConditionalWeakTable<PSCmdlet, BindingFrame> BindingFrames = new();
         private static readonly ConditionalWeakTable<PSCmdlet, string> PipelineStrings = new();
 
-        internal static void PrepareStringPipeline(PSCmdlet command, string name)
+        internal static void PrepareStringPipeline(PSCmdlet command, string name, string[] locals)
         {
             if (command.MyInvocation.BoundParameters.ContainsKey(name)) return;
             PipelineStrings.Add(command, name);
             // Pipeline transformations run after command-line binding. Expose
             // common parameters before the first callback and keep later edits.
-            var frame = BindingFrames.GetValue(command, cmdlet => new BindingFrame(cmdlet, NativeContract.Shared, true));
+            var frame = BindingFrames.GetValue(command, cmdlet => new BindingFrame(cmdlet, NativeContract.Shared, true, locals));
             frame.CompleteInvocationBinding(true);
         }
 
@@ -65,7 +65,7 @@ namespace PowerForge.Generated.Runtime
             private readonly object? _tuple;
             private readonly Dictionary<string, int> _tupleIndices;
 
-            internal BindingFrame(PSCmdlet cmdlet, NativeContract contract, bool advancedFunction)
+            internal BindingFrame(PSCmdlet cmdlet, NativeContract contract, bool advancedFunction, string[]? locals = null)
             {
                 Cmdlet = cmdlet;
                 Contract = contract;
@@ -78,6 +78,10 @@ namespace PowerForge.Generated.Runtime
                 variables["MyInvocation"] = new PSVariable("MyInvocation", cmdlet.MyInvocation);
                 if (advancedFunction) variables["PSCmdlet"] = new PSVariable("PSCmdlet", cmdlet);
                 var fields = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
+                // Native process locals occupy untyped tuple slots even before
+                // their first successful assignment. They shadow outer names.
+                if (locals != null)
+                    foreach (var local in locals) fields.Add(local, typeof(object));
                 foreach (var property in cmdlet.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
                     if (property.CanRead && property.CanWrite && property.IsDefined(typeof(ParameterAttribute), false))
                     {
@@ -95,6 +99,12 @@ namespace PowerForge.Generated.Runtime
                     contract.ScopeLocalsTuple.SetValue(Scope, _tuple, null);
                 }
             }
+
+            internal object? ReadLocal(string name)
+                => NativeContract.Invoke(Contract.GetTupleValue, _tuple, _tupleIndices[name]);
+
+            internal void WriteLocal(string name, object? value)
+                => NativeContract.Invoke(Contract.SetTupleValue, _tuple, _tupleIndices[name], value);
 
             internal void InitializePipelineString(string name)
             {

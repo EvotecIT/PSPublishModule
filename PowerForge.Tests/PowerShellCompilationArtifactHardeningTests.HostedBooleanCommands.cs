@@ -122,13 +122,29 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
                 'YWJj','!','ZGVm' | ConvertFrom-Text -EA SilentlyContinue
                 $Error.Count
                 $Error.Clear()
+                $global:bytes = [byte[]]@(65)
                 '!' | ConvertFrom-Text -EA SilentlyContinue
                 $Error.Count
+                & $module {
+                    $item = [pscustomobject]@{}
+                    $item | Add-Member ScriptMethod ToString {
+                        Remove-Variable bytes -Scope 1 -EA Ignore
+                        '!'
+                    } -Force
+                    'Yg==',$item | ConvertFrom-Text -EA SilentlyContinue
+                    $item | Add-Member ScriptMethod ToString {
+                        Set-Variable bytes -Scope 1 -Value ([object[]]@('invalid'))
+                        '!'
+                    } -Force
+                    $global:Error.Clear()
+                    $item | ConvertFrom-Text -EA SilentlyContinue
+                    $global:Error[0].FullyQualifiedErrorId
+                }
                 try { '!' | ConvertFrom-Text -EA Stop } catch { 'caught' }
             ) -join '|'
             """);
         Assert.True(run.ExitCode == 0, run.StandardError);
-        Assert.Equal("d|a|b|c|prior=::100|prior=:YQ==:97|prior=:Yg==:98|a|A|A|Stop|Stop|Continue|abc|abc|def|1|2|caught", run.StandardOutput.Trim());
+        Assert.Equal("d|a|b|c|prior=::100|prior=:YQ==:97|prior=:Yg==:98|a|A|A|Stop|Stop|Continue|abc|abc|def|1|2|b|b|MethodArgumentConversionInvalidCastArgument|caught", run.StandardOutput.Trim());
     }
 
     [Theory]
@@ -191,6 +207,8 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
     [Theory]
     [Trait("Category", "PowerShellCompilerGate")]
     [InlineData("$total += $Text; $total")]
+    [InlineData("$ErrorActionPreference = [string]::Concat('S', 'top'); [Convert]::FromBase64String($Text)")]
+    [InlineData("$VerbosePreference = [string]::Concat('S', 'top'); $Text")]
     [InlineData("$bytes = [Convert]::FromBase64String($Text); $bytes[0]")]
     [InlineData("$input")]
     [InlineData("$x = $Text.Trim(); $x = $Text.Trim(); $x")]

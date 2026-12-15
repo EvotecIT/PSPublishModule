@@ -220,6 +220,7 @@ public sealed class PowerShellCompiledMethod
 
     /// <summary>Whether an independent process clause should run for each bound record.</summary>
     internal bool UsesProcessRecord { get; set; }
+    internal string[] ProcessRecordLocals { get; set; } = Array.Empty<string>();
 
     /// <summary>Whether the authored output type is also a target-compatible CLR semantic contract.</summary>
     internal bool DeclaredOutputTypeIsSemanticContract { get; set; }

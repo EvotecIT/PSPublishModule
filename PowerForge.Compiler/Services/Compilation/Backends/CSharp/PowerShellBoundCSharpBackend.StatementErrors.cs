@@ -135,7 +135,7 @@ internal sealed partial class PowerShellBoundCSharpBackend
                     _sourceFunction is { ProcessRecord: true, RequiresPowerShellStatementErrors: true }
                     ? invocation.ParameterTypes[index] : argument.ClrType;
                 body.Append(PowerShellCSharpSymbolRenderer.TypeName(storage)).Append(' ')
-                    .Append(invocation.RawArgumentTemporaries[index]).Append(" = ").Append(EmitClrArgument(argument, storage)).Append("; ");
+                    .Append(invocation.RawArgumentTemporaries[index]).Append(" = ").Append(EmitClrArgument(invocation, index, storage)).Append("; ");
             }
             if (invocation.ReceiverBehavior == PowerShellClrReceiverBehavior.PowerShellRuntimeException)
                 body.Append("if (").Append(receiver).Append(" is null) throw __statementErrors.NullInvocation(); ");
@@ -161,7 +161,7 @@ internal sealed partial class PowerShellBoundCSharpBackend
             for (var index = 0; index < invocation.Arguments.Length; index++)
                 body.Append(PowerShellCSharpSymbolRenderer.TypeName(invocation.ParameterTypes[index])).Append(' ')
                     .Append(invocation.ArgumentTemporaries[index]).Append(" = ")
-                    .Append(EmitClrArgument(invocation.Arguments[index], invocation.ParameterTypes[index])).Append("; ");
+                    .Append(EmitClrArgument(invocation, index)).Append("; ");
             if (invocation.ReceiverBehavior == PowerShellClrReceiverBehavior.PowerShellRuntimeException)
                 body.Append("if (").Append(receiver).Append(" is null) throw __statementErrors.NullInvocation(); ");
         }

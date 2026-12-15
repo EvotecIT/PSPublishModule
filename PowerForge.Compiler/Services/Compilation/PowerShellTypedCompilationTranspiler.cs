@@ -515,6 +515,9 @@ public sealed partial class PowerShellTypedCompilationTranspiler
         method.NativeFunctionBinding = emitted.NativeFunctionBinding;
         method.UsesProcessRecord = emitted.NativeFunctionBinding is null &&
             PowerShellBinaryProcessPolicy.CanBind(source.Function.Body, PowerShellCompilationCapabilities.BinaryModule);
+        if (method.UsesProcessRecord)
+            method.ProcessRecordLocals = source.Function.Body.ProcessBlock!.Statements.OfType<AssignmentStatementAst>()
+                .Select(statement => ((VariableExpressionAst)statement.Left).VariablePath.UserPath).ToArray();
         method.UsesMessageWriters = emitted.UsesMessageWriters;
         method.UsesStrictTruth = emitted.UsesStrictTruth;
         if (emitted.NativeFunctionBinding is { } native && (native.HasBegin || native.HasProcess || native.HasClean))

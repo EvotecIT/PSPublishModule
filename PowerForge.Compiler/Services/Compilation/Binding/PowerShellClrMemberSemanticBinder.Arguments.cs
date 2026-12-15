@@ -98,7 +98,7 @@ internal static partial class PowerShellClrMemberSemanticBinder
                 ? new PowerShellClrArgumentConversion(PowerShellClrArgumentConversionKind.Int32OrDoubleToInt32, parameters[index].Name ?? string.Empty)
                 : RequiresObjectUnwrapping(argument) && parameters[index].ParameterType == typeof(object)
                     ? new PowerShellClrArgumentConversion(PowerShellClrArgumentConversionKind.PowerShellObjectToClrObject, parameters[index].Name ?? string.Empty)
-                : default).ToArray();
+                : new PowerShellClrArgumentConversion(PowerShellClrArgumentConversionKind.None, parameters[index].Name ?? string.Empty)).ToArray();
 
     private static bool RequiresObjectUnwrapping(PowerShellBoundExpression argument)
         => argument.Type.Provenance != PowerShellTypeFactProvenance.Int32OrDouble &&

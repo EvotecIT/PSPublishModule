@@ -154,7 +154,8 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
             builder.AppendLine("        global::PowerForge.Generated.Runtime.PowerShellCommandVariableScope.PrepareInputBinding(this);");
             if (pipelineString is { } input)
                 builder.AppendLine("        global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext.PrepareStringPipeline(this, " +
-                    PowerShellCSharpLiteral.QuoteString(input.Name) + ");");
+                    PowerShellCSharpLiteral.QuoteString(input.Name) + ", new string[] { " +
+                    string.Join(", ", cmdlet.Method.ProcessRecordLocals.Select(name => PowerShellCSharpLiteral.QuoteString(name))) + " });");
             builder.AppendLine("    }");
             if (pipelineString is not null)
                 builder.AppendLine("    void global::System.IDisposable.Dispose() => global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext.ReleaseStringPipeline(this);");

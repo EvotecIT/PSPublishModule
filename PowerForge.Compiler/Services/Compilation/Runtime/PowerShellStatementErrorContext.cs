@@ -14,27 +14,31 @@ namespace PowerForge.Generated.Runtime
         // The cmdlet instance owns record state. A failed assignment leaves
         // the last completed write visible to the next statement.
         private System.Collections.Generic.IDictionary<string, PSVariable>? _recordLocals;
+        private BindingFrame? _recordFrame;
 
         internal void BindRecordLocals(PSCmdlet command, System.Collections.Generic.IDictionary<string, PSVariable> defaults)
         {
             // String conversion callbacks and the compiled body share one
             // invocation scope, including removals and writes by callbacks.
-            _recordLocals = PipelineStrings.TryGetValue(command, out _) && BindingFrames.TryGetValue(command, out var frame)
-                ? (System.Collections.Generic.IDictionary<string, PSVariable>)frame.Contract.GetRequired(frame.Contract.ScopeVariables, frame.Scope)
-                : defaults;
+            if (PipelineStrings.TryGetValue(command, out _)) BindingFrames.TryGetValue(command, out _recordFrame);
+            _recordLocals = defaults;
         }
 
-        internal T ReadRecordLocal<T>(string key)
+        internal object? ReadRecordLocal(string key)
+            => _recordFrame != null ? _recordFrame.ReadLocal(key)
+                : _recordLocals!.TryGetValue(key, out var variable) ? variable.Value : null;
+
+        internal T ReadRecordArgument<T>(string key, string parameter, string member)
         {
-            if (_recordLocals == null || !_recordLocals.TryGetValue(key, out var variable)) return default!;
-            var value = variable.Value;
+            var value = ReadRecordLocal(key);
             if (value is null) return default!;
-            return value is T typed ? typed : LanguagePrimitives.ConvertTo<T>(value);
+            return value is T typed ? typed : ConvertArgument<T>(value, parameter, member);
         }
 
         internal void WriteRecordLocal(string key, object? value)
         {
-            if (_recordLocals!.TryGetValue(key, out var variable)) variable.Value = value;
+            if (_recordFrame != null) _recordFrame.WriteLocal(key, value);
+            else if (_recordLocals!.TryGetValue(key, out var variable)) variable.Value = value;
             else _recordLocals[key] = new PSVariable(key, value);
         }
 

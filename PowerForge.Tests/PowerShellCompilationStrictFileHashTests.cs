@@ -4,6 +4,18 @@ namespace PowerForge.Tests;
 
 public sealed partial class PowerShellCompilationArtifactBuilderTests
 {
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void StrictPathExistenceDistinguishesMissingAndOverlongResolvedPaths()
+    {
+        using var errors = new StringWriter();
+        Assert.False(Generated.Runtime.PowerShellStrictFileSystemReader.TestResolvedPath(Guid.NewGuid().ToString("N"), false, errors));
+        Assert.Empty(errors.ToString());
+        var overlong = string.Join("/", Enumerable.Repeat(new string('x', 100), 340));
+        Assert.False(Generated.Runtime.PowerShellStrictFileSystemReader.TestResolvedPath(overlong, true, errors));
+        Assert.Contains("ItemExistsPathTooLongError", errors.ToString());
+    }
+
     [Theory]
     [Trait("Category", "PowerShellCompilerGate")]
     [InlineData("SHA256", "Path")]
