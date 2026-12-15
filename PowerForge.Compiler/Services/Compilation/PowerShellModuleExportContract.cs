@@ -37,6 +37,22 @@ internal sealed class PowerShellModuleExportContract
         Commands[0].Parent is PipelineAst { Parent: NamedBlockAst body } pipeline &&
         ReferenceEquals(body.Statements.LastOrDefault(), pipeline);
 
+    internal static PowerShellModuleExportContract? ReadForBuild(ParsedSourceDocument root,
+        IReadOnlyList<ParsedSourceDocument> documents, bool strict)
+    {
+        var contract = TryRead(root.SyntaxRoot);
+        if (!strict || contract is not { HasRuntimeControlledExports: true } ||
+            PowerShellConventionalModuleSourceDiscovery.ProveDeclarations(documents) != root ||
+            root.SyntaxRoot.EndBlock!.Statements.Last() is not PipelineAst pipeline ||
+            pipeline.PipelineElements[0] is not CommandAst export ||
+            !PowerShellConventionalModuleSourceDiscovery.IsPublicFileExport(export)) return contract;
+        var functions = documents.Skip(1).Where(file =>
+                string.Equals(Path.GetFileName(Path.GetDirectoryName(file.Path)), "Public", StringComparison.OrdinalIgnoreCase))
+            .Select(file => Path.GetFileNameWithoutExtension(file.Path)!).ToArray();
+        return new PowerShellModuleExportContract(new[] { export }, Normalize(functions),
+            Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>());
+    }
+
     internal static PowerShellModuleExportContract? TryRead(ScriptBlockAst ast)
     {
         // A module-scope function can add exports when called by the initializer.

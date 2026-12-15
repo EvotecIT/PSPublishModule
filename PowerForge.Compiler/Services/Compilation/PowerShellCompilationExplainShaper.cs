@@ -108,7 +108,8 @@ public static class PowerShellCompilationExplainShaper
         {
             if (plan.Mode == PowerShellCompilationMode.Hybrid)
                 typed = PowerShellAdvancedFunctionLifecyclePlanner.AddHostedLifecycleMethods(typed, targetFramework, documents);
-            var exportContract = PowerShellModuleExportContract.TryRead(snapshot.Get(input.SourcePath).SyntaxRoot);
+            var exportContract = PowerShellModuleExportContract.ReadForBuild(snapshot.Get(input.SourcePath),
+                documents, plan.Mode == PowerShellCompilationMode.Strict);
             var exportedFunctions = exportContract?.SelectFunctions(typed.Methods.Select(static method => method.SourceName));
             typed = PowerShellBinaryCmdletSourceGenerator.PrepareForBinaryModule(typed, exportedFunctions, targetFramework, profile, capabilities, documents, plan, transpiler);
         }

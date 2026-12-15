@@ -251,7 +251,8 @@ public sealed partial class PowerShellCompilationArtifactBuilder
                 var aliasInitializer = PowerShellStrictAliasModule.IsInitializer(typed);
                 if (spec.Kind == PowerShellCompilationArtifactKind.BinaryModule && !aliasInitializer)
                 {
-                    var exportContract = PowerShellModuleExportContract.TryRead(snapshot.Get(spec.SourcePath).SyntaxRoot);
+                    var exportContract = PowerShellModuleExportContract.ReadForBuild(snapshot.Get(spec.SourcePath),
+                        sourceDocuments, spec.Mode == PowerShellCompilationMode.Strict);
                     if (spec.Mode == PowerShellCompilationMode.Strict && exportContract?.HasRuntimeControlledExports == true)
                     {
                         throw new InvalidOperationException(

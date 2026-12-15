@@ -19,16 +19,25 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [InlineData("literal")]
+    [InlineData("pipeline")]
+    [InlineData("loop")]
+    [InlineData("filenames")]
     [Trait("Category", "PowerShellCompilerGate")]
-    public void StrictModuleLoader_ImportsPublicFunctionsWithPrivateHelpers(bool literal)
+    public void StrictModuleLoader_ImportsPublicFunctionsWithPrivateHelpers(string kind)
     {
-        var source = literal ? """
+        var source = kind == "literal" ? """
             . "${PSScriptRoot}/Private/Get-Scale.ps1"
             . "$PSScriptRoot/Public/Get-Double.ps1"
             Export-ModuleMember -Function Get-Double
             """ : DeclarationLoader.Replace("$PSScriptRoot/Public", "${PSScriptRoot}/Public");
+        if (kind is "loop" or "filenames")
+            source = """
+                $Public = @(Get-ChildItem -Path "$PSScriptRoot/Public/*.ps1" -ErrorAction SilentlyContinue)
+                $Private = @(Get-ChildItem "$PSScriptRoot/Private/*.ps1")
+                foreach ($import in @($Public + $Private)) { . $import.FullName }
+                Export-ModuleMember -Function
+                """ + (kind == "loop" ? " Get-Double" : " $Public.BaseName");
         using var fixture = ArtifactFixture.Create(source, ".psm1");
         WriteDeclarations(fixture.RootPath);
         const string probe = "Get-Double 9; if (Get-Command Get-Scale -ErrorAction Ignore) { throw 'Private helper leaked' }";
@@ -73,6 +82,29 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     {
         using var fixture = ArtifactFixture.Create(DeclarationLoader, ".psm1");
         WriteDeclarations(fixture.RootPath, extra);
+        Assert.False(new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict
+        }).CanProceed);
+    }
+
+    [Theory]
+    [InlineData("$Public", "$null")]
+    [InlineData("$file", "$PID")]
+    [InlineData(". $file.FullName", ". $file.FullName()")]
+    [InlineData(". $file.FullName", ". $file.FullName; Write-Output 1")]
+    [InlineData("$Public.BaseName", "$Public.Name")]
+    [InlineData("-Path", "-LiteralPath")]
+    [InlineData("-Path", "-Recurse -Path")]
+    public void StrictModuleLoader_RejectsDynamicListChanges(string token, string replacement)
+    {
+        const string loader = """
+            $Public = @(Get-ChildItem -Path "$PSScriptRoot/Public/*.ps1")
+            foreach ($file in $Public) { . $file.FullName }
+            Export-ModuleMember -Function $Public.BaseName
+            """;
+        using var fixture = ArtifactFixture.Create(loader.Replace(token, replacement), ".psm1");
+        WriteDeclarations(fixture.RootPath);
         Assert.False(new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
         {
             Mode = PowerShellCompilationMode.Strict
