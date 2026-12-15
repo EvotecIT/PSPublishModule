@@ -26,6 +26,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Theory]
+    [InlineData("'a'.Split(',')[9].Split(','); 'done'")]
     [InlineData("param($value) $value")]
     [InlineData("$x = 'a,b'.Split(','); if ($true) { $x = 'a' }; $x.Count")]
     [InlineData("function Convert-Value($arg) { return [int]$arg }; Convert-Value '42'")]

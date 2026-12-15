@@ -315,6 +315,8 @@ internal static partial class PowerShellClrMemberSemanticBinder
             arguments.Length is 1 or 2 && argumentSyntax[0] is StringConstantExpressionAst { Value.Length: 1 } &&
             (arguments.Length == 1 || argumentSyntax[1] is ConstantExpressionAst { Value: int and >= 0 }))
         {
+            if (!TrySelectInvocationBehavior(target, allowPowerShellRuntimeErrors: false, out _))
+                return Reject(diagnostics, "PSB2608", "Split on a potentially null receiver requires PowerShell runtime-error identity.", span);
             var values = new[] { target.Receiver! }.Concat(arguments).ToArray();
             return new PowerShellBoundClrInvocationExpression(span, typeof(Generated.Runtime.PowerShellStrictString),
                 nameof(Generated.Runtime.PowerShellStrictString.Split), PowerShellClrInvocationKind.StaticMethod, null,
