@@ -147,7 +147,13 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
         if (hasPipelineBinding)
         {
             builder.AppendLine("    protected override void BeginProcessing()");
-            builder.AppendLine("        => global::PowerForge.Generated.Runtime.PowerShellCommandVariableScope.PrepareInputBinding(this);");
+            builder.AppendLine("    {");
+            builder.AppendLine("        global::PowerForge.Generated.Runtime.PowerShellCommandVariableScope.PrepareInputBinding(this);");
+            if (cmdlet.Method.UsesProcessRecord && cmdlet.Method.Parameters.SingleOrDefault(
+                    PowerShellNativeStringPipelineBindingPolicy.RequiresScriptBinding) is { } input)
+                builder.AppendLine("        global::PowerForge.Generated.Runtime.PowerShellStatementErrorContext.PrepareStringPipeline(this, " +
+                    PowerShellCSharpLiteral.QuoteString(input.Name) + ");");
+            builder.AppendLine("    }");
         }
         var lifecycleMethod = hasPipelineBinding && !cmdlet.Method.UsesProcessRecord
             ? "EndProcessing"

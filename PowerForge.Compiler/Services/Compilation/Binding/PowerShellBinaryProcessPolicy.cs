@@ -18,7 +18,13 @@ internal static class PowerShellBinaryProcessPolicy
         // declarations. Statement errors must preserve a preceding record's value.
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "true", "false", "null" };
         foreach (var parameter in PowerShellParameterSyntax.GetParameters(body))
-            if (parameter.Name.VariablePath.UserPath.Equals("__recordLocals", StringComparison.OrdinalIgnoreCase) ||
+            // The method prologue runs per record. Recreating a mutable default
+            // would discard mutations that belong to the invocation.
+            if (parameter.DefaultValue is not null &&
+                (parameter.DefaultValue is not ConstantExpressionAst ||
+                 parameter.StaticType.IsArray || parameter.StaticType.IsByRef ||
+                 !parameter.StaticType.IsValueType && parameter.StaticType != typeof(string) && parameter.StaticType != typeof(object)) ||
+                parameter.Name.VariablePath.UserPath.Equals("__recordLocals", StringComparison.OrdinalIgnoreCase) ||
                 !names.Add(parameter.Name.VariablePath.UserPath)) return false;
         foreach (var statement in process.Statements.OfType<AssignmentStatementAst>())
         {

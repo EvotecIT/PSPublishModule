@@ -72,9 +72,23 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
         foreach (var path in new[] { source, result.ArtifactPath! })
         {
             var run = Run(host, "-NoProfile", "-NonInteractive", "-Command", $$"""
-                Import-Module '{{path.Replace("'", "''")}}' -ErrorAction Stop
+                $module = Import-Module '{{path.Replace("'", "''")}}' -ErrorAction Stop -PassThru
                 $Error.Clear()
                 @(
+                    & $module {
+                        $Text = 'outside'
+                        $trace = [Collections.Generic.List[string]]::new()
+                        $items = foreach ($encoded in 'YQ==','Yg==','Yw==') {
+                            $item = [pscustomobject]@{Trace=$trace; Encoded=$encoded}
+                            $item | Add-Member ScriptMethod ToString {
+                                $this.Trace.Add('prior=' + $Text)
+                                $this.Encoded
+                            } -Force
+                            $item
+                        }
+                        $items | ConvertFrom-Text
+                        $trace
+                    }
                     'YWJj','!','ZGVm' | ConvertFrom-Text -EA SilentlyContinue
                     $Error.Count
                     $Error.Clear()
@@ -84,8 +98,26 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
                 ) -join '|'
                 """);
             Assert.True(run.ExitCode == 0, run.StandardError);
-            Assert.Equal("abc|abc|def|1|2|caught", run.StandardOutput.Trim());
+            Assert.Equal("a|b|c|prior=|prior=|prior=|abc|abc|def|1|2|caught", run.StandardOutput.Trim());
         }
+    }
+
+    [Fact]
+    [Trait("Category", "PowerShellCompilerGate")]
+    public void BinaryProcessRecord_RejectsReinitializingMutableDefaults()
+    {
+        using var fixture = ArtifactFixture.Create("""
+            function Get-Buffer {
+                [CmdletBinding()]
+                param([Parameter(ValueFromPipeline)][int]$Number, [int[]]$Buffer = 7)
+                process { $Buffer[0]; [Array]::Clear($Buffer, 0, 1) }
+            }
+            """, ".psm1");
+        var check = new PowerShellCompiler().Check(new PowerShellCompilationRequest(fixture.ScriptPath)
+        {
+            Mode = PowerShellCompilationMode.Strict, TargetFramework = "net10.0"
+        });
+        Assert.False(check.CanProceed);
     }
 
     [Theory]

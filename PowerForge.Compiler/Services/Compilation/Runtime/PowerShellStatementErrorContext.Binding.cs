@@ -9,6 +9,13 @@ namespace PowerForge.Generated.Runtime
     public sealed partial class PowerShellStatementErrorContext
     {
         private static readonly ConditionalWeakTable<PSCmdlet, BindingFrame> BindingFrames = new();
+        private static readonly ConditionalWeakTable<PSCmdlet, string> PipelineStrings = new();
+
+        internal static void PrepareStringPipeline(PSCmdlet command, string name)
+        {
+            if (!command.MyInvocation.BoundParameters.ContainsKey(name))
+                PipelineStrings.Add(command, name);
+        }
 
         /// <summary>Gives script argument conversion the callee scope that native function binding creates.</summary>
         internal static IDisposable EnterStringParameterBinding(EngineIntrinsics engine, bool advancedFunction)
@@ -20,6 +27,16 @@ namespace PowerForge.Generated.Runtime
             if (processor is null || contract.ProcessorCommand.GetValue(processor, null) is not PSCmdlet cmdlet ||
                 cmdlet.GetType().Assembly != typeof(PowerShellStatementErrorContext).Assembly)
                 return EmptyBindingScope.Instance;
+            // The native binder restores the unbound string before converting each
+            // record. The previous ProcessRecord scope has already been removed.
+            if (PipelineStrings.TryGetValue(cmdlet, out var input))
+            {
+                BindingFrames.Remove(cmdlet);
+                var record = new BindingFrame(cmdlet, contract, advancedFunction);
+                record.InitializePipelineString(input);
+                BindingFrames.Add(cmdlet, record);
+                return new BindingActivation(record, convertingRecord: true);
+            }
             var frame = BindingFrames.GetValue(cmdlet, command => new BindingFrame(command, contract, advancedFunction));
             return new BindingActivation(frame);
         }
@@ -64,6 +81,14 @@ namespace PowerForge.Generated.Runtime
                     _tuple = contract.CreateUninitializedTuple(fields, out _tupleIndices);
                     contract.ScopeLocalsTuple.SetValue(Scope, _tuple, null);
                 }
+            }
+
+            internal void InitializePipelineString(string name)
+            {
+                if (_tupleIndices.TryGetValue(name, out var index))
+                    NativeContract.Invoke(Contract.SetTupleValue, _tuple, index, string.Empty);
+                else
+                    ((IDictionary<string, PSVariable>)Contract.GetRequired(Contract.ScopeVariables, Scope))[name] = new PSVariable(name, string.Empty);
             }
 
             internal void CaptureBoundParameters()
@@ -125,7 +150,7 @@ namespace PowerForge.Generated.Runtime
             private readonly object _engineState, _scope;
             private readonly object? _commandState;
 
-            internal BindingActivation(BindingFrame frame)
+            internal BindingActivation(BindingFrame frame, bool convertingRecord = false)
             {
                 _frame = frame;
                 var contract = frame.Contract;
@@ -137,7 +162,9 @@ namespace PowerForge.Generated.Runtime
                     contract.CurrentScope.SetValue(frame.State, frame.Scope, null);
                     contract.CmdletSessionState.SetValue(frame.Cmdlet, frame.Session);
                     contract.EngineSessionState.SetValue(frame.Context, frame.State, null);
-                    frame.CaptureBoundParameters();
+                    // BoundParameters still reports the preceding pipeline value
+                    // until this transformation returns to the host binder.
+                    if (!convertingRecord) frame.CaptureBoundParameters();
                 }
                 catch
                 {
