@@ -71,7 +71,8 @@ public sealed class PowerForgeInstallerServiceConfigurationTests
         var applyStart = FindServiceCommand(doc, ".StartType");
         Assert.Equal("\"[SystemFolder]sc.exe\" config \"PowerForge.Proof\" start= [SERVICE_START]", applyStart.Command);
         Assert.Equal("InstallServices", applyStart.After);
-        Assert.Equal("NOT REMOVE=\"ALL\" AND SERVICE_START <> \"auto\"", applyStart.Condition);
+        // In maintenance the existing service may hold another start type, so it is applied even when it is the default.
+        Assert.Equal("NOT REMOVE=\"ALL\" AND (SERVICE_START <> \"auto\" OR Installed)", applyStart.Condition);
 
         // A disabled service cannot be started, so starting on install moves to a component that skips it.
         var controls = doc.Descendants(Wix + "ServiceControl").ToArray();
@@ -88,6 +89,30 @@ public sealed class PowerForgeInstallerServiceConfigurationTests
         var exempt = doc.Descendants(Wix + "SetProperty").Single(p => ((string)p.Attribute("Action")!).EndsWith(".AccountManaged", StringComparison.Ordinal));
         Assert.Contains("NOT " + (string)exempt.Attribute("Id")!, guardCondition, StringComparison.Ordinal);
         Assert.Contains("SERVICE_ACCOUNT >> \"$\"", (string)exempt.Attribute("Condition")!, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PowerForgeInstallerMajorUpgradeSchedule.AfterInstallValidate, "RemoveExistingProducts")]
+    [InlineData(PowerForgeInstallerMajorUpgradeSchedule.AfterInstallInitialize, "InstallInitialize")]
+    [InlineData(PowerForgeInstallerMajorUpgradeSchedule.AfterInstallExecute, "InstallInitialize")]
+    public void EmitSource_RunsGuardsBeforeTheOldProductIsRemoved(PowerForgeInstallerMajorUpgradeSchedule schedule, string anchor)
+    {
+        var definition = CreateServiceInstaller("App.exe");
+        definition.Product.MajorUpgradeSchedule = schedule;
+        var doc = XDocument.Parse(new PowerForgeWixInstallerSourceEmitter().EmitSource(definition));
+
+        // A guard that fails after RemoveExistingProducts would leave neither version installed.
+        var guards = doc.Descendants(Wix + "Custom").Where(c =>
+            (string?)c.Attribute("Action") is { } action &&
+            (action.EndsWith(".AccountPassword", StringComparison.Ordinal) ||
+             action.EndsWith(".StartInvalid", StringComparison.Ordinal) ||
+             action.EndsWith(".Invalid", StringComparison.Ordinal))).ToArray();
+        Assert.Equal(3, guards.Length);
+        Assert.All(guards, guard =>
+        {
+            Assert.Equal(anchor, (string?)guard.Attribute("Before"));
+            Assert.Null(guard.Attribute("After"));
+        });
     }
 
     [Fact]

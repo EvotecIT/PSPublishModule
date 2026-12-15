@@ -23,6 +23,7 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
     private const string ServicesKey = @"SYSTEM\CurrentControlSet\Services\";
     private const string LocalSystemAclAccount = @"NT AUTHORITY\SYSTEM";
     private const string QuotePropertyName = "PfEnvQuote";
+    private const string GuardAnchor = "PowerForge.GuardAnchor";
     private const string MachineEnvironmentKey = @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
 
     internal static readonly string[] StartTypes = { "auto", "demand", "disabled" };
@@ -109,6 +110,14 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
         if (definition.Components.OfType<PowerForgeInstallerEnvironmentVariableComponent>().Any(variable => HasValue(variable.ValueProperty)))
             elements.Add(new XElement(UtilNamespace + "BroadcastEnvironmentChange"));
 
+        // Guards run after InstallValidate, which sets REMOVE="ALL" when the top feature is removed, and before an
+        // upgrade removes the old product or any change starts, so a rejected upgrade leaves the old version installed.
+        var guardAnchor = definition.Product.MajorUpgradeSchedule == PowerForgeInstallerMajorUpgradeSchedule.AfterInstallValidate
+            ? "RemoveExistingProducts"
+            : "InstallInitialize";
+        foreach (var guard in sequence.Elements().Where(custom => (string?)custom.Attribute("Before") == GuardAnchor))
+            guard.SetAttributeValue("Before", guardAnchor);
+
         foreach (var element in elements)
             yield return element;
         if (sequence.HasElements)
@@ -149,7 +158,7 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
         sequence.Add(new XElement(
             WixNamespace + "Custom",
             new XAttribute("Action", guardId),
-            new XAttribute("After", "InstallValidate"),
+            new XAttribute("Before", GuardAnchor),
             new XAttribute("Condition", RequireConditionLength(
                 "NOT REMOVE=\"ALL\" AND (" + property + " >< " + QuotePropertyName + " OR " + property + " >> \"\\\")"))));
 
@@ -227,7 +236,7 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
         sequence.Add(new XElement(
             WixNamespace + "Custom",
             new XAttribute("Action", guardId),
-            new XAttribute("After", "InstallValidate"),
+            new XAttribute("Before", GuardAnchor),
             new XAttribute("Condition", RequireConditionLength(
                 "NOT REMOVE=\"ALL\" AND " + existing + " AND " + account + " = " + existing + " AND NOT " + exempt +
                 (password is null ? string.Empty : " AND NOT " + password)))));
@@ -268,15 +277,17 @@ internal static class PowerForgeWixInstallerServiceConfigurationEmitter
         sequence.Add(new XElement(
             WixNamespace + "Custom",
             new XAttribute("Action", invalidId),
-            new XAttribute("After", "InstallValidate"),
+            new XAttribute("Before", GuardAnchor),
             new XAttribute("Condition", RequireConditionLength(
                 "NOT REMOVE=\"ALL\" AND " + string.Join(" AND ", StartTypes.Select(type => start + " <> \"" + type + "\""))))));
 
         // ServiceInstall stores the start type as a number that MSI does not format, so a different start type is
         // applied after the service is registered and before it is started.
+        // In maintenance a service kept by ControlRemove="uninstall" can hold another start type, such as disabled,
+        // so the resolved one is applied even when it equals the authored default.
         AddServiceCommand(elements, sequence, prefix + ".StartType", "InstallServices",
             "config \"" + service.ServiceName + "\" start= [" + start + "]",
-            "NOT REMOVE=\"ALL\" AND " + start + " <> \"" + service.Start.Trim().ToLowerInvariant() + "\"");
+            "NOT REMOVE=\"ALL\" AND (" + start + " <> \"" + service.Start.Trim().ToLowerInvariant() + "\" OR Installed)");
     }
 
     private static void EmitRecovery(
