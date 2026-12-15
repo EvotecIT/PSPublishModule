@@ -201,6 +201,14 @@ internal static class PowerShellCompiledModuleManifest
                 PowerShellCompilationPathSafety.GetPathComparison(targetManifest)))
             throw new InvalidOperationException($"Module manifest '{sourceManifest}' does not contain a literal RootModule entry that can be updated.");
         ApplyTargetCompatibility(sourceManifest, targetManifest, targetFramework, mutator);
+        if (PowerShellStrictAliasModule.IsInitializer(typed))
+        {
+            // A root DLL initializes in the caller's scope. A nested DLL initializes
+            // inside the owning manifest, so Remove-Module also removes its aliases.
+            if (!mutator.TrySetTopLevelString(targetManifest, rootKey, string.Empty) ||
+                !mutator.TrySetTopLevelStringArray(targetManifest, "NestedModules", new[] { compiledAssemblyFileName }))
+                throw new InvalidOperationException("Could not stage the binary alias initializer in its manifest scope.");
+        }
         if (!hasRuntimeControlledExports && !hasRetainedAlternatives && !preserveAuthoredExports)
         {
             mutator.TrySetManifestExports(

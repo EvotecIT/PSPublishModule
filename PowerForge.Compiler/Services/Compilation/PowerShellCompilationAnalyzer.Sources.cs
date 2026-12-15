@@ -120,7 +120,7 @@ public sealed partial class PowerShellCompilationAnalyzer
         var documents = input.CompilationSourceFiles.Select(snapshot.Get).ToArray();
         var plan = new PowerShellCompilationAnalyzer(_commandRegistry, profile, nativeTypes).AnalyzeDocuments(
             target?.Mode ?? mode, documents, input.ModuleRoot, normalizedTargetFramework,
-            PowerShellCompilationBuildSpec.GetCapabilities(input.Kind, capabilityMode), cancellationToken);
+            PowerShellCompilationBuildSpec.GetCapabilities(input.Kind, capabilityMode), input.ModuleManifestPath, cancellationToken);
         var combined = new PowerShellCompilationPlan(
             plan.Mode,
             plan.Files,
@@ -214,7 +214,7 @@ public sealed partial class PowerShellCompilationAnalyzer
             cancellationToken.ThrowIfCancellationRequested();
             return PowerShellSourceParser.ParseFile(file, basePath, _semanticProfileId);
         }).ToArray();
-        return AnalyzeDocuments(mode, documents, basePath, targetFramework, capabilities, cancellationToken);
+        return AnalyzeDocuments(mode, documents, basePath, targetFramework, capabilities, null, cancellationToken);
     }
 
     internal PowerShellCompilationPlan AnalyzeDocuments(
@@ -223,6 +223,7 @@ public sealed partial class PowerShellCompilationAnalyzer
         string basePath,
         string? targetFramework,
         PowerShellCompilationCapability capabilities,
+        string? moduleManifestPath,
         CancellationToken cancellationToken = default)
     {
         var analysisTargetFramework = mode == PowerShellCompilationMode.Package ? null : targetFramework;
@@ -242,7 +243,7 @@ public sealed partial class PowerShellCompilationAnalyzer
         var analyzed = mode == PowerShellCompilationMode.Package
             ? structural
             : ApplySemanticEvidence(structural, documents, basePath, analysisTargetFramework, capabilities, _commandRegistry, _semanticProfileId,
-                _nativeDependencyTypes, cancellationToken);
+                _nativeDependencyTypes, moduleManifestPath, cancellationToken);
         return new PowerShellCompilationPlan(mode, analyzed, targetFramework, null, null, null, _semanticProfileId);
     }
 

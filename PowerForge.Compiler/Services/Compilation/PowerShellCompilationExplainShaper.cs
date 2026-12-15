@@ -98,6 +98,7 @@ public static class PowerShellCompilationExplainShaper
         var typed = transpiler.TranspileAnalyzed(documents, plan, "PowerForge.Compiled", typeName, targetFramework, capabilities,
             guardedExecutableEntryPath: input.Kind == PowerShellCompilationArtifactKind.Executable ? input.SourcePath : null,
             nativeScriptEntry: entry?.EntryPointMethod.NativeFunctionBinding is not null, moduleManifestPath: input.ModuleManifestPath);
+        if (PowerShellStrictAliasModule.IsInitializer(typed)) return typed;
         if (plan.Mode == PowerShellCompilationMode.Hybrid &&
             input.Kind is PowerShellCompilationArtifactKind.BinaryModule or PowerShellCompilationArtifactKind.Executable)
         {
