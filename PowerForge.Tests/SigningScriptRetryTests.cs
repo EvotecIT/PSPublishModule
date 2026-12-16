@@ -37,6 +37,19 @@ public sealed class SigningScriptRetryTests
         }
     }
 
+    [Fact]
+    public void SigningSkipsUnavailablePackageFilesOutsideItsSelection()
+    {
+        if (Path.DirectorySeparatorChar != '\\')
+            return;
+
+        var result = RunExistingSignatureHarness(
+            overwrite: false, sameSigner: false, timestamped: true, includeUnselectedEntries: true);
+
+        Assert.Equal(0, result.Attempted);
+        Assert.Equal("CN=Vendor", Assert.Single(result.PreservedThirdPartySignatures).Subject);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -319,7 +332,8 @@ public sealed class SigningScriptRetryTests
         }
     }
 
-    private static ModuleSigningResult RunExistingSignatureHarness(bool overwrite, bool sameSigner, bool timestamped)
+    private static ModuleSigningResult RunExistingSignatureHarness(
+        bool overwrite, bool sameSigner, bool timestamped, bool includeUnselectedEntries = false)
     {
         string rootPath = Directory.CreateDirectory(Path.Combine(
             Path.GetTempPath(),
@@ -330,9 +344,16 @@ public sealed class SigningScriptRetryTests
         try
         {
             File.WriteAllText(packageFilePath, "# test");
-            File.WriteAllText(packageFileListPath, packageFilePath);
+            var packageEntries = new List<string> { packageFilePath };
+            if (includeUnselectedEntries)
+            {
+                packageEntries.Add(Path.Combine(rootPath, "Formats.format.ps1xml"));
+                packageEntries.Add(Path.Combine(rootPath, "Files", "Modules", "Vendor", "Vendor.ps1"));
+            }
+            File.WriteAllLines(packageFileListPath, packageEntries);
             string script = EmbeddedScripts.Load("Scripts/Signing/Sign-Module.ps1");
             string includeB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("*.ps1"));
+            string excludeB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("Modules"));
             string harness = $$"""
                 $scriptText = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(script))}}'))
                 $rootPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(rootPath))}}'))
@@ -379,7 +400,7 @@ public sealed class SigningScriptRetryTests
                   -RootPath $rootPath `
                   -PackageFileListPath $packageFileListPath `
                   -IncludeB64 '{{includeB64}}' `
-                  -ExcludeB64 '' `
+                  -ExcludeB64 '{{excludeB64}}' `
                   -Thumbprint 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' `
                   -PfxPath '' `
                   -PfxBase64 '' `
