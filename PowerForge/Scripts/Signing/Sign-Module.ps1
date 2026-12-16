@@ -361,9 +361,6 @@ try {
     if (-not $candidatePath.StartsWith($rootPrefix, $pathComparison)) {
       throw "Packaged signing candidate is outside RootPath: $candidatePath"
     }
-    if (-not [System.IO.File]::Exists($candidatePath)) {
-      throw "Packaged signing candidate was not found: $candidatePath"
-    }
 
     $name = [System.IO.Path]::GetFileName($candidatePath)
     foreach ($pat in $include) {
@@ -390,6 +387,13 @@ try {
       "Include patterns [{2}] matched {3} file(s). Exclude paths [{4}] left 0. " +
       "Review Signing.Include and Signing.ExcludePaths. For delivery internals, also check Signing.IncludeInternals.") -f
       $root, @($packageFiles).Count, ($include -join ', '), $files.Count, $effectiveExclusions)
+  }
+
+  # Packaging validates the payload. This host only needs to access files selected for signing.
+  foreach ($file in $all) {
+    if (-not [System.IO.File]::Exists($file)) {
+      throw "Packaged signing candidate was not found: $file"
+    }
   }
 
   $ts = 'http://timestamp.digicert.com'
