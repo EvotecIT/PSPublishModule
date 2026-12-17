@@ -5,6 +5,21 @@ namespace PowerForge.Tests;
 public sealed partial class ArtefactBuilderDeliveryLayoutTests
 {
     [Fact]
+    public void ReplacingArchiveRemovesItsStaleEvidenceOnly()
+    {
+        using var fixture = new Fixture();
+        var segment = fixture.Segment(ArtefactType.Packed);
+        string archive = fixture.Build(segment).OutputPath;
+        string other = Path.Combine(fixture.Output, "other.ZIP");
+        File.Copy(archive, other);
+        File.WriteAllText(other + ".signing.json", "other");
+        File.WriteAllText(archive + ".signing.json", "stale");
+        fixture.Build(segment);
+        Assert.False(File.Exists(archive + ".signing.json"));
+        Assert.Equal("other", File.ReadAllText(other + ".signing.json"));
+    }
+
+    [Fact]
     public void ConcurrentBuildsUseIndependentWorkspacesAndPromoteReadOnlyOutputs()
     {
         using var first = new Fixture();
@@ -67,7 +82,8 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
                 Assert.True(File.Exists(context.EntryPointPath));
                 reached = true;
                 if (!failMove) throw new InvalidDataException("signature rejected");
-                string evidence = context.OutputPath + ".signing.json";
+                Assert.Equal(fixture.Output, context.OutputPath);
+                string evidence = context.PendingOutputPath + ".signing.json";
                 File.WriteAllText(evidence, "{}");
                 return new[] { evidence };
             }, delivery: fixture.Delivery));
@@ -94,7 +110,9 @@ public sealed partial class ArtefactBuilderDeliveryLayoutTests
                 segment, fixture.Root, fixture.Staging, "DemoModule", "1.2.3", null,
                 Array.Empty<RequiredModuleReference>(), finalizePackedArtefact: context =>
                 {
-                    string pending = context.OutputPath + ".signing.json";
+                    Assert.Equal(archive, context.OutputPath);
+                    Assert.NotEqual(archive, context.PendingOutputPath);
+                    string pending = context.PendingOutputPath + ".signing.json";
                     File.WriteAllText(pending, "new evidence");
                     return new[] { pending };
                 }, delivery: fixture.Delivery));

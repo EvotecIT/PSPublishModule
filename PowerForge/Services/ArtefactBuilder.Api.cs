@@ -126,6 +126,15 @@ public sealed partial class ArtefactBuilder
             includeManifestLoadedFiles: segment.ArtefactType is not (ArtefactType.Script or ArtefactType.ScriptPacked));
 
         var root = ResolveOutputRoot(cfg.Path, projectRoot, moduleName, moduleVersion, preRelease, segment.ArtefactType);
+        if (finalizePackedArtefact is { } callback)
+        {
+            finalizePackedArtefact = context =>
+            {
+                context.OutputPath = context.ArtefactType is ArtefactType.Packed or ArtefactType.ScriptPacked
+                    ? Path.Combine(root, Path.GetFileName(context.PendingOutputPath)) : root;
+                return callback(context);
+            };
+        }
 
         ValidateDeliveryLayout(segment.ArtefactType, cfg, root, stagingPath, moduleName,
             moduleVersion, preRelease, requiredModules, information, delivery, includeScriptFolders, finalizedPayloadFiles);
@@ -244,6 +253,7 @@ public sealed partial class ArtefactBuilder
                     .Distinct(PathComparison.FileSystemAware).ToArray(),
                 PromotedDeliveryFilePaths = deliveryCopyPlan.Select(entry => entry.DestinationPath).ToArray()
             };
+            context.DependencyRoots = modules.Where(m => !m.IsMainModule).Select(m => Path.GetFullPath(m.Path)).ToArray();
             evidencePaths = FinalizeArtefactLayout(finalizeArtefact, context);
         }
 
@@ -331,6 +341,7 @@ public sealed partial class ArtefactBuilder
                     {
                         PromotedDeliveryFilePaths = deliveryCopyPlan.Select(entry => entry.DestinationPath).ToArray()
                     };
+                    context.DependencyRoots = modules.Where(m => !m.IsMainModule).Select(m => Path.GetFullPath(m.Path)).ToArray();
                     pendingEvidence = FinalizeArtefactLayout(finalizePackedArtefact, context);
                 }
 

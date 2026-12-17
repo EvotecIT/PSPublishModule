@@ -143,6 +143,7 @@ public sealed partial class ArtefactBuilder
                 FinalizationFilePaths = ResolveUnpackedFinalizationFiles(
                     modules, copied, packageNamespace.Files.Append(scriptPath))
             };
+            context.DependencyRoots = modules.Where(m => !m.IsMainModule).Select(m => Path.GetFullPath(m.Path)).ToArray();
             evidencePaths = FinalizeArtefactLayout(finalizeArtefact, context);
         }
 
@@ -301,6 +302,7 @@ public sealed partial class ArtefactBuilder
                         pendingArchive,
                         moduleName,
                         version);
+                    context.DependencyRoots = modules.Where(m => !m.IsMainModule).Select(m => Path.GetFullPath(m.Path)).ToArray();
                     pendingEvidence = FinalizeArtefactLayout(finalizeArtefact, context);
                 }
 

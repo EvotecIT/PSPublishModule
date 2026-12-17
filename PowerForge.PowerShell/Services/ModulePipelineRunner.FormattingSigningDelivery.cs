@@ -219,8 +219,9 @@ public sealed partial class ModulePipelineRunner
             ?? throw new InvalidOperationException("Signing options could not be cloned.");
         loadedContentSigning.OverwriteSigned = true;
         // An explicitly loaded file cannot be treated as passive dependency metadata.
-        if (!string.Equals(loadedContentSigning.DependencyPolicy, "SignUnsigned", StringComparison.OrdinalIgnoreCase))
-            loadedContentSigning.DependencyPolicy = "RequireSigned";
+        loadedContentSigning.MandatoryContent = true;
+        if (signing.OverwriteSigned != true && string.Equals(signing.DependencyPolicy, "ReplaceVendor", StringComparison.OrdinalIgnoreCase))
+            loadedContentSigning.DependencyPolicy = "Preserve";
         return _hostedOperations.SignModuleOutput(
             moduleName,
             rootPath,
@@ -299,6 +300,7 @@ public sealed partial class ModulePipelineRunner
             Include = signing.Include?.ToArray(),
             ExcludePaths = signing.ExcludePaths?.ToArray(),
             DependencyPolicy = signing.DependencyPolicy,
+            DependencyRoots = signing.DependencyRoots,
             OverwriteSigned = signing.OverwriteSigned,
             CertificateThumbprint = signing.CertificateThumbprint,
             AllowedCertificateThumbprints = signing.AllowedCertificateThumbprints?.ToArray(),

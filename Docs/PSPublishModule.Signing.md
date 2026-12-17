@@ -31,8 +31,8 @@ Set `-SignDependencyPolicy` on `New-ConfigurationBuild` or `DependencyPolicy` in
 The signer recognizes a versioned dependency by a package-relative path containing
 `Modules/<name>/<version>/`. This includes nested copies such as
 `Files/Modules/MicrosoftTeams/7.8.0/`. A custom folder without this structure still
-uses the normal project signing rules. Use `-SignExcludePaths` for explicit directory
-or file exclusions. A manifest-loaded file has its own mandatory signing pass.
+uses the normal project signing rules. Supplemental destinations also check the full destination path for that versioned layout. Use `-SignExcludePaths` for explicit directory
+or file exclusions. A manifest-loaded file has its own mandatory signing pass. This signs unsigned loaded content by default. RequireSigned still rejects unsigned versioned dependencies.
 
 | Policy | Behavior |
 | --- | --- |
@@ -58,6 +58,8 @@ workspace and promotes the completed directory. Signing paths in progress output
 therefore differ from the final output path. A failed promotion restores the previous
 directory where possible. If rollback fails, the error identifies the recovery workspace.
 Archive builds also prepare the ZIP and its signing evidence before replacement.
+Finalizers receive the stable destination in OutputPath. Write sidecars beside
+PendingOutputPath and return those pending paths so they can be promoted together.
 
 `DoNotClear` layouts and explicit external destinations can share directories with
 caller-owned files. The builder keeps their existing in-place layout semantics. Separate

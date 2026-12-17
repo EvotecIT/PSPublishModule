@@ -12,7 +12,9 @@ param(
   [string]$Parallelism,
   [string]$PreflightOnly,
   [string]$DependencyPolicy,
-  [string]$AllowEmpty
+  [string]$AllowEmpty,
+  [string]$SelectionKind,
+  [string]$DependencyRootsPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,7 +42,6 @@ function DecodeLines([string]$b64) {
 }
 function Test-CodeSigningCertificate([object]$certificate) {
   if ($null -eq $certificate -or -not $certificate.HasPrivateKey) { return $false }
-
   $hasEnhancedKeyUsageRestriction = $false
   foreach ($extension in @($certificate.Extensions)) {
     if ($null -eq $extension -or $null -eq $extension.PSObject.Properties['EnhancedKeyUsages']) { continue }
@@ -142,7 +143,6 @@ function Test-ExcludedPackagePath([string]$relativePath, [string[]]$exclusions) 
   if ([string]::IsNullOrWhiteSpace($relativePath) -or -not $exclusions -or $exclusions.Count -eq 0) {
     return $false
   }
-
   $normalizedPath = $relativePath.Replace('\', '/').Trim('/')
   $segments = @($normalizedPath -split '/' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
   foreach ($entry in $exclusions) {
@@ -220,7 +220,6 @@ function EmitSummary(
     preservedDependencyPaths = @($preservedDependencyPaths)
     preservedThirdPartySignatures = @($preservedThirdPartySignatures)
   }
-
   $json = $summary | ConvertTo-Json -Compress -Depth 6
   $b64 = [System.Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($json))
   Write-Output ('PFSIGN::SUMMARY::' + $b64)
@@ -272,7 +271,6 @@ function Add-FailedFile {
     $List.Add($FilePath) | Out-Null
     return
   }
-
   $List.Add(('{0} :: {1}' -f $FilePath, ($Message -replace '\s+', ' ').Trim())) | Out-Null
 }
 
@@ -327,7 +325,6 @@ try {
   if (-not $cert) {
     throw "Code signing certificate not configured or not found. Provide CertificateThumbprint/CertificatePFXPath/CertificatePFXBase64 (and password for PFX)."
   }
-
   $rejection = Get-SigningCertificateRejection -certificate $cert
   if ($rejection) { throw ("Code signing certificate '{0}' cannot be used: {1}." -f $cert.Thumbprint, $rejection) }
   $thisTp = ($cert.Thumbprint -replace '\s','').ToUpperInvariant()
@@ -336,7 +333,6 @@ try {
   }
   EmitSigningProgress 0 0 ("Selected signing certificate {0}; valid through {1:u}" -f $thisTp, $cert.NotAfter.ToUniversalTime())
   if ($checkCertificate) { exit 0 }
-
   $include = DecodeLines $IncludeB64
   $exclude = DecodeLines $ExcludeB64
   $packageFiles = @(Get-Content -LiteralPath $PackageFileListPath -ErrorAction Stop | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
@@ -386,7 +382,6 @@ try {
       }
     }
   }
-
   $all = @($files)
   if ($exclude -and $exclude.Count -gt 0) {
     $all = $all | Where-Object {
@@ -410,7 +405,6 @@ try {
       throw "Packaged signing candidate was not found: $file"
     }
   }
-
   $ts = 'http://timestamp.digicert.com'
   $alreadyByThis = 0
   $alreadyOther = 0
@@ -436,9 +430,19 @@ try {
     } finally { $stream.Dispose() }
   }
   $preserved = New-Object 'System.Collections.Generic.HashSet[string]' ($pathComparer)
+  $dependencyRoots = @()
+  if ($DependencyRootsPath) { $dependencyRoots = @(Get-Content -LiteralPath $DependencyRootsPath -Encoding UTF8) }
   function Get-DependencyAction($file, $signature, $status) {
     $relative = $file.Substring($rootPrefix.Length).Replace('\','/')
-    if ($relative -notmatch '(^|/)Modules/[^/]+/\d+(\.\d+){1,3}(-[^/]+)?/') { return 'Check' }
+    if ($SelectionKind -eq 'Loaded' -and $DependencyPolicy -ne 'RequireSigned') { return 'Check' }
+    $owned = $false
+    foreach ($directory in $dependencyRoots) {
+      if ($file.StartsWith($directory.TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar, $pathComparison)) { $owned = $true; break }
+    }
+    if ($SelectionKind -eq 'Supplemental' -and $root.Replace('\','/') -match '(^|/)(Modules(?:/[^/]+(?:/\d+(\.\d+){1,3}(-[^/]+)?)?)?)$') {
+      $relative = $Matches[2] + '/' + $relative
+    }
+    if (-not $owned -and $relative -notmatch '(^|/)Modules/[^/]+/\d+(\.\d+){1,3}(-[^/]+)?/') { return 'Check' }
     if ($status -eq 'NotSigned' -and $DependencyPolicy -ne 'SignUnsigned') {
       if ($DependencyPolicy -eq 'RequireSigned') { throw 'Unsigned bundled dependency' }
       return 'Preserve'
@@ -446,7 +450,7 @@ try {
     # SPDX catalogs describe a vendor build. Verify the signed CMS bytes independently
     # of local root trust. Never report these as trusted executable signatures.
     if ($status -in 'UnknownError','NotTrusted' -and $DependencyPolicy -ne 'RequireSigned' -and
-        $relative -match '/_manifest/spdx_\d+\.\d+/manifest\.cat$' -and $signature.SignerCertificate) {
+        $relative -match '(^|/)_manifest/spdx_\d+\.\d+/manifest\.cat$' -and $signature.SignerCertificate) {
       Add-Type -AssemblyName System.Security
       $cms = New-Object System.Security.Cryptography.Pkcs.SignedCms
       $cms.Decode([IO.File]::ReadAllBytes((Get-WindowsSigningPath $file)))
@@ -460,7 +464,6 @@ try {
     return 'Check'
   }
   $signingFailureMessage = $null
-
   $native = $IsWindows -or $PSVersionTable.PSVersion.Major -le 5
   if ($native) {
     if (-not (Get-Command Get-AuthenticodeSignature -ErrorAction SilentlyContinue)) {
@@ -477,7 +480,6 @@ try {
       throw "OpenAuthenticode is required on non-Windows for signing. Install the OpenAuthenticode module."
     }
   }
-
   $checkedFiles = 0
   foreach ($f in $all) {
     $checkedFiles++
@@ -747,14 +749,15 @@ try {
         $failedFilePaths.Add($f) | Out-Null
       }
     }
-
-
   }
 
   foreach ($item in $preservedHashes.GetEnumerator()) {
-    if ((Get-PayloadDigest $item.Key) -cne $item.Value) {
+    try {
+      if ((Get-PayloadDigest $item.Key) -cne $item.Value) { throw 'Preserved dependency changed during signing' }
+    } catch {
       $failed++
-      Add-FailedFile -List $failedFiles -FilePath $item.Key -Message 'Preserved dependency changed during signing'
+      if (-not $preserved.Remove($item.Key)) { $alreadyOther-- }
+      Add-FailedFile -List $failedFiles -FilePath $item.Key -Message $_.Exception.Message
       $failedFilePaths.Add([string]$item.Key) | Out-Null
     }
   }
@@ -781,7 +784,7 @@ try {
     -failedFilePaths @($failedFilePaths) `
     -verifiedFilePaths @($all | Where-Object { -not $failedFilePaths.Contains($_) -and -not $preserved.Contains($_) }) `
     -preservedDependencyPaths @($preserved) `
-    -preservedThirdPartySignatures $preservedThirdPartySignatures.ToArray()
+    -preservedThirdPartySignatures @($preservedThirdPartySignatures | Where-Object { -not $failedFilePaths.Contains($_.filePath) })
 
   if ($failed -gt 0) { exit 2 } else { exit 0 }
 } catch {

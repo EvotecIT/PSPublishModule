@@ -382,6 +382,32 @@ public sealed class SigningScriptRetryTests
     }
 
     [Fact]
+    public void CustomDependencyRootEnforcesDeclaredOwnership()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var normal = RunExistingSignatureHarness(true, false, false, dependencyStatus: "NotSigned", customRoot: true);
+        Assert.Single(normal.PreservedDependencyPaths);
+        Assert.Equal(0, normal.Attempted);
+        var strict = RunExistingSignatureHarness(true, false, false, dependencyStatus: "NotSigned",
+            selection: "Supplemental", policy: "RequireSigned", customRoot: true);
+        Assert.Equal(1, strict.PrecheckFailure);
+        Assert.Equal(0, strict.Attempted);
+    }
+
+    [Fact]
+    public void MandatoryLoadedContentSignsUnsignedDependencyAndHonorsExplicitTrustEnforcement()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var normal = RunExistingSignatureHarness(true, false, false, dependencyStatus: "NotSigned", selection: "Loaded");
+        Assert.Equal(1, normal.SignedNew);
+        Assert.Empty(normal.PreservedDependencyPaths);
+        var strict = RunExistingSignatureHarness(true, false, false, dependencyStatus: "NotSigned",
+            selection: "Loaded", policy: "RequireSigned");
+        Assert.Equal(1, strict.PrecheckFailure);
+        Assert.Equal(0, strict.Attempted);
+    }
+
+    [Fact]
     public void SupplementalSelectionWithNoSignableFilesIsAnEmptySuccess()
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -393,7 +419,7 @@ public sealed class SigningScriptRetryTests
 
     private static ModuleSigningResult RunExistingSignatureHarness(
         bool overwrite, bool sameSigner, bool timestamped, bool includeUnselectedEntries = false, int targetLength = 0,
-        string? dependencyStatus = null, string policy = "Preserve", bool corrupt = false, bool emptySupplement = false)
+        string? dependencyStatus = null, string policy = "Preserve", bool corrupt = false, bool emptySupplement = false, string selection = "Package", bool customRoot = false)
     {
         string rootPath = Directory.CreateDirectory(Path.Combine(
             Path.GetTempPath(),
@@ -411,6 +437,7 @@ public sealed class SigningScriptRetryTests
         if (dependencyStatus != null)
         {
             fileDirectory = Path.Combine(rootPath, "Files", "Modules", "MicrosoftTeams", "7.8.0", "_manifest", "spdx_2.2");
+            if (customRoot) fileDirectory = Path.Combine(rootPath, "ThirdParty", "Vendor");
             packageFilePath = Path.Combine(fileDirectory, dependencyStatus == "NotSigned" ? "Vendor.dll" : "manifest.cat");
         }
         string packageFileListPath = Path.Combine(rootPath, "package-files.txt");
@@ -445,6 +472,11 @@ public sealed class SigningScriptRetryTests
                 $scriptText = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(script))}}'))
                 $rootPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(rootPath))}}'))
                 $packageFileListPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(packageFileListPath))}}'))
+                $dependencyRootsPath = ''
+                if ([Convert]::ToBoolean('{{customRoot}}')) {
+                  $dependencyRootsPath = [IO.Path]::Combine($rootPath, 'dependencies.txt')
+                  [IO.File]::WriteAllText($dependencyRootsPath, [IO.Path]::Combine($rootPath, 'ThirdParty', 'Vendor'))
+                }
                 $sameSigner = [Convert]::ToBoolean('{{sameSigner}}')
                 $timestamped = [Convert]::ToBoolean('{{timestamped}}')
                 function Get-Item {
@@ -499,6 +531,8 @@ public sealed class SigningScriptRetryTests
                   -PfxPath '' `
                   -PfxBase64 '' `
                   -PfxPassword '' `
+                  -DependencyRootsPath $dependencyRootsPath `
+                  -SelectionKind '{{selection}}' `
                   -AllowEmpty '{{(emptySupplement ? "1" : "0")}}' `
                   -DependencyPolicy '{{policy}}' `
                   -OverwriteSigned '{{(overwrite ? "1" : "0")}}'

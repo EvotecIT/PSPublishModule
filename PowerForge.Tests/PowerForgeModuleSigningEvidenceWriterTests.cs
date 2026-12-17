@@ -5,6 +5,28 @@ public sealed class PowerForgeModuleSigningEvidenceWriterTests
     private const string SourceRevision = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
     [Fact]
+    public void PreservedDependencyIsAccountedForWithoutClaimingItWasVerified()
+    {
+        using var fixture = new SigningFixture();
+        string catalog = Path.Combine(fixture.Root, "Sample", "Modules", "Vendor", "1.0", "_manifest", "spdx_2.2", "manifest.cat");
+        Directory.CreateDirectory(Path.GetDirectoryName(catalog)!);
+        File.WriteAllText(catalog, "preserved metadata");
+        var result = new ModuleSigningResult
+        {
+            TotalMatched = 4, TotalAfterExclude = 4, SignedNew = 3,
+            VerifiedFilePaths = [fixture.ModulePath, fixture.ManifestPath, fixture.SourceAttestationPath],
+            PreservedDependencyPaths = [catalog]
+        };
+        fixture.BindSigningInventory(result);
+        var evidence = PowerForgeModuleSigningEvidenceWriter.Create(
+            fixture.Root, "Sample", "2.3.4", SourceRevision, false, fixture.ManifestPath, result);
+        Assert.Equal(3, evidence.SignableFiles.Length);
+        Assert.DoesNotContain(evidence.SignableFiles, path => path.EndsWith("manifest.cat", StringComparison.Ordinal));
+        result.PreservedDependencyPaths = [fixture.ModulePath];
+        Assert.Throws<InvalidOperationException>(() => fixture.BindSigningInventory(result));
+    }
+
+    [Fact]
     public void Create_CompleteSuccessfulSigningResultReturnsNormalizedEvidence()
     {
         using var fixture = new SigningFixture();

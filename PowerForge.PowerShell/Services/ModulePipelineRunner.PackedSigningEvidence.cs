@@ -29,8 +29,9 @@ public sealed partial class ModulePipelineRunner
     {
         PreparePackedReleaseProtection(plan, state, context);
         ValidateDeliveredBinaryDependencies(plan, context.MainModulePath, context.ManifestPath);
-        SigningOptionsConfiguration signing = plan.Signing ?? throw new InvalidOperationException(
+        SigningOptionsConfiguration signing = CloneSigningOptions(plan.Signing) ?? throw new InvalidOperationException(
             "Signing is enabled but no signing options were provided.");
+        signing.DependencyRoots = context.DependencyRoots;
         string[] loadedContentFiles = ResolveManifestLoadedSigningFiles(context.RootPath, context.ManifestPath);
         string sourceAttestationPath = Path.Combine(
             context.MainModulePath,
@@ -128,7 +129,7 @@ public sealed partial class ModulePipelineRunner
                     "The signed module source attestation could not be rebound to the packed signing inventory.");
             }
 
-            string evidencePath = context.OutputPath + ".signing.json";
+            string evidencePath = context.PendingOutputPath + ".signing.json";
             externalEvidence.Add(PowerForgeModuleSigningEvidenceWriter.WriteFromSignedSourceAttestation(
                 evidencePath,
                 context.RootPath,
@@ -155,8 +156,9 @@ public sealed partial class ModulePipelineRunner
     {
         PreparePackedReleaseProtection(plan, state, context);
         ValidateDeliveredBinaryDependencies(plan, context.MainModulePath, state.RequireBuildResult().ManifestPath);
-        SigningOptionsConfiguration signing = plan.Signing ?? throw new InvalidOperationException(
+        SigningOptionsConfiguration signing = CloneSigningOptions(plan.Signing) ?? throw new InvalidOperationException(
             "Signing is enabled but no signing options were provided.");
+        signing.DependencyRoots = context.DependencyRoots;
         string rootPath = Path.GetFullPath(context.RootPath);
         string entryPointPath = Path.GetFullPath(context.EntryPointPath);
         if (!File.Exists(entryPointPath) || !ModulePipelinePaths.IsSameOrChildPath(rootPath, entryPointPath))
@@ -280,6 +282,7 @@ public sealed partial class ModulePipelineRunner
             {
                 context.RootPath,
                 context.OutputPath,
+                context.PendingOutputPath,
                 plan.BuildSpec.StagingPath ?? string.Empty
             })
             .ToArray();

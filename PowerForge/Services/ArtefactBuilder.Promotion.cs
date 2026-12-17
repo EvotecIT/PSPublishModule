@@ -41,7 +41,13 @@ public sealed partial class ArtefactBuilder
                         Directory.Delete(path, true);
                     }
                 }
-                else if (File.Exists(path)) File.Delete(path);
+                else if (File.Exists(path))
+                {
+                    var attributes = File.GetAttributes(path);
+                    if ((attributes & (FileAttributes.ReadOnly | FileAttributes.ReparsePoint)) == FileAttributes.ReadOnly)
+                        File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
+                    File.Delete(path);
+                }
             });
         }
         catch (Exception ex) { warn($"Could not remove temporary artefact '{path}': {ex.Message}"); }
@@ -114,6 +120,8 @@ public sealed partial class ArtefactBuilder
     private string[] BuildArchive(string destination, bool keepExisting, Func<string, string[]> build)
     {
         string parent = Path.GetDirectoryName(destination)!;
+        if (!keepExisting && Directory.GetParent(parent) is null)
+            throw new InvalidOperationException($"Refusing to clear root directory contents: {parent}");
         string workspace = Path.Combine(parent, ".pf-" + Guid.NewGuid().ToString("N"));
         string staged = Path.Combine(workspace, Path.GetFileName(destination));
         bool retain = false;
@@ -125,9 +133,23 @@ public sealed partial class ArtefactBuilder
                 && Path.GetDirectoryName(path) == workspace ? destination + path.Substring(staged.Length) : path).ToArray();
             if (evidence.Any(path => IsSameOrBelowPath(path, workspace)))
                 throw new InvalidOperationException("Archive evidence must be a sibling of the archive.");
-            CommitOutput(destination, staged, workspace, paths, evidence, true, ref retain);
-            if (!keepExisting)
-                ClearDirectoryContentsSafe(parent, new[] { "*.zip", "*.zip.*" }.Concat(evidence.Select(path => Path.GetFileName(path)!)), false);
+            // The archive and its evidence share a commit boundary with directory cleanup.
+            using var gate = CreatePromotionMutex(parent);
+            EnterPromotion(gate);
+            try
+            {
+                CommitOutput(destination, staged, workspace, paths, evidence, true, ref retain);
+                if (!keepExisting)
+                {
+                    string[] siblings = Directory.GetFiles(parent)
+                        .Where(file => file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                        .Where(file => !PathComparison.FileSystemAware.Equals(file, destination))
+                        .Select(file => Path.GetFileName(file) + ".*").ToArray();
+                    ClearDirectoryContentsSafe(parent, new[] { "*.zip" }.Concat(siblings)
+                        .Concat(evidence.Select(path => Path.GetFileName(path)!)), false);
+                }
+            }
+            finally { gate.ReleaseMutex(); }
             return evidence;
         }
         finally
@@ -182,9 +204,53 @@ public sealed partial class ArtefactBuilder
         }
     }
 
+    private static Mutex CreatePromotionMutex(string parent)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        string key = Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant();
+        byte[] hash = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(key));
+        return new Mutex(false, "PowerForge-" + BitConverter.ToString(hash).Replace("-", ""));
+    }
+
+    private static void EnterPromotion(Mutex gate)
+    {
+        try
+        {
+            if (!gate.WaitOne(TimeSpan.FromMinutes(2)))
+                throw new IOException("Timed out waiting for archive promotion.");
+        }
+        catch (AbandonedMutexException) { /* The previous process exited. This caller owns the mutex. */ }
+    }
+
     private static void PromoteFile(string source, string destination)
     {
-        if (File.Exists(destination)) RetryIo(() => File.Replace(source, destination, null));
-        else RetryIo(() => File.Move(source, destination));
+        if (!File.Exists(destination))
+        {
+            RetryIo(() => File.Move(source, destination));
+            return;
+        }
+
+        string backup = Path.Combine(Path.GetDirectoryName(destination)!, ".pf-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            RetryIo(() =>
+            {
+                if (File.Exists(backup)) throw new IOException($"Replacement backup already exists: {backup}");
+                File.Replace(source, destination, backup);
+            });
+        }
+        catch (Exception failure)
+        {
+            if (File.Exists(backup))
+            {
+                try { RetryIo(() => File.Move(backup, destination)); }
+                catch (Exception rollback)
+                {
+                    throw new AggregateException($"Replacement failed. Recovery file retained at '{backup}'.", failure, rollback);
+                }
+            }
+            throw;
+        }
+        CleanupOwned(backup, message => System.Diagnostics.Trace.TraceWarning(message));
     }
 }

@@ -10,6 +10,7 @@ public sealed class PackedArtefactFinalizationContext
 
     // Unpacked module/script roots can retain unrelated files. Null keeps the isolated packed contract.
     internal string[]? FinalizationFilePaths { get; set; }
+    internal string[] DependencyRoots { get; set; } = System.Array.Empty<string>();
     internal string[] FinalizationRoots { get; set; } = System.Array.Empty<string>();
 
     /// <summary>Kind of artefact whose completed layout is being finalized.</summary>
@@ -28,7 +29,10 @@ public sealed class PackedArtefactFinalizationContext
     public string EntryPointPath { get; }
 
     /// <summary>Final archive, script, or unpacked directory output path.</summary>
-    public string OutputPath { get; }
+    public string OutputPath { get; internal set; }
+
+    /// <summary>Write sidecars next to this pending output and return their paths for promotion.</summary>
+    public string PendingOutputPath { get; }
 
     /// <summary>Primary module name.</summary>
     public string ModuleName { get; }
@@ -72,7 +76,7 @@ public sealed class PackedArtefactFinalizationContext
         MainModulePath = mainModulePath;
         ManifestPath = manifestPath;
         EntryPointPath = entryPointPath;
-        OutputPath = outputPath;
+        OutputPath = PendingOutputPath = outputPath;
         ModuleName = moduleName;
         Version = version;
     }

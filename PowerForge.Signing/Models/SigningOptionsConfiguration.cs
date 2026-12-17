@@ -8,6 +8,8 @@ public sealed class SigningOptionsConfiguration
     /// <summary>Bundled module policy: Preserve (default), RequireSigned, SignUnsigned or ReplaceVendor (also requires OverwriteSigned).</summary>
     public string? DependencyPolicy { get; set; }
 
+    internal bool MandatoryContent { get; set; }
+    internal string[] DependencyRoots { get; set; } = System.Array.Empty<string>();
     internal bool AllowEmptySelection { get; set; }
 
     /// <summary>When true, include Internals folder scripts in signing.</summary>
