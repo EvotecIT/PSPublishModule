@@ -19,6 +19,7 @@ public sealed class BuildConfigurationFactoryTests
             SignModule = true,
             SyncNETProjectVersionSpecified = true,
             SyncNETProjectVersion = true,
+            SignParallelism = 3,
             SignIncludeInternalsSpecified = true,
             SignIncludeInternals = true,
             CertificateThumbprintSpecified = true,
@@ -47,6 +48,7 @@ public sealed class BuildConfigurationFactoryTests
 
         var options = Assert.IsType<ConfigurationOptionsSegment>(segments[1]);
         var signing = Assert.IsType<SigningOptionsConfiguration>(options.Options.Signing);
+        Assert.Equal(3, signing.Parallelism);
         Assert.True(signing.IncludeInternals);
         Assert.Equal("thumb", signing.CertificateThumbprint);
 

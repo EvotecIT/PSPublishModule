@@ -188,6 +188,7 @@ function EmitSummary(
   [int]$alreadyByThis,
   [int]$alreadyOther,
   [int]$attempted,
+  [int]$notAttempted,
   [int]$signedNew,
   [int]$resigned,
   [int]$failed,
@@ -207,6 +208,7 @@ function EmitSummary(
     alreadySignedByThisCert = $alreadyByThis
     alreadySignedOther      = $alreadyOther
     attempted               = $attempted
+    notAttempted            = $notAttempted
     signedNew               = $signedNew
     resigned                = $resigned
     failed                  = $failed
@@ -568,6 +570,8 @@ try {
       }
     }
 
+    $source = if ($Thumbprint) { 'certificate store' } else { 'PFX' }
+    EmitSigningProgress 0 $targets.Count ("Authenticode via PowerShell {0}, {1}, parallelism {2}" -f $PSVersionTable.PSVersion, $source, $parallel)
     $signTarget = {
       param([string]$FilePath, $Certificate, [string]$TimestampServer, [bool]$Overwrite)
       # A private-key operation may prompt for consent. Never retry it, including
@@ -597,7 +601,12 @@ try {
       }
       if ($fileFailure) {
         $failed++
-        if (-not $signingFailureMessage) { $signingFailureMessage = $fileFailure }
+        if (-not $signingFailureMessage) {
+          $signingFailureMessage = $fileFailure
+          if ($inFlight.Count -gt 0) {
+            EmitSigningProgress $processedTargets $targets.Count 'Signing failed, waiting for outstanding operations'
+          }
+        }
         Add-FailedFile -List $failedFiles -FilePath $f -Message $fileFailure
         $failedFilePaths.Add($f) | Out-Null
       }
@@ -770,6 +779,7 @@ try {
     -totalAfterExclude @($all).Count `
     -alreadyByThis $alreadyByThis `
     -alreadyOther $alreadyOther `
+    -notAttempted ($targets.Count - $attempted) `
     -attempted $attempted `
     -signedNew $signedNew `
     -resigned $resigned `

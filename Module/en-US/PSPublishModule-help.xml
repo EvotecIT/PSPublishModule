@@ -39019,6 +39019,24 @@ When not explicitly set, this is auto-enabled if any RequiredModules use Auto/La
           </dev:type>
           <dev:defaultValue>None</dev:defaultValue>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>SignDependencyPolicy</maml:name>
+          <maml:description>
+            <maml:para>How to handle bundled dependencies and vendor signatures.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+          <command:parameterValueGroup>
+            <command:parameterValue required="false" variableLength="false">Preserve</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">RequireSigned</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">SignUnsigned</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">ReplaceVendor</command:parameterValue>
+          </command:parameterValueGroup>
+          <dev:type>
+            <maml:name>String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
         <command:parameter required="false" variableLength="true" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>SignExcludePaths</maml:name>
           <maml:description>
@@ -39083,11 +39101,23 @@ Use -SignIncludeBinaries:$false to opt out.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>SignOverwriteSigned</maml:name>
           <maml:description>
-            <maml:para>When signing is enabled, overwrite existing signatures (re-sign files).</maml:para>
+            <maml:para>Re-sign valid publisher signatures. Vendor replacement also requires ReplaceVendor.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
             <maml:name>SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>SignParallelism</maml:name>
+          <maml:description>
+            <maml:para>Maximum concurrent signing operations (1 to 32). Defaults to serial unless POWERFORGE_SIGNING_PARALLELISM is set.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
             <maml:uri />
           </dev:type>
           <dev:defaultValue>None</dev:defaultValue>
@@ -40172,6 +40202,24 @@ When not explicitly set, this is auto-enabled if any RequiredModules use Auto/La
         </dev:type>
         <dev:defaultValue>None</dev:defaultValue>
       </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>SignDependencyPolicy</maml:name>
+        <maml:description>
+          <maml:para>How to handle bundled dependencies and vendor signatures.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+        <command:parameterValueGroup>
+          <command:parameterValue required="false" variableLength="false">Preserve</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">RequireSigned</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">SignUnsigned</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">ReplaceVendor</command:parameterValue>
+        </command:parameterValueGroup>
+        <dev:type>
+          <maml:name>String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
       <command:parameter required="false" variableLength="true" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>SignExcludePaths</maml:name>
         <maml:description>
@@ -40236,11 +40284,23 @@ Use -SignIncludeBinaries:$false to opt out.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>SignOverwriteSigned</maml:name>
         <maml:description>
-          <maml:para>When signing is enabled, overwrite existing signatures (re-sign files).</maml:para>
+          <maml:para>Re-sign valid publisher signatures. Vendor replacement also requires ReplaceVendor.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>SignParallelism</maml:name>
+        <maml:description>
+          <maml:para>Maximum concurrent signing operations (1 to 32). Defaults to serial unless POWERFORGE_SIGNING_PARALLELISM is set.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
           <maml:uri />
         </dev:type>
         <dev:defaultValue>None</dev:defaultValue>

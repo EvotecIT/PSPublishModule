@@ -98,14 +98,17 @@ public sealed class ModuleSigningProgressTests
         finally { root.Delete(true); }
     }
 
-    [Fact]
-    public void SigningScript_SignsFirstFileAloneThenTheRestConcurrently()
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(4, false)]
+    [InlineData(6, true)]
+    public void SigningScript_RespectsProviderConcurrencyAndAccountsForInvalidHandles(int parallelism, bool rejectOverlap)
     {
         if (Path.DirectorySeparatorChar != '\\') return;
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
         try
         {
-            var files = new[] { "One.ps1", "Two.ps1", "Three.ps1", "Four.ps1" }.Select(name => Path.Combine(root.FullName, name)).ToArray();
+            var files = Enumerable.Range(1, 11).Select(index => Path.Combine(root.FullName, $"{index:D2}.ps1")).ToArray();
             foreach (var file in files) File.WriteAllText(file, "# parallel signing fixture");
             var calls = Directory.CreateDirectory(Path.Combine(root.FullName, "calls")).FullName;
             // The signing command comes from a module file, as the real cmdlet does, so worker
@@ -116,7 +119,24 @@ public sealed class ModuleSigningProgressTests
                   param([Alias('LiteralPath')][string]$FilePath,[object]$Certificate,[string]$TimestampServer,[object]$IncludeChain,[string]$HashAlgorithm,[switch]$Force)
                   $log = Join-Path '{{calls}}' ([IO.Path]::GetFileName($FilePath))
                   [IO.File]::WriteAllText($log + '.start', [DateTime]::UtcNow.Ticks.ToString())
-                  [Threading.Thread]::Sleep(300)
+                  # The first call unlocks the key. Hold the next six until they overlap,
+                  # then report three invalid handles before the remaining calls drain.
+                  if (${{(rejectOverlap ? "true" : "false")}} -and [IO.Path]::GetFileName($FilePath) -ne '01.ps1') {
+                    $deadline = [DateTime]::UtcNow.AddSeconds(20)
+                    while ([IO.Directory]::GetFiles('{{calls}}', '*.start').Length -lt 7) {
+                      if ([DateTime]::UtcNow -gt $deadline) { throw 'Expected six concurrent workers' }
+                      [Threading.Thread]::Sleep(10)
+                    }
+                    if ([IO.Path]::GetFileName($FilePath) -in '02.ps1','03.ps1','04.ps1') {
+                      return [pscustomobject]@{ Status = 'UnknownError'; StatusMessage = 'The handle is invalid' }
+                    }
+                    while (-not [IO.File]::Exists((Join-Path '{{calls}}' 'failure-observed'))) {
+                      if ([DateTime]::UtcNow -gt $deadline) { throw 'Signing failure was not observed' }
+                      [Threading.Thread]::Sleep(10)
+                    }
+                  } else {
+                    [Threading.Thread]::Sleep(80)
+                  }
                   [IO.File]::WriteAllText($log + '.end', [DateTime]::UtcNow.Ticks.ToString())
                   [pscustomobject]@{ Status = 'Valid'; StatusMessage = 'fixture' }
                 }
@@ -135,8 +155,6 @@ public sealed class ModuleSigningProgressTests
                   [pscustomobject]@{ Status='NotSigned'; SignerCertificate=$null }
                 }
                 Import-Module '{{modulePath}}' -Force
-                # Fixed here so POWERFORGE_SIGNING_PARALLELISM on the machine cannot make the run serial.
-                $Parallelism = '4'
                 """;
                 var script = File.ReadAllText(request.ScriptPath!);
                 script = script.Replace("$ErrorActionPreference = 'Stop'", fixtures + Environment.NewLine + "$ErrorActionPreference = 'Stop'");
@@ -145,10 +163,34 @@ public sealed class ModuleSigningProgressTests
             });
             var operations = new PowerShellModulePipelineHostedOperations(runner, new NullLogger(), isWindows: true);
 
-            var result = operations.SignModuleOutput("Demo", root.FullName, files, ["*.ps1"], [],
-                new SigningOptionsConfiguration { CertificateThumbprint = "ABC" }, null);
+            ModuleSigningResult Sign() => operations.SignModuleOutput("Demo", root.FullName, files, ["*.ps1"], [],
+                new SigningOptionsConfiguration { CertificateThumbprint = "ABC", Parallelism = parallelism },
+                (_, _, detail) =>
+                {
+                    if (detail == "Signing failed, waiting for outstanding operations")
+                        File.WriteAllText(Path.Combine(calls, "failure-observed"), "observed");
+                });
 
-            Assert.Equal(4, result.SignedNew);
+            if (rejectOverlap)
+            {
+                var error = Assert.Throws<ModuleSigningException>(() => Sign());
+                var failed = Assert.IsType<ModuleSigningResult>(error.Result);
+                Assert.Equal(11, failed.TotalMatched);
+                Assert.Equal(7, failed.Attempted);
+                Assert.Equal(4, failed.SignedNew);
+                Assert.Equal(3, failed.UnknownError);
+                Assert.Equal(3, failed.SigningFailures);
+                Assert.Equal(4, failed.NotAttempted);
+                Assert.Equal(7, failed.Failed);
+                Assert.Contains("The handle is invalid", error.Message);
+                Assert.Contains("parallelism 1", error.Message);
+                Assert.Contains("4 not attempted", error.Message);
+                Assert.Equal(7, Directory.GetFiles(calls, "*.start").Length);
+                return;
+            }
+
+            var result = Sign();
+            Assert.Equal(11, result.SignedNew);
             Assert.Equal(0, result.Failed);
             var spans = files.ToDictionary(
                 file => Path.GetFileName(file),
@@ -157,9 +199,16 @@ public sealed class ModuleSigningProgressTests
                     var log = Path.Combine(calls, Path.GetFileName(file));
                     return (Start: long.Parse(File.ReadAllText(log + ".start")), End: long.Parse(File.ReadAllText(log + ".end")));
                 });
-            var first = spans["One.ps1"];
-            Assert.All(spans.Where(span => span.Key != "One.ps1"), span => Assert.True(span.Value.Start >= first.End, $"{span.Key} started before the first file finished."));
-            var rest = spans.Where(span => span.Key != "One.ps1").Select(span => span.Value).ToArray();
+            if (parallelism == 1)
+            {
+                var ordered = spans.Values.OrderBy(span => span.Start).ToArray();
+                for (int i = 1; i < ordered.Length; i++)
+                    Assert.True(ordered[i].Start >= ordered[i - 1].End);
+                return;
+            }
+            var first = spans["01.ps1"];
+            Assert.All(spans.Where(span => span.Key != "01.ps1"), span => Assert.True(span.Value.Start >= first.End, $"{span.Key} started before the first file finished."));
+            var rest = spans.Where(span => span.Key != "01.ps1").Select(span => span.Value).ToArray();
             Assert.Contains(rest, span => rest.Any(other => other != span && other.Start < span.End && span.Start < other.End));
         }
         finally { root.Delete(true); }

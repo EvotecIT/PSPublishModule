@@ -185,6 +185,9 @@ internal sealed class BuildConfigurationRequest
     public bool SignExcludePathsSpecified { get; set; }
     public string[]? SignExcludePaths { get; set; }
     public string? SignDependencyPolicy { get; set; }
+
+    /// <summary>Maximum concurrent signing operations (1 to 32). Defaults to serial unless POWERFORGE_SIGNING_PARALLELISM is set.</summary>
+    public int? SignParallelism { get; set; }
     public bool SignOverwriteSignedSpecified { get; set; }
     public bool SignOverwriteSigned { get; set; }
 }

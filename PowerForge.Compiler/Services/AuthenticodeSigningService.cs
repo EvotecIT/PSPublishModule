@@ -166,7 +166,8 @@ public sealed class AuthenticodeSigningService
         var files = (request.FilePaths ?? Array.Empty<string>())
             .Where(path => !string.IsNullOrWhiteSpace(path))
             .Select(path => Path.GetFullPath(path))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .GroupBy(path => IsWindows() ? WindowsNativePath.GetExtendedPath(path) : path, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
             .ToArray();
 
         if (files.Length == 0)
@@ -347,6 +348,8 @@ public sealed class AuthenticodeSigningService
                 foreach (var later in failures.Skip(1))
                     _logger.Warn($"Signing also failed for '{files[later.Index]}': {later.Error?.Message}");
                 var first = failures[0];
+                var hint = SigningScheduler.ProviderHint(failures.Select(failure => failure.Error?.Message), parallelism);
+                _logger.Warn($"Signing failed for {failures.Count} file(s), {outcome.Attempted.Count(value => !value)} not attempted.{hint}");
                 ExceptionDispatchInfo.Capture(
                     first.Error ?? new InvalidOperationException($"Authenticode signing failed for '{files[first.Index]}'.")).Throw();
             }
@@ -445,17 +448,26 @@ public sealed class AuthenticodeSigningService
 
     private string[] GetFilesRequiringSignature(string commandName, string[] files, AuthenticodeSignRequest request)
     {
-        var nativePaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in files)
-            nativePaths[GetWindowsAuthenticodePath(file)] = file;
-        var literalPaths = nativePaths.Keys.ToArray();
+        var remaining = files.ToDictionary(WindowsNativePath.GetExtendedPath, file => file, StringComparer.OrdinalIgnoreCase);
+        var literalPaths = files.Select(GetWindowsAuthenticodePath).ToArray();
         var signatures = InvokeMany(commandName, ps => ps.AddParameter("LiteralPath", literalPaths));
+        if (signatures.Count != literalPaths.Length)
+            throw new InvalidOperationException($"Authenticode precheck incomplete. Received {signatures.Count} results for {literalPaths.Length} files.");
         var unsigned = new List<string>();
 
-        for (var i = 0; i < signatures.Count; i++)
+        foreach (var signature in signatures)
         {
-            var signature = signatures[i];
+            var path = signature.Properties["Path"]?.Value?.ToString();
+            if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path))
+                throw new InvalidOperationException("Authenticode precheck returned no absolute file path.");
+            var key = WindowsNativePath.GetExtendedPath(path!);
+            if (!remaining.TryGetValue(key, out var originalPath))
+                throw new InvalidOperationException($"Authenticode precheck returned an unexpected or duplicate path '{path}'.");
+            remaining.Remove(key);
             var status = signature.Properties["Status"]?.Value?.ToString();
+            if (!string.Equals(status, "Valid", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(status, "NotSigned", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Authenticode precheck failed for '{originalPath}': {status}. {signature.Properties["StatusMessage"]?.Value}");
             var signer = signature.Properties["SignerCertificate"]?.Value as X509Certificate2;
             // A failed timestamp request can leave a valid code signature behind.
             // Repair only this identity's partial output; preserve vendor signatures.
@@ -467,18 +479,10 @@ public sealed class AuthenticodeSigningService
             if (!string.Equals(status, "NotSigned", StringComparison.OrdinalIgnoreCase) && !needsTimestamp)
                 continue;
 
-            var path = signature.Properties["Path"]?.Value?.ToString();
-            if (!string.IsNullOrWhiteSpace(path))
-                unsigned.Add(nativePaths.TryGetValue(path!, out var originalPath) ? originalPath : path!);
-            else if (i < literalPaths.Length)
-                unsigned.Add(nativePaths[literalPaths[i]]);
+            unsigned.Add(originalPath);
         }
 
-        return unsigned
-            .Where(path => !string.IsNullOrWhiteSpace(path))
-            .Select(Path.GetFullPath)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
+        return unsigned.ToArray();
     }
 
     private void EnsureCommandAvailable(string name)

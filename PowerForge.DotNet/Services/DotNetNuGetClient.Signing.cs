@@ -102,6 +102,8 @@ public sealed partial class DotNetNuGetClient
         string error = failures.Any(failure => failure.Result.TimedOut)
             ? $"Signing timed out for {details}; {unattemptedPackages} remaining package(s) were not attempted. Check hardware-token authorization/PIN and the timestamp service before retrying."
             : $"Signing failed for {failures.Count} of {packages.Length} package(s): {details}; {unattemptedPackages} remaining package(s) were not attempted.";
+        error += SigningScheduler.ProviderHint(
+            failures.SelectMany(failure => new[] { failure.Result.ErrorMessage, failure.Result.StdErr }), maxParallelism);
         DotNetNuGetSignResult firstFailure = failures[0].Result;
         return Task.FromResult((
             new DotNetNuGetSignResult(

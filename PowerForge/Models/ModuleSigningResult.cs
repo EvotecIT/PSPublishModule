@@ -27,6 +27,12 @@ public sealed class ModuleSigningResult
     [JsonPropertyName("attempted")]
     public int Attempted { get; set; }
 
+    /// <summary>Signing operations that ran without producing a successful signature.</summary>
+    public int SigningFailures => Math.Max(0, Attempted - SignedTotal);
+
+    /// <summary>Remaining targets skipped after a signing or precheck failure.</summary>
+    public int NotAttempted { get; set; }
+
     /// <summary>Number of previously unsigned files successfully signed.</summary>
     [JsonPropertyName("signedNew")]
     public int SignedNew { get; set; }

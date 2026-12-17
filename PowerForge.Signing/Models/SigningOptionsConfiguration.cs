@@ -8,6 +8,9 @@ public sealed class SigningOptionsConfiguration
     /// <summary>Bundled module policy: Preserve (default), RequireSigned, SignUnsigned or ReplaceVendor (also requires OverwriteSigned).</summary>
     public string? DependencyPolicy { get; set; }
 
+    /// <summary>Maximum concurrent signing operations (1 to 32). Defaults to serial unless POWERFORGE_SIGNING_PARALLELISM is set.</summary>
+    public int? Parallelism { get; set; }
+
     internal bool MandatoryContent { get; set; }
     internal string[] DependencyRoots { get; set; } = System.Array.Empty<string>();
     internal bool AllowEmptySelection { get; set; }

@@ -4,8 +4,7 @@ using System.Runtime.ExceptionServices;
 namespace PowerForge;
 
 /// <summary>
-/// Runs per-file signing work so a hardware token is unlocked once and the remaining
-/// files are signed and timestamped concurrently.
+/// Signs serially unless concurrent use of the signing provider is explicitly enabled.
 /// </summary>
 /// <remarks>
 /// Items run one at a time on the calling thread until one item actually uses the signing
@@ -20,7 +19,21 @@ namespace PowerForge;
 internal static class SigningScheduler
 {
     /// <summary>Parallelism used when neither the request nor the environment sets one.</summary>
-    internal const int DefaultParallelism = 6;
+    internal const int DefaultParallelism = 1;
+
+    // Certificate source alone cannot establish that a provider supports concurrent
+    // use of its key. Never open a private key just to decide how to schedule it.
+    internal static string ProviderHint(IEnumerable<string?> messages, int parallelism)
+    {
+        if (!messages.Any(message => message is not null &&
+            (message.IndexOf("handle is invalid", StringComparison.OrdinalIgnoreCase) >= 0 ||
+             message.IndexOf("invalid handle", StringComparison.OrdinalIgnoreCase) >= 0 ||
+             message.IndexOf("0x80070006", StringComparison.OrdinalIgnoreCase) >= 0)))
+            return string.Empty;
+        return parallelism > 1
+            ? " Check the signing key connection and use serial signing (parallelism 1)."
+            : " Signing is already serial. Check the key connection, smart card redirection and provider session.";
+    }
 
     /// <summary>Upper bound for configured parallelism.</summary>
     internal const int MaxParallelism = 32;
@@ -33,13 +46,15 @@ internal static class SigningScheduler
     /// <see cref="ParallelismEnvironmentVariable"/>, then <see cref="DefaultParallelism"/>.
     /// </summary>
     internal static int ResolveParallelism(int requested)
+        => ResolveParallelism(requested, Environment.GetEnvironmentVariable(ParallelismEnvironmentVariable));
+
+    internal static int ResolveParallelism(int requested, string? configured)
     {
         if (requested > 0)
             return Math.Min(requested, MaxParallelism);
 
-        var configured = Environment.GetEnvironmentVariable(ParallelismEnvironmentVariable);
         if (!string.IsNullOrWhiteSpace(configured) &&
-            int.TryParse(configured.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) &&
+            int.TryParse(configured, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) &&
             value > 0)
             return Math.Min(value, MaxParallelism);
 

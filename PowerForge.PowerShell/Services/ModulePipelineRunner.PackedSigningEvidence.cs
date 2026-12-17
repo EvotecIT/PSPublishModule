@@ -320,6 +320,7 @@ public sealed partial class ModulePipelineRunner
             AlreadySignedByThisCert = existing.AlreadySignedByThisCert + current.AlreadySignedByThisCert,
             AlreadySignedOther = existing.AlreadySignedOther + current.AlreadySignedOther,
             Attempted = existing.Attempted + current.Attempted,
+            NotAttempted = existing.NotAttempted + current.NotAttempted,
             SignedNew = existing.SignedNew + current.SignedNew,
             Resigned = existing.Resigned + current.Resigned,
             Failed = existing.Failed + current.Failed,

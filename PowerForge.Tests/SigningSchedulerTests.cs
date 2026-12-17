@@ -4,6 +4,26 @@ namespace PowerForge.Tests;
 
 public sealed class SigningSchedulerTests
 {
+    [Theory]
+    [InlineData(1, "The handle is invalid", "already serial")]
+    [InlineData(6, "0x80070006", "parallelism 1")]
+    public void ProviderGuidanceIncludesLaterFailures(int parallelism, string providerError, string expected)
+    {
+        var hint = SigningScheduler.ProviderHint(new[] { "Timestamp failed", null, providerError }, parallelism);
+        Assert.Contains(expected, hint);
+    }
+
+    [Theory]
+    [InlineData(0, null, 1)]
+    [InlineData(0, "invalid", 1)]
+    [InlineData(0, "0", 1)]
+    [InlineData(0, "6", 6)]
+    [InlineData(1, "6", 1)]
+    [InlineData(4, "1", 4)]
+    [InlineData(0, "99", 32)]
+    public void SigningDefaultsToSerialUnlessExplicitlyEnabled(int requested, string? configured, int expected)
+        => Assert.Equal(expected, SigningScheduler.ResolveParallelism(requested, configured));
+
     [Fact]
     public void Run_FailureStopsNewItemsWhileItemsInFlightFinish()
     {

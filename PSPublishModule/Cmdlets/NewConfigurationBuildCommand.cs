@@ -97,6 +97,10 @@ public sealed class NewConfigurationBuildCommand : PSCmdlet
     [Parameter, ValidateSet("Preserve", "RequireSigned", "SignUnsigned", "ReplaceVendor")]
     public string? SignDependencyPolicy { get; set; }
 
+    /// <summary>Maximum concurrent signing operations (1 to 32). Defaults to serial unless POWERFORGE_SIGNING_PARALLELISM is set.</summary>
+    [Parameter, ValidateRange(1, 32)]
+    public int? SignParallelism { get; set; }
+
     /// <summary>Re-sign valid publisher signatures. Vendor replacement also requires ReplaceVendor.</summary>
     [Parameter] public SwitchParameter SignOverwriteSigned { get; set; }
 
@@ -632,6 +636,7 @@ public sealed class NewConfigurationBuildCommand : PSCmdlet
             SignCustomInclude = SignCustomInclude,
             SignExcludePathsSpecified = bound.ContainsKey(nameof(SignExcludePaths)),
             SignDependencyPolicy = SignDependencyPolicy,
+            SignParallelism = SignParallelism,
             SignExcludePaths = SignExcludePaths,
             SignOverwriteSignedSpecified = bound.ContainsKey(nameof(SignOverwriteSigned)),
             SignOverwriteSigned = SignOverwriteSigned.IsPresent

@@ -300,6 +300,7 @@ public sealed partial class ModulePipelineRunner
             Include = signing.Include?.ToArray(),
             ExcludePaths = signing.ExcludePaths?.ToArray(),
             DependencyPolicy = signing.DependencyPolicy,
+            Parallelism = signing.Parallelism,
             DependencyRoots = signing.DependencyRoots,
             OverwriteSigned = signing.OverwriteSigned,
             CertificateThumbprint = signing.CertificateThumbprint,
