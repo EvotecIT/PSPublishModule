@@ -112,6 +112,15 @@ function Get-OpenSigningState([string]$filePath) {
     throw
   }
 }
+function Get-WindowsSigningPath([string]$filePath) {
+  # Authenticode can need the native prefix even when ordinary file reads work.
+  if ([System.IO.Path]::DirectorySeparatorChar -ne '\' -or $filePath.Length -lt 260 -or $filePath.StartsWith('\\?\')) {
+    return $filePath
+  }
+  if ($filePath.StartsWith('\\')) { return '\\?\UNC\' + $filePath.Substring(2) }
+  return '\\?\' + $filePath
+}
+
 function Clear-SigningCloudPlacementAttributes([string]$filePath) {
   if ([System.IO.Path]::DirectorySeparatorChar -ne '\') { return }
 
@@ -391,7 +400,7 @@ try {
 
   # Packaging validates the payload. This host only needs to access files selected for signing.
   foreach ($file in $all) {
-    if (-not [System.IO.File]::Exists($file)) {
+    if (-not [System.IO.File]::Exists((Get-WindowsSigningPath $file))) {
       throw "Packaged signing candidate was not found: $file"
     }
   }
@@ -426,9 +435,10 @@ try {
       $checkedFiles++
       EmitSigningProgress 0 0 ("Checking existing signatures {0}/{1}: {2}" -f $checkedFiles, @($all).Count, $f.Substring($rootPrefix.Length))
       try {
-        Clear-SigningCloudPlacementAttributes -filePath $f
+        $signingPath = Get-WindowsSigningPath $f
+        Clear-SigningCloudPlacementAttributes -filePath $signingPath
         $sig = Invoke-WithFileRetry -FilePath $f -Action 'Get-AuthenticodeSignature' -Completed 0 -Total 0 -ScriptBlock {
-          Get-AuthenticodeSignature -FilePath $f -ErrorAction Stop
+          Get-AuthenticodeSignature -LiteralPath $signingPath -ErrorAction Stop
         }
         $status = [string]$sig.Status
         $preStatus[$f] = $status
@@ -492,9 +502,9 @@ try {
       # A private-key operation may prompt for consent. Never retry it, including
       # in another host, after a failed result, denial or cancellation.
       if ($Overwrite) {
-        Set-AuthenticodeSignature -FilePath $FilePath -Certificate $Certificate -TimestampServer $TimestampServer -IncludeChain All -HashAlgorithm SHA256 -Force -ErrorAction Stop
+        Set-AuthenticodeSignature -LiteralPath $FilePath -Certificate $Certificate -TimestampServer $TimestampServer -IncludeChain All -HashAlgorithm SHA256 -Force -ErrorAction Stop
       } else {
-        Set-AuthenticodeSignature -FilePath $FilePath -Certificate $Certificate -TimestampServer $TimestampServer -IncludeChain All -HashAlgorithm SHA256 -ErrorAction Stop
+        Set-AuthenticodeSignature -LiteralPath $FilePath -Certificate $Certificate -TimestampServer $TimestampServer -IncludeChain All -HashAlgorithm SHA256 -ErrorAction Stop
       }
     }
     # Dot-sourced after each file with $f, $r and $signError set by the caller.
@@ -568,8 +578,9 @@ try {
           $r = $null
           $signError = $null
           try {
-            Clear-SigningCloudPlacementAttributes -filePath $f
-            $r = & $signTarget $f $cert $ts $overwrite
+            $signingPath = Get-WindowsSigningPath $f
+            Clear-SigningCloudPlacementAttributes -filePath $signingPath
+            $r = & $signTarget $signingPath $cert $ts $overwrite
           } catch {
             $signError = $_.Exception.Message
           }
@@ -591,10 +602,11 @@ try {
           $processedTargets++
           $attempted++
           try {
-            Clear-SigningCloudPlacementAttributes -filePath $f
+            $signingPath = Get-WindowsSigningPath $f
+            Clear-SigningCloudPlacementAttributes -filePath $signingPath
             $worker = [System.Management.Automation.PowerShell]::Create()
             $worker.RunspacePool = $pool
-            [void]$worker.AddScript($signTarget.ToString()).AddArgument($f).AddArgument($cert).AddArgument($ts).AddArgument($overwrite)
+            [void]$worker.AddScript($signTarget.ToString()).AddArgument($signingPath).AddArgument($cert).AddArgument($ts).AddArgument($overwrite)
             $inFlight.Add([pscustomobject]@{ File = $f; Worker = $worker; Handle = $worker.BeginInvoke() }) | Out-Null
           } catch {
             $r = $null

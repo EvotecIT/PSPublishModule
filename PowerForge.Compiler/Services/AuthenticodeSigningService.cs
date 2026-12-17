@@ -255,7 +255,7 @@ public sealed class AuthenticodeSigningService
         {
             var result = InvokeMany("Set-AuthenticodeSignature", ps =>
             {
-                ps.AddParameter("LiteralPath", file);
+                ps.AddParameter("LiteralPath", GetWindowsAuthenticodePath(file));
                 ps.AddParameter("Certificate", request.Certificate);
                 ps.AddParameter("TimestampServer", request.TimeStampServer);
                 ps.AddParameter("IncludeChain", request.WindowsIncludeChain);
@@ -440,9 +440,16 @@ public sealed class AuthenticodeSigningService
         return result.ToArray();
     }
 
+    internal static string GetWindowsAuthenticodePath(string path)
+        => path.Length >= 260 ? WindowsNativePath.GetExtendedPath(path) : path;
+
     private string[] GetFilesRequiringSignature(string commandName, string[] files, AuthenticodeSignRequest request)
     {
-        var signatures = InvokeMany(commandName, ps => ps.AddParameter("FilePath", files));
+        var nativePaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in files)
+            nativePaths[GetWindowsAuthenticodePath(file)] = file;
+        var literalPaths = nativePaths.Keys.ToArray();
+        var signatures = InvokeMany(commandName, ps => ps.AddParameter("LiteralPath", literalPaths));
         var unsigned = new List<string>();
 
         for (var i = 0; i < signatures.Count; i++)
@@ -462,9 +469,9 @@ public sealed class AuthenticodeSigningService
 
             var path = signature.Properties["Path"]?.Value?.ToString();
             if (!string.IsNullOrWhiteSpace(path))
-                unsigned.Add(path!);
-            else if (i < files.Length)
-                unsigned.Add(files[i]);
+                unsigned.Add(nativePaths.TryGetValue(path!, out var originalPath) ? originalPath : path!);
+            else if (i < literalPaths.Length)
+                unsigned.Add(nativePaths[literalPaths[i]]);
         }
 
         return unsigned

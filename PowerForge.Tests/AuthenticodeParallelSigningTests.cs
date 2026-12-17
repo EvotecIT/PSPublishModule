@@ -13,6 +13,21 @@ namespace PowerForge.Tests;
 /// </summary>
 public sealed class AuthenticodeParallelSigningTests
 {
+    [Fact]
+    public void SignFiles_UsesExtendedLiteralPathsForLongWindowsFiles()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var fixture = new SigningModuleFixture(failFile: null);
+        var files = fixture.CreateFiles(Path.Combine(new string('a', 180), "[release]", "Long.ps1"));
+        Assert.True(files[0].Length >= 260);
+
+        var result = fixture.Sign(files, parallelism: 1);
+
+        Assert.False(result.HadErrors, result.Errors);
+        var signedPath = Assert.Single(result.Signatures).Properties["Path"].Value?.ToString();
+        Assert.Equal(@"\\?\" + files[0], signedPath);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(3)]
@@ -66,8 +81,13 @@ public sealed class AuthenticodeParallelSigningTests
             _modulePath = Path.Combine(_root.FullName, "FakeAuthenticode.psm1");
             File.WriteAllText(_modulePath, $$"""
                 function Get-AuthenticodeSignature {
-                    param([string[]]$FilePath)
-                    foreach ($file in $FilePath) { [pscustomobject]@{ Path = $file; Status = 'NotSigned' } }
+                    [CmdletBinding()] param([string[]]$LiteralPath)
+                    foreach ($file in $LiteralPath) {
+                        if ($file.Length -ge 260 -and -not $file.StartsWith('\\?\')) {
+                            throw 'Long files must use an extended Windows path.'
+                        }
+                        [pscustomobject]@{ Path = $file; Status = 'NotSigned' }
+                    }
                 }
                 function Set-AuthenticodeSignature {
                     param([Alias('LiteralPath')][string]$FilePath, $Certificate, $TimestampServer, $IncludeChain, $HashAlgorithm, [switch]$Force)
@@ -87,6 +107,7 @@ public sealed class AuthenticodeParallelSigningTests
             => names.Select(name =>
             {
                 var path = Path.Combine(_root.FullName, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, "# fixture");
                 return path;
             }).ToArray();

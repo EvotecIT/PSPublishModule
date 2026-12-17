@@ -51,6 +51,24 @@ public sealed class SigningScriptRetryTests
     }
 
     [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void SigningUsesNativeLiteralPathButReportsCanonicalFile(bool overwrite, int expectedResigned)
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var result = RunExistingSignatureHarness(
+            overwrite, sameSigner: false, timestamped: true, useLongBracketPath: true);
+
+        Assert.Equal(expectedResigned, result.Resigned);
+        string path = Assert.Single(result.VerifiedFilePaths);
+        Assert.True(path.Length >= 260);
+        Assert.Contains("[release]", path, StringComparison.Ordinal);
+        Assert.False(path.StartsWith(@"\\?\", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -259,14 +277,14 @@ public sealed class SigningScriptRetryTests
                 }
                 function Get-AuthenticodeSignature {
                   [CmdletBinding()]
-                  param([string]$FilePath)
+                  param([Alias('LiteralPath')][string]$FilePath)
                   $status = if ($FilePath -eq $precheckFailurePath) { 'HashMismatch' } else { 'NotSigned' }
                   [pscustomobject]@{ Status = $status; SignerCertificate = $null }
                 }
                 function Set-AuthenticodeSignature {
                   [CmdletBinding()]
                   param(
-                    [string]$FilePath,
+                    [Alias('LiteralPath')][string]$FilePath,
                     [object]$Certificate,
                     [string]$TimestampServer,
                     [object]$IncludeChain,
@@ -333,16 +351,20 @@ public sealed class SigningScriptRetryTests
     }
 
     private static ModuleSigningResult RunExistingSignatureHarness(
-        bool overwrite, bool sameSigner, bool timestamped, bool includeUnselectedEntries = false)
+        bool overwrite, bool sameSigner, bool timestamped, bool includeUnselectedEntries = false, bool useLongBracketPath = false)
     {
         string rootPath = Directory.CreateDirectory(Path.Combine(
             Path.GetTempPath(),
             "PowerForge.Tests",
             Guid.NewGuid().ToString("N"))).FullName;
-        string packageFilePath = Path.Combine(rootPath, "Vendor.ps1");
+        string fileDirectory = useLongBracketPath
+            ? Path.Combine(rootPath, new string('a', Math.Max(1, 260 - rootPath.Length)), "[release]")
+            : rootPath;
+        string packageFilePath = Path.Combine(fileDirectory, "Vendor.ps1");
         string packageFileListPath = Path.Combine(rootPath, "package-files.txt");
         try
         {
+            Directory.CreateDirectory(fileDirectory);
             File.WriteAllText(packageFilePath, "# test");
             var packageEntries = new List<string> { packageFilePath };
             if (includeUnselectedEntries)
@@ -374,7 +396,10 @@ public sealed class SigningScriptRetryTests
                 }
                 function Get-AuthenticodeSignature {
                   [CmdletBinding()]
-                  param([string]$FilePath)
+                  param([string]$LiteralPath)
+                  if (${{(useLongBracketPath ? "true" : "false")}} -and -not $LiteralPath.StartsWith('\\?\')) {
+                    throw 'Long files must use an extended Windows path.'
+                  }
                   [pscustomobject]@{
                     Status = 'Valid'
                     SignerCertificate = [pscustomobject]@{
@@ -387,13 +412,16 @@ public sealed class SigningScriptRetryTests
                 function Set-AuthenticodeSignature {
                   [CmdletBinding()]
                   param(
-                    [string]$FilePath,
+                    [string]$LiteralPath,
                     [object]$Certificate,
                     [string]$TimestampServer,
                     [object]$IncludeChain,
                     [string]$HashAlgorithm,
                     [switch]$Force
                   )
+                  if (${{(useLongBracketPath ? "true" : "false")}} -and -not $LiteralPath.StartsWith('\\?\')) {
+                    throw 'Long files must use an extended Windows path.'
+                  }
                   [pscustomobject]@{ Status = 'Valid'; StatusMessage = '' }
                 }
                 & ([scriptblock]::Create($scriptText)) `

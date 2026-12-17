@@ -75,7 +75,7 @@ public sealed class ModuleBuildPipeline
 
         var hasExplicitStagingPath = !string.IsNullOrWhiteSpace(spec.StagingPath);
         var staging = !hasExplicitStagingPath
-            ? Path.Combine(PathLinks.ResolvePhysicalPath(Path.GetTempPath()), "PowerForge", "build", $"{spec.Name}_{Guid.NewGuid():N}")
+            ? Path.Combine(PathLinks.ResolvePhysicalPath(Path.GetTempPath()), "PowerForge", "build", Guid.NewGuid().ToString("N"))
             : Path.GetFullPath(spec.StagingPath!);
 
         // Persist resolved staging path on the spec. This enables best-effort cleanup even when staging fails mid-copy.

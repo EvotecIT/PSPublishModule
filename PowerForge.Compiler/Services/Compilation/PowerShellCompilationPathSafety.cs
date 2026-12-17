@@ -34,12 +34,12 @@ internal static class PowerShellCompilationPathSafety
     /// </summary>
     internal static void EnsureProcessLaunchPaths(string executablePath, string workingDirectory)
     {
-        const int windowsMaxPath = 260; // Includes the terminating null character.
-        if (!IsWindows || executablePath.Length < windowsMaxPath && workingDirectory.Length < windowsMaxPath)
+        const int executablePathLimit = 260; // Includes the terminating null character.
+        const int workingDirectoryLimit = 259; // Windows also reserves a trailing directory separator.
+        if (!IsWindows || executablePath.Length < executablePathLimit && workingDirectory.Length < workingDirectoryLimit)
             return;
         throw new InvalidOperationException(
-            "Windows process launch requires executable and working-directory paths shorter than 260 characters " +
-            "(MAX_PATH includes the terminating null). " +
+            "Windows process launch supports executable paths up to 259 characters and working-directory paths up to 258 characters. " +
             $"Executable path/command length: {executablePath.Length}; working-directory length: {workingDirectory.Length}. " +
             "Shorten the project or output root before testing, running, or installing this artifact.");
     }

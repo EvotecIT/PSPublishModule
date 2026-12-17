@@ -182,7 +182,7 @@ public sealed partial class ArtefactBuilder
             finalizedPayloadFiles);
         var artefactName = ResolveArtefactFileName(cfg, moduleName, moduleVersion, preRelease);
         var zipPath = Path.Combine(outputRoot, artefactName);
-        var tempRoot = Path.Combine(Path.GetTempPath(), "PowerForge", "artefacts", $"{moduleName}_{Guid.NewGuid():N}");
+        var tempRoot = Path.Combine(PackedArtefactsTemporaryRoot, Guid.NewGuid().ToString("N"));
         var requiredRoot = ResolveRequiredModulesRootForPacked(
             cfg,
             outputRoot,

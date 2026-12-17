@@ -258,7 +258,7 @@ public sealed partial class ArtefactBuilder
 
         var include = ResolvePackagingInformation(information, delivery, includeScriptFolders);
 
-        var tempRoot = Path.Combine(PackedArtefactsTemporaryRoot, $"{moduleName}_{Guid.NewGuid():N}");
+        var tempRoot = Path.Combine(PackedArtefactsTemporaryRoot, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempRoot);
 
         var copied = new List<ArtefactCopyEntry>();
@@ -485,7 +485,7 @@ public sealed partial class ArtefactBuilder
             }
         }
 
-        var tempRoot = Path.Combine(Path.GetTempPath(), "PowerForge", "artefacts", "saved", $"{name}_{Guid.NewGuid():N}");
+        var tempRoot = Path.Combine(Path.GetTempPath(), "PowerForge", "artefacts", "saved", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempRoot);
 
         var downloadVersionText = requiredVersionArgument ?? (minimumVersionArgument is null ? "latest" : $">= {minimumVersionArgument}");

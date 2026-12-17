@@ -39,7 +39,9 @@ internal static class PowerShellCompilationArtifactSigner
             throw new InvalidOperationException("Signing was requested, but the generated artifact contains no Authenticode-signable files.");
 
         var certificateThumbprint = NormalizeThumbprint(lookup.Certificate.Thumbprint);
-        var fileLiterals = string.Join(", ", signableFiles.Select(QuotePowerShellLiteral));
+        var fileLiterals = string.Join(", ", signableFiles.Select(Path.GetFullPath)
+            .Select(AuthenticodeSigningService.GetWindowsAuthenticodePath)
+            .Select(QuotePowerShellLiteral));
         var script = string.Join("; ", new[]
         {
             "$ErrorActionPreference = 'Stop'",
@@ -49,7 +51,7 @@ internal static class PowerShellCompilationArtifactSigner
             $"$certificate = @($store.Certificates | Where-Object {{ ($_.Thumbprint -replace ' ', '').ToUpperInvariant() -eq {QuotePowerShellLiteral(certificateThumbprint)} }}) | Select-Object -First 1",
             "if (-not $certificate) { throw 'The selected code-signing certificate was not available in the isolated signing host.' }",
             $"$files = @({fileLiterals})",
-            $"$signatures = @(Set-AuthenticodeSignature -FilePath $files -Certificate $certificate -TimestampServer {QuotePowerShellLiteral(spec.TimeStampServer)} -IncludeChain All -HashAlgorithm SHA256 -Force -ErrorAction Stop)",
+            $"$signatures = @(Set-AuthenticodeSignature -LiteralPath $files -Certificate $certificate -TimestampServer {QuotePowerShellLiteral(spec.TimeStampServer)} -IncludeChain All -HashAlgorithm SHA256 -Force -ErrorAction Stop)",
             "$store.Dispose()",
             "$invalidStatuses = @($signatures | Where-Object Status -ne 'Valid' | ForEach-Object { $_.Status.ToString() } | Sort-Object -Unique)",
             "if ($signatures.Count -ne $files.Count -or $invalidStatuses.Count -ne 0) { throw ('Authenticode signing did not return a valid signature for every generated signable file. Statuses: ' + ($invalidStatuses -join ', ')) }"
@@ -59,7 +61,7 @@ internal static class PowerShellCompilationArtifactSigner
             script,
             TimeSpan.FromSeconds(spec.SigningTimeoutSeconds),
             preferPwsh: false,
-            workingDirectory: Path.GetDirectoryName(signableFiles[0]),
+            workingDirectory: windowsPowerShellRoot,
             environmentVariables: new Dictionary<string, string?>
             {
                 ["PSModulePath"] = Path.Combine(windowsPowerShellRoot, "Modules")

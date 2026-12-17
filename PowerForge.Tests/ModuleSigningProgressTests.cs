@@ -34,14 +34,14 @@ public sealed class ModuleSigningProgressTests
                 }
                 $script:readCalls=0
                 function Get-AuthenticodeSignature {
-                  [CmdletBinding()] param([string]$FilePath)
+                  [CmdletBinding()] param([Alias('LiteralPath')][string]$FilePath)
                   $script:readCalls++
                   if ($script:readCalls -eq 2) { throw 'Transient signature read failure' }
                   [pscustomobject]@{ Status='NotSigned'; SignerCertificate=$null }
                 }
                 $script:calls=0
                 function Set-AuthenticodeSignature {
-                  [CmdletBinding()] param([string]$FilePath,[object]$Certificate,[string]$TimestampServer,[object]$IncludeChain,[string]$HashAlgorithm,[switch]$Force)
+                  [CmdletBinding()] param([Alias('LiteralPath')][string]$FilePath,[object]$Certificate,[string]$TimestampServer,[object]$IncludeChain,[string]$HashAlgorithm,[switch]$Force)
                   $script:calls++
                   if ($script:calls -gt {{failAt}} -and ${{(failSigning ? "true" : "false")}}) { throw 'Signing continued after failure' }
                   [pscustomobject]@{Status=$(if($script:calls -eq {{failAt}} -and ${{(failSigning ? "true" : "false")}}){'UnknownError'}else{'Valid'});StatusMessage='fixture'}
@@ -113,7 +113,7 @@ public sealed class ModuleSigningProgressTests
             var modulePath = Path.Combine(root.FullName, "FakeAuthenticode.psm1");
             File.WriteAllText(modulePath, $$"""
                 function Set-AuthenticodeSignature {
-                  param([string]$FilePath,[object]$Certificate,[string]$TimestampServer,[object]$IncludeChain,[string]$HashAlgorithm,[switch]$Force)
+                  param([Alias('LiteralPath')][string]$FilePath,[object]$Certificate,[string]$TimestampServer,[object]$IncludeChain,[string]$HashAlgorithm,[switch]$Force)
                   $log = Join-Path '{{calls}}' ([IO.Path]::GetFileName($FilePath))
                   [IO.File]::WriteAllText($log + '.start', [DateTime]::UtcNow.Ticks.ToString())
                   [Threading.Thread]::Sleep(300)
@@ -131,7 +131,7 @@ public sealed class ModuleSigningProgressTests
                   [pscustomobject]@{ HasPrivateKey=$true; Extensions=@(); Thumbprint='ABC'; NotBefore=[DateTime]::Now.AddDays(-1); NotAfter=[DateTime]::Now.AddDays(1) }
                 }
                 function Get-AuthenticodeSignature {
-                  [CmdletBinding()] param([string]$FilePath)
+                  [CmdletBinding()] param([Alias('LiteralPath')][string]$FilePath)
                   [pscustomobject]@{ Status='NotSigned'; SignerCertificate=$null }
                 }
                 Import-Module '{{modulePath}}' -Force
