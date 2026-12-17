@@ -319,6 +319,9 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         {
             var args = CreateModuleSigningArguments(signing, signingInput, rootPath, packageFileListPath,
                 EncodeLines(includePatterns), EncodeLines(excludeSubstrings));
+            args.Add("0");
+            args.Add(signing.DependencyPolicy ?? "Preserve");
+            args.Add(signing.AllowEmptySelection ? "1" : "0");
             result = RunModuleSigningScript(
                 signing,
                 signingInput,
@@ -329,7 +332,8 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
                     if (ModuleSigningProgressProtocol.TryParse(line, out var completed, out var total, out var detail))
                     {
                         progress?.Invoke(completed, total, detail);
-                        _logger.Verbose(detail);
+                        if (detail.StartsWith("Preserved dependency", StringComparison.Ordinal)) _logger.Warn(detail);
+                        else _logger.Verbose(detail);
                     }
                 });
             attemptSummary = TryExtractSigningSummary(result.StdOut);
@@ -337,7 +341,7 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         }
         finally
         {
-            try { File.Delete(packageFileListPath); } catch { /* best effort */ }
+            try { File.Delete(packageFileListPath); } catch (Exception ex) { _logger.Warn($"Could not remove signing inventory {packageFileListPath}: {ex.Message}"); }
         }
 
         if (result.ExitCode != 0 || (attemptSummary?.Failed ?? 0) > 0)

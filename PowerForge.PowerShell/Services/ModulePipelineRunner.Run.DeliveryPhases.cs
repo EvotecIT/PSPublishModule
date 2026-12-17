@@ -25,6 +25,7 @@ public sealed partial class ModulePipelineRunner
                 session.Start(step);
                 try
                 {
+                    string? finalizedRoot = null;
                     ArtefactBuildResult result = builder.BuildWithFinalizer(
                         segment: artefact,
                         projectRoot: plan.ProjectRoot,
@@ -37,9 +38,24 @@ public sealed partial class ModulePipelineRunner
                         delivery: plan.Delivery,
                         includeScriptFolders: !state.PackageWithoutScriptFolders,
                         finalizedPayloadFiles: buildResult.FinalizedPayloadFiles,
-                        finalizePackedArtefact: context => plan.SignModule
-                            ? FinalizeSignedPackedArtefact(plan, state, context)
-                            : FinalizeUnsignedPackedArtefact(plan, state, context));
+                        finalizePackedArtefact: context =>
+                        {
+                            finalizedRoot = context.RootPath;
+                            return plan.SignModule
+                                ? FinalizeSignedPackedArtefact(plan, state, context)
+                                : FinalizeUnsignedPackedArtefact(plan, state, context);
+                        });
+                    if (result.Type is ArtefactType.Script or ArtefactType.Unpacked &&
+                        finalizedRoot is not null && state.SigningResult is { } signed &&
+                        !PathComparison.FileSystemAware.Equals(finalizedRoot, result.OutputPath))
+                    {
+                        string Rebase(string path) => ModulePipelinePaths.IsSameOrChildPath(finalizedRoot, path)
+                            ? result.OutputPath + path.Substring(finalizedRoot.Length) : path;
+                        signed.VerifiedFilePaths = signed.VerifiedFilePaths.Select(Rebase).ToArray();
+                        signed.PreservedDependencyPaths = signed.PreservedDependencyPaths.Select(Rebase).ToArray();
+                        foreach (var signature in signed.PreservedThirdPartySignatures)
+                            signature.FilePath = Rebase(signature.FilePath);
+                    }
                     state.ArtefactResults.Add(result);
                     session.Done(step);
                 }

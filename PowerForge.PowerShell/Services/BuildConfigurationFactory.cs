@@ -170,6 +170,7 @@ internal sealed class BuildConfigurationFactory
         if (request.SignIncludeExeSpecified) { EnsureSigning(); signing!.IncludeExe = request.SignIncludeExe; }
         if (request.SignCustomIncludeSpecified) { EnsureSigning(); signing!.Include = request.SignCustomInclude; }
         if (request.SignExcludePathsSpecified) { EnsureSigning(); signing!.ExcludePaths = request.SignExcludePaths; }
+        if (request.SignDependencyPolicy is not null) { EnsureSigning(); signing!.DependencyPolicy = request.SignDependencyPolicy; }
         if (request.SignOverwriteSignedSpecified) { EnsureSigning(); signing!.OverwriteSigned = request.SignOverwriteSigned; }
 
         if (request.AllowedCertificateThumbprintsSpecified)

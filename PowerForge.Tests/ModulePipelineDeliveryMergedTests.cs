@@ -159,7 +159,8 @@ public sealed class ModulePipelineDeliveryMergedTests
                     },
                     new ConfigurationModuleSegment
                     {
-                        Kind = ModuleDependencyKind.ApprovedModule,
+                        // This command is resolved at runtime. There is no donor module to inline.
+                        Kind = ModuleDependencyKind.RequiredModule,
                         Configuration = new ModuleDependencyConfiguration
                         {
                             ModuleName = "Contoso.Optional"

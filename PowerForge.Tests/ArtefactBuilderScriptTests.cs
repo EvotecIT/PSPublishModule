@@ -559,7 +559,7 @@ public sealed class ArtefactBuilderScriptTests
             string extraSource = Path.Combine(root.FullName, "helper.ps1");
             File.WriteAllText(extraSource, "'helper'");
 
-            _ = new ArtefactBuilder(new NullLogger()).BuildWithFinalizer(
+            var promoted = new ArtefactBuilder(new NullLogger()).BuildWithFinalizer(
                 new ConfigurationArtefactSegment
                 {
                     ArtefactType = ArtefactType.Script,
@@ -591,12 +591,14 @@ public sealed class ArtefactBuilderScriptTests
                 Array.Empty<RequiredModuleReference>(),
                 finalizePackedArtefact: context =>
                 {
-                    Assert.Equal(Path.GetFullPath(outputRoot), context.RootPath);
-                    Assert.Equal(Path.Combine(outputRoot, "app"), context.MainModulePath);
-                    Assert.Equal(Path.Combine(outputRoot, "app", "Invoke-DemoModule.ps1"), context.EntryPointPath);
+                    Assert.NotEqual(Path.GetFullPath(outputRoot), context.RootPath);
+                    Assert.Equal(Path.Combine(context.RootPath, "app"), context.MainModulePath);
+                    Assert.Equal(Path.Combine(context.RootPath, "app", "Invoke-DemoModule.ps1"), context.EntryPointPath);
                     Assert.True(File.Exists(Path.Combine(context.RootPath, "support", "helper.ps1")));
                     return Array.Empty<string>();
                 });
+            Assert.Equal(outputRoot, promoted.OutputPath);
+            Assert.True(File.Exists(Path.Combine(outputRoot, "app", "Invoke-DemoModule.ps1")));
         }
         finally
         {

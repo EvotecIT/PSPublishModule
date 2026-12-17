@@ -52,15 +52,7 @@ public sealed partial class ArtefactBuilder
 
         public void Dispose()
         {
-            try
-            {
-                if (Directory.Exists(_root))
-                    Directory.Delete(_root, recursive: true);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                _logger.Warn($"Could not remove prepared artefact dependencies at '{_root}': {error.Message}");
-            }
+            CleanupOwned(_root, _logger.Warn);
         }
     }
 }

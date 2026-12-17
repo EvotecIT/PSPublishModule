@@ -263,9 +263,16 @@ public sealed partial class ModulePipelineRunner
                 state.PipelineFailure is not EmbeddedModuleDependencyService.RecoveryRequiredException)
             {
                 session.Start(cleanupStep);
-                try { ModuleFileSystemRetries.DeleteDirectoryWithRetries(state.StagingPathForCleanup); }
-                catch (Exception ex) { _logger.Warn($"Failed to delete staging folder: {ex.Message}"); }
-                session.Done(cleanupStep);
+                try
+                {
+                    ModuleFileSystemRetries.DeleteDirectoryWithRetries(state.StagingPathForCleanup);
+                    session.Done(cleanupStep);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn($"Failed to delete staging folder '{state.StagingPathForCleanup}': {ex.Message}");
+                    session.Fail(cleanupStep, ex);
+                }
             }
 
             if (state.PipelineFailure is not null)

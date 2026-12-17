@@ -5,6 +5,11 @@ namespace PowerForge;
 /// </summary>
 public sealed class SigningOptionsConfiguration
 {
+    /// <summary>Bundled module policy: Preserve (default), RequireSigned, SignUnsigned or ReplaceVendor (also requires OverwriteSigned).</summary>
+    public string? DependencyPolicy { get; set; }
+
+    internal bool AllowEmptySelection { get; set; }
+
     /// <summary>When true, include Internals folder scripts in signing.</summary>
     public bool? IncludeInternals { get; set; }
 
@@ -24,7 +29,7 @@ public sealed class SigningOptionsConfiguration
     public string[]? ExcludePaths { get; set; }
 
     /// <summary>
-    /// When true, re-sign files even if they already have a signature (overwrites existing signatures).
+    /// When true, re-sign files with the current publisher signature.
     /// Default behavior signs only files that are <c>NotSigned</c>.
     /// </summary>
     public bool? OverwriteSigned { get; set; }

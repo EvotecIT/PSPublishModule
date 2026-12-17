@@ -32,6 +32,8 @@ public sealed partial class ModulePipelineRunner
 
         // Explicit external module destinations can be on a different volume. Keep each
         // signing call inside its declared root rather than widening to a common drive root.
+        signing = CloneSigningOptions(signing)!;
+        signing.AllowEmptySelection = true;
         foreach (var group in supplementalFiles.GroupBy(path => ResolveUnpackedSigningRoot(context, path), PathComparison.FileSystemAware))
         {
             ModuleSigningResult result = _hostedOperations.SignModuleOutput(

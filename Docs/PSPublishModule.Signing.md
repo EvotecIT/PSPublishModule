@@ -25,6 +25,46 @@ Omitting the list, setting it to null or supplying an empty array preserves expl
 
 The module profile command accepts the same `AllowedCertificateThumbprints` option. Delivery and final artefact signing preserve the module policy. Existing valid third-party signatures retain their normal handling; this list selects the publisher's signing identity and does not declare every vendor certificate untrusted.
 
+## Bundled dependencies and existing signatures
+
+Set `-SignDependencyPolicy` on `New-ConfigurationBuild` or `DependencyPolicy` in the signing options.
+The signer recognizes a versioned dependency by a package-relative path containing
+`Modules/<name>/<version>/`. This includes nested copies such as
+`Files/Modules/MicrosoftTeams/7.8.0/`. A custom folder without this structure still
+uses the normal project signing rules. Use `-SignExcludePaths` for explicit directory
+or file exclusions. A manifest-loaded file has its own mandatory signing pass.
+
+| Policy | Behavior |
+| --- | --- |
+| `Preserve` (default) | Keep unsigned versioned dependencies unchanged and report them separately. Keep valid third-party signatures even when `-SignOverwriteSigned` is set. |
+| `RequireSigned` | Fail on an unsigned versioned dependency or an untrusted catalog. |
+| `SignUnsigned` | Sign unsigned versioned dependencies with the publisher certificate. Use only for content the publisher takes responsibility for. |
+| `ReplaceVendor` | Together with `-SignOverwriteSigned`, allow replacing valid third-party signatures across the signing batch. This can affect files outside the dependency directory. |
+
+A precheck failure stops the entire signing batch before the first write. This includes
+hash mismatches and indeterminate executable signatures even with overwrite enabled.
+For a versioned dependency's `_manifest/spdx_<version>/manifest.cat`, Windows can
+report an untrusted root. Unless `RequireSigned` is set, the Windows worker can keep
+that metadata unchanged after checking the catalog type, signer identity and CMS
+signature integrity. The worker reports the trust warning and records the path in
+`PreservedDependencyPaths`. The catalog does not count as a trusted signature.
+Check the dependency source independently. An intact signature alone cannot establish
+publisher trust.
+
+## Replacing build output
+
+For a fresh, self-contained script or unpacked layout, the builder signs in a sibling
+workspace and promotes the completed directory. Signing paths in progress output can
+therefore differ from the final output path. A failed promotion restores the previous
+directory where possible. If rollback fails, the error identifies the recovery workspace.
+Archive builds also prepare the ZIP and its signing evidence before replacement.
+
+`DoNotClear` layouts and explicit external destinations can share directories with
+caller-owned files. The builder keeps their existing in-place layout semantics. Separate
+destinations are not committed as one unit. Use separate output paths for concurrent builds.
+Cleanup failures identify the retained workspace. Check the reported path and any
+recovery files before removing a leftover directory.
+
 ## Build JSON
 
 The equivalent options segment is:

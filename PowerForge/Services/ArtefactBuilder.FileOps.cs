@@ -21,7 +21,10 @@ public sealed partial class ArtefactBuilder
         ValidateDirectoryTreeContainsNoReparsePoints(sourceDir, "Artefact copy sources", allowCloudPlaceholders: true);
 
         if (Directory.Exists(destDir))
-            Directory.Delete(destDir, recursive: true);
+        {
+            ReplaceDirectory(destDir, staged => CopyDirectory(sourceDir, staged, excludeBuildHostMetadata));
+            return;
+        }
 
         Directory.CreateDirectory(destDir);
 
@@ -41,7 +44,7 @@ public sealed partial class ArtefactBuilder
 
             var outPath = Path.Combine(destDir, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
-            File.Copy(file, outPath, overwrite: true);
+            RetryIo(() => File.Copy(file, outPath, overwrite: true));
         }
     }
 
@@ -68,11 +71,23 @@ public sealed partial class ArtefactBuilder
         DateTimeOffset? entryTimestamp)
     {
         ValidateDirectoryTreeContainsNoReparsePoints(sourceDir);
-        var unixFileModes = new Dictionary<string, int>(StringComparer.Ordinal);
-        if (File.Exists(zipPath)) File.Delete(zipPath);
-        Directory.CreateDirectory(Path.GetDirectoryName(zipPath)!);
+        string parent = Path.GetDirectoryName(Path.GetFullPath(zipPath))!;
+        Directory.CreateDirectory(parent);
+        string temporary = Path.Combine(parent, ".pf-" + Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            WriteArchive(sourceDir, temporary, executableEntryNames, entryTimestamp);
+            using (var check = ZipFile.OpenRead(temporary)) _ = check.Entries.Count;
+            PromoteFile(temporary, zipPath);
+        }
+        finally { CleanupOwned(temporary, message => System.Diagnostics.Trace.TraceWarning(message)); }
+    }
 
-        using (var fs = File.Create(zipPath))
+    private static void WriteArchive(string sourceDir, string zipPath,
+        IReadOnlyCollection<string>? executableEntryNames, DateTimeOffset? entryTimestamp)
+    {
+        var unixFileModes = new Dictionary<string, int>(StringComparer.Ordinal);
+        using (var fs = new FileStream(zipPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
         using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
         {
             foreach (var directory in Directory
@@ -179,7 +194,7 @@ public sealed partial class ArtefactBuilder
         Directory.CreateDirectory(full);
     }
 
-    private static void ClearDirectoryContentsSafe(
+    private void ClearDirectoryContentsSafe(
         string path,
         IEnumerable<string>? excludePatterns = null,
         bool includeDirectories = true)
@@ -214,7 +229,7 @@ public sealed partial class ArtefactBuilder
                 }
                 else File.Delete(entry);
             }
-            catch { /* best effort */ }
+            catch (Exception ex) { _logger.Warn($"Could not clear previous artefact entry '{entry}': {ex.Message}"); }
         }
     }
 

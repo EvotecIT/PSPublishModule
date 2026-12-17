@@ -18,7 +18,7 @@ public sealed class AuthenticodeParallelSigningTests
     {
         if (!OperatingSystem.IsWindows()) return;
         using var fixture = new SigningModuleFixture(failFile: null);
-        var files = fixture.CreateFiles(Path.Combine(new string('a', 180), "[release]", "Long.ps1"));
+        var files = fixture.CreateFiles(Path.Combine(new string('a', Math.Max(1, 260 - fixture.RootLength)), "[release]", "Long.ps1"));
         Assert.True(files[0].Length >= 260);
 
         var result = fixture.Sign(files, parallelism: 1);
@@ -102,6 +102,8 @@ public sealed class AuthenticodeParallelSigningTests
                 Export-ModuleMember -Function Get-AuthenticodeSignature, Set-AuthenticodeSignature
                 """);
         }
+
+        internal int RootLength => _root.FullName.Length;
 
         internal string[] CreateFiles(params string[] names)
             => names.Select(name =>

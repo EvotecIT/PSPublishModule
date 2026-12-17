@@ -227,7 +227,7 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
             var hybridInvocation = RunPowerShellCommand(
                 $"Import-Module -Name '{EscapePowerShellLiteral(Path.Combine(hybridStaging, hybridName + ".psd1"))}' -Force; " +
                 "Get-ConstantValue; [bool](Get-CurrentYear -gt 2000)");
-            Assert.Equal(0, hybridInvocation.ExitCode);
+            Assert.True(hybridInvocation.ExitCode == 0, hybridInvocation.StandardError);
             Assert.Equal(new[] { "42", "True" }, SplitOutput(hybridInvocation.StandardOutput));
             var strictInvocation = RunPowerShellCommand(
                 $"Import-Module -Name '{EscapePowerShellLiteral(Path.Combine(strictStaging, strictName + ".psd1"))}' -Force; Get-StrictValue 41");
@@ -584,7 +584,7 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
             var escapedManifest = result.BuildResult.ManifestPath.Replace("'", "''", StringComparison.Ordinal);
             var startInfo = new ProcessStartInfo
             {
-                FileName = "pwsh",
+                FileName = Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -711,7 +711,7 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
     {
         var startInfo = new ProcessStartInfo
         {
-            FileName = "pwsh",
+            FileName = Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh",
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

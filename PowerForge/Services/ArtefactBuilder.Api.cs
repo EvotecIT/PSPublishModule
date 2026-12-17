@@ -140,7 +140,20 @@ public sealed partial class ArtefactBuilder
                 stagingPath, moduleName, moduleVersion, preRelease, requiredModules,
                 information, delivery, includeScriptFolders, finalizedPayloadFiles, preparedDependencies.Modules);
 
-        return segment.ArtefactType switch
+        if (segment.ArtefactType is ArtefactType.Unpacked or ArtefactType.Script && CanStageLayout(cfg))
+        {
+            string required = ResolveRequiredModulesRootForUnpacked(cfg, root, projectRoot, moduleName, moduleVersion, preRelease);
+            string modules = ResolveModulesRootForUnpacked(cfg, root, required, projectRoot, moduleName, moduleVersion, preRelease);
+            ValidateScriptBuildRootsDoNotOverlapStaging(stagingPath, root, projectRoot, modules,
+                cfg.RequiredModules.Enabled == true ? required : null, null, rejectOutputRootContainingProject: true);
+            if (segment.ArtefactType == ArtefactType.Script)
+                ValidateScriptPackageDestinationsDoNotTraverseReparsePoints(modules, stagingPath,
+                    information, delivery, includeScriptFolders, finalizedPayloadFiles);
+            return BuildAndPromote(root, BuildLayout);
+        }
+        return BuildLayout(root);
+
+        ArtefactBuildResult BuildLayout(string root) => segment.ArtefactType switch
         {
             ArtefactType.Unpacked => BuildUnpacked(cfg, root, projectRoot, stagingPath, moduleName, moduleVersion, preRelease, requiredModules, information, delivery, includeScriptFolders, finalizePackedArtefact, finalizedPayloadFiles, preparedDependencies?.Modules),
             ArtefactType.Packed => BuildPacked(cfg, root, projectRoot, stagingPath, moduleName, moduleVersion, preRelease, requiredModules, information, delivery, includeScriptFolders, finalizePackedArtefact, finalizedPayloadFiles, preparedDependencies?.Modules),
@@ -279,8 +292,6 @@ public sealed partial class ArtefactBuilder
             }
 
             Directory.CreateDirectory(outputRoot);
-            if (cfg.DoNotClear != true)
-                ClearDirectoryContentsSafe(outputRoot, excludePatterns: new[] { "*.zip" }, includeDirectories: false);
 
             var mainModuleDest = Path.Combine(modulesRoot, moduleName);
             _logger.Info($"Staging packed artefact '{zipPath}'");
@@ -300,31 +311,36 @@ public sealed partial class ArtefactBuilder
                 copied,
                 enforceRelativeDestination: true);
 
-            if (finalizePackedArtefact is not null)
+            evidencePaths = BuildArchive(zipPath, cfg.DoNotClear == true, pendingArchive =>
             {
-                string version = ModulePathTokenFormatter.FormatVersionWithPreRelease(moduleVersion, preRelease);
-                string manifestPath = Path.Combine(mainModuleDest, moduleName + ".psd1");
-                string entryPointPath = ResolvePackedEntryPointPath(mainModuleDest, manifestPath);
-                var context = new PackedArtefactFinalizationContext(
-                    ArtefactType.Packed,
-                    tempRoot,
-                    mainModuleDest,
-                    manifestPath,
-                    entryPointPath,
-                    zipPath,
-                    moduleName,
-                    version)
+                string[] pendingEvidence = Array.Empty<string>();
+                if (finalizePackedArtefact is not null)
                 {
-                    PromotedDeliveryFilePaths = deliveryCopyPlan.Select(entry => entry.DestinationPath).ToArray()
-                };
-                evidencePaths = FinalizeArtefactLayout(finalizePackedArtefact, context);
-            }
+                    string version = ModulePathTokenFormatter.FormatVersionWithPreRelease(moduleVersion, preRelease);
+                    string manifestPath = Path.Combine(mainModuleDest, moduleName + ".psd1");
+                    string entryPointPath = ResolvePackedEntryPointPath(mainModuleDest, manifestPath);
+                    var context = new PackedArtefactFinalizationContext(
+                        ArtefactType.Packed,
+                        tempRoot,
+                        mainModuleDest,
+                        manifestPath,
+                        entryPointPath,
+                        pendingArchive,
+                        moduleName,
+                        version)
+                    {
+                        PromotedDeliveryFilePaths = deliveryCopyPlan.Select(entry => entry.DestinationPath).ToArray()
+                    };
+                    pendingEvidence = FinalizeArtefactLayout(finalizePackedArtefact, context);
+                }
 
-            CreateZipFromDirectoryContents(tempRoot, zipPath);
+                CreateZipFromDirectoryContents(tempRoot, pendingArchive);
+                return pendingEvidence;
+            });
         }
         finally
         {
-            try { Directory.Delete(tempRoot, recursive: true); } catch { /* best effort */ }
+            CleanupOwned(tempRoot, _logger.Warn);
         }
 
         return new ArtefactBuildResult(
@@ -610,7 +626,7 @@ public sealed partial class ArtefactBuilder
         finally
         {
             heartbeat.Dispose();
-            try { Directory.Delete(tempRoot, recursive: true); } catch { /* best effort */ }
+            CleanupOwned(tempRoot, _logger.Warn);
         }
     }
 
