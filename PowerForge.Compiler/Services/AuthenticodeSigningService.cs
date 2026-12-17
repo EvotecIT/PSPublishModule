@@ -166,7 +166,8 @@ public sealed class AuthenticodeSigningService
         var files = (request.FilePaths ?? Array.Empty<string>())
             .Where(path => !string.IsNullOrWhiteSpace(path))
             .Select(path => Path.GetFullPath(path))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .GroupBy(path => IsWindows() ? WindowsNativePath.GetExtendedPath(path) : path, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
             .ToArray();
 
         if (files.Length == 0)

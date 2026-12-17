@@ -130,7 +130,10 @@ public sealed class ModuleSigningProgressTests
                     if ([IO.Path]::GetFileName($FilePath) -in '02.ps1','03.ps1','04.ps1') {
                       return [pscustomobject]@{ Status = 'UnknownError'; StatusMessage = 'The handle is invalid' }
                     }
-                    [Threading.Thread]::Sleep(500)
+                    while (-not [IO.File]::Exists((Join-Path '{{calls}}' 'failure-observed'))) {
+                      if ([DateTime]::UtcNow -gt $deadline) { throw 'Signing failure was not observed' }
+                      [Threading.Thread]::Sleep(10)
+                    }
                   } else {
                     [Threading.Thread]::Sleep(80)
                   }
@@ -161,7 +164,12 @@ public sealed class ModuleSigningProgressTests
             var operations = new PowerShellModulePipelineHostedOperations(runner, new NullLogger(), isWindows: true);
 
             ModuleSigningResult Sign() => operations.SignModuleOutput("Demo", root.FullName, files, ["*.ps1"], [],
-                new SigningOptionsConfiguration { CertificateThumbprint = "ABC", Parallelism = parallelism }, null);
+                new SigningOptionsConfiguration { CertificateThumbprint = "ABC", Parallelism = parallelism },
+                (_, _, detail) =>
+                {
+                    if (detail == "Signing failed, waiting for outstanding operations")
+                        File.WriteAllText(Path.Combine(calls, "failure-observed"), "observed");
+                });
 
             if (rejectOverlap)
             {

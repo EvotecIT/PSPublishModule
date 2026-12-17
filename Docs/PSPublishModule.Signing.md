@@ -15,6 +15,11 @@ a provider that supports concurrent signing. Explicit request settings take
 precedence over the environment. The first signature runs alone. OpenAuthenticode
 module signing remains serial.
 
+Upgrade all runners before adding the parallelism option to a shared spec.
+If you roll back, restore the previous spec too. Older runners may reject the
+setting or treat a standalone parallelism segment as empty signing options.
+Use the environment variable during a mixed-version rollout.
+
 If Windows reports "The handle is invalid", check the key connection and RDP
 smart card redirection. If parallel signing was enabled, set the limit to 1.
 A failed private-key operation stops scheduling new work. Outstanding calls finish

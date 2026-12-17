@@ -21,7 +21,7 @@ public sealed class AuthenticodeParallelSigningTests
         var files = fixture.CreateFiles(Path.Combine(new string('a', Math.Max(1, 260 - fixture.RootLength)), "[release]", "Long.ps1"));
         Assert.True(files[0].Length >= 260);
 
-        var result = fixture.Sign(files, parallelism: 1);
+        var result = fixture.Sign(new[] { files[0], @"\\?\" + files[0] }, parallelism: 1);
 
         Assert.False(result.HadErrors, result.Errors);
         var signedPath = Assert.Single(result.Signatures).Properties["Path"].Value?.ToString();

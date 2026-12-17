@@ -601,7 +601,12 @@ try {
       }
       if ($fileFailure) {
         $failed++
-        if (-not $signingFailureMessage) { $signingFailureMessage = $fileFailure }
+        if (-not $signingFailureMessage) {
+          $signingFailureMessage = $fileFailure
+          if ($inFlight.Count -gt 0) {
+            EmitSigningProgress $processedTargets $targets.Count 'Signing failed, waiting for outstanding operations'
+          }
+        }
         Add-FailedFile -List $failedFiles -FilePath $f -Message $fileFailure
         $failedFilePaths.Add($f) | Out-Null
       }
