@@ -360,7 +360,9 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         if (result.ExitCode != 0 || (attemptSummary?.Failed ?? 0) > 0)
         {
             var full = FormatSigningFailure(result, attemptSummary);
-            full += SigningScheduler.ProviderHint(full, SigningScheduler.ResolveParallelism(signing.Parallelism ?? 0));
+            full += SigningScheduler.ProviderHint(
+                new[] { full }.Concat(attemptSummary?.FailedFiles ?? Array.Empty<string>()),
+                SigningScheduler.ResolveParallelism(signing.Parallelism ?? 0));
             LogSigningDiagnostics(result);
 
             throw new ModuleSigningException(full, summary);

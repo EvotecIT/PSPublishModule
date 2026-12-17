@@ -348,9 +348,8 @@ public sealed class AuthenticodeSigningService
                 foreach (var later in failures.Skip(1))
                     _logger.Warn($"Signing also failed for '{files[later.Index]}': {later.Error?.Message}");
                 var first = failures[0];
-                var hint = SigningScheduler.ProviderHint(first.Error?.Message, parallelism);
-                if (hint.Length > 0)
-                    _logger.Warn($"Signing failed for {failures.Count} file(s), {outcome.Attempted.Count(value => !value)} not attempted.{hint}");
+                var hint = SigningScheduler.ProviderHint(failures.Select(failure => failure.Error?.Message), parallelism);
+                _logger.Warn($"Signing failed for {failures.Count} file(s), {outcome.Attempted.Count(value => !value)} not attempted.{hint}");
                 ExceptionDispatchInfo.Capture(
                     first.Error ?? new InvalidOperationException($"Authenticode signing failed for '{files[first.Index]}'.")).Throw();
             }

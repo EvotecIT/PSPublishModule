@@ -64,9 +64,22 @@ public sealed class AuthenticodeParallelSigningTests
         Assert.Contains("Signing denied for Two.ps1", result.Errors, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void SignFiles_DeniedFirstSignatureReportsUnattemptedCountWithoutInvalidHandleAdvice()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var fixture = new SigningModuleFixture(failFile: "One.ps1");
+        var result = fixture.Sign(fixture.CreateFiles("One.ps1", "Two.ps1", "Three.ps1"), parallelism: 1);
+        Assert.True(result.HadErrors);
+        Assert.Contains("Signing denied for One.ps1", result.Errors);
+        Assert.Contains(fixture.Logger.Entries, entry => entry.Level == "warn" &&
+            entry.Message == "Signing failed for 1 file(s), 2 not attempted.");
+    }
+
     private sealed class SigningModuleFixture : IDisposable
     {
         private readonly DirectoryInfo _root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
+        internal BufferedLogger Logger { get; } = new();
         private readonly RSA _key = RSA.Create(2048);
         private readonly X509Certificate2 _certificate;
         private readonly string _modulePath;
@@ -122,7 +135,7 @@ public sealed class AuthenticodeParallelSigningTests
             state.ImportPSModule(new[] { _modulePath });
             using var runspace = RunspaceFactory.CreateRunspace(state);
             runspace.Open();
-            runspace.SessionStateProxy.SetVariable("Service", new AuthenticodeSigningService(new NullLogger()));
+            runspace.SessionStateProxy.SetVariable("Service", new AuthenticodeSigningService(Logger));
             runspace.SessionStateProxy.SetVariable("Request", new AuthenticodeSignRequest
             {
                 Certificate = _certificate,

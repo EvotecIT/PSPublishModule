@@ -23,12 +23,12 @@ internal static class SigningScheduler
 
     // Certificate source alone cannot establish that a provider supports concurrent
     // use of its key. Never open a private key just to decide how to schedule it.
-    internal static string ProviderHint(string? message, int parallelism)
+    internal static string ProviderHint(IEnumerable<string?> messages, int parallelism)
     {
-        if (message is null ||
-            (message.IndexOf("handle is invalid", StringComparison.OrdinalIgnoreCase) < 0 &&
-             message.IndexOf("invalid handle", StringComparison.OrdinalIgnoreCase) < 0 &&
-             message.IndexOf("0x80070006", StringComparison.OrdinalIgnoreCase) < 0))
+        if (!messages.Any(message => message is not null &&
+            (message.IndexOf("handle is invalid", StringComparison.OrdinalIgnoreCase) >= 0 ||
+             message.IndexOf("invalid handle", StringComparison.OrdinalIgnoreCase) >= 0 ||
+             message.IndexOf("0x80070006", StringComparison.OrdinalIgnoreCase) >= 0)))
             return string.Empty;
         return parallelism > 1
             ? " Check the signing key connection and use serial signing (parallelism 1)."
