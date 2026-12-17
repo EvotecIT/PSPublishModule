@@ -2,6 +2,25 @@
 
 Use an approved list when build machines have different signing certificates or when certificates overlap during renewal. Configure the policy in the shared build configuration; individual build scripts do not need certificate-store enumeration or interactive selection.
 
+## Signing concurrency
+
+Module, Authenticode and NuGet batches sign one item at a time by default.
+This keeps a smart card or redirected key on a single signing worker. Independent
+build processes still need exclusive access to a provider that cannot share a key.
+
+Use `New-ConfigurationBuild -SignParallelism 1` or `Options.Signing.Parallelism`
+to pin a module build to serial signing, even when the process has set
+`POWERFORGE_SIGNING_PARALLELISM`. Only choose a higher limit (up to 32) for
+a provider that supports concurrent signing. Explicit request settings take
+precedence over the environment. The first signature runs alone. OpenAuthenticode
+module signing remains serial.
+
+If Windows reports "The handle is invalid", check the key connection and RDP
+smart card redirection. If parallel signing was enabled, set the limit to 1.
+A failed private-key operation stops scheduling new work. Outstanding calls finish
+and the module summary reports the remaining files as unattempted. The signer
+does not retry private-key operations automatically.
+
 ## Select an approved certificate
 
 ```powershell

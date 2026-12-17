@@ -24,7 +24,7 @@ public sealed class AuthenticodeSigningServiceTests
         var calls = new List<string>();
         var state = InitialSessionState.CreateDefault();
         state.Commands.Add(new SessionStateFunctionEntry("Get-AuthenticodeSignature", """
-            param([string[]]$FilePath)
+            param([Alias('LiteralPath')][string[]]$FilePath)
             foreach ($file in $FilePath) {
                 $name = [IO.Path]::GetFileName($file)
                 [pscustomobject]@{
@@ -71,9 +71,15 @@ public sealed class AuthenticodeSigningServiceTests
     [InlineData("MissingCertificate", false)]
     [InlineData("WrongCertificate", false)]
     [InlineData("PrecheckError", false)]
+    [InlineData("IncompletePrecheck", false)]
+    [InlineData("InvalidHandlePrecheck", false)]
+    [InlineData("DuplicatePrecheck", false)]
+    [InlineData("UnexpectedPrecheck", false)]
     [InlineData("UnknownError", true)]
     public void SignFiles_ValidatesEachFileBeforeStartingTheNext(string secondResult, bool overwrite)
     {
+        bool windowsPrecheck = secondResult.EndsWith("Precheck", StringComparison.Ordinal);
+        if (windowsPrecheck && !OperatingSystem.IsWindows()) return;
         using var key = RSA.Create(2048);
         var certificateRequest = new CertificateRequest("CN=Signing orchestration fixture", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         certificateRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
@@ -89,8 +95,17 @@ public sealed class AuthenticodeSigningServiceTests
         if (OperatingSystem.IsWindows())
         {
             state.Commands.Add(new SessionStateFunctionEntry("Get-AuthenticodeSignature", """
-            param([string[]]$FilePath)
+            param([Alias('LiteralPath')][string[]]$FilePath)
             foreach ($file in $FilePath) {
+                if ([IO.Path]::GetFileName($file) -eq 'Two.ps1') {
+                    if ($SecondResult -eq 'IncompletePrecheck') { continue }
+                    if ($SecondResult -eq 'DuplicatePrecheck') { $file = $FilePath[0] }
+                    if ($SecondResult -eq 'UnexpectedPrecheck') { $file = $file + '.unselected' }
+                    if ($SecondResult -eq 'InvalidHandlePrecheck') {
+                        [pscustomobject]@{ Path = $file; Status = 'UnknownError'; StatusMessage = 'The handle is invalid' }
+                        continue
+                    }
+                }
                 if ($SecondResult -eq 'PrecheckError' -and [IO.Path]::GetFileName($file) -eq 'Two.ps1') { throw 'Read denied' }
                 [pscustomobject]@{ Path = $file; Status = $(if ([IO.Path]::GetFileName($file) -eq 'Existing.ps1') { 'Valid' } else { 'NotSigned' }) }
             }
@@ -204,11 +219,14 @@ public sealed class AuthenticodeSigningServiceTests
         else
         {
             Assert.True(ps.HadErrors);
-            var attempted = secondResult == "PrecheckError"
+            var attempted = windowsPrecheck || secondResult == "PrecheckError"
                 ? (OperatingSystem.IsWindows() ? Array.Empty<string>() : targets.Take(1))
                 : targets.Take(targets.Length - 1);
             Assert.Equal(attempted, calls);
-            var expectedError = secondResult == "Throw" ? "Signing denied" :
+            var expectedError = secondResult == "InvalidHandlePrecheck" ? "The handle is invalid" :
+                secondResult is "DuplicatePrecheck" or "UnexpectedPrecheck" ? "unexpected or duplicate" :
+                secondResult == "IncompletePrecheck" ? "incomplete" :
+                secondResult == "Throw" ? "Signing denied" :
                 secondResult == "PrecheckError" && OperatingSystem.IsWindows() ? "Read denied" : "Two.ps1";
             Assert.Contains(expectedError, ps.Streams.Error[0].ToString(), StringComparison.Ordinal);
         }

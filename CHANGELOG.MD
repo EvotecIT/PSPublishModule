@@ -2,6 +2,10 @@
 
 ## Unreleased
 ### What's Changed
+- Sign files and packages one at a time by default to avoid invalid handles with smart cards
+  and redirected signing keys. Use -SignParallelism for module builds or the
+  POWERFORGE_SIGNING_PARALLELISM environment variable for providers that support concurrent use.
+  Module failures distinguish signing errors from files left unattempted.
 - Preserve existing vendor signatures during module signing. Versioned bundled dependencies can be
   preserved, required to be signed or explicitly signed with -SignDependencyPolicy. Check the
   embedded signature of SPDX build catalogs separately from Windows trust and report untrusted

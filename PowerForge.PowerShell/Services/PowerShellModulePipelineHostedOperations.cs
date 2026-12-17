@@ -360,6 +360,7 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         if (result.ExitCode != 0 || (attemptSummary?.Failed ?? 0) > 0)
         {
             var full = FormatSigningFailure(result, attemptSummary);
+            full += SigningScheduler.ProviderHint(full, SigningScheduler.ResolveParallelism(signing.Parallelism ?? 0));
             LogSigningDiagnostics(result);
 
             throw new ModuleSigningException(full, summary);
@@ -409,7 +410,7 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
             string.Empty,
             signing.OverwriteSigned == true ? "1" : "0",
             Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(input.ApprovedThumbprints)),
-            SigningScheduler.ResolveParallelism(0).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            SigningScheduler.ResolveParallelism(signing.Parallelism ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
 
     private PowerShellRunResult RunModuleSigningScript(
@@ -579,10 +580,13 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
 
     private static string FormatSigningSummary(ModuleSigningResult summary)
     {
+        var breakdown = summary.NotAttempted > 0
+            ? $" ({summary.SigningFailures} signing errors, {summary.PrecheckFailure} precheck errors, {summary.NotAttempted} not attempted)"
+            : string.Empty;
         var details = summary.FailedFiles is { Length: > 0 }
             ? $" Failed files: {string.Join(" | ", summary.FailedFiles.Take(5))}."
             : string.Empty;
         return $"matched {summary.TotalAfterExclude}, signed {summary.SignedNew} new, re-signed {summary.Resigned}, " +
-               $"already signed {summary.AlreadySignedOther} third-party/{summary.AlreadySignedByThisCert} by this cert, failed {summary.Failed}.{details}";
+               $"already signed {summary.AlreadySignedOther} third-party/{summary.AlreadySignedByThisCert} by this cert, failed {summary.Failed}{breakdown}.{details}";
     }
 }

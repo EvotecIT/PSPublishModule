@@ -14,10 +14,14 @@ public sealed partial class ModulePipelineInstallSigningTests
             spec.Segments = spec.Segments.Append(new ConfigurationOptionsSegment
             {
                 Options = new ConfigurationOptions { Signing = new SigningOptionsConfiguration { DependencyPolicy = "RequireSigned" } }
+            }).Append(new ConfigurationOptionsSegment
+            {
+                Options = new ConfigurationOptions { Signing = new SigningOptionsConfiguration { Parallelism = 2 } }
             }).ToArray();
             var plan = new ModulePipelineRunner(new NullLogger()).Plan(spec);
             Assert.Equal("AABBCC", plan.Signing!.CertificateThumbprint);
             Assert.Equal("RequireSigned", plan.Signing.DependencyPolicy);
+            Assert.Equal(2, plan.Signing.Parallelism);
         }
         finally { root.Delete(true); }
     }

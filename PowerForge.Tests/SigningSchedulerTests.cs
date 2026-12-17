@@ -4,6 +4,17 @@ namespace PowerForge.Tests;
 
 public sealed class SigningSchedulerTests
 {
+    [Theory]
+    [InlineData(0, null, 1)]
+    [InlineData(0, "invalid", 1)]
+    [InlineData(0, "0", 1)]
+    [InlineData(0, "6", 6)]
+    [InlineData(1, "6", 1)]
+    [InlineData(4, "1", 4)]
+    [InlineData(0, "99", 32)]
+    public void SigningDefaultsToSerialUnlessExplicitlyEnabled(int requested, string? configured, int expected)
+        => Assert.Equal(expected, SigningScheduler.ResolveParallelism(requested, configured));
+
     [Fact]
     public void Run_FailureStopsNewItemsWhileItemsInFlightFinish()
     {

@@ -49,8 +49,9 @@ public sealed partial class ModulePipelineRunner
         bool refreshPsd1Only = false;
         SigningOptionsConfiguration? signing = null;
         string? dependencyPolicy = null;
+        int? signingParallelism = null;
         static bool IsPolicyOnly(SigningOptionsConfiguration value) =>
-            value.DependencyPolicy is not null && value.CertificateThumbprint is null &&
+            (value.DependencyPolicy is not null || value.Parallelism.HasValue) && value.CertificateThumbprint is null &&
             value.AllowedCertificateThumbprints is null && value.CertificatePFXPath is null &&
             value.CertificatePFXBase64 is null && value.CertificatePFXPassword is null &&
             value.CertificatePFXPasswordEnvironmentVariable is null && value.CertificatePFXBase64EnvironmentVariable is null &&
@@ -429,10 +430,14 @@ public sealed partial class ModulePipelineRunner
                         delivery = opts.Delivery;
                     if (opts.Signing is { } options)
                     {
+                        if (options.Parallelism is < 1 or > 32)
+                            throw new ArgumentOutOfRangeException(nameof(options.Parallelism), "Signing parallelism must be between 1 and 32.");
+                        signingParallelism = options.Parallelism ?? signingParallelism;
                         dependencyPolicy = options.DependencyPolicy ?? dependencyPolicy;
                         if (signing is null || !IsPolicyOnly(options))
                             signing = CloneSigningOptions(options);
                         signing!.DependencyPolicy = dependencyPolicy;
+                        signing.Parallelism = signingParallelism;
                     }
                     break;
                 }
