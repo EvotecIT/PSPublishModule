@@ -184,6 +184,7 @@ internal sealed class BuildConfigurationRequest
     public string[]? SignCustomInclude { get; set; }
     public bool SignExcludePathsSpecified { get; set; }
     public string[]? SignExcludePaths { get; set; }
+    public string? SignDependencyPolicy { get; set; }
     public bool SignOverwriteSignedSpecified { get; set; }
     public bool SignOverwriteSigned { get; set; }
 }

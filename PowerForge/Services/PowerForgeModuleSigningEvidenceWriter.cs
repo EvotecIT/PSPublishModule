@@ -252,7 +252,13 @@ public static class PowerForgeModuleSigningEvidenceWriter
             .Distinct(pathComparer)
             .OrderBy(path => path, pathComparer)
             .ToArray();
-        if (verifiedFiles.Length != signingResult.TotalAfterExclude)
+        // Only verified files belong in the signed inventory. Account for explicitly
+        // preserved files separately without satisfying any entrypoint checks with them.
+        var preserved = (signingResult.PreservedDependencyPaths ?? Array.Empty<string>())
+            .Select(path => ResolveFileUnderRoot(root, path, "preserved dependency path")).ToArray();
+        if (preserved.Distinct(pathComparer).Count() != preserved.Length ||
+            verifiedFiles.Intersect(preserved, pathComparer).Any() ||
+            verifiedFiles.Length + preserved.Length != signingResult.TotalAfterExclude)
             throw new InvalidOperationException(
                 "Module signing evidence requires one exact verified file path for every file selected by the signing pipeline.");
         PowerForgeModulePreservedSignature[] preservedThirdPartySignatures =

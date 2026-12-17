@@ -48,6 +48,14 @@ public sealed partial class ModulePipelineRunner
         bool doNotAttemptToFixRelativePaths = false;
         bool refreshPsd1Only = false;
         SigningOptionsConfiguration? signing = null;
+        string? dependencyPolicy = null;
+        static bool IsPolicyOnly(SigningOptionsConfiguration value) =>
+            value.DependencyPolicy is not null && value.CertificateThumbprint is null &&
+            value.AllowedCertificateThumbprints is null && value.CertificatePFXPath is null &&
+            value.CertificatePFXBase64 is null && value.CertificatePFXPassword is null &&
+            value.CertificatePFXPasswordEnvironmentVariable is null && value.CertificatePFXBase64EnvironmentVariable is null &&
+            value.Include is null && value.ExcludePaths is null && value.IncludeBinaries is null &&
+            value.IncludeInternals is null && value.IncludeExe is null && value.OverwriteSigned is null;
         PowerShellModuleCompilationConfiguration? powerShellCompilationFromSegments = null;
 
         string? dotnetConfigFromSegments = null;
@@ -419,8 +427,13 @@ public sealed partial class ModulePipelineRunner
                     var opts = optionsSegment.Options ?? new ConfigurationOptions();
                     if (opts.Delivery is not null && opts.Delivery.Enable)
                         delivery = opts.Delivery;
-                    if (opts.Signing is not null)
-                        signing = opts.Signing;
+                    if (opts.Signing is { } options)
+                    {
+                        dependencyPolicy = options.DependencyPolicy ?? dependencyPolicy;
+                        if (signing is null || !IsPolicyOnly(options))
+                            signing = CloneSigningOptions(options);
+                        signing!.DependencyPolicy = dependencyPolicy;
+                    }
                     break;
                 }
                 case ConfigurationReleaseProtectionSegment releaseProtectionSegment:

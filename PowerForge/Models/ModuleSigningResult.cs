@@ -67,6 +67,10 @@ public sealed class ModuleSigningResult
     [JsonPropertyName("verifiedFilePaths")]
     public string[] VerifiedFilePaths { get; set; } = Array.Empty<string>();
 
+    /// <summary>Bundled files retained by policy without claiming a trusted signature.</summary>
+    [JsonPropertyName("preservedDependencyPaths")]
+    public string[] PreservedDependencyPaths { get; set; } = Array.Empty<string>();
+
     /// <summary>Valid third-party signatures intentionally preserved by the signing pipeline.</summary>
     [JsonPropertyName("preservedThirdPartySignatures")]
     public ModuleSigningPreservedSignature[] PreservedThirdPartySignatures { get; set; } = Array.Empty<ModuleSigningPreservedSignature>();

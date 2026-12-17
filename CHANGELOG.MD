@@ -2,6 +2,13 @@
 
 ## Unreleased
 ### What's Changed
+- Preserve existing vendor signatures during module signing. Versioned bundled dependencies can be
+  preserved, required to be signed or explicitly signed with -SignDependencyPolicy. Check the
+  embedded signature of SPDX build catalogs separately from Windows trust and report untrusted
+  metadata without counting it as verified code. A failed precheck stops the signing batch.
+- Prepare replacement module and script layouts before promoting them. Keep the previous ZIP
+  and its signing evidence on failure, retry temporary locks and report cleanup leftovers.
+- Keep automatic staging paths shorter by using a unique directory name without repeating the module name. On Windows, module and compiled artifact signing use literal, extended-length file paths where needed, and compiler launch validation rejects working directories that Windows cannot use.
 - Apply signing filters before checking file availability so excluded bundled dependencies and other files outside the signing selection do not interrupt a signed build. A missing file selected for signing still stops the build.
 - Document an output type under its real spelling when it was renamed only in letter case. Help regenerated from an older `*-help.xml` kept the old qualified name, such as `OfficeIMO.Word.WordHyperLink` for a type now called `OfficeIMO.Word.WordHyperlink`, in the OUTPUTS section and the MAML. The authored description is still kept, and short or PowerShell-style names such as `list[system.string]` keep their authored spelling.
 - Let a `[FluentCmdlet]` settings hashtable create a settings class whose constructors take arguments. `-Calendar @{ Start = 'Starts'; End = 'Ends' }` calls `new Calendar(start)` and sets `End`, where it used to fail with "Calendar is not set". Nested hashtables and hashtables in a list work the same way, and a missing argument is named in the error.

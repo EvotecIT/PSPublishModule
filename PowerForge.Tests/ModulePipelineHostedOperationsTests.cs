@@ -2756,7 +2756,7 @@ public sealed partial class ModulePipelineHostedOperationsTests
     }
 
     [Fact]
-    public void SigningScript_OnlyAcceptsValidPreexistingSignaturesAndTargetsInvalidOnOverwrite()
+    public void SigningScript_RejectsInvalidSignaturesEvenOnOverwrite()
     {
         var script = EmbeddedScripts.Load("Scripts/Signing/Sign-Module.ps1");
         var ast = System.Management.Automation.Language.Parser.ParseInput(script, out _, out var parseErrors);
@@ -2780,7 +2780,7 @@ public sealed partial class ModulePipelineHostedOperationsTests
         var results = powerShell.Invoke().Select(result => result.ToString()).ToArray();
 
         Assert.Empty(powerShell.Streams.Error);
-        Assert.Equal(new[] { "Accept", "Target", "Target", "Fail", "Target", "Fail" }, results);
+        Assert.Equal(new[] { "Accept", "Target", "Target", "Fail", "Fail", "Fail" }, results);
     }
 
     [Fact]

@@ -143,6 +143,7 @@ public sealed partial class ArtefactBuilder
                 FinalizationFilePaths = ResolveUnpackedFinalizationFiles(
                     modules, copied, packageNamespace.Files.Append(scriptPath))
             };
+            context.DependencyRoots = modules.Where(m => !m.IsMainModule).Select(m => Path.GetFullPath(m.Path)).ToArray();
             evidencePaths = FinalizeArtefactLayout(finalizeArtefact, context);
         }
 
@@ -182,7 +183,7 @@ public sealed partial class ArtefactBuilder
             finalizedPayloadFiles);
         var artefactName = ResolveArtefactFileName(cfg, moduleName, moduleVersion, preRelease);
         var zipPath = Path.Combine(outputRoot, artefactName);
-        var tempRoot = Path.Combine(Path.GetTempPath(), "PowerForge", "artefacts", $"{moduleName}_{Guid.NewGuid():N}");
+        var tempRoot = Path.Combine(PackedArtefactsTemporaryRoot, Guid.NewGuid().ToString("N"));
         var requiredRoot = ResolveRequiredModulesRootForPacked(
             cfg,
             outputRoot,
@@ -250,8 +251,6 @@ public sealed partial class ArtefactBuilder
             enforceRelativeDestination: true);
 
         Directory.CreateDirectory(outputRoot);
-        if (cfg.DoNotClear != true)
-            ClearDirectoryContentsSafe(outputRoot, excludePatterns: new[] { "*.zip" }, includeDirectories: false);
         Directory.CreateDirectory(tempRoot);
 
         var copied = new List<ArtefactCopyEntry>();
@@ -288,31 +287,37 @@ public sealed partial class ArtefactBuilder
                 copied,
                 enforceRelativeDestination: true);
 
-            if (finalizeArtefact is not null)
+            evidencePaths = BuildArchive(zipPath, cfg.DoNotClear == true, pendingArchive =>
             {
-                string version = ModulePathTokenFormatter.FormatVersionWithPreRelease(moduleVersion, preRelease);
-                var context = new PackedArtefactFinalizationContext(
-                    ArtefactType.ScriptPacked,
-                    tempRoot,
-                    scriptRoot,
-                    string.Empty,
-                    scriptPath,
-                    zipPath,
-                    moduleName,
-                    version);
-                evidencePaths = FinalizeArtefactLayout(finalizeArtefact, context);
-            }
+                string[] pendingEvidence = Array.Empty<string>();
+                if (finalizeArtefact is not null)
+                {
+                    string version = ModulePathTokenFormatter.FormatVersionWithPreRelease(moduleVersion, preRelease);
+                    var context = new PackedArtefactFinalizationContext(
+                        ArtefactType.ScriptPacked,
+                        tempRoot,
+                        scriptRoot,
+                        string.Empty,
+                        scriptPath,
+                        pendingArchive,
+                        moduleName,
+                        version);
+                    context.DependencyRoots = modules.Where(m => !m.IsMainModule).Select(m => Path.GetFullPath(m.Path)).ToArray();
+                    pendingEvidence = FinalizeArtefactLayout(finalizeArtefact, context);
+                }
 
-            CreateZipFromDirectoryContents(
-                tempRoot,
-                zipPath,
-                ScriptStartsWithShebang(scriptPath)
-                    ? new[] { entryPointRelativePath }
-                    : Array.Empty<string>());
+                CreateZipFromDirectoryContents(
+                    tempRoot,
+                    pendingArchive,
+                    ScriptStartsWithShebang(scriptPath)
+                        ? new[] { entryPointRelativePath }
+                        : Array.Empty<string>());
+                return pendingEvidence;
+            });
         }
         finally
         {
-            try { Directory.Delete(tempRoot, recursive: true); } catch { /* best effort */ }
+            CleanupOwned(tempRoot, _logger.Warn);
         }
 
         return new ArtefactBuildResult(
@@ -356,9 +361,7 @@ public sealed partial class ArtefactBuilder
 
         var scriptName = ResolveScriptName(cfg.ScriptName, moduleName, moduleVersion, preRelease);
         var scriptPath = Path.Combine(scriptRoot, scriptName);
-        if (File.Exists(scriptPath))
-            File.Delete(scriptPath);
-        File.Move(modulePath, scriptPath);
+        PromoteFile(modulePath, scriptPath);
         RewriteScriptContent(
             scriptPath,
             cfg.PreScriptMerge,

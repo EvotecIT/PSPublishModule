@@ -2,6 +2,26 @@ namespace PowerForge.Tests;
 
 public sealed partial class ModulePipelineInstallSigningTests
 {
+    [Fact]
+    public void SeparateDependencyPolicyRetainsExplicitSigningCertificate()
+    {
+        var root = Directory.CreateTempSubdirectory("pf-signing-plan-");
+        try
+        {
+            WriteMinimalModule(root.FullName, "DemoModule", "1.0.0");
+            var spec = CreateSpec(root.FullName, "DemoModule");
+            spec.Install.Enabled = false;
+            spec.Segments = spec.Segments.Append(new ConfigurationOptionsSegment
+            {
+                Options = new ConfigurationOptions { Signing = new SigningOptionsConfiguration { DependencyPolicy = "RequireSigned" } }
+            }).ToArray();
+            var plan = new ModulePipelineRunner(new NullLogger()).Plan(spec);
+            Assert.Equal("AABBCC", plan.Signing!.CertificateThumbprint);
+            Assert.Equal("RequireSigned", plan.Signing.DependencyPolicy);
+        }
+        finally { root.Delete(true); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -131,7 +131,9 @@ public sealed partial class ModulePipelineScriptExecutionSeamTests
 
             _ = runner.Run(spec, runner.Plan(spec));
 
-            Assert.Equal(Path.GetFullPath(outputRoot), hostedOperations.SigningRootPaths.Last());
+            Assert.False(Directory.Exists(hostedOperations.SigningRootPaths.Last()));
+            Assert.True(File.Exists(Path.Combine(outputRoot, "app", "Invoke-TestModule.ps1")));
+            Assert.True(File.Exists(Path.Combine(outputRoot, "support", "helper.ps1")));
             Assert.Contains(
                 hostedOperations.LastPackageFilePaths,
                 path => path.EndsWith(Path.Combine("app", "Invoke-TestModule.ps1"), StringComparison.OrdinalIgnoreCase));

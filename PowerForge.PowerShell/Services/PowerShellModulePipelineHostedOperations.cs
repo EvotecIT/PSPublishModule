@@ -307,10 +307,12 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         Action<int, int, string>? progress = null)
     {
         var signingInput = ModuleSigningCertificateResolver.ResolveInput(signing, _logger.Info);
+        var warnings = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var normalizedPackageFilePaths = NormalizePackageFilePaths(packageFilePaths);
         // A caller that reports progress shows the guidance with the running signing step; log it only otherwise.
         if (progress is null) _logger.Info(ModuleSigningProgressProtocol.UserGuidance);
         progress?.Invoke(0, 0, "Starting signing host");
+        string? dependencies = null;
         var packageFileListPath = WriteTemporaryLineFile(normalizedPackageFilePaths);
         PowerShellRunResult result;
         ModuleSigningResult? summary;
@@ -319,6 +321,15 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         {
             var args = CreateModuleSigningArguments(signing, signingInput, rootPath, packageFileListPath,
                 EncodeLines(includePatterns), EncodeLines(excludeSubstrings));
+            args.Add("0");
+            args.Add(signing.DependencyPolicy ?? "Preserve");
+            args.Add(signing.AllowEmptySelection ? "1" : "0");
+            args.Add(signing.MandatoryContent ? "Loaded" : signing.AllowEmptySelection ? "Supplemental" : "Package");
+            if (signing.DependencyRoots.Length > 0)
+            {
+                dependencies = WriteTemporaryLineFile(signing.DependencyRoots);
+                args.Add(dependencies);
+            }
             result = RunModuleSigningScript(
                 signing,
                 signingInput,
@@ -329,15 +340,21 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
                     if (ModuleSigningProgressProtocol.TryParse(line, out var completed, out var total, out var detail))
                     {
                         progress?.Invoke(completed, total, detail);
-                        _logger.Verbose(detail);
+                        if (detail.StartsWith("Preserved dependency", StringComparison.Ordinal)) warnings.Enqueue(detail);
+                        else _logger.Verbose(detail);
                     }
                 });
+            foreach (var warning in warnings) _logger.Warn(warning);
             attemptSummary = TryExtractSigningSummary(result.StdOut);
             summary = attemptSummary;
         }
         finally
         {
-            try { File.Delete(packageFileListPath); } catch { /* best effort */ }
+            if (dependencies is not null)
+            {
+                try { File.Delete(dependencies); } catch (Exception ex) { _logger.Warn($"Could not remove dependency inventory {dependencies}: {ex.Message}"); }
+            }
+            try { File.Delete(packageFileListPath); } catch (Exception ex) { _logger.Warn($"Could not remove signing inventory {packageFileListPath}: {ex.Message}"); }
         }
 
         if (result.ExitCode != 0 || (attemptSummary?.Failed ?? 0) > 0)

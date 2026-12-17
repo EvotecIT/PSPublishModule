@@ -29,8 +29,9 @@ public sealed partial class ModulePipelineRunner
     {
         PreparePackedReleaseProtection(plan, state, context);
         ValidateDeliveredBinaryDependencies(plan, context.MainModulePath, context.ManifestPath);
-        SigningOptionsConfiguration signing = plan.Signing ?? throw new InvalidOperationException(
+        SigningOptionsConfiguration signing = CloneSigningOptions(plan.Signing) ?? throw new InvalidOperationException(
             "Signing is enabled but no signing options were provided.");
+        signing.DependencyRoots = context.DependencyRoots;
         string[] loadedContentFiles = ResolveManifestLoadedSigningFiles(context.RootPath, context.ManifestPath);
         string sourceAttestationPath = Path.Combine(
             context.MainModulePath,
@@ -69,7 +70,7 @@ public sealed partial class ModulePipelineRunner
         }
         string[] packageFiles = (context.FinalizationFilePaths ?? Directory.EnumerateFiles(context.RootPath, "*", SearchOption.AllDirectories).ToArray())
             .Select(Path.GetFullPath)
-            .Where(File.Exists)
+            .Where(path => IncludeFinalizedFile(path, context, plan))
             .Except(loadedContentFiles, StringComparer.OrdinalIgnoreCase)
             .Except(signing.IncludeInternals == true || plan.Delivery?.Sign == true
                     ? Array.Empty<string>() : context.PromotedDeliveryFilePaths,
@@ -128,7 +129,7 @@ public sealed partial class ModulePipelineRunner
                     "The signed module source attestation could not be rebound to the packed signing inventory.");
             }
 
-            string evidencePath = context.OutputPath + ".signing.json";
+            string evidencePath = context.PendingOutputPath + ".signing.json";
             externalEvidence.Add(PowerForgeModuleSigningEvidenceWriter.WriteFromSignedSourceAttestation(
                 evidencePath,
                 context.RootPath,
@@ -155,8 +156,9 @@ public sealed partial class ModulePipelineRunner
     {
         PreparePackedReleaseProtection(plan, state, context);
         ValidateDeliveredBinaryDependencies(plan, context.MainModulePath, state.RequireBuildResult().ManifestPath);
-        SigningOptionsConfiguration signing = plan.Signing ?? throw new InvalidOperationException(
+        SigningOptionsConfiguration signing = CloneSigningOptions(plan.Signing) ?? throw new InvalidOperationException(
             "Signing is enabled but no signing options were provided.");
+        signing.DependencyRoots = context.DependencyRoots;
         string rootPath = Path.GetFullPath(context.RootPath);
         string entryPointPath = Path.GetFullPath(context.EntryPointPath);
         if (!File.Exists(entryPointPath) || !ModulePipelinePaths.IsSameOrChildPath(rootPath, entryPointPath))
@@ -168,7 +170,7 @@ public sealed partial class ModulePipelineRunner
         ArtefactBuilder.ValidateDirectoryTreeContainsNoReparsePoints(rootPath);
         string[] packageFiles = (context.FinalizationFilePaths ?? Directory.EnumerateFiles(rootPath, "*", SearchOption.AllDirectories).ToArray())
             .Select(Path.GetFullPath)
-            .Where(File.Exists)
+            .Where(path => IncludeFinalizedFile(path, context, plan))
             .ToArray();
         ModuleSigningResult signingResult = _hostedOperations.SignModuleOutput(
             context.ModuleName,
@@ -244,6 +246,17 @@ public sealed partial class ModulePipelineRunner
         return Array.Empty<string>();
     }
 
+    private static bool IncludeFinalizedFile(string path, PackedArtefactFinalizationContext context, ModulePipelinePlan plan)
+    {
+        if (File.Exists(path)) return true;
+        // PreparePackedReleaseProtection deliberately removes stale provenance.
+        if (!plan.GenerateReleaseProvenance &&
+            (PathComparison.FileSystemAware.Equals(path, Path.Combine(context.MainModulePath, PowerForgeModuleSourceAttestationWriter.FileName)) ||
+             PathComparison.FileSystemAware.Equals(path, Path.Combine(context.MainModulePath, PublishedRegistryProvenanceValidator.ModuleProvenanceFileName))))
+            return false;
+        throw new FileNotFoundException("File disappeared from the finalized signing inventory.", path);
+    }
+
     private static void PreparePackedReleaseProtection(
         ModulePipelinePlan plan,
         ModulePipelineRunState state,
@@ -269,6 +282,7 @@ public sealed partial class ModulePipelineRunner
             {
                 context.RootPath,
                 context.OutputPath,
+                context.PendingOutputPath,
                 plan.BuildSpec.StagingPath ?? string.Empty
             })
             .ToArray();
@@ -315,6 +329,7 @@ public sealed partial class ModulePipelineRunner
             CertificateThumbprint = existingThumbprint ?? currentThumbprint,
             FailedFiles = Concat(existing.FailedFiles, current.FailedFiles),
             FailedFilePaths = Concat(existing.FailedFilePaths, current.FailedFilePaths),
+            PreservedDependencyPaths = Concat(existing.PreservedDependencyPaths, current.PreservedDependencyPaths),
             VerifiedFilePaths = Concat(existing.VerifiedFilePaths, current.VerifiedFilePaths),
             PreservedThirdPartySignatures = (existing.PreservedThirdPartySignatures ?? Array.Empty<ModuleSigningPreservedSignature>())
                 .Concat(current.PreservedThirdPartySignatures ?? Array.Empty<ModuleSigningPreservedSignature>())

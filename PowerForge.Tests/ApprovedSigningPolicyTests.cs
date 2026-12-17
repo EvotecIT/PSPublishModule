@@ -70,7 +70,7 @@ public sealed class ApprovedSigningPolicyTests
             string script = File.ReadAllText(request.ScriptPath!);
             string probe = $$"""
                 function Get-AuthenticodeSignature {
-                  [CmdletBinding()] param([string]$FilePath)
+                  [CmdletBinding()] param([Alias('LiteralPath')][string]$FilePath)
                   foreach ($name in @('POWERFORGE_SIGNING_PFX_PATH', 'POWERFORGE_SIGNING_PFX_BASE64', 'POWERFORGE_SIGNING_PFX_PASSWORD', '{{payloadVariable}}', '{{passwordVariable}}')) {
                     if ([Environment]::GetEnvironmentVariable($name, 'Process')) { throw 'Signing secret remained in descendant environment.' }
                   }

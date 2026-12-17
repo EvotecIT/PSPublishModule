@@ -30,6 +30,19 @@ public sealed partial class ModulePipelineUnifiedReleaseTests {
                 string script = File.ReadAllText(request.ScriptPath!);
                 if (script.Contains("PFPSRG::AVAILABLE::", StringComparison.Ordinal))
                     return new PowerShellRunResult(0, "PFPSRG::AVAILABLE::1", string.Empty, "pwsh.exe");
+                if (script.Contains("Write-PFRepositoryDiagnostic -Repository $Repository -Tool $Tool -ExpectedUri $ExpectedUri", StringComparison.Ordinal))
+                {
+                    Assert.Equal("PSGallery", request.Arguments[0]);
+                    var report = new RepositoryDiagnosticReport
+                    {
+                        RepositoryFound = true,
+                        RegisteredUri = "https://www.powershellgallery.com/api/v2",
+                        Runtime = new RepositoryDiagnosticRuntime { ModuleAvailable = true, SettingsInspection = "Complete" }
+                    };
+                    string diagnostic = RepositoryDiagnosticService.Marker +
+                        Convert.ToBase64String(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(report));
+                    return new PowerShellRunResult(0, diagnostic, string.Empty, "pwsh.exe");
+                }
                 Assert.Contains("Publish-PSResource", script, StringComparison.Ordinal);
                 Assert.NotNull(expectedUpload);
                 Assert.Equal(preparedRoot, request.Arguments[0]);

@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 
@@ -7,7 +10,7 @@ public sealed class SigningScriptRetryTests
 {
     [Theory]
     [InlineData(false, false, false, 1, 0, 0, 1)]
-    [InlineData(true, false, false, 0, 1, 1, 0)]
+    [InlineData(true, false, false, 1, 0, 0, 1)]
     [InlineData(false, true, true, 0, 0, 0, 0)]
     [InlineData(false, true, false, 0, 1, 1, 0)]
     public void ExistingSignature_PreservesVendorAndCompleteSignatures_AndRepairsOwnedTimestamp(
@@ -51,6 +54,26 @@ public sealed class SigningScriptRetryTests
     }
 
     [Theory]
+    [InlineData(false, 0, 259)]
+    [InlineData(true, 1, 260)]
+    [InlineData(true, 1, 261)]
+    [InlineData(false, 0, 300)]
+    public void SigningUsesNativeLiteralPathButReportsCanonicalFile(bool overwrite, int expectedResigned, int length)
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var result = RunExistingSignatureHarness(
+            overwrite, sameSigner: true, timestamped: true, targetLength: length);
+
+        Assert.Equal(expectedResigned, result.Resigned);
+        string path = Assert.Single(result.VerifiedFilePaths);
+        Assert.Equal(length, path.Length);
+        Assert.Contains("[release]", path, StringComparison.Ordinal);
+        Assert.False(path.StartsWith(@"\\?\", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -65,20 +88,20 @@ public sealed class SigningScriptRetryTests
             includePrecheckFailure: includePrecheckFailure,
             includeNonCompatibilitySigningFailure: returnFailedStatus);
 
-        Assert.Equal(1, evidence.Summary.Attempted);
+        Assert.Equal(includePrecheckFailure ? 0 : 1, evidence.Summary.Attempted);
         Assert.Equal(12, evidence.Summary.Failed);
         Assert.False(evidence.Summary.Success);
         Assert.Equal(includePrecheckFailure ? 1 : 0, evidence.Summary.PrecheckFailure);
-        Assert.Equal(returnFailedStatus ? 0 : 1, evidence.Summary.SigningException);
+        Assert.Equal(includePrecheckFailure || returnFailedStatus ? 0 : 1, evidence.Summary.SigningException);
         Assert.Equal(0, evidence.Summary.SignedTotal);
         Assert.Empty(evidence.Summary.VerifiedFilePaths);
         Assert.Equal(evidence.PackageFilePaths.OrderBy(path => path), evidence.Summary.FailedFilePaths.OrderBy(path => path));
-        Assert.Equal(1, evidence.SigningCallCount);
-        Assert.Equal(includePrecheckFailure ? 10 : 11, evidence.Summary.FailedFiles.Count(failure => failure.Contains(
+        Assert.Equal(includePrecheckFailure ? 0 : 1, evidence.SigningCallCount);
+        Assert.Equal(11, evidence.Summary.FailedFiles.Count(failure => failure.Contains(
             "not attempted because signing stopped after a failure",
             StringComparison.Ordinal)));
         Assert.Contains(evidence.Summary.FailedFiles, failure => failure.Contains(
-            returnFailedStatus ? "HashMismatch" : "hardware provider unavailable", StringComparison.Ordinal));
+            includePrecheckFailure || returnFailedStatus ? "HashMismatch" : "hardware provider unavailable", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -259,14 +282,14 @@ public sealed class SigningScriptRetryTests
                 }
                 function Get-AuthenticodeSignature {
                   [CmdletBinding()]
-                  param([string]$FilePath)
+                  param([Alias('LiteralPath')][string]$FilePath)
                   $status = if ($FilePath -eq $precheckFailurePath) { 'HashMismatch' } else { 'NotSigned' }
                   [pscustomobject]@{ Status = $status; SignerCertificate = $null }
                 }
                 function Set-AuthenticodeSignature {
                   [CmdletBinding()]
                   param(
-                    [string]$FilePath,
+                    [Alias('LiteralPath')][string]$FilePath,
                     [object]$Certificate,
                     [string]$TimestampServer,
                     [object]$IncludeChain,
@@ -319,7 +342,7 @@ public sealed class SigningScriptRetryTests
             Assert.NotNull(summary);
             return (
                 summary!,
-                File.ReadAllText(callLogPath).Length,
+                File.Exists(callLogPath) ? File.ReadAllText(callLogPath).Length : 0,
                 packageFilePaths,
                 File.ReadAllLines(certificateLookupLogPath),
                 File.Exists(signingAttributeLogPath)
@@ -332,18 +355,125 @@ public sealed class SigningScriptRetryTests
         }
     }
 
+    [Theory]
+    [InlineData("UnknownError", "Preserve", false, 0, 0)]
+    [InlineData("UnknownError", "RequireSigned", false, 1, 0)]
+    [InlineData("UnknownError", "Preserve", true, 1, 0)]
+    [InlineData("HashMismatch", "Preserve", false, 1, 0)]
+    [InlineData("NotSigned", "Preserve", false, 0, 0)]
+    [InlineData("NotSigned", "SignUnsigned", false, 0, 1)]
+    [InlineData("NotSigned", "RequireSigned", false, 1, 0)]
+    [InlineData("Valid", "ReplaceVendor", false, 0, 1)]
+    public void BundledDependencyPolicySeparatesIntegrityFromTrust(
+        string status, string policy, bool corrupt, int failed, int attempted)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var result = RunExistingSignatureHarness(true, false, true,
+            dependencyStatus: status, policy: policy, corrupt: corrupt);
+        Assert.Equal(failed, result.Failed);
+        Assert.Equal(attempted, result.Attempted);
+        if (failed == 0 && attempted == 0)
+        {
+            Assert.Single(result.PreservedDependencyPaths);
+            Assert.Empty(result.VerifiedFilePaths);
+        }
+        if (failed == 1 && !corrupt && status == "UnknownError")
+            Assert.Contains("Untrusted root", Assert.Single(result.FailedFiles));
+    }
+
+    [Fact]
+    public void CustomDependencyRootEnforcesDeclaredOwnership()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var normal = RunExistingSignatureHarness(true, false, false, dependencyStatus: "NotSigned", customRoot: true);
+        Assert.Single(normal.PreservedDependencyPaths);
+        Assert.Equal(0, normal.Attempted);
+        var strict = RunExistingSignatureHarness(true, false, false, dependencyStatus: "NotSigned",
+            selection: "Supplemental", policy: "RequireSigned", customRoot: true);
+        Assert.Equal(1, strict.PrecheckFailure);
+        Assert.Equal(0, strict.Attempted);
+    }
+
+    [Theory]
+    [InlineData("Preserve", 0, 1, 0)]
+    [InlineData("RequireSigned", 1, 0, 0)]
+    [InlineData("SignUnsigned", 0, 0, 1)]
+    public void SupplementalFileBelowVersionRootUsesFullDestination(string policy, int failed, int preserved, int signed)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var result = RunExistingSignatureHarness(true, false, false, dependencyStatus: "NotSigned",
+            selection: "Supplemental", policy: policy, nestedRoot: true);
+        Assert.Equal(failed, result.PrecheckFailure);
+        Assert.Equal(preserved, result.PreservedDependencyPaths.Length);
+        Assert.Equal(signed, result.SignedNew);
+        Assert.Equal(signed, result.Attempted);
+    }
+
+    [Fact]
+    public void MandatoryLoadedContentSignsUnsignedDependencyAndHonorsExplicitTrustEnforcement()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var normal = RunExistingSignatureHarness(true, false, false, dependencyStatus: "NotSigned", selection: "Loaded");
+        Assert.Equal(1, normal.SignedNew);
+        Assert.Empty(normal.PreservedDependencyPaths);
+        var strict = RunExistingSignatureHarness(true, false, false, dependencyStatus: "NotSigned",
+            selection: "Loaded", policy: "RequireSigned");
+        Assert.Equal(1, strict.PrecheckFailure);
+        Assert.Equal(0, strict.Attempted);
+    }
+
+    [Fact]
+    public void SupplementalSelectionWithNoSignableFilesIsAnEmptySuccess()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var result = RunExistingSignatureHarness(false, false, false, emptySupplement: true);
+        Assert.True(result.Success);
+        Assert.Equal(0, result.TotalMatched);
+        Assert.Empty(result.VerifiedFilePaths);
+    }
+
     private static ModuleSigningResult RunExistingSignatureHarness(
-        bool overwrite, bool sameSigner, bool timestamped, bool includeUnselectedEntries = false)
+        bool overwrite, bool sameSigner, bool timestamped, bool includeUnselectedEntries = false, int targetLength = 0,
+        string? dependencyStatus = null, string policy = "Preserve", bool corrupt = false, bool emptySupplement = false, string selection = "Package", bool customRoot = false, bool nestedRoot = false)
     {
         string rootPath = Directory.CreateDirectory(Path.Combine(
             Path.GetTempPath(),
             "PowerForge.Tests",
             Guid.NewGuid().ToString("N"))).FullName;
-        string packageFilePath = Path.Combine(rootPath, "Vendor.ps1");
+        string fileDirectory = rootPath;
+        if (targetLength > 0)
+        {
+            string parent = Path.Combine(rootPath, "[release]");
+            int padding = targetLength - Path.Combine(parent, "Vendor.ps1").Length - 1;
+            fileDirectory = Path.Combine(parent, new string('a', padding));
+        }
+        string packageFilePath = Path.Combine(fileDirectory, "Vendor.ps1");
+        string vendorThumbprint = new string('A', 40);
+        if (dependencyStatus != null)
+        {
+            fileDirectory = Path.Combine(rootPath, "Files", "Modules", "MicrosoftTeams", "7.8.0", "_manifest", "spdx_2.2");
+            if (nestedRoot) fileDirectory = Path.Combine(rootPath, "Modules", "Foo", "1.0", "bin");
+            if (customRoot) fileDirectory = Path.Combine(rootPath, "ThirdParty", "Vendor");
+            packageFilePath = Path.Combine(fileDirectory, dependencyStatus == "NotSigned" ? "Vendor.dll" : "manifest.cat");
+        }
         string packageFileListPath = Path.Combine(rootPath, "package-files.txt");
         try
         {
+            Directory.CreateDirectory(fileDirectory);
             File.WriteAllText(packageFilePath, "# test");
+            if (dependencyStatus == "UnknownError")
+            {
+                using var rsa = RSA.Create(2048);
+                var request = new CertificateRequest("CN=Fixture", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+                vendorThumbprint = cert.Thumbprint;
+                var cms = new SignedCms(new ContentInfo(new Oid("1.3.6.1.4.1.311.10.1"), new byte[] { 0x30, 0x00 }));
+                cms.ComputeSignature(new CmsSigner(cert) { IncludeOption = X509IncludeOption.EndCertOnly });
+                byte[] bytes = cms.Encode();
+                if (corrupt) bytes[^1] ^= 1;
+                File.WriteAllBytes(packageFilePath, bytes);
+            }
+            byte[] original = File.ReadAllBytes(packageFilePath);
             var packageEntries = new List<string> { packageFilePath };
             if (includeUnselectedEntries)
             {
@@ -352,12 +482,17 @@ public sealed class SigningScriptRetryTests
             }
             File.WriteAllLines(packageFileListPath, packageEntries);
             string script = EmbeddedScripts.Load("Scripts/Signing/Sign-Module.ps1");
-            string includeB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("*.ps1"));
-            string excludeB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("Modules"));
+            string includeB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(emptySupplement ? "*.cat" : dependencyStatus == null ? "*.ps1" : "*"));
+            string excludeB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(dependencyStatus == null ? "Modules" : "unused"));
             string harness = $$"""
                 $scriptText = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(script))}}'))
-                $rootPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(rootPath))}}'))
+                $rootPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(nestedRoot ? fileDirectory : rootPath))}}'))
                 $packageFileListPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(packageFileListPath))}}'))
+                $dependencyRootsPath = ''
+                if ([Convert]::ToBoolean('{{customRoot}}')) {
+                  $dependencyRootsPath = [IO.Path]::Combine($rootPath, 'dependencies.txt')
+                  [IO.File]::WriteAllText($dependencyRootsPath, [IO.Path]::Combine($rootPath, 'ThirdParty', 'Vendor'))
+                }
                 $sameSigner = [Convert]::ToBoolean('{{sameSigner}}')
                 $timestamped = [Convert]::ToBoolean('{{timestamped}}')
                 function Get-Item {
@@ -374,11 +509,15 @@ public sealed class SigningScriptRetryTests
                 }
                 function Get-AuthenticodeSignature {
                   [CmdletBinding()]
-                  param([string]$FilePath)
+                  param([string]$LiteralPath)
+                  if (${{(targetLength >= 260 ? "true" : "false")}} -and -not $LiteralPath.StartsWith('\\?\')) {
+                    throw 'Long files must use an extended Windows path.'
+                  }
                   [pscustomobject]@{
-                    Status = 'Valid'
+                    Status = '{{dependencyStatus ?? "Valid"}}'
+                    StatusMessage = 'Untrusted root'
                     SignerCertificate = [pscustomobject]@{
-                      Thumbprint = $(if ($sameSigner) { 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' } else { 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' })
+                      Thumbprint = $(if ($sameSigner) { 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB' } else { '{{vendorThumbprint}}' })
                       Subject = 'CN=Vendor'
                     }
                     TimeStamperCertificate = $(if ($timestamped) { [pscustomobject]@{ Subject = 'CN=Timestamp fixture' } } else { $null })
@@ -387,13 +526,16 @@ public sealed class SigningScriptRetryTests
                 function Set-AuthenticodeSignature {
                   [CmdletBinding()]
                   param(
-                    [string]$FilePath,
+                    [string]$LiteralPath,
                     [object]$Certificate,
                     [string]$TimestampServer,
                     [object]$IncludeChain,
                     [string]$HashAlgorithm,
                     [switch]$Force
                   )
+                  if (${{(targetLength >= 260 ? "true" : "false")}} -and -not $LiteralPath.StartsWith('\\?\')) {
+                    throw 'Long files must use an extended Windows path.'
+                  }
                   [pscustomobject]@{ Status = 'Valid'; StatusMessage = '' }
                 }
                 & ([scriptblock]::Create($scriptText)) `
@@ -405,6 +547,10 @@ public sealed class SigningScriptRetryTests
                   -PfxPath '' `
                   -PfxBase64 '' `
                   -PfxPassword '' `
+                  -DependencyRootsPath $dependencyRootsPath `
+                  -SelectionKind '{{selection}}' `
+                  -AllowEmpty '{{(emptySupplement ? "1" : "0")}}' `
+                  -DependencyPolicy '{{policy}}' `
                   -OverwriteSigned '{{(overwrite ? "1" : "0")}}'
                 """;
 
@@ -413,6 +559,7 @@ public sealed class SigningScriptRetryTests
             string summaryLine = powerShell.Invoke().Select(item => item.ToString())
                 .Single(line => line.StartsWith("PFSIGN::SUMMARY::", StringComparison.Ordinal));
             Assert.Empty(powerShell.Streams.Error);
+            Assert.Equal(original, File.ReadAllBytes(packageFilePath));
             string summaryJson = Encoding.UTF8.GetString(
                 Convert.FromBase64String(summaryLine["PFSIGN::SUMMARY::".Length..]));
             return JsonSerializer.Deserialize<ModuleSigningResult>(

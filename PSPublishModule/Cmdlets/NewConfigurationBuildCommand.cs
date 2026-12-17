@@ -93,7 +93,11 @@ public sealed class NewConfigurationBuildCommand : PSCmdlet
     /// <summary>Additional path substrings to exclude from signing.</summary>
     [Parameter] public string[]? SignExcludePaths { get; set; }
 
-    /// <summary>When signing is enabled, overwrite existing signatures (re-sign files).</summary>
+    /// <summary>How to handle bundled dependencies and vendor signatures.</summary>
+    [Parameter, ValidateSet("Preserve", "RequireSigned", "SignUnsigned", "ReplaceVendor")]
+    public string? SignDependencyPolicy { get; set; }
+
+    /// <summary>Re-sign valid publisher signatures. Vendor replacement also requires ReplaceVendor.</summary>
     [Parameter] public SwitchParameter SignOverwriteSigned { get; set; }
 
     /// <summary>Keep classes in a separate dot-sourced file instead of merging into the main PSM1.</summary>
@@ -627,6 +631,7 @@ public sealed class NewConfigurationBuildCommand : PSCmdlet
             SignCustomIncludeSpecified = bound.ContainsKey(nameof(SignCustomInclude)),
             SignCustomInclude = SignCustomInclude,
             SignExcludePathsSpecified = bound.ContainsKey(nameof(SignExcludePaths)),
+            SignDependencyPolicy = SignDependencyPolicy,
             SignExcludePaths = SignExcludePaths,
             SignOverwriteSignedSpecified = bound.ContainsKey(nameof(SignOverwriteSigned)),
             SignOverwriteSigned = SignOverwriteSigned.IsPresent

@@ -364,7 +364,7 @@ public sealed partial class ModulePipelineRunner
             }
             foreach (string child in Directory.EnumerateDirectories(directory, "*", SearchOption.TopDirectoryOnly))
             {
-                if (!excludedDirectories.Contains(Path.GetFileName(child)))
+                if (!excludedDirectories.Contains(Path.GetFileName(child)) && !generated.Contains(Path.GetFullPath(child)))
                 {
                     if ((File.GetAttributes(child) & FileAttributes.ReparsePoint) != 0)
                     {

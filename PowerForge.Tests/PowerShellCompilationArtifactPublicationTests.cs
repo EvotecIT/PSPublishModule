@@ -7,6 +7,31 @@ namespace PowerForge.Tests;
 
 public sealed partial class PowerShellCompilationArtifactHardeningTests
 {
+    [Theory]
+    [InlineData(259, 258, false)]
+    [InlineData(259, 259, true)]
+    [InlineData(260, 258, true)]
+    public void WindowsLaunchRejectsPathsBeyondTheExecutableAndWorkingDirectoryLimits(
+        int executableLength, int workingDirectoryLength, bool rejects)
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        string executablePath = @"C:\" + new string('a', executableLength - 7) + ".exe";
+        string workingDirectory = @"C:\" + new string('d', workingDirectoryLength - 3);
+
+        if (rejects)
+        {
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                PowerShellCompilationPathSafety.EnsureProcessLaunchPaths(executablePath, workingDirectory));
+            Assert.Contains($"working-directory length: {workingDirectoryLength}", error.Message);
+        }
+        else
+        {
+            PowerShellCompilationPathSafety.EnsureProcessLaunchPaths(executablePath, workingDirectory);
+        }
+    }
+
     [Fact]
     public void Build_RefusesToReplaceDirectoryContainingInputSource()
     {

@@ -131,7 +131,10 @@ public sealed partial class ArtefactBuilder
             ValidatePackageDirectoryStructure(src, destinationRoot, include);
 
         if (clearDestination && Directory.Exists(destinationRoot))
-            Directory.Delete(destinationRoot, recursive: true);
+        {
+            ReplaceDirectory(destinationRoot, staged => CopyModulePackage(src, staged, include, finalizedPayloadFiles, false));
+            return;
+        }
         Directory.CreateDirectory(destinationRoot);
         if (finalizedPayloadFiles is not { Count: > 0 })
             CreatePackageDirectoryStructure(src, destinationRoot, include);
@@ -139,7 +142,7 @@ public sealed partial class ArtefactBuilder
         foreach (var entry in copyPlan)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(entry.DestinationPath)!);
-            File.Copy(entry.SourcePath, entry.DestinationPath, overwrite: true);
+            RetryIo(() => File.Copy(entry.SourcePath, entry.DestinationPath, overwrite: true));
         }
     }
 
@@ -562,7 +565,13 @@ public sealed partial class ArtefactBuilder
             else
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                File.Copy(src, dest, overwrite: true);
+                string pending = Path.Combine(Path.GetDirectoryName(dest)!, ".pf-" + Guid.NewGuid().ToString("N"));
+                try
+                {
+                    RetryIo(() => File.Copy(src, pending, overwrite: true));
+                    PromoteFile(pending, dest);
+                }
+                finally { CleanupOwned(pending, message => System.Diagnostics.Trace.TraceWarning(message)); }
                 copied.Add(new ArtefactCopyEntry(src, dest, isDirectory: false));
             }
         }

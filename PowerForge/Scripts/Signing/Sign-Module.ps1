@@ -10,7 +10,11 @@ param(
   [string]$OverwriteSigned,
   [string]$AllowedThumbprintsB64,
   [string]$Parallelism,
-  [string]$PreflightOnly
+  [string]$PreflightOnly,
+  [string]$DependencyPolicy,
+  [string]$AllowEmpty,
+  [string]$SelectionKind,
+  [string]$DependencyRootsPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,7 +42,6 @@ function DecodeLines([string]$b64) {
 }
 function Test-CodeSigningCertificate([object]$certificate) {
   if ($null -eq $certificate -or -not $certificate.HasPrivateKey) { return $false }
-
   $hasEnhancedKeyUsageRestriction = $false
   foreach ($extension in @($certificate.Extensions)) {
     if ($null -eq $extension -or $null -eq $extension.PSObject.Properties['EnhancedKeyUsages']) { continue }
@@ -112,6 +115,15 @@ function Get-OpenSigningState([string]$filePath) {
     throw
   }
 }
+function Get-WindowsSigningPath([string]$filePath) {
+  # Authenticode can need the native prefix even when ordinary file reads work.
+  if ([System.IO.Path]::DirectorySeparatorChar -ne '\' -or $filePath.Length -lt 260 -or $filePath.StartsWith('\\?\')) {
+    return $filePath
+  }
+  if ($filePath.StartsWith('\\')) { return '\\?\UNC\' + $filePath.Substring(2) }
+  return '\\?\' + $filePath
+}
+
 function Clear-SigningCloudPlacementAttributes([string]$filePath) {
   if ([System.IO.Path]::DirectorySeparatorChar -ne '\') { return }
 
@@ -131,7 +143,6 @@ function Test-ExcludedPackagePath([string]$relativePath, [string[]]$exclusions) 
   if ([string]::IsNullOrWhiteSpace($relativePath) -or -not $exclusions -or $exclusions.Count -eq 0) {
     return $false
   }
-
   $normalizedPath = $relativePath.Replace('\', '/').Trim('/')
   $segments = @($normalizedPath -split '/' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
   foreach ($entry in $exclusions) {
@@ -163,7 +174,6 @@ function Get-SigningPrecheckDisposition([string]$status, [bool]$overwrite) {
     return 'Accept'
   }
   if ($status -eq 'NotSigned') { return 'Target' }
-  if ($overwrite) { return 'Target' }
   return 'Fail'
 }
 
@@ -188,7 +198,8 @@ function EmitSummary(
   [object[]]$failedFiles,
   [object[]]$failedFilePaths,
   [object[]]$verifiedFilePaths,
-  [object[]]$preservedThirdPartySignatures
+  [object[]]$preservedThirdPartySignatures,
+  [string[]]$preservedDependencyPaths = @()
 ) {
   $summary = [ordered]@{
     totalMatched            = $totalMatched
@@ -206,9 +217,9 @@ function EmitSummary(
     failedFiles             = @($failedFiles | Select-Object -First 25)
     failedFilePaths         = @($failedFilePaths)
     verifiedFilePaths       = @($verifiedFilePaths)
+    preservedDependencyPaths = @($preservedDependencyPaths)
     preservedThirdPartySignatures = @($preservedThirdPartySignatures)
   }
-
   $json = $summary | ConvertTo-Json -Compress -Depth 6
   $b64 = [System.Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($json))
   Write-Output ('PFSIGN::SUMMARY::' + $b64)
@@ -260,11 +271,13 @@ function Add-FailedFile {
     $List.Add($FilePath) | Out-Null
     return
   }
-
   $List.Add(('{0} :: {1}' -f $FilePath, ($Message -replace '\s+', ' ').Trim())) | Out-Null
 }
 
 try {
+  if ($DependencyPolicy -and $DependencyPolicy -notin 'Preserve','RequireSigned','SignUnsigned','ReplaceVendor') {
+    throw "Unsupported dependency signing policy '$DependencyPolicy'."
+  }
   $checkCertificate = $PreflightOnly -eq '1'
   if (-not $checkCertificate) {
     if ([string]::IsNullOrWhiteSpace($RootPath)) { throw "RootPath is required." }
@@ -312,7 +325,6 @@ try {
   if (-not $cert) {
     throw "Code signing certificate not configured or not found. Provide CertificateThumbprint/CertificatePFXPath/CertificatePFXBase64 (and password for PFX)."
   }
-
   $rejection = Get-SigningCertificateRejection -certificate $cert
   if ($rejection) { throw ("Code signing certificate '{0}' cannot be used: {1}." -f $cert.Thumbprint, $rejection) }
   $thisTp = ($cert.Thumbprint -replace '\s','').ToUpperInvariant()
@@ -321,7 +333,6 @@ try {
   }
   EmitSigningProgress 0 0 ("Selected signing certificate {0}; valid through {1:u}" -f $thisTp, $cert.NotAfter.ToUniversalTime())
   if ($checkCertificate) { exit 0 }
-
   $include = DecodeLines $IncludeB64
   $exclude = DecodeLines $ExcludeB64
   $packageFiles = @(Get-Content -LiteralPath $PackageFileListPath -ErrorAction Stop | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
@@ -371,7 +382,6 @@ try {
       }
     }
   }
-
   $all = @($files)
   if ($exclude -and $exclude.Count -gt 0) {
     $all = $all | Where-Object {
@@ -381,7 +391,7 @@ try {
     }
   }
 
-  if (-not $all -or $all.Count -eq 0) {
+  if ($AllowEmpty -ne '1' -and (-not $all -or $all.Count -eq 0)) {
     $effectiveExclusions = if ($exclude) { $exclude -join ', ' } else { '(none)' }
     throw (("No packaged files matched for signing under '{0}'. Considered {1} packaged file(s). " +
       "Include patterns [{2}] matched {3} file(s). Exclude paths [{4}] left 0. " +
@@ -391,11 +401,10 @@ try {
 
   # Packaging validates the payload. This host only needs to access files selected for signing.
   foreach ($file in $all) {
-    if (-not [System.IO.File]::Exists($file)) {
+    if (-not [System.IO.File]::Exists((Get-WindowsSigningPath $file))) {
       throw "Packaged signing candidate was not found: $file"
     }
   }
-
   $ts = 'http://timestamp.digicert.com'
   $alreadyByThis = 0
   $alreadyOther = 0
@@ -411,68 +420,140 @@ try {
   $failedFiles = New-Object 'System.Collections.Generic.List[string]'
   $failedFilePaths = New-Object 'System.Collections.Generic.List[string]'
   $precheckFailures = @{}
+  $preservedHashes = @{}
+  function Get-PayloadDigest($path) {
+    $stream = [IO.File]::OpenRead((Get-WindowsSigningPath $path))
+    try {
+      $algorithm = [Security.Cryptography.SHA256]::Create()
+      try { return [Convert]::ToBase64String($algorithm.ComputeHash($stream)) }
+      finally { $algorithm.Dispose() }
+    } finally { $stream.Dispose() }
+  }
+  $preserved = New-Object 'System.Collections.Generic.HashSet[string]' ($pathComparer)
+  $dependencyRoots = @()
+  if ($DependencyRootsPath) { $dependencyRoots = @(Get-Content -LiteralPath $DependencyRootsPath -Encoding UTF8) }
+  function Get-DependencyAction($file, $signature, $status) {
+    $relative = $file.Substring($rootPrefix.Length).Replace('\','/')
+    if ($SelectionKind -eq 'Loaded' -and $DependencyPolicy -ne 'RequireSigned') { return 'Check' }
+    $owned = $false
+    foreach ($directory in $dependencyRoots) {
+      if ($file.StartsWith($directory.TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar, $pathComparison)) { $owned = $true; break }
+    }
+    if ($SelectionKind -eq 'Supplemental') { $relative = $file.Replace('\','/') }
+    if (-not $owned -and $relative -notmatch '(^|/)Modules/[^/]+/\d+(\.\d+){1,3}(-[^/]+)?/') { return 'Check' }
+    if ($status -eq 'NotSigned' -and $DependencyPolicy -ne 'SignUnsigned') {
+      if ($DependencyPolicy -eq 'RequireSigned') { throw 'Unsigned bundled dependency' }
+      return 'Preserve'
+    }
+    # SPDX catalogs describe a vendor build. Verify the signed CMS bytes independently
+    # of local root trust. Never report these as trusted executable signatures.
+    if ($status -in 'UnknownError','NotTrusted' -and $DependencyPolicy -ne 'RequireSigned' -and
+        $relative -match '(^|/)_manifest/spdx_\d+\.\d+/manifest\.cat$' -and $signature.SignerCertificate) {
+      Add-Type -AssemblyName System.Security
+      $cms = New-Object System.Security.Cryptography.Pkcs.SignedCms
+      $cms.Decode([IO.File]::ReadAllBytes((Get-WindowsSigningPath $file)))
+      if ($cms.ContentInfo.ContentType.Value -ne '1.3.6.1.4.1.311.10.1' -or $cms.SignerInfos.Count -ne 1 -or
+          $cms.SignerInfos[0].Certificate.Thumbprint -ne $signature.SignerCertificate.Thumbprint) {
+        throw 'Dependency catalog signer mismatch'
+      }
+      $cms.CheckSignature($true)
+      return 'Preserve'
+    }
+    return 'Check'
+  }
   $signingFailureMessage = $null
-
-  if ($IsWindows -or $PSVersionTable.PSVersion.Major -le 5) {
+  $native = $IsWindows -or $PSVersionTable.PSVersion.Major -le 5
+  if ($native) {
     if (-not (Get-Command Get-AuthenticodeSignature -ErrorAction SilentlyContinue)) {
       throw "Get-AuthenticodeSignature is not available."
     }
     if (-not (Get-Command Set-AuthenticodeSignature -ErrorAction SilentlyContinue)) {
       throw "Set-AuthenticodeSignature is not available."
     }
-
-    $checkedFiles = 0
-    foreach ($f in $all) {
-      $checkedFiles++
-      EmitSigningProgress 0 0 ("Checking existing signatures {0}/{1}: {2}" -f $checkedFiles, @($all).Count, $f.Substring($rootPrefix.Length))
-      try {
-        Clear-SigningCloudPlacementAttributes -filePath $f
-        $sig = Invoke-WithFileRetry -FilePath $f -Action 'Get-AuthenticodeSignature' -Completed 0 -Total 0 -ScriptBlock {
-          Get-AuthenticodeSignature -FilePath $f -ErrorAction Stop
-        }
-        $status = [string]$sig.Status
-        $preStatus[$f] = $status
-        $preDisposition[$f] = Get-SigningPrecheckDisposition -status $status -overwrite $overwrite
-
-        if ($status -eq 'Valid') {
-          $tp = $null
-          if ($null -ne $sig -and $null -ne $sig.SignerCertificate) {
-            $tp = [string]$sig.SignerCertificate.Thumbprint
-          }
-          if (-not [string]::IsNullOrWhiteSpace($tp)) { $tp = ($tp -replace '\s','').ToUpperInvariant() }
-          if (-not [string]::IsNullOrWhiteSpace($tp) -and $tp -eq $thisTp) {
-            # A failed timestamp request can leave a valid own signature behind.
-            # A new release invocation must finish that output rather than accept it.
-            if ($null -eq $sig.PSObject.Properties['TimeStamperCertificate'].Value) {
-              $preDisposition[$f] = 'Target'
-            } else {
-              $alreadyByThis++
-            }
-          } elseif (-not $overwrite) {
-            if ($null -eq $sig.SignerCertificate -or [string]::IsNullOrWhiteSpace($tp)) {
-              $preDisposition[$f] = 'Fail'
-              $precheckFailures[$f] = 'valid third-party signature did not expose a signer identity'
-              continue
-            }
-            $alreadyOther++
-            $preservedThirdPartySignatures.Add([ordered]@{
-              filePath = $f
-              subject = [string]$sig.SignerCertificate.Subject
-              thumbprint = $tp
-            }) | Out-Null
-          }
-        } elseif ($preDisposition[$f] -eq 'Fail') {
-          $precheckFailures[$f] = "precheck returned status $status"
-        }
-      } catch {
-        $preStatus[$f] = 'PrecheckFailed'
-        $preDisposition[$f] = 'Fail'
-        $precheckFailures[$f] = "precheck failed: " + $_.Exception.Message
-      }
+  } else {
+    if (-not (Get-Command Set-OpenAuthenticodeSignature -ErrorAction SilentlyContinue)) {
+      throw "OpenAuthenticode is required on non-Windows for signing. Install the OpenAuthenticode module."
     }
+    if (-not (Get-Command Get-OpenAuthenticodeSignature -ErrorAction SilentlyContinue)) {
+      throw "OpenAuthenticode is required on non-Windows for signing. Install the OpenAuthenticode module."
+    }
+  }
+  $checkedFiles = 0
+  foreach ($f in $all) {
+    $checkedFiles++
+    EmitSigningProgress 0 0 ("Checking existing signatures {0}/{1}: {2}" -f $checkedFiles, @($all).Count, $f.Substring($rootPrefix.Length))
+    try {
+      $signingPath = Get-WindowsSigningPath $f
+      Clear-SigningCloudPlacementAttributes -filePath $signingPath
+      $sig = if ($native) {
+        Invoke-WithFileRetry -FilePath $f -Action 'Get-AuthenticodeSignature' -Completed 0 -Total 0 -ScriptBlock {
+          Get-AuthenticodeSignature -LiteralPath $signingPath -ErrorAction Stop
+        }
+      } else {
+        Invoke-WithFileRetry -FilePath $f -Action 'Get-OpenAuthenticodeSignature' -Completed 0 -Total 0 -ScriptBlock {
+          Get-OpenSigningState -filePath $f
+        }
+      }
+      $status = [string]$sig.Status
+      $preStatus[$f] = $status
+      if ((Get-DependencyAction $f $sig $status) -eq 'Preserve') {
+        $preservedHashes[$f] = Get-PayloadDigest $f
+        [void]$preserved.Add($f)
+        $preDisposition[$f] = 'Preserve'
+        EmitSigningProgress 0 0 ("Preserved dependency without trust verification: $f ($status $($sig.StatusMessage))")
+        continue
+      }
+      $preDisposition[$f] = Get-SigningPrecheckDisposition -status $status -overwrite $overwrite
 
-    $targets = @($all | Where-Object { $preDisposition[$_] -eq 'Target' })
+      if ($status -eq 'Valid') {
+        $tp = $null
+        if ($null -ne $sig -and $null -ne $sig.SignerCertificate) {
+          $tp = [string]$sig.SignerCertificate.Thumbprint
+        }
+        if (-not [string]::IsNullOrWhiteSpace($tp)) { $tp = ($tp -replace '\s','').ToUpperInvariant() }
+        if (-not [string]::IsNullOrWhiteSpace($tp) -and $tp -eq $thisTp) {
+          # A failed timestamp request can leave a valid own signature behind.
+          # A new release invocation must finish that output rather than accept it.
+          if ($native -and $null -eq $sig.PSObject.Properties['TimeStamperCertificate'].Value) {
+            $preDisposition[$f] = 'Target'
+          } else {
+            $alreadyByThis++
+          }
+        } elseif (-not $tp -or $DependencyPolicy -ne 'ReplaceVendor' -or -not $overwrite) {
+          $preDisposition[$f] = 'Accept'
+          if ($null -eq $sig.SignerCertificate -or [string]::IsNullOrWhiteSpace($tp)) {
+            $preDisposition[$f] = 'Fail'
+            $precheckFailures[$f] = 'valid third-party signature did not expose a signer identity'
+            continue
+          }
+          $preservedHashes[$f] = Get-PayloadDigest $f
+          $alreadyOther++
+          $preservedThirdPartySignatures.Add([ordered]@{
+            filePath = $f
+            subject = [string]$sig.SignerCertificate.Subject
+            thumbprint = $tp
+          }) | Out-Null
+        }
+      } elseif ($preDisposition[$f] -eq 'Fail') {
+        $precheckFailures[$f] = "precheck returned status $status $($sig.StatusMessage) $($sig.SignerCertificate.Subject)".Trim()
+      }
+    } catch {
+      $preStatus[$f] = 'PrecheckFailed'
+      $preDisposition[$f] = 'Fail'
+      $precheckFailures[$f] = "precheck failed: " + $_.Exception.Message
+    }
+  }
 
+  $targets = @($all | Where-Object { $preDisposition[$_] -eq 'Target' })
+  EmitSigningProgress 0 0 ("Signing plan: $($targets.Count) targets, $alreadyOther vendor signatures, $($preserved.Count) preserved dependencies, $($precheckFailures.Count) failures")
+  foreach ($entry in $precheckFailures.GetEnumerator()) {
+    $failed++
+    Add-FailedFile -List $failedFiles -FilePath $entry.Key -Message $entry.Value
+    $failedFilePaths.Add([string]$entry.Key) | Out-Null
+  }
+  if ($precheckFailures.Count) { $signingFailureMessage = 'signature precheck failed' }
+
+  if ($native) {
     # The first file is always signed alone in this session so a hardware token asks for
     # its PIN at most once. The remaining files are signed and timestamped concurrently
     # when the signing command comes from a module that worker runspaces can load.
@@ -492,9 +573,9 @@ try {
       # A private-key operation may prompt for consent. Never retry it, including
       # in another host, after a failed result, denial or cancellation.
       if ($Overwrite) {
-        Set-AuthenticodeSignature -FilePath $FilePath -Certificate $Certificate -TimestampServer $TimestampServer -IncludeChain All -HashAlgorithm SHA256 -Force -ErrorAction Stop
+        Set-AuthenticodeSignature -LiteralPath $FilePath -Certificate $Certificate -TimestampServer $TimestampServer -IncludeChain All -HashAlgorithm SHA256 -Force -ErrorAction Stop
       } else {
-        Set-AuthenticodeSignature -FilePath $FilePath -Certificate $Certificate -TimestampServer $TimestampServer -IncludeChain All -HashAlgorithm SHA256 -ErrorAction Stop
+        Set-AuthenticodeSignature -LiteralPath $FilePath -Certificate $Certificate -TimestampServer $TimestampServer -IncludeChain All -HashAlgorithm SHA256 -ErrorAction Stop
       }
     }
     # Dot-sourced after each file with $f, $r and $signError set by the caller.
@@ -568,8 +649,9 @@ try {
           $r = $null
           $signError = $null
           try {
-            Clear-SigningCloudPlacementAttributes -filePath $f
-            $r = & $signTarget $f $cert $ts $overwrite
+            $signingPath = Get-WindowsSigningPath $f
+            Clear-SigningCloudPlacementAttributes -filePath $signingPath
+            $r = & $signTarget $signingPath $cert $ts $overwrite
           } catch {
             $signError = $_.Exception.Message
           }
@@ -591,10 +673,11 @@ try {
           $processedTargets++
           $attempted++
           try {
-            Clear-SigningCloudPlacementAttributes -filePath $f
+            $signingPath = Get-WindowsSigningPath $f
+            Clear-SigningCloudPlacementAttributes -filePath $signingPath
             $worker = [System.Management.Automation.PowerShell]::Create()
             $worker.RunspacePool = $pool
-            [void]$worker.AddScript($signTarget.ToString()).AddArgument($f).AddArgument($cert).AddArgument($ts).AddArgument($overwrite)
+            [void]$worker.AddScript($signTarget.ToString()).AddArgument($signingPath).AddArgument($cert).AddArgument($ts).AddArgument($overwrite)
             $inFlight.Add([pscustomobject]@{ File = $f; Worker = $worker; Handle = $worker.BeginInvoke() }) | Out-Null
           } catch {
             $r = $null
@@ -618,64 +701,7 @@ try {
       Add-FailedFile -List $failedFiles -FilePath $targets[$i] -Message ("not attempted because signing stopped after a failure: " + $signingFailureMessage)
       $failedFilePaths.Add($targets[$i]) | Out-Null
     }
-
-    foreach ($entry in $precheckFailures.GetEnumerator()) {
-      $failed++
-      Add-FailedFile -List $failedFiles -FilePath $entry.Key -Message $entry.Value
-      $failedFilePaths.Add([string]$entry.Key) | Out-Null
-    }
   } else {
-    if (-not (Get-Command Set-OpenAuthenticodeSignature -ErrorAction SilentlyContinue)) {
-      throw "OpenAuthenticode is required on non-Windows for signing. Install the OpenAuthenticode module."
-    }
-    if (-not (Get-Command Get-OpenAuthenticodeSignature -ErrorAction SilentlyContinue)) {
-      throw "OpenAuthenticode is required on non-Windows for signing. Install the OpenAuthenticode module."
-    }
-
-    $checkedFiles = 0
-    foreach ($f in $all) {
-      $checkedFiles++
-      EmitSigningProgress 0 0 ("Checking existing signatures {0}/{1}: {2}" -f $checkedFiles, @($all).Count, $f.Substring($rootPrefix.Length))
-      try {
-        Clear-SigningCloudPlacementAttributes -filePath $f
-        $sig = Invoke-WithFileRetry -FilePath $f -Action 'Get-OpenAuthenticodeSignature' -Completed 0 -Total 0 -ScriptBlock {
-          Get-OpenSigningState -filePath $f
-        }
-        $status = [string]$sig.Status
-        $preStatus[$f] = $status
-        $preDisposition[$f] = Get-SigningPrecheckDisposition -status $status -overwrite $overwrite
-        if ($status -eq 'Valid') {
-          $signerCertificate = $sig.SignerCertificate
-          if ($null -eq $signerCertificate) { $signerCertificate = $sig.Certificate }
-          $tp = if ($null -ne $signerCertificate) { [string]$signerCertificate.Thumbprint } else { $null }
-          if (-not [string]::IsNullOrWhiteSpace($tp)) { $tp = ($tp -replace '\s','').ToUpperInvariant() }
-          if (-not [string]::IsNullOrWhiteSpace($tp) -and $tp -eq $thisTp) {
-            $alreadyByThis++
-          } elseif (-not $overwrite) {
-            if ($null -eq $signerCertificate -or [string]::IsNullOrWhiteSpace($tp)) {
-              $preDisposition[$f] = 'Fail'
-              $precheckFailures[$f] = 'valid third-party signature did not expose a signer identity'
-              continue
-            }
-            $alreadyOther++
-            $preservedThirdPartySignatures.Add([ordered]@{
-              filePath = $f
-              subject = [string]$signerCertificate.Subject
-              thumbprint = $tp
-            }) | Out-Null
-          }
-        } elseif ($preDisposition[$f] -eq 'Fail') {
-          $precheckFailures[$f] = "precheck returned status $status"
-        }
-      } catch {
-        $preStatus[$f] = 'PrecheckFailed'
-        $preDisposition[$f] = 'Fail'
-        $precheckFailures[$f] = "precheck failed: " + $_.Exception.Message
-      }
-    }
-
-    $targets = @($all | Where-Object { $preDisposition[$_] -eq 'Target' })
-
     $processedTargets = 0
     foreach ($f in $targets) {
       if ($signingFailureMessage) {
@@ -721,14 +747,18 @@ try {
         $failedFilePaths.Add($f) | Out-Null
       }
     }
-
-    foreach ($entry in $precheckFailures.GetEnumerator()) {
-      $failed++
-      Add-FailedFile -List $failedFiles -FilePath $entry.Key -Message $entry.Value
-      $failedFilePaths.Add([string]$entry.Key) | Out-Null
-    }
   }
 
+  foreach ($item in $preservedHashes.GetEnumerator()) {
+    try {
+      if ((Get-PayloadDigest $item.Key) -cne $item.Value) { throw 'Preserved dependency changed during signing' }
+    } catch {
+      $failed++
+      if (-not $preserved.Remove($item.Key)) { $alreadyOther-- }
+      Add-FailedFile -List $failedFiles -FilePath $item.Key -Message $_.Exception.Message
+      $failedFilePaths.Add([string]$item.Key) | Out-Null
+    }
+  }
   $completionDetail = if ($signingFailureMessage -and $attempted -lt $targets.Count) {
     'Signing stopped after a failure; remaining files were not attempted'
   } elseif ($signingFailureMessage) {
@@ -750,8 +780,9 @@ try {
     -certThumbprint $thisTp `
     -failedFiles @($failedFiles) `
     -failedFilePaths @($failedFilePaths) `
-    -verifiedFilePaths @($all | Where-Object { -not $failedFilePaths.Contains($_) }) `
-    -preservedThirdPartySignatures $preservedThirdPartySignatures.ToArray()
+    -verifiedFilePaths @($all | Where-Object { -not $failedFilePaths.Contains($_) -and -not $preserved.Contains($_) }) `
+    -preservedDependencyPaths @($preserved) `
+    -preservedThirdPartySignatures @($preservedThirdPartySignatures | Where-Object { -not $failedFilePaths.Contains($_.filePath) })
 
   if ($failed -gt 0) { exit 2 } else { exit 0 }
 } catch {

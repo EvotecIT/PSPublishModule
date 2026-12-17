@@ -69,7 +69,7 @@ public sealed class OpenAuthenticodeAdapterTests
                 """;
             var script = File.ReadAllText(child.ScriptPath!);
             script = script.Replace("$ErrorActionPreference = 'Stop'", provider + "\n$ErrorActionPreference = 'Stop'")
-                .Replace("if ($IsWindows -or $PSVersionTable.PSVersion.Major -le 5)", "if ($false)");
+                .Replace("$native = $IsWindows -or $PSVersionTable.PSVersion.Major -le 5", "$native = $false");
             File.WriteAllText(child.ScriptPath!, script);
             return new PowerShellRunner().Run(child);
         });
@@ -79,7 +79,8 @@ public sealed class OpenAuthenticodeAdapterTests
             var signing = new SigningOptionsConfiguration
             {
                 CertificatePFXBase64 = Convert.ToBase64String(certificate.Export(X509ContentType.Pfx, "fixture")),
-                CertificatePFXPassword = "fixture", AllowedCertificateThumbprints = [certificate.Thumbprint], OverwriteSigned = mode == "overwrite"
+                CertificatePFXPassword = "fixture", AllowedCertificateThumbprints = [certificate.Thumbprint], OverwriteSigned = mode == "overwrite",
+                DependencyPolicy = mode == "overwrite" ? "ReplaceVendor" : "Preserve"
             };
             if (expectFailure)
             {

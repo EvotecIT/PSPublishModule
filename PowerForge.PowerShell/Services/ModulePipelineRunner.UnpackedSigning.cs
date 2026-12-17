@@ -16,8 +16,10 @@ public sealed partial class ModulePipelineRunner
             "Unpacked finalization requires the copied file inventory.");
         var moduleContext = new PackedArtefactFinalizationContext(ArtefactType.Unpacked,
             context.MainModulePath, context.MainModulePath, context.ManifestPath,
-            context.EntryPointPath, context.OutputPath, context.ModuleName, context.Version)
+            context.EntryPointPath, context.PendingOutputPath, context.ModuleName, context.Version)
         {
+            OutputPath = context.OutputPath,
+            DependencyRoots = context.DependencyRoots,
             FinalizationFilePaths = ownedFiles.Where(path => ModulePipelinePaths.IsSameOrChildPath(context.MainModulePath, path)).ToArray(),
             PromotedDeliveryFilePaths = context.PromotedDeliveryFilePaths
                 .Where(path => ModulePipelinePaths.IsSameOrChildPath(context.MainModulePath, path)).ToArray()
@@ -32,6 +34,9 @@ public sealed partial class ModulePipelineRunner
 
         // Explicit external module destinations can be on a different volume. Keep each
         // signing call inside its declared root rather than widening to a common drive root.
+        signing = CloneSigningOptions(signing)!;
+        signing.AllowEmptySelection = true;
+        signing.DependencyRoots = context.DependencyRoots;
         foreach (var group in supplementalFiles.GroupBy(path => ResolveUnpackedSigningRoot(context, path), PathComparison.FileSystemAware))
         {
             ModuleSigningResult result = _hostedOperations.SignModuleOutput(

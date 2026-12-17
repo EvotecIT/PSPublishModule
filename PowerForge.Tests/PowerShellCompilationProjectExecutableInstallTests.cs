@@ -48,7 +48,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.False(install.Succeeded);
         var message = Assert.Single(install.Targets).Message;
         Assert.Contains("Windows process launch", message, StringComparison.Ordinal);
-        Assert.Contains("shorter than 260 characters", message, StringComparison.Ordinal);
+        Assert.Contains("executable paths up to 259 characters", message, StringComparison.Ordinal);
         Assert.Contains("Executable path/command length:", message, StringComparison.Ordinal);
         Assert.Contains("working-directory length:", message, StringComparison.Ordinal);
         Assert.Contains("Shorten the project or output root", message, StringComparison.Ordinal);

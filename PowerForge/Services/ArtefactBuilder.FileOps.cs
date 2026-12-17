@@ -21,7 +21,10 @@ public sealed partial class ArtefactBuilder
         ValidateDirectoryTreeContainsNoReparsePoints(sourceDir, "Artefact copy sources", allowCloudPlaceholders: true);
 
         if (Directory.Exists(destDir))
-            Directory.Delete(destDir, recursive: true);
+        {
+            ReplaceDirectory(destDir, staged => CopyDirectory(sourceDir, staged, excludeBuildHostMetadata));
+            return;
+        }
 
         Directory.CreateDirectory(destDir);
 
@@ -41,7 +44,7 @@ public sealed partial class ArtefactBuilder
 
             var outPath = Path.Combine(destDir, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
-            File.Copy(file, outPath, overwrite: true);
+            RetryIo(() => File.Copy(file, outPath, overwrite: true));
         }
     }
 
@@ -68,11 +71,23 @@ public sealed partial class ArtefactBuilder
         DateTimeOffset? entryTimestamp)
     {
         ValidateDirectoryTreeContainsNoReparsePoints(sourceDir);
-        var unixFileModes = new Dictionary<string, int>(StringComparer.Ordinal);
-        if (File.Exists(zipPath)) File.Delete(zipPath);
-        Directory.CreateDirectory(Path.GetDirectoryName(zipPath)!);
+        string parent = Path.GetDirectoryName(Path.GetFullPath(zipPath))!;
+        Directory.CreateDirectory(parent);
+        string temporary = Path.Combine(parent, ".pf-" + Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            WriteArchive(sourceDir, temporary, executableEntryNames, entryTimestamp);
+            using (var check = ZipFile.OpenRead(temporary)) _ = check.Entries.Count;
+            PromoteFile(temporary, zipPath);
+        }
+        finally { CleanupOwned(temporary, message => System.Diagnostics.Trace.TraceWarning(message)); }
+    }
 
-        using (var fs = File.Create(zipPath))
+    private static void WriteArchive(string sourceDir, string zipPath,
+        IReadOnlyCollection<string>? executableEntryNames, DateTimeOffset? entryTimestamp)
+    {
+        var unixFileModes = new Dictionary<string, int>(StringComparer.Ordinal);
+        using (var fs = new FileStream(zipPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
         using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
         {
             foreach (var directory in Directory
@@ -179,43 +194,29 @@ public sealed partial class ArtefactBuilder
         Directory.CreateDirectory(full);
     }
 
-    private static void ClearDirectoryContentsSafe(
-        string path,
-        IEnumerable<string>? excludePatterns = null,
-        bool includeDirectories = true)
+    // Called after promotion. Only remove loose files, never recovery directories.
+    internal static void CleanArchiveFiles(string destination, string[] evidence, Action<string> warn)
     {
-        if (string.IsNullOrWhiteSpace(path))
-            throw new ArgumentException("Path is required.", nameof(path));
-
-        var full = Path.GetFullPath(path);
-        var root = Path.GetPathRoot(full);
-        if (string.Equals(full.TrimEnd(Path.DirectorySeparatorChar), (root ?? string.Empty).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"Refusing to clear root directory contents: {full}");
-
-        if (!Directory.Exists(full)) return;
-
-        var excludes = (excludePatterns ?? Array.Empty<string>())
-            .Where(p => !string.IsNullOrWhiteSpace(p))
-            .Select(p => p.Trim())
-            .ToArray();
-
-        foreach (var entry in Directory.EnumerateFileSystemEntries(full))
+        string parent = Path.GetDirectoryName(Path.GetFullPath(destination))!;
+        try
         {
-            try
+            if (Directory.GetParent(parent) is null)
+                throw new InvalidOperationException($"Refusing to clear root directory contents: {parent}");
+            var comparison = PathComparison.ForDirectory(parent);
+            var files = Directory.GetFiles(parent);
+            bool IsArchive(string path) => path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+            var siblings = files.Where(IsArchive)
+                .Where(file => !string.Equals(file, Path.GetFullPath(destination), comparison))
+                .Select(file => file + ".").ToArray();
+            foreach (var file in files)
             {
-                var name = Path.GetFileName(entry);
-                if (!string.IsNullOrWhiteSpace(name) && WildcardAnyMatch(name, excludes))
-                    continue;
-
-                if (Directory.Exists(entry))
-                {
-                    if (includeDirectories) Directory.Delete(entry, recursive: true);
-                    continue;
-                }
-                else File.Delete(entry);
+                if (IsArchive(file) || evidence.Any(path => string.Equals(Path.GetFullPath(path), file, comparison)) ||
+                    siblings.Any(prefix => file.StartsWith(prefix, comparison))) continue;
+                try { File.Delete(file); }
+                catch (Exception ex) { warn($"Could not clear previous artefact entry '{file}': {ex.Message}"); }
             }
-            catch { /* best effort */ }
         }
+        catch (Exception ex) { warn($"Could not clean archive directory '{parent}': {ex.Message}"); }
     }
 
     private static bool WildcardAnyMatch(string text, IEnumerable<string> patterns)

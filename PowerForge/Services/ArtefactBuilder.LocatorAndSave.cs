@@ -84,7 +84,7 @@ public sealed partial class ArtefactBuilder
         }
         finally
         {
-            try { File.Delete(scriptPath); } catch { /* ignore */ }
+            CleanupOwned(scriptPath, message => System.Diagnostics.Trace.TraceWarning(message));
         }
     }
 
