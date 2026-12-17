@@ -139,15 +139,7 @@ public sealed partial class ArtefactBuilder
             try
             {
                 CommitOutput(destination, staged, workspace, paths, evidence, true, ref retain);
-                if (!keepExisting)
-                {
-                    string[] siblings = Directory.GetFiles(parent)
-                        .Where(file => file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                        .Where(file => !PathComparison.FileSystemAware.Equals(file, destination))
-                        .Select(file => Path.GetFileName(file) + ".*").ToArray();
-                    ClearDirectoryContentsSafe(parent, new[] { "*.zip" }.Concat(siblings)
-                        .Concat(evidence.Select(path => Path.GetFileName(path)!)), false);
-                }
+                if (!keepExisting) CleanArchiveFiles(destination, evidence, _logger.Warn);
             }
             finally { gate.ReleaseMutex(); }
             return evidence;
@@ -230,7 +222,10 @@ public sealed partial class ArtefactBuilder
             return;
         }
 
-        string backup = Path.Combine(Path.GetDirectoryName(destination)!, ".pf-" + Guid.NewGuid().ToString("N"));
+        string recovery = Path.Combine(Path.GetDirectoryName(destination)!, ".pf-" + Guid.NewGuid().ToString("N"));
+        string backup = Path.Combine(recovery, "previous");
+        Directory.CreateDirectory(recovery);
+        bool retain = false;
         try
         {
             RetryIo(() =>
@@ -246,11 +241,15 @@ public sealed partial class ArtefactBuilder
                 try { RetryIo(() => File.Move(backup, destination)); }
                 catch (Exception rollback)
                 {
+                    retain = true;
                     throw new AggregateException($"Replacement failed. Recovery file retained at '{backup}'.", failure, rollback);
                 }
             }
             throw;
         }
-        CleanupOwned(backup, message => System.Diagnostics.Trace.TraceWarning(message));
+        finally
+        {
+            if (!retain) CleanupOwned(recovery, message => System.Diagnostics.Trace.TraceWarning(message));
+        }
     }
 }

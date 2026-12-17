@@ -394,6 +394,21 @@ public sealed class SigningScriptRetryTests
         Assert.Equal(0, strict.Attempted);
     }
 
+    [Theory]
+    [InlineData("Preserve", 0, 1, 0)]
+    [InlineData("RequireSigned", 1, 0, 0)]
+    [InlineData("SignUnsigned", 0, 0, 1)]
+    public void SupplementalFileBelowVersionRootUsesFullDestination(string policy, int failed, int preserved, int signed)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var result = RunExistingSignatureHarness(true, false, false, dependencyStatus: "NotSigned",
+            selection: "Supplemental", policy: policy, nestedRoot: true);
+        Assert.Equal(failed, result.PrecheckFailure);
+        Assert.Equal(preserved, result.PreservedDependencyPaths.Length);
+        Assert.Equal(signed, result.SignedNew);
+        Assert.Equal(signed, result.Attempted);
+    }
+
     [Fact]
     public void MandatoryLoadedContentSignsUnsignedDependencyAndHonorsExplicitTrustEnforcement()
     {
@@ -419,7 +434,7 @@ public sealed class SigningScriptRetryTests
 
     private static ModuleSigningResult RunExistingSignatureHarness(
         bool overwrite, bool sameSigner, bool timestamped, bool includeUnselectedEntries = false, int targetLength = 0,
-        string? dependencyStatus = null, string policy = "Preserve", bool corrupt = false, bool emptySupplement = false, string selection = "Package", bool customRoot = false)
+        string? dependencyStatus = null, string policy = "Preserve", bool corrupt = false, bool emptySupplement = false, string selection = "Package", bool customRoot = false, bool nestedRoot = false)
     {
         string rootPath = Directory.CreateDirectory(Path.Combine(
             Path.GetTempPath(),
@@ -437,6 +452,7 @@ public sealed class SigningScriptRetryTests
         if (dependencyStatus != null)
         {
             fileDirectory = Path.Combine(rootPath, "Files", "Modules", "MicrosoftTeams", "7.8.0", "_manifest", "spdx_2.2");
+            if (nestedRoot) fileDirectory = Path.Combine(rootPath, "Modules", "Foo", "1.0", "bin");
             if (customRoot) fileDirectory = Path.Combine(rootPath, "ThirdParty", "Vendor");
             packageFilePath = Path.Combine(fileDirectory, dependencyStatus == "NotSigned" ? "Vendor.dll" : "manifest.cat");
         }
@@ -470,7 +486,7 @@ public sealed class SigningScriptRetryTests
             string excludeB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(dependencyStatus == null ? "Modules" : "unused"));
             string harness = $$"""
                 $scriptText = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(script))}}'))
-                $rootPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(rootPath))}}'))
+                $rootPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(nestedRoot ? fileDirectory : rootPath))}}'))
                 $packageFileListPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(packageFileListPath))}}'))
                 $dependencyRootsPath = ''
                 if ([Convert]::ToBoolean('{{customRoot}}')) {

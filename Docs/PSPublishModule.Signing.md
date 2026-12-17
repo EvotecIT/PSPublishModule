@@ -30,8 +30,9 @@ The module profile command accepts the same `AllowedCertificateThumbprints` opti
 Set `-SignDependencyPolicy` on `New-ConfigurationBuild` or `DependencyPolicy` in the signing options.
 The signer recognizes a versioned dependency by a package-relative path containing
 `Modules/<name>/<version>/`. This includes nested copies such as
-`Files/Modules/MicrosoftTeams/7.8.0/`. A custom folder without this structure still
-uses the normal project signing rules. Supplemental destinations also check the full destination path for that versioned layout. Use `-SignExcludePaths` for explicit directory
+`Files/Modules/MicrosoftTeams/7.8.0/`. The builder also identifies declared dependency
+roots such as `ThirdParty/Vendor` even without a version directory. Other custom
+folders follow the normal project signing rules. Supplemental destinations also check the full destination path for that versioned layout. Use `-SignExcludePaths` for explicit directory
 or file exclusions. A manifest-loaded file has its own mandatory signing pass. This signs unsigned loaded content by default. RequireSigned still rejects unsigned versioned dependencies.
 
 | Policy | Behavior |

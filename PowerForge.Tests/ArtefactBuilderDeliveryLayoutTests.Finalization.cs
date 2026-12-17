@@ -5,6 +5,39 @@ namespace PowerForge.Tests;
 public sealed partial class ArtefactBuilderDeliveryLayoutTests
 {
     [Fact]
+    public void ArchiveCleanupWarnsWhenListingFails()
+    {
+        using var fixture = new Fixture();
+        var warnings = new List<string>();
+        ArtefactBuilder.CleanArchiveFiles(Path.Combine(fixture.Root, "missing", "A.zip"), Array.Empty<string>(), warnings.Add);
+        Assert.Contains("missing", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void RebuildPreservesRecoveryAndCaseDistinctSiblingEvidence()
+    {
+        using var fixture = new Fixture();
+        var segment = fixture.Segment(ArtefactType.Packed);
+        string archive = fixture.Build(segment).OutputPath;
+        string recovery = Directory.CreateDirectory(Path.Combine(fixture.Output, ".pf-" + Guid.NewGuid().ToString("N"))).FullName;
+        string backup = Path.Combine(recovery, "previous");
+        File.WriteAllText(backup, "original");
+        string sibling = Path.ChangeExtension(archive, archive.EndsWith(".zip", StringComparison.Ordinal) ? ".ZIP" : ".zip");
+        bool distinct = !File.Exists(sibling);
+        if (distinct)
+        {
+            File.Copy(archive, sibling);
+            File.WriteAllText(sibling + ".signing.json", "other");
+        }
+        File.WriteAllText(archive + ".signing.json", "stale");
+        fixture.Build(segment);
+        Assert.False(File.Exists(archive + ".signing.json"));
+        if (distinct) Assert.Equal("other", File.ReadAllText(sibling + ".signing.json"));
+        Assert.Equal("original", File.ReadAllText(backup));
+        Assert.Equal(recovery, Assert.Single(Directory.GetDirectories(fixture.Output, ".pf-*")));
+    }
+
+    [Fact]
     public void ReplacingArchiveRemovesItsStaleEvidenceOnly()
     {
         using var fixture = new Fixture();

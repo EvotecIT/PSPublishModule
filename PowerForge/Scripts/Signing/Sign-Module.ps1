@@ -439,9 +439,7 @@ try {
     foreach ($directory in $dependencyRoots) {
       if ($file.StartsWith($directory.TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar, $pathComparison)) { $owned = $true; break }
     }
-    if ($SelectionKind -eq 'Supplemental' -and $root.Replace('\','/') -match '(^|/)(Modules(?:/[^/]+(?:/\d+(\.\d+){1,3}(-[^/]+)?)?)?)$') {
-      $relative = $Matches[2] + '/' + $relative
-    }
+    if ($SelectionKind -eq 'Supplemental') { $relative = $file.Replace('\','/') }
     if (-not $owned -and $relative -notmatch '(^|/)Modules/[^/]+/\d+(\.\d+){1,3}(-[^/]+)?/') { return 'Check' }
     if ($status -eq 'NotSigned' -and $DependencyPolicy -ne 'SignUnsigned') {
       if ($DependencyPolicy -eq 'RequireSigned') { throw 'Unsigned bundled dependency' }
