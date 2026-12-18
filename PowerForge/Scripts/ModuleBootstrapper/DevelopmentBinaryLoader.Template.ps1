@@ -11,6 +11,9 @@ if ($PowerForgeDevelopmentBinaryMode -eq 'Auto') {
 } elseif ($PowerForgeDevelopmentBinaryMode -eq 'Environment') {
     $PowerForgeDevelopmentRequestedValue = [Environment]::GetEnvironmentVariable($PowerForgeDevelopmentBinaryEnvironmentVariable)
     $PowerForgeDevelopmentEnabled = [string]::Equals($PowerForgeDevelopmentRequestedValue, 'true', [StringComparison]::OrdinalIgnoreCase)
+    if (-not $PowerForgeDevelopmentEnabled -and -not $PowerForgeDevelopmentPackagedFallback) {
+        throw "This module has no packaged Lib and loads its binary from source only when the $PowerForgeDevelopmentBinaryEnvironmentVariable environment variable is 'true'."
+    }
 }
 
 if ($PowerForgeDevelopmentEnabled) {
@@ -40,6 +43,11 @@ if ($PowerForgeDevelopmentEnabled) {
         }
         if ($PowerForgeDevelopmentBinaryPath) { break }
     }
+    # A source bootstrapper without a packaged Lib has nothing else to load, and an import without the binary would
+    # succeed with none of the module's commands.
+    if (-not $PowerForgeDevelopmentBinaryPath -and -not $PowerForgeDevelopmentPackagedFallback) {
+        throw "{{LibraryFileName}} was not found under $PowerForgeDevelopmentBinaryRoot for configuration $($PowerForgeDevelopmentConfigurations -join ', ') and framework $($PowerForgeDevelopmentFrameworks -join ', '). Build the module project (dotnet build) before importing the module from source."
+    }
 
     if ($PowerForgeDevelopmentBinaryPath) {
         try {
@@ -57,9 +65,9 @@ if ($PowerForgeDevelopmentEnabled) {
 {{DesktopTypeAcceleratorBlock}}
             $PowerForgeDevelopmentBinaryLoaded = $true
         } catch {
-            # A dependency the packaged module would refuse stops the import here as well; falling back would only
-            # leave the module without its commands.
-            if ($ErrorActionPreference -eq 'Stop' -or ($null -ne $script:PowerForgeDependencyCheck -and $null -ne $script:PowerForgeDependencyCheck.Error)) {
+            # A dependency the packaged module would refuse stops the import here as well, and so does any failure
+            # without a packaged Lib to fall back to: continuing would only leave the module without its commands.
+            if ($ErrorActionPreference -eq 'Stop' -or -not $PowerForgeDevelopmentPackagedFallback -or ($null -ne $script:PowerForgeDependencyCheck -and $null -ne $script:PowerForgeDependencyCheck.Error)) {
                 throw
             } else {
                 Write-Warning -Message "Importing development binary $PowerForgeDevelopmentBinaryPath failed. Falling back to packaged loader when available. Error: $($_.Exception.Message)"
