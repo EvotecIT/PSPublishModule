@@ -132,6 +132,47 @@ if ((gaf) -ne 'alias-fixture') { throw 'Development command is unavailable after
         }
     }
 
+    // A source bootstrapper has no packaged Lib to fall back to, so a missing or unloadable binary stops the import
+    // even when the caller continues on errors; otherwise the module would import with none of its commands.
+    [Theory]
+    [InlineData(false, "Build the module project")]
+    [InlineData(true, "AliasFixture")]
+    [Trait("Category", "Integration")]
+    public void DevelopmentBootstrapper_WithoutUsableBinary_FailsTheImport(bool binaryBuilt, string expectedMessage)
+    {
+        var host = FindExecutableOnPath(OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh");
+        if (host is null) return;
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "pf-development-unusable-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            BuildDevelopmentFixture(root);
+            var binary = Path.Combine(root, "Fixture", "bin", "Debug", "netstandard2.0", "AliasFixture.dll");
+            if (binaryBuilt)
+                File.WriteAllText(binary, "not an assembly");
+            else
+                Directory.Delete(Path.Combine(root, "Fixture", "bin"), recursive: true);
+
+            var script = Path.Combine(root, "Test-DevelopmentImport.ps1");
+            File.WriteAllText(script, """
+try {
+    Import-Module (Join-Path $PSScriptRoot 'AliasModule/AliasModule.psd1') -ErrorAction Continue 3>$null
+} catch {
+    'DEVELOPMENT_IMPORT_FAILED: ' + $_.Exception.Message
+    return
+}
+'DEVELOPMENT_IMPORTED: ' + @(Get-Command -Module AliasModule).Count
+""");
+            var result = RunProcess(host, $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\"", root, timeoutMilliseconds: 60000);
+            Assert.True(result.ExitCode == 0, result.StandardOutput + Environment.NewLine + result.StandardError);
+            Assert.Contains("DEVELOPMENT_IMPORT_FAILED", result.StandardOutput);
+            Assert.Contains(expectedMessage, result.StandardOutput);
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
     // The package and the packaged modules must carry the same loader: a byte-different copy with the V4 identity
     // would win or lose depending on which module a session imports first.
     [Fact]
