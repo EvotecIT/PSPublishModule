@@ -35,7 +35,26 @@ public sealed class DotNetRepositoryBatchRestoreTests
                 "dotnet", root.FullName, new[] { "msbuild", traversal, "-target:PackSelected", "-nodeReuse:false", "-verbosity:minimal" },
                 TimeSpan.FromMinutes(3)));
             Assert.True(result.ExitCode == 0 && !result.TimedOut, result.StdOut + result.StdErr);
-            Assert.Equal(2, Directory.GetFiles(output, "*.nupkg").Length);
+            var archives = Directory.GetFiles(output, "*.nupkg");
+            Assert.Equal(2, archives.Length);
+            foreach (var project in projects) project.NewVersion = "1.0.0";
+            var spec = new DotNetRepositoryReleaseSpec { RootPath = root.FullName, Configuration = "Release", PackageValidationParallelism = 2 };
+            var log = new BufferedLogger();
+            Assert.True(DotNetRepositoryReleaseService.TryValidatePackagePayloads(
+                projects, spec, archives, log, out var error, false, output), error);
+            Assert.Equal(2, log.Entries.Count(e => e.Message.Contains("verified 1 package payload")));
+            Assert.Contains(log.Entries, e => e.Message.Contains("Verifying package payloads: 2/2 done"));
+            using (var zip = System.IO.Compression.ZipFile.Open(
+                archives.Single(path => Path.GetFileName(path).StartsWith("Right.")), System.IO.Compression.ZipArchiveMode.Update))
+            {
+                const string rightDll = "lib/net8.0/Right.dll";
+                zip.GetEntry(rightDll)!.Delete();
+                using var writer = new StreamWriter(zip.CreateEntry(rightDll).Open());
+                writer.Write("tampered");
+            }
+            Assert.False(DotNetRepositoryReleaseService.TryValidatePackagePayloads(
+                projects, spec, archives, log, out error, false, output));
+            Assert.Contains("Right", error);
             Assert.True(File.Exists(Path.Combine(root.FullName, "Shared", "obj", "project.assets.json")));
         }
         finally { root.Delete(true); }

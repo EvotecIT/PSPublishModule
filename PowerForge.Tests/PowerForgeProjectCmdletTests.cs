@@ -13,6 +13,7 @@ public sealed class PowerForgeProjectCmdletTests
         Assert.Equal(@"D:\retry", project.SigningCheckpointDirectory);
         Assert.Equal(1, project.SignParallelism);
         Assert.Equal(5, project.VersionLookupParallelism);
+        Assert.Equal(6, project.PackageValidationParallelism);
         Assert.True(project.GraphRestore);
         Assert.Equal(3, project.PublishParallelism);
     }
@@ -174,6 +175,7 @@ public sealed class PowerForgeProjectCmdletTests
             .AddParameter("TimestampFallbackUrl", "https://backup.test")
             .AddParameter("SignParallelism", 1)
             .AddParameter("VersionLookupParallelism", 5)
+            .AddParameter("PackageValidationParallelism", 6)
             .AddParameter("GraphRestore", true)
             .AddParameter("PublishParallelism", 3)
             .AddParameter("SigningCheckpointDirectory", @"D:\retry")
@@ -242,6 +244,7 @@ public sealed class PowerForgeProjectCmdletTests
             .AddParameter("TimestampFallbackUrl", "https://backup.test")
             .AddParameter("SignParallelism", 1)
             .AddParameter("VersionLookupParallelism", 5)
+            .AddParameter("PackageValidationParallelism", 6)
             .AddParameter("GraphRestore", true)
             .AddParameter("PublishParallelism", 3)
             .AddParameter("SigningCheckpointDirectory", @"D:\retry")

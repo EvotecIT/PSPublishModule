@@ -123,6 +123,9 @@ public sealed class DotNetRepositoryReleaseSpec
     /// <summary>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</summary>
     public int? VersionLookupParallelism { get; set; }
 
+    /// <summary>Maximum concurrent project payload checks after MSBuild batch packing (1-32, default up to 8).</summary>
+    public int? PackageValidationParallelism { get; set; }
+
     /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>
     public bool? GraphRestore { get; set; }
 

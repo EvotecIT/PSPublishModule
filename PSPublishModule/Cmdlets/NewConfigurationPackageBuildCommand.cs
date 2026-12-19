@@ -83,6 +83,9 @@ public sealed class NewConfigurationProjectBuildCommand : PSCmdlet
     /// <summary>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</summary>
     [Parameter, ValidateRange(1, 32)] public int? VersionLookupParallelism { get; set; }
 
+    /// <summary>Maximum concurrent project payload checks after MSBuild batch packing (1-32, default up to 8).</summary>
+    [Parameter, ValidateRange(1, 32)] public int? PackageValidationParallelism { get; set; }
+
     /// <summary>Restore selected SDK projects together. Requires MSBuild batch packing and an output or staging path. Leave disabled for custom restore targets.</summary>
     [Parameter] public bool? GraphRestore { get; set; }
 
@@ -133,6 +136,7 @@ public sealed class NewConfigurationProjectBuildCommand : PSCmdlet
                 SigningCheckpointDirectory = Normalize(SigningCheckpointDirectory),
                 SignParallelism = SignParallelism,
                 VersionLookupParallelism = VersionLookupParallelism,
+                PackageValidationParallelism = PackageValidationParallelism,
                 PublishParallelism = PublishParallelism,
                 GraphRestore = GraphRestore,
                 SignDependencyAssemblies = BoundSwitch(nameof(SignDependencyAssemblies), SignDependencyAssemblies),
@@ -311,6 +315,9 @@ public sealed class NewConfigurationPackageBuildCommand : PSCmdlet
     /// <summary>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</summary>
     [Parameter, ValidateRange(1, 32)] public int? VersionLookupParallelism { get; set; }
 
+    /// <summary>Maximum concurrent project payload checks after MSBuild batch packing (1-32, default up to 8).</summary>
+    [Parameter, ValidateRange(1, 32)] public int? PackageValidationParallelism { get; set; }
+
     /// <summary>Restore selected SDK projects together. Requires MSBuild batch packing and an output or staging path. Leave disabled for custom restore targets.</summary>
     [Parameter] public bool? GraphRestore { get; set; }
 
@@ -441,6 +448,7 @@ public sealed class NewConfigurationPackageBuildCommand : PSCmdlet
                 SigningCheckpointDirectory = Normalize(SigningCheckpointDirectory),
                 SignParallelism = SignParallelism,
                 VersionLookupParallelism = VersionLookupParallelism,
+                PackageValidationParallelism = PackageValidationParallelism,
                 PublishParallelism = PublishParallelism,
                 GraphRestore = GraphRestore,
                 SignDependencyAssemblies = BoundSwitch(nameof(SignDependencyAssemblies), SignDependencyAssemblies),

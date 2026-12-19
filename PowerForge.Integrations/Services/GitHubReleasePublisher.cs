@@ -431,6 +431,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
         int workers = replaceExistingAssets || reusedExistingRelease || assets.Length < 4 ? 1 : 3;
         if (workers > 1 && progress != null) progress = new SerializedProgress(progress);
         var completed = new string?[assets.Length];
+        int admissionClosed = 0;
         try
         {
             ReleaseBatch.Run(assets.Length, workers, cancellationToken, UploadOne);
@@ -444,6 +445,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
         void UploadOne(int index, CancellationToken admissionToken)
         {
             admissionToken.ThrowIfCancellationRequested();
+            if (Volatile.Read(ref admissionClosed) != 0) return;
             var assetPath = assets[index];
             var fileName = Path.GetFileName(assetPath) ?? assetPath;
             var assetSize = new FileInfo(assetPath).Length;
@@ -464,6 +466,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
             // Stop admitting work on sibling failure. Once a mutation starts, let it drain and
             // reconcile with the caller token so a sibling cannot strand a partial GitHub asset.
             admissionToken.ThrowIfCancellationRequested();
+            if (Volatile.Read(ref admissionClosed) != 0) return;
             var deletedExistingAsset = false;
             if (replaceExistingAssets &&
                 TryReserveExistingAssetForReplacement(replaceableAssets, fileName, out var expectedAssetId))
@@ -533,6 +536,15 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
 
         void UploadStartedAsset(int index, string assetPath, string fileName, long assetSize)
         {
+            void ReportFailure(string detail)
+            {
+                // A progress callback may block while another worker finishes its request.
+                // Close admission before reporting failure, without cancelling active uploads.
+                Interlocked.Exchange(ref admissionClosed, 1);
+                ReportAssetProgress(progress, assetPath, index, assets.Length,
+                    GitHubReleaseAssetProgressState.Failed, totalBytes: assetSize, detail: detail);
+            }
+
             _logger.Info($"Uploading GitHub release asset: {fileName} ({OperationDisplay.FormatBytes(assetSize)})");
             ReportAssetProgress(
                 progress,
@@ -590,14 +602,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                     {
                         if (!reusedExistingRelease)
                         {
-                            ReportAssetProgress(
-                                progress,
-                                assetPath,
-                                index,
-                                assets.Length,
-                                GitHubReleaseAssetProgressState.Failed,
-                                totalBytes: assetSize,
-                                detail: "Unverified same-name asset appeared on a newly created release");
+                            ReportFailure("Unverified same-name asset appeared on a newly created release");
                             throw new InvalidOperationException(
                                 $"GitHub release asset '{fileName}' appeared during first publication; refusing to accept unverified bytes.");
                         }
@@ -630,26 +635,12 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                         (int)resp.StatusCode == 422 &&
                         IsAlreadyExistsValidationError(respText, fieldName: "name"))
                     {
-                        ReportAssetProgress(
-                            progress,
-                            assetPath,
-                            index,
-                            assets.Length,
-                            GitHubReleaseAssetProgressState.Failed,
-                            totalBytes: assetSize,
-                            detail: "Unverified same-name asset appeared during replacement");
+                        ReportFailure("Unverified same-name asset appeared during replacement");
                         throw new InvalidOperationException(
                             $"GitHub release asset '{fileName}' appeared or changed after the verified replacement snapshot; refusing to skip unverified bytes.");
                     }
 
-                    ReportAssetProgress(
-                        progress,
-                        assetPath,
-                        index,
-                        assets.Length,
-                        GitHubReleaseAssetProgressState.Failed,
-                        totalBytes: assetSize,
-                        detail: TrimForMessage(respText));
+                    ReportFailure(TrimForMessage(respText));
                     throw new InvalidOperationException($"GitHub asset upload failed for '{fileName}' ({(int)resp.StatusCode} {resp.ReasonPhrase}). {TrimForMessage(respText)}");
                 }
             }

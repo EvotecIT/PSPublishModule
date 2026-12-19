@@ -51,7 +51,7 @@ public sealed partial class DotNetRepositoryReleaseService
         return true;
     }
 
-    private static bool TryValidatePackagePayloads(
+    internal static bool TryValidatePackagePayloads(
         IReadOnlyList<DotNetRepositoryProjectResult> projects,
         DotNetRepositoryReleaseSpec spec,
         IReadOnlyList<string> packagePaths,
@@ -60,16 +60,23 @@ public sealed partial class DotNetRepositoryReleaseService
         bool usePreparedToolPublishOutput,
         string? packageOutputPath)
     {
-        foreach (var project in projects)
-        {
-            var projectPackages = FilterPackages(packagePaths, project, project.NewVersion!);
-            if (!TryValidateProjectPackagePayloads(project, spec, projectPackages, logger, out error,
-                    usePreparedToolPublishOutput, packageOutputPath))
-                return false;
-        }
-
-        error = string.Empty;
-        return true;
+        // All packing is finished. Each worker reads its own archives and compares them against
+        // the fresh build outputs. Report failures in project order regardless of completion order.
+        var errors = ResolveProjectPlanningItems<string?>(
+            logger, "Verifying package payloads", projects.Count,
+            (index, projectLogger) =>
+            {
+                var project = projects[index];
+                var packages = FilterPackages(packagePaths, project, project.NewVersion!);
+                return TryValidateProjectPackagePayloads(project, spec, packages, projectLogger, out var failure,
+                    usePreparedToolPublishOutput, packageOutputPath)
+                    ? null
+                    : string.IsNullOrEmpty(failure) ? $"Invalid package payload for {project.ProjectName}." : failure;
+            },
+            static (_, _, _) => { }, ActiveCancellationToken.Value,
+            spec.PackageValidationParallelism ?? Math.Min(8, GetProjectPlanningMaxDegree(projects.Count)));
+        error = errors.FirstOrDefault(message => message != null) ?? string.Empty;
+        return error.Length == 0;
     }
 
     /// <summary>

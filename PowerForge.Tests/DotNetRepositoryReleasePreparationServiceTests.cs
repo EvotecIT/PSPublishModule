@@ -43,6 +43,7 @@ public sealed class DotNetRepositoryReleasePreparationServiceTests
                 TimeStampServer = "http://timestamp.test",
                 SignParallelism = 1,
                 VersionLookupParallelism = 6,
+                PackageValidationParallelism = 5,
                 GraphRestore = true,
                 PublishParallelism = 3,
                 SigningCheckpointDirectory = @"D:\retry",
@@ -71,6 +72,7 @@ public sealed class DotNetRepositoryReleasePreparationServiceTests
             Assert.Equal(PowerForge.CertificateStoreLocation.LocalMachine, context.Spec.CertificateStore);
             Assert.Equal(1, context.Spec.SignParallelism);
             Assert.Equal(6, context.Spec.VersionLookupParallelism);
+            Assert.Equal(5, context.Spec.PackageValidationParallelism);
             Assert.True(context.Spec.GraphRestore);
             Assert.Equal(3, context.Spec.PublishParallelism);
             Assert.Equal(@"D:\retry", context.Spec.SigningCheckpointDirectory);

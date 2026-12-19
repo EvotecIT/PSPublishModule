@@ -23,6 +23,7 @@ public sealed partial class DotNetRepositoryReleaseService
             progressTotal,
             "Evaluating project metadata");
         var resolutions = ResolveProjectPlanningItems(
+            _logger,
             "Evaluating project metadata",
             candidates.Count,
             (index, logger) =>
