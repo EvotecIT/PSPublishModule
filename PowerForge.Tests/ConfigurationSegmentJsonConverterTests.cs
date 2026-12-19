@@ -6,6 +6,24 @@ namespace PowerForge.Tests;
 public sealed class ConfigurationSegmentJsonConverterTests
 {
     [Fact]
+    public void EmbeddedModuleHelpersOnlyIsAnExplicitOptIn()
+    {
+        const string json = """
+            {"Build":{"Name":"Demo"},"Segments":[
+              {"Type":"EmbeddedModule","Configuration":{"ModuleName":"Whole"}},
+              {"Type":"EmbeddedModule","Configuration":{"ModuleName":"Selected","HelpersOnly":true}}
+            ]}
+            """;
+        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        options.Converters.Add(new ConfigurationSegmentJsonConverter());
+        var spec = JsonSerializer.Deserialize<ModulePipelineSpec>(json, options)!;
+        var modules = spec.Segments.Cast<ConfigurationModuleSegment>().ToArray();
+        Assert.All(modules, segment => Assert.Equal(ModuleDependencyKind.EmbeddedModule, segment.Kind));
+        Assert.False(modules[0].Configuration.HelpersOnly);
+        Assert.True(modules[1].Configuration.HelpersOnly);
+    }
+
+    [Fact]
     public void Artefact_DeliveryLayoutIsPreservedBySegmentJsonAndDeclaredBySchema()
     {
         const string json = """

@@ -13,6 +13,7 @@ deployment problems and should not be blurred together.
 | `ExternalModule` | `PrivateData.PSData.ExternalModuleDependencies` | Yes | No | No |
 | `ApprovedModule` | No | No | No | No |
 | `EmbeddedModule` | No | Yes | No | Yes |
+| `EmbeddedModule -HelpersOnly` | No | No | No | No |
 
 `RequiredModule` is the normal PowerShell contract. It tells PowerShell and
 repositories that the module has install/import dependencies. Use it when
@@ -55,6 +56,44 @@ PowerForge also checks aliases created in the consumer's script scope and
 verifies that a dependency resolved inside a donor matches the selected
 approved module identity. Dynamic calls or alias declarations that prevent
 this verification stop the build.
+
+### Embedding selected helpers with private state
+
+Use `-HelpersOnly` when a script module needs a few commands from another
+module and those commands maintain private caches. The source must be
+available during the build. Its entire module directory stays out of the
+artifact. Without this switch, `EmbeddedModule` still bundles the full module.
+
+```powershell
+New-ConfigurationModule -Type EmbeddedModule -HelpersOnly -Name 'SharedHelpers' -RequiredVersion '1.0.0'
+New-ConfigurationBuild -Enable -MergeModuleOnBuild -MergeFunctionsFromApprovedModules
+```
+
+The same dependency can be declared as a JSON segment.
+
+```json
+{
+  "Type": "EmbeddedModule",
+  "Configuration": {
+    "ModuleName": "SharedHelpers",
+    "RequiredVersion": "1.0.0",
+    "HelpersOnly": true
+  }
+}
+```
+
+The build follows called functions and aliases, including private helpers.
+Each source gets separate script variable names in the merged module.
+Helpers from one source share their state across calls. PowerForge can copy
+a literal initializer from the source script or preserve assignments made
+by selected functions at runtime. It never serializes live cache contents.
+The build log reports selected helpers, aliases and isolated variables per source.
+
+Use explicit `$script:` references for shared state. A read with no identifiable
+initializer, executable module-level setup for that variable or a dynamic
+scope access can prevent merging. Keep a runtime dependency when a helper
+needs the original module context. A single module cannot be declared as
+both a helper source and a runtime dependency.
 
 ### Including literal data with approved helpers
 

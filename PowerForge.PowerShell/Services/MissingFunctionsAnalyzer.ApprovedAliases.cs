@@ -126,6 +126,7 @@ public sealed partial class MissingFunctionsAnalyzer
         var aliasesByName = emittedAliases.ToLookup(binding => binding.Name, binding => binding.Command, comparer);
         var aliasesByTarget = emittedAliases.ToLookup(binding => binding.Command);
 
+        data.IndexHelpers(functions);
         foreach (var function in functions)
         {
             string target = GetInlineFunctionName(function);

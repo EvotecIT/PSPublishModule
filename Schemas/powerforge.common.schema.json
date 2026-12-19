@@ -43,7 +43,7 @@
     },
     "ModuleDependencyKind": {
       "type": "string",
-      "enum": ["RequiredModule", "ExternalModule", "ApprovedModule"]
+      "enum": ["RequiredModule", "ExternalModule", "EmbeddedModule", "ApprovedModule"]
     },
     "ArtefactType": {
       "type": "string",

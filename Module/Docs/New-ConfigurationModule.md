@@ -11,7 +11,7 @@ Provides a way to configure required, external, embedded, or approved modules us
 ## SYNTAX
 ### __AllParameterSets
 ```powershell
-New-ConfigurationModule -Name <string[]> [-Type <ModuleDependencyKind>] [-Version <string>] [-MinimumVersion <string>] [-RequiredVersion <string>] [-Guid <string>] [-VersionSource <ModuleDependencyVersionSource>] [<CommonParameters>]
+New-ConfigurationModule -Name <string[]> [-Type <ModuleDependencyKind>] [-Version <string>] [-MinimumVersion <string>] [-RequiredVersion <string>] [-Guid <string>] [-VersionSource <ModuleDependencyVersionSource>] [-HelpersOnly] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -94,6 +94,22 @@ onto a specific module identity across repositories.
 
 ```yaml
 Type: String
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -HelpersOnly
+For EmbeddedModule, merge only referenced script helpers and isolate their script variables. Requires a merged script build.
+
+```yaml
+Type: SwitchParameter
 Parameter Sets: __AllParameterSets
 Aliases: None
 Possible values:

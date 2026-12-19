@@ -51776,6 +51776,18 @@ onto a specific module identity across repositories.</maml:para>
           <dev:defaultValue>None</dev:defaultValue>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>HelpersOnly</maml:name>
+          <maml:description>
+            <maml:para>For EmbeddedModule, merge only referenced script helpers and isolate their script variables. Requires a merged script build.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>MinimumVersion</maml:name>
           <maml:description>
             <maml:para>Minimum version of the dependency module (preferred over -Version). Use this when any newer compatible&#xD;
@@ -51878,6 +51890,18 @@ onto a specific module identity across repositories.</maml:para>
         <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
         <dev:type>
           <maml:name>String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>HelpersOnly</maml:name>
+        <maml:description>
+          <maml:para>For EmbeddedModule, merge only referenced script helpers and isolate their script variables. Requires a merged script build.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
           <maml:uri />
         </dev:type>
         <dev:defaultValue>None</dev:defaultValue>

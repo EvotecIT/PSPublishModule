@@ -388,6 +388,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "HelpersOnly": { "type": "boolean", "description": "Merge selected EmbeddedModule helpers with isolated script state." },
         "ModuleName": { "type": "string" },
         "ModuleVersion": { "type": ["string", "null"] },
         "MinimumVersion": { "type": ["string", "null"] },

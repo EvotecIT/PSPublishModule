@@ -30,6 +30,7 @@ public sealed class MissingFunctionsReport
     public string[] NonInlineableApprovedModules { get; }
 
     // Unlike runtime surface inspection, these are dependencies found in the analyzed code.
+    internal string[] HelperSummaries { get; set; } = System.Array.Empty<string>();
     internal string[] ApprovedModuleRuntimeReferences { get; set; }
 
     /// <summary>

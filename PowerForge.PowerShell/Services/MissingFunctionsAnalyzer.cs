@@ -86,6 +86,7 @@ public sealed partial class MissingFunctionsAnalyzer
         try
         {
             InitializeSelectedRuntimeScope(runtimeSourceOrder);
+            var data = new DonorData(options);
             var report = AnalyzeInternal(
                 filePath: filePath,
                 code: code,
@@ -98,8 +99,11 @@ public sealed partial class MissingFunctionsAnalyzer
                 requireApprovedModuleSources: options.RequireApprovedModuleSources,
                 ignoreFunctions: ignore,
                 includeFunctionsRecursively: options.IncludeFunctionsRecursively,
-                data: new DonorData(options));
-            return PreserveNonFunctionRuntimeSurfaces(report, approved, approvedSources);
+                data: data);
+            report = PreserveNonFunctionRuntimeSurfaces(report, approved, approvedSources);
+            if (report.AnalysisComplete)
+                report.HelperSummaries = data.DescribeHelpers(report.Summary);
+            return report;
         }
         finally
         {
@@ -151,6 +155,11 @@ public sealed partial class MissingFunctionsAnalyzer
         foreach (var name in filteredNames)
         {
             var info = ResolveInvocation(name, preferredApprovedModuleSource);
+            // A consumer's own command wins over an optional helper with the same name.
+            // Calls made inside helpers still resolve against their original module.
+            if (isRootAnalysis && data?.Helpers.Contains(info.Source) == true && !info.IsAlias &&
+                GetModuleQualifier(name) is null && parsed.FunctionNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+                continue;
             if (string.Equals(info.Source, "Microsoft.PowerShell.Core", StringComparison.OrdinalIgnoreCase))
                 continue;
 
@@ -220,6 +229,8 @@ public sealed partial class MissingFunctionsAnalyzer
         }
         else if (isRootAnalysis && data is not null)
         {
+            data.RewriteHelpers(combinedFunctions);
+            data.RewriteHelpers(functionsTop);
             combinedFunctions.InsertRange(0, data.Initializers);
         }
 
@@ -329,6 +340,7 @@ public sealed partial class MissingFunctionsAnalyzer
         var hasDynamicCommandInvocation = allCommands.Any(command =>
             (string.IsNullOrWhiteSpace(command.GetCommandName()) &&
              (command.CommandElements.Count == 0 || command.CommandElements[0] is not StringConstantExpressionAst) &&
+             !(command.InvocationOperator == TokenKind.Ampersand && command.CommandElements.FirstOrDefault() is ScriptBlockExpressionAst) &&
              !ScriptBlockCallbackAnalysis.IsParameterCallback(command) && !IsDeclaredCallback(command, data?.Callbacks)) ||
             string.Equals(command.GetCommandName(), "Invoke-Expression", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(command.GetCommandName(), "iex", StringComparison.OrdinalIgnoreCase));

@@ -34,6 +34,7 @@ public sealed partial class ModulePipelineRunner
                 requireApprovedModuleSources: true,
                 runtimeModuleSources: runtimeSources)
             {
+                HelperModules = plan.HelperModules,
                 ApprovedModuleVariable = plan.ModuleSkip?.ApprovedModuleVariable,
                 ExternalCommandCallback = plan.ModuleSkip?.ExternalCommandCallback
             };
@@ -489,6 +490,8 @@ public sealed partial class ModulePipelineRunner
             }
             else
             {
+                foreach (var summary in missingReport.HelperSummaries)
+                    _logger.Info(summary);
                 var topLevel = missingReport.FunctionsTopLevelOnly?.Length ?? 0;
                 var total = missingReport.Functions?.Length ?? 0;
                 _logger.Info($"MergeMissing: {topLevel} top-level function(s) inlined (total {total} including dependencies).");

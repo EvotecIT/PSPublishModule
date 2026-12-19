@@ -117,6 +117,7 @@ public sealed partial class ModulePipelineRunner
         var moduleSkipIgnoreModules = new List<string>();
         var moduleSkipIgnoreFunctions = new List<string>();
         var approvedData = new List<string>();
+        var helperModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var callbacks = new List<string>();
         bool moduleSkipForce = false;
         bool moduleSkipFailOnMissingCommands = false;
@@ -320,7 +321,16 @@ public sealed partial class ModulePipelineRunner
                     if (string.IsNullOrWhiteSpace(md.ModuleName)) break;
                     var name = md.ModuleName.Trim();
 
-                    if (moduleSeg.Kind == ModuleDependencyKind.ApprovedModule)
+                    if ((md.HelpersOnly && approvedIndex.ContainsKey(name) && !helperModules.Contains(name)) ||
+                        (!md.HelpersOnly && helperModules.Contains(name)))
+                        throw new InvalidOperationException($"Conflicting dependency declarations for helper source '{name}'.");
+                    if (md.HelpersOnly)
+                    {
+                        if (moduleSeg.Kind != ModuleDependencyKind.EmbeddedModule)
+                            throw new InvalidOperationException($"HelpersOnly requires EmbeddedModule for '{name}'.");
+                        helperModules.Add(name);
+                    }
+                    if (moduleSeg.Kind == ModuleDependencyKind.ApprovedModule || md.HelpersOnly)
                     {
                         approvedModules.Add(name);
                         var approvedDraft = new RequiredModuleDraft(
@@ -620,6 +630,13 @@ public sealed partial class ModulePipelineRunner
             }
         }
 
+        foreach (var source in helperModules)
+        {
+            if (requiredIndex.ContainsKey(source) || requiredPackagingIndex.ContainsKey(source) ||
+                externalIndex.ContainsKey(source) || embeddedIndex.ContainsKey(source))
+                throw new InvalidOperationException($"Conflicting dependency declarations for helper source '{source}'.");
+        }
+
         return new ModulePipelinePlanInputs
         {
             ExpectedVersion = expectedVersion,
@@ -705,6 +722,7 @@ public sealed partial class ModulePipelineRunner
             Release = release,
             ReleaseProtection = releaseProtection,
             GateMode = gateMode,
+            HelperModules = helperModules.ToArray(),
             ApprovedModules = approvedModules,
             ApprovedModulesDraft = approvedModulesDraft,
             ModuleSkipIgnoreModules = moduleSkipIgnoreModules,
@@ -806,6 +824,7 @@ public sealed partial class ModulePipelineRunner
         internal ConfigurationReleaseSegment? Release { get; init; } = default!;
         internal ReleaseProtectionConfiguration? ReleaseProtection { get; init; } = default!;
         internal ConfigurationGateMode? GateMode { get; init; } = default!;
+        internal string[] HelperModules { get; init; } = Array.Empty<string>();
         internal List<string> ApprovedModules { get; init; } = default!;
         internal List<RequiredModuleDraft> ApprovedModulesDraft { get; init; } = default!;
         internal List<string> ModuleSkipIgnoreModules { get; init; } = default!;

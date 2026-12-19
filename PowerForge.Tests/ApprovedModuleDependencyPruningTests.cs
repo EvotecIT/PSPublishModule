@@ -723,6 +723,87 @@ public sealed class ApprovedModuleDependencyPruningTests
         finally { root.Delete(true); }
     }
 
+    [Fact]
+    public void EmbeddedHelpersSharePrivateStateAcrossAliasesWithoutCapturingConsumerOrOtherModule()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "First", """
+                function Initialize-Map { if (!$script:Map) { $script:Map = @{count=0} } }
+                function Read-First { [Alias('Use-First')] param() Initialize-Map; $script:Map.count++; "first=$($script:Map.count)" }
+                function Get-Unused { $script:Unrelated }
+                Export-ModuleMember -Function Read-First -Alias Use-First
+                """);
+            WriteModule(root.FullName, "Second", """
+                $script:Map = @{count=10}
+                function Read-Second { $script:Map.count++; $script:Map.count }
+                """);
+            const string consumer = "$script:Map = @{count=99}; Use-First; Read-Second; Use-First; $script:Map.count";
+            var result = AnalyzeEmbedded(root.FullName, consumer, "First", "Second");
+            Assert.Empty(result.ApprovedModuleMergeErrors);
+            using var shell = System.Management.Automation.PowerShell.Create();
+            shell.AddScript(string.Join(Environment.NewLine, result.Functions) + Environment.NewLine + consumer);
+            var values = shell.Invoke().Select(value => value.ToString()).ToArray();
+            Assert.False(shell.HadErrors, string.Join(Environment.NewLine, shell.Streams.Error));
+            Assert.Equal(new[] { "first=1", "11", "first=2", "99" }, values);
+            Assert.DoesNotContain(result.Functions, text => text.Contains("Get-Unused"));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("$script:Store = Get-Date; function Read-Store { $script:Store }")]
+    [InlineData("function Read-Store { $script:Store }")]
+    [InlineData("function Read-Store { $script:Store = 1; Get-Variable Store -Scope Script }")]
+    [InlineData("function Read-Store { $script:Store = 1; Get-Variable Store }")]
+    public void EmbeddedHelpersRejectUnknownOrDynamicInitialization(string body)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "Shared", body);
+            var result = AnalyzeEmbedded(root.FullName, "Read-Store", "Shared");
+            Assert.NotEmpty(result.ApprovedModuleMergeErrors);
+            Assert.Empty(result.Functions);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void EmbeddedHelpersRespectLocalCommandsCountersAndOptionalCommandGates()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "Shared", """
+                function Read-Local { 'donor' }
+                function Step-Counter { $script:Counter++; $script:Counter }
+                """);
+            var gate = ModuleConditionalExportBlockBuilder.BuildExportBlock(
+                new ExportSet(new[] { "Read-Local" }, Array.Empty<string>(), Array.Empty<string>()),
+                new Dictionary<string, string[]> { ["Optional.Dependency"] = new[] { "Read-Local" } }, "Demo");
+            const string local = "function Read-Local { 'consumer' }";
+            const string calls = "Read-Local; & { Step-Counter }; Step-Counter";
+            const string code = local + "; " + calls;
+            var result = AnalyzeEmbedded(root.FullName, code + Environment.NewLine + gate, "Shared");
+            Assert.Empty(result.ApprovedModuleMergeErrors);
+            using var shell = System.Management.Automation.PowerShell.Create();
+            shell.AddScript(local + Environment.NewLine + string.Join(Environment.NewLine, result.Functions) +
+                Environment.NewLine + calls);
+            var values = shell.Invoke().Select(value => value.ToString()).ToArray();
+            Assert.False(shell.HadErrors, string.Join(Environment.NewLine, shell.Streams.Error));
+            Assert.Equal(new[] { "consumer", "1", "2" }, values);
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static MissingFunctionAnalysisResult AnalyzeEmbedded(string root, string code, params string[] modules)
+        => new PowerShellMissingFunctionAnalysisService().Analyze(null, code,
+            new MissingFunctionsOptions(approvedModules: modules,
+                approvedModuleSources: modules.Select(name => new ApprovedModuleSource(name, "1.0.0", Path.Combine(root, name))).ToArray(),
+                requireApprovedModuleSources: true, includeFunctionsRecursively: true) { HelperModules = modules });
+
     private static void WriteModule(string root, string name, string body)
     {
         var moduleRoot = Path.Combine(root, name);

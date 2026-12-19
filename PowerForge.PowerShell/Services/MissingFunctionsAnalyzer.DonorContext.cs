@@ -44,6 +44,12 @@ public sealed partial class MissingFunctionsAnalyzer
         {
             var path = variable.VariablePath;
             string name = PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(path.UserPath);
+            if (path.IsScript && source is not null && data.Helpers.Contains(source.Name))
+            {
+                if (data.TryBindState(source.Name, name, GetOrCreateModuleScopeSession(source).Module.Path, consumerRoot))
+                    continue;
+                return $"cannot isolate '${path.UserPath}'. Expected a literal initializer or assignment in a selected helper without conflicting module initialization.";
+            }
             if (path.IsScript && source is not null && data.Allowed.Contains(source.Name + ":" + name) &&
                 data.TryInclude(source.Name, name, GetOrCreateModuleScopeSession(source).Module.Path, consumerRoot))
                 continue;
@@ -61,7 +67,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 continue;
 
             moduleVariableNames ??= GetModuleScriptVariableNames(source);
-            if (!moduleVariableNames.Contains(name) || IsLocalDeclaration(variable))
+            if ((!moduleVariableNames.Contains(name) && !data.StateVariables(source.Name).Contains(name, StringComparer.OrdinalIgnoreCase)) || IsLocalDeclaration(variable))
                 continue;
             if (!IsProvenLocalRead(variable, name))
                 return DescribeContextVariable(path.UserPath);
@@ -71,7 +77,7 @@ public sealed partial class MissingFunctionsAnalyzer
             moduleVariableNames ??= GetModuleScriptVariableNames(source);
             foreach (var read in reads)
             {
-                var name = moduleVariableNames.FirstOrDefault(name =>
+                var name = moduleVariableNames.Concat(data.StateVariables(source.Name)).FirstOrDefault(name =>
                     IsPotentialModuleVariable(name) && read.Matches(name) && !IsProvenLocalRead(read.Command, name));
                 if (name is not null)
                     return DescribeContextVariable(name);

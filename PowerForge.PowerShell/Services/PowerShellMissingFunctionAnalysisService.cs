@@ -18,6 +18,7 @@ internal sealed class PowerShellMissingFunctionAnalysisService : IMissingFunctio
             functionsTopLevelOnly: report.FunctionsTopLevelOnly ?? Array.Empty<string>(),
             fullyInlinedApprovedModules: ResolveFullyInlinedApprovedModules(report, options))
         {
+            HelperSummaries = report.HelperSummaries,
             ApprovedModuleMergeErrors = FindApprovedModuleMergeErrors(report, options),
             ApprovedModulesUnusedInInput = report.AnalysisComplete
                 ? options.ApprovedModules.Except(

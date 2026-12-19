@@ -43,7 +43,7 @@ public sealed partial class MissingFunctionsAnalyzer
         return false;
     }
 
-    private sealed class DonorData
+    private sealed partial class DonorData
     {
         internal HashSet<string> Allowed { get; } = new(StringComparer.OrdinalIgnoreCase);
         internal HashSet<string> Callbacks { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -53,6 +53,7 @@ public sealed partial class MissingFunctionsAnalyzer
 
         internal DonorData(MissingFunctionsOptions options)
         {
+            Helpers.UnionWith(options.HelperModules ?? Array.Empty<string>());
             Allowed.UnionWith(options.ApprovedModuleVariable ?? Array.Empty<string>());
             Callbacks.UnionWith(options.ExternalCommandCallback ?? Array.Empty<string>());
         }
