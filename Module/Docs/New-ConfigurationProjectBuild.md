@@ -11,7 +11,7 @@ References an existing project.build.json package build from the module-build DS
 ## SYNTAX
 ### __AllParameterSets
 ```powershell
-New-ConfigurationProjectBuild [-Name <string>] [-ConfigPath <string>] [-Enabled] [-BuildBeforeModule] [-UseAsReleaseVersionSource] [-ProvideLocalNuGetFeed] [-UpdateVersions] [-Build] [-IncludeSymbols] [-PublishNuget] [-PublishGitHub] [-CreateReleaseZip] [-SignAssemblies] [-TimestampFallbackUrl <string>] [-SigningCheckpointDirectory <string>] [-SignParallelism <Int32>] [-SignDependencyAssemblies] [-SignPackages] [-OverwriteSignedAssemblies] [-OverwriteSignedPackages] [-Options <IDictionary>] [<CommonParameters>]
+New-ConfigurationProjectBuild [-Name <string>] [-ConfigPath <string>] [-Enabled] [-BuildBeforeModule] [-UseAsReleaseVersionSource] [-ProvideLocalNuGetFeed] [-UpdateVersions] [-Build] [-IncludeSymbols] [-PublishNuget] [-PublishGitHub] [-CreateReleaseZip] [-SignAssemblies] [-TimestampFallbackUrl <string>] [-SigningCheckpointDirectory <string>] [-SignParallelism <Int32>] [-VersionLookupParallelism <Int32>] [-GraphRestore <Boolean>] [-PublishParallelism <Int32>] [-SignDependencyAssemblies] [-SignPackages] [-OverwriteSignedAssemblies] [-OverwriteSignedPackages] [-Options <IDictionary>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -97,6 +97,22 @@ Whether this project build lane is enabled. Defaults to true.
 
 ```yaml
 Type: SwitchParameter
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -GraphRestore
+Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.
+
+```yaml
+Type: Boolean
 Parameter Sets: __AllParameterSets
 Aliases: None
 Possible values:
@@ -236,6 +252,22 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
+### -PublishParallelism
+Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).
+
+```yaml
+Type: Int32
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
 ### -SignAssemblies
 Whether assemblies should be signed before packages are created, overriding the referenced JSON when set.
 
@@ -353,6 +385,22 @@ Whether the resolved package version should be used as the unified release versi
 
 ```yaml
 Type: SwitchParameter
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -VersionLookupParallelism
+Maximum concurrent aligned NuGet version lookups (1-32, default 4).
+
+```yaml
+Type: Int32
 Parameter Sets: __AllParameterSets
 Aliases: None
 Possible values:

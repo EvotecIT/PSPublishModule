@@ -34,6 +34,8 @@ internal sealed class ProjectBuildPreparationService
             throw new ArgumentNullException(nameof(requestedActions));
 
         SigningRecoverySettings.ValidateParallelism(config.SignParallelism);
+        if (config.VersionLookupParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(config.VersionLookupParallelism));
+        if (config.PublishParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(config.PublishParallelism));
         var actions = ResolveActions(config, requestedActions);
         var stageNuget = requestedActions.StageNuget ?? config.StageNuget ?? false;
         if (stageNuget && config.PlanOnly == true && requestedActions.PlanOnly is null)
@@ -121,6 +123,9 @@ internal sealed class ProjectBuildPreparationService
             CertificateThumbprint = config.CertificateThumbprint,
             CertificateStore = ProjectBuildSupportService.ParseCertificateStore(config.CertificateStore),
             SignParallelism = config.SignParallelism,
+            VersionLookupParallelism = config.VersionLookupParallelism,
+            GraphRestore = config.GraphRestore,
+            PublishParallelism = config.PublishParallelism,
             SigningCheckpointDirectory = config.SigningCheckpointDirectory,
             TimestampFallbackUrl = config.TimestampFallbackUrl,
             TimeStampServer = config.TimeStampServer,

@@ -80,6 +80,15 @@ public sealed class NewConfigurationProjectBuildCommand : PSCmdlet
     /// <summary>Maximum simultaneous assembly signing operations (1 to 32). Use 1 for hardware keys.</summary>
     [Parameter, ValidateRange(1, 32)] public int? SignParallelism { get; set; }
 
+    /// <summary>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</summary>
+    [Parameter, ValidateRange(1, 32)] public int? VersionLookupParallelism { get; set; }
+
+    /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>
+    [Parameter] public bool? GraphRestore { get; set; }
+
+    /// <summary>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</summary>
+    [Parameter, ValidateRange(1, 32)] public int? PublishParallelism { get; set; }
+
     /// <summary>Whether copied dependency assemblies should also be signed, overriding the referenced JSON when set.</summary>
     [Parameter]
     public SwitchParameter SignDependencyAssemblies { get; set; }
@@ -123,6 +132,9 @@ public sealed class NewConfigurationProjectBuildCommand : PSCmdlet
                 TimestampFallbackUrl = Normalize(TimestampFallbackUrl),
                 SigningCheckpointDirectory = Normalize(SigningCheckpointDirectory),
                 SignParallelism = SignParallelism,
+                VersionLookupParallelism = VersionLookupParallelism,
+                PublishParallelism = PublishParallelism,
+                GraphRestore = GraphRestore,
                 SignDependencyAssemblies = BoundSwitch(nameof(SignDependencyAssemblies), SignDependencyAssemblies),
                 SignPackages = BoundSwitch(nameof(SignPackages), SignPackages),
                 OverwriteSignedAssemblies = BoundSwitch(nameof(OverwriteSignedAssemblies), OverwriteSignedAssemblies),
@@ -296,6 +308,15 @@ public sealed class NewConfigurationPackageBuildCommand : PSCmdlet
     /// <summary>Maximum simultaneous assembly signing operations (1 to 32). Use 1 for hardware keys.</summary>
     [Parameter, ValidateRange(1, 32)] public int? SignParallelism { get; set; }
 
+    /// <summary>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</summary>
+    [Parameter, ValidateRange(1, 32)] public int? VersionLookupParallelism { get; set; }
+
+    /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>
+    [Parameter] public bool? GraphRestore { get; set; }
+
+    /// <summary>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</summary>
+    [Parameter, ValidateRange(1, 32)] public int? PublishParallelism { get; set; }
+
     /// <summary>Whether copied dependency assemblies should also be signed.</summary>
     [Parameter] public SwitchParameter SignDependencyAssemblies { get; set; }
 
@@ -419,6 +440,9 @@ public sealed class NewConfigurationPackageBuildCommand : PSCmdlet
                 TimestampFallbackUrl = Normalize(TimestampFallbackUrl),
                 SigningCheckpointDirectory = Normalize(SigningCheckpointDirectory),
                 SignParallelism = SignParallelism,
+                VersionLookupParallelism = VersionLookupParallelism,
+                PublishParallelism = PublishParallelism,
+                GraphRestore = GraphRestore,
                 SignDependencyAssemblies = BoundSwitch(nameof(SignDependencyAssemblies), SignDependencyAssemblies),
                 SignPackages = BoundSwitch(nameof(SignPackages), SignPackages),
                 OverwriteSignedAssemblies = BoundSwitch(nameof(OverwriteSignedAssemblies), OverwriteSignedAssemblies),

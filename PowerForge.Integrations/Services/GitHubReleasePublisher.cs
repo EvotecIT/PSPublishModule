@@ -441,7 +441,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                 if (name != null) uploadedAssets.Add(name);
         }
 
-        void UploadOne(int index)
+        void UploadOne(int index, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var assetPath = assets[index];

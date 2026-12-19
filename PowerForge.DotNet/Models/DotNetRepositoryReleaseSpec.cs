@@ -120,6 +120,15 @@ public sealed class DotNetRepositoryReleaseSpec
     /// <summary>Maximum simultaneous assembly signing operations (1 to 32). Use 1 for hardware keys.</summary>
     public int? SignParallelism { get; set; }
 
+    /// <summary>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</summary>
+    public int? VersionLookupParallelism { get; set; }
+
+    /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>
+    public bool? GraphRestore { get; set; }
+
+    /// <summary>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</summary>
+    public int? PublishParallelism { get; set; }
+
     /// <summary>Requests signing of build outputs before packing. Requires a certificate thumbprint.</summary>
     public bool SignAssemblies { get; set; }
 

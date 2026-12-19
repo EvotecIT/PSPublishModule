@@ -25,10 +25,12 @@ internal static class SigningRecoverySettings
             throw new ArgumentException("Expected an absolute local signing checkpoint directory.", nameof(directory));
         if (System.IO.Path.DirectorySeparatorChar == '\\')
         {
-            var full = System.IO.Path.GetFullPath(directory);
-            if (System.IO.File.Exists(full) || (System.IO.Directory.Exists(full) &&
-                (System.IO.File.GetAttributes(full) & System.IO.FileAttributes.ReparsePoint) != 0))
-                throw new System.IO.IOException("Signing checkpoint directory must be a regular directory.");
+            for (var current = new System.IO.DirectoryInfo(directory); current != null; current = current.Parent)
+            {
+                if (System.IO.File.Exists(current.FullName) || (current.Exists &&
+                    (current.Attributes & System.IO.FileAttributes.ReparsePoint) != 0))
+                    throw new System.IO.IOException("Signing checkpoint directory and its parents must be regular directories.");
+            }
         }
     }
 

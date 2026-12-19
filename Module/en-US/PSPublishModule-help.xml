@@ -53778,6 +53778,18 @@ Build-Module { } to remain the primary authoring surface for combined module and
           <dev:defaultValue>None</dev:defaultValue>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>GraphRestore</maml:name>
+          <maml:description>
+            <maml:para>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">Boolean</command:parameterValue>
+          <dev:type>
+            <maml:name>Boolean</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>IncludePrerelease</maml:name>
           <maml:description>
             <maml:para>Whether prerelease versions can be considered during version lookup.</maml:para>
@@ -54054,6 +54066,18 @@ Build-Module { } to remain the primary authoring surface for combined module and
           <dev:defaultValue>None</dev:defaultValue>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>PublishParallelism</maml:name>
+          <maml:description>
+            <maml:para>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>PublishSource</maml:name>
           <maml:description>
             <maml:para>NuGet publish source.</maml:para>
@@ -54241,6 +54265,18 @@ Build-Module { } to remain the primary authoring surface for combined module and
           <command:parameterValue required="false" variableLength="false">ProjectVersionBinding[]</command:parameterValue>
           <dev:type>
             <maml:name>ProjectVersionBinding[]</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>VersionLookupParallelism</maml:name>
+          <maml:description>
+            <maml:para>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
             <maml:uri />
           </dev:type>
           <dev:defaultValue>None</dev:defaultValue>
@@ -54621,6 +54657,18 @@ Build-Module { } to remain the primary authoring surface for combined module and
         <dev:defaultValue>None</dev:defaultValue>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>GraphRestore</maml:name>
+        <maml:description>
+          <maml:para>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">Boolean</command:parameterValue>
+        <dev:type>
+          <maml:name>Boolean</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>IncludePrerelease</maml:name>
         <maml:description>
           <maml:para>Whether prerelease versions can be considered during version lookup.</maml:para>
@@ -54897,6 +54945,18 @@ Build-Module { } to remain the primary authoring surface for combined module and
         <dev:defaultValue>None</dev:defaultValue>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>PublishParallelism</maml:name>
+        <maml:description>
+          <maml:para>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>PublishSource</maml:name>
         <maml:description>
           <maml:para>NuGet publish source.</maml:para>
@@ -55084,6 +55144,18 @@ Build-Module { } to remain the primary authoring surface for combined module and
         <command:parameterValue required="false" variableLength="false">ProjectVersionBinding[]</command:parameterValue>
         <dev:type>
           <maml:name>ProjectVersionBinding[]</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>VersionLookupParallelism</maml:name>
+        <maml:description>
+          <maml:para>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
           <maml:uri />
         </dev:type>
         <dev:defaultValue>None</dev:defaultValue>
@@ -55581,6 +55653,18 @@ module build should coordinate with that package lane.</maml:para>
           <dev:defaultValue>None</dev:defaultValue>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>GraphRestore</maml:name>
+          <maml:description>
+            <maml:para>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">Boolean</command:parameterValue>
+          <dev:type>
+            <maml:name>Boolean</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>IncludeSymbols</maml:name>
           <maml:description>
             <maml:para>Whether portable symbol packages should be created, overriding the referenced JSON when set.</maml:para>
@@ -55672,6 +55756,18 @@ module build should coordinate with that package lane.</maml:para>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
             <maml:name>SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>PublishParallelism</maml:name>
+          <maml:description>
+            <maml:para>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
             <maml:uri />
           </dev:type>
           <dev:defaultValue>None</dev:defaultValue>
@@ -55772,6 +55868,18 @@ module build should coordinate with that package lane.</maml:para>
           </dev:type>
           <dev:defaultValue>None</dev:defaultValue>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>VersionLookupParallelism</maml:name>
+          <maml:description>
+            <maml:para>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
@@ -55831,6 +55939,18 @@ module build should coordinate with that package lane.</maml:para>
         <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>GraphRestore</maml:name>
+        <maml:description>
+          <maml:para>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">Boolean</command:parameterValue>
+        <dev:type>
+          <maml:name>Boolean</maml:name>
           <maml:uri />
         </dev:type>
         <dev:defaultValue>None</dev:defaultValue>
@@ -55932,6 +56052,18 @@ module build should coordinate with that package lane.</maml:para>
         <dev:defaultValue>None</dev:defaultValue>
       </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>PublishParallelism</maml:name>
+        <maml:description>
+          <maml:para>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>SignAssemblies</maml:name>
         <maml:description>
           <maml:para>Whether assemblies should be signed before packages are created, overriding the referenced JSON when set.</maml:para>
@@ -56023,6 +56155,18 @@ module build should coordinate with that package lane.</maml:para>
         <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>VersionLookupParallelism</maml:name>
+        <maml:description>
+          <maml:para>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
           <maml:uri />
         </dev:type>
         <dev:defaultValue>None</dev:defaultValue>

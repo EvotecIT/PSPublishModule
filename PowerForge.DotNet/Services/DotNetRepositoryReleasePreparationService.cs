@@ -9,6 +9,8 @@ internal sealed class DotNetRepositoryReleasePreparationService
         if (request is null)
             throw new ArgumentNullException(nameof(request));
         SigningRecoverySettings.ValidateParallelism(request.SignParallelism);
+        if (request.VersionLookupParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(request.VersionLookupParallelism));
+        if (request.PublishParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(request.PublishParallelism));
         if (string.IsNullOrWhiteSpace(request.CurrentPath))
             throw new ArgumentException("Current path is required.", nameof(request));
 
@@ -62,6 +64,9 @@ internal sealed class DotNetRepositoryReleasePreparationService
                 CertificateThumbprint = request.CertificateThumbprint,
                 CertificateStore = mappedStore,
                 SignParallelism = request.SignParallelism,
+                VersionLookupParallelism = request.VersionLookupParallelism,
+                GraphRestore = request.GraphRestore,
+                PublishParallelism = request.PublishParallelism,
                 SigningCheckpointDirectory = request.SigningCheckpointDirectory,
                 TimestampFallbackUrl = request.TimestampFallbackUrl,
                 TimeStampServer = request.TimeStampServer,

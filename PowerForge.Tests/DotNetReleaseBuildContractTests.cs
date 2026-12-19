@@ -18,6 +18,26 @@ public sealed class DotNetReleaseBuildContractTests
         });
     }
 
+    [Fact]
+    public void CheckpointBelowFileFailsBeforeCleaningPriorRelease()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        WithProject(project =>
+        {
+            var release = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(project)!, "bin", "Release"));
+            var existing = Path.Combine(release.FullName, "keep.txt");
+            File.WriteAllText(existing, "previous release");
+            var result = new DotNetReleaseBuildService(new NullLogger()).Execute(new DotNetReleaseBuildSpec
+            {
+                ProjectPath = project, CertificateThumbprint = "MISSING",
+                SigningCheckpointDirectory = Path.Combine(existing, "missing", "checkpoint")
+            }, _ => throw new InvalidOperationException("Signing must not start."));
+            Assert.False(result.Success);
+            Assert.Contains("regular directories", result.ErrorMessage);
+            Assert.Equal("previous release", File.ReadAllText(existing));
+        });
+    }
+
     [Theory]
     [InlineData(0, null, null, "SignParallelism")]
     [InlineData(33, null, null, "SignParallelism")]

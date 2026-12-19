@@ -29,6 +29,9 @@ internal static class ProjectBuildConfigurationAdapter
 
         ApplyOptions(target, reference.Options);
         target.SignParallelism = reference.SignParallelism ?? target.SignParallelism;
+        target.VersionLookupParallelism = reference.VersionLookupParallelism ?? target.VersionLookupParallelism;
+        target.GraphRestore = reference.GraphRestore ?? target.GraphRestore;
+        target.PublishParallelism = reference.PublishParallelism ?? target.PublishParallelism;
         if (!string.IsNullOrWhiteSpace(reference.TimestampFallbackUrl)) target.TimestampFallbackUrl = reference.TimestampFallbackUrl;
         if (!string.IsNullOrWhiteSpace(reference.SigningCheckpointDirectory)) target.SigningCheckpointDirectory = reference.SigningCheckpointDirectory;
         Apply(target, reference.UpdateVersions, static (config, value) => config.UpdateVersions = value);

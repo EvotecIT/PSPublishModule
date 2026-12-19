@@ -86,8 +86,9 @@ stops signing.
 
 When a later Windows build finds a valid signature from the selected certificate
 without a timestamp, it checks the signer again and attempts timestamp recovery
-without calling the private key for that file. Explicit overwrite and key proof
-requests still sign anew. A release can still request the key during preflight.
+without calling the private key for that file. Assembly overwrite permits replacing
+an existing signature. Identical assembly inputs can still reuse a verified result
+under the same overwrite policy. Key proof requests always sign anew. A release can still request the key during preflight.
 Only verified results enter the persistent signing checkpoint.
 
 ## Signing concurrency

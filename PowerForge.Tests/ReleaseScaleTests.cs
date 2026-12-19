@@ -1,0 +1,116 @@
+using System.Collections.Concurrent;
+using System.IO.Compression;
+
+namespace PowerForge.Tests;
+
+public sealed class ReleaseScaleTests
+{
+    [Fact]
+    public void UnsignedRecoveryIgnoresSigningFallback()
+    {
+        var config = new ProjectBuildConfiguration { SignAssemblies = false, SignPackages = false, CertificateThumbprint = "unused" };
+        string Fingerprint() => SynchronizedReleaseCheckpointStore.CreatePackageLaneConfigurationFingerprint(
+            "project", "test", "checkpoint", "build.json", config);
+        var original = Fingerprint();
+        config.TimestampFallbackUrl = "invalid";
+        Assert.Equal(original, Fingerprint());
+        config.SignPackages = true;
+        Assert.Throws<ArgumentException>(() => Fingerprint());
+    }
+
+    [Fact]
+    public void MultiTargetGraphSharesReferencesOnlyWithinOnePublish()
+    {
+        var publisher = new DotnetPublisher(new BufferedLogger());
+        var root = Path.GetFullPath("Module.csproj");
+        var refs = Enumerable.Range(1, 71).Select(i => Path.GetFullPath($"Library{i}.csproj")).ToArray();
+        var count = 0;
+        DotnetPublisher.ProjectBuildContext Read(string path, string? tfm)
+        {
+            count++;
+            return path == root
+                ? new($"root={tfm}", refs, [], "assets", "")
+                : new("lib=src", [], ["net472", "net8.0", "net10.0"], "", "");
+        }
+        var maps = publisher.ReadFrameworkMaps(root, ["net472", "net10.0"], Read);
+        Assert.Equal(286, count);
+        Assert.Equal("root=net472,lib=src", maps["net472"]);
+        Assert.Equal("root=net10.0,lib=src", maps["net10.0"]);
+        publisher.ReadFrameworkMaps(root, ["net10.0"], Read);
+        Assert.Equal(571, count);
+    }
+
+    [Fact]
+    public void AlignedLookupDeduplicatesAndRespectsBound()
+    {
+        var service = new DotNetRepositoryReleaseService(new BufferedLogger());
+        var ids = Enumerable.Range(1, 188).Select(i => $"Lib{i}").Append("LIB1").ToArray();
+        var calls = new ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        int active = 0;
+        var versions = service.LookupVersions(ids, 4, (id, log) =>
+        {
+            Assert.InRange(Interlocked.Increment(ref active), 1, 4);
+            calls.AddOrUpdate(id, 1, (_, n) => n + 1);
+            log.Verbose(id);
+            Interlocked.Decrement(ref active);
+            return new Version(4, 0, int.Parse(id.Substring(3)));
+        }, CancellationToken.None);
+        Assert.Equal(188, calls.Count);
+        Assert.All(calls.Values, n => Assert.Equal(1, n));
+        Assert.Equal(new Version(4, 0, 188), versions["lib188"]);
+        Assert.Throws<OperationCanceledException>(() => service.LookupVersions(ids, 4,
+            (_, _) => throw new InvalidOperationException(), new CancellationToken(true)));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void PreparedUploadsDrainAdmittedWaveAndGateDependents(bool fail, bool failFast)
+    {
+        var root = Directory.CreateTempSubdirectory("pf-wave-");
+        try
+        {
+            var projects = new List<DotNetRepositoryProjectResult>();
+            for (var i = 0; i < 188; i++)
+            {
+                var id = $"Lib{i:D3}";
+                var path = Path.Combine(root.FullName, id + ".1.0.0.nupkg");
+                using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+                using var writer = new StreamWriter(archive.CreateEntry(id + ".nuspec").Open());
+                var dependency = i == 187 ? "<dependency id='Lib000' version='1.0.0'/>" : "";
+                writer.Write($"<package><metadata><id>{id}</id><version>1.0.0</version><dependencies>{dependency}</dependencies></metadata></package>");
+                projects.Add(new DotNetRepositoryProjectResult { PackageId = id, ProjectName = id, NewVersion = "1.0.0", Packages = [path] });
+            }
+            projects.Reverse();
+            var service = new DotNetRepositoryReleaseService(new BufferedLogger());
+            var finished = new ConcurrentDictionary<string, bool>();
+            var caller = Environment.CurrentManagedThreadId;
+            int active = 0, guards = 0;
+            var result = service.PublishPrepared(projects, root.FullName, "test", "https://feed.invalid/index.json",
+                true, failFast, false, 3, () => { Assert.Equal(caller, Environment.CurrentManagedThreadId); guards++; }, null,
+                push: request =>
+                {
+                    Assert.True(guards > 0);
+                    Assert.InRange(Interlocked.Increment(ref active), 1, 3);
+                    var id = Path.GetFileName(request.PackagePath).Split('.')[0];
+                    if (id == "Lib187") Assert.True(finished["Lib000"]);
+                    var success = !fail || id != "Lib000";
+                    Assert.True(finished.TryAdd(id, success));
+                    Interlocked.Decrement(ref active);
+                    return new DotNetRepositoryReleaseService.PackagePushResult
+                    {
+                        Outcome = success ? DotNetRepositoryReleaseService.PackagePushOutcome.Published
+                            : DotNetRepositoryReleaseService.PackagePushOutcome.Failed, Message = success ? "ok" : "test failure"
+                    };
+                });
+            Assert.Equal(0, active);
+            Assert.Equal(!fail, result.Success);
+            Assert.Equal(!fail, finished.ContainsKey("Lib187"));
+            Assert.Equal(fail ? (failFast ? 3 : 187) : 188, finished.Count);
+            Assert.Equal(finished.Count, result.PackagePushResults.Count);
+            Assert.Equal(fail ? (failFast ? 1 : 2) : 0, result.FailedItems.Count);
+        }
+        finally { root.Delete(true); }
+    }
+}

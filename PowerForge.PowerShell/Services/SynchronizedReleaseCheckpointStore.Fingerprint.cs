@@ -200,7 +200,7 @@ internal static partial class SynchronizedReleaseCheckpointStore
             configuration.PlanOutputPath,
             configuration.UpdateVersions?.ToString(),
             configuration.Build?.ToString(),
-            configuration.PackStrategy,
+            configuration.GraphRestore == true ? configuration.PackStrategy + "|graph-restore" : configuration.PackStrategy,
             configuration.IncludeSymbols?.ToString(),
             configuration.PublishNuget?.ToString(),
             configuration.PublishGitHub?.ToString(),
@@ -212,6 +212,8 @@ internal static partial class SynchronizedReleaseCheckpointStore
             configuration.PublishFailFast?.ToString(),
             configuration.CertificateThumbprint,
             configuration.CertificateStore,
+            ((configuration.SignAssemblies ?? !string.IsNullOrWhiteSpace(configuration.CertificateThumbprint)) ||
+             (configuration.SignPackages ?? !string.IsNullOrWhiteSpace(configuration.CertificateThumbprint))) &&
             SigningRecoverySettings.Timestamp(configuration.TimestampFallbackUrl) is string fallback
                 ? configuration.TimeStampServer + "|fallback=" + fallback
                 : configuration.TimeStampServer,

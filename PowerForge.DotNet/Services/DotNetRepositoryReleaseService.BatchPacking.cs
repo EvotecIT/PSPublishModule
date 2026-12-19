@@ -317,6 +317,18 @@ public sealed partial class DotNetRepositoryReleaseService
                     new XAttribute("Name", "PackSelected"),
                     new XAttribute("DependsOnTargets", "BuildSelected;PackOnlySelected"))));
 
+        if (spec.GraphRestore == true)
+        {
+            // Use a separate MSBuild evaluation so the subsequent build imports freshly restored props.
+            var root = document.Root!;
+            root.AddFirst(
+                new XElement("ItemGroup", projects.Select(project =>
+                    new XElement("RestoreGraphProjectInputItems", new XAttribute("Include", Path.GetFullPath(project.CsprojPath))))),
+                new XElement("Import", new XAttribute("Project", "$(MSBuildToolsPath)/NuGet.targets")));
+            var restore = root.Elements("Target").Single(t => (string?)t.Attribute("Name") == "RestoreSelected");
+            restore.Element("MSBuild")!.SetAttributeValue("Projects", "$(MSBuildProjectFullPath)");
+        }
+
         document.Save(traversalPath);
     }
 }
