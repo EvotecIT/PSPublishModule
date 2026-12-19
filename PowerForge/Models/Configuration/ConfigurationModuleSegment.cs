@@ -24,9 +24,6 @@ public sealed class ConfigurationModuleSegment : IConfigurationSegment
 /// </summary>
 public sealed class ModuleDependencyConfiguration
 {
-    /// <summary>Embed only referenced helpers and their private state instead of the entire embedded module.</summary>
-    public bool HelpersOnly { get; set; }
-
     /// <summary>Dependency module name.</summary>
     public string ModuleName { get; set; } = string.Empty;
 

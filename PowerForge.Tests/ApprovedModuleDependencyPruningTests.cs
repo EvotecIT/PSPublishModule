@@ -465,7 +465,7 @@ public sealed class ApprovedModuleDependencyPruningTests
                 "consumer cmdlet" => "function Get-Date { 'private' }; function Get-SharedEntry { Get-Date }",
                 "computed consumer alias" =>
                     "function Get-SharedHelper { 'donor' }; Set-Alias Get-SharedAlias Get-SharedHelper; function Get-SharedEntry { Get-SharedAlias }",
-                "script state" => "$script:SharedValue = 'donor'; function Get-SharedEntry { $script:SharedValue }",
+                "script state" => "$script:SharedValue = Get-Date; function Get-SharedEntry { $script:SharedValue }",
                 "unqualified state" => "$SharedValue = 'donor'; function Get-SharedEntry { $SharedValue }",
                 "donor alias write" => "function Get-SharedHelper { 'donor' }; function Get-SharedEntry { Set-Alias Get-SharedAlias Get-SharedHelper -Scope Script }",
                 "relative file" => "function Get-SharedEntry { Get-Content (Join-Path $PSScriptRoot 'data.txt') }",
@@ -724,7 +724,29 @@ public sealed class ApprovedModuleDependencyPruningTests
     }
 
     [Fact]
-    public void EmbeddedHelpersSharePrivateStateAcrossAliasesWithoutCapturingConsumerOrOtherModule()
+    public void ApprovedHelpersCopyOrderedColorTableWithoutUnselectedCompleters()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "Palette", """
+                $Script:RGBColors = [ordered] @{ None = $null; Red = 255,0,0 }
+                $ScriptBlockColors = { param($word) $Script:RGBColors.Keys | Where-Object { $_ -like "$word*" } }
+                function ConvertFrom-Color { $Script:RGBColors.Red -join ',' }
+                """);
+            var result = AnalyzeApprovedState(root.FullName, "ConvertFrom-Color", "Palette");
+            Assert.Empty(result.ApprovedModuleMergeErrors);
+            Assert.DoesNotContain(result.Functions, text => text.Contains("ScriptBlockColors"));
+            using var shell = System.Management.Automation.PowerShell.Create();
+            shell.AddScript(string.Join(Environment.NewLine, result.Functions) + Environment.NewLine + "ConvertFrom-Color");
+            Assert.Equal("255,0,0", Assert.Single(shell.Invoke()).ToString());
+            Assert.False(shell.HadErrors);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void ApprovedHelpersSharePrivateStateAcrossAliasesWithoutCapturingConsumerOrOtherModule()
     {
         var root = Directory.CreateTempSubdirectory();
         try
@@ -740,7 +762,7 @@ public sealed class ApprovedModuleDependencyPruningTests
                 function Read-Second { $script:Map.count++; $script:Map.count }
                 """);
             const string consumer = "$script:Map = @{count=99}; Use-First; Read-Second; Use-First; $script:Map.count";
-            var result = AnalyzeEmbedded(root.FullName, consumer, "First", "Second");
+            var result = AnalyzeApprovedState(root.FullName, consumer, "First", "Second");
             Assert.Empty(result.ApprovedModuleMergeErrors);
             using var shell = System.Management.Automation.PowerShell.Create();
             shell.AddScript(string.Join(Environment.NewLine, result.Functions) + Environment.NewLine + consumer);
@@ -757,13 +779,13 @@ public sealed class ApprovedModuleDependencyPruningTests
     [InlineData("function Read-Store { $script:Store }")]
     [InlineData("function Read-Store { $script:Store = 1; Get-Variable Store -Scope Script }")]
     [InlineData("function Read-Store { $script:Store = 1; Get-Variable Store }")]
-    public void EmbeddedHelpersRejectUnknownOrDynamicInitialization(string body)
+    public void ApprovedHelpersRejectUnknownOrDynamicInitialization(string body)
     {
         var root = Directory.CreateTempSubdirectory();
         try
         {
             WriteModule(root.FullName, "Shared", body);
-            var result = AnalyzeEmbedded(root.FullName, "Read-Store", "Shared");
+            var result = AnalyzeApprovedState(root.FullName, "Read-Store", "Shared");
             Assert.NotEmpty(result.ApprovedModuleMergeErrors);
             Assert.Empty(result.Functions);
         }
@@ -771,7 +793,7 @@ public sealed class ApprovedModuleDependencyPruningTests
     }
 
     [Fact]
-    public void EmbeddedHelpersRespectLocalCommandsCountersAndOptionalCommandGates()
+    public void ApprovedHelpersRespectLocalCommandsCountersAndOptionalCommandGates()
     {
         var root = Directory.CreateTempSubdirectory();
         try
@@ -786,7 +808,7 @@ public sealed class ApprovedModuleDependencyPruningTests
             const string local = "function Read-Local { 'consumer' }";
             const string calls = "Read-Local; & { Step-Counter }; Step-Counter";
             const string code = local + "; " + calls;
-            var result = AnalyzeEmbedded(root.FullName, code + Environment.NewLine + gate, "Shared");
+            var result = AnalyzeApprovedState(root.FullName, code + Environment.NewLine + gate, "Shared");
             Assert.Empty(result.ApprovedModuleMergeErrors);
             using var shell = System.Management.Automation.PowerShell.Create();
             shell.AddScript(local + Environment.NewLine + string.Join(Environment.NewLine, result.Functions) +
@@ -798,11 +820,11 @@ public sealed class ApprovedModuleDependencyPruningTests
         finally { root.Delete(true); }
     }
 
-    private static MissingFunctionAnalysisResult AnalyzeEmbedded(string root, string code, params string[] modules)
+    private static MissingFunctionAnalysisResult AnalyzeApprovedState(string root, string code, params string[] modules)
         => new PowerShellMissingFunctionAnalysisService().Analyze(null, code,
             new MissingFunctionsOptions(approvedModules: modules,
                 approvedModuleSources: modules.Select(name => new ApprovedModuleSource(name, "1.0.0", Path.Combine(root, name))).ToArray(),
-                requireApprovedModuleSources: true, includeFunctionsRecursively: true) { HelperModules = modules });
+                requireApprovedModuleSources: true, includeFunctionsRecursively: true));
 
     private static void WriteModule(string root, string name, string body)
     {

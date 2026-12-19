@@ -44,7 +44,7 @@ public sealed partial class MissingFunctionsAnalyzer
         {
             var path = variable.VariablePath;
             string name = PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(path.UserPath);
-            if (path.IsScript && source is not null && data.Helpers.Contains(source.Name))
+            if (path.IsScript && source is not null && !data.Allowed.Contains(source.Name + ":" + name))
             {
                 if (data.TryBindState(source.Name, name, GetOrCreateModuleScopeSession(source).Module.Path, consumerRoot))
                     continue;

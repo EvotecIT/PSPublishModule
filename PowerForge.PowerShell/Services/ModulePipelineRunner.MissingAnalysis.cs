@@ -34,7 +34,6 @@ public sealed partial class ModulePipelineRunner
                 requireApprovedModuleSources: true,
                 runtimeModuleSources: runtimeSources)
             {
-                HelperModules = plan.HelperModules,
                 ApprovedModuleVariable = plan.ModuleSkip?.ApprovedModuleVariable,
                 ExternalCommandCallback = plan.ModuleSkip?.ExternalCommandCallback
             };

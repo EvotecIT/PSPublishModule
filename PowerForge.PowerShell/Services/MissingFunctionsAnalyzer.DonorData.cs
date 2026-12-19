@@ -53,7 +53,6 @@ public sealed partial class MissingFunctionsAnalyzer
 
         internal DonorData(MissingFunctionsOptions options)
         {
-            Helpers.UnionWith(options.HelperModules ?? Array.Empty<string>());
             Allowed.UnionWith(options.ApprovedModuleVariable ?? Array.Empty<string>());
             Callbacks.UnionWith(options.ExternalCommandCallback ?? Array.Empty<string>());
         }

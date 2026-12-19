@@ -132,9 +132,6 @@ public sealed class NewConfigurationModuleCommand : PSCmdlet
     [Parameter]
     public PowerForge.ModuleDependencyVersionSource VersionSource { get; set; } = PowerForge.ModuleDependencyVersionSource.Installed;
 
-    /// <summary>For EmbeddedModule, merge only referenced script helpers and isolate their script variables. Requires a merged script build.</summary>
-    [Parameter] public SwitchParameter HelpersOnly { get; set; }
-
     /// <summary>Emits module dependency configuration objects.</summary>
     protected override void ProcessRecord()
     {
@@ -146,9 +143,6 @@ public sealed class NewConfigurationModuleCommand : PSCmdlet
         if (!string.IsNullOrWhiteSpace(RequiredVersion) && !string.IsNullOrWhiteSpace(min))
             throw new PSArgumentException("You cannot use both RequiredVersion and a minimum version for the same module. Please choose one or the other (New-ConfigurationModule).");
 
-        if (HelpersOnly && Type != ModuleDependencyKind.EmbeddedModule)
-            throw new PSArgumentException("HelpersOnly requires -Type EmbeddedModule.");
-
         foreach (var n in Name)
         {
             var cfg = new ConfigurationModuleSegment
@@ -157,7 +151,6 @@ public sealed class NewConfigurationModuleCommand : PSCmdlet
                 Configuration = new ModuleDependencyConfiguration
                 {
                     ModuleName = n,
-                    HelpersOnly = HelpersOnly.IsPresent,
                     ModuleVersion = null,
                     MinimumVersion = min,
                     RequiredVersion = RequiredVersion,

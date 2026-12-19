@@ -218,7 +218,6 @@ public sealed class ModulePipelinePlan
     public string[] ApprovedModules { get; }
 
     /// <summary>Concrete source policies used internally to resolve approved module donors.</summary>
-    internal string[] HelperModules { get; set; } = Array.Empty<string>();
     internal ApprovedModuleResolution[] ApprovedModuleResolutions { get; set; } = Array.Empty<ApprovedModuleResolution>();
 
     /// <summary>Internal source policies for declared required and embedded module dependencies.</summary>

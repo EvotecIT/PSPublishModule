@@ -13,7 +13,6 @@ deployment problems and should not be blurred together.
 | `ExternalModule` | `PrivateData.PSData.ExternalModuleDependencies` | Yes | No | No |
 | `ApprovedModule` | No | No | No | No |
 | `EmbeddedModule` | No | Yes | No | Yes |
-| `EmbeddedModule -HelpersOnly` | No | No | No | No |
 
 `RequiredModule` is the normal PowerShell contract. It tells PowerShell and
 repositories that the module has install/import dependencies. Use it when
@@ -36,7 +35,7 @@ The finalized manifest and artefacts omit approved modules, even when they are
 also listed as required. A build stops if removing a donor would leave a
 detected call unresolved or change its binding. Examples include colliding
 helper names, a binary cmdlet, a module-qualified call, and a function that
-relies on the donor's private module variables or files relative to its module
+needs unsupported initialization or files relative to its original module
 path. A helper may use its own parameters and local variables, including in
 parameter defaults, synchronous callbacks and nested functions that run in
 the enclosing function's scope.
@@ -57,48 +56,31 @@ verifies that a dependency resolved inside a donor matches the selected
 approved module identity. Dynamic calls or alias declarations that prevent
 this verification stop the build.
 
-### Embedding selected helpers with private state
-
-Use `-HelpersOnly` when a script module needs a few commands from another
-module and those commands maintain private caches. The source must be
-available during the build. Its entire module directory stays out of the
-artifact. Without this switch, `EmbeddedModule` still bundles the full module.
+### Automatic script state for approved helpers
 
 ```powershell
-New-ConfigurationModule -Type EmbeddedModule -HelpersOnly -Name 'SharedHelpers' -RequiredVersion '1.0.0'
+New-ConfigurationModule -Type ApprovedModule -Name 'SharedHelpers' -RequiredVersion '1.0.0'
 New-ConfigurationBuild -Enable -MergeModuleOnBuild -MergeFunctionsFromApprovedModules
 ```
 
-The same dependency can be declared as a JSON segment.
+PowerForge follows the selected functions and aliases and isolates their
+`$script:` variables by source module. Helpers from the same source share
+state across calls. Two sources and the consuming module can each use
+`$script:Cache` independently. The build reports the selected helpers,
+aliases and isolated variable count for each approved module.
 
-```json
-{
-  "Type": "EmbeddedModule",
-  "Configuration": {
-    "ModuleName": "SharedHelpers",
-    "RequiredVersion": "1.0.0",
-    "HelpersOnly": true
-  }
-}
-```
+A referenced lookup table can use a single literal script assignment in
+the source module. A cache can initialize inside a selected helper and
+populate at runtime. PowerForge never serializes live cache contents.
+Keep secrets out of source literals. A read without an identifiable
+initializer, executable module-level setup for the selected variable or
+an unsafe dynamic scope access can prevent merging.
 
-The build follows called functions and aliases, including private helpers.
-Each source gets separate script variable names in the merged module.
-Helpers from one source share their state across calls. PowerForge can copy
-a literal initializer from the source script or preserve assignments made
-by selected functions at runtime. It never serializes live cache contents.
-The build log reports selected helpers, aliases and isolated variables per source.
+### Explicit shared literals and callbacks
 
-Use explicit `$script:` references for shared state. A read with no identifiable
-initializer, executable module-level setup for that variable or a dynamic
-scope access can prevent merging. Keep a runtime dependency when a helper
-needs the original module context. A single module cannot be declared as
-both a helper source and a runtime dependency.
-
-### Including literal data with approved helpers
-
-When a helper reads a script-scoped lookup table, list the specific donor and
-variable in the module build. For example, a report builder can use these options.
+Existing `-ApprovedModuleVariable` declarations opt into a shared, immutable
+binding with the original name. Use them only when the consumer needs to
+share a specific table. Automatic isolation needs no variable list.
 
 ```powershell
 New-ConfigurationModuleSkip -ApprovedModuleVariable 'SharedColors:Palette' -ExternalCommandCallback 'New-Report:Content'
@@ -109,7 +91,7 @@ PowerForge includes the initializer only when a merged helper reads
 single literal assignment. It reuses an equivalent table in the consumer.
 Conflicting definitions, computed initializers and direct writes stop the
 merge. Only select immutable public data suitable for distribution. Keep
-credentials, mutable caches and runtime initialization in their own module.
+credentials out of shared data. Use automatic isolation for lazy caches.
 
 Declare a callback only after checking that its target is independent of
 the approved donor. Each declaration applies to a specific consumer function

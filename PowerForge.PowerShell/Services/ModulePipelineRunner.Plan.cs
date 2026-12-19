@@ -615,9 +615,6 @@ public sealed partial class ModulePipelineRunner
             deleteGeneratedStagingAfterRun: deleteAfter,
             embeddedModules: embeddedModules);
         plan.ReleaseCheckpoint = spec.ReleaseCheckpoint;
-        if (!refreshPsd1Only && inputs.HelperModules.Length > 0 && (!mergeModule || !mergeMissing))
-            throw new InvalidOperationException("HelpersOnly requires MergeModuleOnBuild and MergeFunctionsFromApprovedModules.");
-        plan.HelperModules = inputs.HelperModules;
         plan.ApprovedModuleResolutions = approvedModuleResolutions;
         plan.DependencySourceResolutions = dependencySourceResolutions;
         plan.Changelog = ResolveCoordinatedChangelog(plan);

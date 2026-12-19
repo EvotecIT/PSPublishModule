@@ -102,7 +102,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 data: data);
             report = PreserveNonFunctionRuntimeSurfaces(report, approved, approvedSources);
             if (report.AnalysisComplete)
-                report.HelperSummaries = data.DescribeHelpers(report.Summary);
+                report.HelperSummaries = data.DescribeHelpers(report.Summary, approved);
             return report;
         }
         finally
@@ -157,7 +157,7 @@ public sealed partial class MissingFunctionsAnalyzer
             var info = ResolveInvocation(name, preferredApprovedModuleSource);
             // A consumer's own command wins over an optional helper with the same name.
             // Calls made inside helpers still resolve against their original module.
-            if (isRootAnalysis && data?.Helpers.Contains(info.Source) == true && !info.IsAlias &&
+            if (isRootAnalysis && approvedModules.Contains(info.Source) && !info.IsAlias &&
                 GetModuleQualifier(name) is null && parsed.FunctionNames.Contains(name, StringComparer.OrdinalIgnoreCase))
                 continue;
             if (string.Equals(info.Source, "Microsoft.PowerShell.Core", StringComparison.OrdinalIgnoreCase))

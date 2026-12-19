@@ -111,7 +111,7 @@ internal sealed partial class ModuleDependencyResolver
                         requiredVersion: cfg.RequiredVersion,
                         guid: cfg.Guid,
                         versionSource: cfg.VersionSource);
-                    if (moduleSeg.Kind == ModuleDependencyKind.EmbeddedModule && !cfg.HelpersOnly)
+                    if (moduleSeg.Kind == ModuleDependencyKind.EmbeddedModule)
                     {
                         AddOrReplaceRequiredModuleDraft(embeddedModulesDraft, embeddedIndex, draft);
                     }
@@ -119,7 +119,7 @@ internal sealed partial class ModuleDependencyResolver
                     {
                         AddOrReplaceRequiredModuleDraft(externalModulesDraft, externalIndex, draft);
                     }
-                    else if (moduleSeg.Kind == ModuleDependencyKind.ApprovedModule || cfg.HelpersOnly)
+                    else if (moduleSeg.Kind == ModuleDependencyKind.ApprovedModule)
                     {
                         AddOrReplaceRequiredModuleDraft(approvedModulesDraft, approvedIndex, draft);
                     }

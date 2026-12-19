@@ -11,31 +11,32 @@ public sealed partial class MissingFunctionsAnalyzer
 {
     private sealed partial class DonorData
     {
-        internal HashSet<string> Helpers { get; } = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _owners = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ScriptBlockAst> _scripts = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _writes = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, HashSet<string>> _references = new(StringComparer.OrdinalIgnoreCase);
         private HashSet<string>? _consumerNames;
 
-        internal string[] DescribeHelpers(MissingFunctionCommand[] commands) =>
-            Helpers.OrderBy(source => source, StringComparer.OrdinalIgnoreCase).Select(source =>
+        internal string[] DescribeHelpers(MissingFunctionCommand[] commands, IEnumerable<string> approved) =>
+            approved.OrderBy(source => source, StringComparer.OrdinalIgnoreCase).Select(source =>
             {
                 var selected = commands.Where(c => c.Source.Equals(source, StringComparison.OrdinalIgnoreCase)).ToArray();
                 var count = selected.Select(GetInlineFunctionName).Distinct(StringComparer.OrdinalIgnoreCase).Count();
                 var aliases = selected.Count(c => c.IsAlias);
                 var variables = StateVariables(source).Count;
-                return $"Embedding {source}: {count} helper(s), {aliases} alias(es), {variables} isolated script variable(s).";
+                return $"ApprovedModule {source}: {count} helper(s), {aliases} alias(es), {variables} isolated script variable(s).";
             }).ToArray();
 
         internal void IndexHelpers(IEnumerable<MissingFunctionCommand> functions)
         {
-            foreach (var function in functions.Where(f => Helpers.Contains(f.Source)))
+            foreach (var function in functions)
             {
                 _owners[GetInlineFunctionName(function)] = function.Source;
                 foreach (var variable in ScriptVariables(function.ScriptBlock!.Ast))
                 {
                     var name = PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(variable.VariablePath.UserPath);
+                    // Explicit literal declarations retain the existing shared binding and conflict checks.
+                    if (Allowed.Contains(function.Source + ":" + name)) continue;
                     if (!_references.TryGetValue(function.Source, out var names))
                         _references.Add(function.Source, names = new HashSet<string>(StringComparer.OrdinalIgnoreCase));
                     names.Add(name);
@@ -81,6 +82,14 @@ public sealed partial class MissingFunctionsAnalyzer
                         (IsScriptName(v, name) || v.VariablePath.UserPath.Equals(name, StringComparison.OrdinalIgnoreCase)) ||
                         node is CommandAst command && WritesVariable(command, name), true) == null)
                     continue;
+                // An argument completer stored in a separate variable can read the
+                // same immutable table. It is not part of the selected helpers.
+                if (statement is AssignmentStatementAst { Operator: TokenKind.Equals,
+                        Left: VariableExpressionAst other, Right: CommandExpressionAst { Expression: ScriptBlockExpressionAst } } &&
+                    !IsScriptName(other, name) && !other.VariablePath.UserPath.Equals(name, StringComparison.OrdinalIgnoreCase) &&
+                    statement.Find(node => node is CommandAst command && WritesVariable(command, name), true) is null &&
+                    TryReadLiteral(script, name, out _))
+                    continue;
                 if (initializer.Length != 0 || statement is not AssignmentStatementAst assignment ||
                     assignment.Left is not VariableExpressionAst left || !IsScriptName(left, name) ||
                     assignment.Operator != TokenKind.Equals || assignment.Right.Find(node => !IsLiteralNode(node), true) != null)
@@ -109,6 +118,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 foreach (var variable in ScriptVariables(function).OrderByDescending(v => v.Extent.StartOffset))
                 {
                     var name = PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(variable.VariablePath.UserPath);
+                    if (Allowed.Contains(source + ":" + name)) continue;
                     var key = StateName(source, name);
                     if (!_data.ContainsKey(key))
                         throw new InvalidDataException($"Unresolved script variable '{name}' in '{source}\\{function.Name}'.");
