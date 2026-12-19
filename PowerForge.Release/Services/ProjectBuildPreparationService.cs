@@ -36,6 +36,7 @@ internal sealed class ProjectBuildPreparationService
         SigningRecoverySettings.ValidateParallelism(config.SignParallelism);
         if (config.VersionLookupParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(config.VersionLookupParallelism));
         if (config.PackageValidationParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(config.PackageValidationParallelism));
+        if (config.ToolPublishParallelism is < 1 or > 8) throw new System.ArgumentOutOfRangeException(nameof(config.ToolPublishParallelism));
         if (config.PublishParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(config.PublishParallelism));
         var actions = ResolveActions(config, requestedActions);
         var stageNuget = requestedActions.StageNuget ?? config.StageNuget ?? false;
@@ -134,6 +135,7 @@ internal sealed class ProjectBuildPreparationService
             SignParallelism = config.SignParallelism,
             VersionLookupParallelism = config.VersionLookupParallelism,
             PackageValidationParallelism = config.PackageValidationParallelism,
+            ToolPublishParallelism = config.ToolPublishParallelism,
             GraphRestore = config.GraphRestore,
             PublishParallelism = config.PublishParallelism,
             SigningCheckpointDirectory = config.SigningCheckpointDirectory,

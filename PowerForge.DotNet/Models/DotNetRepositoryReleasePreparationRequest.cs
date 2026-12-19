@@ -41,6 +41,9 @@ internal sealed class DotNetRepositoryReleasePreparationRequest
     /// <summary>Maximum concurrent project payload checks after MSBuild batch packing (1-32, default up to 8).</summary>
     public int? PackageValidationParallelism { get; set; }
 
+    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).</summary>
+    public int? ToolPublishParallelism { get; set; }
+
     /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>
     public bool? GraphRestore { get; set; }
 

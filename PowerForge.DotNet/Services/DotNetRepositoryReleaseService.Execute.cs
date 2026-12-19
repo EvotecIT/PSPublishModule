@@ -47,6 +47,7 @@ public sealed partial class DotNetRepositoryReleaseService
             SigningRecoverySettings.ValidateParallelism(spec.SignParallelism);
             if (spec.VersionLookupParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(spec.VersionLookupParallelism));
             if (spec.PackageValidationParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(spec.PackageValidationParallelism));
+            if (spec.ToolPublishParallelism is < 1 or > 8) throw new System.ArgumentOutOfRangeException(nameof(spec.ToolPublishParallelism));
             if (spec.PublishParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(spec.PublishParallelism));
             spec.HasPendingVersionBindingChanges = false;
             if (string.IsNullOrWhiteSpace(spec.RootPath))

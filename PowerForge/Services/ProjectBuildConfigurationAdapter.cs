@@ -31,6 +31,7 @@ internal static class ProjectBuildConfigurationAdapter
         target.SignParallelism = reference.SignParallelism ?? target.SignParallelism;
         target.VersionLookupParallelism = reference.VersionLookupParallelism ?? target.VersionLookupParallelism;
         target.PackageValidationParallelism = reference.PackageValidationParallelism ?? target.PackageValidationParallelism;
+        target.ToolPublishParallelism = reference.ToolPublishParallelism ?? target.ToolPublishParallelism;
         target.GraphRestore = reference.GraphRestore ?? target.GraphRestore;
         target.PublishParallelism = reference.PublishParallelism ?? target.PublishParallelism;
         if (!string.IsNullOrWhiteSpace(reference.TimestampFallbackUrl)) target.TimestampFallbackUrl = reference.TimestampFallbackUrl;

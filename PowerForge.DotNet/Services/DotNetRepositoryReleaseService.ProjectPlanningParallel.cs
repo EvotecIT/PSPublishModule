@@ -19,14 +19,15 @@ public sealed partial class DotNetRepositoryReleaseService
         Func<int, ILogger, T> resolver,
         Action<int, T, int> itemCompleted,
         CancellationToken cancellationToken,
-        int? maxDegree = null)
+        int? maxDegree = null,
+        string unit = "project(s)")
     {
         if (itemCount == 0) return Array.Empty<T>();
         var results = new T[itemCount];
         var watch = Stopwatch.StartNew();
         var finished = 0;
         var reporting = 1;
-        logger.Info($"{label} for {itemCount} project(s)...");
+        logger.Info($"{label} for {itemCount} {unit}...");
         using var progressTimer = new Timer(
             _ =>
             {

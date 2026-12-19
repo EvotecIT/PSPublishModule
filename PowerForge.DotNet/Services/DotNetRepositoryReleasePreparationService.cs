@@ -11,6 +11,7 @@ internal sealed class DotNetRepositoryReleasePreparationService
         SigningRecoverySettings.ValidateParallelism(request.SignParallelism);
         if (request.VersionLookupParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(request.VersionLookupParallelism));
         if (request.PackageValidationParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(request.PackageValidationParallelism));
+        if (request.ToolPublishParallelism is < 1 or > 8) throw new System.ArgumentOutOfRangeException(nameof(request.ToolPublishParallelism));
         if (request.PublishParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(request.PublishParallelism));
         if (string.IsNullOrWhiteSpace(request.CurrentPath))
             throw new ArgumentException("Current path is required.", nameof(request));
@@ -67,6 +68,7 @@ internal sealed class DotNetRepositoryReleasePreparationService
                 SignParallelism = request.SignParallelism,
                 VersionLookupParallelism = request.VersionLookupParallelism,
                 PackageValidationParallelism = request.PackageValidationParallelism,
+                ToolPublishParallelism = request.ToolPublishParallelism,
                 GraphRestore = request.GraphRestore,
                 PublishParallelism = request.PublishParallelism,
                 SigningCheckpointDirectory = request.SigningCheckpointDirectory,

@@ -14,6 +14,15 @@ public sealed class DotNetRepositoryReleasePreparationServiceTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new DotNetRepositoryReleasePreparationService().Prepare(request));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9)]
+    public void RejectsInvalidToolPublishLimits(int limit)
+    {
+        var request = new DotNetRepositoryReleasePreparationRequest { CurrentPath = AppContext.BaseDirectory, ToolPublishParallelism = limit };
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DotNetRepositoryReleasePreparationService().Prepare(request));
+    }
+
     [Fact]
     public void Prepare_resolves_root_credentials_and_spec()
     {
@@ -44,6 +53,7 @@ public sealed class DotNetRepositoryReleasePreparationServiceTests
                 SignParallelism = 1,
                 VersionLookupParallelism = 6,
                 PackageValidationParallelism = 5,
+                ToolPublishParallelism = 5,
                 GraphRestore = true,
                 PublishParallelism = 3,
                 SigningCheckpointDirectory = @"D:\retry",
@@ -73,6 +83,7 @@ public sealed class DotNetRepositoryReleasePreparationServiceTests
             Assert.Equal(1, context.Spec.SignParallelism);
             Assert.Equal(6, context.Spec.VersionLookupParallelism);
             Assert.Equal(5, context.Spec.PackageValidationParallelism);
+            Assert.Equal(5, context.Spec.ToolPublishParallelism);
             Assert.True(context.Spec.GraphRestore);
             Assert.Equal(3, context.Spec.PublishParallelism);
             Assert.Equal(@"D:\retry", context.Spec.SigningCheckpointDirectory);
