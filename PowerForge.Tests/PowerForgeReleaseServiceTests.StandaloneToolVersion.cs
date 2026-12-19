@@ -167,7 +167,7 @@ public sealed partial class PowerForgeReleaseServiceTests
     [InlineData(true, @"full\PowerForge.Cli.dll", false, false, null)]
     [InlineData(true, "full/PowerForge.Cli.dll", true, false, null)]
     [InlineData(true, "full/PowerForge.Cli.dll", false, true, null)]
-    public void Execute_StagesOnlyValidPowerForgeArchives(
+    public async Task Execute_StagesOnlyValidPowerForgeArchives(
         bool includeNativeArchive, string? implementationEntry, bool publishToolGitHub, bool moduleOwnsPackages,
         string? mismatchedIdentity)
     {
@@ -177,6 +177,21 @@ public sealed partial class PowerForgeReleaseServiceTests
         var root = CreateSandbox();
         try
         {
+            // A revision mismatch must reach the archive validator after source verification.
+            var source = root;
+            string? commit = null;
+            if (mismatchedIdentity == "revision")
+            {
+                source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
+                var git = GitClient.CreateIsolatedPathClient();
+                Assert.True((await git.RunRawAsync(source, ["init", "--quiet"])).Succeeded);
+                Assert.True((await git.RunRawAsync(source,
+                    ["-c", "user.name=Release test", "-c", "user.email=release@example.test",
+                     "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + (OperatingSystem.IsWindows() ? "NUL" : "/dev/null"),
+                     "commit", "--allow-empty", "--quiet", "-m", "source"])).Succeeded);
+                commit = ReleaseSourceCommit.Capture(source);
+                Assert.True(GitObjectId.IsFull(commit));
+            }
             var repositoryRoot = PowerForgeCliTestHost.FindRepositoryRoot();
             var cliProject = System.Xml.Linq.XDocument.Load(Path.Combine(repositoryRoot, "PowerForge.Cli", "PowerForge.Cli.csproj"));
             var cliVersion = Version.Parse(cliProject.Descendants("VersionPrefix").Single().Value);
@@ -220,7 +235,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 executePackages: (_, _, _) => throw new InvalidOperationException("Packages must not run."),
                 planTools: (_, _, request) => new PowerForgeToolReleasePlan
                 {
-                    ProjectRoot = root,
+                    ProjectRoot = source,
                     Configuration = "Release",
                     Targets =
                     [
@@ -281,7 +296,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                     Owner = "EvotecIT",
                     Repository = "PSPublishModule",
                     TagTemplate = "v{Version}",
-                    Commitish = mismatchedIdentity == "revision" ? new string('0', 40) : null
+                    Commitish = commit
                 }
             };
             var request = new PowerForgeReleaseRequest
@@ -384,6 +399,10 @@ public sealed partial class PowerForgeReleaseServiceTests
         }
         finally
         {
+            var objects = Path.Combine(root, "source", ".git", "objects");
+            if (Directory.Exists(objects))
+                foreach (var file in Directory.EnumerateFiles(objects, "*", SearchOption.AllDirectories))
+                    File.SetAttributes(file, File.GetAttributes(file) & ~FileAttributes.ReadOnly);
             TryDelete(root);
         }
     }

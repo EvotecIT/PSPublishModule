@@ -86,13 +86,17 @@ public static class DotNetAssemblySigningCallbackFactory
         if (logger is null)
             throw new ArgumentNullException(nameof(logger));
 
-        var signingService = new AuthenticodeSigningService(logger);
+        var releaseSigner = new Lazy<AuthenticodeSigningService>(() => new AuthenticodeSigningService(logger,
+            Environment.GetEnvironmentVariable("POWERFORGE_SIGNING_CHECKPOINT")));
         return req =>
         {
             if (req is null)
                 throw new ArgumentNullException(nameof(req));
 
+            var signingService = releaseSigner.Value;
+            var lookupTimer = System.Diagnostics.Stopwatch.StartNew();
             var lookup = signingService.SelectCertificateFromStore(req.LocalStore, req.CertificateThumbprint);
+            logger.Verbose($"Signing certificate lookup took {lookupTimer.Elapsed:c}.");
             if (lookup.Certificate is null)
                 throw new InvalidOperationException($"Certificate '{req.CertificateThumbprint}' not found in {req.LocalStore}\\My store.");
 

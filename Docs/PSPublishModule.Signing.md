@@ -2,6 +2,53 @@
 
 Use an approved list when build machines have different signing certificates or when certificates overlap during renewal. Configure the policy in the shared build configuration; individual build scripts do not need certificate-store enumeration or interactive selection.
 
+## Repeated Windows binaries
+
+A .NET release can copy the same assembly into many project outputs. A single
+release signing callback indexes DLLs and executables by the SHA-256 of their
+complete input bytes, extension, certificate, digest, chain, timestamp servers
+and overwrite policy. The Windows module signer also reuses
+identical unsigned binaries within its own selection. Each invocation applies
+its existing dependency and signature checks before considering reuse.
+
+The index holds file paths and digests. A copy must match the verified bytes
+and pass a fresh Authenticode check before replacement. Reuse never unlocks a
+hardware key. Look for the signed and reused counts in the build output.
+Signing time includes the provider's timestamp request. The additional
+timestamp recovery and verification timings report cumulative worker time.
+
+### Continue after an interruption
+
+To keep verified .NET assembly results across runs, set
+`POWERFORGE_SIGNING_CHECKPOINT` to an absolute, private local directory on
+Windows outside the repository and all package inputs. Use a separate directory
+for each release. Without this setting the index lasts for the callback only.
+
+```powershell
+$env:POWERFORGE_SIGNING_CHECKPOINT = Join-Path $env:LOCALAPPDATA 'PowerForge\Retry\MyLibrary-1.2.3'
+```
+
+Retry the same build as the same Windows user on the same machine. The directory
+contains signed binaries and Windows user-protected receipts binding their
+hashes to signing inputs. A corrupt receipt or payload stops recovery. Set
+a new directory for a fresh attempt. Remove the environment variable and the
+dedicated retry directory after verifying the release.
+
+This cache covers individual Windows assembly signatures. Existing package
+checkpoints and registry readback still control release recovery. Each NuGet
+package keeps its own signature. Scripts, OpenAuthenticode, and separately
+hosted module builds do not share the assembly cache.
+
+### Recover a missing timestamp
+
+When Windows returns a valid signature from the selected certificate without a
+requested timestamp, PowerForge can run the Windows SDK x64 SignTool timestamp
+command once against the original server. Set `POWERFORGE_TIMESTAMP_FALLBACK`
+to an approved HTTPS timestamp URL for one additional attempt. The signer
+validates the resulting signature and timestamp. Install the SDK on signing
+hosts that require this recovery. A denied or failed private-key operation
+stops signing.
+
 ## Signing concurrency
 
 Module, Authenticode and NuGet batches sign one item at a time by default.

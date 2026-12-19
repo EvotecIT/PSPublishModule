@@ -14,6 +14,30 @@ namespace PowerForge.Tests;
 public sealed class AuthenticodeParallelSigningTests
 {
     [Fact]
+    public void SignFiles_ParallelPrecheckAndSerialSigningReuseVerifiedBinaryOutputs()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var fixture = new SigningModuleFixture(failFile: null);
+        var files = fixture.CreateFiles(Enumerable.Range(0, 40).Select(i => $"File{i}.dll").ToArray());
+        var result = fixture.Sign(files, parallelism: 1);
+        Assert.False(result.HadErrors, result.Errors);
+        Assert.Single(fixture.ReadCalls());
+        Assert.Equal(files, result.Signatures.Select(s => s.Properties["Path"].Value.ToString()));
+        Assert.All(files, file => Assert.Equal("# fixture-signed", File.ReadAllText(file)));
+    }
+
+    [Fact]
+    public void SignProofFile_AlwaysUsesTheKeyForIdenticalBinaries()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var fixture = new SigningModuleFixture(failFile: null);
+        var files = fixture.CreateFiles("First.dll", "Second.dll");
+        var result = fixture.Sign(files, parallelism: 1, proof: true);
+        Assert.False(result.HadErrors, result.Errors);
+        Assert.Equal(2, fixture.ReadCalls().Count);
+    }
+
+    [Fact]
     public void SignFiles_UsesExtendedLiteralPathsForLongWindowsFiles()
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -99,7 +123,12 @@ public sealed class AuthenticodeParallelSigningTests
                         if ($file.Length -ge 260 -and -not $file.StartsWith('\\?\')) {
                             throw 'Long files must use an extended Windows path.'
                         }
-                        [pscustomobject]@{ Path = $file; Status = 'NotSigned' }
+                        if ($file.EndsWith('.dll') -and [IO.File]::ReadAllText($file).EndsWith('-signed')) {
+                            $signer = [Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificate([Convert]::FromBase64String('{{Convert.ToBase64String(_certificate.RawData)}}'))
+                            [pscustomobject]@{Path=$file; Status='Valid'; SignerCertificate=$signer; TimeStamperCertificate=$signer}
+                        } else {
+                            [pscustomobject]@{ Path = $file; Status = 'NotSigned' }
+                        }
                     }
                 }
                 function Set-AuthenticodeSignature {
@@ -110,7 +139,8 @@ public sealed class AuthenticodeParallelSigningTests
                     if ($name -eq '{{failFile}}') { throw "Signing denied for $name" }
                     [Threading.Thread]::Sleep(300)
                     [IO.File]::WriteAllText($log + '.end', [DateTime]::UtcNow.Ticks.ToString())
-                    [pscustomobject]@{ Path = $FilePath; Status = 'Valid' }
+                    if ($FilePath.EndsWith('.dll')) { [IO.File]::AppendAllText($FilePath, '-signed') }
+                    [pscustomobject]@{ Path = $FilePath; Status = 'Valid'; SignerCertificate=$Certificate; TimeStamperCertificate=$Certificate }
                 }
                 Export-ModuleMember -Function Get-AuthenticodeSignature, Set-AuthenticodeSignature
                 """);
@@ -127,7 +157,7 @@ public sealed class AuthenticodeParallelSigningTests
                 return path;
             }).ToArray();
 
-        internal (bool HadErrors, string Errors, IReadOnlyList<PSObject> Signatures) Sign(string[] files, int parallelism)
+        internal (bool HadErrors, string Errors, IReadOnlyList<PSObject> Signatures) Sign(string[] files, int parallelism, bool proof = false)
         {
             var state = InitialSessionState.CreateDefault();
             // In-memory session policy only, so the unsigned fixture module loads in the test host.
@@ -145,7 +175,9 @@ public sealed class AuthenticodeParallelSigningTests
             });
             using var ps = PowerShell.Create();
             ps.Runspace = runspace;
-            ps.AddScript("$Service.SignFiles($Request)");
+            ps.AddScript(proof
+                ? "foreach ($file in $Request.FilePaths) { $Service.SignProofFile($Request.Certificate, $file, $Request.TimeStampServer) }"
+                : "$Service.SignFiles($Request)");
             var result = ps.Invoke();
             return (ps.HadErrors, string.Join(Environment.NewLine, ps.Streams.Error), result.ToArray());
         }

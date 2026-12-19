@@ -20,6 +20,30 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
     }
 
     [Fact]
+    public void Restore_ConcurrentReadbackDoesNotPromotePartialResults()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string version = "1.2.3";
+            var ids = Enumerable.Range(1, 12).Select(i => "Package" + i).ToArray();
+            var paths = ids.Select(id => Path.Combine(directory.FullName, id + ".nupkg")).ToArray();
+            var packages = ids.ToDictionary(id => id, id => CreatePackage(id, version, "published"));
+            var originals = ids.Select(id => CreatePackage(id, version, "original")).ToArray();
+            for (int i = 0; i < ids.Length; i++) File.WriteAllBytes(paths[i], originals[i]);
+            packages[ids.Last()] = CreatePackage("Wrong", version, "published");
+            var handler = new NuGetRecoveryHandler(packages);
+            var service = new PublishedNuGetAssetRecoveryService(new NullLogger(), new NuGetV3PackageDownloader(handler));
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                service.Restore("https://packages.example/v3/index.json", version, paths, CancellationToken.None));
+            Assert.Contains("Wrong", error.Message);
+            Assert.Equal(paths.Length, directory.GetFiles().Length);
+            for (int i = 0; i < paths.Length; i++) Assert.Equal(originals[i], File.ReadAllBytes(paths[i]));
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Fact]
     public void Restore_AppliesConfiguredPackageDownloadTimeout()
     {
         var root = Directory.CreateTempSubdirectory();
@@ -882,7 +906,7 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             CancellationToken cancellationToken)
         {
             var uri = request.RequestUri?.AbsoluteUri ?? string.Empty;
-            RequestUris.Add(uri);
+            lock (RequestUris) RequestUris.Add(uri);
             if (uri.EndsWith("/v3/index.json", StringComparison.Ordinal))
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

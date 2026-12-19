@@ -427,7 +427,21 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
         if (replaceExistingAssets)
             ValidateExistingAssetNamesAuthorized(replaceableAssets.Keys, authorizedAssetNames);
 
-        for (var index = 0; index < assets.Length; index++)
+        // Replacement and reconciliation mutate existing remote state and remain ordered.
+        int workers = replaceExistingAssets || reusedExistingRelease || assets.Length < 4 ? 1 : 3;
+        if (workers > 1 && progress != null) progress = new SerializedProgress(progress);
+        var completed = new string?[assets.Length];
+        try
+        {
+            ReleaseBatch.Run(assets.Length, workers, cancellationToken, UploadOne);
+        }
+        finally
+        {
+            foreach (var name in completed)
+                if (name != null) uploadedAssets.Add(name);
+        }
+
+        void UploadOne(int index)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var assetPath = assets[index];
@@ -592,7 +606,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                             GitHubReleaseAssetProgressState.Skipped,
                             totalBytes: assetSize,
                             detail: "Already exists");
-                        continue;
+                        return;
                     }
 
                     if (replaceExistingAssets &&
@@ -638,10 +652,10 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                 fileName,
                 uploadedAssetId,
                 cancellationToken);
-            verifiedAssetIds.Add(fileName, uploadedAssetId);
+            lock (verifiedAssetIds) verifiedAssetIds.Add(fileName, uploadedAssetId);
 
             assetWatch.Stop();
-            uploadedAssets.Add(fileName);
+            completed[index] = fileName;
             ReportAssetProgress(
                 progress,
                 assetPath,
@@ -673,6 +687,15 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
         }
 
         return skippedAssets;
+    }
+
+    private sealed class SerializedProgress(IGitHubReleaseProgressReporter reporter) : IGitHubReleaseProgressReporter
+    {
+        private readonly object gate = new();
+        public void Report(GitHubReleaseAssetProgress update)
+        {
+            lock (gate) reporter.Report(update);
+        }
     }
 
     private static HttpClient CreateSharedClient()

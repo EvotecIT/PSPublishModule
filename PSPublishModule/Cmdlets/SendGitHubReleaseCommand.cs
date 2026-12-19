@@ -186,6 +186,7 @@ public sealed class SendGitHubReleaseCommand : AsyncPSCmdlet
         private static readonly TimeSpan MinimumInterval = TimeSpan.FromMilliseconds(250);
         private readonly AsyncPSCmdlet _cmdlet;
         private readonly object _gate = new();
+        private readonly GitHubAssetCompletion _completion = new();
         private DateTime _lastUpdate = DateTime.MinValue;
 
         internal CmdletAssetProgress(AsyncPSCmdlet cmdlet) => _cmdlet = cmdlet;
@@ -208,21 +209,9 @@ public sealed class SendGitHubReleaseCommand : AsyncPSCmdlet
                 _lastUpdate = now;
                 var status = $"Asset {progress.Position}/{progress.TotalAssets}: {progress.FileName} ({Describe(progress)})";
                 var record = new ProgressRecord(ActivityId, "Uploading GitHub release assets", status);
-                if (progress.TotalAssets > 0)
-                {
-                    var done = progress.State is GitHubReleaseAssetProgressState.Uploaded
-                        or GitHubReleaseAssetProgressState.Skipped
-                        or GitHubReleaseAssetProgressState.Failed
-                        ? 1d
-                        : progress.TotalBytes > 0 ? (double)progress.BytesTransferred / progress.TotalBytes : 0d;
-                    record.PercentComplete = (int)Math.Min(100, Math.Max(0, (progress.Position - 1 + done) * 100 / progress.TotalAssets));
-                }
-
-                if (progress.Position >= progress.TotalAssets &&
-                    progress.State is not GitHubReleaseAssetProgressState.Uploading and not GitHubReleaseAssetProgressState.Replacing)
-                {
-                    record.RecordType = ProgressRecordType.Completed;
-                }
+                if (_completion.Complete) return;
+                record.PercentComplete = _completion.Update(progress);
+                if (_completion.Complete) record.RecordType = ProgressRecordType.Completed;
 
                 try { _cmdlet.WriteProgress(record); } catch (Exception ex) when (ex is not PipelineStoppedException) { }
             }

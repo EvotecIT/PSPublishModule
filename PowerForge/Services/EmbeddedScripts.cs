@@ -37,7 +37,11 @@ internal static class EmbeddedScripts
         }
 
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
+        var script = reader.ReadToEnd();
+        return relativePath == "Scripts/Signing/Sign-Module.ps1"
+            ? script.Replace("# INCLUDE_TIMESTAMP_RECOVERY", Load("Scripts/Signing/Repair-Timestamp.ps1"))
+                .Replace("# INCLUDE_BINARY_REUSE", Load("Scripts/Signing/Sign-OrReuseBinary.ps1"))
+            : script;
     }
 }
 

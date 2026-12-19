@@ -120,9 +120,9 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         var rewrites = new List<RecoveryFileRewrite>(plans.Count * 2);
         try
         {
-            foreach (var plan in plans)
+            ReleaseBatch.Run(plans.Count, 4, cancellationToken, index =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                var plan = plans[index];
                 DownloadPublishedPackage(
                     serviceIndexUrl,
                     plan.Identity.Id,
@@ -140,9 +140,9 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
                     throw new InvalidOperationException(
                         $"Published NuGet recovery returned package '{publishedIdentity.Id}', expected '{plan.Identity.Id}'.");
                 }
-
+            });
+            foreach (var plan in plans)
                 rewrites.Add(new RecoveryFileRewrite(plan.PackagePath, plan.PublishedPackagePath));
-            }
 
             var publishedPackagePaths = plans
                 .Select(static plan => plan.PublishedPackagePath)

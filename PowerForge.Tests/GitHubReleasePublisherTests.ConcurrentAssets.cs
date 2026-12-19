@@ -5,6 +5,96 @@ namespace PowerForge.Tests;
 
 public sealed partial class GitHubReleasePublisherTests
 {
+    [Fact]
+    public void LastPositionFinishingFirstDoesNotCompleteUploadProgress()
+    {
+        var completion = new GitHubAssetCompletion();
+        int Report(int index, GitHubReleaseAssetProgressState state) => completion.Update(
+            new GitHubReleaseAssetProgress { Position = index, State = state, TotalAssets = 2,
+                TotalBytes = 10, BytesTransferred = 5 });
+        Assert.Equal(50, Report(2, GitHubReleaseAssetProgressState.Uploaded));
+        Assert.False(completion.Complete);
+        Assert.Equal(75, Report(1, GitHubReleaseAssetProgressState.Uploading));
+        Assert.Equal(75, Report(1, GitHubReleaseAssetProgressState.Uploading));
+        Assert.Equal(100, Report(1, GitHubReleaseAssetProgressState.Skipped));
+        Assert.True(completion.Complete);
+    }
+
+    [Fact]
+    public async Task FreshUploadsOverlapAndReturnInPlanOrderAfterFinalInventory()
+    {
+        var url = $"http://127.0.0.1:{GetAvailablePort()}/";
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(url);
+        listener.Start();
+        var directory = Directory.CreateTempSubdirectory();
+        var files = Enumerable.Range(1, 6).Select(i => Path.Combine(directory.FullName, $"{i}.zip")).ToArray();
+        foreach (var file in files) File.WriteAllText(file, Path.GetFileName(file));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var uploaded = new Dictionary<string, object>();
+        var pending = new List<(HttpListenerContext Context, string Name)>();
+        static async Task Respond(HttpListenerContext context, object value, int status)
+        {
+            var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(value);
+            context.Response.StatusCode = status;
+            context.Response.ContentType = "application/json";
+            context.Response.ContentLength64 = bytes.Length;
+            await context.Response.OutputStream.WriteAsync(bytes);
+            context.Response.Close();
+        }
+        var server = Task.Run(async () =>
+        {
+            try
+            {
+                var create = await listener.GetContextAsync().WaitAsync(timeout.Token);
+                await create.Request.InputStream.CopyToAsync(Stream.Null);
+                await Respond(create, new { id = 42, html_url = url, upload_url = url + "uploads", draft = false }, 201);
+                int reads = 0;
+                while (reads < files.Length + 1)
+                {
+                    var context = await listener.GetContextAsync().WaitAsync(timeout.Token);
+                    if (context.Request.HttpMethod == "GET")
+                    {
+                        reads++;
+                        await Respond(context, uploaded.Values.ToArray(), 200);
+                        continue;
+                    }
+                    var name = context.Request.QueryString["name"]!;
+                    using var reader = new StreamReader(context.Request.InputStream);
+                    Assert.Equal(name, await reader.ReadToEndAsync(timeout.Token));
+                    pending.Add((context, name));
+                    // Hold the first response until another upload arrives.
+                    if (pending.Count == 1 && uploaded.Count == 0) continue;
+                    foreach (var item in pending.AsEnumerable().Reverse())
+                    {
+                        var asset = new { id = 101 + uploaded.Count, name = item.Name };
+                        uploaded.Add(item.Name, asset);
+                        await Respond(item.Context, asset, 201);
+                    }
+                    pending.Clear();
+                }
+            }
+            finally { listener.Stop(); }
+        });
+        try
+        {
+            var result = new GitHubReleasePublisher(new NullLogger()).PublishRelease(new GitHubReleasePublishRequest
+            {
+                Owner = "EvotecIT", Repository = "example", Token = "synthetic-token",
+                ApiBaseUrl = url, TagName = "v1.2.3", AssetFilePaths = files
+            }, cancellationToken: timeout.Token);
+            await server;
+            Assert.True(result.AllAssetUploadsSucceeded);
+            Assert.Equal(files.Select(Path.GetFileName), result.UploadedAssets);
+            Assert.Equal(files.Length, uploaded.Count);
+        }
+        finally
+        {
+            listener.Stop();
+            directory.Delete(true);
+        }
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(true, false, false)]
