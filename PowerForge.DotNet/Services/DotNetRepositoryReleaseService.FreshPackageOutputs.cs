@@ -430,7 +430,8 @@ public sealed partial class DotNetRepositoryReleaseService
         ILogger logger,
         out Dictionary<string, string> properties,
         out TimeSpan duration,
-        out string error)
+        out string error,
+        IReadOnlyDictionary<string, string>? globalProperties = null)
     {
         var exitCode = RunDotnetMsBuildGetProperty(
             project.CsprojPath,
@@ -438,6 +439,7 @@ public sealed partial class DotNetRepositoryReleaseService
             configuration,
             targetFramework,
             runtimeIdentifier,
+            globalProperties,
             propertyNames,
             project.ProjectName,
             logger,

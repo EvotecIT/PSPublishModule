@@ -201,6 +201,19 @@ public sealed class SigningScriptRetryTests
             "not attempted because signing stopped after a failure", StringComparison.Ordinal)));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void ModuleSigning_ReusesOnlyIdenticalUnsignedBinaryTargets(int workers)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var evidence = RunSigningProviderFailureHarness(false, false, signingSucceeds: true, binaries: true, workers: workers);
+        Assert.Empty(evidence.Summary.FailedFiles);
+        Assert.Equal(0, evidence.Summary.Failed);
+        Assert.Equal(12, evidence.Summary.SignedNew);
+        Assert.Equal(2, evidence.SigningCallCount);
+    }
+
     private static (
         ModuleSigningResult Summary,
         int SigningCallCount,
@@ -215,7 +228,7 @@ public sealed class SigningScriptRetryTests
             bool currentUserHasEkuRestriction = true,
             bool signingSucceeds = false,
             FileAttributes? signingTargetAttributes = null,
-            int resultFailuresBeforeSuccess = 0)
+            int resultFailuresBeforeSuccess = 0, bool binaries = false, int workers = 1)
     {
         var rootPath = Directory.CreateDirectory(Path.Combine(
             Path.GetTempPath(),
@@ -228,18 +241,19 @@ public sealed class SigningScriptRetryTests
         try
         {
             var packageFilePaths = Enumerable.Range(1, 12)
-                .Select(index => Path.Combine(rootPath, $"File{index:D2}.ps1"))
+                .Select(index => Path.Combine(rootPath, $"File{index:D2}.{(binaries ? "dll" : "ps1")}"))
                 .ToArray();
             foreach (var path in packageFilePaths)
             {
-                File.WriteAllText(path, "# test");
+                File.WriteAllText(path, binaries && path == packageFilePaths[0] ? "distinct" : "# test");
                 if (signingTargetAttributes.HasValue)
                     File.SetAttributes(path, signingTargetAttributes.Value);
             }
+            if (binaries) new FileInfo(packageFilePaths[^1]).IsReadOnly = true;
             File.WriteAllLines(packageFileListPath, packageFilePaths);
 
             var script = EmbeddedScripts.Load("Scripts/Signing/Sign-Module.ps1");
-            var includeB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("*.ps1"));
+            var includeB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(binaries ? "*.dll" : "*.ps1"));
             var precheckFailurePath = includePrecheckFailure ? packageFilePaths[0] : string.Empty;
             var harness = $$"""
                 $scriptText = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{{Convert.ToBase64String(Encoding.UTF8.GetBytes(script))}}'))
@@ -283,6 +297,9 @@ public sealed class SigningScriptRetryTests
                 function Get-AuthenticodeSignature {
                   [CmdletBinding()]
                   param([Alias('LiteralPath')][string]$FilePath)
+                  if ([IO.File]::ReadAllText($FilePath).EndsWith('-signed')) {
+                    return [pscustomobject]@{ Status = 'Valid'; SignerCertificate = [pscustomobject]@{Thumbprint='0123456789ABCDEF'}; TimeStamperCertificate = 'tsa' }
+                  }
                   $status = if ($FilePath -eq $precheckFailurePath) { 'HashMismatch' } else { 'NotSigned' }
                   [pscustomobject]@{ Status = $status; SignerCertificate = $null }
                 }
@@ -307,6 +324,10 @@ public sealed class SigningScriptRetryTests
                       StatusMessage = 'Access was denied because of a security violation.'
                     }
                   }
+                  if ($signingSucceeds -and $FilePath.EndsWith('.dll')) {
+                    [IO.File]::AppendAllText($FilePath, '-signed')
+                    return [pscustomobject]@{Status='Valid'; SignerCertificate=$Certificate; TimeStamperCertificate='tsa'}
+                  }
                   if ($signingSucceeds) {
                     return [pscustomobject]@{ Status = 'Valid'; StatusMessage = '' }
                   }
@@ -317,6 +338,18 @@ public sealed class SigningScriptRetryTests
                   throw 'hardware provider unavailable'
                 }
                 function Start-Sleep { param([int]$Milliseconds) }
+                if ({{workers}} -gt 1) {
+                    $module = Join-Path $rootPath 'TestSigning.psm1'
+                    @'
+                function Set-AuthenticodeSignature {
+                  [CmdletBinding()]param([string]$LiteralPath,$Certificate,$TimestampServer,$IncludeChain,$HashAlgorithm,[switch]$Force)
+                  [IO.File]::AppendAllText((Join-Path $PSScriptRoot 'signing-calls.txt'),'x')
+                  [IO.File]::AppendAllText($LiteralPath,'-signed')
+                  [pscustomobject]@{Status='Valid';SignerCertificate=$Certificate;TimeStamperCertificate='tsa'}
+                }
+                '@ | Set-Content -LiteralPath $module
+                    Import-Module $module -Force -ErrorAction Stop
+                }
                 & ([scriptblock]::Create($scriptText)) `
                   -RootPath $rootPath `
                   -PackageFileListPath $packageFileListPath `
@@ -326,12 +359,23 @@ public sealed class SigningScriptRetryTests
                   -PfxPath '' `
                   -PfxBase64 '' `
                   -PfxPassword '' `
-                  -OverwriteSigned '0'
+                  -Parallelism '{{workers}}' `
+                  -OverwriteSigned '{{(binaries ? "1" : "0")}}'
                 """;
 
             using var powerShell = System.Management.Automation.PowerShell.Create();
             powerShell.AddScript(harness);
             var output = powerShell.Invoke().Select(item => item.ToString()).ToArray();
+            if (binaries)
+            {
+                var duplicate = new FileInfo(packageFilePaths[^1]);
+                try
+                {
+                    Assert.True(duplicate.IsReadOnly);
+                    Assert.Equal("# test-signed", File.ReadAllText(duplicate.FullName));
+                }
+                finally { duplicate.IsReadOnly = false; }
+            }
 
             var summaryLine = Assert.Single(output, line => line.StartsWith("PFSIGN::SUMMARY::", StringComparison.Ordinal));
             var summaryJson = Encoding.UTF8.GetString(Convert.FromBase64String(summaryLine["PFSIGN::SUMMARY::".Length..]));
@@ -495,6 +539,11 @@ public sealed class SigningScriptRetryTests
                 }
                 $sameSigner = [Convert]::ToBoolean('{{sameSigner}}')
                 $timestamped = [Convert]::ToBoolean('{{timestamped}}')
+                function Get-ChildItem { [pscustomobject]@{FullName='Invoke-TestTimestamp'} }
+                function Invoke-TestTimestamp {
+                  if ($args[0] -ne 'timestamp') { throw 'Unexpected operation' }
+                  $script:timestamped = $true
+                }
                 function Get-Item {
                   [CmdletBinding()]
                   param([string]$LiteralPath)
@@ -536,6 +585,7 @@ public sealed class SigningScriptRetryTests
                   if (${{(targetLength >= 260 ? "true" : "false")}} -and -not $LiteralPath.StartsWith('\\?\')) {
                     throw 'Long files must use an extended Windows path.'
                   }
+                  if ($sameSigner -and !$timestamped -and !$Force) { throw 'Unexpected new signature' }
                   [pscustomobject]@{ Status = 'Valid'; StatusMessage = '' }
                 }
                 & ([scriptblock]::Create($scriptText)) `

@@ -12,23 +12,27 @@ public sealed partial class DotNetRepositoryReleaseService
     // Evaluation logs are buffered per project until it finishes, so the phase reports its own count while it runs.
     internal static TimeSpan PlanningProgressInterval { get; set; } = OperationHeartbeat.DefaultInterval;
 
-    private T[] ResolveProjectPlanningItems<T>(
+    private static T[] ResolveProjectPlanningItems<T>(
+        ILogger logger,
         string label,
         int itemCount,
         Func<int, ILogger, T> resolver,
         Action<int, T, int> itemCompleted,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? maxDegree = null,
+        string unit = "project(s)")
     {
+        if (itemCount == 0) return Array.Empty<T>();
         var results = new T[itemCount];
         var watch = Stopwatch.StartNew();
         var finished = 0;
         var reporting = 1;
-        _logger.Info($"{label} for {itemCount} project(s)...");
+        logger.Info($"{label} for {itemCount} {unit}...");
         using var progressTimer = new Timer(
             _ =>
             {
                 if (Volatile.Read(ref reporting) == 0) return;
-                try { _logger.Info($"{label}: {Volatile.Read(ref finished)}/{itemCount} done ({OperationDisplay.FormatDuration(watch.Elapsed)})"); }
+                try { logger.Info($"{label}: {Volatile.Read(ref finished)}/{itemCount} done ({OperationDisplay.FormatDuration(watch.Elapsed)})"); }
                 catch { /* reporting must never fail planning */ }
             },
             null,
@@ -37,11 +41,11 @@ public sealed partial class DotNetRepositoryReleaseService
         var bufferedLoggers = new BufferedLogger?[itemCount];
         using var completionQueue = new BlockingCollection<int>();
         Exception? workerFailure = null;
-        var captureVerbose = _logger.IsVerbose;
+        var captureVerbose = logger.IsVerbose;
         var options = new ParallelOptions
         {
             CancellationToken = cancellationToken,
-            MaxDegreeOfParallelism = GetProjectPlanningMaxDegree(itemCount)
+            MaxDegreeOfParallelism = maxDegree ?? GetProjectPlanningMaxDegree(itemCount)
         };
 
         var worker = Task.Run(() =>
@@ -69,7 +73,7 @@ public sealed partial class DotNetRepositoryReleaseService
         var completed = 0;
         foreach (var index in completionQueue.GetConsumingEnumerable())
         {
-            ReplayBufferedLogs(bufferedLoggers[index]);
+            ReplayBufferedLogs(logger, bufferedLoggers[index]);
             itemCompleted(index, results[index], ++completed);
             Volatile.Write(ref finished, completed);
         }
@@ -79,7 +83,7 @@ public sealed partial class DotNetRepositoryReleaseService
         if (workerFailure is not null)
             ExceptionDispatchInfo.Capture(workerFailure).Throw();
 
-        _logger.Info($"{label}: {itemCount}/{itemCount} done in {OperationDisplay.FormatDuration(watch.Elapsed)}");
+        logger.Info($"{label}: {itemCount}/{itemCount} done in {OperationDisplay.FormatDuration(watch.Elapsed)}");
         return results;
     }
 

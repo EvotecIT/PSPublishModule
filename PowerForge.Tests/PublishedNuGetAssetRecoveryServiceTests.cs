@@ -20,6 +20,100 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
     }
 
     [Fact]
+    public void Restore_ReportsRegistryAndLocalPhasesForTwoHundredPackages()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string version = "1.2.3";
+            var ids = Enumerable.Range(1, 200).Select(i => "Package" + i).ToArray();
+            var packages = ids.ToDictionary(id => id, id => CreatePackage(id, version, "published-" + id));
+            var paths = ids.Select(id => Path.Combine(directory.FullName, id + ".nupkg")).ToArray();
+            for (int i = 0; i < ids.Length; i++)
+                File.WriteAllBytes(paths[i], CreatePackage(ids[i], version, "rebuilt"));
+
+            var logger = new BufferedLogger();
+            var handler = new NuGetRecoveryHandler(packages);
+            var service = new PublishedNuGetAssetRecoveryService(logger, new NuGetV3PackageDownloader(handler));
+            var restored = service.Restore("https://packages.example/v3/index.json", version, paths, CancellationToken.None);
+
+            Assert.Equal(paths, restored);
+            Assert.Equal(paths.Length, directory.GetFiles().Length);
+            for (int i = 0; i < paths.Length; i++) Assert.Equal(packages[ids[i]], File.ReadAllBytes(paths[i]));
+            var timing = Assert.Single(logger.Entries, entry => entry.Message.StartsWith("NuGet recovery completed for 200 packages")).Message;
+            Assert.Contains("Registry download and validation", timing);
+            Assert.Contains("local archive and replacement", timing);
+            Assert.DoesNotContain("not started", timing);
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Fact]
+    public void InvalidPackageCancelsAnotherPackagesIndexingWaitAndPreservesTheOriginalFailure()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        using var waiting = new ManualResetEventSlim();
+        try
+        {
+            const string version = "1.2.3";
+            var paths = new[] { "Pending", "Broken" }.Select(id =>
+            {
+                var path = Path.Combine(directory.FullName, id + ".nupkg");
+                File.WriteAllBytes(path, CreatePackage(id, version, "rebuilt"));
+                return path;
+            }).ToArray();
+            var handler = new NuGetRecoveryHandler(CreatePackage("Wrong", version, "published"))
+            {
+                BeforePackage = uri =>
+                {
+                    if (uri.Contains("/pending/")) return new HttpResponseMessage(HttpStatusCode.NotFound);
+                    Assert.True(waiting.Wait(TimeSpan.FromSeconds(15)));
+                    return null;
+                }
+            };
+            bool cancelled = false;
+            var service = new PublishedNuGetAssetRecoveryService(new NullLogger(), new NuGetV3PackageDownloader(handler),
+                delay: (_, token) =>
+                {
+                    waiting.Set();
+                    cancelled = token.WaitHandle.WaitOne(TimeSpan.FromSeconds(15));
+                    if (!cancelled) throw new TimeoutException();
+                    token.ThrowIfCancellationRequested();
+                });
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                service.Restore("https://packages.example/v3/index.json", version, paths, CancellationToken.None));
+            Assert.Contains("Wrong", error.Message);
+            Assert.True(cancelled);
+            Assert.Equal(2, directory.GetFiles().Length);
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Fact]
+    public void Restore_ConcurrentReadbackDoesNotPromotePartialResults()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string version = "1.2.3";
+            var ids = Enumerable.Range(1, 12).Select(i => "Package" + i).ToArray();
+            var paths = ids.Select(id => Path.Combine(directory.FullName, id + ".nupkg")).ToArray();
+            var packages = ids.ToDictionary(id => id, id => CreatePackage(id, version, "published"));
+            var originals = ids.Select(id => CreatePackage(id, version, "original")).ToArray();
+            for (int i = 0; i < ids.Length; i++) File.WriteAllBytes(paths[i], originals[i]);
+            packages[ids.Last()] = CreatePackage("Wrong", version, "published");
+            var handler = new NuGetRecoveryHandler(packages);
+            var service = new PublishedNuGetAssetRecoveryService(new NullLogger(), new NuGetV3PackageDownloader(handler));
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                service.Restore("https://packages.example/v3/index.json", version, paths, CancellationToken.None));
+            Assert.Contains("Wrong", error.Message);
+            Assert.Equal(paths.Length, directory.GetFiles().Length);
+            for (int i = 0; i < paths.Length; i++) Assert.Equal(originals[i], File.ReadAllBytes(paths[i]));
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Fact]
     public void Restore_AppliesConfiguredPackageDownloadTimeout()
     {
         var root = Directory.CreateTempSubdirectory();
@@ -640,7 +734,9 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             Assert.ThrowsAny<OperationCanceledException>(() => service.Restore(
                 "https://packages.example/v3/index.json", version, [packagePath], cancellation.Token));
 
-            string progress = Assert.Single(logger.Entries).Message;
+            var timing = Assert.Single(logger.Entries, entry => entry.Message.StartsWith("NuGet recovery interrupted")).Message;
+            Assert.Contains("local archive and replacement not started", timing);
+            string progress = Assert.Single(logger.Entries, entry => entry.Message.Contains("HTTP status 404")).Message;
             Assert.Contains("elapsed ", progress);
             Assert.Contains("budget 00:30:00", progress);
             Assert.Contains("HTTP status 404", progress);
@@ -863,6 +959,7 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
         private readonly byte[]? _packageBytes;
         private readonly IReadOnlyDictionary<string, byte[]>? _packageBytesById;
         private int _packageNotFoundResponses;
+        internal Func<string, HttpResponseMessage?>? BeforePackage { get; init; }
 
         internal NuGetRecoveryHandler(byte[] packageBytes, int packageNotFoundResponses = 0)
         {
@@ -882,7 +979,7 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             CancellationToken cancellationToken)
         {
             var uri = request.RequestUri?.AbsoluteUri ?? string.Empty;
-            RequestUris.Add(uri);
+            lock (RequestUris) RequestUris.Add(uri);
             if (uri.EndsWith("/v3/index.json", StringComparison.Ordinal))
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
@@ -894,7 +991,8 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
                 });
             }
 
-            if (_packageNotFoundResponses-- > 0)
+            if (BeforePackage?.Invoke(uri) is { } response) return Task.FromResult(response);
+            if (Interlocked.Decrement(ref _packageNotFoundResponses) >= 0)
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)
                 {

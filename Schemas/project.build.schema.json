@@ -191,6 +191,14 @@
         "LocalMachine"
       ]
     },
+    "SignParallelism": { "type": ["integer", "null"], "minimum": 1, "maximum": 32 },
+    "VersionLookupParallelism": { "type": ["integer", "null"], "minimum": 1, "maximum": 32 },
+    "PackageValidationParallelism": { "type": ["integer", "null"], "minimum": 1, "maximum": 32 },
+    "ToolPublishParallelism": { "type": ["integer", "null"], "minimum": 1, "maximum": 8 },
+    "GraphRestore": { "type": ["boolean", "null"] },
+    "PublishParallelism": { "type": ["integer", "null"], "minimum": 1, "maximum": 32 },
+    "SigningCheckpointDirectory": { "type": ["string", "null"], "description": "Absolute local Windows directory for verified assembly signing retries." },
+    "TimestampFallbackUrl": { "type": ["string", "null"], "pattern": "^[Hh][Tt][Tt][Pp][Ss]://" },
     "TimeStampServer": {
       "type": [
         "string",

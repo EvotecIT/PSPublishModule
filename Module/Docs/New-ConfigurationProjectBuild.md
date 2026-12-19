@@ -11,7 +11,7 @@ References an existing project.build.json package build from the module-build DS
 ## SYNTAX
 ### __AllParameterSets
 ```powershell
-New-ConfigurationProjectBuild [-Name <string>] [-ConfigPath <string>] [-Enabled] [-BuildBeforeModule] [-UseAsReleaseVersionSource] [-ProvideLocalNuGetFeed] [-UpdateVersions] [-Build] [-IncludeSymbols] [-PublishNuget] [-PublishGitHub] [-CreateReleaseZip] [-SignAssemblies] [-SignDependencyAssemblies] [-SignPackages] [-OverwriteSignedAssemblies] [-OverwriteSignedPackages] [-Options <IDictionary>] [<CommonParameters>]
+New-ConfigurationProjectBuild [-Name <string>] [-ConfigPath <string>] [-Enabled] [-BuildBeforeModule] [-UseAsReleaseVersionSource] [-ProvideLocalNuGetFeed] [-UpdateVersions] [-Build] [-IncludeSymbols] [-PublishNuget] [-PublishGitHub] [-CreateReleaseZip] [-SignAssemblies] [-TimestampFallbackUrl <string>] [-SigningCheckpointDirectory <string>] [-SignParallelism <Int32>] [-VersionLookupParallelism <Int32>] [-PackageValidationParallelism <Int32>] [-ToolPublishParallelism <Int32>] [-GraphRestore <Boolean>] [-PublishParallelism <Int32>] [-SignDependencyAssemblies] [-SignPackages] [-OverwriteSignedAssemblies] [-OverwriteSignedPackages] [-Options <IDictionary>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -108,6 +108,22 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
+### -GraphRestore
+Restore selected SDK projects together. Requires MSBuild batch packing and an output or staging path. Leave disabled for custom restore targets.
+
+```yaml
+Type: Boolean
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
 ### -IncludeSymbols
 Whether portable symbol packages should be created, overriding the referenced JSON when set.
 
@@ -188,6 +204,22 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
+### -PackageValidationParallelism
+Maximum concurrent project payload checks after MSBuild batch packing (1-32, default up to 8).
+
+```yaml
+Type: Int32
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
 ### -ProvideLocalNuGetFeed
 Whether package outputs should be exposed as a temporary local NuGet feed for the module lane.
 
@@ -236,6 +268,22 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
+### -PublishParallelism
+Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).
+
+```yaml
+Type: Int32
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
 ### -SignAssemblies
 Whether assemblies should be signed before packages are created, overriding the referenced JSON when set.
 
@@ -268,11 +316,75 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
+### -SigningCheckpointDirectory
+Absolute private local Windows directory for reusing verified assembly signatures across retries.
+
+```yaml
+Type: String
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
 ### -SignPackages
 Whether generated NuGet packages should be signed, overriding the referenced JSON when set.
 
 ```yaml
 Type: SwitchParameter
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -SignParallelism
+Maximum simultaneous assembly signing operations (1 to 32). Use 1 for hardware keys.
+
+```yaml
+Type: Int32
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -TimestampFallbackUrl
+Optional HTTPS fallback for Windows Authenticode timestamp recovery.
+
+```yaml
+Type: String
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -ToolPublishParallelism
+Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).
+
+```yaml
+Type: Int32
 Parameter Sets: __AllParameterSets
 Aliases: None
 Possible values:
@@ -305,6 +417,22 @@ Whether the resolved package version should be used as the unified release versi
 
 ```yaml
 Type: SwitchParameter
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -VersionLookupParallelism
+Maximum concurrent aligned NuGet version lookups (1-32, default 4).
+
+```yaml
+Type: Int32
 Parameter Sets: __AllParameterSets
 Aliases: None
 Possible values:

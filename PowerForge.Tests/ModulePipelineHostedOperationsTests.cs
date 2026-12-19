@@ -2612,11 +2612,12 @@ public sealed partial class ModulePipelineHostedOperationsTests
             packageFilePaths: new[] { modulePath },
             includePatterns: new[] { "*.psm1" },
             excludeSubstrings: Array.Empty<string>(),
-            signing: new SigningOptionsConfiguration { CertificateThumbprint = "0123456789ABCDEF" });
+            signing: new SigningOptionsConfiguration { CertificateThumbprint = "0123456789ABCDEF", TimestampFallbackUrl = "https://backup.test" });
 
         var request = Assert.Single(requests);
         Assert.False(request.PreferPwsh);
         Assert.Equal(PowerShellHostRequirement.WindowsPowerShell, request.HostRequirement);
+        Assert.Equal("https://backup.test/", request.EnvironmentVariables!["POWERFORGE_TIMESTAMP_FALLBACK"]);
         Assert.Equal("0", request.Arguments[8]);
         Assert.Equal(1, result.SignedNew);
     }

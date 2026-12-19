@@ -101,6 +101,11 @@ public sealed class NewConfigurationBuildCommand : PSCmdlet
     [Parameter, ValidateRange(1, 32)]
     public int? SignParallelism { get; set; }
 
+    /// <summary>Optional HTTPS fallback for Windows Authenticode timestamp recovery.</summary>
+    [Parameter]
+    [Alias("TimestampFallbackUrl")]
+    public string? SignTimestampFallbackUrl { get; set; }
+
     /// <summary>Re-sign valid publisher signatures. Vendor replacement also requires ReplaceVendor.</summary>
     [Parameter] public SwitchParameter SignOverwriteSigned { get; set; }
 
@@ -637,6 +642,7 @@ public sealed class NewConfigurationBuildCommand : PSCmdlet
             SignExcludePathsSpecified = bound.ContainsKey(nameof(SignExcludePaths)),
             SignDependencyPolicy = SignDependencyPolicy,
             SignParallelism = SignParallelism,
+            SignTimestampFallbackUrl = SignTimestampFallbackUrl,
             SignExcludePaths = SignExcludePaths,
             SignOverwriteSignedSpecified = bound.ContainsKey(nameof(SignOverwriteSigned)),
             SignOverwriteSigned = SignOverwriteSigned.IsPresent

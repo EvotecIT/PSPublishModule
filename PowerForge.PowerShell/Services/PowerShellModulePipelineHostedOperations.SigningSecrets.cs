@@ -7,6 +7,7 @@ internal sealed partial class PowerShellModulePipelineHostedOperations
     {
         var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
+            ["POWERFORGE_TIMESTAMP_FALLBACK"] = SigningRecoverySettings.Timestamp(signing.TimestampFallbackUrl),
             ["POWERFORGE_SIGNING_PFX_PATH"] = signing.CertificatePFXPath,
             ["POWERFORGE_SIGNING_PFX_BASE64"] = pfxBase64,
             ["POWERFORGE_SIGNING_PFX_PASSWORD"] = pfxPassword

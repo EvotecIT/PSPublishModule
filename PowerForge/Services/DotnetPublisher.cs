@@ -83,6 +83,7 @@ public sealed partial class DotnetPublisher
             throw new FileNotFoundException($"Project file not found: {projectPath}");
 
         _projectAssetsFiles.Clear();
+        _customAfterMicrosoftCommonTargets.Clear();
 
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var projDir = Path.GetDirectoryName(projectPath)!;
@@ -119,14 +120,16 @@ public sealed partial class DotnetPublisher
             throw new InvalidOperationException("No supported frameworks were provided for dotnet publish.");
 
         var maxCpuCountArgument = isWindows ? "/m:1" : "-m:1";
+        var maps = useIsolatedArtifacts
+            ? ReadFrameworkMaps(projectPath, requestedFrameworks,
+                (path, framework) => ReadProjectBuildContext(path, configuration, framework, artifacts!))
+            : null;
         foreach (var tfm in requestedFrameworks)
         {
             var publishDir = useIsolatedArtifacts
                 ? Path.Combine(artifacts!, "publish", tfm)
                 : Path.Combine(projDir, "bin", configuration, tfm, "publish");
-            var existingPathMap = useIsolatedArtifacts
-                ? ReadProjectGraphPathMap(projectPath, configuration, tfm, artifacts!)
-                : null;
+            var existingPathMap = maps?[tfm];
             var args = BuildPublishArguments(
                 projectPath,
                 version,
@@ -219,11 +222,34 @@ public sealed partial class DotnetPublisher
         }
     }
 
-    private string ReadProjectGraphPathMap(
-        string projectPath,
-        string configuration,
-        string tfm,
-        string artifacts)
+    internal Dictionary<string, string> ReadFrameworkMaps(string projectPath, IEnumerable<string> frameworks,
+        Func<string, string?, ProjectBuildContext> read)
+    {
+        // One configuration and isolated artifacts root. Finish the snapshot before restore can change imports.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var cache = new Dictionary<string, ProjectBuildContext>(Path.DirectorySeparatorChar == '\\'
+            ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        int hits = 0;
+        ProjectBuildContext Evaluate(string path, string? framework)
+        {
+            var key = path + "\0" + framework;
+            if (cache.TryGetValue(key, out var context))
+            {
+                hits++;
+                return context;
+            }
+            return cache[key] = read(path, framework);
+        }
+        var result = frameworks.ToDictionary(tfm => tfm, tfm => ReadProjectGraphPathMap(projectPath, tfm, Evaluate),
+            StringComparer.OrdinalIgnoreCase);
+        _logger.Info($"MSBuild project graph: {cache.Count} evaluations, {hits} reused in {watch.Elapsed.TotalSeconds:F1}s.");
+        return result;
+    }
+
+    private string ReadProjectGraphPathMap(string projectPath, string configuration, string tfm, string artifacts)
+        => ReadProjectGraphPathMap(projectPath, tfm, (path, framework) => ReadProjectBuildContext(path, configuration, framework, artifacts));
+
+    private string ReadProjectGraphPathMap(string projectPath, string tfm, Func<string, string?, ProjectBuildContext> read)
     {
         var projectQueue = new Queue<ProjectEvaluationRequest>();
         var visitedEvaluations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -238,11 +264,7 @@ public sealed partial class DotnetPublisher
             if (!visitedEvaluations.Add(evaluationKey))
                 continue;
 
-            var evaluation = ReadProjectBuildContext(
-                request.ProjectPath,
-                configuration,
-                request.TargetFramework,
-                artifacts);
+            var evaluation = read(request.ProjectPath, request.TargetFramework);
             if (string.Equals(request.ProjectPath, Path.GetFullPath(projectPath), StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(request.TargetFramework, tfm, StringComparison.OrdinalIgnoreCase))
             {
@@ -397,7 +419,7 @@ public sealed partial class DotnetPublisher
         internal string? TargetFramework { get; }
     }
 
-    private sealed class ProjectBuildContext
+    internal sealed class ProjectBuildContext
     {
         internal ProjectBuildContext(
             string pathMap,

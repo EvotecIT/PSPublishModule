@@ -18,7 +18,8 @@ public sealed partial class ModulePipelineRunner
         ValidateFinalizedModulePayloadIntegrity(state);
         if (plan.Artefacts is { Length: > 0 })
         {
-            var builder = new ArtefactBuilder(_logger);
+            using var downloads = new ArtefactBuilder.DownloadScope(_logger);
+            var builder = new ArtefactBuilder(_logger, downloads);
             foreach (var artefact in plan.Artefacts)
             {
                 var step = session.GetArtefactStep(artefact);

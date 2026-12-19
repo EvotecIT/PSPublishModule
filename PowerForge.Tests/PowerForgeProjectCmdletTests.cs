@@ -7,6 +7,27 @@ namespace PowerForge.Tests;
 
 public sealed class PowerForgeProjectCmdletTests
 {
+    private static void AssertRecoveryOverrides(ProjectBuildConfiguration project)
+    {
+        Assert.Equal("https://backup.test", project.TimestampFallbackUrl);
+        Assert.Equal(@"D:\retry", project.SigningCheckpointDirectory);
+        Assert.Equal(1, project.SignParallelism);
+        Assert.Equal(5, project.VersionLookupParallelism);
+        Assert.Equal(6, project.PackageValidationParallelism);
+        Assert.Equal(6, project.ToolPublishParallelism);
+        Assert.True(project.GraphRestore);
+        Assert.Equal(3, project.PublishParallelism);
+    }
+
+    [Fact]
+    public void ModuleSigningFallbackBindsToSigningOptions()
+    {
+        using var ps = CreatePowerShellWithModuleImported();
+        ps.AddCommand("New-ConfigurationBuild").AddParameter("SignTimestampFallbackUrl", "https://backup.test");
+        var options = ps.Invoke().Select(r => r.BaseObject).OfType<ConfigurationOptionsSegment>().Single();
+        Assert.Equal("https://backup.test", options.Options.Signing!.TimestampFallbackUrl);
+    }
+
     [Theory]
     [InlineData("NETSharedAssemblies", "NETPreloadSharedAssemblies")]
     [InlineData("SharedAssemblies", "PreloadSharedAssemblies")]
@@ -152,6 +173,14 @@ public sealed class PowerForgeProjectCmdletTests
             .AddParameter("ProvideLocalNuGetFeed")
             .AddParameter("Build")
             .AddParameter("IncludeSymbols")
+            .AddParameter("TimestampFallbackUrl", "https://backup.test")
+            .AddParameter("SignParallelism", 1)
+            .AddParameter("VersionLookupParallelism", 5)
+            .AddParameter("PackageValidationParallelism", 6)
+            .AddParameter("ToolPublishParallelism", 6)
+            .AddParameter("GraphRestore", true)
+            .AddParameter("PublishParallelism", 3)
+            .AddParameter("SigningCheckpointDirectory", @"D:\retry")
             .AddParameter("OverwriteSignedAssemblies")
             .AddParameter("OverwriteSignedPackages")
             .AddParameter("PublishNuget", false)
@@ -164,6 +193,13 @@ public sealed class PowerForgeProjectCmdletTests
         Assert.False(ps.HadErrors);
         var segment = Assert.IsType<ConfigurationProjectBuildSegment>(Assert.Single(results).BaseObject);
         Assert.Equal("Libraries", segment.Configuration.Name);
+        var project = JsonSerializer.Deserialize<ProjectBuildConfiguration>("""
+            {"SignParallelism": 4, "TimestampFallbackUrl": "https://initial.test", "SigningCheckpointDirectory":"D:\\original"}
+            """)!;
+        Assert.Equal(4, project.SignParallelism);
+        Assert.Equal("https://initial.test", project.TimestampFallbackUrl);
+        Assert.Equal(@"D:\original", project.SigningCheckpointDirectory);
+        AssertRecoveryOverrides(ProjectBuildConfigurationAdapter.ApplyReference(project, segment.Configuration));
         Assert.Equal(Path.Combine("Build", "project.build.json"), segment.Configuration.ConfigPath);
         Assert.True(segment.Configuration.BuildBeforeModule);
         Assert.True(segment.Configuration.UseAsReleaseVersionSource);
@@ -207,6 +243,14 @@ public sealed class PowerForgeProjectCmdletTests
             .AddParameter("AlignPackageVersions")
             .AddParameter("BuildBeforeModule")
             .AddParameter("IncludeSymbols")
+            .AddParameter("TimestampFallbackUrl", "https://backup.test")
+            .AddParameter("SignParallelism", 1)
+            .AddParameter("VersionLookupParallelism", 5)
+            .AddParameter("PackageValidationParallelism", 6)
+            .AddParameter("ToolPublishParallelism", 6)
+            .AddParameter("GraphRestore", true)
+            .AddParameter("PublishParallelism", 3)
+            .AddParameter("SigningCheckpointDirectory", @"D:\retry")
             .AddParameter("OverwriteSignedAssemblies")
             .AddParameter("OverwriteSignedPackages")
             .AddParameter("PublishNuget", false)
@@ -218,6 +262,7 @@ public sealed class PowerForgeProjectCmdletTests
 
         Assert.False(ps.HadErrors);
         var segment = Assert.IsType<ConfigurationPackageBuildSegment>(Assert.Single(results).BaseObject);
+        AssertRecoveryOverrides(ProjectBuildConfigurationAdapter.FromPackageBuild(segment.Configuration));
         Assert.Equal(".\\Sources", segment.Configuration.RootPath);
         Assert.Equal("2.0.X", segment.Configuration.ExpectedVersionMap?["HtmlTinkerX"]);
         Assert.True(segment.Configuration.AlignPackageVersions);
@@ -265,9 +310,11 @@ public sealed class PowerForgeProjectCmdletTests
 
         Assert.Equal(schemaProperties, projectBuildProperties);
         // Draft NuGet staging is standalone and is rejected in deferred module lanes.
-        // Version commits belong to the outermost release host, so a module lane never owns them.
+        // Version commits and changelog promotion belong to the outer release host.
+        Assert.Contains(nameof(ProjectBuildConfiguration.Changelog), WritablePropertyNames(typeof(PSPublishModule.NewConfigurationReleaseCommand)));
+        Assert.DoesNotContain(nameof(ProjectBuildConfiguration.Changelog), packageBuildProperties);
         Assert.Empty(projectBuildProperties
-            .Except(new[] { nameof(ProjectBuildConfiguration.StageNuget), nameof(ProjectBuildConfiguration.CommitVersionChanges) }, StringComparer.Ordinal)
+            .Except(new[] { nameof(ProjectBuildConfiguration.StageNuget), nameof(ProjectBuildConfiguration.CommitVersionChanges), nameof(ProjectBuildConfiguration.Changelog) }, StringComparer.Ordinal)
             .Except(packageBuildProperties, StringComparer.Ordinal));
         Assert.Empty(packageBuildProperties.Except(cmdletProperties, StringComparer.Ordinal));
     }

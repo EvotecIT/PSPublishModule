@@ -112,7 +112,7 @@ public sealed partial class MissingFunctionsAnalyzer
         IReadOnlyDictionary<string, ApprovedModuleSource> approvedModuleSources,
         HashSet<string> consumerFunctions, ParsedInput consumer,
         List<ApprovedInvocationScope> invocationScopes,
-        Func<string, ApprovedModuleSource?, MissingFunctionCommand> resolveInvocation)
+        Func<string, ApprovedModuleSource?, MissingFunctionCommand> resolveInvocation, DonorData data)
     {
         var functions = commands.Where(command => command.ScriptBlock is not null && approvedModules.Contains(command.Source))
             .ToArray();
@@ -143,7 +143,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 function.Error = $"Cannot inspect the script body of '{function.Name}' from '{function.Source}'.";
                 continue;
             }
-            if (FindDonorContextIssue(body, source, consumerFunctions, consumer.DeclaredAliases) is { } contextIssue)
+            if (FindDonorContextIssue(body, source, consumerFunctions, consumer.DeclaredAliases, data, consumer.Root) is { } contextIssue)
             {
                 function.Error = $"Command '{function.Name}' from '{function.Source}' {contextIssue}";
                 continue;

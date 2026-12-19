@@ -291,6 +291,7 @@ try {
     EmitSigningProgress 0 0 'Checking the signing certificate'
   }
 
+  $phaseTimer = [Diagnostics.Stopwatch]::StartNew()
   # Resolve certificate
   if (-not $checkCertificate) {
     EmitSigningProgress 0 0 'Loading signing certificate; the certificate provider may request a PIN or consent'
@@ -335,6 +336,8 @@ try {
   }
   EmitSigningProgress 0 0 ("Selected signing certificate {0}; valid through {1:u}" -f $thisTp, $cert.NotAfter.ToUniversalTime())
   if ($checkCertificate) { exit 0 }
+  EmitSigningProgress 0 0 ("Certificate lookup took {0} ms" -f $phaseTimer.ElapsedMilliseconds)
+  $phaseTimer.Restart()
   $include = DecodeLines $IncludeB64
   $exclude = DecodeLines $ExcludeB64
   $packageFiles = @(Get-Content -LiteralPath $PackageFileListPath -ErrorAction Stop | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
@@ -411,6 +414,7 @@ try {
   $alreadyByThis = 0
   $alreadyOther = 0
   $preStatus = @{}
+  $timestampOnly = @{}
   $preDisposition = @{}
   $preservedThirdPartySignatures = New-Object 'System.Collections.Generic.List[object]'
   $attempted = 0
@@ -518,6 +522,7 @@ try {
           # A new release invocation must finish that output rather than accept it.
           if ($native -and $null -eq $sig.PSObject.Properties['TimeStamperCertificate'].Value) {
             $preDisposition[$f] = 'Target'
+            if (!$overwrite) { $timestampOnly[$f] = $true }
           } else {
             $alreadyByThis++
           }
@@ -546,6 +551,8 @@ try {
     }
   }
 
+  EmitSigningProgress 0 0 ("Selection and signature checks took {0} ms" -f $phaseTimer.ElapsedMilliseconds)
+  $phaseTimer.Restart()
   $targets = @($all | Where-Object { $preDisposition[$_] -eq 'Target' })
   EmitSigningProgress 0 0 ("Signing plan: $($targets.Count) targets, $alreadyOther vendor signatures, $($preserved.Count) preserved dependencies, $($precheckFailures.Count) failures")
   foreach ($entry in $precheckFailures.GetEnumerator()) {
@@ -583,6 +590,9 @@ try {
       }
     }
     # Dot-sourced after each file with $f, $r and $signError set by the caller.
+    $repairTimestamp = {
+      # INCLUDE_TIMESTAMP_RECOVERY
+    }
     $recordSigningResult = {
       $wasSigned = $preStatus[$f] -ne 'NotSigned'
       $fileFailure = $null
@@ -592,12 +602,24 @@ try {
       } else {
         $status = if ($r) { [string]$r.Status } else { 'Unknown' }
         if ($status -eq 'UnknownError') { $unknownError++ }
-        if ($status -eq 'Valid') {
+        if ($status -eq 'Valid' -and $r.PSObject.Properties['TimeStamperCertificate'] -and !$r.TimeStamperCertificate) {
+          try {
+            $r = & $repairTimestamp $r (Get-WindowsSigningPath $f) $cert.Thumbprint $ts
+          } catch {
+            $fileFailure = $_.Exception.Message
+          }
+        }
+        if ($status -eq 'Valid' -and !$fileFailure) {
           if ($wasSigned) { $resigned++ } else { $signedNew++ }
-        } else {
+        } elseif (!$fileFailure) {
           $statusMessage = if ($r) { [string]$r.StatusMessage } else { '' }
           $fileFailure = "signing returned status " + $status + " " + $statusMessage
         }
+      }
+      $binaryKey = $binaryKeys[$f]
+      if (!$fileFailure -and $binaryKey -and !$signedBinaries.ContainsKey($binaryKey) -and
+          $r.SignerCertificate.Thumbprint -eq $thisTp -and $r.TimeStamperCertificate) {
+        $signedBinaries[$binaryKey] = @{ Path = (Get-WindowsSigningPath $f); Digest = (Get-PayloadDigest $f) }
       }
       if ($fileFailure) {
         $failed++
@@ -634,6 +656,27 @@ try {
       . $recordSigningResult
     }
 
+    # One invocation has one certificate, timestamp server, chain and digest policy.
+    # Only eligible unsigned binaries enter this index, after dependency selection.
+    $signedBinaries = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    $binaryKeys = @{}
+    $unique = [Collections.Generic.List[string]]::new()
+    $duplicates = [Collections.Generic.List[string]]::new()
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($candidate in $targets) {
+      # Defer timestamp-only work to the inline phase so it cannot unlock parallel signing.
+      if ($timestampOnly[$candidate]) { $duplicates.Add($candidate); continue }
+      $extension = [IO.Path]::GetExtension($candidate)
+      if ($preStatus[$candidate] -eq 'NotSigned' -and $extension -in '.dll','.exe') {
+        $key = $extension.ToLowerInvariant() + (Get-PayloadDigest $candidate)
+        $binaryKeys[$candidate] = $key
+        if (!$seen.Add($key)) { $duplicates.Add($candidate); continue }
+      }
+      $unique.Add($candidate)
+    }
+    # Drain unique signing jobs before copying any of their outputs.
+    $targets = $unique.ToArray() + $duplicates.ToArray()
+    $reuseCount = 0
     $processedTargets = 0
     $nextTarget = 0
     $pool = $null
@@ -648,7 +691,7 @@ try {
         }
 
         $canStart = -not $signingFailureMessage -and $nextTarget -lt $targets.Count
-        $inline = $nextTarget -eq 0 -or $parallel -le 1
+        $inline = $nextTarget -eq 0 -or $parallel -le 1 -or $nextTarget -ge $unique.Count
         if ($canStart -and $inline -and $inFlight.Count -eq 0) {
           $f = $targets[$nextTarget]
           $nextTarget++
@@ -657,10 +700,11 @@ try {
           $attempted++
           $r = $null
           $signError = $null
+          $binaryKey = $null
           try {
             $signingPath = Get-WindowsSigningPath $f
             Clear-SigningCloudPlacementAttributes -filePath $signingPath
-            $r = & $signTarget $signingPath $cert $ts $overwrite
+            # INCLUDE_BINARY_REUSE
           } catch {
             $signError = $_.Exception.Message
           }
@@ -684,6 +728,9 @@ try {
           try {
             $signingPath = Get-WindowsSigningPath $f
             Clear-SigningCloudPlacementAttributes -filePath $signingPath
+            if ($binaryKeys[$f] -and ([IO.Path]::GetExtension($f).ToLowerInvariant() + (Get-PayloadDigest $f)) -cne $binaryKeys[$f]) {
+              throw 'Signing target changed'
+            }
             $worker = [System.Management.Automation.PowerShell]::Create()
             $worker.RunspacePool = $pool
             [void]$worker.AddScript($signTarget.ToString()).AddArgument($signingPath).AddArgument($cert).AddArgument($ts).AddArgument($overwrite)
@@ -705,6 +752,7 @@ try {
       if ($pool) { $pool.Dispose() }
     }
 
+    if ($reuseCount) { EmitSigningProgress $processedTargets $targets.Count "Reused $reuseCount verified binary signatures" }
     for ($i = $nextTarget; $i -lt $targets.Count; $i++) {
       $failed++
       Add-FailedFile -List $failedFiles -FilePath $targets[$i] -Message ("not attempted because signing stopped after a failure: " + $signingFailureMessage)
@@ -758,6 +806,7 @@ try {
     }
   }
 
+  EmitSigningProgress $attempted $targets.Count ("Signing and timestamping phase took {0} ms" -f $phaseTimer.ElapsedMilliseconds)
   foreach ($item in $preservedHashes.GetEnumerator()) {
     try {
       if ((Get-PayloadDigest $item.Key) -cne $item.Value) { throw 'Preserved dependency changed during signing' }

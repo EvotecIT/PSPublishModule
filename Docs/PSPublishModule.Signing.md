@@ -2,6 +2,96 @@
 
 Use an approved list when build machines have different signing certificates or when certificates overlap during renewal. Configure the policy in the shared build configuration; individual build scripts do not need certificate-store enumeration or interactive selection.
 
+## Repeated Windows binaries
+
+A .NET release can copy the same assembly into many project outputs. A single
+release signing callback indexes DLLs and executables by the SHA-256 of their
+complete input bytes, extension, certificate, digest, chain, timestamp servers
+and overwrite policy. The Windows module signer also reuses
+identical unsigned binaries within its own selection. Each invocation applies
+its existing dependency and signature checks before considering reuse.
+
+The index holds file paths and digests. A copy must match the verified bytes
+and pass a fresh Authenticode check before replacement. Reuse never unlocks a
+hardware key. Look for the signed and reused counts in the build output.
+Signing time includes the provider's timestamp request. The additional
+timestamp recovery and verification timings report cumulative worker time.
+
+### Configure a release
+
+Set these properties in `project.build.json` or in the `Packages` object of
+`release.json`. Use a private directory outside the repository and all package
+inputs. Replace the example timestamp service with one you trust.
+
+```json
+{
+  "SignParallelism": 1,
+  "SigningCheckpointDirectory": "D:\\SigningRetry\\MyLibrary-1.2.3",
+  "TimestampFallbackUrl": "https://timestamp.example.org"
+}
+```
+
+`New-ConfigurationProjectBuild` can override the JSON values. The inline
+`New-ConfigurationPackageBuild` command accepts the same three parameters.
+For example, keep machine-specific paths in the build script.
+
+```powershell
+$signing = @{
+    SignParallelism = 1
+    SigningCheckpointDirectory = Join-Path $env:LOCALAPPDATA 'PowerForge\Retry\MyLibrary-1.2.3'
+    TimestampFallbackUrl = 'https://timestamp.example.org'
+}
+New-ConfigurationProjectBuild -ConfigPath './Build/project.build.json' @signing
+New-ConfigurationBuild -SignParallelism 1 -SignTimestampFallbackUrl $signing.TimestampFallbackUrl
+```
+
+For module JSON use `Options.Signing.TimestampFallbackUrl` and
+`Options.Signing.Parallelism`. The checkpoint directory applies only to
+Windows .NET assembly signing. Project parallelism controls assembly and NuGet
+signing. The fallback URL applies to Windows Authenticode timestamp recovery.
+Explicit settings override environment defaults. These options leave signing
+and publication enablement unchanged.
+
+### Continue after an interruption
+
+As an alternative to configuring the checkpoint directory, set
+`POWERFORGE_SIGNING_CHECKPOINT` to an absolute, private local directory on
+Windows outside the repository and all package inputs. Use a separate directory
+for each release. Without a directory the index lasts for the callback only.
+
+```powershell
+$env:POWERFORGE_SIGNING_CHECKPOINT = Join-Path $env:LOCALAPPDATA 'PowerForge\Retry\MyLibrary-1.2.3'
+```
+
+Retry the same build as the same Windows user on the same machine. The directory
+contains signed binaries and Windows user-protected receipts binding their
+hashes to signing inputs. A corrupt receipt or payload stops recovery. Set
+a new directory for a fresh attempt. Clear the setting and remove the
+dedicated retry directory after verifying the release.
+
+This cache covers individual Windows assembly signatures. Existing package
+checkpoints and registry readback still control release recovery. Each NuGet
+package keeps its own signature. Scripts, OpenAuthenticode, and separately
+hosted module builds do not share the assembly cache.
+
+### Recover a missing timestamp
+
+When Windows returns a valid signature from the selected certificate without a
+requested timestamp, PowerForge can run the Windows SDK x64 SignTool timestamp
+command once against the original server. Set `TimestampFallbackUrl` or `POWERFORGE_TIMESTAMP_FALLBACK`
+to an approved HTTPS timestamp URL for one additional attempt. The signer
+validates the resulting signature and timestamp. Install the SDK on signing
+hosts that require this recovery. A denied or failed private-key operation
+stops signing.
+
+With overwrite disabled, a later Windows build can repair a missing timestamp
+on a valid signature from the selected certificate without using the private key.
+With overwrite enabled, a cache miss can require a fresh key operation even if
+only the timestamp is missing. Assembly overwrite permits replacing
+an existing signature. Identical assembly inputs can still reuse a verified result
+under the same overwrite policy. Key proof requests always sign anew. A release can still request the key during preflight.
+Only verified results enter the persistent signing checkpoint.
+
 ## Signing concurrency
 
 Module, Authenticode and NuGet batches sign one item at a time by default.

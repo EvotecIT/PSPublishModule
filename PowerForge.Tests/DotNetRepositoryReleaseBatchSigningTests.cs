@@ -46,9 +46,18 @@ public sealed class DotNetRepositoryReleaseBatchSigningTests
                     CreateReleaseZip = false,
                     CertificateThumbprint = "ABC123",
                     SignAssemblies = true,
+                    SigningCheckpointDirectory = @"D:\retry",
+                    SignParallelism = 1,
+                    TimestampFallbackUrl = "https://backup.test",
                     SignPackages = false
                 },
-                request => requests.Add(Assert.IsType<string[]>(request.FilePaths)),
+                request =>
+                {
+                    Assert.Equal(1, request.MaxDegreeOfParallelism);
+                    Assert.Equal(@"D:\retry", request.SigningCheckpointDirectory);
+                    Assert.Equal("https://backup.test", request.TimestampFallbackUrl);
+                    requests.Add(Assert.IsType<string[]>(request.FilePaths));
+                },
                 _ => { });
 
             Assert.True(result.Success, result.ErrorMessage);
