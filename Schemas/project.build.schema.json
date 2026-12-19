@@ -191,6 +191,9 @@
         "LocalMachine"
       ]
     },
+    "SignParallelism": { "type": ["integer", "null"], "minimum": 1, "maximum": 32 },
+    "SigningCheckpointDirectory": { "type": ["string", "null"], "description": "Absolute local Windows directory for verified assembly signing retries." },
+    "TimestampFallbackUrl": { "type": ["string", "null"], "pattern": "^[Hh][Tt][Tt][Pp][Ss]://" },
     "TimeStampServer": {
       "type": [
         "string",

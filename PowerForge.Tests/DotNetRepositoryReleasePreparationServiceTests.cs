@@ -5,6 +5,15 @@ namespace PowerForge.Tests;
 
 public sealed class DotNetRepositoryReleasePreparationServiceTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(33)]
+    public void RejectsInvalidSigningLimits(int limit)
+    {
+        var request = new DotNetRepositoryReleasePreparationRequest { CurrentPath = AppContext.BaseDirectory, SignParallelism = limit };
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DotNetRepositoryReleasePreparationService().Prepare(request));
+    }
+
     [Fact]
     public void Prepare_resolves_root_credentials_and_spec()
     {
@@ -32,6 +41,9 @@ public sealed class DotNetRepositoryReleasePreparationServiceTests
                 OutputPath = "artifacts",
                 CertificateStore = CertificateStoreLocation.LocalMachine,
                 TimeStampServer = "http://timestamp.test",
+                SignParallelism = 1,
+                SigningCheckpointDirectory = @"D:\retry",
+                TimestampFallbackUrl = "https://backup.test",
                 SignAssemblies = false,
                 SignPackages = false,
                 OverwriteSignedAssemblies = true,
@@ -54,6 +66,9 @@ public sealed class DotNetRepositoryReleasePreparationServiceTests
             Assert.Equal("publish-from-env", context.Spec.PublishApiKey);
             Assert.Equal(Path.Combine(root.FullName, "repo", "artifacts"), context.Spec.OutputPath);
             Assert.Equal(PowerForge.CertificateStoreLocation.LocalMachine, context.Spec.CertificateStore);
+            Assert.Equal(1, context.Spec.SignParallelism);
+            Assert.Equal(@"D:\retry", context.Spec.SigningCheckpointDirectory);
+            Assert.Equal("https://backup.test", context.Spec.TimestampFallbackUrl);
             Assert.False(context.Spec.SignAssemblies);
             Assert.False(context.Spec.SignPackages);
             Assert.True(context.Spec.OverwriteSignedAssemblies);

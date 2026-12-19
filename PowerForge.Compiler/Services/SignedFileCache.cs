@@ -20,7 +20,7 @@ internal sealed class SignedFileCache
     private readonly Dictionary<string, (string Path, string Hash)> entries = new(StringComparer.Ordinal);
     private readonly object[] gates = Enumerable.Range(0, 32).Select(_ => new object()).ToArray();
 
-    internal T Sign<T>(string file, string policy, Func<string, T> sign, Func<string, T> verify, out bool reused)
+    internal T Sign<T>(string file, string policy, Func<string, T> sign, Func<string, T> verify, out bool reused, bool overwrite = false)
     {
         reused = false;
         string extension = Path.GetExtension(file).ToLowerInvariant();
@@ -52,6 +52,7 @@ internal sealed class SignedFileCache
                     {
                         File.Copy(entry.Path, temporary);
                         created = true;
+                        new FileInfo(temporary).IsReadOnly = false;
                     }
                     catch (FileNotFoundException) when (!File.Exists(entry.Path)) { }
                     reused = created && Digest(temporary) == entry.Hash;
@@ -62,6 +63,7 @@ internal sealed class SignedFileCache
                 {
                     File.Copy(file, temporary, created);
                     created = true;
+                    if (overwrite) new FileInfo(temporary).IsReadOnly = false;
                     if (Digest(temporary) != input)
                         throw new IOException($"Signing input changed during copy: '{file}'.");
                     sign(temporary);
@@ -72,8 +74,19 @@ internal sealed class SignedFileCache
                     throw new IOException($"Signed binary changed during verification: '{file}'.");
                 if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0 || Digest(file) != input)
                     throw new IOException($"Signing input changed before replacement: '{file}'.");
-                File.Replace(temporary, file, null);
-                created = false;
+                var target = new FileInfo(file);
+                bool readOnly = target.IsReadOnly;
+                if (readOnly && !overwrite) throw new UnauthorizedAccessException($"Signing target is read-only: '{file}'.");
+                if (readOnly) target.IsReadOnly = false;
+                try
+                {
+                    File.Replace(temporary, file, null);
+                    created = false;
+                }
+                finally
+                {
+                    if (readOnly) new FileInfo(file).IsReadOnly = true;
+                }
                 T result = verify(file);
                 if (Digest(file) != signed)
                     throw new IOException($"Signed output changed during verification: '{file}'.");
@@ -84,12 +97,16 @@ internal sealed class SignedFileCache
             }
             finally
             {
-                if (created) File.Delete(temporary);
+                if (created && File.Exists(temporary))
+                {
+                    new FileInfo(temporary).IsReadOnly = false;
+                    File.Delete(temporary);
+                }
             }
         }
     }
 
-    private static string Digest(string file)
+    internal static string Digest(string file)
     {
         using var stream = File.OpenRead(file);
         using var hash = SHA256.Create();

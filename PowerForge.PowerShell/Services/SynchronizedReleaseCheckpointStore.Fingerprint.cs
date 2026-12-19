@@ -212,7 +212,9 @@ internal static partial class SynchronizedReleaseCheckpointStore
             configuration.PublishFailFast?.ToString(),
             configuration.CertificateThumbprint,
             configuration.CertificateStore,
-            configuration.TimeStampServer,
+            SigningRecoverySettings.Timestamp(configuration.TimestampFallbackUrl) is string fallback
+                ? configuration.TimeStampServer + "|fallback=" + fallback
+                : configuration.TimeStampServer,
             configuration.SignAssemblies?.ToString(),
             configuration.SignDependencyAssemblies?.ToString(),
             configuration.SignPackages?.ToString(),

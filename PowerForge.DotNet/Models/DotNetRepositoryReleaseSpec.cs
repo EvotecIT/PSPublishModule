@@ -111,6 +111,15 @@ public sealed class DotNetRepositoryReleaseSpec
     /// <summary>Timestamp server URL used during signing.</summary>
     public string? TimeStampServer { get; set; }
 
+    /// <summary>Optional HTTPS fallback for Windows Authenticode timestamp recovery.</summary>
+    public string? TimestampFallbackUrl { get; set; }
+
+    /// <summary>Absolute private local Windows directory for reusing verified assembly signatures across retries.</summary>
+    public string? SigningCheckpointDirectory { get; set; }
+
+    /// <summary>Maximum simultaneous assembly signing operations (1 to 32). Use 1 for hardware keys.</summary>
+    public int? SignParallelism { get; set; }
+
     /// <summary>Requests signing of build outputs before packing. Requires a certificate thumbprint.</summary>
     public bool SignAssemblies { get; set; }
 

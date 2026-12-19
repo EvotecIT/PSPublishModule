@@ -17,12 +17,14 @@ public static class DotNetAssemblySigningCallbackFactory
         if (logger is null)
             throw new ArgumentNullException(nameof(logger));
 
-        var signingService = new AuthenticodeSigningService(logger);
         return req =>
         {
             if (req is null)
                 throw new ArgumentNullException(nameof(req));
 
+            if (SigningRecoverySettings.Checkpoint(req.SigningCheckpointDirectory) is string directory)
+                SigningCheckpoint.ValidateDirectory(directory);
+            var signingService = new AuthenticodeSigningService(logger, null, SigningRecoverySettings.Timestamp(req.TimestampFallbackUrl));
             var lookup = signingService.SelectCertificateFromStore(req.LocalStore, req.CertificateThumbprint);
             if (lookup.Certificate is null)
                 throw new InvalidOperationException($"Certificate '{req.CertificateThumbprint}' not found in {req.LocalStore}\\My store.");
@@ -86,14 +88,17 @@ public static class DotNetAssemblySigningCallbackFactory
         if (logger is null)
             throw new ArgumentNullException(nameof(logger));
 
-        var releaseSigner = new Lazy<AuthenticodeSigningService>(() => new AuthenticodeSigningService(logger,
-            Environment.GetEnvironmentVariable("POWERFORGE_SIGNING_CHECKPOINT")));
+        var signers = new System.Collections.Concurrent.ConcurrentDictionary<
+            (string? Directory, string? Fallback), Lazy<AuthenticodeSigningService>>();
         return req =>
         {
             if (req is null)
                 throw new ArgumentNullException(nameof(req));
 
-            var signingService = releaseSigner.Value;
+            var key = (SigningRecoverySettings.Checkpoint(req.SigningCheckpointDirectory),
+                SigningRecoverySettings.Timestamp(req.TimestampFallbackUrl));
+            var signingService = signers.GetOrAdd(key, settings => new Lazy<AuthenticodeSigningService>(
+                () => new AuthenticodeSigningService(logger, settings.Directory, settings.Fallback))).Value;
             var lookupTimer = System.Diagnostics.Stopwatch.StartNew();
             var lookup = signingService.SelectCertificateFromStore(req.LocalStore, req.CertificateThumbprint);
             logger.Verbose($"Signing certificate lookup took {lookupTimer.Elapsed:c}.");

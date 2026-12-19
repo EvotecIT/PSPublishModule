@@ -71,6 +71,15 @@ public sealed class NewConfigurationProjectBuildCommand : PSCmdlet
     [Parameter]
     public SwitchParameter SignAssemblies { get; set; }
 
+    /// <summary>Optional HTTPS fallback for Windows Authenticode timestamp recovery.</summary>
+    [Parameter] public string? TimestampFallbackUrl { get; set; }
+
+    /// <summary>Absolute private local Windows directory for reusing verified assembly signatures across retries.</summary>
+    [Parameter] public string? SigningCheckpointDirectory { get; set; }
+
+    /// <summary>Maximum simultaneous assembly signing operations (1 to 32). Use 1 for hardware keys.</summary>
+    [Parameter, ValidateRange(1, 32)] public int? SignParallelism { get; set; }
+
     /// <summary>Whether copied dependency assemblies should also be signed, overriding the referenced JSON when set.</summary>
     [Parameter]
     public SwitchParameter SignDependencyAssemblies { get; set; }
@@ -111,6 +120,9 @@ public sealed class NewConfigurationProjectBuildCommand : PSCmdlet
                 PublishGitHub = BoundSwitch(nameof(PublishGitHub), PublishGitHub),
                 CreateReleaseZip = BoundSwitch(nameof(CreateReleaseZip), CreateReleaseZip),
                 SignAssemblies = BoundSwitch(nameof(SignAssemblies), SignAssemblies),
+                TimestampFallbackUrl = Normalize(TimestampFallbackUrl),
+                SigningCheckpointDirectory = Normalize(SigningCheckpointDirectory),
+                SignParallelism = SignParallelism,
                 SignDependencyAssemblies = BoundSwitch(nameof(SignDependencyAssemblies), SignDependencyAssemblies),
                 SignPackages = BoundSwitch(nameof(SignPackages), SignPackages),
                 OverwriteSignedAssemblies = BoundSwitch(nameof(OverwriteSignedAssemblies), OverwriteSignedAssemblies),
@@ -275,6 +287,15 @@ public sealed class NewConfigurationPackageBuildCommand : PSCmdlet
     /// <summary>Whether assemblies should be signed before packages are created.</summary>
     [Parameter] public SwitchParameter SignAssemblies { get; set; }
 
+    /// <summary>Optional HTTPS fallback for Windows Authenticode timestamp recovery.</summary>
+    [Parameter] public string? TimestampFallbackUrl { get; set; }
+
+    /// <summary>Absolute private local Windows directory for reusing verified assembly signatures across retries.</summary>
+    [Parameter] public string? SigningCheckpointDirectory { get; set; }
+
+    /// <summary>Maximum simultaneous assembly signing operations (1 to 32). Use 1 for hardware keys.</summary>
+    [Parameter, ValidateRange(1, 32)] public int? SignParallelism { get; set; }
+
     /// <summary>Whether copied dependency assemblies should also be signed.</summary>
     [Parameter] public SwitchParameter SignDependencyAssemblies { get; set; }
 
@@ -395,6 +416,9 @@ public sealed class NewConfigurationPackageBuildCommand : PSCmdlet
                 CertificateStore = Normalize(CertificateStore),
                 TimeStampServer = Normalize(TimeStampServer),
                 SignAssemblies = BoundSwitch(nameof(SignAssemblies), SignAssemblies),
+                TimestampFallbackUrl = Normalize(TimestampFallbackUrl),
+                SigningCheckpointDirectory = Normalize(SigningCheckpointDirectory),
+                SignParallelism = SignParallelism,
                 SignDependencyAssemblies = BoundSwitch(nameof(SignDependencyAssemblies), SignDependencyAssemblies),
                 SignPackages = BoundSwitch(nameof(SignPackages), SignPackages),
                 OverwriteSignedAssemblies = BoundSwitch(nameof(OverwriteSignedAssemblies), OverwriteSignedAssemblies),

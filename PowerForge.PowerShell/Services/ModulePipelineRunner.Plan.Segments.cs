@@ -50,8 +50,9 @@ public sealed partial class ModulePipelineRunner
         SigningOptionsConfiguration? signing = null;
         string? dependencyPolicy = null;
         int? signingParallelism = null;
+        string? timestampFallbackUrl = null;
         static bool IsPolicyOnly(SigningOptionsConfiguration value) =>
-            (value.DependencyPolicy is not null || value.Parallelism.HasValue) && value.CertificateThumbprint is null &&
+            (value.DependencyPolicy is not null || value.Parallelism.HasValue || value.TimestampFallbackUrl is not null) && value.CertificateThumbprint is null &&
             value.AllowedCertificateThumbprints is null && value.CertificatePFXPath is null &&
             value.CertificatePFXBase64 is null && value.CertificatePFXPassword is null &&
             value.CertificatePFXPasswordEnvironmentVariable is null && value.CertificatePFXBase64EnvironmentVariable is null &&
@@ -433,11 +434,14 @@ public sealed partial class ModulePipelineRunner
                         if (options.Parallelism is < 1 or > 32)
                             throw new ArgumentOutOfRangeException(nameof(options.Parallelism), "Signing parallelism must be between 1 and 32.");
                         signingParallelism = options.Parallelism ?? signingParallelism;
+                        if (!string.IsNullOrWhiteSpace(options.TimestampFallbackUrl))
+                            timestampFallbackUrl = SigningRecoverySettings.Timestamp(options.TimestampFallbackUrl);
                         dependencyPolicy = options.DependencyPolicy ?? dependencyPolicy;
                         if (signing is null || !IsPolicyOnly(options))
                             signing = CloneSigningOptions(options);
                         signing!.DependencyPolicy = dependencyPolicy;
                         signing.Parallelism = signingParallelism;
+                        signing.TimestampFallbackUrl = timestampFallbackUrl;
                     }
                     break;
                 }

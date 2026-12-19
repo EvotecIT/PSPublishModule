@@ -11,6 +11,9 @@ public sealed class SigningOptionsConfiguration
     /// <summary>Maximum concurrent signing operations (1 to 32). Defaults to serial unless POWERFORGE_SIGNING_PARALLELISM is set.</summary>
     public int? Parallelism { get; set; }
 
+    /// <summary>Optional HTTPS fallback for Windows Authenticode timestamp recovery.</summary>
+    public string? TimestampFallbackUrl { get; set; }
+
     internal bool MandatoryContent { get; set; }
     internal string[] DependencyRoots { get; set; } = System.Array.Empty<string>();
     internal bool AllowEmptySelection { get; set; }

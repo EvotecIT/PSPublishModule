@@ -59,6 +59,15 @@ public sealed class ProjectBuildConfigurationReference
     /// <summary>Whether assemblies should be signed before packages are created, overriding the referenced JSON when set.</summary>
     public bool? SignAssemblies { get; set; }
 
+    /// <summary>Optional HTTPS fallback for Windows Authenticode timestamp recovery.</summary>
+    public string? TimestampFallbackUrl { get; set; }
+
+    /// <summary>Absolute private local Windows directory for reusing verified assembly signatures across retries.</summary>
+    public string? SigningCheckpointDirectory { get; set; }
+
+    /// <summary>Maximum simultaneous assembly signing operations (1 to 32). Use 1 for hardware keys.</summary>
+    public int? SignParallelism { get; set; }
+
     /// <summary>Whether copied dependency assemblies should also be signed, overriding the referenced JSON when set.</summary>
     public bool? SignDependencyAssemblies { get; set; }
 
@@ -223,6 +232,15 @@ public sealed class PackageBuildConfiguration
 
     /// <summary>Whether assemblies should be signed before packages are created.</summary>
     public bool? SignAssemblies { get; set; }
+
+    /// <summary>Optional HTTPS fallback for Windows Authenticode timestamp recovery.</summary>
+    public string? TimestampFallbackUrl { get; set; }
+
+    /// <summary>Absolute private local Windows directory for reusing verified assembly signatures across retries.</summary>
+    public string? SigningCheckpointDirectory { get; set; }
+
+    /// <summary>Maximum simultaneous assembly signing operations (1 to 32). Use 1 for hardware keys.</summary>
+    public int? SignParallelism { get; set; }
 
     /// <summary>Whether copied dependency assemblies should also be signed.</summary>
     public bool? SignDependencyAssemblies { get; set; }

@@ -184,7 +184,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             {
                 source = Directory.CreateDirectory(Path.Combine(root, "source")).FullName;
                 var git = GitClient.CreateIsolatedPathClient();
-                Assert.True((await git.RunRawAsync(source, ["init", "--quiet"])).Succeeded);
+                Assert.True((await git.RunRawAsync(source, ["init", "--quiet", "--object-format=sha1"])).Succeeded);
                 Assert.True((await git.RunRawAsync(source,
                     ["-c", "user.name=Release test", "-c", "user.email=release@example.test",
                      "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + (OperatingSystem.IsWindows() ? "NUL" : "/dev/null"),

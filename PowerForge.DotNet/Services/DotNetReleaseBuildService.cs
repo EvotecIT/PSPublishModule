@@ -134,6 +134,9 @@ public sealed class DotNetReleaseBuildService
                     ReleasePath = releasePath,
                     LocalStore = spec.LocalStore,
                     CertificateThumbprint = spec.CertificateThumbprint!.Trim(),
+                    MaxDegreeOfParallelism = spec.SignParallelism ?? 0,
+                    SigningCheckpointDirectory = spec.SigningCheckpointDirectory,
+                    TimestampFallbackUrl = spec.TimestampFallbackUrl,
                     TimeStampServer = timeStampServer,
                     OverwriteSigned = spec.OverwriteSignedAssemblies,
                     IncludePatterns = spec.AssemblyIncludePatterns ?? Array.Empty<string>()

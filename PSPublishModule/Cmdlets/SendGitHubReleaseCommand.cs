@@ -127,6 +127,7 @@ public sealed class SendGitHubReleaseCommand : AsyncPSCmdlet
         try
         {
             // The upload runs off the pipeline thread so byte progress and log lines reach the host while it runs.
+            using var progress = new CmdletAssetProgress(this);
             var request = new GitHubReleasePublishRequest
             {
                 Owner = GitHubUsername,
@@ -141,7 +142,7 @@ public sealed class SendGitHubReleaseCommand : AsyncPSCmdlet
                 IsPreRelease = IsPreRelease,
                 ReuseExistingReleaseOnConflict = ReuseExistingReleaseOnConflict,
                 AssetFilePaths = assets,
-                Progress = new CmdletAssetProgress(this)
+                Progress = progress
             };
             var publishResult = await Task.Run(() => publisher.PublishRelease(request, CancelToken), CancelToken);
 
@@ -180,7 +181,7 @@ public sealed class SendGitHubReleaseCommand : AsyncPSCmdlet
     /// Shows asset uploads with Write-Progress: one bar for the asset plan, with the bytes of the current upload.
     /// Byte updates are rate-limited; state changes are always shown.
     /// </summary>
-    private sealed class CmdletAssetProgress : IGitHubReleaseProgressReporter
+    private sealed class CmdletAssetProgress : IGitHubReleaseProgressReporter, IDisposable
     {
         private const int ActivityId = 0x6748;
         private static readonly TimeSpan MinimumInterval = TimeSpan.FromMilliseconds(250);
@@ -190,6 +191,17 @@ public sealed class SendGitHubReleaseCommand : AsyncPSCmdlet
         private DateTime _lastUpdate = DateTime.MinValue;
 
         internal CmdletAssetProgress(AsyncPSCmdlet cmdlet) => _cmdlet = cmdlet;
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                if (!_completion.FinishBatch()) return;
+                var record = new ProgressRecord(ActivityId, "Uploading GitHub release assets", "Upload batch ended")
+                    { RecordType = ProgressRecordType.Completed };
+                try { _cmdlet.WriteProgress(record); } catch (Exception ex) when (ex is not PipelineStoppedException) { }
+            }
+        }
 
         public void Report(GitHubReleaseAssetProgress progress)
         {

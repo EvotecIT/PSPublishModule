@@ -3,7 +3,9 @@
 ## Unreleased
 ### What's Changed
 - Reuse verified Windows binary signatures across project outputs and within module builds.
-  Set `POWERFORGE_SIGNING_CHECKPOINT` to keep .NET assembly results across interrupted builds.
+  Set `SigningCheckpointDirectory` to keep .NET assembly results across interrupted builds.
+  Project JSON and the project and package build commands also accept `SignParallelism`
+  and `TimestampFallbackUrl`. For modules use `New-ConfigurationBuild -SignTimestampFallbackUrl`.
   Windows SDK SignTool can recover a missing timestamp without signing again.
 - Check large Authenticode batches concurrently. Read back up to four NuGet packages at once
   and upload up to three assets at once on new GitHub releases. Existing release recovery

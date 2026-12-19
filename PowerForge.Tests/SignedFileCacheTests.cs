@@ -140,5 +140,49 @@ public sealed class SignedFileCacheTests : IDisposable
         Assert.Equal(1, calls);
     }
 
+    [Fact]
+    public void ReadOnlyInputsRequireOverwriteAndRetainAttributesOnFreshSignAndReuse()
+    {
+        foreach (var file in new[] { Input("first.dll"), Input("second.dll") })
+        {
+            var target = new FileInfo(file);
+            target.IsReadOnly = true;
+            try
+            {
+                cache.Sign(file, "cert", Sign, Verify, out var reused, overwrite: true);
+                Assert.Equal(file.EndsWith("second.dll", StringComparison.Ordinal), reused);
+                Assert.True(new FileInfo(file).IsReadOnly);
+                Assert.Equal("source-signed", File.ReadAllText(file));
+                var another = Input("blocked.dll");
+                new FileInfo(another).IsReadOnly = true;
+                try
+                {
+                    Assert.Throws<UnauthorizedAccessException>(() => cache.Sign(another, "cert", Sign, Verify, out _));
+                    Assert.Equal("source", File.ReadAllText(another));
+                    Assert.True(new FileInfo(another).IsReadOnly);
+                }
+                finally { new FileInfo(another).IsReadOnly = false; }
+            }
+            finally { new FileInfo(file).IsReadOnly = false; }
+        }
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void ConcurrentPublishersPreserveOneCompleteCheckpointAndRejectTampering()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var folder = Path.Combine(root.FullName, "concurrent");
+        var files = Enumerable.Range(0, 8).Select(i => Input($"{i}.dll", $"signed-{i}")).ToArray();
+        Parallel.ForEach(files, file => new SigningCheckpoint(folder).Save("key", file, SignedFileCache.Digest(file)));
+        var store = new SigningCheckpoint(folder);
+        var entry = store.Read("key")!.Value;
+        Assert.Single(Directory.GetDirectories(folder));
+        Assert.Equal(entry.Hash, SignedFileCache.Digest(entry.Path));
+        Assert.Contains(File.ReadAllText(entry.Path), files.Select(File.ReadAllText));
+        File.AppendAllText(entry.Path, "changed");
+        Assert.Throws<InvalidDataException>(() => store.Save("key", files[0], SignedFileCache.Digest(files[0])));
+    }
+
     public void Dispose() => root.Delete(true);
 }

@@ -8,6 +8,14 @@ internal sealed class GitHubAssetCompletion
     private double sum;
     internal bool Complete { get; private set; }
 
+    // Called once the publisher has joined all workers, including after cancellation or failure.
+    internal bool FinishBatch()
+    {
+        if (Complete || fractions.Count == 0) return false;
+        Complete = true;
+        return true;
+    }
+
     internal int Update(GitHubReleaseAssetProgress progress)
     {
         if (progress.TotalAssets < 1) return -1;
@@ -21,7 +29,7 @@ internal sealed class GitHubAssetCompletion
                 ? Math.Min(1d, Math.Max(0d, (double)progress.BytesTransferred / progress.TotalBytes)) : 0d;
             sum += current - previous;
             fractions[progress.Position] = current;
-            Complete = finished.Count == progress.TotalAssets || progress.State == GitHubReleaseAssetProgressState.Failed;
+            Complete = finished.Count == progress.TotalAssets;
         }
         return finished.Count == progress.TotalAssets ? 100 : (int)Math.Min(99, sum * 100 / progress.TotalAssets);
     }

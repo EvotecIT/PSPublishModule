@@ -249,6 +249,7 @@ public sealed class SigningScriptRetryTests
                 if (signingTargetAttributes.HasValue)
                     File.SetAttributes(path, signingTargetAttributes.Value);
             }
+            if (binaries) new FileInfo(packageFilePaths[^1]).IsReadOnly = true;
             File.WriteAllLines(packageFileListPath, packageFilePaths);
 
             var script = EmbeddedScripts.Load("Scripts/Signing/Sign-Module.ps1");
@@ -359,12 +360,22 @@ public sealed class SigningScriptRetryTests
                   -PfxBase64 '' `
                   -PfxPassword '' `
                   -Parallelism '{{workers}}' `
-                  -OverwriteSigned '0'
+                  -OverwriteSigned '{{(binaries ? "1" : "0")}}'
                 """;
 
             using var powerShell = System.Management.Automation.PowerShell.Create();
             powerShell.AddScript(harness);
             var output = powerShell.Invoke().Select(item => item.ToString()).ToArray();
+            if (binaries)
+            {
+                var duplicate = new FileInfo(packageFilePaths[^1]);
+                try
+                {
+                    Assert.True(duplicate.IsReadOnly);
+                    Assert.Equal("# test-signed", File.ReadAllText(duplicate.FullName));
+                }
+                finally { duplicate.IsReadOnly = false; }
+            }
 
             var summaryLine = Assert.Single(output, line => line.StartsWith("PFSIGN::SUMMARY::", StringComparison.Ordinal));
             var summaryJson = Encoding.UTF8.GetString(Convert.FromBase64String(summaryLine["PFSIGN::SUMMARY::".Length..]));

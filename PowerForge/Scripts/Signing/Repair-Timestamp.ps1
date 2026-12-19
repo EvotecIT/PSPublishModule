@@ -1,4 +1,4 @@
-param($Signature, [string]$Path, [string]$ExpectedSigner, [string]$Server)
+param($Signature, [string]$Path, [string]$ExpectedSigner, [string]$Server, [string]$FallbackUrl = $env:POWERFORGE_TIMESTAMP_FALLBACK)
 
 # Only timestamp an already valid signature by the requested signer. No key operation here.
 if ($Signature.Status -ne 'Valid' -or !$Server -or $Signature.TimeStamperCertificate) { return $Signature }
@@ -10,8 +10,8 @@ $tool = Get-ChildItem -Path "$root\Windows Kits\10\bin\*\x64\signtool.exe" -File
     Sort-Object FullName -Descending | Select-Object -First 1
 if (!$tool) { throw "Signature on '$Path' has no timestamp. Install Windows SDK SignTool for timestamp recovery." }
 $servers = @($Server)
-if ($env:POWERFORGE_TIMESTAMP_FALLBACK) {
-    $fallback = [uri]$env:POWERFORGE_TIMESTAMP_FALLBACK
+if ($FallbackUrl) {
+    $fallback = [uri]$FallbackUrl
     if ($fallback.Scheme -ne 'https' -or !$fallback.Host -or $fallback.UserInfo) { throw 'Expected an HTTPS timestamp fallback URL.' }
     $servers += $fallback.AbsoluteUri
 }

@@ -6,6 +6,7 @@ if ($binaryKey -and $signedBinaries.ContainsKey($binaryKey)) {
   $temporary = Get-WindowsSigningPath ([IO.Path]::Combine([IO.Path]::GetDirectoryName($f), [guid]::NewGuid().ToString('N') + $extension))
   [IO.File]::Copy($entry.Path, $temporary)
   try {
+    [IO.FileInfo]::new($temporary).IsReadOnly = $false
     if ((Get-PayloadDigest $temporary) -cne $entry.Digest) { throw 'Signed binary changed before reuse' }
     $r = Get-AuthenticodeSignature -LiteralPath $temporary -ErrorAction Stop
     if ($r.Status -ne 'Valid' -or $r.SignerCertificate.Thumbprint -ne $thisTp -or !$r.TimeStamperCertificate) {
@@ -13,7 +14,14 @@ if ($binaryKey -and $signedBinaries.ContainsKey($binaryKey)) {
     }
     if (($extension.ToLowerInvariant() + (Get-PayloadDigest $f)) -cne $binaryKey) { throw 'Signing target changed' }
     if ((Get-PayloadDigest $temporary) -cne $entry.Digest) { throw 'Binary changed during verification' }
-    [IO.File]::Replace($temporary, $signingPath, [System.Management.Automation.Language.NullString]::Value)
+    $readOnly = [IO.FileInfo]::new($signingPath).IsReadOnly
+    if ($readOnly -and !$overwrite) { throw "Signing target is read-only: '$f'." }
+    if ($readOnly) { [IO.FileInfo]::new($signingPath).IsReadOnly = $false }
+    try {
+      [IO.File]::Replace($temporary, $signingPath, [System.Management.Automation.Language.NullString]::Value)
+    } finally {
+      if ($readOnly) { [IO.FileInfo]::new($signingPath).IsReadOnly = $true }
+    }
     if ((Get-PayloadDigest $f) -cne $entry.Digest) { throw 'Reused binary failed final validation' }
     $reuseCount++
   } finally {

@@ -102,6 +102,8 @@ public sealed partial class DotNetRepositoryReleaseService
                     {
                         LocalStore = spec.CertificateStore,
                         CertificateThumbprint = spec.CertificateThumbprint!.Trim(),
+                        SigningCheckpointDirectory = spec.SigningCheckpointDirectory,
+                        TimestampFallbackUrl = spec.TimestampFallbackUrl,
                         TimeStampServer = spec.TimeStampServer!,
                         UnlockSigningKey = true
                     });

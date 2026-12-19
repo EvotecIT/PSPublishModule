@@ -6,6 +6,21 @@ namespace PowerForge.Tests;
 public sealed partial class GitHubReleasePublisherTests
 {
     [Fact]
+    public void FailedUploadKeepsProgressUntilActiveWorkersDrainWithoutWaitingForQueuedItems()
+    {
+        var completion = new GitHubAssetCompletion();
+        void Report(int index, GitHubReleaseAssetProgressState state) => completion.Update(
+            new GitHubReleaseAssetProgress { Position = index, State = state, TotalAssets = 4 });
+        Report(1, GitHubReleaseAssetProgressState.Uploading);
+        Report(2, GitHubReleaseAssetProgressState.Failed);
+        Assert.False(completion.Complete);
+        Report(1, GitHubReleaseAssetProgressState.Uploaded);
+        Assert.True(completion.FinishBatch());
+        Assert.True(completion.Complete);
+        Assert.False(completion.FinishBatch());
+    }
+
+    [Fact]
     public void LastPositionFinishingFirstDoesNotCompleteUploadProgress()
     {
         var completion = new GitHubAssetCompletion();

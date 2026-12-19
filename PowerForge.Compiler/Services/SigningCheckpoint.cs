@@ -9,11 +9,16 @@ internal sealed class SigningCheckpoint
 {
     private readonly string root;
 
-    internal SigningCheckpoint(string directory)
+    internal static void ValidateDirectory(string directory)
     {
         if (!Path.IsPathRooted(directory) || directory.Length < 3 || directory[1] != ':' ||
             (directory[2] != '\\' && directory[2] != '/'))
             throw new ArgumentException("Expected an absolute local signing checkpoint directory.", nameof(directory));
+    }
+
+    internal SigningCheckpoint(string directory)
+    {
+        ValidateDirectory(directory);
         root = Directory.CreateDirectory(Path.GetFullPath(directory)).FullName;
         if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Signing checkpoint directory cannot be a reparse point.");
@@ -40,20 +45,33 @@ internal sealed class SigningCheckpoint
         return (path, Convert.ToBase64String(receipt));
     }
 
+    private void ValidatePublishedEntry(string key)
+    {
+        var entry = Read(key);
+        if (!entry.HasValue || SignedFileCache.Digest(entry.Value.Path) != entry.Value.Hash)
+            throw new InvalidDataException("Invalid signing checkpoint payload: " + Entry(key));
+    }
+
     internal void Save(string key, string signedPath, string digest)
     {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
         string destination = Entry(key);
-        if (Directory.Exists(destination)) return;
+        if (Directory.Exists(destination)) { ValidatePublishedEntry(key); return; }
         string pending = Directory.CreateDirectory(destination + "." + Guid.NewGuid().ToString("N")).FullName;
         string payload = Path.Combine(pending, "payload");
         string record = Path.Combine(pending, "receipt");
         try
         {
             File.Copy(signedPath, payload);
+            new FileInfo(payload).IsReadOnly = false;
             var receipt = ProtectedData.Protect(Convert.FromBase64String(digest), Encoding.UTF8.GetBytes(key), DataProtectionScope.CurrentUser);
             File.WriteAllBytes(record, receipt);
-            Directory.Move(pending, destination);
+            try { Directory.Move(pending, destination); }
+            catch (IOException) when (Directory.Exists(destination))
+            {
+                // A separate callback won the race. Keep its independently timestamped result.
+                ValidatePublishedEntry(key);
+            }
         }
         finally
         {

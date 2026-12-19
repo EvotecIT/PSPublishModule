@@ -18,16 +18,18 @@ public sealed class AuthenticodeSigningService
 {
     private readonly ILogger _logger;
     private readonly SignedFileCache _signedFiles;
+    private readonly string? _timestampFallbackUrl;
 
     /// <summary>
     /// Creates a new signing service.
     /// </summary>
     public AuthenticodeSigningService(ILogger logger) : this(logger, null) { }
 
-    internal AuthenticodeSigningService(ILogger logger, string? checkpointDirectory)
+    internal AuthenticodeSigningService(ILogger logger, string? checkpointDirectory, string? timestampFallbackUrl = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _signedFiles = new SignedFileCache(checkpointDirectory);
+        _timestampFallbackUrl = timestampFallbackUrl;
     }
 
     /// <summary>
@@ -261,8 +263,9 @@ public sealed class AuthenticodeSigningService
         if (filesToSign.Length == 0)
             return Array.Empty<PSObject>();
 
+        var fallback = SigningRecoverySettings.Timestamp(_timestampFallbackUrl);
         var policy = string.Join("|", new[] { request.Certificate.Thumbprint, request.HashAlgorithm,
-            request.WindowsIncludeChain, request.TimeStampServer, Environment.GetEnvironmentVariable("POWERFORGE_TIMESTAMP_FALLBACK"),
+            request.WindowsIncludeChain, request.TimeStampServer, fallback,
             request.OverwriteSigned.ToString() }
             .Select(value => $"{value?.Length}:{value}"));
         int reused = 0;
@@ -310,7 +313,7 @@ public sealed class AuthenticodeSigningService
                     using var script = new StreamReader(typeof(AuthenticodeSigningService).Assembly.GetManifestResourceStream("PowerForge.Repair-Timestamp.ps1")!);
                     repair.AddScript(script.ReadToEnd())
                         .AddArgument(signature).AddArgument(GetWindowsAuthenticodePath(file))
-                        .AddArgument(request.Certificate.Thumbprint).AddArgument(request.TimeStampServer);
+                        .AddArgument(request.Certificate.Thumbprint).AddArgument(request.TimeStampServer).AddArgument(fallback);
                     var repaired = repair.Invoke();
                     System.Threading.Interlocked.Add(ref repairTicks, watch.Elapsed.Ticks);
                     if (repaired.Count != 1 || repaired[0].Properties["TimeStamperCertificate"]?.Value is null)
@@ -321,7 +324,7 @@ public sealed class AuthenticodeSigningService
             }
 
             if (!allowReuse) return (Sign(target), true);
-            var output = _signedFiles.Sign(GetWindowsAuthenticodePath(target), policy, Sign, Verify, out bool hit);
+            var output = _signedFiles.Sign(GetWindowsAuthenticodePath(target), policy, Sign, Verify, out bool hit, request.OverwriteSigned);
             if (hit) System.Threading.Interlocked.Increment(ref reused);
             return (output, !hit);
         });

@@ -28,6 +28,9 @@ internal static class ProjectBuildConfigurationAdapter
             throw new ArgumentNullException(nameof(reference));
 
         ApplyOptions(target, reference.Options);
+        target.SignParallelism = reference.SignParallelism ?? target.SignParallelism;
+        if (!string.IsNullOrWhiteSpace(reference.TimestampFallbackUrl)) target.TimestampFallbackUrl = reference.TimestampFallbackUrl;
+        if (!string.IsNullOrWhiteSpace(reference.SigningCheckpointDirectory)) target.SigningCheckpointDirectory = reference.SigningCheckpointDirectory;
         Apply(target, reference.UpdateVersions, static (config, value) => config.UpdateVersions = value);
         Apply(target, reference.Build, static (config, value) => config.Build = value);
         Apply(target, reference.IncludeSymbols, static (config, value) => config.IncludeSymbols = value);

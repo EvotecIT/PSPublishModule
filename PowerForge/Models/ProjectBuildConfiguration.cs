@@ -58,6 +58,15 @@ internal sealed class ProjectBuildConfiguration
     public string? CertificateStore { get; set; }
     public string? TimeStampServer { get; set; }
     public bool? SignAssemblies { get; set; }
+
+    /// <summary>Optional HTTPS fallback for Windows Authenticode timestamp recovery.</summary>
+    public string? TimestampFallbackUrl { get; set; }
+
+    /// <summary>Absolute private local Windows directory for reusing verified assembly signatures across retries.</summary>
+    public string? SigningCheckpointDirectory { get; set; }
+
+    /// <summary>Maximum simultaneous assembly signing operations (1 to 32). Use 1 for hardware keys.</summary>
+    public int? SignParallelism { get; set; }
     public bool? SignDependencyAssemblies { get; set; }
     public bool? SignPackages { get; set; }
     public bool? OverwriteSignedAssemblies { get; set; }

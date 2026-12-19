@@ -8,6 +8,8 @@ internal sealed class DotNetRepositoryReleasePreparationService
     {
         if (request is null)
             throw new ArgumentNullException(nameof(request));
+        if (request.SignParallelism is < 1 or > 32)
+            throw new ArgumentOutOfRangeException(nameof(request.SignParallelism), "Signing parallelism must be between 1 and 32.");
         if (string.IsNullOrWhiteSpace(request.CurrentPath))
             throw new ArgumentException("Current path is required.", nameof(request));
 
@@ -60,6 +62,9 @@ internal sealed class DotNetRepositoryReleasePreparationService
                 OutputPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(request.OutputPath, rootPath),
                 CertificateThumbprint = request.CertificateThumbprint,
                 CertificateStore = mappedStore,
+                SignParallelism = request.SignParallelism,
+                SigningCheckpointDirectory = request.SigningCheckpointDirectory,
+                TimestampFallbackUrl = request.TimestampFallbackUrl,
                 TimeStampServer = request.TimeStampServer,
                 SignAssemblies = ResolveSigningEnabled(request.SignAssemblies, request.CertificateThumbprint),
                 SignDependencyAssemblies = request.SignDependencyAssemblies ?? false,
