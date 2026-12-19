@@ -6,7 +6,7 @@ public sealed class DotNetRepositoryBatchRestoreTests
 {
     [Fact]
     [Trait("Category", "DotNetPublishPrGate")]
-    public async Task GraphRestoreBuildsBothRootsAndSharedDependencyFromCleanCheckout()
+    public void GraphRestoreBuildsBothRootsAndSharedDependencyFromCleanCheckout()
     {
         var root = Directory.CreateTempSubdirectory("pf-graph-");
         try
@@ -27,21 +27,20 @@ public sealed class DotNetRepositoryBatchRestoreTests
                     ? "public class BaseType {}" : $"public class {name} : BaseType {{}}");
                 if (name != "Shared") projects.Add(new DotNetRepositoryProjectResult { ProjectName = name, CsprojPath = path, PackageId = name, IsPackable = true });
             }
-            var traversal = Path.Combine(root.FullName, "pack.proj");
             var output = Path.Combine(root.FullName, "packages");
-            DotNetRepositoryReleaseService.WritePackTraversalProject(traversal, projects,
-                new DotNetRepositoryReleaseSpec { RootPath = root.FullName, Configuration = "Release", GraphRestore = true }, output);
-            var result = await new ProcessRunner(ownProcessTree: true).RunAsync(new ProcessRunRequest(
-                "dotnet", root.FullName, new[] { "msbuild", traversal, "-target:PackSelected", "-nodeReuse:false", "-verbosity:minimal" },
-                TimeSpan.FromMinutes(3)));
-            Assert.True(result.ExitCode == 0 && !result.TimedOut, result.StdOut + result.StdErr);
+            foreach (var project in projects) project.NewVersion = "1.0.0";
+            var spec = new DotNetRepositoryReleaseSpec
+            {
+                RootPath = root.FullName, OutputPath = output, Configuration = "Release",
+                GraphRestore = true, PackageValidationParallelism = 2
+            };
+            var log = new BufferedLogger();
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            var result = DotNetRepositoryReleaseService.PackProjectsWithMsBuild(projects, spec, log, null);
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.InRange(result.Duration, TimeSpan.FromTicks(1), elapsed.Elapsed);
             var archives = Directory.GetFiles(output, "*.nupkg");
             Assert.Equal(2, archives.Length);
-            foreach (var project in projects) project.NewVersion = "1.0.0";
-            var spec = new DotNetRepositoryReleaseSpec { RootPath = root.FullName, Configuration = "Release", PackageValidationParallelism = 2 };
-            var log = new BufferedLogger();
-            Assert.True(DotNetRepositoryReleaseService.TryValidatePackagePayloads(
-                projects, spec, archives, log, out var error, false, output), error);
             Assert.Equal(2, log.Entries.Count(e => e.Message.Contains("verified 1 package payload")));
             Assert.Contains(log.Entries, e => e.Message.Contains("Verifying package payloads: 2/2 done"));
             using (var zip = System.IO.Compression.ZipFile.Open(
@@ -53,7 +52,7 @@ public sealed class DotNetRepositoryBatchRestoreTests
                 writer.Write("tampered");
             }
             Assert.False(DotNetRepositoryReleaseService.TryValidatePackagePayloads(
-                projects, spec, archives, log, out error, false, output));
+                projects, spec, archives, log, out var error, false, output));
             Assert.Contains("Right", error);
             Assert.True(File.Exists(Path.Combine(root.FullName, "Shared", "obj", "project.assets.json")));
         }

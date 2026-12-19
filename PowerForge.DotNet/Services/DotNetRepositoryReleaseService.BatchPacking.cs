@@ -55,13 +55,14 @@ public sealed partial class DotNetRepositoryReleaseService
 
     internal const string RestoreEvaluationProperties = "MSBuildRestoreSessionId=powerforge-batch-restore;ExcludeRestorePackageImports=true";
 
-    private static DotNetPackResult PackProjectsWithMsBuild(
+    internal static DotNetPackResult PackProjectsWithMsBuild(
         IReadOnlyList<DotNetRepositoryProjectResult> projects,
         DotNetRepositoryReleaseSpec spec,
         ILogger logger,
         Action<DotNetReleaseBuildAssemblySigningRequest>? signAssemblies,
         Action<string>? heartbeatDetail = null)
     {
+        var elapsed = Stopwatch.StartNew();
         var result = new DotNetPackResult();
         if (projects.Count == 0)
         {
@@ -88,7 +89,6 @@ public sealed partial class DotNetRepositoryReleaseService
         try
         {
             var cleanup = RemoveStaleBatchPackageOutputs(projects, spec, logger);
-            result.Duration += cleanup.Duration;
             if (cleanup.Error is not null)
             {
                 result.ErrorMessage = cleanup.Error;
@@ -106,7 +106,6 @@ public sealed partial class DotNetRepositoryReleaseService
             int exitCode;
             string stdErr;
             string stdOut;
-            TimeSpan duration;
 
             var hasRidSpecificTools = projects.Any(static project => project.ToolPackageRuntimeIdentifiers.Count > 0);
             if (shouldSignAssemblies || hasRidSpecificTools)
@@ -121,9 +120,8 @@ public sealed partial class DotNetRepositoryReleaseService
                     logger,
                     out stdErr,
                     out stdOut,
-                    out duration,
+                    out _,
                     heartbeatDetail);
-                result.Duration += duration;
 
                 if (exitCode != 0)
                 {
@@ -133,19 +131,16 @@ public sealed partial class DotNetRepositoryReleaseService
 
                 // Dependency signing prepares every pack tool; otherwise only RID-specific tools need staging.
                 var prepareAllPackTools = shouldSignAssemblies && spec.SignDependencyAssemblies;
-                if (!TryPreparePackToolPublishOutputs(projects, spec, outputPath, logger, ridSpecificToolsOnly: !prepareAllPackTools, out var preparationDuration, out var preparationError, out var onlyPackToolProjects))
+                if (!TryPreparePackToolPublishOutputs(projects, spec, outputPath, logger, ridSpecificToolsOnly: !prepareAllPackTools, out _, out var preparationError, out var onlyPackToolProjects))
                 {
-                    result.Duration += preparationDuration;
                     result.ErrorMessage = preparationError;
                     return result;
                 }
 
-                result.Duration += preparationDuration;
 
                 if (shouldSignAssemblies)
                 {
                     var signing = SignBatchBuildOutputs(projects, spec, outputPath, logger, signAssemblies!, onlyPackToolProjects);
-                    result.Duration += signing.Duration;
                     if (!signing.Success)
                     {
                         result.SigningFailed = signing.SigningFailed;
@@ -164,9 +159,8 @@ public sealed partial class DotNetRepositoryReleaseService
                     logger,
                     out stdErr,
                     out stdOut,
-                    out duration,
+                    out _,
                     heartbeatDetail);
-                result.Duration += duration;
             }
             else
             {
@@ -180,9 +174,8 @@ public sealed partial class DotNetRepositoryReleaseService
                     logger,
                     out stdErr,
                     out stdOut,
-                    out duration,
+                    out _,
                     heartbeatDetail);
-                result.Duration += duration;
             }
 
             if (exitCode != 0)
@@ -220,6 +213,8 @@ public sealed partial class DotNetRepositoryReleaseService
         finally
         {
             TryDeleteDirectory(tempRoot, logger);
+            // Worker durations overlap. Report wall time through verification and cleanup.
+            result.Duration = elapsed.Elapsed;
         }
     }
 

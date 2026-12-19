@@ -15,7 +15,7 @@ public sealed partial class DotNetRepositoryReleaseService
 {
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(15);
 
-    private sealed class DotNetPackResult
+    internal sealed class DotNetPackResult
     {
         public bool Success { get; set; }
         public bool SigningFailed { get; set; }
