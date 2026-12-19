@@ -129,7 +129,8 @@ public sealed partial class MissingFunctionsAnalyzer
         DonorData? data = null)
     {
         var parsed = ParseInput(filePath, code, approvedModules, approvedModuleSources,
-            includeDonorAliasTargets: preferredApprovedModuleSource is not null, data: data);
+            includeDonorAliasTargets: preferredApprovedModuleSource is not null,
+            callbacks: data?.CallbacksFor(preferredApprovedModuleSource?.Name));
         bool isRootAnalysis = invocationScopes is null;
         invocationScopes ??= new List<ApprovedInvocationScope>();
         emittedCommands ??= new HashSet<(string, string, bool)>();
@@ -206,7 +207,7 @@ public sealed partial class MissingFunctionsAnalyzer
                     includeFunctionsRecursively: includeFunctionsRecursively,
                     preferredApprovedModuleSource: donorSource,
                     invocationScopes: invocationScopes,
-                    emittedCommands: emittedCommands);
+                    emittedCommands: emittedCommands, data: data);
 
                 combinedSummary.AddRange(nested.Summary);
                 combinedSummaryFiltered.AddRange(nested.SummaryFiltered);
@@ -229,6 +230,11 @@ public sealed partial class MissingFunctionsAnalyzer
         }
         else if (isRootAnalysis && data is not null)
         {
+            if (data.HasRenames)
+            {
+                combinedFunctions = BuildInlineFunctions(includeFunctionsRecursively ? combinedSummary : listCommands, approvedModules, data);
+                functionsTop = BuildInlineFunctions(listCommands, approvedModules, data);
+            }
             data.RewriteHelpers(combinedFunctions);
             data.RewriteHelpers(functionsTop);
             combinedFunctions.InsertRange(0, data.Initializers);
@@ -249,7 +255,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 runtimeModuleSources, runtimeModuleSourceOrder, requireApprovedModuleSources, donor);
     }
 
-    private static List<string> BuildInlineFunctions(IEnumerable<MissingFunctionCommand> commands, HashSet<string> approvedModules)
+    private static List<string> BuildInlineFunctions(IEnumerable<MissingFunctionCommand> commands, HashSet<string> approvedModules, DonorData? data = null)
     {
         var output = new List<string>();
         if (approvedModules.Count == 0)
@@ -283,7 +289,8 @@ public sealed partial class MissingFunctionsAnalyzer
                 index = output.Count;
                 functionIndexes.Add(functionKey, index);
                 string declaration = c.InlineFunctionIsFilter || c.CommandType == nameof(CommandTypes.Filter) ? "filter" : "function";
-                output.Add($"{declaration} {functionName} {{ {sb} }}");
+                string definition = $"{declaration} {functionName} {{ {sb} }}";
+                output.Add(data?.RewritePrivateCommands(c, definition) ?? definition);
             }
             if (c.InlineFunctionName is not null && aliasNames.Add(name))
                 output[index] += Environment.NewLine +
@@ -298,7 +305,7 @@ public sealed partial class MissingFunctionsAnalyzer
         string? code,
         ISet<string> approvedModules,
         IReadOnlyDictionary<string, ApprovedModuleSource> approvedModuleSources,
-        bool includeDonorAliasTargets, DonorData? data)
+        bool includeDonorAliasTargets, HashSet<string>? callbacks)
     {
         string? effectiveFilePath = null;
         ScriptBlockAst ast;
@@ -341,14 +348,14 @@ public sealed partial class MissingFunctionsAnalyzer
             (string.IsNullOrWhiteSpace(command.GetCommandName()) &&
              (command.CommandElements.Count == 0 || command.CommandElements[0] is not StringConstantExpressionAst) &&
              !(command.InvocationOperator == TokenKind.Ampersand && command.CommandElements.FirstOrDefault() is ScriptBlockExpressionAst) &&
-             !ScriptBlockCallbackAnalysis.IsParameterCallback(command) && !IsDeclaredCallback(command, data?.Callbacks)) ||
+             !ScriptBlockCallbackAnalysis.IsKnownCallback(command) && !IsDeclaredCallback(command, callbacks)) ||
             string.Equals(command.GetCommandName(), "Invoke-Expression", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(command.GetCommandName(), "iex", StringComparison.OrdinalIgnoreCase));
         if (!hasDynamicCommandInvocation)
         {
             hasDynamicCommandInvocation = ast.FindAll(node =>
                     node is InvokeMemberExpressionAst invocation && IsRuntimeCodeInvocation(invocation) &&
-                    !IsDeclaredCallback(invocation, data?.Callbacks),
+                    !IsDeclaredCallback(invocation, callbacks),
                     searchNestedScriptBlocks: true)
                 .Any();
         }
@@ -365,7 +372,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 commandNames,
                 approvedModules,
                 approvedModuleSources,
-                TypeBelongsToApprovedModuleInScope));
+                TypeBelongsToApprovedModuleInScope, callbacks));
     }
 
     private static bool IsRuntimeCodeInvocation(InvokeMemberExpressionAst invocation)
@@ -630,7 +637,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 error: ex.Message,
                 scriptBlock: null);
 
-            if (approvedModules.Count == 0 || failedSelectedSource is not null)
+            if (approvedModules.Count == 0 || failedSelectedSource is not null || unboundCommandSource is not null)
                 return resolution;
 
             if (qualifier is null)
@@ -672,8 +679,12 @@ public sealed partial class MissingFunctionsAnalyzer
                 if (approvedModuleSources.ContainsKey(modName))
                     continue;
 
-                if (requireApprovedModuleSources && !approvedModuleSources.ContainsKey(modName))
+                // An unavailable donor does not establish ownership of an unknown command.
+                // Qualified calls and observed exports still require the selected source.
+                if (requireApprovedModuleSources)
                 {
+                    if (!modName.Equals(qualifier, StringComparison.OrdinalIgnoreCase))
+                        continue;
                     resolution = new MissingFunctionCommand(
                         name: name,
                         source: modName,

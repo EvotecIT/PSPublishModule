@@ -397,7 +397,12 @@ public sealed partial class ModulePipelineRunner
         var dependencyVersionSourceRepository = DependencyResolver.ResolvePublishDependencyVersionSource(
             ResolveDependencyVersionSourcePublishes(gateMode, publishes));
 
-        var approved = ModuleDependencyResolver.NormalizeApprovedModules(approvedModules);
+        var runtimeOnly = new HashSet<string>(approvedModulesDraft
+            .Where(a => requiredModulesDraft.Any(r => ModuleDependencyResolver.PreferRequiredSource(a, r)))
+            .Select(a => a.ModuleName), StringComparer.OrdinalIgnoreCase);
+        foreach (var name in runtimeOnly)
+            _logger.Warn($"Keeping '{name}' as a required repository dependency. To merge it, specify a version or repository on ApprovedModule.");
+        var approved = ModuleDependencyResolver.NormalizeApprovedModules(approvedModules.Where(name => !runtimeOnly.Contains(name)));
         var ignoredModules = NormalizeStringArray(moduleSkipIgnoreModules);
         DependencyResolver.ApplyMergeDefaultsForPlan(
             refreshPsd1Only,
@@ -425,7 +430,7 @@ public sealed partial class ModulePipelineRunner
         var requiredModules = requiredModuleSets.RequiredModules;
         var requiredModulesForPackaging = requiredModuleSets.RequiredModulesForPackaging;
         var approvedModuleResolutions = DependencyResolver.ResolveApprovedModuleResolutions(
-            approvedModulesDraft,
+            approvedModulesDraft.Where(a => !runtimeOnly.Contains(a.ModuleName)).ToArray(),
             requiredModulesDraft,
             requiredModules,
             resolveMissingModulesOnline,

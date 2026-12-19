@@ -7,6 +7,14 @@ namespace PowerForge;
 
 internal sealed partial class ModuleDependencyResolver
 {
+    // A broad installed-helper list must not silently replace a versioned repository
+    // dependency. An explicit approval constraint or source still opts into merging.
+    internal static bool PreferRequiredSource(RequiredModuleDraft approval, RequiredModuleDraft required)
+        => approval.ModuleName.Equals(required.ModuleName, StringComparison.OrdinalIgnoreCase) &&
+           approval.VersionSource == ModuleDependencyVersionSource.Installed && !HasApprovedModuleConstraint(approval) &&
+           required.VersionSource is ModuleDependencyVersionSource.PSGallery or ModuleDependencyVersionSource.PublishRepository &&
+           HasApprovedModuleConstraint(required);
+
     internal ApprovedModuleResolution[] ResolveApprovedModuleResolutions(
         IReadOnlyList<RequiredModuleDraft> approvedDrafts,
         IReadOnlyList<RequiredModuleDraft> requiredDrafts,

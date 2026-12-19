@@ -31,10 +31,24 @@ original donor, including private helpers and unqualified aliases that resolve
 to script functions. It keeps the merged helper and alias private unless the
 consumer explicitly exports it.
 
-The finalized manifest and artefacts omit approved modules, even when they are
-also listed as required. A build stops if removing a donor would leave a
-detected call unresolved or change its binding. Examples include colliding
-helper names, a binary cmdlet, a module-qualified call, and a function that
+The finalized manifest and artefacts omit approved modules. When a module is
+both required and approved, a versioned or GUID-constrained requirement from
+`PSGallery` or `PublishRepository` takes priority over an unconstrained
+`Installed` approval. PowerForge logs that decision and keeps the runtime
+dependency. Give the approval a version, GUID or repository to request
+helper merging explicitly. In other cases the approval still takes priority.
+
+When a consumer calls an exported command and a second donor uses its own
+private function of the same name, PowerForge can give the private copy a
+unique name and rewrite direct calls inside that donor. It leaves string
+contents and parameter aliases intact. Ambiguous sibling bindings still fail.
+An unavailable donor alone does not establish ownership of an unknown command.
+Normal missing-command checks apply, including configured exceptions.
+Qualified calls and commands observed in an unbound donor still require a
+matching source.
+
+A build stops if removing a donor would leave a detected call unresolved
+or change its binding. Examples include a binary cmdlet, a module-qualified call, and a function that
 needs unsupported initialization or files relative to its original module
 path. A helper may use its own parameters and local variables, including in
 parameter defaults, synchronous callbacks and nested functions that run in
@@ -101,6 +115,27 @@ and variable. Use `New-Report:Content` for `& $Content`,
 relies on this declaration when checking dynamic calls. It still checks
 direct helper calls and rejects undeclared dynamic calls. JSON uses the
 same array properties on the `ModuleSkip` segment.
+
+A local script block assigned directly before use can be followed automatically.
+Declare runtime inputs only after verifying that they do not depend on
+commands the merge would remove. For example, these declarations identify
+the exact lookup, import and report callback in their enclosing functions.
+
+```powershell
+New-ConfigurationModuleSkip -ExternalCommandCallback @(
+    'Import-Plugin:Get-Module $Name'
+    'Import-Plugin:Import-Module $Name'
+    'New-Report:& $Information.Solution'
+    'New-Report:& $Source[''Data'']'
+    'SharedTools\Invoke-Plugin:Content.Create'
+)
+```
+
+Prefix a donor callback with its module name and a backslash. A consumer
+declaration never authorizes callbacks in copied helpers. A bare
+`Get-Module -ListAvailable` inventory can be declared with
+`Get-Inventory:Get-Module -ListAvailable`. Literal module imports, wildcards,
+dot-sourcing and other undeclared targets retain their normal checks.
 
 Declare a module only as `RequiredModule` when the original module must be
 available at runtime. Artefacts with `-AddRequiredModules` copy those runtime

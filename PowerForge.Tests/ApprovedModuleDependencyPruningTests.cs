@@ -692,6 +692,23 @@ public sealed class ApprovedModuleDependencyPruningTests
     }
 
     [Theory]
+    [InlineData("Import-Module -Name $Name", "Get-Report:Import-Module $Name", true)]
+    [InlineData("Get-Module -Name $Name", "Get-Report:Import-Module $Name", false)]
+    [InlineData("Import-Module -Name $Other", "Get-Report:Import-Module $Name", false)]
+    [InlineData("Import-Module @Name", "Get-Report:Import-Module $Name", false)]
+    [InlineData("Import-Module $Name; Import-Module SharedHelpers", "Get-Report:Import-Module $Name", false)]
+    [InlineData("Get-Module -ListAvailable", "Get-Report:Get-Module -ListAvailable", true)]
+    [InlineData("Get-Module -ListAvailable Shared*", "Get-Report:Get-Module -ListAvailable", false)]
+    [InlineData("& $Information.DataDescription", "Get-Report:& $Information.DataDescription", true)]
+    [InlineData("& $Information.Solution", "Get-Report:& $Information.DataDescription", false)]
+    [InlineData("& $CurrentSource['Data']", "Get-Report:& $CurrentSource['Data']", true)]
+    [InlineData("[scriptblock]::Create($ExpectedValue[$i])", "Get-Report:& $ExpectedValue[$i].Create", true)]
+    [InlineData("$getAgeDays = { Get-ColorValue }; & $getAgeDays", "", true)]
+    [InlineData("$value = { 'safe' }; $value = 'Get-ColorValue'; & $value", "", false)]
+    [InlineData("$value = { 'safe' }; Remove-Variable value; & $value", "", false)]
+    [InlineData("$value = { 'safe' }; Get-Date -OutVariable value; & $value", "", false)]
+    [InlineData("$value = { 'safe' }; $value++; & $value", "", false)]
+    [InlineData("if ($true) { $value = { 'safe' } }; & $value", "", false)]
     [InlineData("$content.Invoke()", "Get-Report:Content.Invoke", true)]
     [InlineData("[scriptblock]::Create($text)", "Get-Report:Text.Create", true)]
     [InlineData("[scriptblock]::Create($other)", "Get-Report:Text.Create", false)]
@@ -721,6 +738,82 @@ public sealed class ApprovedModuleDependencyPruningTests
                 });
         }
         finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void DirectExportAndNestedPrivateHelperKeepTheirOwnImplementations()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "ConsoleTools", """
+                function Write-Color { [Alias('Write-Colour')] param($Text) "public $Text" }
+                Export-ModuleMember -Function Write-Color -Alias Write-Colour
+                """);
+            WriteModule(root.FullName, "Shared", """
+                function Write-Color { [Alias('Write-Colour')] param([Alias('T')] $Text) "private $Text" }
+                function Invoke-Shared { Write-Color -T nested; 'Write-Color' }
+                Export-ModuleMember -Function Invoke-Shared
+                """);
+            const string consumer = "Write-Color direct; Invoke-Shared";
+            var result = AnalyzeApprovedState(root.FullName, consumer, "Shared", "ConsoleTools");
+            Assert.Empty(result.ApprovedModuleMergeErrors);
+            using var shell = System.Management.Automation.PowerShell.Create();
+            shell.AddScript(string.Join(Environment.NewLine, result.Functions) + Environment.NewLine + consumer + "; Write-Colour alias");
+            var values = shell.Invoke().Select(value => value.ToString()).ToArray();
+            Assert.False(shell.HadErrors, string.Join(Environment.NewLine, shell.Streams.Error));
+            Assert.Equal(new[] { "public direct", "private nested", "Write-Color", "public alias" }, values);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData(@"Shared\Invoke-Shared:Text.Create", true)]
+    [InlineData("Invoke-Shared:Text.Create", false)]
+    [InlineData(@"Other\Invoke-Shared:Text.Create", false)]
+    public void DonorCallbacksRequireAnExplicitSource(string declaration, bool allowed)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "Shared", "function Invoke-Shared { param($Text) [scriptblock]::Create($Text) }");
+            var result = new PowerShellMissingFunctionAnalysisService().Analyze(null, "Invoke-Shared",
+                new MissingFunctionsOptions(approvedModules: new[] { "Shared" },
+                    approvedModuleSources: new[] { new ApprovedModuleSource("Shared", "1.0.0", Path.Combine(root.FullName, "Shared")) },
+                    requireApprovedModuleSources: true, includeFunctionsRecursively: true)
+                {
+                    ExternalCommandCallback = new[] { declaration }
+                });
+            Assert.Equal(allowed, result.ApprovedModuleMergeErrors.Length == 0);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData(ModuleDependencyVersionSource.PSGallery, null, true)]
+    [InlineData(ModuleDependencyVersionSource.PublishRepository, null, true)]
+    [InlineData(ModuleDependencyVersionSource.Installed, null, false)]
+    [InlineData(ModuleDependencyVersionSource.PSGallery, "1.0.7", false)]
+    public void VersionedRepositoryDependenciesSurviveBroadInstalledApproval(
+        ModuleDependencyVersionSource source, string? approvedVersion, bool runtime)
+    {
+        var required = new RequiredModuleDraft("Shared", "1.0.7", null, null, null, source);
+        var approval = new RequiredModuleDraft("shared", approvedVersion, null, null, null);
+        Assert.Equal(runtime, ModuleDependencyResolver.PreferRequiredSource(approval, required));
+    }
+
+    [Fact]
+    public void UnknownCommandsAreNotAttributedToTheLastUnboundDonor()
+    {
+        var options = new MissingFunctionsOptions(approvedModules: new[] { "Missing.One", "Missing.Two" },
+            requireApprovedModuleSources: true);
+        var report = new MissingFunctionsAnalyzer().Analyze(null, "Get-UnavailableDnsFixture", options);
+        var unresolved = Assert.Single(report.Summary);
+        Assert.Equal("Get-UnavailableDnsFixture", unresolved.Name);
+        Assert.True(string.IsNullOrEmpty(unresolved.Source));
+        Assert.False(string.IsNullOrEmpty(unresolved.Error));
+        var qualified = new MissingFunctionsAnalyzer().Analyze(null, @"Missing.One\Get-UnavailableDnsFixture", options);
+        Assert.Equal("Missing.One", Assert.Single(qualified.Summary).Source);
     }
 
     [Fact]

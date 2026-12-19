@@ -31,7 +31,7 @@ public sealed partial class MissingFunctionsAnalyzer
         {
             foreach (var function in functions)
             {
-                _owners[GetInlineFunctionName(function)] = function.Source;
+                _owners[OutputName(function)] = function.Source;
                 foreach (var variable in ScriptVariables(function.ScriptBlock!.Ast))
                 {
                     var name = PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(variable.VariablePath.UserPath);
