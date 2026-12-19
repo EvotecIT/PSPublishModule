@@ -5,6 +5,23 @@ namespace PowerForge.Tests;
 public sealed class ProjectBuildPreparationServiceTests
 {
     [Theory]
+    [InlineData("http://insecure.invalid", null)]
+    [InlineData(null, "relative")]
+    public void ProjectSigningRejectsInvalidRecoverySettingsBeforeStagingCleanup(string? url, string? checkpoint)
+    {
+        var config = new ProjectBuildConfiguration
+        {
+            Build = true, CleanStaging = true, StagingPath = "stage", CertificateThumbprint = "test",
+            TimestampFallbackUrl = url, SigningCheckpointDirectory = checkpoint, SignPackages = false
+        };
+        var service = new ProjectBuildPreparationService();
+        var actions = new ProjectBuildRequestedActions { Build = true, PublishNuget = false, PublishGitHub = false };
+        Assert.Throws<ArgumentException>(() => service.Prepare(config, Directory.GetCurrentDirectory(), null, actions));
+        config.SignAssemblies = false;
+        Assert.False(service.Prepare(config, Directory.GetCurrentDirectory(), null, actions).Spec.SignAssemblies);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(33)]
     public void ProjectSigningRejectsExplicitInvalidLimitsBeforePreparation(int limit)

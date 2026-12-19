@@ -63,16 +63,22 @@ public sealed partial class DotNetRepositoryReleaseService
             // Persist the remote-attempt guard on the calling thread before dispatch. Drain the
             // entire admitted wave before reporting failure or starting a dependent upload.
             if (ready.Count > 0) remotePublishAttempted?.Invoke();
-            Parallel.ForEach(ready, new ParallelOptions { MaxDegreeOfParallelism = limit, CancellationToken = cancellationToken }, i =>
+            try
             {
-                outcomes[i] = new NuGetPackagePublishService(logs[i], push, workingDirectory).ExecutePackages(
-                    wave[i].Packages, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols,
-                    cancellationToken: cancellationToken);
-            });
+                Parallel.ForEach(ready, new ParallelOptions { MaxDegreeOfParallelism = limit, CancellationToken = cancellationToken }, i =>
+                {
+                    outcomes[i] = new NuGetPackagePublishService(logs[i], push, workingDirectory).ExecutePackages(
+                        wave[i].Packages, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols,
+                        cancellationToken: cancellationToken);
+                });
+            }
+            finally
+            {
+                foreach (var log in logs) ReplayBufferedLogs(log);
+            }
             for (var i = 0; i < wave.Length; i++)
             {
                 var outcome = outcomes[i];
-                ReplayBufferedLogs(logs[i]);
                 remaining.Remove(wave[i]);
                 done.Add(GetEffectivePackageId(wave[i]), outcome.Success);
                 result.Success &= outcome.Success;

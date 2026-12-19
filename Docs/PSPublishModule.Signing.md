@@ -84,9 +84,10 @@ validates the resulting signature and timestamp. Install the SDK on signing
 hosts that require this recovery. A denied or failed private-key operation
 stops signing.
 
-When a later Windows build finds a valid signature from the selected certificate
-without a timestamp, it checks the signer again and attempts timestamp recovery
-without calling the private key for that file. Assembly overwrite permits replacing
+With overwrite disabled, a later Windows build can repair a missing timestamp
+on a valid signature from the selected certificate without using the private key.
+With overwrite enabled, a cache miss can require a fresh key operation even if
+only the timestamp is missing. Assembly overwrite permits replacing
 an existing signature. Identical assembly inputs can still reuse a verified result
 under the same overwrite policy. Key proof requests always sign anew. A release can still request the key during preflight.
 Only verified results enter the persistent signing checkpoint.

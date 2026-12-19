@@ -83,7 +83,7 @@ public sealed class NewConfigurationProjectBuildCommand : PSCmdlet
     /// <summary>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</summary>
     [Parameter, ValidateRange(1, 32)] public int? VersionLookupParallelism { get; set; }
 
-    /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>
+    /// <summary>Restore selected SDK projects together. Requires MSBuild batch packing and an output or staging path. Leave disabled for custom restore targets.</summary>
     [Parameter] public bool? GraphRestore { get; set; }
 
     /// <summary>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</summary>
@@ -311,7 +311,7 @@ public sealed class NewConfigurationPackageBuildCommand : PSCmdlet
     /// <summary>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</summary>
     [Parameter, ValidateRange(1, 32)] public int? VersionLookupParallelism { get; set; }
 
-    /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>
+    /// <summary>Restore selected SDK projects together. Requires MSBuild batch packing and an output or staging path. Leave disabled for custom restore targets.</summary>
     [Parameter] public bool? GraphRestore { get; set; }
 
     /// <summary>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</summary>

@@ -205,7 +205,7 @@ public sealed partial class DotNetRepositoryReleaseService
                 return false;
             }
 
-            logger.Success($"{target}: prepared clean pack-tool publish output for assembly signing in {OperationDisplay.FormatDuration(publishDuration)}.");
+            logger.Success($"{target}: prepared clean pack-tool publish output in {OperationDisplay.FormatDuration(publishDuration)}.");
         }
 
         return true;

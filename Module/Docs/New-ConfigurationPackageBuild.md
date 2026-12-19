@@ -509,7 +509,7 @@ Accept wildcard characters: False
 ```
 
 ### -GraphRestore
-Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.
+Restore selected SDK projects together. Requires MSBuild batch packing and an output or staging path. Leave disabled for custom restore targets.
 
 ```yaml
 Type: Boolean

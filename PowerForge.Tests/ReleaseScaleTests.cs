@@ -110,6 +110,17 @@ public sealed class ReleaseScaleTests
             Assert.Equal(fail ? (failFast ? 3 : 187) : 188, finished.Count);
             Assert.Equal(finished.Count, result.PackagePushResults.Count);
             Assert.Equal(fail ? (failFast ? 1 : 2) : 0, result.FailedItems.Count);
+            if (!fail)
+            {
+                var log = new BufferedLogger();
+                var error = Assert.Throws<AggregateException>(() => new DotNetRepositoryReleaseService(log).PublishPrepared(
+                    projects, root.FullName, "test", "https://feed.invalid/index.json", true, true, false, 3,
+                    null, null, push: _ => throw new IOException("test transport failure")));
+                Assert.All(error.Flatten().InnerExceptions, e => Assert.IsType<IOException>(e));
+                var attempts = log.Entries.Where(e => e.Message.StartsWith("Pushing ", StringComparison.Ordinal)).ToArray();
+                Assert.Equal(error.Flatten().InnerExceptions.Count, attempts.Length);
+                Assert.Equal(attempts.Length, attempts.Select(e => e.Message).Distinct().Count());
+            }
         }
         finally { root.Delete(true); }
     }

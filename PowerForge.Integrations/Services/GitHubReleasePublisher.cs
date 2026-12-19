@@ -441,9 +441,9 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                 if (name != null) uploadedAssets.Add(name);
         }
 
-        void UploadOne(int index, CancellationToken cancellationToken)
+        void UploadOne(int index, CancellationToken admissionToken)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            admissionToken.ThrowIfCancellationRequested();
             var assetPath = assets[index];
             var fileName = Path.GetFileName(assetPath) ?? assetPath;
             var assetSize = new FileInfo(assetPath).Length;
@@ -459,8 +459,11 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                 expectedReleaseBodyMarker,
                 expectedTagCommitSha,
                 requirePublishedStableRelease,
-                cancellationToken);
+                admissionToken);
 
+            // Stop admitting work on sibling failure. Once a mutation starts, let it drain and
+            // reconcile with the caller token so a sibling cannot strand a partial GitHub asset.
+            admissionToken.ThrowIfCancellationRequested();
             var deletedExistingAsset = false;
             if (replaceExistingAssets &&
                 TryReserveExistingAssetForReplacement(replaceableAssets, fileName, out var expectedAssetId))
@@ -516,6 +519,20 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                     cancellationToken);
             }
 
+            try
+            {
+                UploadStartedAsset(index, assetPath, fileName, assetSize);
+            }
+            catch (OperationCanceledException)
+            {
+                ReportAssetProgress(progress, assetPath, index, assets.Length,
+                    GitHubReleaseAssetProgressState.Failed, totalBytes: assetSize, detail: "Upload cancelled");
+                throw;
+            }
+        }
+
+        void UploadStartedAsset(int index, string assetPath, string fileName, long assetSize)
+        {
             _logger.Info($"Uploading GitHub release asset: {fileName} ({OperationDisplay.FormatBytes(assetSize)})");
             ReportAssetProgress(
                 progress,

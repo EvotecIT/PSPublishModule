@@ -62,6 +62,14 @@ internal sealed class ProjectBuildPreparationService
             CreateReleaseZip = !stageNuget && (config.CreateReleaseZip ?? true)
         };
 
+        // Validate effective assembly settings before the workflow can clean prior staging.
+        if (!context.PlanOnly && (context.Build || context.PublishNuget || context.PublishGitHub) &&
+            ResolveSigningEnabled(config.SignAssemblies, config.CertificateThumbprint))
+        {
+            SigningRecoverySettings.Timestamp(config.TimestampFallbackUrl);
+            SigningRecoverySettings.Checkpoint(config.SigningCheckpointDirectory);
+        }
+
         context.RootPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(config.RootPath, configDir) ?? configDir;
         context.StagingPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(config.StagingPath, context.RootPath);
         context.OutputPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(config.OutputPath, context.RootPath);
