@@ -9,7 +9,8 @@
   Windows SDK SignTool can recover a missing timestamp without signing again.
 - Check large Authenticode batches concurrently. Read back up to four NuGet packages at once
   and upload up to three assets at once on new GitHub releases. Existing release recovery
-  and replacement uploads stay sequential.
+  and replacement uploads stay sequential. Recovery logs show time spent reading and
+  validating registry packages separately from local archive updates and file replacement.
 - Sign files and packages one at a time by default to avoid invalid handles with smart cards
   and redirected signing keys. Use -SignParallelism for module builds or the
   POWERFORGE_SIGNING_PARALLELISM environment variable for providers that support concurrent use.

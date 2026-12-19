@@ -20,6 +20,35 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
     }
 
     [Fact]
+    public void Restore_ReportsRegistryAndLocalPhasesForTwoHundredPackages()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string version = "1.2.3";
+            var ids = Enumerable.Range(1, 200).Select(i => "Package" + i).ToArray();
+            var packages = ids.ToDictionary(id => id, id => CreatePackage(id, version, "published-" + id));
+            var paths = ids.Select(id => Path.Combine(directory.FullName, id + ".nupkg")).ToArray();
+            for (int i = 0; i < ids.Length; i++)
+                File.WriteAllBytes(paths[i], CreatePackage(ids[i], version, "rebuilt"));
+
+            var logger = new BufferedLogger();
+            var handler = new NuGetRecoveryHandler(packages);
+            var service = new PublishedNuGetAssetRecoveryService(logger, new NuGetV3PackageDownloader(handler));
+            var restored = service.Restore("https://packages.example/v3/index.json", version, paths, CancellationToken.None);
+
+            Assert.Equal(paths, restored);
+            Assert.Equal(paths.Length, directory.GetFiles().Length);
+            for (int i = 0; i < paths.Length; i++) Assert.Equal(packages[ids[i]], File.ReadAllBytes(paths[i]));
+            var timing = Assert.Single(logger.Entries, entry => entry.Message.StartsWith("NuGet recovery completed for 200 packages")).Message;
+            Assert.Contains("Registry download and validation", timing);
+            Assert.Contains("local archive and replacement", timing);
+            Assert.DoesNotContain("not started", timing);
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Fact]
     public void Restore_ConcurrentReadbackDoesNotPromotePartialResults()
     {
         var directory = Directory.CreateTempSubdirectory();
@@ -664,7 +693,9 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             Assert.ThrowsAny<OperationCanceledException>(() => service.Restore(
                 "https://packages.example/v3/index.json", version, [packagePath], cancellation.Token));
 
-            string progress = Assert.Single(logger.Entries).Message;
+            var timing = Assert.Single(logger.Entries, entry => entry.Message.StartsWith("NuGet recovery interrupted")).Message;
+            Assert.Contains("local archive and replacement not started", timing);
+            string progress = Assert.Single(logger.Entries, entry => entry.Message.Contains("HTTP status 404")).Message;
             Assert.Contains("elapsed ", progress);
             Assert.Contains("budget 00:30:00", progress);
             Assert.Contains("HTTP status 404", progress);

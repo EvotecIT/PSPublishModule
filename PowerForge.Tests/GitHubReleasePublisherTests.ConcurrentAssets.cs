@@ -93,7 +93,8 @@ public sealed partial class GitHubReleasePublisherTests
         });
         try
         {
-            var result = new GitHubReleasePublisher(new NullLogger()).PublishRelease(new GitHubReleasePublishRequest
+            var logger = new BufferedLogger();
+            var result = new GitHubReleasePublisher(logger).PublishRelease(new GitHubReleasePublishRequest
             {
                 Owner = "EvotecIT", Repository = "example", Token = "synthetic-token",
                 ApiBaseUrl = url, TagName = "v1.2.3", AssetFilePaths = files
@@ -102,6 +103,8 @@ public sealed partial class GitHubReleasePublisherTests
             Assert.True(result.AllAssetUploadsSucceeded);
             Assert.Equal(files.Select(Path.GetFileName), result.UploadedAssets);
             Assert.Equal(files.Length, uploaded.Count);
+            Assert.Contains(logger.Entries, entry => entry.Message.Contains("asset upload phase completed in") &&
+                entry.Message.Contains("6 uploaded, 0 skipped"));
         }
         finally
         {
