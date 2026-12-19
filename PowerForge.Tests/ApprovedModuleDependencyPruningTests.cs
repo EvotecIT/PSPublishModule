@@ -839,6 +839,27 @@ public sealed class ApprovedModuleDependencyPruningTests
     }
 
     [Fact]
+    public void ApprovedLoggingDefaultsReachLaterCommandsButRejectConflictingOwners()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "First", "function Set-Logging { $script:PSDefaultParameterValues = @{'Write-Log:Path'='log.txt'} }");
+            WriteModule(root.FullName, "Second", "function Set-Other { $script:PSDefaultParameterValues = @{} }");
+            const string consumer = "function Write-Log { [CmdletBinding()]param([string]$Path) $Path }; Set-Logging; Write-Log";
+            var result = AnalyzeApprovedState(root.FullName, consumer, "First");
+            Assert.Empty(result.ApprovedModuleMergeErrors);
+            using var shell = System.Management.Automation.PowerShell.Create();
+            shell.AddScript(string.Join(Environment.NewLine, result.Functions) + Environment.NewLine + consumer);
+            Assert.Equal("log.txt", Assert.Single(shell.Invoke()).ToString());
+            Assert.False(shell.HadErrors);
+            Assert.NotEmpty(AnalyzeApprovedState(root.FullName, "$script:PSDefaultParameterValues = @{}; Set-Logging", "First").ApprovedModuleMergeErrors);
+            Assert.NotEmpty(AnalyzeApprovedState(root.FullName, "Set-Logging; Set-Other", "First", "Second").ApprovedModuleMergeErrors);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
     public void ApprovedHelpersSharePrivateStateAcrossAliasesWithoutCapturingConsumerOrOtherModule()
     {
         var root = Directory.CreateTempSubdirectory();
@@ -870,6 +891,10 @@ public sealed class ApprovedModuleDependencyPruningTests
     [Theory]
     [InlineData("$script:Store = Get-Date; function Read-Store { $script:Store }")]
     [InlineData("function Read-Store { $script:Store }")]
+    [InlineData("function Read-Store { $script:ErrorActionPreference = 'Stop'; Write-Error 'stop' }")]
+    [InlineData("$script:verbosepreference = 'Continue'; function Read-Store { $script:VerbosePreference }")]
+    [InlineData("$script:Map = @{ Count = 0 }; function Initialize-Map { $script:Map.Count = 10 }; Initialize-Map; function Read-Store { $script:Map.Count }")]
+    [InlineData("$script:Map = @{ Count = 0 }; function Set-Map { $script:Map.Count++ }; function Initialize-Map { Set-Map }; Initialize-Map; function Read-Store { $script:Map.Count }")]
     [InlineData("function Read-Store { $script:Store = 1; Get-Variable Store -Scope Script }")]
     [InlineData("function Read-Store { $script:Store = 1; Get-Variable Store }")]
     public void ApprovedHelpersRejectUnknownOrDynamicInitialization(string body)

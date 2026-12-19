@@ -44,6 +44,12 @@ public sealed partial class MissingFunctionsAnalyzer
         {
             var path = variable.VariablePath;
             string name = PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(path.UserPath);
+            if (path.IsScript && source is not null && IsParameterDefaults(name) &&
+                !data.Allowed.Contains(source.Name + ":" + name) &&
+                data.TryBindState(source.Name, name, GetOrCreateModuleScopeSession(source).Module.Path, consumerRoot))
+                continue;
+            if (path.IsScript && (!IsPotentialModuleVariable(name) || EngineVariables.Contains(name)))
+                return DescribeContextVariable(path.UserPath);
             if (path.IsScript && source is not null && !data.Allowed.Contains(source.Name + ":" + name))
             {
                 if (data.TryBindState(source.Name, name, GetOrCreateModuleScopeSession(source).Module.Path, consumerRoot))
@@ -151,6 +157,26 @@ param($module)
            access is not InvokeMemberExpressionAst &&
            ReferenceEquals(access.Expression, member) &&
            name.Value.Equals("Name", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsParameterDefaults(string name) =>
+        name.Equals("PSDefaultParameterValues", StringComparison.OrdinalIgnoreCase);
+
+    // Renaming these would disconnect the helper from PowerShell's own state.
+    private static readonly HashSet<string> EngineVariables = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ErrorActionPreference", "DebugPreference", "WarningPreference", "VerbosePreference",
+        "InformationPreference", "ProgressPreference", "WhatIfPreference", "ConfirmPreference",
+        "ErrorView", "PSDefaultParameterValues", "OutputEncoding", "PSModuleAutoLoadingPreference",
+        "PSNativeCommandUseErrorActionPreference", "PSNativeCommandArgumentPassing", "PSEmailServer",
+        "OFS", "FormatEnumerationLimit", "PSStyle", "PSDebugContext", "PSModulePath",
+        "PSSessionApplicationName", "PSSessionConfigurationName", "PSSessionOption", "MaximumHistoryCount",
+        "LogCommandHealthEvent", "LogCommandLifecycleEvent", "LogEngineHealthEvent", "LogEngineLifecycleEvent",
+        "LogProviderHealthEvent", "LogProviderLifecycleEvent", "PSScriptRoot", "PSCommandPath", "MyInvocation",
+        "PSBoundParameters", "PSCmdlet", "PSItem", "_", "?", "^", "$", "LASTEXITCODE", "Matches",
+        "ExecutionContext", "Host", "PID", "PWD", "HOME", "PSHOME", "PSVersionTable", "PSEdition",
+        "StackTrace", "Input", "This", "ForEach", "Switch", "NestedPromptLevel", "Profile",
+        "IsCoreCLR", "IsLinux", "IsMacOS", "IsWindows", "PSCulture", "PSUICulture", "ShellId"
+    };
 
     private static bool IsPotentialModuleVariable(string name)
         => !name.Equals("args", StringComparison.OrdinalIgnoreCase) &&

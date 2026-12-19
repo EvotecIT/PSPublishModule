@@ -88,7 +88,14 @@ the source module. A cache can initialize inside a selected helper and
 populate at runtime. PowerForge never serializes live cache contents.
 Keep secrets out of source literals. A read without an identifiable
 initializer, executable module-level setup for the selected variable or
-an unsafe dynamic scope access can prevent merging.
+an unsafe dynamic scope access can prevent merging. This includes references
+from local functions called during module initialization.
+
+PowerForge rejects script-scoped PowerShell preferences that would lose
+their effect when renamed. A helper that sets `$script:PSDefaultParameterValues`
+at runtime keeps the original name so subsequent commands in the merged
+module receive the defaults. Only one approved source can own this setting.
+The consumer must leave it unassigned and avoid referencing it directly.
 
 ### Explicit shared literals and callbacks
 

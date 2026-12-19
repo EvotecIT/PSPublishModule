@@ -23,7 +23,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 var selected = commands.Where(c => c.Source.Equals(source, StringComparison.OrdinalIgnoreCase)).ToArray();
                 var count = selected.Select(GetInlineFunctionName).Distinct(StringComparer.OrdinalIgnoreCase).Count();
                 var aliases = selected.Count(c => c.IsAlias);
-                var variables = StateVariables(source).Count;
+                var variables = StateVariables(source).Count(name => !IsParameterDefaults(name));
                 return $"ApprovedModule {source}: {count} helper(s), {aliases} alias(es), {variables} isolated script variable(s).";
             }).ToArray();
 
@@ -56,7 +56,10 @@ public sealed partial class MissingFunctionsAnalyzer
         // literal or leave initialization to the selected functions at runtime.
         internal bool TryBindState(string source, string name, string file, ScriptBlockAst consumer)
         {
-            var key = StateName(source, name);
+            // Logging helpers set parameter defaults for subsequent calls in the
+            // merged module. Keep PowerShell's binding with a single writer source.
+            var defaults = IsParameterDefaults(name);
+            var key = defaults ? name : StateName(source, name);
             if (_data.TryGetValue(key, out var existing))
                 return string.Equals(existing.Source, source, StringComparison.OrdinalIgnoreCase);
             if (!_scripts.TryGetValue(source, out var script))
@@ -71,7 +74,7 @@ public sealed partial class MissingFunctionsAnalyzer
             _consumerNames ??= new HashSet<string>(consumer.FindAll(node => node is VariableExpressionAst, true)
                 .Cast<VariableExpressionAst>().Select(v => PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(v.VariablePath.UserPath)),
                 StringComparer.OrdinalIgnoreCase);
-            if (_consumerNames.Contains(key))
+            if (_consumerNames.Contains(key) || InitializationTouchesState(script, name))
                 return false;
 
             var initializer = string.Empty;
@@ -96,9 +99,39 @@ public sealed partial class MissingFunctionsAnalyzer
                     return false;
                 initializer = $"$script:{key} = {assignment.Right.Extent.Text}";
             }
-            if (initializer.Length == 0 && !_writes.Contains(key)) return false;
+            if (defaults && (initializer.Length != 0 || HasAmbiguousBinding(consumer, name))) return false;
+            if (initializer.Length == 0 && !_writes.Contains(StateName(source, name))) return false;
             _data.Add(key, (source, initializer));
             return true;
+        }
+
+        // Follow import-time calls, including indirect calls. A helper reached this way
+        // can mutate even a literal table without mentioning it at the call site.
+        private static bool InitializationTouchesState(ScriptBlockAst script, string name)
+        {
+            var statements = script.EndBlock!.Statements;
+            var functions = statements.OfType<FunctionDefinitionAst>()
+                .ToLookup(f => f.Name.Split(':').Last(), StringComparer.OrdinalIgnoreCase);
+            var pending = new Queue<Ast>(statements.Where(s => s is not FunctionDefinitionAst));
+            var visited = new HashSet<FunctionDefinitionAst>();
+            while (pending.Count != 0)
+            {
+                var current = pending.Dequeue();
+                foreach (CommandAst call in current.FindAll(n => n is CommandAst, true))
+                {
+                    var target = call.GetCommandName();
+                    if (target is null) continue;
+                    foreach (var function in functions[target.Split('\\').Last()])
+                    {
+                        if (!visited.Add(function)) continue;
+                        if (function.Body.Find(n => n is VariableExpressionAst v && IsScriptName(v, name) ||
+                                n is CommandAst command && WritesVariable(command, name), true) != null)
+                            return true;
+                        pending.Enqueue(function.Body);
+                    }
+                }
+            }
+            return false;
         }
 
         internal void RewriteHelpers(List<string> definitions)
@@ -118,7 +151,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 foreach (var variable in ScriptVariables(function).OrderByDescending(v => v.Extent.StartOffset))
                 {
                     var name = PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(variable.VariablePath.UserPath);
-                    if (Allowed.Contains(source + ":" + name)) continue;
+                    if (IsParameterDefaults(name) || Allowed.Contains(source + ":" + name)) continue;
                     var key = StateName(source, name);
                     if (!_data.ContainsKey(key))
                         throw new InvalidDataException($"Unresolved script variable '{name}' in '{source}\\{function.Name}'.");
