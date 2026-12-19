@@ -477,7 +477,6 @@ public sealed partial class ArtefactBuilder
         var minimumVersionArgument = NormalizeVersionArgument(requiredModule.ModuleVersion);
         var requiredVersionArgument = NormalizeVersionArgument(requiredModule.RequiredVersion);
         var maximumVersionArgument = NormalizeVersionArgument(requiredModule.MaximumVersion);
-        var versionArgument = requiredVersionArgument ?? minimumVersionArgument;
 
         Directory.CreateDirectory(destinationRoot);
 
@@ -512,9 +511,30 @@ public sealed partial class ArtefactBuilder
             }
         }
 
-        var tempRoot = Path.Combine(Path.GetTempPath(), "PowerForge", "artefacts", "saved", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempRoot);
+        (string Folder, string? Version) Download(string root) =>
+            DownloadRequiredModule(root, name, runner, tool, repository, credential,
+                requiredVersionArgument, minimumVersionArgument);
+        if (_downloads is not null && DownloadScope.Eligible(repository, credential, source))
+            return _downloads.Copy(requiredModule, tool, destinationRoot, Download);
 
+        string root = CreateDownloadRoot();
+        try
+        {
+            var result = Download(root);
+            return CopyDownload(name, result.Folder, result.Version, destinationRoot);
+        }
+        finally
+        {
+            CleanupOwned(root, _logger.Warn);
+        }
+    }
+
+    private (string Folder, string? Version) DownloadRequiredModule(
+        string tempRoot, string name, PowerShellRunner runner, ModuleSaveTool tool,
+        string? repository, RepositoryCredential? credential,
+        string? requiredVersionArgument, string? minimumVersionArgument)
+    {
+        var versionArgument = requiredVersionArgument ?? minimumVersionArgument;
         var downloadVersionText = requiredVersionArgument ?? (minimumVersionArgument is null ? "latest" : $">= {minimumVersionArgument}");
         var repositoryText = string.IsNullOrWhiteSpace(repository) ? "the default repository" : $"'{repository}'";
         _logger.Info($"Downloading required module '{name}' ({downloadVersionText}) from {repositoryText}.");
@@ -630,15 +650,11 @@ public sealed partial class ArtefactBuilder
             if (string.IsNullOrWhiteSpace(versionFolder) || !Directory.Exists(versionFolder))
                 throw new InvalidOperationException($"Unable to locate saved version folder under '{moduleRoot}'.");
 
-            var dest = Path.Combine(destinationRoot, name);
-            CopyDirectory(versionFolder, dest, excludeBuildHostMetadata: true);
-            return new ArtefactModuleEntry(name, isMainModule: false, version: resolvedVersion, path: dest);
+            return (versionFolder!, resolvedVersion);
         }
         finally
         {
             heartbeat.Dispose();
-            CleanupOwned(tempRoot, _logger.Warn);
         }
     }
-
 }
