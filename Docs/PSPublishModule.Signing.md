@@ -84,6 +84,12 @@ validates the resulting signature and timestamp. Install the SDK on signing
 hosts that require this recovery. A denied or failed private-key operation
 stops signing.
 
+When a later Windows build finds a valid signature from the selected certificate
+without a timestamp, it checks the signer again and attempts timestamp recovery
+without calling the private key for that file. Explicit overwrite and key proof
+requests still sign anew. A release can still request the key during preflight.
+Only verified results enter the persistent signing checkpoint.
+
 ## Signing concurrency
 
 Module, Authenticode and NuGet batches sign one item at a time by default.

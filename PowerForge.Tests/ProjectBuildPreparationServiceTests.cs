@@ -4,6 +4,17 @@ namespace PowerForge.Tests;
 
 public sealed class ProjectBuildPreparationServiceTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(33)]
+    public void ProjectSigningRejectsExplicitInvalidLimitsBeforePreparation(int limit)
+    {
+        var config = System.Text.Json.JsonSerializer.Deserialize<ProjectBuildConfiguration>($"{{\"SignParallelism\":{limit}}}");
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => new ProjectBuildPreparationService().Prepare(
+            config!, Directory.GetCurrentDirectory(), null, new ProjectBuildRequestedActions()));
+        Assert.Equal("SignParallelism", error.ParamName);
+    }
+
     [Fact]
     public void Configured_staging_cannot_override_an_explicit_build_only_publication_restriction()
     {

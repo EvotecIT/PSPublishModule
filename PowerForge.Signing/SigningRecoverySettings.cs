@@ -4,8 +4,33 @@ namespace PowerForge;
 
 internal static class SigningRecoverySettings
 {
+    internal static void ValidateParallelism(int? value)
+    {
+        if (value is < 1 or > SigningScheduler.MaxParallelism)
+            throw new ArgumentOutOfRangeException("SignParallelism", "Signing parallelism must be between 1 and 32.");
+    }
+
     internal static string? Checkpoint(string? configured)
-        => Resolve(configured, Environment.GetEnvironmentVariable("POWERFORGE_SIGNING_CHECKPOINT"));
+    {
+        var directory = Resolve(configured, Environment.GetEnvironmentVariable("POWERFORGE_SIGNING_CHECKPOINT"));
+        if (directory != null) ValidateDirectory(directory);
+        return directory;
+    }
+
+    internal static void ValidateDirectory(string directory)
+    {
+        if (directory.Length < 3 || !((directory[0] >= 'A' && directory[0] <= 'Z') ||
+            (directory[0] >= 'a' && directory[0] <= 'z')) || directory[1] != ':' ||
+            (directory[2] != '\\' && directory[2] != '/'))
+            throw new ArgumentException("Expected an absolute local signing checkpoint directory.", nameof(directory));
+        if (System.IO.Path.DirectorySeparatorChar == '\\')
+        {
+            var full = System.IO.Path.GetFullPath(directory);
+            if (System.IO.File.Exists(full) || (System.IO.Directory.Exists(full) &&
+                (System.IO.File.GetAttributes(full) & System.IO.FileAttributes.ReparsePoint) != 0))
+                throw new System.IO.IOException("Signing checkpoint directory must be a regular directory.");
+        }
+    }
 
     internal static string? Timestamp(string? configured)
     {

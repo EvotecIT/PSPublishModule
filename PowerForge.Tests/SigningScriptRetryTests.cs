@@ -539,6 +539,11 @@ public sealed class SigningScriptRetryTests
                 }
                 $sameSigner = [Convert]::ToBoolean('{{sameSigner}}')
                 $timestamped = [Convert]::ToBoolean('{{timestamped}}')
+                function Get-ChildItem { [pscustomobject]@{FullName='Invoke-TestTimestamp'} }
+                function Invoke-TestTimestamp {
+                  if ($args[0] -ne 'timestamp') { throw 'Unexpected operation' }
+                  $script:timestamped = $true
+                }
                 function Get-Item {
                   [CmdletBinding()]
                   param([string]$LiteralPath)
@@ -580,6 +585,7 @@ public sealed class SigningScriptRetryTests
                   if (${{(targetLength >= 260 ? "true" : "false")}} -and -not $LiteralPath.StartsWith('\\?\')) {
                     throw 'Long files must use an extended Windows path.'
                   }
+                  if ($sameSigner -and !$timestamped -and !$Force) { throw 'Unexpected new signature' }
                   [pscustomobject]@{ Status = 'Valid'; StatusMessage = '' }
                 }
                 & ([scriptblock]::Create($scriptText)) `

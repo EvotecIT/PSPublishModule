@@ -30,17 +30,19 @@ public sealed class AuthenticodeSigningServiceTests
                 [pscustomobject]@{
                     Path = $file; Status = 'Valid'
                     SignerCertificate = $(if ($name -eq 'Vendor.ps1') { $VendorCertificate } else { $SigningCertificate })
-                    TimeStamperCertificate = $(if ($name -eq 'Complete.ps1') { $SigningCertificate } else { $null })
+                    TimeStamperCertificate = $(if ($name -eq 'Complete.ps1' -or $Calls.Contains($file)) { $SigningCertificate } else { $null })
                 }
             }
             """));
         state.Commands.Add(new SessionStateFunctionEntry("Set-AuthenticodeSignature", """
-            param([Alias('LiteralPath')][string]$FilePath, $Certificate, $TimestampServer, $IncludeChain, $HashAlgorithm, [switch]$Force)
-            if ($Force -or $Certificate.Thumbprint -ne $SigningCertificate.Thumbprint -or $TimestampServer -ne 'https://timestamp.example.test') {
-                throw 'Signing policy changed'
-            }
-            $Calls.Add($FilePath)
-            [pscustomobject]@{ Path = $FilePath; Status = 'Valid'; SignerCertificate = $Certificate; TimeStamperCertificate = $Certificate }
+            throw 'Unexpected new signature'
+            """));
+        state.Commands.Add(new SessionStateFunctionEntry("Get-ChildItem", """
+            [pscustomobject]@{FullName='Invoke-TestTimestamp'}
+            """));
+        state.Commands.Add(new SessionStateFunctionEntry("Invoke-TestTimestamp", """
+            if ($args[0] -ne 'timestamp' -or $args[2] -ne 'https://timestamp.example.test') { throw 'Unexpected timestamp operation' }
+            $Calls.Add($args[-1])
             """));
         using var runspace = RunspaceFactory.CreateRunspace(state);
         runspace.Open();

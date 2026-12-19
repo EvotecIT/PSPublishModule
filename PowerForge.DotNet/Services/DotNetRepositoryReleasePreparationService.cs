@@ -8,8 +8,7 @@ internal sealed class DotNetRepositoryReleasePreparationService
     {
         if (request is null)
             throw new ArgumentNullException(nameof(request));
-        if (request.SignParallelism is < 1 or > 32)
-            throw new ArgumentOutOfRangeException(nameof(request.SignParallelism), "Signing parallelism must be between 1 and 32.");
+        SigningRecoverySettings.ValidateParallelism(request.SignParallelism);
         if (string.IsNullOrWhiteSpace(request.CurrentPath))
             throw new ArgumentException("Current path is required.", nameof(request));
 

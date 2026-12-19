@@ -123,7 +123,7 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         bool applied = false;
         try
         {
-            ReleaseBatch.Run(plans.Count, 4, cancellationToken, index =>
+            ReleaseBatch.Run(plans.Count, 4, cancellationToken, (index, batchToken) =>
             {
                 var plan = plans[index];
                 DownloadPublishedPackage(
@@ -131,7 +131,7 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
                     plan.Identity.Id,
                     expectedVersion,
                     plan.PublishedPackagePath,
-                    cancellationToken);
+                    batchToken);
 
                 var publishedIdentity = ReadIdentity(plan.PublishedPackagePath);
                 ValidateIdentity(publishedIdentity, expectedVersion, plan.PublishedPackagePath, "published");

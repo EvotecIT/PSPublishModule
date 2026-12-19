@@ -257,9 +257,10 @@ public sealed class AuthenticodeSigningService
 
     private IReadOnlyList<PSObject> SignWithWindowsAuthenticode(string[] files, AuthenticodeSignRequest request, bool allowReuse)
     {
+        var partialSignatures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var filesToSign = request.OverwriteSigned
             ? files
-            : GetFilesRequiringSignature("Get-AuthenticodeSignature", files, request);
+            : GetFilesRequiringSignature("Get-AuthenticodeSignature", files, request, partialSignatures);
         if (filesToSign.Length == 0)
             return Array.Empty<PSObject>();
 
@@ -268,7 +269,7 @@ public sealed class AuthenticodeSigningService
             request.WindowsIncludeChain, request.TimeStampServer, fallback,
             request.OverwriteSigned.ToString() }
             .Select(value => $"{value?.Length}:{value}"));
-        int reused = 0;
+        int reused = 0, timestampOnlyCount = 0;
         long providerTicks = 0, validationTicks = 0, repairTicks = 0;
         var signedFiles = SignScheduled(filesToSign, request, new[] { "Set-AuthenticodeSignature", "Get-AuthenticodeSignature" }, (createPowerShell, target) =>
         {
@@ -286,8 +287,19 @@ public sealed class AuthenticodeSigningService
                 return result;
             }
 
+            bool timestampOnly = partialSignatures.Contains(target);
             PSObject Sign(string file)
             {
+                if (timestampOnly)
+                {
+                    var existing = InvokeMany("Get-AuthenticodeSignature", ps =>
+                        ps.AddParameter("LiteralPath", GetWindowsAuthenticodePath(file)), createPowerShell).Single();
+                    if (existing.Properties["Status"]?.Value?.ToString() != "Valid" ||
+                        existing.Properties["SignerCertificate"]?.Value is not X509Certificate2 certificate ||
+                        certificate.Thumbprint != request.Certificate.Thumbprint)
+                        throw new InvalidOperationException($"Signature changed before timestamp recovery for '{target}'.");
+                    return FinishTimestamp(existing, file);
+                }
                 var watch = Stopwatch.StartNew();
                 var result = InvokeMany("Set-AuthenticodeSignature", ps =>
                 {
@@ -305,10 +317,15 @@ public sealed class AuthenticodeSigningService
                 var status = signature.Properties["Status"]?.Value?.ToString();
                 if (!string.Equals(status, "Valid", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException($"Authenticode signing failed for '{target}': {status}. {signature.Properties["StatusMessage"]?.Value}");
+                return FinishTimestamp(signature, file);
+            }
+
+            PSObject FinishTimestamp(PSObject signature, string file)
+            {
                 if (!string.IsNullOrWhiteSpace(request.TimeStampServer) &&
                     signature.Properties["TimeStamperCertificate"] is { Value: null })
                 {
-                    watch.Restart();
+                    var watch = Stopwatch.StartNew();
                     using var repair = createPowerShell();
                     using var script = new StreamReader(typeof(AuthenticodeSigningService).Assembly.GetManifestResourceStream("PowerForge.Repair-Timestamp.ps1")!);
                     repair.AddScript(script.ReadToEnd())
@@ -326,9 +343,10 @@ public sealed class AuthenticodeSigningService
             if (!allowReuse) return (Sign(target), true);
             var output = _signedFiles.Sign(GetWindowsAuthenticodePath(target), policy, Sign, Verify, out bool hit, request.OverwriteSigned);
             if (hit) System.Threading.Interlocked.Increment(ref reused);
-            return (output, !hit);
+            else if (timestampOnly) System.Threading.Interlocked.Increment(ref timestampOnlyCount);
+            return (output, !hit && !timestampOnly);
         });
-        _logger.Info($"Authenticode: {signedFiles.Count - reused} signed, {reused} reused. " +
+        _logger.Info($"Authenticode: {signedFiles.Count - reused - timestampOnlyCount} signed, {reused} reused, {timestampOnlyCount} timestamped without re-signing. " +
             $"Cumulative signing and timestamping {TimeSpan.FromTicks(providerTicks):c}, " +
             $"timestamp recovery {TimeSpan.FromTicks(repairTicks):c}, verification {TimeSpan.FromTicks(validationTicks):c}.");
         return signedFiles;
@@ -539,7 +557,7 @@ public sealed class AuthenticodeSigningService
         return batches.SelectMany(batch => batch).ToArray();
     }
 
-    private string[] GetFilesRequiringSignature(string commandName, string[] files, AuthenticodeSignRequest request)
+    private string[] GetFilesRequiringSignature(string commandName, string[] files, AuthenticodeSignRequest request, HashSet<string> partialSignatures)
     {
         var remaining = files.ToDictionary(WindowsNativePath.GetExtendedPath, file => file, StringComparer.OrdinalIgnoreCase);
         var literalPaths = files.Select(GetWindowsAuthenticodePath).ToArray();
@@ -574,6 +592,7 @@ public sealed class AuthenticodeSigningService
             if (!string.Equals(status, "NotSigned", StringComparison.OrdinalIgnoreCase) && !needsTimestamp)
                 continue;
 
+            if (needsTimestamp) partialSignatures.Add(originalPath);
             unsigned.Add(originalPath);
         }
 

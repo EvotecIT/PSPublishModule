@@ -49,6 +49,47 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
     }
 
     [Fact]
+    public void InvalidPackageCancelsAnotherPackagesIndexingWaitAndPreservesTheOriginalFailure()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        using var waiting = new ManualResetEventSlim();
+        try
+        {
+            const string version = "1.2.3";
+            var paths = new[] { "Pending", "Broken" }.Select(id =>
+            {
+                var path = Path.Combine(directory.FullName, id + ".nupkg");
+                File.WriteAllBytes(path, CreatePackage(id, version, "rebuilt"));
+                return path;
+            }).ToArray();
+            var handler = new NuGetRecoveryHandler(CreatePackage("Wrong", version, "published"))
+            {
+                BeforePackage = uri =>
+                {
+                    if (uri.Contains("/pending/")) return new HttpResponseMessage(HttpStatusCode.NotFound);
+                    Assert.True(waiting.Wait(TimeSpan.FromSeconds(15)));
+                    return null;
+                }
+            };
+            bool cancelled = false;
+            var service = new PublishedNuGetAssetRecoveryService(new NullLogger(), new NuGetV3PackageDownloader(handler),
+                delay: (_, token) =>
+                {
+                    waiting.Set();
+                    cancelled = token.WaitHandle.WaitOne(TimeSpan.FromSeconds(15));
+                    if (!cancelled) throw new TimeoutException();
+                    token.ThrowIfCancellationRequested();
+                });
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                service.Restore("https://packages.example/v3/index.json", version, paths, CancellationToken.None));
+            Assert.Contains("Wrong", error.Message);
+            Assert.True(cancelled);
+            Assert.Equal(2, directory.GetFiles().Length);
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Fact]
     public void Restore_ConcurrentReadbackDoesNotPromotePartialResults()
     {
         var directory = Directory.CreateTempSubdirectory();
@@ -918,6 +959,7 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
         private readonly byte[]? _packageBytes;
         private readonly IReadOnlyDictionary<string, byte[]>? _packageBytesById;
         private int _packageNotFoundResponses;
+        internal Func<string, HttpResponseMessage?>? BeforePackage { get; init; }
 
         internal NuGetRecoveryHandler(byte[] packageBytes, int packageNotFoundResponses = 0)
         {
@@ -949,7 +991,8 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
                 });
             }
 
-            if (_packageNotFoundResponses-- > 0)
+            if (BeforePackage?.Invoke(uri) is { } response) return Task.FromResult(response);
+            if (Interlocked.Decrement(ref _packageNotFoundResponses) >= 0)
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)
                 {

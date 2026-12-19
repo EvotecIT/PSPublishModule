@@ -27,6 +27,11 @@ if ($binaryKey -and $signedBinaries.ContainsKey($binaryKey)) {
   } finally {
     if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
   }
+} elseif ($timestampOnly[$f]) {
+  $r = Get-AuthenticodeSignature -LiteralPath $signingPath -ErrorAction Stop
+  if ($r.Status -ne 'Valid' -or $r.SignerCertificate.Thumbprint -ne $thisTp) {
+    throw 'Signature changed before timestamp recovery'
+  }
 } else {
   $r = & $signTarget $signingPath $cert $ts $overwrite
 }

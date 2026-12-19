@@ -22,8 +22,7 @@ public static class DotNetAssemblySigningCallbackFactory
             if (req is null)
                 throw new ArgumentNullException(nameof(req));
 
-            if (SigningRecoverySettings.Checkpoint(req.SigningCheckpointDirectory) is string directory)
-                SigningCheckpoint.ValidateDirectory(directory);
+            SigningRecoverySettings.Checkpoint(req.SigningCheckpointDirectory);
             var signingService = new AuthenticodeSigningService(logger, null, SigningRecoverySettings.Timestamp(req.TimestampFallbackUrl));
             var lookup = signingService.SelectCertificateFromStore(req.LocalStore, req.CertificateThumbprint);
             if (lookup.Certificate is null)

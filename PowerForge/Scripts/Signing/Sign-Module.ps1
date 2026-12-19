@@ -414,6 +414,7 @@ try {
   $alreadyByThis = 0
   $alreadyOther = 0
   $preStatus = @{}
+  $timestampOnly = @{}
   $preDisposition = @{}
   $preservedThirdPartySignatures = New-Object 'System.Collections.Generic.List[object]'
   $attempted = 0
@@ -521,6 +522,7 @@ try {
           # A new release invocation must finish that output rather than accept it.
           if ($native -and $null -eq $sig.PSObject.Properties['TimeStamperCertificate'].Value) {
             $preDisposition[$f] = 'Target'
+            if (!$overwrite) { $timestampOnly[$f] = $true }
           } else {
             $alreadyByThis++
           }
@@ -662,6 +664,8 @@ try {
     $duplicates = [Collections.Generic.List[string]]::new()
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($candidate in $targets) {
+      # Defer timestamp-only work to the inline phase so it cannot unlock parallel signing.
+      if ($timestampOnly[$candidate]) { $duplicates.Add($candidate); continue }
       $extension = [IO.Path]::GetExtension($candidate)
       if ($preStatus[$candidate] -eq 'NotSigned' -and $extension -in '.dll','.exe') {
         $key = $extension.ToLowerInvariant() + (Get-PayloadDigest $candidate)

@@ -9,16 +9,9 @@ internal sealed class SigningCheckpoint
 {
     private readonly string root;
 
-    internal static void ValidateDirectory(string directory)
-    {
-        if (!Path.IsPathRooted(directory) || directory.Length < 3 || directory[1] != ':' ||
-            (directory[2] != '\\' && directory[2] != '/'))
-            throw new ArgumentException("Expected an absolute local signing checkpoint directory.", nameof(directory));
-    }
-
     internal SigningCheckpoint(string directory)
     {
-        ValidateDirectory(directory);
+        SigningRecoverySettings.ValidateDirectory(directory);
         root = Directory.CreateDirectory(Path.GetFullPath(directory)).FullName;
         if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Signing checkpoint directory cannot be a reparse point.");

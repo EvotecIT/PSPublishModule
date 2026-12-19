@@ -27,6 +27,20 @@ public sealed class AuthenticodeParallelSigningTests
     }
 
     [Fact]
+    public void ExistingUntimestampedBinaryIsRepairedWithoutAKeyOperation()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var fixture = new SigningModuleFixture(failFile: null);
+        var files = fixture.CreateFiles("Retry.dll");
+        File.WriteAllText(files[0], "partial-signed");
+        var result = fixture.Sign(files, parallelism: 1);
+        Assert.False(result.HadErrors, result.Errors);
+        Assert.Empty(fixture.ReadCalls());
+        Assert.Single(result.Signatures);
+        Assert.Equal("timestamped-signed", File.ReadAllText(files[0]));
+    }
+
+    [Fact]
     public void SignProofFile_AlwaysUsesTheKeyForIdenticalBinaries()
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -125,7 +139,7 @@ public sealed class AuthenticodeParallelSigningTests
                         }
                         if ($file.EndsWith('.dll') -and [IO.File]::ReadAllText($file).EndsWith('-signed')) {
                             $signer = [Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificate([Convert]::FromBase64String('{{Convert.ToBase64String(_certificate.RawData)}}'))
-                            [pscustomobject]@{Path=$file; Status='Valid'; SignerCertificate=$signer; TimeStamperCertificate=$signer}
+                            [pscustomobject]@{Path=$file; Status='Valid'; SignerCertificate=$signer; TimeStamperCertificate=$(if ([IO.File]::ReadAllText($file) -ne 'partial-signed') { $signer } else { $null })}
                         } else {
                             [pscustomobject]@{ Path = $file; Status = 'NotSigned' }
                         }
@@ -142,7 +156,12 @@ public sealed class AuthenticodeParallelSigningTests
                     if ($FilePath.EndsWith('.dll')) { [IO.File]::AppendAllText($FilePath, '-signed') }
                     [pscustomobject]@{ Path = $FilePath; Status = 'Valid'; SignerCertificate=$Certificate; TimeStamperCertificate=$Certificate }
                 }
-                Export-ModuleMember -Function Get-AuthenticodeSignature, Set-AuthenticodeSignature
+                function Get-ChildItem { [pscustomobject]@{FullName='Invoke-TestTimestamp'} }
+                function Invoke-TestTimestamp {
+                    if ($args[0] -ne 'timestamp') { throw 'Unexpected operation' }
+                    [IO.File]::WriteAllText($args[-1], 'timestamped-signed')
+                }
+                Export-ModuleMember -Function Get-AuthenticodeSignature, Set-AuthenticodeSignature, Get-ChildItem, Invoke-TestTimestamp
                 """);
         }
 

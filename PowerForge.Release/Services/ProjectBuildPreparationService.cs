@@ -33,6 +33,7 @@ internal sealed class ProjectBuildPreparationService
         if (requestedActions is null)
             throw new ArgumentNullException(nameof(requestedActions));
 
+        SigningRecoverySettings.ValidateParallelism(config.SignParallelism);
         var actions = ResolveActions(config, requestedActions);
         var stageNuget = requestedActions.StageNuget ?? config.StageNuget ?? false;
         if (stageNuget && config.PlanOnly == true && requestedActions.PlanOnly is null)

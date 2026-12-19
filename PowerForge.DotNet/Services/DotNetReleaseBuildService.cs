@@ -36,6 +36,12 @@ public sealed class DotNetReleaseBuildService
         try
         {
             if (spec is null) throw new ArgumentNullException(nameof(spec));
+            SigningRecoverySettings.ValidateParallelism(spec.SignParallelism);
+            if (!string.IsNullOrWhiteSpace(spec.CertificateThumbprint))
+            {
+                SigningRecoverySettings.Timestamp(spec.TimestampFallbackUrl);
+                SigningRecoverySettings.Checkpoint(spec.SigningCheckpointDirectory);
+            }
             if (string.IsNullOrWhiteSpace(spec.ProjectPath))
             {
                 result.ErrorMessage = "ProjectPath is required.";
