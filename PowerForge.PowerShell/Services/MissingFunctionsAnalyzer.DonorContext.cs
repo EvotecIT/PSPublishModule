@@ -20,7 +20,7 @@ public sealed partial class MissingFunctionsAnalyzer
         ScriptBlockAst root,
         ApprovedModuleSource? source,
         HashSet<string> consumerFunctions,
-        AuthoredAliases consumerAliases)
+        AuthoredAliases consumerAliases, DonorData data, ScriptBlockAst consumerRoot)
     {
         HashSet<string>? moduleVariableNames = null;
         NestedFunctionVisibilityAnalyzer? visibility = null;
@@ -44,6 +44,9 @@ public sealed partial class MissingFunctionsAnalyzer
         {
             var path = variable.VariablePath;
             string name = PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(path.UserPath);
+            if (path.IsScript && source is not null && data.Allowed.Contains(source.Name + ":" + name) &&
+                data.TryInclude(source.Name, name, GetOrCreateModuleScopeSession(source).Module.Path, consumerRoot))
+                continue;
             if (path.IsScript ||
                 name.Equals("PSScriptRoot", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals("PSCommandPath", StringComparison.OrdinalIgnoreCase))

@@ -56,6 +56,31 @@ verifies that a dependency resolved inside a donor matches the selected
 approved module identity. Dynamic calls or alias declarations that prevent
 this verification stop the build.
 
+### Including literal data with approved helpers
+
+When a helper reads a script-scoped lookup table, list the specific donor and
+variable in the module build. For example, a report builder can use these options.
+
+```powershell
+New-ConfigurationModuleSkip -ApprovedModuleVariable 'SharedColors:Palette' -ExternalCommandCallback 'New-Report:Content'
+```
+
+PowerForge includes the initializer only when a merged helper reads
+`$script:Palette`. It reads the selected script module's source and copies a
+single literal assignment. It reuses an equivalent table in the consumer.
+Conflicting definitions, computed initializers and direct writes stop the
+merge. Only select immutable public data suitable for distribution. Keep
+credentials, mutable caches and runtime initialization in their own module.
+
+Declare a callback only after checking that its target is independent of
+the approved donor. Each declaration applies to a specific consumer function
+and variable. Use `New-Report:Content` for `& $Content`,
+`New-Report:Content.Invoke` for `$Content.Invoke()` and
+`New-Template:Text.Create` for `[scriptblock]::Create($Text)`. The build
+relies on this declaration when checking dynamic calls. It still checks
+direct helper calls and rejects undeclared dynamic calls. JSON uses the
+same array properties on the `ModuleSkip` segment.
+
 Declare a module only as `RequiredModule` when the original module must be
 available at runtime. Artefacts with `-AddRequiredModules` copy those runtime
 dependencies.

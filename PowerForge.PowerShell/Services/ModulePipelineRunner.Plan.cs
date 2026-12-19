@@ -489,6 +489,7 @@ public sealed partial class ModulePipelineRunner
             Delivery = delivery, Signing = signing, SignModule = signModule,
             ModuleSkipForce = moduleSkipForce, ModuleSkipFailOnMissingCommands = moduleSkipFailOnMissingCommands,
             IgnoredModules = ignoredModules, IgnoredFunctions = moduleSkipIgnoreFunctions,
+            ApprovedData = inputs.ApprovedData, ExternalCallbacks = inputs.ExternalCallbacks,
             Formatting = formatting, RefreshManifestOnly = refreshPsd1Only, GateMode = gateMode,
             InstallEnabled = installEnabled, InstallMissingModules = installMissingModules,
             InstallMissingModulesForce = installMissingModulesForce,

@@ -32,7 +32,11 @@ public sealed partial class ModulePipelineRunner
                 includeFunctionsRecursively: true,
                 approvedModuleSources: sources.Sources,
                 requireApprovedModuleSources: true,
-                runtimeModuleSources: runtimeSources);
+                runtimeModuleSources: runtimeSources)
+            {
+                ApprovedModuleVariable = plan.ModuleSkip?.ApprovedModuleVariable,
+                ExternalCommandCallback = plan.ModuleSkip?.ExternalCommandCallback
+            };
             return _missingFunctionAnalysisService.Analyze(filePath, code, options);
         }
         catch (Exception ex)

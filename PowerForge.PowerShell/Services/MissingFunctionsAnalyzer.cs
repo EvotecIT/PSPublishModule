@@ -97,7 +97,8 @@ public sealed partial class MissingFunctionsAnalyzer
                 runtimeModuleSourceOrder: runtimeSourceOrder,
                 requireApprovedModuleSources: options.RequireApprovedModuleSources,
                 ignoreFunctions: ignore,
-                includeFunctionsRecursively: options.IncludeFunctionsRecursively);
+                includeFunctionsRecursively: options.IncludeFunctionsRecursively,
+                data: new DonorData(options));
             return PreserveNonFunctionRuntimeSurfaces(report, approved, approvedSources);
         }
         finally
@@ -120,10 +121,11 @@ public sealed partial class MissingFunctionsAnalyzer
         bool includeFunctionsRecursively,
         ApprovedModuleSource? preferredApprovedModuleSource = null,
         List<ApprovedInvocationScope>? invocationScopes = null,
-        HashSet<(string Source, string Name, bool Alias)>? emittedCommands = null)
+        HashSet<(string Source, string Name, bool Alias)>? emittedCommands = null,
+        DonorData? data = null)
     {
         var parsed = ParseInput(filePath, code, approvedModules, approvedModuleSources,
-            includeDonorAliasTargets: preferredApprovedModuleSource is not null);
+            includeDonorAliasTargets: preferredApprovedModuleSource is not null, data: data);
         bool isRootAnalysis = invocationScopes is null;
         invocationScopes ??= new List<ApprovedInvocationScope>();
         emittedCommands ??= new HashSet<(string, string, bool)>();
@@ -209,12 +211,16 @@ public sealed partial class MissingFunctionsAnalyzer
 
         if (isRootAnalysis &&
             RejectUnsafeApprovedBindings(combinedSummary, approvedModules, approvedModuleSources, consumerFunctionsForNestedAnalysis, parsed,
-                invocationScopes, ResolveInvocation))
+                invocationScopes, ResolveInvocation, data!))
         {
             // None of the collected definitions are safe to emit into the shared module scope.
             analysisComplete = false;
             combinedFunctions.Clear();
             functionsTop.Clear();
+        }
+        else if (isRootAnalysis && data is not null)
+        {
+            combinedFunctions.InsertRange(0, data.Initializers);
         }
 
         return new MissingFunctionsReport(
@@ -281,7 +287,7 @@ public sealed partial class MissingFunctionsAnalyzer
         string? code,
         ISet<string> approvedModules,
         IReadOnlyDictionary<string, ApprovedModuleSource> approvedModuleSources,
-        bool includeDonorAliasTargets)
+        bool includeDonorAliasTargets, DonorData? data)
     {
         string? effectiveFilePath = null;
         ScriptBlockAst ast;
@@ -320,21 +326,22 @@ public sealed partial class MissingFunctionsAnalyzer
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
         }
-        var hasDynamicCommandInvocation = allCommands.Any(static command =>
+        var hasDynamicCommandInvocation = allCommands.Any(command =>
             (string.IsNullOrWhiteSpace(command.GetCommandName()) &&
              (command.CommandElements.Count == 0 || command.CommandElements[0] is not StringConstantExpressionAst) &&
-             !ScriptBlockCallbackAnalysis.IsParameterCallback(command)) ||
+             !ScriptBlockCallbackAnalysis.IsParameterCallback(command) && !IsDeclaredCallback(command, data?.Callbacks)) ||
             string.Equals(command.GetCommandName(), "Invoke-Expression", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(command.GetCommandName(), "iex", StringComparison.OrdinalIgnoreCase));
         if (!hasDynamicCommandInvocation)
         {
-            hasDynamicCommandInvocation = ast.FindAll(static node =>
-                    node is InvokeMemberExpressionAst invocation && IsRuntimeCodeInvocation(invocation),
+            hasDynamicCommandInvocation = ast.FindAll(node =>
+                    node is InvokeMemberExpressionAst invocation && IsRuntimeCodeInvocation(invocation) &&
+                    !IsDeclaredCallback(invocation, data?.Callbacks),
                     searchNestedScriptBlocks: true)
                 .Any();
         }
 
-        return new ParsedInput(
+        return new ParsedInput(ast,
             effectiveFilePath,
             declaredFunctions,
             commandNames,
@@ -893,7 +900,9 @@ try {
 
     private sealed class ParsedInput
     {
-        public ParsedInput(
+        public ScriptBlockAst Root { get; }
+
+        public ParsedInput(ScriptBlockAst root,
             string? filePath,
             string[] functionNames,
             string[] commandNames,
@@ -902,6 +911,7 @@ try {
             bool hasDynamicCommandInvocation,
             string[] nonInlineableApprovedModules)
         {
+            Root = root;
             FilePath = filePath;
             FunctionNames = functionNames;
             CommandNames = commandNames;

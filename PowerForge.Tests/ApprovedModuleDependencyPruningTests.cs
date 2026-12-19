@@ -654,6 +654,75 @@ public sealed class ApprovedModuleDependencyPruningTests
         Assert.Empty(result.FullyInlinedApprovedModules);
     }
 
+    [Fact]
+    public void ApprovedDataCopiesOnlyReferencedLiteralStateOnce()
+    {
+        var result = AnalyzeData("$script:Palette = [ordered]@{Red=255,0,0;None=$null}; $script:Unrelated = 'omitted'",
+            "function Get-Report { Get-ColorValue; Get-ColorNames; & $callback }; Get-Report");
+        Assert.Empty(result.ApprovedModuleMergeErrors);
+        var code = string.Join("\n", result.Functions);
+        Assert.Contains("$script:Palette = [ordered]", code);
+        Assert.DoesNotContain("omitted", code);
+        Assert.Single(result.Functions, text => text.Contains("Red=255"));
+        Assert.Contains("Get-ColorValue", code);
+        Assert.Contains("Get-ColorNames", code);
+    }
+
+    [Theory]
+    [InlineData("$script:Palette = Get-Date", "Get-ColorNames")]
+    [InlineData("$script:Palette = @{}; Set-Variable Palette 1", "Get-ColorNames")]
+    [InlineData("$script:Palette = @{}", "$Palette = 2; Get-ColorNames")]
+    [InlineData("$script:Palette = @{Red=$(Get-Date)}", "Get-ColorNames")]
+    [InlineData("$script:Palette = @{}; $script:Palette.Red = 1", "Get-ColorNames")]
+    [InlineData("$script:Palette = @{}; $script:Palette = @{}", "Get-ColorNames")]
+    [InlineData("$script:Palette = @{}", "$script:Palette = 'conflict'; Get-ColorNames")]
+    [InlineData("$script:Palette = @{}", "function Other { & $callback }; Get-ColorNames")]
+    [InlineData("$script:Palette = @{}", "function Get-Report { . $callback }; Get-ColorNames")]
+    public void ApprovedDataRejectsExecutableOrConflictingStateAndUndeclaredCallbacks(string setup, string code)
+        => Assert.NotEmpty(AnalyzeData(setup, code).ApprovedModuleMergeErrors);
+
+    [Fact]
+    public void ApprovedDataReusesIdenticalConsumerTable()
+    {
+        var result = AnalyzeData("$script:Palette = [ordered]@{Red=255,0,0}",
+            "$script:Palette = [ordered] @{ Red = 255, 0, 0 }; Get-ColorValue");
+        Assert.Empty(result.ApprovedModuleMergeErrors);
+        Assert.DoesNotContain(result.Functions, text => text.Contains("255"));
+        Assert.Contains(result.Functions, text => text.Contains("Get-ColorValue"));
+    }
+
+    [Theory]
+    [InlineData("$content.Invoke()", "Get-Report:Content.Invoke", true)]
+    [InlineData("[scriptblock]::Create($text)", "Get-Report:Text.Create", true)]
+    [InlineData("[scriptblock]::Create($other)", "Get-Report:Text.Create", false)]
+    [InlineData("$content.Invoke()", "Get-Report:Content", false)]
+    [InlineData("Invoke-Expression $text", "Get-Report:Text.Create", false)]
+    public void CallbackDeclarationsAreSpecificToTheOperation(string call, string declaration, bool allowed)
+    {
+        var result = AnalyzeData("$script:Palette = @{Red=1}",
+            $"function Get-Report {{ {call} }}; Get-ColorValue", declaration);
+        Assert.Equal(allowed, result.ApprovedModuleMergeErrors.Length == 0);
+    }
+
+    private static MissingFunctionAnalysisResult AnalyzeData(string setup, string code, string callback = "Get-Report:callback")
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "SharedHelpers", setup +
+                "; function Get-ColorValue { $script:Palette.Red }; function Get-ColorNames { $script:Palette.Keys }");
+            return new PowerShellMissingFunctionAnalysisService().Analyze(null, code,
+                new MissingFunctionsOptions(approvedModules: new[] { "SharedHelpers" },
+                    approvedModuleSources: new[] { new ApprovedModuleSource("SharedHelpers", "1.0.0", Path.Combine(root.FullName, "SharedHelpers")) },
+                    requireApprovedModuleSources: true, includeFunctionsRecursively: true)
+                {
+                    ApprovedModuleVariable = new[] { "SharedHelpers:Palette" },
+                    ExternalCommandCallback = new[] { callback }
+                });
+        }
+        finally { root.Delete(true); }
+    }
+
     private static void WriteModule(string root, string name, string body)
     {
         var moduleRoot = Path.Combine(root, name);

@@ -234,6 +234,8 @@
       "properties": {
         "IgnoreModuleName": { "type": ["array", "null"], "items": { "type": "string" } },
         "IgnoreFunctionName": { "type": ["array", "null"], "items": { "type": "string" } },
+        "ApprovedModuleVariable": { "type": ["array", "null"], "items": { "type": "string" }, "description": "Literal script data referenced by approved helpers, as Module:Variable." },
+        "ExternalCommandCallback": { "type": ["array", "null"], "items": { "type": "string" }, "description": "Consumer call operators known to invoke external callbacks, as Function:Variable." },
         "Force": { "type": "boolean" },
         "FailOnMissingCommands": { "type": "boolean" }
       }
