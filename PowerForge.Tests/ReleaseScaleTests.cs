@@ -63,9 +63,11 @@ public sealed class ReleaseScaleTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void PreparedToolWaitsForEveryRuntimeWithoutSerializingLibraries(bool failRuntime)
+    [InlineData(false, 3)]
+    [InlineData(true, 3)]
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    public void PreparedToolWaitsForEveryRuntimeWithoutSerializingLibraries(bool failRuntime, int limit)
     {
         using var root = new TemporaryDirectory();
         string Package(string id, string? dependency = null)
@@ -100,7 +102,7 @@ public sealed class ReleaseScaleTests
         int wave = 0;
         var service = new DotNetRepositoryReleaseService(new BufferedLogger());
         var result = service.PublishPrepared(projects, root.Path, "test", "https://feed.invalid/index.json",
-            true, false, false, 3, () => wave++, null, push: request =>
+            true, false, false, limit, () => wave++, null, push: request =>
             {
                 string id = Path.GetFileName(request.PackagePath)[..^".4.0.0.nupkg".Length];
                 Assert.True(waves.TryAdd(id, wave));
@@ -112,8 +114,11 @@ public sealed class ReleaseScaleTests
                 };
             });
         Assert.Equal(!failRuntime, result.Success);
-        Assert.Equal(waves["Core"], waves["Excel"]);
-        Assert.Equal(waves["Core"], waves["Word"]);
+        if (limit > 1)
+        {
+            Assert.Equal(waves["Core"], waves["Excel"]);
+            Assert.Equal(waves["Core"], waves["Word"]);
+        }
         foreach (var runtime in runtimes)
         {
             Assert.True(waves[tool + "." + runtime] > waves["Core"]);

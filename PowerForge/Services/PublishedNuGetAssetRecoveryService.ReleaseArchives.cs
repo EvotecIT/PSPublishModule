@@ -55,6 +55,9 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
             owningPublishedPackagePath,
             sourceEntries,
             rebuiltPackagePaths);
+#if NET8_0_OR_GREATER
+        // Framework lacks ZipArchiveEntry.Crc32. Recreate entries there instead of
+        // carrying forward checksums that cannot be verified.
         // Update buffers compressed entries in memory. Keep large archives on the streaming path.
         const long maxBufferedZipBytes = 128L * 1024 * 1024;
         if (new FileInfo(releaseZipPath).Length <= maxBufferedZipBytes)
@@ -68,7 +71,9 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
                     cancellationToken.ThrowIfCancellationRequested();
                     var entry = sourceEntries[pair.Key];
                     var published = pair.Value;
-                    if (entry.Length == published.Bytes.Length && ReadAllBytes(entry).SequenceEqual(published.Bytes))
+                    if (entry.Length == published.Bytes.Length &&
+                        entry.Crc32 == ~UpdateCrc(uint.MaxValue, published.Bytes, published.Bytes.Length) &&
+                        ReadAllBytes(entry).SequenceEqual(published.Bytes))
                         continue;
                     destination.GetEntry(entry.FullName)!.Delete();
                     WriteEntry(destination, entry.FullName, published.Bytes, published.LastWriteTime, published.ExternalAttributes);
@@ -78,6 +83,7 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
             return;
         }
 
+#endif
         var matched = new Dictionary<string, PublishedPackageEntry>(StringComparer.OrdinalIgnoreCase);
         using (var destination = ZipFile.Open(destinationPath, ZipArchiveMode.Create))
         {
@@ -320,6 +326,23 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         return NormalizeArchivePath(string.Join("/", segments.Skip(1).Take(1).Concat(segments.Skip(3))));
     }
 
+#if NET8_0_OR_GREATER
+    private static readonly uint[] ZipCrcTable = Enumerable.Range(0, 256).Select(index =>
+    {
+        uint value = (uint)index;
+        for (int bit = 0; bit < 8; bit++)
+            value = (value >> 1) ^ ((value & 1) != 0 ? 0xedb88320u : 0u);
+        return value;
+    }).ToArray();
+
+    private static uint UpdateCrc(uint crc, byte[] buffer, int count)
+    {
+        for (int i = 0; i < count; i++)
+            crc = (crc >> 8) ^ ZipCrcTable[(crc ^ buffer[i]) & 255];
+        return crc;
+    }
+#endif
+
     private static void ValidateReleaseZipPayload(
         string releaseZipPath,
         IReadOnlyDictionary<string, PublishedPackageEntry> payload)
@@ -330,13 +353,21 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
             .ToDictionary(
                 entry => NormalizeArchivePath(entry.FullName),
                 StringComparer.OrdinalIgnoreCase);
-        // Also detect corrupt unrelated entries when their compressed streams were copied as-is.
+#if NET8_0_OR_GREATER
+        // Deflate can decode successfully even when the stored checksum is wrong.
+        var buffer = new byte[81920];
         foreach (var entry in entries)
         {
             if (payload.ContainsKey(entry.Key)) continue;
             using var stream = entry.Value.Open();
-            stream.CopyTo(Stream.Null);
+            uint crc = uint.MaxValue;
+            int count;
+            while ((count = stream.Read(buffer, 0, buffer.Length)) != 0)
+                crc = UpdateCrc(crc, buffer, count);
+            if (~crc != entry.Value.Crc32)
+                throw new InvalidDataException($"Invalid ZIP checksum for '{entry.Key}' in '{releaseZipPath}'.");
         }
+#endif
         foreach (var item in payload)
         {
             if (!entries.TryGetValue(item.Key, out var entry) || !ReadAllBytes(entry).SequenceEqual(item.Value.Bytes))

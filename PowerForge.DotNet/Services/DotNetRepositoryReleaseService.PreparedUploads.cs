@@ -50,7 +50,8 @@ public sealed partial class DotNetRepositoryReleaseService
         var packages = GetPackagesForPublish(projects, separate);
         var selected = projects.Where(p => p.Packages.Count > 0).ToArray();
         // Keep local feeds and non-tool multi-artifact projects on their ordered path.
-        if (limit == 1 || local || selected.Length == 0 ||
+        if (local || selected.Length == 0 ||
+            (limit == 1 && selected.All(p => p.ToolPackageRuntimeIdentifiers.Count == 0)) ||
             selected.Any(p => p.Packages.Count != 1 && p.ToolPackageRuntimeIdentifiers.Count == 0) ||
             (packages.Length == 1 && selected.All(p => p.ToolPackageRuntimeIdentifiers.Count == 0)))
             return new NuGetPackagePublishService(_logger, push, workingDirectory).ExecutePackages(

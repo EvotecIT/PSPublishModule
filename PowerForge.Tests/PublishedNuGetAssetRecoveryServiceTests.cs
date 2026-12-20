@@ -56,6 +56,52 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
         for (int i = 0; i < ids.Length; i++) Assert.Equal(packages[ids[i]], File.ReadAllBytes(paths[i]));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CorruptChecksumsAreRepairedOnlyForAuthoritativePayloads(bool unrelated)
+    {
+        using var root = new TemporaryDirectory();
+        string package = Path.Combine(root.Path, "OfficeIMO.1.2.3.nupkg");
+        string zip = Path.Combine(root.Path, "OfficeIMO.1.2.3.zip");
+        var rebuilt = CreatePackage("OfficeIMO", "1.2.3", "rebuilt");
+        File.WriteAllBytes(package, rebuilt);
+        var published = CreatePackage("OfficeIMO", "1.2.3", "published");
+        CreateReleaseZip(zip, "OfficeIMO", "published");
+        int index = unrelated ? 1 : 0;
+        uint expected;
+        using (var original = ZipFile.OpenRead(zip))
+            expected = original.Entries[index].Crc32;
+        var bytes = File.ReadAllBytes(zip);
+        int central = bytes.AsSpan().IndexOf("PK\u0001\u0002"u8);
+        Assert.True(central >= 0);
+        if (unrelated)
+        {
+            int next = bytes.AsSpan(central + 4).IndexOf("PK\u0001\u0002"u8);
+            Assert.True(next >= 0);
+            central += next + 4;
+        }
+        int local = BitConverter.ToInt32(bytes, central + 42);
+        bytes[local + 14] ^= 1;
+        bytes[central + 16] ^= 1;
+        File.WriteAllBytes(zip, bytes);
+        var service = new PublishedNuGetAssetRecoveryService(new NullLogger(),
+            new NuGetV3PackageDownloader(new NuGetRecoveryHandler(published)));
+        void Restore() => service.Restore("https://packages.example/v3/index.json", "1.2.3", [package, zip], CancellationToken.None);
+        if (unrelated)
+        {
+            Assert.Throws<InvalidDataException>(Restore);
+            Assert.Equal(rebuilt, File.ReadAllBytes(package));
+            Assert.Equal(bytes, File.ReadAllBytes(zip));
+            return;
+        }
+        Restore();
+        using var repaired = ZipFile.OpenRead(zip);
+        var entry = Assert.Single(repaired.Entries, item => item.FullName.EndsWith("OfficeIMO.dll"));
+        Assert.Equal(expected, entry.Crc32);
+        Assert.Equal("published", ReadText(entry));
+    }
+
     [Fact]
     public void IdenticalReleasePayloadPreservesArchiveBytesButRestoresExactRegistryPackage()
     {
