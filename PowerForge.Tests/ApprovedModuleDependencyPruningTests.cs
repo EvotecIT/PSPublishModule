@@ -818,6 +818,23 @@ public sealed class ApprovedModuleDependencyPruningTests
         finally { root.Delete(true); }
     }
 
+    [Theory]
+    [InlineData("Set-Alias LocalColor Write-Color")]
+    [InlineData("New-Alias -Name LocalColor -Value Write-Color")]
+    public void RejectsLocalAliasToRenamedPrivateHelper(string definition)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "ConsoleTools", "function Write-Color { 'public' }; Export-ModuleMember -Function Write-Color");
+            WriteModule(root.FullName, "Shared", "function Write-Color { 'private' }; function Invoke-Shared { " +
+                definition + "; LocalColor }; Export-ModuleMember -Function Invoke-Shared");
+            var result = AnalyzeApprovedState(root.FullName, "Write-Color; Invoke-Shared", "Shared", "ConsoleTools");
+            Assert.Contains(result.ApprovedModuleMergeErrors, error => error.Contains("LocalColor") && error.Contains("renamed"));
+        }
+        finally { root.Delete(true); }
+    }
+
     [Fact]
     public void DirectExportAndNestedPrivateHelperKeepTheirOwnImplementations()
     {

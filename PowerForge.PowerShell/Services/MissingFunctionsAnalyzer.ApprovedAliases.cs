@@ -62,7 +62,7 @@ public sealed partial class MissingFunctionsAnalyzer
         ApprovedModuleSource? source,
         Func<string, ApprovedModuleSource?, MissingFunctionCommand> resolveInvocation,
         HashSet<string> consumerFunctions,
-        AuthoredAliases consumerAliases)
+        AuthoredAliases consumerAliases, DonorData data)
     {
         NestedFunctionVisibilityAnalyzer? visibility = null;
         foreach (var command in body.FindAll(static node => node is CommandAst, searchNestedScriptBlocks: true).Cast<CommandAst>())
@@ -93,6 +93,8 @@ public sealed partial class MissingFunctionsAnalyzer
             if (visibility.IsDeclaredInVisibleScope(command, target))
                 continue;
 
+            if (data.Redirected(source?.Name, target))
+                return $"creates local alias '{alias}' targeting private helper '{target}', which would be renamed during merging.";
             var unqualified = GetModuleQualifier(target) is null;
             var observed = unqualified && source is not null
                 ? GetCommandFromModuleScopeCached(source, target, includePrivate: true, requireOwnership: false)
@@ -150,7 +152,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 function.Error = $"Command '{function.Name}' from '{function.Source}' {contextIssue}";
                 continue;
             }
-            if (FindUnpreservableAlias(body, source, resolveInvocation, consumerFunctions, consumer.DeclaredAliases) is { } aliasError)
+            if (FindUnpreservableAlias(body, source, resolveInvocation, consumerFunctions, consumer.DeclaredAliases, data) is { } aliasError)
             {
                 function.Error = $"Command '{function.Name}' from '{function.Source}' {aliasError}";
                 continue;
