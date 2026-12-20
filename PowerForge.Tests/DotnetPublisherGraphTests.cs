@@ -1,0 +1,114 @@
+namespace PowerForge.Tests;
+
+public sealed class DotnetPublisherGraphTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("graph space-").FullName;
+
+    private string Write(string name, string content)
+    {
+        var path = Path.Combine(_root, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+        return path;
+    }
+
+    [Fact]
+    public void SharedSdkEvaluatesConditionalReferencesAndPreservesRootMetadata()
+    {
+        var root = Write("Root.csproj", """
+            <Project>
+              <PropertyGroup>
+                <PathMap>root=$(TargetFramework)</PathMap>
+                <ProjectAssetsFile>obj/$(TargetFramework).json</ProjectAssetsFile>
+              </PropertyGroup>
+              <ItemGroup><ProjectReference Include="sub folder/Lib.csproj" /></ItemGroup>
+            </Project>
+            """);
+        var lib = Write("sub folder/Lib.csproj", """
+            <Project>
+              <PropertyGroup>
+                <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+                <PathMap>lib=$(Configuration)-$(TargetFramework)</PathMap>
+                <ProjectAssetsFile>assets.json</ProjectAssetsFile>
+                <CustomAfterMicrosoftCommonTargets>custom.targets</CustomAfterMicrosoftCommonTargets>
+              </PropertyGroup>
+              <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+                <ProjectReference Include="../Leaf.csproj" />
+              </ItemGroup>
+              <Target Name="DoNotRun"><Error Text="Unexpected execution" /></Target>
+            </Project>
+            """);
+        Write("Leaf.csproj", """
+            <Project>
+              <PropertyGroup Condition="'$(ContinuousIntegrationBuild)' == 'true' And '$(UseArtifactsOutput)' == 'true'">
+                <PathMap>leaf=$(ArtifactsPath)</PathMap>
+              </PropertyGroup>
+            </Project>
+            """);
+        var publisher = new DotnetPublisher(new BufferedLogger());
+        using var session = new DotnetPublisher.EvaluationSession(publisher, root, "Release", _root);
+        var maps = publisher.ReadFrameworkMaps(root, ["net472", "net10.0"], session.Read);
+        Assert.Equal(5, session.WorkerReads);
+        foreach (var tfm in new[] { "net472", "net10.0" })
+        {
+            Assert.Equal($"root={tfm},lib=Release-,lib=Release-net8.0,lib=Release-net10.0,leaf={_root}", maps[tfm]);
+            Assert.Equal(Path.Combine(_root, "obj", tfm + ".json"), publisher.GetProjectAssetsFile(tfm));
+        }
+
+        var context = session.Read(lib, "net10.0");
+        Assert.Empty(context.ProjectReferences);
+        Assert.Equal("custom.targets", context.CustomAfterMicrosoftCommonTargets);
+        Assert.Equal(Path.Combine(_root, "sub folder", "assets.json"), context.ProjectAssetsFile);
+    }
+
+    [Theory]
+    [InlineData("global.json")]
+    [InlineData("Directory.Build.rsp")]
+    [InlineData("startup.props")]
+    [InlineData("function.props")]
+    public void RespectsPerDirectoryEvaluation(string name)
+    {
+        var root = Write("Root.csproj", "<Project />");
+        var lib = Write("child/Lib.csproj", """
+            <Project>
+              <Import Project="startup.props" Condition="Exists('startup.props')" />
+              <PropertyGroup><PathMap>lib=$(Value)</PathMap></PropertyGroup>
+            </Project>
+            """);
+        Write("child/" + (name == "function.props" ? "startup.props" : name), name switch
+        {
+            "global.json" => "{}",
+            "Directory.Build.rsp" => "-p:Value=local",
+            "function.props" => "<Project><PropertyGroup><Value>$(MSBuildStartupDirectory.ToLowerInvariant())</Value></PropertyGroup></Project>",
+            _ => "<Project><PropertyGroup><Value>$(MSBuildStartupDirectory)</Value></PropertyGroup></Project>"
+        });
+        using var session = new DotnetPublisher.EvaluationSession(
+            new DotnetPublisher(new BufferedLogger()), root, "Release", _root);
+        var context = session.Read(lib, null);
+        Assert.Equal(0, session.WorkerReads);
+        Assert.Equal("lib=" + (name switch
+        {
+            "global.json" => "",
+            "Directory.Build.rsp" => "local",
+            "function.props" => Path.GetDirectoryName(lib)!.ToLowerInvariant(),
+            _ => Path.GetDirectoryName(lib)
+        }), context.PathMap);
+    }
+
+    [Fact]
+    public void BrokenReferenceFailsAndNextSnapshotSeesRepair()
+    {
+        var root = Write("Root.csproj", "<Project><ItemGroup><ProjectReference Include=\"Lib.csproj\" /></ItemGroup></Project>");
+        Write("Lib.csproj", "<Project>");
+        var publisher = new DotnetPublisher(new BufferedLogger());
+        var error = Assert.Throws<InvalidOperationException>(() => publisher.ReadFrameworkMaps(root, ["net8.0"], "Release", _root));
+        Assert.Contains("Lib.csproj", error.Message);
+        foreach (var value in new[] { "one", "two" })
+        {
+            Write("Lib.csproj", $"<Project><PropertyGroup><PathMap>lib={value}</PathMap></PropertyGroup></Project>");
+            Assert.Equal($"lib={value}", publisher.ReadFrameworkMaps(root, ["net8.0"], "Release", _root)["net8.0"]);
+        }
+    }
+
+    public void Dispose() => Directory.Delete(_root, true);
+}

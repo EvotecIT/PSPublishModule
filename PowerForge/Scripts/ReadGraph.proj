@@ -1,0 +1,15 @@
+<Project>
+  <UsingTask TaskName="ReadGraph" AssemblyFile="$(MSBuildThisFileDirectory)ReadGraph.dll" />
+  <Target Name="Evaluate">
+    <PropertyGroup>
+      <Runtime>$(MSBuildToolsPath)/../../shared/Microsoft.NETCore.App/$([System.Environment]::Version)</Runtime>
+    </PropertyGroup>
+    <ItemGroup>
+      <Reference Include="$(Runtime)/System.Private.CoreLib.dll;$(Runtime)/System.Runtime.dll;$(Runtime)/System.Console.dll;$(Runtime)/System.Collections.dll;$(Runtime)/System.Linq.dll;$(Runtime)/System.Text.Json.dll;$(Runtime)/System.Memory.dll;$(Runtime)/System.Xml.ReaderWriter.dll;$(Runtime)/System.Private.Xml.dll" />
+      <Reference Include="$(MSBuildToolsPath)/Microsoft.Build.dll;$(MSBuildToolsPath)/Microsoft.Build.Framework.dll;$(MSBuildToolsPath)/Microsoft.Build.Utilities.Core.dll" />
+    </ItemGroup>
+    <Csc Sources="$(MSBuildThisFileDirectory)ReadGraph.cs" References="@(Reference)" NoStandardLib="true" UseSharedCompilation="false"
+         TargetType="library" OutputAssembly="$(MSBuildThisFileDirectory)ReadGraph.dll" />
+    <ReadGraph />
+  </Target>
+</Project>

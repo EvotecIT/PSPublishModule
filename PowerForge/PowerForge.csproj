@@ -23,6 +23,11 @@
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Scripts/ReadGraph.cs.txt" WithCulture="false" LogicalName="PowerForge.ReadGraph.cs" />
+    <EmbeddedResource Include="Scripts/ReadGraph.proj" LogicalName="PowerForge.ReadGraph.proj" />
+  </ItemGroup>
+
   <!-- NativeAOT publish (for PowerForge.Cli) must not evaluate the net472 TFM. -->
   <PropertyGroup Condition=" '$(PublishAot)' == 'true' ">
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
