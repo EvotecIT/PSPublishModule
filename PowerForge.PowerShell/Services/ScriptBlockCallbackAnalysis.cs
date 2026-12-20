@@ -43,7 +43,8 @@ internal sealed partial class ScriptBlockCallbackAnalysis
             return false;
         if (IsBlock(call.Expression)) return true;
         return _consumer && call.Expression is VariableExpressionAst receiver &&
-            Resolve(receiver) is InvokeMemberExpressionAst factory && IsFactory(factory, typeof(PowerShell));
+            Resolve(receiver) is InvokeMemberExpressionAst factory && IsFactory(factory, typeof(PowerShell)) &&
+            HasKnownPipeline(receiver);
     }
 
     private bool IsBlock(ExpressionAst target)

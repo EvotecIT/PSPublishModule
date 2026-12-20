@@ -54,6 +54,55 @@ internal sealed partial class ScriptBlockCallbackAnalysis
         }, true) == null;
     }
 
+    // A PowerShell instance can queue code that the outer command walk never sees.
+    // Only accept calls whose input is already analyzed or a literal setting.
+    private bool HasKnownPipeline(VariableExpressionAst receiver)
+    {
+        Ast? scope = receiver.Parent;
+        while (scope != null && scope is not ScriptBlockAst) scope = scope.Parent;
+        if (scope == null) return false;
+        foreach (VariableExpressionAst use in scope.FindAll(n => IsVariable(n, receiver.VariablePath.UserPath), true))
+        {
+            if (use.Parent is AssignmentStatementAst assignment && assignment.Left == use) continue;
+            if (use.Parent is not MemberExpressionAst access || access.Expression != use ||
+                access.Member is not StringConstantExpressionAst member) return false;
+            if (access is not InvokeMemberExpressionAst call)
+            {
+                if (member.Value.Equals("Streams", StringComparison.OrdinalIgnoreCase)) continue;
+                return false;
+            }
+            switch (member.Value.ToLowerInvariant())
+            {
+                case "addscript":
+                    if (call.Arguments?.Count != 1) return false;
+                    var text = call.Arguments[0];
+                    if (text is StringConstantExpressionAst literal)
+                    {
+                        var script = Parser.ParseInput(literal.Value, out _, out var errors);
+                        if (errors.Length != 0 || script.EndBlock?.Statements.Count != 1 ||
+                            script.EndBlock.Statements[0] is not AssignmentStatementAst
+                            { Left: VariableExpressionAst, Operator: TokenKind.Equals,
+                              Right: CommandExpressionAst { Expression: ConstantExpressionAst, Redirections.Count: 0 } } ||
+                            script.Find(n => n is CommandAst or InvokeMemberExpressionAst, true) != null) return false;
+                    }
+                    else if (!IsBlock(text)) return false;
+                    break;
+                case "addparameter":
+                case "addargument":
+                case "addstatement":
+                case "invoke":
+                case "dispose":
+                    break;
+                default: return false;
+            }
+            if (call.Parent is MemberExpressionAst chained && chained.Expression == call &&
+                (chained is not InvokeMemberExpressionAst { Member: StringConstantExpressionAst next } ||
+                 !next.Value.Equals("AddStatement", StringComparison.OrdinalIgnoreCase) ||
+                 chained.Parent is MemberExpressionAst)) return false;
+        }
+        return true;
+    }
+
     private static bool IsExecutable(Ast? binding) =>
         binding is InvokeMemberExpressionAst { Static: true, Expression: TypeExpressionAst type,
             Member: StringConstantExpressionAst method } call &&

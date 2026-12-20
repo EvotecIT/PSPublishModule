@@ -711,6 +711,8 @@ public sealed class ApprovedModuleDependencyPruningTests
     [InlineData("$ps = [powershell]::Create(); $ps.Invoke()")]
     [InlineData("foreach ($item in $paths) { $path = [IO.Path]::GetFullPath($item); Import-Module $path }")]
     [InlineData("""param([scriptblock]$body,[hashtable]$values) $code = @('param('; foreach ($k in $values.Keys) { "`$$($k)," }; ')'; $body.ToString()); [scriptblock]::Create($code)""")]
+    [InlineData("param([scriptblock]$body) $ps=[powershell]::Create(); $ps.AddScript($body); $ps.Invoke()")]
+    [InlineData("$ps=[powershell]::Create(); $ps.AddScript('$VerbosePreference = 1').AddStatement(); $ps.Invoke()")]
     public void RecognizesRuntimeInputsWithoutDiscardingHelperCalls(string body)
     {
         var result = AnalyzeData("$script:Palette = @{Red=1}", $"function Get-Report {{ {body} }}; Get-ColorValue");
@@ -761,6 +763,11 @@ public sealed class ApprovedModuleDependencyPruningTests
     [InlineData("$ps = $unknown; $ps.Invoke()")]
     [InlineData("$code = Get-Content $path; [scriptblock]::Create($code)")]
     [InlineData("param([scriptblock]$body) Remove-Item Variable:body; & $body")]
+    [InlineData("$ps=[powershell]::Create([runspacemode]::CurrentRunspace); $ps.AddCommand('Get-ColorNames'); $ps.Invoke()")]
+    [InlineData("$ps=[powershell]::Create(); $ps.AddScript('Get-ColorNames'); $ps.Invoke()")]
+    [InlineData("$ps=[powershell]::Create(); $ps.AddScript($unknown); $ps.Invoke()")]
+    [InlineData("$ps=[powershell]::Create(); $ps.AddStatement().AddCommand('Get-ColorNames'); $ps.Invoke()")]
+    [InlineData("$ps=[powershell]::Create(); $also=$ps; $also.AddCommand('Get-ColorNames'); $ps.Invoke()")]
     public void RejectsUnknownOrMutatedRuntimeTargets(string body)
     {
         var result = AnalyzeData("$script:Palette = @{Red=1}", $"function Get-Report {{ {body} }}; Get-ColorValue");
@@ -789,6 +796,24 @@ public sealed class ApprovedModuleDependencyPruningTests
                 {
                     ApprovedModuleVariable = new[] { "SharedHelpers:Palette" }
                 });
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void RejectsPrivateHelperRenameWhenItReadsItsOwnName()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "ConsoleTools", "function Write-Color { 'public' }; Export-ModuleMember -Function Write-Color");
+            WriteModule(root.FullName, "Shared", """
+                function Write-Color { $MyInvocation.MyCommand.Name }
+                function Invoke-Shared { Write-Color }
+                Export-ModuleMember -Function Invoke-Shared
+                """);
+            var result = AnalyzeApprovedState(root.FullName, "Write-Color; Invoke-Shared", "Shared", "ConsoleTools");
+            Assert.Contains(result.ApprovedModuleMergeErrors, error => error.Contains("MyInvocation"));
         }
         finally { root.Delete(true); }
     }

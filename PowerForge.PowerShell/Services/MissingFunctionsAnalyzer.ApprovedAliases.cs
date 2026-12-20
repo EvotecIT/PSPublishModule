@@ -145,7 +145,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 function.Error = $"Cannot inspect the script body of '{function.Name}' from '{function.Source}'.";
                 continue;
             }
-            if (FindDonorContextIssue(body, source, consumerFunctions, consumer.DeclaredAliases, data, consumer.Root) is { } contextIssue)
+            if (FindDonorContextIssue(body, source, consumerFunctions, consumer.DeclaredAliases, data, consumer.Root, data.Renamed(function)) is { } contextIssue)
             {
                 function.Error = $"Command '{function.Name}' from '{function.Source}' {contextIssue}";
                 continue;

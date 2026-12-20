@@ -20,7 +20,7 @@ public sealed partial class MissingFunctionsAnalyzer
         ScriptBlockAst root,
         ApprovedModuleSource? source,
         HashSet<string> consumerFunctions,
-        AuthoredAliases consumerAliases, DonorData data, ScriptBlockAst consumerRoot)
+        AuthoredAliases consumerAliases, DonorData data, ScriptBlockAst consumerRoot, bool renamed)
     {
         HashSet<string>? moduleVariableNames = null;
         NestedFunctionVisibilityAnalyzer? visibility = null;
@@ -65,7 +65,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 return DescribeContextVariable(path.UserPath);
             if (name.Equals("MyInvocation", StringComparison.OrdinalIgnoreCase))
             {
-                if (!ReadsCurrentFunctionName(variable))
+                if (renamed || !ReadsCurrentFunctionName(variable))
                     return DescribeContextVariable(path.UserPath);
                 continue;
             }
