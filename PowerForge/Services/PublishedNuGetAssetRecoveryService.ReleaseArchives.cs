@@ -71,7 +71,8 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
                     cancellationToken.ThrowIfCancellationRequested();
                     var entry = sourceEntries[pair.Key];
                     var published = pair.Value;
-                    if (entry.Length == published.Bytes.Length &&
+                    if (entry.ExternalAttributes == published.ExternalAttributes &&
+                        entry.Length == published.Bytes.Length &&
                         entry.Crc32 == ~UpdateCrc(uint.MaxValue, published.Bytes, published.Bytes.Length) &&
                         ReadAllBytes(entry).SequenceEqual(published.Bytes))
                         continue;
@@ -114,6 +115,7 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         IReadOnlyDictionary<string, string>? rebuiltPackagePaths = null)
     {
         var payload = new Dictionary<string, PublishedPackageEntry>(StringComparer.OrdinalIgnoreCase);
+        var alternatives = new Dictionary<string, List<PublishedPackageEntry>>(StringComparer.OrdinalIgnoreCase);
         var normalizedOwner = string.IsNullOrWhiteSpace(owningPackagePath)
             ? null
             : Path.GetFullPath(owningPackagePath);
@@ -149,50 +151,47 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
                     packagePath);
                 if (payload.TryGetValue(releasePath, out var existing))
                 {
-                    if (existing.Bytes.SequenceEqual(published.Bytes))
-                        continue;
-                    if (normalizedOwner is not null &&
-                        string.Equals(
-                            existing.SourcePackagePath,
-                            normalizedOwner,
-                            StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(existing.SourcePackagePath, normalizedOwner, StringComparison.OrdinalIgnoreCase))
                     {
-                        // The owner is read first so its same-path payload stays
-                        // authoritative even when several dependencies disagree.
+                        // A content match from the owner (including an analyzer)
+                        // takes priority over a library mapping to the same path.
                         continue;
                     }
-                    if (isOwner &&
-                        !string.Equals(
-                            existing.SourcePackagePath,
-                            packagePath,
-                            StringComparison.OrdinalIgnoreCase))
-                    {
-                        // A release ZIP belongs to one package. When that package carries a
-                        // same-path payload of its own, its published bytes are authoritative
-                        // for that ZIP. Runtime packages can legitimately ship a library with
-                        // the same path but different bytes from the standalone library package.
-                        payload[releasePath] = published;
-                        continue;
-                    }
-                    if (releaseEntries is not null &&
-                        rebuiltPackagePaths is not null &&
-                        TrySelectPublishedDependencyEntry(
-                            releasePath,
-                            releaseEntries[releasePath],
-                            existing,
-                            published,
-                            rebuiltPackagePaths,
-                            out var selected))
-                    {
-                        payload[releasePath] = selected;
-                        continue;
-                    }
-                    throw new InvalidOperationException(
-                        $"Published NuGet packages contain conflicting library payload '{releasePath}'.");
+                    if (!alternatives.TryGetValue(releasePath, out var entries))
+                        alternatives[releasePath] = entries = new List<PublishedPackageEntry> { existing };
+                    entries.Add(published);
+                    continue;
                 }
                 payload.Add(releasePath, published);
             }
         }
+
+        // Compare all providers together. The matching rebuilt dependency can occur
+        // after two conflicting providers, regardless of ZIP or package order.
+        foreach (var pair in alternatives)
+        {
+            var entries = pair.Value;
+            if (entries.All(item => Equivalent(item, entries[0]))) continue;
+            if (releaseEntries == null || rebuiltPackagePaths == null)
+                throw Conflict(pair.Key);
+            var expected = ReadAllBytes(releaseEntries[pair.Key]);
+            PublishedPackageEntry? match = null;
+            foreach (var item in entries)
+            {
+                if (!rebuiltPackagePaths.TryGetValue(item.SourcePackagePath, out var rebuilt) ||
+                    !TryReadPackagePayloadEntry(rebuilt, pair.Key, out var bytes))
+                    throw Conflict(pair.Key);
+                if (!expected.SequenceEqual(bytes)) continue;
+                if (match != null && !Equivalent(item, match)) throw Conflict(pair.Key);
+                match = item;
+            }
+            payload[pair.Key] = match ?? throw Conflict(pair.Key);
+        }
+
+        static bool Equivalent(PublishedPackageEntry a, PublishedPackageEntry b) =>
+            a.ExternalAttributes == b.ExternalAttributes && a.Bytes.SequenceEqual(b.Bytes);
+        static InvalidOperationException Conflict(string path) =>
+            new($"Published NuGet packages contain conflicting library payload '{path}'.");
 
         if (payload.Count == 0)
             throw new InvalidOperationException("Published NuGet package contains no library, tool, or analyzer payload for release ZIP recovery.");
@@ -256,33 +255,6 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         name.StartsWith("analyzers/dotnet/", StringComparison.OrdinalIgnoreCase) ||
         (name.StartsWith("tools/", StringComparison.OrdinalIgnoreCase) &&
          MapPublishedPackageEntryToReleasePath(name) is null);
-
-    private static bool TrySelectPublishedDependencyEntry(
-        string releasePath,
-        ZipArchiveEntry releaseEntry,
-        PublishedPackageEntry existing,
-        PublishedPackageEntry candidate,
-        IReadOnlyDictionary<string, string> rebuiltPackagePaths,
-        out PublishedPackageEntry selected)
-    {
-        selected = existing;
-        if (!rebuiltPackagePaths.TryGetValue(existing.SourcePackagePath, out var existingRebuiltPackagePath) ||
-            !rebuiltPackagePaths.TryGetValue(candidate.SourcePackagePath, out var candidateRebuiltPackagePath) ||
-            !TryReadPackagePayloadEntry(existingRebuiltPackagePath, releasePath, out var existingRebuiltBytes) ||
-            !TryReadPackagePayloadEntry(candidateRebuiltPackagePath, releasePath, out var candidateRebuiltBytes))
-        {
-            return false;
-        }
-
-        var releaseBytes = ReadAllBytes(releaseEntry);
-        var existingMatches = releaseBytes.SequenceEqual(existingRebuiltBytes);
-        var candidateMatches = releaseBytes.SequenceEqual(candidateRebuiltBytes);
-        if (existingMatches == candidateMatches)
-            return false;
-
-        selected = candidateMatches ? candidate : existing;
-        return true;
-    }
 
     private static bool TryReadPackagePayloadEntry(
         string packagePath,

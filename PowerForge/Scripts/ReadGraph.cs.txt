@@ -16,6 +16,14 @@ public sealed class ReadGraph : Microsoft.Build.Utilities.Task
         // MSBuildStartupDirectory is fixed when MSBuild starts. Use the original
         // per-project invocation for imports that rely on the caller's directory.
         var sdkDirectory = Path.GetDirectoryName(typeof(Project).Assembly.Location) + Path.DirectorySeparatorChar;
+        // Automatic SDK response files belong to the scalar command line. The
+        // worker loads projects directly and cannot inherit those switches.
+        if (File.Exists(Path.Combine(sdkDirectory, "MSBuild.rsp")) ||
+            File.Exists(Path.Combine(sdkDirectory, "msbuild.rsp")))
+        {
+            Log.LogError("Use per-project evaluation with the SDK response file.");
+            return false;
+        }
         var startupChecks = new Dictionary<string, bool>();
         bool RequiresOwnProcess(Microsoft.Build.Construction.ProjectRootElement xml)
         {

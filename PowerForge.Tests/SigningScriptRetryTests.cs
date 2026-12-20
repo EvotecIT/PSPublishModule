@@ -8,6 +8,28 @@ namespace PowerForge.Tests;
 
 public sealed class SigningScriptRetryTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadOnlyTimestampRepairRestoresAttributesEvenOnFailure(bool fail)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var result = RunExistingSignatureHarness(false, true, false,
+            selection: "Loaded", readOnly: true, failTimestamp: fail);
+        Assert.Equal(fail ? 1 : 0, result.Failed);
+        Assert.Equal(1, result.Attempted);
+    }
+
+    [Fact]
+    public void UnsignedReadOnlyLoadedRootCanBeSignedWithoutReplacingValidSignatures()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var result = RunExistingSignatureHarness(false, false, false, dependencyStatus: "NotSigned",
+            selection: "Loaded", readOnly: true);
+        Assert.Equal(0, result.Failed);
+        Assert.Equal(1, result.Attempted);
+    }
+
     [Fact]
     public void OpenAuthenticodeLoadedRootRequiresTimestampRequestWhenTimestampIsUnproven()
     {
@@ -503,7 +525,7 @@ public sealed class SigningScriptRetryTests
 
     private static ModuleSigningResult RunExistingSignatureHarness(
         bool overwrite, bool sameSigner, bool timestamped, bool includeUnselectedEntries = false, int targetLength = 0,
-        string? dependencyStatus = null, string policy = "Preserve", bool corrupt = false, bool emptySupplement = false, string selection = "Package", bool customRoot = false, bool nestedRoot = false, bool openSigner = false)
+        string? dependencyStatus = null, string policy = "Preserve", bool corrupt = false, bool emptySupplement = false, string selection = "Package", bool customRoot = false, bool nestedRoot = false, bool openSigner = false, bool readOnly = false, bool failTimestamp = false)
     {
         string rootPath = Directory.CreateDirectory(Path.Combine(
             Path.GetTempPath(),
@@ -542,6 +564,7 @@ public sealed class SigningScriptRetryTests
                 if (corrupt) bytes[^1] ^= 1;
                 File.WriteAllBytes(packageFilePath, bytes);
             }
+            if (readOnly) File.SetAttributes(packageFilePath, FileAttributes.ReadOnly);
             byte[] original = File.ReadAllBytes(packageFilePath);
             var packageEntries = new List<string> { packageFilePath };
             if (includeUnselectedEntries)
@@ -578,6 +601,8 @@ public sealed class SigningScriptRetryTests
                 function Get-ChildItem { [pscustomobject]@{FullName='Invoke-TestTimestamp'} }
                 function Invoke-TestTimestamp {
                   if ($args[0] -ne 'timestamp') { throw 'Unexpected operation' }
+                  if ([IO.FileInfo]::new($args[-1]).IsReadOnly) { throw 'Timestamp target still read-only' }
+                  if ([Convert]::ToBoolean('{{failTimestamp}}')) { return }
                   $script:timestamped = $true
                 }
                 function Get-Item {
@@ -621,6 +646,7 @@ public sealed class SigningScriptRetryTests
                   if (${{(targetLength >= 260 ? "true" : "false")}} -and -not $LiteralPath.StartsWith('\\?\')) {
                     throw 'Long files must use an extended Windows path.'
                   }
+                  if ([IO.FileInfo]::new($LiteralPath).IsReadOnly -and !$Force) { throw 'Read-only target requires Force' }
                   if ($sameSigner -and !$timestamped -and !$Force) { throw 'Unexpected new signature' }
                   [pscustomobject]@{ Status = 'Valid'; StatusMessage = '' }
                 }
@@ -646,6 +672,7 @@ public sealed class SigningScriptRetryTests
                 .Single(line => line.StartsWith("PFSIGN::SUMMARY::", StringComparison.Ordinal));
             Assert.Empty(powerShell.Streams.Error);
             Assert.Equal(original, File.ReadAllBytes(packageFilePath));
+            if (readOnly) Assert.True(new FileInfo(packageFilePath).IsReadOnly);
             string summaryJson = Encoding.UTF8.GetString(
                 Convert.FromBase64String(summaryLine["PFSIGN::SUMMARY::".Length..]));
             return JsonSerializer.Deserialize<ModuleSigningResult>(
@@ -655,6 +682,7 @@ public sealed class SigningScriptRetryTests
         }
         finally
         {
+            if (readOnly && File.Exists(packageFilePath)) File.SetAttributes(packageFilePath, FileAttributes.Normal);
             try { Directory.Delete(rootPath, recursive: true); } catch { /* best effort */ }
         }
     }

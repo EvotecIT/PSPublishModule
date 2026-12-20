@@ -109,6 +109,25 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
     }
 
     [Fact]
+    public void IdenticalBytesStillRestorePublishedUnixPermissions()
+    {
+        using var root = new TemporaryDirectory();
+        var package = Path.Combine(root.Path, "Library.1.2.3.nupkg");
+        var zip = Path.Combine(root.Path, "Library.1.2.3.zip");
+        File.WriteAllBytes(package, CreatePackage("Library", "1.2.3", "published"));
+        const int executable = unchecked((int)0x81ed0000);
+        using (var original = ZipFile.Open(package, ZipArchiveMode.Update))
+            original.Entries.Single(entry => entry.Name == "Library.dll").ExternalAttributes = executable;
+        var published = File.ReadAllBytes(package);
+        CreateReleaseZip(zip, "Library", "published");
+        var service = new PublishedNuGetAssetRecoveryService(new NullLogger(),
+            new NuGetV3PackageDownloader(new NuGetRecoveryHandler(published)));
+        service.Restore("https://packages.example/v3/index.json", "1.2.3", [package, zip], CancellationToken.None);
+        using var restored = ZipFile.OpenRead(zip);
+        Assert.Equal(executable, restored.Entries.Single(item => item.FullName.EndsWith("Library.dll")).ExternalAttributes);
+    }
+
+    [Fact]
     public void IdenticalReleasePayloadPreservesArchiveBytesButRestoresExactRegistryPackage()
     {
         using var root = new TemporaryDirectory();
@@ -816,11 +835,15 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
         try
         {
             const string ownerPackageId = "Owner.Package";
+            const string thirdDependencyId = "Shared.Third";
             const string firstDependencyId = "Shared.First";
             const string secondDependencyId = "Shared.Second";
             const string version = "3.0.81";
             const string sharedAssemblyName = "Shared.Common.dll";
             var ownerPackagePath = Path.Combine(root.FullName, $"{ownerPackageId}.{version}.nupkg");
+            var thirdDependencyPath = Path.Combine(root.FullName, $"{thirdDependencyId}.{version}.nupkg");
+            File.WriteAllBytes(thirdDependencyPath,
+                CreateLibraryPackageWithLibrary(thirdDependencyId, version, sharedAssemblyName, "rebuilt-third"));
             var firstDependencyPath = Path.Combine(root.FullName, $"{firstDependencyId}.{version}.nupkg");
             var secondDependencyPath = Path.Combine(root.FullName, $"{secondDependencyId}.{version}.nupkg");
             var ownerReleaseZipPath = Path.Combine(root.FullName, $"{ownerPackageId}.{version}.zip");
@@ -838,6 +861,7 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
                     new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase)
                     {
                         [ownerPackageId] = CreatePackage(ownerPackageId, version, "published-owner"),
+                        [thirdDependencyId] = CreateLibraryPackageWithLibrary(thirdDependencyId, version, sharedAssemblyName, "published-third"),
                         [firstDependencyId] = CreateLibraryPackageWithLibrary(
                             firstDependencyId,
                             version,
@@ -853,11 +877,11 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             var restored = service.Restore(
                 "https://packages.example/v3/index.json",
                 version,
-                [ownerPackagePath, firstDependencyPath, secondDependencyPath, ownerReleaseZipPath],
+                [ownerPackagePath, firstDependencyPath, thirdDependencyPath, secondDependencyPath, ownerReleaseZipPath],
                 CancellationToken.None);
 
             Assert.Equal(
-                [ownerPackagePath, ownerReleaseZipPath, firstDependencyPath, secondDependencyPath],
+                [ownerPackagePath, ownerReleaseZipPath, firstDependencyPath, thirdDependencyPath, secondDependencyPath],
                 restored);
             using var release = ZipFile.OpenRead(ownerReleaseZipPath);
             Assert.Equal(
