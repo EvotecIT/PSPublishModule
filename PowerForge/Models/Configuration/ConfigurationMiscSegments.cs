@@ -110,6 +110,10 @@ public sealed class ConfigurationModuleSkipSegment : IConfigurationSegment
 /// </summary>
 public sealed class ModuleSkipConfiguration
 {
+    /// <summary>Allow specific literal script data referenced by merged helpers, as Module:Variable.</summary>
+    public string[]? ApprovedModuleVariable { get; set; }
+
+
     /// <summary>Ignore module name(s) during missing-command validation and transitive dependency resolution.</summary>
     public string[]? IgnoreModuleName { get; set; }
 

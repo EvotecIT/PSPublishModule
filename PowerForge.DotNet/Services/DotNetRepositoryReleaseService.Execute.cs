@@ -44,6 +44,11 @@ public sealed partial class DotNetRepositoryReleaseService
             cancellationToken.ThrowIfCancellationRequested();
             if (spec is null) throw new ArgumentNullException(nameof(spec));
             result.IsPlan = spec.WhatIf;
+            SigningRecoverySettings.ValidateParallelism(spec.SignParallelism);
+            if (spec.VersionLookupParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(spec.VersionLookupParallelism));
+            if (spec.PackageValidationParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(spec.PackageValidationParallelism));
+            if (spec.ToolPublishParallelism is < 1 or > 8) throw new System.ArgumentOutOfRangeException(nameof(spec.ToolPublishParallelism));
+            if (spec.PublishParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(spec.PublishParallelism));
             spec.HasPendingVersionBindingChanges = false;
             if (string.IsNullOrWhiteSpace(spec.RootPath))
             {
@@ -102,6 +107,8 @@ public sealed partial class DotNetRepositoryReleaseService
                     {
                         LocalStore = spec.CertificateStore,
                         CertificateThumbprint = spec.CertificateThumbprint!.Trim(),
+                        SigningCheckpointDirectory = spec.SigningCheckpointDirectory,
+                        TimestampFallbackUrl = spec.TimestampFallbackUrl,
                         TimeStampServer = spec.TimeStampServer!,
                         UnlockSigningKey = true
                     });
@@ -213,7 +220,7 @@ public sealed partial class DotNetRepositoryReleaseService
                 packable.All(project => spec.PlannedVersionsByProject.ContainsKey(project.ProjectName));
             var alignedVersions = plannedVersionsCoverSelection
                 ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                : ResolveAlignedPackageVersions(packable, expectedGlobal, expectedMap, spec, candidateMetadata);
+                : ResolveAlignedPackageVersions(packable, expectedGlobal, expectedMap, spec, candidateMetadata, cancellationToken);
             var detailedProgress = progress as IProjectBuildProgressReporterV2;
             var versionItems = CreateVersionProgressItems(packable, detailedProgress);
             progress?.PhaseStarted(ProjectBuildProgressPhase.Versioning, packable.Length, "Resolving project versions");

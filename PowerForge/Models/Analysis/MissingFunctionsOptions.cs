@@ -5,6 +5,10 @@ namespace PowerForge;
 /// </summary>
 public sealed class MissingFunctionsOptions
 {
+    /// <summary>Allow specific literal script data referenced by merged helpers, as Module:Variable.</summary>
+    public string[]? ApprovedModuleVariable { get; set; }
+
+
     /// <summary>Known functions that should be treated as already available.</summary>
     public string[] KnownFunctions { get; }
 

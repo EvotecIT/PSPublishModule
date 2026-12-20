@@ -24,6 +24,7 @@ public sealed class MissingFunctionAnalysisResult
     /// </summary>
     public string[] FullyInlinedApprovedModules { get; }
 
+    internal string[] HelperSummaries { get; set; } = System.Array.Empty<string>();
     internal string[]? ApprovedModulesUnusedInInput { get; set; }
 
     internal string[] ApprovedModuleMergeErrors { get; set; } = System.Array.Empty<string>();

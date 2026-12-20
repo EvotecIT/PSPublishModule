@@ -77,6 +77,22 @@ public sealed class NuGetPackageVersionResolverTests
         });
     }
 
+    [Fact]
+    public void ParallelResolversShareAFeedIndexAndKeepPerPackageResults()
+    {
+        var requests = new List<RecordedRequest>();
+        using var client = new HttpClient(new RecordingHandler(requests));
+        var resolver = new NuGetPackageVersionResolver(new NullLogger(), client);
+        var service = new DotNetRepositoryReleaseService(new NullLogger());
+        var values = service.LookupVersions(Enumerable.Range(1, 187).Select(i => "Lib" + i).Append("sample.package"),
+            4, (id, log) => resolver.WithLogger(log).ResolveLatest(id, ["https://api.nuget.org/v3/index.json"], null, false),
+            CancellationToken.None);
+        Assert.Single(requests, r => r.Url == "https://api.nuget.org/v3/index.json");
+        Assert.Equal(189, requests.Count);
+        Assert.Equal(new Version(1, 0, 2), values["sample.package"]);
+        Assert.Null(values["Lib1"]);
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         private readonly List<RecordedRequest> _requests;
@@ -89,7 +105,7 @@ public sealed class NuGetPackageVersionResolverTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var uri = request.RequestUri ?? throw new InvalidOperationException("Request URI is required.");
-            _requests.Add(new RecordedRequest(uri.Host, uri.AbsoluteUri, request.Headers.Authorization));
+            lock (_requests) _requests.Add(new RecordedRequest(uri.Host, uri.AbsoluteUri, request.Headers.Authorization));
 
             var body = uri.AbsoluteUri switch
             {

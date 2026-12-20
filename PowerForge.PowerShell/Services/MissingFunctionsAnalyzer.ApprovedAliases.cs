@@ -62,7 +62,7 @@ public sealed partial class MissingFunctionsAnalyzer
         ApprovedModuleSource? source,
         Func<string, ApprovedModuleSource?, MissingFunctionCommand> resolveInvocation,
         HashSet<string> consumerFunctions,
-        AuthoredAliases consumerAliases)
+        AuthoredAliases consumerAliases, DonorData data)
     {
         NestedFunctionVisibilityAnalyzer? visibility = null;
         foreach (var command in body.FindAll(static node => node is CommandAst, searchNestedScriptBlocks: true).Cast<CommandAst>())
@@ -93,6 +93,8 @@ public sealed partial class MissingFunctionsAnalyzer
             if (visibility.IsDeclaredInVisibleScope(command, target))
                 continue;
 
+            if (data.Redirected(source?.Name, target))
+                return $"creates local alias '{alias}' targeting private helper '{target}', which would be renamed during merging.";
             var unqualified = GetModuleQualifier(target) is null;
             var observed = unqualified && source is not null
                 ? GetCommandFromModuleScopeCached(source, target, includePrivate: true, requireOwnership: false)
@@ -112,13 +114,14 @@ public sealed partial class MissingFunctionsAnalyzer
         IReadOnlyDictionary<string, ApprovedModuleSource> approvedModuleSources,
         HashSet<string> consumerFunctions, ParsedInput consumer,
         List<ApprovedInvocationScope> invocationScopes,
-        Func<string, ApprovedModuleSource?, MissingFunctionCommand> resolveInvocation)
+        Func<string, ApprovedModuleSource?, MissingFunctionCommand> resolveInvocation, DonorData data)
     {
         var functions = commands.Where(command => command.ScriptBlock is not null && approvedModules.Contains(command.Source))
             .ToArray();
         var comparer = StringComparer.OrdinalIgnoreCase;
-        var functionsByName = functions.ToLookup(GetInlineFunctionName, comparer);
-        var emittedAliases = functions.SelectMany(command => ReadFunctionAliases(command)
+        data.PlanPrivateCommands(functions, consumer, invocationScopes, approvedModuleSources, this);
+        var functionsByName = functions.ToLookup(data.OutputName, comparer);
+        var emittedAliases = functions.SelectMany(command => (data.Renamed(command) ? Array.Empty<string>() : ReadFunctionAliases(command))
             .Concat(command.InlineFunctionName is null ? Array.Empty<string>() : new[] { command.Name })
             .Distinct(comparer)
             .Select(name => (Name: name, Command: command)))
@@ -126,9 +129,10 @@ public sealed partial class MissingFunctionsAnalyzer
         var aliasesByName = emittedAliases.ToLookup(binding => binding.Name, binding => binding.Command, comparer);
         var aliasesByTarget = emittedAliases.ToLookup(binding => binding.Command);
 
+        data.IndexHelpers(functions);
         foreach (var function in functions)
         {
-            string target = GetInlineFunctionName(function);
+            string target = data.OutputName(function);
             approvedModuleSources.TryGetValue(function.Source, out var source);
             var body = function.ScriptBlock!.Ast switch
             {
@@ -143,12 +147,12 @@ public sealed partial class MissingFunctionsAnalyzer
                 function.Error = $"Cannot inspect the script body of '{function.Name}' from '{function.Source}'.";
                 continue;
             }
-            if (FindDonorContextIssue(body, source, consumerFunctions, consumer.DeclaredAliases) is { } contextIssue)
+            if (FindDonorContextIssue(body, source, consumerFunctions, consumer.DeclaredAliases, data, consumer.Root, data.Renamed(function)) is { } contextIssue)
             {
                 function.Error = $"Command '{function.Name}' from '{function.Source}' {contextIssue}";
                 continue;
             }
-            if (FindUnpreservableAlias(body, source, resolveInvocation, consumerFunctions, consumer.DeclaredAliases) is { } aliasError)
+            if (FindUnpreservableAlias(body, source, resolveInvocation, consumerFunctions, consumer.DeclaredAliases, data) is { } aliasError)
             {
                 function.Error = $"Command '{function.Name}' from '{function.Source}' {aliasError}";
                 continue;
@@ -189,12 +193,13 @@ public sealed partial class MissingFunctionsAnalyzer
                 break;
 
                 bool ChangesBinding(string name)
-                    => scope.InvokedNames.Contains(name) && !SameTarget(resolveInvocation(name, scope.Donor));
+                    => scope.InvokedNames.Contains(name) && !data.Redirected(scope.Donor?.Name, name) &&
+                       !SameTarget(resolveInvocation(name, scope.Donor));
             }
 
             bool SameTarget(MissingFunctionCommand command)
                 => string.IsNullOrWhiteSpace(command.Error) && comparer.Equals(command.Source, function.Source) &&
-                   comparer.Equals(GetInlineFunctionName(command), target);
+                   comparer.Equals(data.OutputName(command), target);
 
             string DescribeConflict(string name, string scope)
                 => $"Command '{function.Name}' from '{function.Source}', with function '{target}', would cause a name conflict at '{name}' in {scope}.";

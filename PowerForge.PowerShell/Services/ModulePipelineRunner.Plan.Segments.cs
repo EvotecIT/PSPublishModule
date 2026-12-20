@@ -50,8 +50,9 @@ public sealed partial class ModulePipelineRunner
         SigningOptionsConfiguration? signing = null;
         string? dependencyPolicy = null;
         int? signingParallelism = null;
+        string? timestampFallbackUrl = null;
         static bool IsPolicyOnly(SigningOptionsConfiguration value) =>
-            (value.DependencyPolicy is not null || value.Parallelism.HasValue) && value.CertificateThumbprint is null &&
+            (value.DependencyPolicy is not null || value.Parallelism.HasValue || value.TimestampFallbackUrl is not null) && value.CertificateThumbprint is null &&
             value.AllowedCertificateThumbprints is null && value.CertificatePFXPath is null &&
             value.CertificatePFXBase64 is null && value.CertificatePFXPassword is null &&
             value.CertificatePFXPasswordEnvironmentVariable is null && value.CertificatePFXBase64EnvironmentVariable is null &&
@@ -115,6 +116,7 @@ public sealed partial class ModulePipelineRunner
         var approvedIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var moduleSkipIgnoreModules = new List<string>();
         var moduleSkipIgnoreFunctions = new List<string>();
+        var approvedData = new List<string>();
         bool moduleSkipForce = false;
         bool moduleSkipFailOnMissingCommands = false;
         bool resolveMissingModulesOnlineSet = false;
@@ -433,11 +435,14 @@ public sealed partial class ModulePipelineRunner
                         if (options.Parallelism is < 1 or > 32)
                             throw new ArgumentOutOfRangeException(nameof(options.Parallelism), "Signing parallelism must be between 1 and 32.");
                         signingParallelism = options.Parallelism ?? signingParallelism;
+                        if (!string.IsNullOrWhiteSpace(options.TimestampFallbackUrl))
+                            timestampFallbackUrl = SigningRecoverySettings.Timestamp(options.TimestampFallbackUrl);
                         dependencyPolicy = options.DependencyPolicy ?? dependencyPolicy;
                         if (signing is null || !IsPolicyOnly(options))
                             signing = CloneSigningOptions(options);
                         signing!.DependencyPolicy = dependencyPolicy;
                         signing.Parallelism = signingParallelism;
+                        signing.TimestampFallbackUrl = timestampFallbackUrl;
                     }
                     break;
                 }
@@ -453,6 +458,7 @@ public sealed partial class ModulePipelineRunner
                         moduleSkipIgnoreModules.AddRange(cfg.IgnoreModuleName);
                     if (cfg.IgnoreFunctionName is { Length: > 0 })
                         moduleSkipIgnoreFunctions.AddRange(cfg.IgnoreFunctionName);
+                    approvedData.AddRange(cfg.ApprovedModuleVariable ?? Array.Empty<string>());
                     if (cfg.Force) moduleSkipForce = true;
                     if (cfg.FailOnMissingCommands) moduleSkipFailOnMissingCommands = true;
                     break;
@@ -701,6 +707,7 @@ public sealed partial class ModulePipelineRunner
             ApprovedModulesDraft = approvedModulesDraft,
             ModuleSkipIgnoreModules = moduleSkipIgnoreModules,
             ModuleSkipIgnoreFunctions = moduleSkipIgnoreFunctions,
+            ApprovedData = approvedData.ToArray(),
             ModuleSkipForce = moduleSkipForce,
             ModuleSkipFailOnMissingCommands = moduleSkipFailOnMissingCommands,
             ResolveMissingModulesOnlineSet = resolveMissingModulesOnlineSet,
@@ -800,6 +807,7 @@ public sealed partial class ModulePipelineRunner
         internal List<string> ApprovedModules { get; init; } = default!;
         internal List<RequiredModuleDraft> ApprovedModulesDraft { get; init; } = default!;
         internal List<string> ModuleSkipIgnoreModules { get; init; } = default!;
+        internal string[] ApprovedData { get; init; } = Array.Empty<string>();
         internal List<string> ModuleSkipIgnoreFunctions { get; init; } = default!;
         internal bool ModuleSkipForce { get; init; } = default!;
         internal bool ModuleSkipFailOnMissingCommands { get; init; } = default!;

@@ -38,6 +38,7 @@ public sealed partial class MissingFunctionsAnalyzer
             report.FunctionsTopLevelOnly, report.AnalysisComplete,
             retained.OrderBy(static name => name, StringComparer.OrdinalIgnoreCase).ToArray())
         {
+            UnresolvedInvocation = report.UnresolvedInvocation,
             ApprovedModuleRuntimeReferences = report.ApprovedModuleRuntimeReferences
         };
     }

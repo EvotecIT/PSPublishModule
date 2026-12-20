@@ -118,17 +118,20 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         }
 
         var rewrites = new List<RecoveryFileRewrite>(plans.Count * 2);
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        TimeSpan? readback = null;
+        bool applied = false;
         try
         {
-            foreach (var plan in plans)
+            ReleaseBatch.Run(plans.Count, 4, cancellationToken, (index, batchToken) =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                var plan = plans[index];
                 DownloadPublishedPackage(
                     serviceIndexUrl,
                     plan.Identity.Id,
                     expectedVersion,
                     plan.PublishedPackagePath,
-                    cancellationToken);
+                    batchToken);
 
                 var publishedIdentity = ReadIdentity(plan.PublishedPackagePath);
                 ValidateIdentity(publishedIdentity, expectedVersion, plan.PublishedPackagePath, "published");
@@ -140,9 +143,10 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
                     throw new InvalidOperationException(
                         $"Published NuGet recovery returned package '{publishedIdentity.Id}', expected '{plan.Identity.Id}'.");
                 }
-
+            });
+            readback = timer.Elapsed;
+            foreach (var plan in plans)
                 rewrites.Add(new RecoveryFileRewrite(plan.PackagePath, plan.PublishedPackagePath));
-            }
 
             var publishedPackagePaths = plans
                 .Select(static plan => plan.PublishedPackagePath)
@@ -168,6 +172,8 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
             }
 
             RecoveryFileReplacementTransaction.Apply(rewrites, cancellationToken);
+            applied = true;
+            timer.Stop();
             foreach (var plan in plans)
             {
                 _logger.Info(
@@ -184,6 +190,7 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         }
         finally
         {
+            timer.Stop();
             foreach (var rewrite in rewrites)
             {
                 TryDelete(rewrite.ReplacementPath);
@@ -195,6 +202,11 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
                 TryDelete(plan.PublishedPackagePath);
                 TryDelete(plan.PublishedReleaseZipPath);
             }
+            var elapsed = timer.Elapsed;
+            var local = readback.HasValue ? OperationDisplay.FormatDuration(elapsed - readback.Value) : "not started";
+            _logger.Info($"NuGet recovery {(applied ? "completed" : "interrupted")} for {plans.Count} packages. " +
+                $"Registry download and validation {OperationDisplay.FormatDuration(readback ?? elapsed)}, " +
+                $"local archive and replacement {local}.");
         }
     }
 

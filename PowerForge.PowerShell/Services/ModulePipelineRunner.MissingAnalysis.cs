@@ -32,7 +32,10 @@ public sealed partial class ModulePipelineRunner
                 includeFunctionsRecursively: true,
                 approvedModuleSources: sources.Sources,
                 requireApprovedModuleSources: true,
-                runtimeModuleSources: runtimeSources);
+                runtimeModuleSources: runtimeSources)
+            {
+                ApprovedModuleVariable = plan.ModuleSkip?.ApprovedModuleVariable
+            };
             return _missingFunctionAnalysisService.Analyze(filePath, code, options);
         }
         catch (Exception ex)
@@ -485,6 +488,8 @@ public sealed partial class ModulePipelineRunner
             }
             else
             {
+                foreach (var summary in missingReport.HelperSummaries)
+                    _logger.Info(summary);
                 var topLevel = missingReport.FunctionsTopLevelOnly?.Length ?? 0;
                 var total = missingReport.Functions?.Length ?? 0;
                 _logger.Info($"MergeMissing: {topLevel} top-level function(s) inlined (total {total} including dependencies).");

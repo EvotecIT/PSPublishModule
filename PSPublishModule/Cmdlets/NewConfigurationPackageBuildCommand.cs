@@ -71,6 +71,30 @@ public sealed class NewConfigurationProjectBuildCommand : PSCmdlet
     [Parameter]
     public SwitchParameter SignAssemblies { get; set; }
 
+    /// <summary>Optional HTTPS fallback for Windows Authenticode timestamp recovery.</summary>
+    [Parameter] public string? TimestampFallbackUrl { get; set; }
+
+    /// <summary>Absolute private local Windows directory for reusing verified assembly signatures across retries.</summary>
+    [Parameter] public string? SigningCheckpointDirectory { get; set; }
+
+    /// <summary>Maximum simultaneous assembly signing operations (1 to 32). Use 1 for hardware keys.</summary>
+    [Parameter, ValidateRange(1, 32)] public int? SignParallelism { get; set; }
+
+    /// <summary>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</summary>
+    [Parameter, ValidateRange(1, 32)] public int? VersionLookupParallelism { get; set; }
+
+    /// <summary>Maximum concurrent project payload checks after MSBuild batch packing (1-32, default up to 8).</summary>
+    [Parameter, ValidateRange(1, 32)] public int? PackageValidationParallelism { get; set; }
+
+    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).</summary>
+    [Parameter, ValidateRange(1, 8)] public int? ToolPublishParallelism { get; set; }
+
+    /// <summary>Restore selected SDK projects together. Requires MSBuild batch packing and an output or staging path. Leave disabled for custom restore targets.</summary>
+    [Parameter] public bool? GraphRestore { get; set; }
+
+    /// <summary>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</summary>
+    [Parameter, ValidateRange(1, 32)] public int? PublishParallelism { get; set; }
+
     /// <summary>Whether copied dependency assemblies should also be signed, overriding the referenced JSON when set.</summary>
     [Parameter]
     public SwitchParameter SignDependencyAssemblies { get; set; }
@@ -111,6 +135,14 @@ public sealed class NewConfigurationProjectBuildCommand : PSCmdlet
                 PublishGitHub = BoundSwitch(nameof(PublishGitHub), PublishGitHub),
                 CreateReleaseZip = BoundSwitch(nameof(CreateReleaseZip), CreateReleaseZip),
                 SignAssemblies = BoundSwitch(nameof(SignAssemblies), SignAssemblies),
+                TimestampFallbackUrl = Normalize(TimestampFallbackUrl),
+                SigningCheckpointDirectory = Normalize(SigningCheckpointDirectory),
+                SignParallelism = SignParallelism,
+                VersionLookupParallelism = VersionLookupParallelism,
+                PackageValidationParallelism = PackageValidationParallelism,
+                ToolPublishParallelism = ToolPublishParallelism,
+                PublishParallelism = PublishParallelism,
+                GraphRestore = GraphRestore,
                 SignDependencyAssemblies = BoundSwitch(nameof(SignDependencyAssemblies), SignDependencyAssemblies),
                 SignPackages = BoundSwitch(nameof(SignPackages), SignPackages),
                 OverwriteSignedAssemblies = BoundSwitch(nameof(OverwriteSignedAssemblies), OverwriteSignedAssemblies),
@@ -275,6 +307,30 @@ public sealed class NewConfigurationPackageBuildCommand : PSCmdlet
     /// <summary>Whether assemblies should be signed before packages are created.</summary>
     [Parameter] public SwitchParameter SignAssemblies { get; set; }
 
+    /// <summary>Optional HTTPS fallback for Windows Authenticode timestamp recovery.</summary>
+    [Parameter] public string? TimestampFallbackUrl { get; set; }
+
+    /// <summary>Absolute private local Windows directory for reusing verified assembly signatures across retries.</summary>
+    [Parameter] public string? SigningCheckpointDirectory { get; set; }
+
+    /// <summary>Maximum simultaneous assembly signing operations (1 to 32). Use 1 for hardware keys.</summary>
+    [Parameter, ValidateRange(1, 32)] public int? SignParallelism { get; set; }
+
+    /// <summary>Maximum concurrent aligned NuGet version lookups (1-32, default 4).</summary>
+    [Parameter, ValidateRange(1, 32)] public int? VersionLookupParallelism { get; set; }
+
+    /// <summary>Maximum concurrent project payload checks after MSBuild batch packing (1-32, default up to 8).</summary>
+    [Parameter, ValidateRange(1, 32)] public int? PackageValidationParallelism { get; set; }
+
+    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).</summary>
+    [Parameter, ValidateRange(1, 8)] public int? ToolPublishParallelism { get; set; }
+
+    /// <summary>Restore selected SDK projects together. Requires MSBuild batch packing and an output or staging path. Leave disabled for custom restore targets.</summary>
+    [Parameter] public bool? GraphRestore { get; set; }
+
+    /// <summary>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</summary>
+    [Parameter, ValidateRange(1, 32)] public int? PublishParallelism { get; set; }
+
     /// <summary>Whether copied dependency assemblies should also be signed.</summary>
     [Parameter] public SwitchParameter SignDependencyAssemblies { get; set; }
 
@@ -395,6 +451,14 @@ public sealed class NewConfigurationPackageBuildCommand : PSCmdlet
                 CertificateStore = Normalize(CertificateStore),
                 TimeStampServer = Normalize(TimeStampServer),
                 SignAssemblies = BoundSwitch(nameof(SignAssemblies), SignAssemblies),
+                TimestampFallbackUrl = Normalize(TimestampFallbackUrl),
+                SigningCheckpointDirectory = Normalize(SigningCheckpointDirectory),
+                SignParallelism = SignParallelism,
+                VersionLookupParallelism = VersionLookupParallelism,
+                PackageValidationParallelism = PackageValidationParallelism,
+                ToolPublishParallelism = ToolPublishParallelism,
+                PublishParallelism = PublishParallelism,
+                GraphRestore = GraphRestore,
                 SignDependencyAssemblies = BoundSwitch(nameof(SignDependencyAssemblies), SignDependencyAssemblies),
                 SignPackages = BoundSwitch(nameof(SignPackages), SignPackages),
                 OverwriteSignedAssemblies = BoundSwitch(nameof(OverwriteSignedAssemblies), OverwriteSignedAssemblies),

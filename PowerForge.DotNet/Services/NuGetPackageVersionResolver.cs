@@ -174,10 +174,10 @@ public sealed class NuGetPackageVersionResolver
 
             var id = packageId.ToLowerInvariant();
             var indexUrl = baseAddress!.TrimEnd('/') + "/" + id + "/index.json";
-            var request = new HttpRequestMessage(HttpMethod.Get, indexUrl);
+            using var request = new HttpRequestMessage(HttpMethod.Get, indexUrl);
             ApplyCredential(request, credential);
 
-            var response = _client.SendAsync(request).GetAwaiter().GetResult();
+            using var response = _client.SendAsync(request).GetAwaiter().GetResult();
             if (!response.IsSuccessStatusCode)
             {
                 _logger.Verbose($"NuGet version resolve: {packageId} not found in {source} ({(int)response.StatusCode}).");
@@ -207,7 +207,22 @@ public sealed class NuGetPackageVersionResolver
         }
     }
 
+    internal NuGetPackageVersionResolver WithLogger(ILogger logger) => new(this, logger);
+
+    private NuGetPackageVersionResolver(NuGetPackageVersionResolver parent, ILogger logger)
+    {
+        _client = parent._client;
+        _logger = logger;
+        _packageBaseCache = parent._packageBaseCache;
+    }
+
     private string? ResolvePackageBaseAddress(string source, RepositoryCredential? credential)
+    {
+        lock (_packageBaseCache)
+            return ResolvePackageBaseAddressCore(source, credential);
+    }
+
+    private string? ResolvePackageBaseAddressCore(string source, RepositoryCredential? credential)
     {
         if (string.IsNullOrWhiteSpace(source)) return null;
 
@@ -223,9 +238,9 @@ public sealed class NuGetPackageVersionResolver
 
         try
         {
-            var request = new HttpRequestMessage(HttpMethod.Get, source);
+            using var request = new HttpRequestMessage(HttpMethod.Get, source);
             ApplyCredential(request, credential);
-            var response = _client.SendAsync(request).GetAwaiter().GetResult();
+            using var response = _client.SendAsync(request).GetAwaiter().GetResult();
             if (!response.IsSuccessStatusCode)
             {
                 _logger.Verbose($"NuGet source index not found: {source} ({(int)response.StatusCode}).");

@@ -1,17 +1,43 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Diagnostics;
 
 namespace PowerForge;
 
 public sealed partial class DotNetRepositoryReleaseService
 {
+    internal Dictionary<string, Version?> LookupVersions(IEnumerable<string> packageIds, int limit,
+        Func<string, ILogger, Version?> resolve, CancellationToken cancellationToken)
+    {
+        var watch = Stopwatch.StartNew();
+        var ids = packageIds.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var values = new Version?[ids.Length];
+        var logs = new BufferedLogger[ids.Length];
+        var verbose = _logger.IsVerbose;
+        Parallel.For(0, ids.Length, new ParallelOptions { MaxDegreeOfParallelism = limit, CancellationToken = cancellationToken }, i =>
+        {
+            logs[i] = new BufferedLogger { IsVerbose = verbose };
+            values[i] = resolve(ids[i], logs[i]);
+        });
+        var result = new Dictionary<string, Version?>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < ids.Length; i++)
+        {
+            ReplayBufferedLogs(logs[i]);
+            result.Add(ids[i], values[i]);
+        }
+        _logger.Info($"Aligned version discovery: {ids.Length} unique lookups in {OperationDisplay.FormatDuration(watch.Elapsed)} (limit {limit}).");
+        return result;
+    }
+
     private Dictionary<string, string> ResolveAlignedPackageVersions(
         IReadOnlyList<DotNetRepositoryProjectResult> projects,
         string? expectedGlobal,
         IReadOnlyDictionary<string, string> expectedMap,
         DotNetRepositoryReleaseSpec spec,
-        IReadOnlyDictionary<string, ProjectMetadataResolution> candidateMetadata)
+        IReadOnlyDictionary<string, ProjectMetadataResolution> candidateMetadata, CancellationToken cancellationToken)
     {
         var aligned = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (!spec.AlignPackageVersions || !spec.UpdateVersions)
@@ -39,14 +65,12 @@ public sealed partial class DotNetRepositoryReleaseService
             Version? highestCurrent = null;
             string? highestPackageId = null;
 
+            var versions = LookupVersions(group.Select(item => item.PackageId), spec.VersionLookupParallelism ?? 4,
+                (id, logger) => _resolver.WithLogger(logger).ResolveLatest(id, settings.VersionSources,
+                    spec.VersionSourceCredential, spec.VersionSourceCredentials, settings.IncludePrerelease), cancellationToken);
             foreach (var item in group)
             {
-                var current = _resolver.ResolveLatest(
-                    item.PackageId,
-                    settings.VersionSources,
-                    spec.VersionSourceCredential,
-                    spec.VersionSourceCredentials,
-                    settings.IncludePrerelease);
+                var current = versions[item.PackageId];
 
                 if (current is not null && (highestCurrent is null || current.CompareTo(highestCurrent) > 0))
                 {

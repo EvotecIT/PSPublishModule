@@ -33,6 +33,11 @@ internal sealed class ProjectBuildPreparationService
         if (requestedActions is null)
             throw new ArgumentNullException(nameof(requestedActions));
 
+        SigningRecoverySettings.ValidateParallelism(config.SignParallelism);
+        if (config.VersionLookupParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(config.VersionLookupParallelism));
+        if (config.PackageValidationParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(config.PackageValidationParallelism));
+        if (config.ToolPublishParallelism is < 1 or > 8) throw new System.ArgumentOutOfRangeException(nameof(config.ToolPublishParallelism));
+        if (config.PublishParallelism is < 1 or > 32) throw new System.ArgumentOutOfRangeException(nameof(config.PublishParallelism));
         var actions = ResolveActions(config, requestedActions);
         var stageNuget = requestedActions.StageNuget ?? config.StageNuget ?? false;
         if (stageNuget && config.PlanOnly == true && requestedActions.PlanOnly is null)
@@ -58,6 +63,14 @@ internal sealed class ProjectBuildPreparationService
             PublishGitHub = stageNuget || actions.PublishGitHub,
             CreateReleaseZip = !stageNuget && (config.CreateReleaseZip ?? true)
         };
+
+        // Validate effective assembly settings before the workflow can clean prior staging.
+        if (!context.PlanOnly && (context.Build || context.PublishNuget || context.PublishGitHub) &&
+            ResolveSigningEnabled(config.SignAssemblies, config.CertificateThumbprint))
+        {
+            SigningRecoverySettings.Timestamp(config.TimestampFallbackUrl);
+            SigningRecoverySettings.Checkpoint(config.SigningCheckpointDirectory);
+        }
 
         context.RootPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(config.RootPath, configDir) ?? configDir;
         context.StagingPath = ProjectBuildConfigurationLoader.ResolveOptionalPath(config.StagingPath, context.RootPath);
@@ -119,6 +132,14 @@ internal sealed class ProjectBuildPreparationService
             IncludeSymbols = config.IncludeSymbols ?? false,
             CertificateThumbprint = config.CertificateThumbprint,
             CertificateStore = ProjectBuildSupportService.ParseCertificateStore(config.CertificateStore),
+            SignParallelism = config.SignParallelism,
+            VersionLookupParallelism = config.VersionLookupParallelism,
+            PackageValidationParallelism = config.PackageValidationParallelism,
+            ToolPublishParallelism = config.ToolPublishParallelism,
+            GraphRestore = config.GraphRestore,
+            PublishParallelism = config.PublishParallelism,
+            SigningCheckpointDirectory = config.SigningCheckpointDirectory,
+            TimestampFallbackUrl = config.TimestampFallbackUrl,
             TimeStampServer = config.TimeStampServer,
             SignAssemblies = ResolveSigningEnabled(config.SignAssemblies, config.CertificateThumbprint),
             SignDependencyAssemblies = config.SignDependencyAssemblies ?? false,

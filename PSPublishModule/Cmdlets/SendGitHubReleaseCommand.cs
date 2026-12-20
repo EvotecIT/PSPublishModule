@@ -127,6 +127,7 @@ public sealed class SendGitHubReleaseCommand : AsyncPSCmdlet
         try
         {
             // The upload runs off the pipeline thread so byte progress and log lines reach the host while it runs.
+            using var progress = new CmdletAssetProgress(this);
             var request = new GitHubReleasePublishRequest
             {
                 Owner = GitHubUsername,
@@ -141,7 +142,7 @@ public sealed class SendGitHubReleaseCommand : AsyncPSCmdlet
                 IsPreRelease = IsPreRelease,
                 ReuseExistingReleaseOnConflict = ReuseExistingReleaseOnConflict,
                 AssetFilePaths = assets,
-                Progress = new CmdletAssetProgress(this)
+                Progress = progress
             };
             var publishResult = await Task.Run(() => publisher.PublishRelease(request, CancelToken), CancelToken);
 
@@ -180,15 +181,27 @@ public sealed class SendGitHubReleaseCommand : AsyncPSCmdlet
     /// Shows asset uploads with Write-Progress: one bar for the asset plan, with the bytes of the current upload.
     /// Byte updates are rate-limited; state changes are always shown.
     /// </summary>
-    private sealed class CmdletAssetProgress : IGitHubReleaseProgressReporter
+    private sealed class CmdletAssetProgress : IGitHubReleaseProgressReporter, IDisposable
     {
         private const int ActivityId = 0x6748;
         private static readonly TimeSpan MinimumInterval = TimeSpan.FromMilliseconds(250);
         private readonly AsyncPSCmdlet _cmdlet;
         private readonly object _gate = new();
+        private readonly GitHubAssetCompletion _completion = new();
         private DateTime _lastUpdate = DateTime.MinValue;
 
         internal CmdletAssetProgress(AsyncPSCmdlet cmdlet) => _cmdlet = cmdlet;
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                if (!_completion.FinishBatch()) return;
+                var record = new ProgressRecord(ActivityId, "Uploading GitHub release assets", "Upload batch ended")
+                    { RecordType = ProgressRecordType.Completed };
+                try { _cmdlet.WriteProgress(record); } catch (Exception ex) when (ex is not PipelineStoppedException) { }
+            }
+        }
 
         public void Report(GitHubReleaseAssetProgress progress)
         {
@@ -208,21 +221,9 @@ public sealed class SendGitHubReleaseCommand : AsyncPSCmdlet
                 _lastUpdate = now;
                 var status = $"Asset {progress.Position}/{progress.TotalAssets}: {progress.FileName} ({Describe(progress)})";
                 var record = new ProgressRecord(ActivityId, "Uploading GitHub release assets", status);
-                if (progress.TotalAssets > 0)
-                {
-                    var done = progress.State is GitHubReleaseAssetProgressState.Uploaded
-                        or GitHubReleaseAssetProgressState.Skipped
-                        or GitHubReleaseAssetProgressState.Failed
-                        ? 1d
-                        : progress.TotalBytes > 0 ? (double)progress.BytesTransferred / progress.TotalBytes : 0d;
-                    record.PercentComplete = (int)Math.Min(100, Math.Max(0, (progress.Position - 1 + done) * 100 / progress.TotalAssets));
-                }
-
-                if (progress.Position >= progress.TotalAssets &&
-                    progress.State is not GitHubReleaseAssetProgressState.Uploading and not GitHubReleaseAssetProgressState.Replacing)
-                {
-                    record.RecordType = ProgressRecordType.Completed;
-                }
+                if (_completion.Complete) return;
+                record.PercentComplete = _completion.Update(progress);
+                if (_completion.Complete) record.RecordType = ProgressRecordType.Completed;
 
                 try { _cmdlet.WriteProgress(record); } catch (Exception ex) when (ex is not PipelineStoppedException) { }
             }

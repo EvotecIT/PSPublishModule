@@ -16,12 +16,16 @@ public sealed partial class ModulePipelineInstallSigningTests
                 Options = new ConfigurationOptions { Signing = new SigningOptionsConfiguration { DependencyPolicy = "RequireSigned" } }
             }).Append(new ConfigurationOptionsSegment
             {
+                Options = new ConfigurationOptions { Signing = new SigningOptionsConfiguration { TimestampFallbackUrl = "https://backup.test" } }
+            }).Append(new ConfigurationOptionsSegment
+            {
                 Options = new ConfigurationOptions { Signing = new SigningOptionsConfiguration { Parallelism = 2 } }
             }).ToArray();
             var plan = new ModulePipelineRunner(new NullLogger()).Plan(spec);
             Assert.Equal("AABBCC", plan.Signing!.CertificateThumbprint);
             Assert.Equal("RequireSigned", plan.Signing.DependencyPolicy);
             Assert.Equal(2, plan.Signing.Parallelism);
+            Assert.Equal("https://backup.test/", plan.Signing.TimestampFallbackUrl);
         }
         finally { root.Delete(true); }
     }

@@ -32,6 +32,10 @@ public sealed class NewConfigurationModuleSkipCommand : PSCmdlet
     /// <summary>Ignore command/function name(s) during missing-command validation.</summary>
     [Parameter] public string[]? IgnoreFunctionName { get; set; }
 
+    /// <summary>Allow specific literal script data referenced by merged helpers, as Module:Variable.</summary>
+    [Parameter] public string[]? ApprovedModuleVariable { get; set; }
+
+
     /// <summary>Force the build process to continue even if modules or commands are not available.</summary>
     [Parameter] public SwitchParameter Force { get; set; }
 
@@ -45,6 +49,7 @@ public sealed class NewConfigurationModuleSkipCommand : PSCmdlet
         {
             IgnoreModuleName = IgnoreModuleName,
             IgnoreFunctionName = IgnoreFunctionName,
+            ApprovedModuleVariable = ApprovedModuleVariable,
             Force = Force.IsPresent,
             FailOnMissingCommands = FailOnMissingCommands.IsPresent
         };

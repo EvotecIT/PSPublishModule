@@ -66,7 +66,8 @@ public sealed class DotNetRepositoryReleaseRidToolPackageTests
             File.WriteAllText(Path.Combine(projectDirectory.FullName, "Program.cs"), "System.Console.WriteLine(Sample.Dependency.Dependency.Value);");
 
             string[] signedPaths = Array.Empty<string>();
-            var result = new DotNetRepositoryReleaseService(new NullLogger()).Execute(
+            var logger = new BufferedLogger();
+            var result = new DotNetRepositoryReleaseService(logger).Execute(
                 new DotNetRepositoryReleaseSpec
                 {
                     RootPath = root.FullName,
@@ -74,6 +75,7 @@ public sealed class DotNetRepositoryReleaseRidToolPackageTests
                     OutputPath = Path.Combine(root.FullName, "packages"),
                     Pack = true,
                     PackStrategy = packStrategy,
+                    ToolPublishParallelism = signDependencyAssemblies ? 2 : null,
                     Publish = false,
                     UpdateVersions = false,
                     CreateReleaseZip = false,
@@ -96,6 +98,7 @@ public sealed class DotNetRepositoryReleaseRidToolPackageTests
                 _ => { });
 
             Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(signDependencyAssemblies, logger.Entries.Any(entry => entry.Message.Contains("2 runtime(s)")));
             var project = Assert.Single(result.Projects, project => project.ProjectName == "Sample.Tool");
             Assert.Equal(new[] { "linux-x64", "any" }, project.ToolPackageRuntimeIdentifiers);
             // Runtime packages come first, so a feed never lists the tool before the packages it points to.
@@ -125,6 +128,82 @@ public sealed class DotNetRepositoryReleaseRidToolPackageTests
         {
             try { root.Delete(recursive: true); } catch { /* best effort */ }
         }
+    }
+
+    [Fact]
+    [Trait("Category", "DotNetPublishPrGate")]
+    public void RuntimePublishFailureStopsBeforeNextRuntimeSigningAndPacking()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
+        try
+        {
+            File.WriteAllText(Path.Combine(root.FullName, "Sample.Tool.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <OutputType>Exe</OutputType>
+                    <TargetFramework>net8.0</TargetFramework>
+                    <VersionPrefix>1.0.0</VersionPrefix>
+                    <PackAsTool>true</PackAsTool>
+                    <UseAppHost>false</UseAppHost>
+                    <ToolPackageRuntimeIdentifiers>linux-x64;win-x64;any</ToolPackageRuntimeIdentifiers>
+                    <RuntimeIdentifiers>$(ToolPackageRuntimeIdentifiers)</RuntimeIdentifiers>
+                  </PropertyGroup>
+                  <Target Name="FailFirstRuntime" BeforeTargets="Publish" Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
+                    <Error Text="Intentional runtime failure" />
+                  </Target>
+                </Project>
+                """);
+            File.WriteAllText(Path.Combine(root.FullName, "Program.cs"), "System.Console.WriteLine(1);");
+            var signingCalls = 0;
+            var result = new DotNetRepositoryReleaseService(new NullLogger()).Execute(
+                new DotNetRepositoryReleaseSpec
+                {
+                    RootPath = root.FullName,
+                    Configuration = "Release",
+                    OutputPath = Path.Combine(root.FullName, "packages"),
+                    Pack = true, Publish = false, UpdateVersions = false, CreateReleaseZip = false,
+                    PackStrategy = DotNetRepositoryPackStrategy.MSBuild,
+                    ToolPublishParallelism = 2,
+                    CertificateThumbprint = "ABC123", SignAssemblies = true, SignPackages = false
+                }, _ => signingCalls++, _ => { });
+
+            Assert.False(result.Success);
+            Assert.Contains("dotnet publish staging failed for Sample.Tool (linux-x64)", Assert.Single(result.Projects).ErrorMessage);
+            Assert.Equal(0, signingCalls);
+            Assert.Empty(root.EnumerateFiles("*.nupkg", SearchOption.AllDirectories));
+            var output = Path.Combine(root.FullName, "bin", "Release", "net8.0");
+            Assert.True(File.Exists(Path.Combine(output, "win-x64", "publish", "Sample.Tool.dll")));
+            Assert.False(Directory.Exists(Path.Combine(output, "any", "publish")));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("OutputPath")]
+    [InlineData("OutDir")]
+    [InlineData("IntermediateOutputPath")]
+    [InlineData("PublishDir")]
+    public void RuntimePublishRequiresEveryEvaluatedDirectoryToBeIsolated(string property)
+    {
+        var root = Path.GetFullPath(Path.GetTempPath());
+        var output = Path.Combine("bin", "Release", "net10.0", "linux-x64");
+        var paths = new System.Collections.Generic.Dictionary<string, string>
+        {
+            ["OutputPath"] = output,
+            ["OutDir"] = output,
+            ["IntermediateOutputPath"] = Path.Combine("obj", "Release", "net10.0", "linux-x64"),
+            ["PublishDir"] = Path.Combine(output, "publish")
+        };
+        bool Isolated(string rid) => DotNetRepositoryReleaseService.HasIsolatedToolPaths(root, "Release", "net10.0", rid, paths);
+        Assert.True(Isolated("linux-x64"));
+        Assert.False(Isolated("win-x64"));
+        paths[property] = Path.Combine("bin", "shared");
+        Assert.False(Isolated("linux-x64"));
+        paths.Remove(property);
+        Assert.False(Isolated("linux-x64"));
     }
 
     [Fact]

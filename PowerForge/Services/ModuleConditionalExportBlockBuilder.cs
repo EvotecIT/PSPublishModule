@@ -103,7 +103,15 @@ internal static class ModuleConditionalExportBlockBuilder
         builder.AppendLine("$PowerForgeAllAliases = $null");
         builder.AppendLine("foreach ($PowerForgeDependencyModule in $PowerForgeCommandModuleDependencies.Keys) {");
         builder.AppendLine("    try {");
-        builder.AppendLine("        Import-Module -Name $PowerForgeDependencyModule -ErrorAction Stop -Verbose:$false");
+        // Keep generated imports statically visible to the helper dependency analyzer.
+        builder.AppendLine("        switch -Exact ($PowerForgeDependencyModule) {");
+        foreach (var name in dependencies.Keys.OrderBy(static key => key, StringComparer.OrdinalIgnoreCase))
+        {
+            var literal = EscapePsSingleQuoted(name);
+            builder.Append("            '").Append(literal).Append("' { Import-Module -Name '")
+                .Append(literal).AppendLine("' -ErrorAction Stop -Verbose:$false }");
+        }
+        builder.AppendLine("        }");
         builder.AppendLine("    } catch {");
         builder.AppendLine("        $PowerForgeDependencyCommands = @($PowerForgeCommandModuleDependencies[$PowerForgeDependencyModule])");
         builder.AppendLine("        if ($null -eq $PowerForgeAllAliases) {");

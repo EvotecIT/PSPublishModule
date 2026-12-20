@@ -234,6 +234,7 @@
       "properties": {
         "IgnoreModuleName": { "type": ["array", "null"], "items": { "type": "string" } },
         "IgnoreFunctionName": { "type": ["array", "null"], "items": { "type": "string" } },
+        "ApprovedModuleVariable": { "type": ["array", "null"], "items": { "type": "string" }, "description": "Literal script data referenced by approved helpers, as Module:Variable." },
         "Force": { "type": "boolean" },
         "FailOnMissingCommands": { "type": "boolean" }
       }
@@ -466,6 +467,7 @@
         "Include": { "type": ["array", "null"], "items": { "type": "string" } },
         "ExcludePaths": { "type": ["array", "null"], "items": { "type": "string" } },
         "Parallelism": { "type": ["integer", "null"], "minimum": 1, "maximum": 32 },
+        "TimestampFallbackUrl": { "type": ["string", "null"], "pattern": "^[Hh][Tt][Tt][Pp][Ss]://" },
         "DependencyPolicy": { "enum": ["Preserve", "RequireSigned", "SignUnsigned", "ReplaceVendor", null] },
         "OverwriteSigned": { "type": ["boolean", "null"] },
         "CertificateThumbprint": { "type": ["string", "null"] },

@@ -85,21 +85,14 @@ public sealed partial class DotNetRepositoryReleaseService
                 foreach (var runtimeIdentifier in runtimeIdentifiers.Count == 0 ? new string?[] { null } : runtimeIdentifiers.ToArray<string?>())
                 {
                     var planProperties = CreatePackToolRuntimeProperties(packProperties, runtimeIdentifier);
-                    if (!TryReadPackToolProperty(
-                            project,
-                            workingDirectory,
-                            configuration,
-                            targetFramework,
-                            planProperties,
-                            "PublishDir",
-                            logger,
-                            ref duration,
-                            out var publishDirectory,
-                            out error))
-                    {
+                    const string paths = "PublishDir,OutputPath,OutDir,IntermediateOutputPath,ArtifactsPath,PackageOutputPath";
+                    var evaluated = TryEvaluateCleanupProperties(project, workingDirectory, configuration,
+                        targetFramework, null, paths, logger, out var properties, out var elapsed, out error, planProperties);
+                    duration += elapsed;
+                    if (!evaluated)
                         return false;
-                    }
 
+                    properties.TryGetValue("PublishDir", out var publishDirectory);
                     if (string.IsNullOrWhiteSpace(publishDirectory))
                     {
                         error = $"Unable to resolve the pack-tool publish output for {project.ProjectName}{FormatRuntimeIdentifierSuffix(runtimeIdentifier)}.";
@@ -110,15 +103,24 @@ public sealed partial class DotNetRepositoryReleaseService
                     if (!TryValidatePackToolPublishDirectory(
                             project,
                             workingDirectory,
-                            configuration,
-                            targetFramework,
-                            planProperties,
+                            properties,
                             resolvedPublishDirectory,
-                            logger,
-                            ref duration,
                             out error))
                     {
                         return false;
+                    }
+
+                    var isolated = false;
+                    if (spec.ToolPublishParallelism > 1 && runtimeIdentifier != null && runtimeIdentifiers.Count > 1 &&
+                        HasIsolatedToolPaths(workingDirectory, configuration, targetFramework, runtimeIdentifier, properties))
+                    {
+                        // Build has different global properties. A shared build output must be consumed
+                        // before the next build can overwrite it, even when PublishDir is unique.
+                        isolated = TryEvaluateCleanupProperties(project, workingDirectory, configuration,
+                            targetFramework, null, paths, logger, out var buildPaths, out elapsed, out _,
+                            CreatePackToolRuntimeBuildProperties(runtimeIdentifier)) &&
+                            HasIsolatedToolPaths(workingDirectory, configuration, targetFramework, runtimeIdentifier, buildPaths);
+                        duration += elapsed;
                     }
 
                     plans.Add(new PackToolPublishPlan(
@@ -127,7 +129,7 @@ public sealed partial class DotNetRepositoryReleaseService
                         targetFramework,
                         resolvedPublishDirectory,
                         runtimeIdentifier,
-                        planProperties));
+                        planProperties, isolated));
                 }
 
                 hasPackToolFramework = true;
@@ -140,75 +142,145 @@ public sealed partial class DotNetRepositoryReleaseService
         if (!TryValidateDistinctPackToolPublishDirectories(plans, out error))
             return false;
 
-        foreach (var plan in plans)
+        var watch = Stopwatch.StartNew();
+        try
         {
-            try
+            for (var start = 0; start < plans.Count;)
             {
-                if (Directory.Exists(plan.PublishDirectory))
-                    Directory.Delete(plan.PublishDirectory, recursive: true);
-            }
-            catch (Exception ex)
-            {
-                error = $"Unable to clean the pack-tool publish output for {plan.Project.ProjectName} at {plan.PublishDirectory}. {ex.Message}";
-                return false;
-            }
-
-            var target = plan.Project.ProjectName + FormatRuntimeIdentifierSuffix(plan.RuntimeIdentifier);
-            if (plan.RuntimeIdentifier is not null)
-            {
-                // The release build is RID-neutral. Build this runtime's tool assembly without the pack-only
-                // NoBuild switch, then publish it with exactly the properties the pack evaluates.
-                var buildExitCode = RunDotnetForPackTool(
-                    "build",
-                    plan.Project.CsprojPath,
-                    plan.WorkingDirectory,
-                    configuration,
-                    plan.TargetFramework,
-                    CreatePackToolRuntimeBuildProperties(plan.RuntimeIdentifier),
-                    noBuild: false,
-                    target,
-                    logger,
-                    out var buildStdErr,
-                    out var buildStdOut,
-                    out var buildDuration);
-                duration += buildDuration;
-                if (buildExitCode != 0)
+                var first = plans[start];
+                var count = 1;
+                while (first.Isolated && count < (spec.ToolPublishParallelism ?? 1) && start + count < plans.Count)
                 {
-                    error = $"dotnet build staging failed for {target} (exit {buildExitCode}). {SummarizeProcessFailureOutput(buildStdErr, buildStdOut)}".Trim();
+                    var next = plans[start + count];
+                    if (!next.Isolated || next.Project != first.Project || next.TargetFramework != first.TargetFramework)
+                        break;
+                    count++;
+                }
+
+                for (var i = 0; i < count; i++)
+                {
+                    ActiveCancellationToken.Value.ThrowIfCancellationRequested();
+                    if (!TryBuildToolRuntime(plans[start + i], configuration, logger, out error))
+                        return false;
+                }
+
+                var failure = count == 1
+                    ? PublishToolRuntime(first, configuration, logger)
+                    : ResolveProjectPlanningItems(logger, $"Preparing {first.Project.ProjectName}", count,
+                        (index, log) => PublishToolRuntime(plans[start + index], configuration, log),
+                        static (_, _, _) => { }, ActiveCancellationToken.Value, count, "runtime(s)")
+                        .FirstOrDefault(static message => message != null);
+                if (failure != null)
+                {
+                    error = failure;
                     return false;
                 }
+                start += count;
             }
+        }
+        finally
+        {
+            duration += watch.Elapsed;
+        }
+        return true;
+    }
 
-            var exitCode = RunDotnetForPackTool(
-                "publish",
+    private static bool TryBuildToolRuntime(PackToolPublishPlan plan, string configuration, ILogger logger, out string error)
+    {
+        if (!TryValidateNoReparsePoints(plan.PublishDirectory, out error))
+            return false;
+        try
+        {
+            if (Directory.Exists(plan.PublishDirectory))
+                Directory.Delete(plan.PublishDirectory, recursive: true);
+        }
+        catch (Exception ex)
+        {
+            error = $"Unable to clean the pack-tool publish output for {plan.Project.ProjectName} at {plan.PublishDirectory}. {ex.Message}";
+            return false;
+        }
+
+        var target = plan.Project.ProjectName + FormatRuntimeIdentifierSuffix(plan.RuntimeIdentifier);
+        if (plan.RuntimeIdentifier is not null)
+        {
+            // The release build is RID-neutral. Build this runtime's tool assembly without the pack-only
+            // NoBuild switch, then publish it with exactly the properties the pack evaluates.
+            var buildExitCode = RunDotnetForPackTool(
+                "build",
                 plan.Project.CsprojPath,
                 plan.WorkingDirectory,
                 configuration,
                 plan.TargetFramework,
-                plan.GlobalProperties,
-                noBuild: true,
+                CreatePackToolRuntimeBuildProperties(plan.RuntimeIdentifier),
+                noBuild: false,
                 target,
                 logger,
-                out var stdErr,
-                out var stdOut,
-                out var publishDuration);
-            duration += publishDuration;
-            if (exitCode != 0)
+                out var buildStdErr,
+                out var buildStdOut,
+                out _);
+            if (buildExitCode != 0)
             {
-                error = $"dotnet publish staging failed for {target} (exit {exitCode}). {SummarizeProcessFailureOutput(stdErr, stdOut)}".Trim();
+                error = $"dotnet build staging failed for {target} (exit {buildExitCode}). {SummarizeProcessFailureOutput(buildStdErr, buildStdOut)}".Trim();
                 return false;
             }
-
-            if (!Directory.Exists(plan.PublishDirectory))
-            {
-                error = $"The pack-tool publish output for {target} was not created at {plan.PublishDirectory}.";
-                return false;
-            }
-
-            logger.Success($"{target}: prepared clean pack-tool publish output for assembly signing in {OperationDisplay.FormatDuration(publishDuration)}.");
         }
 
         return true;
+    }
+
+    private static string? PublishToolRuntime(PackToolPublishPlan plan, string configuration, ILogger logger)
+    {
+        var target = plan.Project.ProjectName + FormatRuntimeIdentifierSuffix(plan.RuntimeIdentifier);
+        var exitCode = RunDotnetForPackTool(
+            "publish",
+            plan.Project.CsprojPath,
+            plan.WorkingDirectory,
+            configuration,
+            plan.TargetFramework,
+            plan.GlobalProperties,
+            noBuild: true,
+            target,
+            logger,
+            out var stdErr,
+            out var stdOut,
+            out var publishDuration);
+        if (exitCode != 0)
+        {
+            return $"dotnet publish staging failed for {target} (exit {exitCode}). {SummarizeProcessFailureOutput(stdErr, stdOut)}".Trim();
+        }
+
+        if (!Directory.Exists(plan.PublishDirectory))
+        {
+            return $"The pack-tool publish output for {target} was not created at {plan.PublishDirectory}.";
+        }
+
+        logger.Success($"{target}: prepared clean pack-tool publish output in {OperationDisplay.FormatDuration(publishDuration)}.");
+        return null;
+    }
+
+    // Only overlap the standard SDK layout. Distinct PublishDir values alone do not
+    // prevent two ReadyToRun compilations from writing the same intermediate files.
+    internal static bool HasIsolatedToolPaths(string root, string configuration, string? framework,
+        string rid, IReadOnlyDictionary<string, string> paths)
+    {
+        if (!IsSegment(configuration) || !IsSegment(framework) || !IsSegment(rid))
+            return false;
+
+        var output = Path.Combine(root, "bin", configuration, framework!, rid);
+        var intermediate = Path.Combine(root, "obj", configuration, framework!, rid);
+        return Matches("OutputPath", output) && Matches("OutDir", output) &&
+               Matches("IntermediateOutputPath", intermediate) &&
+               Matches("PublishDir", Path.Combine(output, "publish")) &&
+               TryValidateNoReparsePoints(output, out _) && TryValidateNoReparsePoints(intermediate, out _);
+
+        bool Matches(string property, string expected) =>
+            paths.TryGetValue(property, out var value) && !string.IsNullOrWhiteSpace(value) &&
+            string.Equals(ResolveProjectPath(root, value).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+                Path.GetFullPath(expected), StringComparison.Ordinal);
+
+        static bool IsSegment(string? value) =>
+            !string.IsNullOrWhiteSpace(value) && value != "." && value != ".." &&
+            value!.All(static ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_') && !value!.EndsWith(".", StringComparison.Ordinal);
     }
 
     private static IReadOnlyDictionary<string, string> CreatePackToolStagingGlobalProperties(string? packageOutputPath = null)
@@ -308,34 +380,15 @@ public sealed partial class DotNetRepositoryReleaseService
     private static bool TryValidatePackToolPublishDirectory(
         DotNetRepositoryProjectResult project,
         string workingDirectory,
-        string configuration,
-        string? targetFramework,
-        IReadOnlyDictionary<string, string> globalProperties,
+        Dictionary<string, string> properties,
         string publishDirectory,
-        ILogger logger,
-        ref TimeSpan duration,
         out string error)
     {
         var allowedRoots = new List<string>();
-        foreach (var propertyName in new[] { "OutputPath", "IntermediateOutputPath", "ArtifactsPath", "PackageOutputPath" })
+        foreach (var name in new[] { "OutputPath", "IntermediateOutputPath", "ArtifactsPath", "PackageOutputPath" })
         {
-            if (!TryReadPackToolProperty(
-                    project,
-                    workingDirectory,
-                    configuration,
-                    targetFramework,
-                    globalProperties,
-                    propertyName,
-                    logger,
-                    ref duration,
-                    out var value,
-                    out error))
-            {
-                return false;
-            }
-
-            if (!string.IsNullOrWhiteSpace(value))
-                allowedRoots.Add(ResolveProjectPath(workingDirectory, value!));
+            if (properties.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value))
+                allowedRoots.Add(ResolveProjectPath(workingDirectory, value));
         }
 
         if (!TryValidateNoReparsePoints(publishDirectory, out error))
@@ -600,8 +653,10 @@ public sealed partial class DotNetRepositoryReleaseService
             string? targetFramework,
             string publishDirectory,
             string? runtimeIdentifier,
-            IReadOnlyDictionary<string, string> globalProperties)
+            IReadOnlyDictionary<string, string> globalProperties,
+            bool isolated)
         {
+            Isolated = isolated;
             Project = project;
             WorkingDirectory = workingDirectory;
             TargetFramework = targetFramework;
@@ -609,6 +664,8 @@ public sealed partial class DotNetRepositoryReleaseService
             RuntimeIdentifier = runtimeIdentifier;
             GlobalProperties = globalProperties;
         }
+
+        internal bool Isolated { get; }
 
         internal DotNetRepositoryProjectResult Project { get; }
 

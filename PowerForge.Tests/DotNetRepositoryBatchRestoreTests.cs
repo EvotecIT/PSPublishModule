@@ -6,7 +6,64 @@ public sealed class DotNetRepositoryBatchRestoreTests
 {
     [Fact]
     [Trait("Category", "DotNetPublishPrGate")]
-    public async Task BuildSelected_FromCleanCheckout_BuildsProjectsWhoseReferencesComeFromPackages()
+    public void GraphRestoreBuildsBothRootsAndSharedDependencyFromCleanCheckout()
+    {
+        var root = Directory.CreateTempSubdirectory("pf-graph-");
+        try
+        {
+            var projects = new List<DotNetRepositoryProjectResult>();
+            foreach (var name in new[] { "Shared", "Left", "Right" })
+            {
+                var dir = root.CreateSubdirectory(name);
+                var path = Path.Combine(dir.FullName, name + ".csproj");
+                var reference = name == "Shared" ? "" : """<ItemGroup><ProjectReference Include="../Shared/Shared.csproj"/></ItemGroup>""";
+                File.WriteAllText(path, $"""
+                    <Project Sdk="Microsoft.NET.Sdk">
+                      <PropertyGroup><TargetFramework>net8.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup>
+                      {reference}
+                    </Project>
+                    """);
+                File.WriteAllText(Path.Combine(dir.FullName, "Code.cs"), name == "Shared"
+                    ? "public class BaseType {}" : $"public class {name} : BaseType {{}}");
+                if (name != "Shared") projects.Add(new DotNetRepositoryProjectResult { ProjectName = name, CsprojPath = path, PackageId = name, IsPackable = true });
+            }
+            var output = Path.Combine(root.FullName, "packages");
+            foreach (var project in projects) project.NewVersion = "1.0.0";
+            var spec = new DotNetRepositoryReleaseSpec
+            {
+                RootPath = root.FullName, OutputPath = output, Configuration = "Release",
+                GraphRestore = true, PackageValidationParallelism = 2
+            };
+            var log = new BufferedLogger();
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+            var result = DotNetRepositoryReleaseService.PackProjectsWithMsBuild(projects, spec, log, null);
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.InRange(result.Duration, TimeSpan.FromTicks(1), elapsed.Elapsed);
+            var archives = Directory.GetFiles(output, "*.nupkg");
+            Assert.Equal(2, archives.Length);
+            Assert.Equal(2, log.Entries.Count(e => e.Message.Contains("verified 1 package payload")));
+            Assert.Contains(log.Entries, e => e.Message.Contains("Verifying package payloads: 2/2 done"));
+            using (var zip = System.IO.Compression.ZipFile.Open(
+                archives.Single(path => Path.GetFileName(path).StartsWith("Right.")), System.IO.Compression.ZipArchiveMode.Update))
+            {
+                const string rightDll = "lib/net8.0/Right.dll";
+                zip.GetEntry(rightDll)!.Delete();
+                using var writer = new StreamWriter(zip.CreateEntry(rightDll).Open());
+                writer.Write("tampered");
+            }
+            Assert.False(DotNetRepositoryReleaseService.TryValidatePackagePayloads(
+                projects, spec, archives, log, out var error, false, output));
+            Assert.Contains("Right", error);
+            Assert.True(File.Exists(Path.Combine(root.FullName, "Shared", "obj", "project.assets.json")));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Category", "DotNetPublishPrGate")]
+    public async Task BuildSelected_FromCleanCheckout_BuildsProjectsWhoseReferencesComeFromPackages(bool graph)
     {
         var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N")));
         try
@@ -26,7 +83,7 @@ public sealed class DotNetRepositoryBatchRestoreTests
             var traversal = Path.Combine(root.FullName, "pack.proj");
             DotNetRepositoryReleaseService.WritePackTraversalProject(traversal,
                 new[] { new DotNetRepositoryProjectResult { ProjectName = "Sample.Standard", PackageId = "Sample.Standard", CsprojPath = projectPath, IsPackable = true } },
-                new DotNetRepositoryReleaseSpec { RootPath = root.FullName, Configuration = "Release" },
+                new DotNetRepositoryReleaseSpec { RootPath = root.FullName, Configuration = "Release", GraphRestore = graph },
                 Path.Combine(root.FullName, "packages"));
 
             var result = await new ProcessRunner(ownProcessTree: true).RunAsync(new ProcessRunRequest(

@@ -427,9 +427,25 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
         if (replaceExistingAssets)
             ValidateExistingAssetNamesAuthorized(replaceableAssets.Keys, authorizedAssetNames);
 
-        for (var index = 0; index < assets.Length; index++)
+        // Replacement and reconciliation mutate existing remote state and remain ordered.
+        int workers = replaceExistingAssets || reusedExistingRelease || assets.Length < 4 ? 1 : 3;
+        if (workers > 1 && progress != null) progress = new SerializedProgress(progress);
+        var completed = new string?[assets.Length];
+        int admissionClosed = 0;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            ReleaseBatch.Run(assets.Length, workers, cancellationToken, UploadOne);
+        }
+        finally
+        {
+            foreach (var name in completed)
+                if (name != null) uploadedAssets.Add(name);
+        }
+
+        void UploadOne(int index, CancellationToken admissionToken)
+        {
+            admissionToken.ThrowIfCancellationRequested();
+            if (Volatile.Read(ref admissionClosed) != 0) return;
             var assetPath = assets[index];
             var fileName = Path.GetFileName(assetPath) ?? assetPath;
             var assetSize = new FileInfo(assetPath).Length;
@@ -445,8 +461,12 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                 expectedReleaseBodyMarker,
                 expectedTagCommitSha,
                 requirePublishedStableRelease,
-                cancellationToken);
+                admissionToken);
 
+            // Stop admitting work on sibling failure. Once a mutation starts, let it drain and
+            // reconcile with the caller token so a sibling cannot strand a partial GitHub asset.
+            admissionToken.ThrowIfCancellationRequested();
+            if (Volatile.Read(ref admissionClosed) != 0) return;
             var deletedExistingAsset = false;
             if (replaceExistingAssets &&
                 TryReserveExistingAssetForReplacement(replaceableAssets, fileName, out var expectedAssetId))
@@ -500,6 +520,29 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                     expectedTagCommitSha,
                     requirePublishedStableRelease,
                     cancellationToken);
+            }
+
+            try
+            {
+                UploadStartedAsset(index, assetPath, fileName, assetSize);
+            }
+            catch (OperationCanceledException)
+            {
+                ReportAssetProgress(progress, assetPath, index, assets.Length,
+                    GitHubReleaseAssetProgressState.Failed, totalBytes: assetSize, detail: "Upload cancelled");
+                throw;
+            }
+        }
+
+        void UploadStartedAsset(int index, string assetPath, string fileName, long assetSize)
+        {
+            void ReportFailure(string detail)
+            {
+                // A progress callback may block while another worker finishes its request.
+                // Close admission before reporting failure, without cancelling active uploads.
+                Interlocked.Exchange(ref admissionClosed, 1);
+                ReportAssetProgress(progress, assetPath, index, assets.Length,
+                    GitHubReleaseAssetProgressState.Failed, totalBytes: assetSize, detail: detail);
             }
 
             _logger.Info($"Uploading GitHub release asset: {fileName} ({OperationDisplay.FormatBytes(assetSize)})");
@@ -559,14 +602,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                     {
                         if (!reusedExistingRelease)
                         {
-                            ReportAssetProgress(
-                                progress,
-                                assetPath,
-                                index,
-                                assets.Length,
-                                GitHubReleaseAssetProgressState.Failed,
-                                totalBytes: assetSize,
-                                detail: "Unverified same-name asset appeared on a newly created release");
+                            ReportFailure("Unverified same-name asset appeared on a newly created release");
                             throw new InvalidOperationException(
                                 $"GitHub release asset '{fileName}' appeared during first publication; refusing to accept unverified bytes.");
                         }
@@ -592,33 +628,19 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                             GitHubReleaseAssetProgressState.Skipped,
                             totalBytes: assetSize,
                             detail: "Already exists");
-                        continue;
+                        return;
                     }
 
                     if (replaceExistingAssets &&
                         (int)resp.StatusCode == 422 &&
                         IsAlreadyExistsValidationError(respText, fieldName: "name"))
                     {
-                        ReportAssetProgress(
-                            progress,
-                            assetPath,
-                            index,
-                            assets.Length,
-                            GitHubReleaseAssetProgressState.Failed,
-                            totalBytes: assetSize,
-                            detail: "Unverified same-name asset appeared during replacement");
+                        ReportFailure("Unverified same-name asset appeared during replacement");
                         throw new InvalidOperationException(
                             $"GitHub release asset '{fileName}' appeared or changed after the verified replacement snapshot; refusing to skip unverified bytes.");
                     }
 
-                    ReportAssetProgress(
-                        progress,
-                        assetPath,
-                        index,
-                        assets.Length,
-                        GitHubReleaseAssetProgressState.Failed,
-                        totalBytes: assetSize,
-                        detail: TrimForMessage(respText));
+                    ReportFailure(TrimForMessage(respText));
                     throw new InvalidOperationException($"GitHub asset upload failed for '{fileName}' ({(int)resp.StatusCode} {resp.ReasonPhrase}). {TrimForMessage(respText)}");
                 }
             }
@@ -638,10 +660,10 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                 fileName,
                 uploadedAssetId,
                 cancellationToken);
-            verifiedAssetIds.Add(fileName, uploadedAssetId);
+            lock (verifiedAssetIds) verifiedAssetIds.Add(fileName, uploadedAssetId);
 
             assetWatch.Stop();
-            uploadedAssets.Add(fileName);
+            completed[index] = fileName;
             ReportAssetProgress(
                 progress,
                 assetPath,
@@ -673,6 +695,15 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
         }
 
         return skippedAssets;
+    }
+
+    private sealed class SerializedProgress(IGitHubReleaseProgressReporter reporter) : IGitHubReleaseProgressReporter
+    {
+        private readonly object gate = new();
+        public void Report(GitHubReleaseAssetProgress update)
+        {
+            lock (gate) reporter.Report(update);
+        }
     }
 
     private static HttpClient CreateSharedClient()

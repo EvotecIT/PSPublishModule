@@ -47,6 +47,7 @@ public sealed partial class DotNetRepositoryReleaseService
             store,
             timeStampServer,
             spec.OverwriteSignedPackages,
+            spec.SignParallelism ?? 0,
             progress,
             logger,
             out failedPackages);
@@ -63,6 +64,7 @@ public sealed partial class DotNetRepositoryReleaseService
         string store,
         string timeStampServer,
         bool overwriteSignedPackages,
+        int signParallelism,
         Action<string, int, DotNetNuGetSignResult?>? progress,
         ILogger? logger,
         out string[] failedPackages)
@@ -75,7 +77,7 @@ public sealed partial class DotNetRepositoryReleaseService
                 timeStampServer: timeStampServer,
                 overwrite: overwriteSignedPackages),
                 progress: progress,
-                maxParallelism: SigningScheduler.ResolveParallelism(0))
+                maxParallelism: SigningScheduler.ResolveParallelism(signParallelism))
             .GetAwaiter()
             .GetResult();
 

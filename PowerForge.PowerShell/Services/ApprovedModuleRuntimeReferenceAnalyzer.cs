@@ -39,7 +39,7 @@ internal static class ApprovedModuleRuntimeReferenceAnalyzer
         IEnumerable<string> commandNames,
         ISet<string> approvedModules,
         IReadOnlyDictionary<string, ApprovedModuleSource> approvedModuleSources,
-        Func<ApprovedModuleSource, string, bool>? typeOwnershipResolver = null)
+        Func<ApprovedModuleSource, string, bool>? typeOwnershipResolver, ScriptBlockCallbackAnalysis callbacks)
     {
         if (approvedModules.Count == 0)
             return Array.Empty<string>();
@@ -81,6 +81,11 @@ internal static class ApprovedModuleRuntimeReferenceAnalyzer
             var targets = GetModuleTargetExpressions(command, moduleFilter).ToArray();
             if (targets.Length == 0)
             {
+                if (string.Equals(command.GetCommandName(), "Get-Module", StringComparison.OrdinalIgnoreCase) &&
+                    command.CommandElements.Count == 2 && command.CommandElements[1] is CommandParameterAst option &&
+                    option.ParameterName.Equals("ListAvailable", StringComparison.OrdinalIgnoreCase) && option.Argument is null &&
+                    command.Parent is PipelineAst inventory && inventory.PipelineElements[0] == command)
+                    continue;
                 // Module-management commands can receive their name from pipeline input. With no target in the
                 // command AST, the runtime module cannot be proven and every approved donor must
                 // remain available to the generated module.
@@ -95,6 +100,9 @@ internal static class ApprovedModuleRuntimeReferenceAnalyzer
                     var pattern = new WildcardPattern(importedModule, WildcardOptions.IgnoreCase);
                     blocked.UnionWith(approvedModules.Where(pattern.IsMatch));
                 }
+
+                if (target is ExpressionAst expression && callbacks.IsRuntimeModuleInput(command, expression))
+                    continue;
 
                 if (!IsFullyStaticModuleReference(target))
                     blocked.UnionWith(approvedModules);

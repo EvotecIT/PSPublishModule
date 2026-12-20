@@ -20,7 +20,7 @@ public sealed partial class MissingFunctionsAnalyzer
         ScriptBlockAst root,
         ApprovedModuleSource? source,
         HashSet<string> consumerFunctions,
-        AuthoredAliases consumerAliases)
+        AuthoredAliases consumerAliases, DonorData data, ScriptBlockAst consumerRoot, bool renamed)
     {
         HashSet<string>? moduleVariableNames = null;
         NestedFunctionVisibilityAnalyzer? visibility = null;
@@ -44,13 +44,28 @@ public sealed partial class MissingFunctionsAnalyzer
         {
             var path = variable.VariablePath;
             string name = PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(path.UserPath);
+            if (path.IsScript && source is not null && IsParameterDefaults(name) &&
+                !data.Allowed.Contains(source.Name + ":" + name) &&
+                data.TryBindState(source.Name, name, GetOrCreateModuleScopeSession(source).Module.Path, consumerRoot))
+                continue;
+            if (path.IsScript && (!IsPotentialModuleVariable(name) || EngineVariables.Contains(name)))
+                return DescribeContextVariable(path.UserPath);
+            if (path.IsScript && source is not null && !data.Allowed.Contains(source.Name + ":" + name))
+            {
+                if (data.TryBindState(source.Name, name, GetOrCreateModuleScopeSession(source).Module.Path, consumerRoot))
+                    continue;
+                return $"cannot isolate '${path.UserPath}'. Expected a literal initializer or assignment in a selected helper without conflicting module initialization.";
+            }
+            if (path.IsScript && source is not null && data.Allowed.Contains(source.Name + ":" + name) &&
+                data.TryInclude(source.Name, name, GetOrCreateModuleScopeSession(source).Module.Path, consumerRoot))
+                continue;
             if (path.IsScript ||
                 name.Equals("PSScriptRoot", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals("PSCommandPath", StringComparison.OrdinalIgnoreCase))
                 return DescribeContextVariable(path.UserPath);
             if (name.Equals("MyInvocation", StringComparison.OrdinalIgnoreCase))
             {
-                if (!ReadsCurrentFunctionName(variable))
+                if (renamed || !ReadsCurrentFunctionName(variable))
                     return DescribeContextVariable(path.UserPath);
                 continue;
             }
@@ -58,7 +73,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 continue;
 
             moduleVariableNames ??= GetModuleScriptVariableNames(source);
-            if (!moduleVariableNames.Contains(name) || IsLocalDeclaration(variable))
+            if ((!moduleVariableNames.Contains(name) && !data.StateVariables(source.Name).Contains(name, StringComparer.OrdinalIgnoreCase)) || IsLocalDeclaration(variable))
                 continue;
             if (!IsProvenLocalRead(variable, name))
                 return DescribeContextVariable(path.UserPath);
@@ -68,7 +83,7 @@ public sealed partial class MissingFunctionsAnalyzer
             moduleVariableNames ??= GetModuleScriptVariableNames(source);
             foreach (var read in reads)
             {
-                var name = moduleVariableNames.FirstOrDefault(name =>
+                var name = moduleVariableNames.Concat(data.StateVariables(source.Name)).FirstOrDefault(name =>
                     IsPotentialModuleVariable(name) && read.Matches(name) && !IsProvenLocalRead(read.Command, name));
                 if (name is not null)
                     return DescribeContextVariable(name);
@@ -142,6 +157,26 @@ param($module)
            access is not InvokeMemberExpressionAst &&
            ReferenceEquals(access.Expression, member) &&
            name.Value.Equals("Name", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsParameterDefaults(string name) =>
+        name.Equals("PSDefaultParameterValues", StringComparison.OrdinalIgnoreCase);
+
+    // Renaming these would disconnect the helper from PowerShell's own state.
+    private static readonly HashSet<string> EngineVariables = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ErrorActionPreference", "DebugPreference", "WarningPreference", "VerbosePreference",
+        "InformationPreference", "ProgressPreference", "WhatIfPreference", "ConfirmPreference",
+        "ErrorView", "PSDefaultParameterValues", "OutputEncoding", "PSModuleAutoLoadingPreference",
+        "PSNativeCommandUseErrorActionPreference", "PSNativeCommandArgumentPassing", "PSEmailServer",
+        "OFS", "FormatEnumerationLimit", "PSStyle", "PSDebugContext", "PSModulePath",
+        "PSSessionApplicationName", "PSSessionConfigurationName", "PSSessionOption", "MaximumHistoryCount",
+        "LogCommandHealthEvent", "LogCommandLifecycleEvent", "LogEngineHealthEvent", "LogEngineLifecycleEvent",
+        "LogProviderHealthEvent", "LogProviderLifecycleEvent", "PSScriptRoot", "PSCommandPath", "MyInvocation",
+        "PSBoundParameters", "PSCmdlet", "PSItem", "_", "?", "^", "$", "LASTEXITCODE", "Matches",
+        "ExecutionContext", "Host", "PID", "PWD", "HOME", "PSHOME", "PSVersionTable", "PSEdition",
+        "StackTrace", "Input", "This", "ForEach", "Switch", "NestedPromptLevel", "Profile",
+        "IsCoreCLR", "IsLinux", "IsMacOS", "IsWindows", "PSCulture", "PSUICulture", "ShellId"
+    };
 
     private static bool IsPotentialModuleVariable(string name)
         => !name.Equals("args", StringComparison.OrdinalIgnoreCase) &&
