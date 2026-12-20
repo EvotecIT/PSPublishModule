@@ -41,14 +41,14 @@ public sealed partial class ModulePipelineRunner
 
         if (surface.ModuleSkipForce || surface.ModuleSkipFailOnMissingCommands ||
             surface.IgnoredModules.Length > 0 || surface.IgnoredFunctions.Count > 0 ||
-            surface.ApprovedData.Length > 0 || surface.ExternalCallbacks.Length > 0)
+            surface.ApprovedData.Length > 0)
         {
             surface.ModuleSkip = new ModuleSkipConfiguration
             {
                 Force = surface.ModuleSkipForce,
                 FailOnMissingCommands = surface.ModuleSkipFailOnMissingCommands,
                 IgnoreModuleName = surface.IgnoredModules,
-                ApprovedModuleVariable = surface.ApprovedData, ExternalCommandCallback = surface.ExternalCallbacks,
+                ApprovedModuleVariable = surface.ApprovedData,
                 IgnoreFunctionName = surface.IgnoredFunctions
                     .Where(static value => !string.IsNullOrWhiteSpace(value))
                     .Select(static value => value.Trim())
@@ -115,7 +115,6 @@ public sealed partial class ModulePipelineRunner
         internal bool ModuleSkipFailOnMissingCommands { get; set; }
         internal string[] IgnoredModules { get; set; } = Array.Empty<string>();
         internal string[] ApprovedData { get; set; } = Array.Empty<string>();
-        internal string[] ExternalCallbacks { get; set; } = Array.Empty<string>();
         internal List<string> IgnoredFunctions { get; set; } = new();
         internal ModuleSkipConfiguration? ModuleSkip { get; set; }
         internal ConfigurationFormattingSegment? Formatting { get; set; }

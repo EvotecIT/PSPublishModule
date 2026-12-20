@@ -117,7 +117,6 @@ public sealed partial class ModulePipelineRunner
         var moduleSkipIgnoreModules = new List<string>();
         var moduleSkipIgnoreFunctions = new List<string>();
         var approvedData = new List<string>();
-        var callbacks = new List<string>();
         bool moduleSkipForce = false;
         bool moduleSkipFailOnMissingCommands = false;
         bool resolveMissingModulesOnlineSet = false;
@@ -460,7 +459,6 @@ public sealed partial class ModulePipelineRunner
                     if (cfg.IgnoreFunctionName is { Length: > 0 })
                         moduleSkipIgnoreFunctions.AddRange(cfg.IgnoreFunctionName);
                     approvedData.AddRange(cfg.ApprovedModuleVariable ?? Array.Empty<string>());
-                    callbacks.AddRange(cfg.ExternalCommandCallback ?? Array.Empty<string>());
                     if (cfg.Force) moduleSkipForce = true;
                     if (cfg.FailOnMissingCommands) moduleSkipFailOnMissingCommands = true;
                     break;
@@ -709,7 +707,7 @@ public sealed partial class ModulePipelineRunner
             ApprovedModulesDraft = approvedModulesDraft,
             ModuleSkipIgnoreModules = moduleSkipIgnoreModules,
             ModuleSkipIgnoreFunctions = moduleSkipIgnoreFunctions,
-            ApprovedData = approvedData.ToArray(), ExternalCallbacks = callbacks.ToArray(),
+            ApprovedData = approvedData.ToArray(),
             ModuleSkipForce = moduleSkipForce,
             ModuleSkipFailOnMissingCommands = moduleSkipFailOnMissingCommands,
             ResolveMissingModulesOnlineSet = resolveMissingModulesOnlineSet,
@@ -810,7 +808,6 @@ public sealed partial class ModulePipelineRunner
         internal List<RequiredModuleDraft> ApprovedModulesDraft { get; init; } = default!;
         internal List<string> ModuleSkipIgnoreModules { get; init; } = default!;
         internal string[] ApprovedData { get; init; } = Array.Empty<string>();
-        internal string[] ExternalCallbacks { get; init; } = Array.Empty<string>();
         internal List<string> ModuleSkipIgnoreFunctions { get; init; } = default!;
         internal bool ModuleSkipForce { get; init; } = default!;
         internal bool ModuleSkipFailOnMissingCommands { get; init; } = default!;

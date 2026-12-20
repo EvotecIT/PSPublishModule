@@ -11,7 +11,7 @@ Provides a way to ignore certain commands or modules during build-time dependenc
 ## SYNTAX
 ### __AllParameterSets
 ```powershell
-New-ConfigurationModuleSkip [-IgnoreModuleName <string[]>] [-IgnoreFunctionName <string[]>] [-ApprovedModuleVariable <string[]>] [-ExternalCommandCallback <string[]>] [-Force] [-FailOnMissingCommands] [<CommonParameters>]
+New-ConfigurationModuleSkip [-IgnoreModuleName <string[]>] [-IgnoreFunctionName <string[]>] [-ApprovedModuleVariable <string[]>] [-Force] [-FailOnMissingCommands] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -37,22 +37,6 @@ PS> New-ConfigurationModuleSkip -IgnoreModuleName 'Microsoft.PowerShell.Security
 
 ### -ApprovedModuleVariable
 Allow specific literal script data referenced by merged helpers, as Module:Variable.
-
-```yaml
-Type: String[]
-Parameter Sets: __AllParameterSets
-Aliases: None
-Possible values:
-
-Required: False
-Position: named
-Default value: None
-Accept pipeline input: False
-Accept wildcard characters: False
-```
-
-### -ExternalCommandCallback
-Consumer callbacks known to invoke external commands or caller code, as Function:Variable.
 
 ```yaml
 Type: String[]

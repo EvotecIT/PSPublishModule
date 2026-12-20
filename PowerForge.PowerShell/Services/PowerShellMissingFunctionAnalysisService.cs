@@ -47,7 +47,7 @@ internal sealed class PowerShellMissingFunctionAnalysisService : IMissingFunctio
                 : $"'{module}' is referenced at runtime by: {commands}.");
         }
         if (blockers.Count == 0 && approved.Count > 0 && !report.AnalysisComplete)
-            blockers.Add($"A dynamic command prevents proving which helpers are required from: {string.Join(", ", approved.OrderBy(name => name, StringComparer.OrdinalIgnoreCase))}.");
+            blockers.Add($"A dynamic command{(report.UnresolvedInvocation == null ? "" : " " + report.UnresolvedInvocation)} prevents proving which helpers are required from: {string.Join(", ", approved.OrderBy(name => name, StringComparer.OrdinalIgnoreCase))}.");
         return blockers.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 

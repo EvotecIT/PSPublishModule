@@ -505,7 +505,7 @@ public sealed class ApprovedModuleDependencyPruningTests
                     "function Get-LocalEntry { [Alias(('Get-' + 'SharedAlias'))] param() 'consumer' }; function Get-ConsumerThing { Get-SharedAlias; Get-SharedEntry }",
                 "consumer cmdlet" => "function Get-ConsumerThing { Get-Date | Out-Null; Get-SharedEntry }",
                 "qualified call" => "function Get-ConsumerThing { SharedHelpers\\Get-SharedEntry }",
-                "dynamic call" => "function Get-ConsumerThing { $name = 'Get-SharedEntry'; & $name }",
+                "dynamic call" => "function Get-ConsumerThing { param([string]$name) & $name }",
                 "unbound runtime import" => "function Get-ConsumerThing { Import-Module SharedHelpers }",
                 "sibling donor" => "function Get-ConsumerThing { Get-SharedEntry; Get-SiblingEntry }",
                 _ => "function Get-ConsumerThing { Get-SharedEntry }"
@@ -658,7 +658,7 @@ public sealed class ApprovedModuleDependencyPruningTests
     public void ApprovedDataCopiesOnlyReferencedLiteralStateOnce()
     {
         var result = AnalyzeData("$script:Palette = [ordered]@{Red=255,0,0;None=$null}; $script:Unrelated = 'omitted'",
-            "function Get-Report { Get-ColorValue; Get-ColorNames; & $callback }; Get-Report");
+            "function Get-Report { param([scriptblock]$callback) Get-ColorValue; Get-ColorNames; & $callback }; Get-Report");
         Assert.Empty(result.ApprovedModuleMergeErrors);
         var code = string.Join("\n", result.Functions);
         Assert.Contains("$script:Palette = [ordered]", code);
@@ -678,7 +678,7 @@ public sealed class ApprovedModuleDependencyPruningTests
     [InlineData("$script:Palette = @{}", "$script:Palette = 'conflict'; Get-ColorNames")]
     [InlineData("$script:Palette = @{}", "function Other { & $callback }; Get-ColorNames")]
     [InlineData("$script:Palette = @{}", "function Get-Report { . $callback }; Get-ColorNames")]
-    public void ApprovedDataRejectsExecutableOrConflictingStateAndUndeclaredCallbacks(string setup, string code)
+    public void ApprovedDataRejectsExecutableOrConflictingStateAndUnresolvedCallbacks(string setup, string code)
         => Assert.NotEmpty(AnalyzeData(setup, code).ApprovedModuleMergeErrors);
 
     [Fact]
@@ -692,36 +692,90 @@ public sealed class ApprovedModuleDependencyPruningTests
     }
 
     [Theory]
-    [InlineData("Import-Module -Name $Name", "Get-Report:Import-Module $Name", true)]
-    [InlineData("Get-Module -Name $Name", "Get-Report:Import-Module $Name", false)]
-    [InlineData("Import-Module -Name $Other", "Get-Report:Import-Module $Name", false)]
-    [InlineData("Import-Module @Name", "Get-Report:Import-Module $Name", false)]
-    [InlineData("Import-Module $Name; Import-Module SharedHelpers", "Get-Report:Import-Module $Name", false)]
-    [InlineData("Get-Module -ListAvailable", "Get-Report:Get-Module -ListAvailable", true)]
-    [InlineData("Get-Module -ListAvailable Shared*", "Get-Report:Get-Module -ListAvailable", false)]
-    [InlineData("& $Information.DataDescription", "Get-Report:& $Information.DataDescription", true)]
-    [InlineData("& $Information.Solution", "Get-Report:& $Information.DataDescription", false)]
-    [InlineData("& $CurrentSource['Data']", "Get-Report:& $CurrentSource['Data']", true)]
-    [InlineData("[scriptblock]::Create($ExpectedValue[$i])", "Get-Report:& $ExpectedValue[$i].Create", true)]
-    [InlineData("$getAgeDays = { Get-ColorValue }; & $getAgeDays", "", true)]
-    [InlineData("$value = { 'safe' }; $value = 'Get-ColorValue'; & $value", "", false)]
-    [InlineData("$value = { 'safe' }; Remove-Variable value; & $value", "", false)]
-    [InlineData("$value = { 'safe' }; Get-Date -OutVariable value; & $value", "", false)]
-    [InlineData("$value = { 'safe' }; $value++; & $value", "", false)]
-    [InlineData("if ($true) { $value = { 'safe' } }; & $value", "", false)]
-    [InlineData("$content.Invoke()", "Get-Report:Content.Invoke", true)]
-    [InlineData("[scriptblock]::Create($text)", "Get-Report:Text.Create", true)]
-    [InlineData("[scriptblock]::Create($other)", "Get-Report:Text.Create", false)]
-    [InlineData("$content.Invoke()", "Get-Report:Content", false)]
-    [InlineData("Invoke-Expression $text", "Get-Report:Text.Create", false)]
-    public void CallbackDeclarationsAreSpecificToTheOperation(string call, string declaration, bool allowed)
+    [InlineData("param([scriptblock]$body) New-Tag { New-Tag { & $body } }")]
+    [InlineData("param([scriptblock]$body = $(throw 'missing')) & $body")]
+    [InlineData("param([scriptblock]$body = { Get-ColorNames }) $body.Invoke()")]
+    [InlineData("param([scriptblock]$body) $body.InvokeReturnAsIs()")]
+    [InlineData("param([scriptblock]$body) Get-Date -WarningVariable other; & $body")]
+    [InlineData("$c = 'Get-ColorNames'; & $c")]
+    [InlineData("$c = Get-Command Get-ColorNames; & $c")]
+    [InlineData("$localBlock = { Get-ColorNames }; & $localBlock")]
+    [InlineData("param([System.Collections.IDictionary]$data) if ($data.Callback -is [scriptblock]) { & $data.Callback }")]
+    [InlineData("if ($row['Data'] -is [scriptblock]) { & $row['Data'] }")]
+    [InlineData("param([string]$name) Import-Module $name; Get-Module -Name $name")]
+    [InlineData("Get-Module -ListAvailable | Where-Object Name -eq $name")]
+    [InlineData("param([string]$name,[scriptblock]$action) $m=Import-Module -Name $name -PassThru; & $m $action")]
+    [InlineData("$tool = [IO.Path]::Combine($folder,'report.exe'); & $tool")]
+    [InlineData(@"$c = Get-Command -Name 'Transport\Send-Report'; if (!$c) { $c = Get-Command -Name Send-Report -Module Transport }; & $c")]
+    [InlineData("$code = Get-Content -LiteralPath $path -Raw; $action = [scriptblock]::Create($code); $action.Invoke()")]
+    [InlineData("$ps = [powershell]::Create(); $ps.Invoke()")]
+    [InlineData("foreach ($item in $paths) { $path = [IO.Path]::GetFullPath($item); Import-Module $path }")]
+    [InlineData("""param([scriptblock]$body,[hashtable]$values) $code = @('param('; foreach ($k in $values.Keys) { "`$$($k)," }; ')'; $body.ToString()); [scriptblock]::Create($code)""")]
+    public void RecognizesRuntimeInputsWithoutDiscardingHelperCalls(string body)
     {
-        var result = AnalyzeData("$script:Palette = @{Red=1}",
-            $"function Get-Report {{ {call} }}; Get-ColorValue", declaration);
-        Assert.Equal(allowed, result.ApprovedModuleMergeErrors.Length == 0);
+        var result = AnalyzeData("$script:Palette = @{Red=1}", $"function Get-Report {{ {body} }}; Get-ColorValue");
+        Assert.Empty(result.ApprovedModuleMergeErrors);
+        Assert.Contains(result.Functions, text => text.Contains("Get-ColorValue"));
+        if (body.Contains("Get-ColorNames"))
+            Assert.Contains(result.Functions, text => text.Contains("Get-ColorNames"));
     }
 
-    private static MissingFunctionAnalysisResult AnalyzeData(string setup, string code, string callback = "Get-Report:callback")
+    [Theory]
+    [InlineData("Import-Module -Name $unknown")]
+    [InlineData("Import-Module @Name")]
+    [InlineData("param([string]$name) Import-Module $name; Import-Module SharedHelpers")]
+    [InlineData("Get-Module -ListAvailable Shared*")]
+    [InlineData("param([System.Collections.IDictionary]$data) & $data.Callback")]
+    [InlineData("if ($row.Data -is [scriptblock]) { $row.Data = 'Bad'; & $row.Data }")]
+    [InlineData("if ($row.Data -is [scriptblock]) { & $row.Other }")]
+    [InlineData("if ($row.Next() -is [scriptblock]) { & $row.Next() }")]
+    [InlineData("if ($row[$i] -is [scriptblock]) { & $row[$i] }")]
+    [InlineData("$row = @{Data = 'Get-ColorNames'}; & $row.Data")]
+    [InlineData("$c = 'Get-UnknownHelper'; & $c")]
+    [InlineData("$c = Get-Command Get-ColorNames -Module $unknown; & $c")]
+    [InlineData("$c = Get-Command Get-*; & $c")]
+    [InlineData("$path = 'SharedHelpers'; $full = [IO.Path]::GetFullPath($path); Import-Module $full")]
+    [InlineData("$content.Invoke()")]
+    [InlineData("param([string]$name) & $name")]
+    [InlineData("param([scriptblock]$body) New-Tag { param($body) & $body }")]
+    [InlineData("param([scriptblock]$body) New-Tag { $body = $replacement; & $body }")]
+    [InlineData("param([scriptblock]$body) function Nested { & $body }")]
+    [InlineData("param([scriptblock]$body) $saved = { & $body }")]
+    [InlineData("param([scriptblock]$body = $unknown) & $body")]
+    [InlineData("param([scriptblock]$body) . $body")]
+    [InlineData("param([scriptblock]$body) [ref]$body; & $body")]
+    [InlineData("param([scriptblock]$body) foreach ($body in $items) { & $body }")]
+    [InlineData("param([scriptblock]$body) Set-Variable body $x; $body.Invoke()")]
+    [InlineData("$value = { 'safe' }; $value = 'Get-ColorValue'; & $value")]
+    [InlineData("$value = { 'safe' }; Remove-Variable value; & $value")]
+    [InlineData("$value = { 'safe' }; Get-Date -OutVariable value; & $value")]
+    [InlineData("$value = { 'safe' }; $value++; & $value")]
+    [InlineData("if ($true) { $value = { 'safe' } }; & $value")]
+    [InlineData("$tool = [IO.Path]::Combine($folder,$unknown); & $tool")]
+    [InlineData(@"$c = Get-Command 'SharedHelpers\Get-ColorNames'; & $c")]
+    [InlineData(@"$c = Get-Command 'Other\Get-ColorNames'; if (!$c) { $c = Get-Command Get-ColorNames -Module SharedHelpers }; & $c")]
+    [InlineData("param([array]$values) [scriptblock]::Create($values[$i])")]
+    [InlineData("[scriptblock]::Create($text)")]
+    [InlineData("Invoke-Expression $text")]
+    [InlineData("param([scriptblock]$body,[hashtable]$values) $code = @('param('; foreach ($k in $values.Keys) { '); Get-Unknown; #' }; ')'; $body.ToString()); [scriptblock]::Create($code)")]
+    [InlineData("$ps = $unknown; $ps.Invoke()")]
+    [InlineData("$code = Get-Content $path; [scriptblock]::Create($code)")]
+    [InlineData("param([scriptblock]$body) Remove-Item Variable:body; & $body")]
+    public void RejectsUnknownOrMutatedRuntimeTargets(string body)
+    {
+        var result = AnalyzeData("$script:Palette = @{Red=1}", $"function Get-Report {{ {body} }}; Get-ColorValue");
+        Assert.NotEmpty(result.ApprovedModuleMergeErrors);
+    }
+
+    [Fact]
+    public void ReportsLocationOfUnresolvedCallsWithoutLoggingArguments()
+    {
+        var result = AnalyzeData("$script:Palette = @{Red=1}", "function Get-Report {\n & $unknown 'private argument' }\nGet-ColorValue");
+        Assert.Contains(result.ApprovedModuleMergeErrors, error => error.Contains("in 'Get-Report' at line 2"));
+        Assert.DoesNotContain(result.ApprovedModuleMergeErrors, error => error.Contains("private argument"));
+    }
+
+    private static MissingFunctionAnalysisResult AnalyzeData(string setup, string code)
     {
         var root = Directory.CreateTempSubdirectory();
         try
@@ -733,8 +787,7 @@ public sealed class ApprovedModuleDependencyPruningTests
                     approvedModuleSources: new[] { new ApprovedModuleSource("SharedHelpers", "1.0.0", Path.Combine(root.FullName, "SharedHelpers")) },
                     requireApprovedModuleSources: true, includeFunctionsRecursively: true)
                 {
-                    ApprovedModuleVariable = new[] { "SharedHelpers:Palette" },
-                    ExternalCommandCallback = new[] { callback }
+                    ApprovedModuleVariable = new[] { "SharedHelpers:Palette" }
                 });
         }
         finally { root.Delete(true); }
@@ -767,11 +820,8 @@ public sealed class ApprovedModuleDependencyPruningTests
         finally { root.Delete(true); }
     }
 
-    [Theory]
-    [InlineData(@"Shared\Invoke-Shared:Text.Create", true)]
-    [InlineData("Invoke-Shared:Text.Create", false)]
-    [InlineData(@"Other\Invoke-Shared:Text.Create", false)]
-    public void DonorCallbacksRequireAnExplicitSource(string declaration, bool allowed)
+    [Fact]
+    public void RejectsDynamicCodeInCopiedHelpers()
     {
         var root = Directory.CreateTempSubdirectory();
         try
@@ -780,11 +830,8 @@ public sealed class ApprovedModuleDependencyPruningTests
             var result = new PowerShellMissingFunctionAnalysisService().Analyze(null, "Invoke-Shared",
                 new MissingFunctionsOptions(approvedModules: new[] { "Shared" },
                     approvedModuleSources: new[] { new ApprovedModuleSource("Shared", "1.0.0", Path.Combine(root.FullName, "Shared")) },
-                    requireApprovedModuleSources: true, includeFunctionsRecursively: true)
-                {
-                    ExternalCommandCallback = new[] { declaration }
-                });
-            Assert.Equal(allowed, result.ApprovedModuleMergeErrors.Length == 0);
+                    requireApprovedModuleSources: true, includeFunctionsRecursively: true));
+            Assert.NotEmpty(result.ApprovedModuleMergeErrors);
         }
         finally { root.Delete(true); }
     }

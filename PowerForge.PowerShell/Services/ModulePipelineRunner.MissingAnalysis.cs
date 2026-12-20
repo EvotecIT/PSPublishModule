@@ -34,8 +34,7 @@ public sealed partial class ModulePipelineRunner
                 requireApprovedModuleSources: true,
                 runtimeModuleSources: runtimeSources)
             {
-                ApprovedModuleVariable = plan.ModuleSkip?.ApprovedModuleVariable,
-                ExternalCommandCallback = plan.ModuleSkip?.ExternalCommandCallback
+                ApprovedModuleVariable = plan.ModuleSkip?.ApprovedModuleVariable
             };
             return _missingFunctionAnalysisService.Analyze(filePath, code, options);
         }

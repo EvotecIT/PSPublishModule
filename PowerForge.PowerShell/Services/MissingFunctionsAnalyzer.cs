@@ -129,8 +129,7 @@ public sealed partial class MissingFunctionsAnalyzer
         DonorData? data = null)
     {
         var parsed = ParseInput(filePath, code, approvedModules, approvedModuleSources,
-            includeDonorAliasTargets: preferredApprovedModuleSource is not null,
-            callbacks: data?.CallbacksFor(preferredApprovedModuleSource?.Name));
+            includeDonorAliasTargets: preferredApprovedModuleSource is not null);
         bool isRootAnalysis = invocationScopes is null;
         invocationScopes ??= new List<ApprovedInvocationScope>();
         emittedCommands ??= new HashSet<(string, string, bool)>();
@@ -177,7 +176,9 @@ public sealed partial class MissingFunctionsAnalyzer
         var combinedSummary = new List<MissingFunctionCommand>(listCommands);
         var combinedSummaryFiltered = new List<MissingFunctionCommand>(listCommands);
         var combinedFunctions = new List<string>(functionsTop);
-        var analysisComplete = !parsed.HasDynamicCommandInvocation;
+        var unresolved = parsed.UnresolvedInvocation;
+        var analysisComplete = unresolved == null &&
+            !listCommands.Any(c => parsed.RequiredTargets.Contains(c.Name) && !string.IsNullOrEmpty(c.Error));
         var nonInlineableApprovedModules = new HashSet<string>(
             parsed.NonInlineableApprovedModules,
             StringComparer.OrdinalIgnoreCase);
@@ -212,6 +213,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 combinedSummary.AddRange(nested.Summary);
                 combinedSummaryFiltered.AddRange(nested.SummaryFiltered);
                 analysisComplete &= nested.AnalysisComplete;
+                unresolved ??= nested.UnresolvedInvocation;
                 nonInlineableApprovedModules.UnionWith(nested.NonInlineableApprovedModules);
 
                 if (includeFunctionsRecursively)
@@ -248,7 +250,7 @@ public sealed partial class MissingFunctionsAnalyzer
             analysisComplete: analysisComplete,
             nonInlineableApprovedModules: nonInlineableApprovedModules
                 .OrderBy(static name => name, StringComparer.OrdinalIgnoreCase)
-                .ToArray());
+                .ToArray()) { UnresolvedInvocation = unresolved };
 
         MissingFunctionCommand ResolveInvocation(string name, ApprovedModuleSource? donor)
             => ResolveCommand(name, approvedModules, approvedModuleSources, approvedModuleSourceOrder,
@@ -305,7 +307,7 @@ public sealed partial class MissingFunctionsAnalyzer
         string? code,
         ISet<string> approvedModules,
         IReadOnlyDictionary<string, ApprovedModuleSource> approvedModuleSources,
-        bool includeDonorAliasTargets, HashSet<string>? callbacks)
+        bool includeDonorAliasTargets)
     {
         string? effectiveFilePath = null;
         ScriptBlockAst ast;
@@ -344,29 +346,27 @@ public sealed partial class MissingFunctionsAnalyzer
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
         }
-        var hasDynamicCommandInvocation = allCommands.Any(command =>
+        var callbacks = new ScriptBlockCallbackAnalysis(!includeDonorAliasTargets, approvedModules);
+        Ast? unresolved = allCommands.FirstOrDefault(command =>
             (string.IsNullOrWhiteSpace(command.GetCommandName()) &&
              (command.CommandElements.Count == 0 || command.CommandElements[0] is not StringConstantExpressionAst) &&
              !(command.InvocationOperator == TokenKind.Ampersand && command.CommandElements.FirstOrDefault() is ScriptBlockExpressionAst) &&
-             !ScriptBlockCallbackAnalysis.IsKnownCallback(command) && !IsDeclaredCallback(command, callbacks)) ||
+             !callbacks.IsKnownCallback(command)) ||
             string.Equals(command.GetCommandName(), "Invoke-Expression", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(command.GetCommandName(), "iex", StringComparison.OrdinalIgnoreCase));
-        if (!hasDynamicCommandInvocation)
-        {
-            hasDynamicCommandInvocation = ast.FindAll(node =>
-                    node is InvokeMemberExpressionAst invocation && IsRuntimeCodeInvocation(invocation) &&
-                    !IsDeclaredCallback(invocation, callbacks),
-                    searchNestedScriptBlocks: true)
-                .Any();
-        }
+        unresolved ??= ast.Find(node =>
+            node is InvokeMemberExpressionAst invocation && IsRuntimeCodeInvocation(invocation) &&
+            !callbacks.IsKnownInvocation(invocation), searchNestedScriptBlocks: true);
 
+        commandNames = commandNames.Concat(callbacks.RequiredTargets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         return new ParsedInput(ast,
             effectiveFilePath,
             declaredFunctions,
             commandNames,
             localFunctionCalls,
             ReadRootAliases(ast, rootFunctions),
-            hasDynamicCommandInvocation,
+            DescribeInvocation(unresolved),
+            callbacks.RequiredTargets,
             ApprovedModuleRuntimeReferenceAnalyzer.Find(
                 ast,
                 commandNames,
@@ -921,6 +921,16 @@ try {
         }
     }
 
+    private static string? DescribeInvocation(Ast? invocation)
+    {
+        if (invocation == null) return null;
+        // Never include arguments or script text in the build log.
+        var location = $"line {invocation.Extent.StartLineNumber}";
+        for (Ast? parent = invocation.Parent; parent != null; parent = parent.Parent)
+            if (parent is FunctionDefinitionAst function) return $"in '{function.Name}' at {location}";
+        return $"at {location}";
+    }
+
     private sealed class ParsedInput
     {
         public ScriptBlockAst Root { get; }
@@ -931,7 +941,8 @@ try {
             string[] commandNames,
             HashSet<string> localFunctionCalls,
             AuthoredAliases declaredAliases,
-            bool hasDynamicCommandInvocation,
+            string? unresolvedInvocation,
+            HashSet<string> requiredTargets,
             string[] nonInlineableApprovedModules)
         {
             Root = root;
@@ -940,7 +951,8 @@ try {
             CommandNames = commandNames;
             LocalFunctionCalls = localFunctionCalls;
             DeclaredAliases = declaredAliases;
-            HasDynamicCommandInvocation = hasDynamicCommandInvocation;
+            RequiredTargets = requiredTargets;
+            UnresolvedInvocation = unresolvedInvocation;
             NonInlineableApprovedModules = nonInlineableApprovedModules ?? Array.Empty<string>();
         }
 
@@ -949,7 +961,8 @@ try {
         public string[] CommandNames { get; }
         public HashSet<string> LocalFunctionCalls { get; }
         public AuthoredAliases DeclaredAliases { get; }
-        public bool HasDynamicCommandInvocation { get; }
+        public HashSet<string> RequiredTargets { get; }
+        public string? UnresolvedInvocation { get; }
         public string[] NonInlineableApprovedModules { get; }
     }
 }

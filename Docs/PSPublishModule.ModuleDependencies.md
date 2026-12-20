@@ -104,7 +104,7 @@ binding with the original name. Use them only when the consumer needs to
 share a specific table. Automatic isolation needs no variable list.
 
 ```powershell
-New-ConfigurationModuleSkip -ApprovedModuleVariable 'SharedColors:Palette' -ExternalCommandCallback 'New-Report:Content'
+New-ConfigurationModuleSkip -ApprovedModuleVariable 'SharedColors:Palette'
 ```
 
 PowerForge includes the initializer only when a merged helper reads
@@ -114,35 +114,11 @@ Conflicting definitions, computed initializers and direct writes stop the
 merge. Only select immutable public data suitable for distribution. Keep
 credentials out of shared data. Use automatic isolation for lazy caches.
 
-Declare a callback only after checking that its target is independent of
-the approved donor. Each declaration applies to a specific consumer function
-and variable. Use `New-Report:Content` for `& $Content`,
-`New-Report:Content.Invoke` for `$Content.Invoke()` and
-`New-Template:Text.Create` for `[scriptblock]::Create($Text)`. The build
-relies on this declaration when checking dynamic calls. It still checks
-direct helper calls and rejects undeclared dynamic calls. JSON uses the
-same array properties on the `ModuleSkip` segment.
-
-A local script block assigned directly before use can be followed automatically.
-Declare runtime inputs only after verifying that they do not depend on
-commands the merge would remove. For example, these declarations identify
-the exact lookup, import and report callback in their enclosing functions.
-
-```powershell
-New-ConfigurationModuleSkip -ExternalCommandCallback @(
-    'Import-Plugin:Get-Module $Name'
-    'Import-Plugin:Import-Module $Name'
-    'New-Report:& $Information.Solution'
-    'New-Report:& $Source[''Data'']'
-    'SharedTools\Invoke-Plugin:Content.Create'
-)
-```
-
-Prefix a donor callback with its module name and a backslash. A consumer
-declaration never authorizes callbacks in copied helpers. A bare
-`Get-Module -ListAvailable` inventory can be declared with
-`Get-Inventory:Get-Module -ListAvailable`. Literal module imports, wildcards,
-dot-sourcing and other undeclared targets retain their normal checks.
+PowerForge follows typed script block parameters into nested DSL calls and
+checks the commands inside literal blocks. It also checks local assignments
+and rejects ambiguous command names, changes to a callback binding and
+dot-sourcing. A callback supplied at runtime remains the caller's responsibility.
+Do not rely on dynamically computed names to select private approved helpers.
 
 Declare a module only as `RequiredModule` when the original module must be
 available at runtime. Artefacts with `-AddRequiredModules` copy those runtime

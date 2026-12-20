@@ -35,8 +35,6 @@ public sealed class NewConfigurationModuleSkipCommand : PSCmdlet
     /// <summary>Allow specific literal script data referenced by merged helpers, as Module:Variable.</summary>
     [Parameter] public string[]? ApprovedModuleVariable { get; set; }
 
-    /// <summary>Consumer callbacks known to invoke external commands or caller code, as Function:Variable.</summary>
-    [Parameter] public string[]? ExternalCommandCallback { get; set; }
 
     /// <summary>Force the build process to continue even if modules or commands are not available.</summary>
     [Parameter] public SwitchParameter Force { get; set; }
@@ -52,7 +50,6 @@ public sealed class NewConfigurationModuleSkipCommand : PSCmdlet
             IgnoreModuleName = IgnoreModuleName,
             IgnoreFunctionName = IgnoreFunctionName,
             ApprovedModuleVariable = ApprovedModuleVariable,
-            ExternalCommandCallback = ExternalCommandCallback,
             Force = Force.IsPresent,
             FailOnMissingCommands = FailOnMissingCommands.IsPresent
         };
