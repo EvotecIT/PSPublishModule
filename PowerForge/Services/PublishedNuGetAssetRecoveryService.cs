@@ -10,10 +10,10 @@ namespace PowerForge;
 internal sealed partial class PublishedNuGetAssetRecoveryService
 {
     private readonly ILogger _logger;
-    private readonly NuGetV3PackageDownloader _downloader;
+    private readonly NuGetV3PackageDownloader? _downloader;
     private readonly TimeSpan _indexingTimeout;
     private readonly TimeSpan _retryDelay;
-    private readonly Action<TimeSpan, CancellationToken> _delay;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly int _serviceIndexRequestTimeoutSeconds;
     private readonly int _downloadRequestTimeoutSeconds;
 
@@ -22,7 +22,7 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         NuGetV3PackageDownloader? downloader = null,
         TimeSpan? indexingTimeout = null,
         TimeSpan? retryDelay = null,
-        Action<TimeSpan, CancellationToken>? delay = null,
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
         int serviceIndexRequestTimeoutSeconds = 30,
         int downloadRequestTimeoutSeconds = 10 * 60)
     {
@@ -32,16 +32,12 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
             throw new ArgumentOutOfRangeException(nameof(downloadRequestTimeoutSeconds));
 
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _downloader = downloader ?? new NuGetV3PackageDownloader();
+        _downloader = downloader;
         _indexingTimeout = indexingTimeout ?? TimeSpan.FromMinutes(30);
         _retryDelay = retryDelay ?? TimeSpan.FromSeconds(5);
         _serviceIndexRequestTimeoutSeconds = serviceIndexRequestTimeoutSeconds;
         _downloadRequestTimeoutSeconds = downloadRequestTimeoutSeconds;
-        _delay = delay ?? ((duration, cancellationToken) =>
-        {
-            if (duration > TimeSpan.Zero)
-                Task.Delay(duration, cancellationToken).ConfigureAwait(false).GetAwaiter().GetResult();
-        });
+        _delay = delay ?? Task.Delay;
     }
 
     internal string[] Restore(
@@ -117,58 +113,36 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
                 releaseZipMatches.SingleOrDefault()));
         }
 
+        if (plans.Where(p => p.ReleaseZipPath != null)
+            .GroupBy(p => p.ReleaseZipPath, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+            throw new InvalidOperationException("Multiple rebuilt packages claim the same release ZIP.");
+
         var rewrites = new List<RecoveryFileRewrite>(plans.Count * 2);
         var timer = System.Diagnostics.Stopwatch.StartNew();
         TimeSpan? readback = null;
         bool applied = false;
         try
         {
-            ReleaseBatch.Run(plans.Count, 4, cancellationToken, (index, batchToken) =>
-            {
-                var plan = plans[index];
-                DownloadPublishedPackage(
-                    serviceIndexUrl,
-                    plan.Identity.Id,
-                    expectedVersion,
-                    plan.PublishedPackagePath,
-                    batchToken);
-
-                var publishedIdentity = ReadIdentity(plan.PublishedPackagePath);
-                ValidateIdentity(publishedIdentity, expectedVersion, plan.PublishedPackagePath, "published");
-                if (!string.Equals(
-                        publishedIdentity.Id,
-                        plan.Identity.Id,
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new InvalidOperationException(
-                        $"Published NuGet recovery returned package '{publishedIdentity.Id}', expected '{plan.Identity.Id}'.");
-                }
-            });
+            DownloadBatchAsync(plans, serviceIndexUrl, expectedVersion, cancellationToken)
+                .GetAwaiter().GetResult();
             readback = timer.Elapsed;
             foreach (var plan in plans)
                 rewrites.Add(new RecoveryFileRewrite(plan.PackagePath, plan.PublishedPackagePath));
 
-            var publishedPackagePaths = plans
-                .Select(static plan => plan.PublishedPackagePath)
-                .ToArray();
-            var rebuiltPackagePaths = plans.ToDictionary(
-                static plan => plan.PublishedPackagePath,
-                static plan => plan.PackagePath,
-                StringComparer.OrdinalIgnoreCase);
-            foreach (var plan in plans.Where(static plan => !string.IsNullOrWhiteSpace(plan.ReleaseZipPath)))
+            var archives = plans.Where(p => p.ReleaseZipPath != null).ToArray();
+            if (archives.Length > 0)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!string.IsNullOrWhiteSpace(plan.ReleaseZipPath))
+                var rebuilt = plans.ToDictionary(p => p.PublishedPackagePath, p => p.PackagePath,
+                    StringComparer.OrdinalIgnoreCase);
+                var libraries = IndexLibraries(plans, cancellationToken);
+                ReleaseBatch.Run(archives.Length, 2, cancellationToken, (i, token) =>
                 {
-                    RewriteReleaseZipFromPublishedPackages(
-                        publishedPackagePaths,
-                        plan.PublishedPackagePath,
-                        rebuiltPackagePaths,
-                        plan.ReleaseZipPath!,
-                        plan.PublishedReleaseZipPath!,
-                        cancellationToken);
+                    var plan = archives[i];
+                    RewriteReleaseZipFromPublishedPackages(libraries, plan.PublishedPackagePath,
+                        rebuilt, plan.ReleaseZipPath!, plan.PublishedReleaseZipPath!, token);
+                });
+                foreach (var plan in archives)
                     rewrites.Add(new RecoveryFileRewrite(plan.ReleaseZipPath!, plan.PublishedReleaseZipPath!));
-                }
             }
 
             RecoveryFileReplacementTransaction.Apply(rewrites, cancellationToken);
@@ -210,41 +184,95 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         }
     }
 
-    private void DownloadPublishedPackage(
+    private async Task DownloadBatchAsync(
+        List<PackageRecoveryPlan> plans, string serviceIndexUrl, string expectedVersion, CancellationToken token)
+    {
+        if (plans.Count == 0) return;
+
+        // Resolve once before fan-out and share the connection pool for this release only.
+        using var handler = _downloader is null ? new System.Net.Http.HttpClientHandler { UseCookies = false } : null;
+        var downloader = _downloader ?? new NuGetV3PackageDownloader(handler);
+        var options = new PrivateGalleryIndexOptions { RequestTimeoutSeconds = _serviceIndexRequestTimeoutSeconds };
+        await downloader.ResolvePackageBaseAddressCachedAsync(serviceIndexUrl, options, token).ConfigureAwait(false);
+
+        // Only active transfers consume slots. A 404 must not block a different, ready package.
+        using var slots = new SemaphoreSlim(4);
+        using var siblings = CancellationTokenSource.CreateLinkedTokenSource(token);
+        Exception? firstFailure = null;
+
+        async Task RestoreIdentityAsync(IGrouping<string, PackageRecoveryPlan> copies)
+        {
+            try
+            {
+                var plan = copies.First();
+                await DownloadPublishedPackageAsync(downloader, options, serviceIndexUrl, plan.Identity.Id, expectedVersion,
+                    plan.PublishedPackagePath, slots, siblings.Token).ConfigureAwait(false);
+                var identity = ReadIdentity(plan.PublishedPackagePath);
+                ValidateIdentity(identity, expectedVersion, plan.PublishedPackagePath, "published");
+                if (!string.Equals(identity.Id, plan.Identity.Id, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(
+                        $"Published NuGet recovery returned package '{identity.Id}', expected '{plan.Identity.Id}'.");
+
+                // A release can carry multiple physical copies of one feed identity.
+                foreach (var copy in copies.Skip(1))
+                {
+                    siblings.Token.ThrowIfCancellationRequested();
+                    File.Copy(plan.PublishedPackagePath, copy.PublishedPackagePath);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (Interlocked.CompareExchange(ref firstFailure, ex, null) is null)
+                    siblings.Cancel();
+            }
+        }
+
+        // All plans were validated against this one version and feed. Drain writers before cleanup.
+        await Task.WhenAll(plans.GroupBy(p => p.Identity.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(RestoreIdentityAsync)).ConfigureAwait(false);
+        if (firstFailure is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(firstFailure).Throw();
+        token.ThrowIfCancellationRequested();
+    }
+
+    private async Task DownloadPublishedPackageAsync(
+        NuGetV3PackageDownloader downloader,
+        PrivateGalleryIndexOptions options,
         string serviceIndexUrl,
         string packageId,
         string expectedVersion,
         string destinationPath,
+        SemaphoreSlim slots,
         CancellationToken cancellationToken)
     {
-        var started = DateTime.UtcNow;
+        System.Diagnostics.Stopwatch? started = null;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             TryDelete(destinationPath);
             try
             {
-                _downloader.DownloadPackageWithTimeoutAsync(
-                        serviceIndexUrl,
-                        packageId,
-                        expectedVersion,
-                        destinationPath,
-                        new PrivateGalleryIndexOptions
-                        {
-                            RequestTimeoutSeconds = _serviceIndexRequestTimeoutSeconds
-                        },
-                        _downloadRequestTimeoutSeconds,
-                        cancellationToken)
-                    .ConfigureAwait(false)
-                    .GetAwaiter()
-                    .GetResult();
+                await slots.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    started ??= System.Diagnostics.Stopwatch.StartNew();
+                    await downloader.DownloadPackageWithTimeoutAsync(
+                        serviceIndexUrl, packageId, expectedVersion, destinationPath,
+                        options,
+                        _downloadRequestTimeoutSeconds, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    slots.Release();
+                }
                 return;
             }
             catch (NuGetPackageDownloadException exception)
                 when (IsRetryableIndexingStatus(exception.StatusCode))
             {
-                var elapsed = DateTime.UtcNow - started;
-                if (elapsed >= _indexingTimeout)
+                var elapsed = started!.Elapsed;
+                var remaining = _indexingTimeout - elapsed;
+                if (remaining <= TimeSpan.Zero || exception.RetryAfter > remaining)
                 {
                     throw new InvalidOperationException(
                         $"Published NuGet package {packageId} {expectedVersion} is still unreadable after {elapsed:c} " +
@@ -255,8 +283,8 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
                 _logger.Info(
                     $"Published NuGet package {packageId} {expectedVersion} is not readable yet; waiting for registry indexing " +
                     $"(elapsed {elapsed:c}, budget {_indexingTimeout:c}, last HTTP status {(int)exception.StatusCode}).");
-                var remaining = _indexingTimeout - elapsed;
-                _delay(_retryDelay < remaining ? _retryDelay : remaining, cancellationToken);
+                var delay = exception.RetryAfter is TimeSpan retry && retry > _retryDelay ? retry : _retryDelay;
+                await _delay(delay < remaining ? delay : remaining, cancellationToken).ConfigureAwait(false);
             }
         }
     }

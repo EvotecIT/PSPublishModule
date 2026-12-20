@@ -4,8 +4,31 @@ namespace PowerForge;
 
 internal sealed partial class PublishedNuGetAssetRecoveryService
 {
+    // Index paths once per batch. Only the owner can contribute tools and analyzers.
+    private static ILookup<string, string> IndexLibraries(
+        IEnumerable<PackageRecoveryPlan> plans, CancellationToken token)
+    {
+        IEnumerable<(string Path, string Package)> Entries()
+        {
+            foreach (var plan in plans)
+            {
+                token.ThrowIfCancellationRequested();
+                using var package = ZipFile.OpenRead(plan.PublishedPackagePath);
+                foreach (var entry in package.Entries)
+                {
+                    if (string.IsNullOrEmpty(entry.Name)) continue;
+                    string path = NormalizeArchivePath(entry.FullName);
+                    if (path.StartsWith("lib/", StringComparison.OrdinalIgnoreCase))
+                        yield return (NormalizeArchivePath(path.Substring(4)), plan.PublishedPackagePath);
+                }
+            }
+        }
+
+        return Entries().ToLookup(e => e.Path, e => e.Package, StringComparer.OrdinalIgnoreCase);
+    }
+
     private static void RewriteReleaseZipFromPublishedPackages(
-        IEnumerable<string> publishedPackagePaths,
+        ILookup<string, string> libraries,
         string owningPublishedPackagePath,
         IReadOnlyDictionary<string, string> rebuiltPackagePaths,
         string releaseZipPath,
@@ -23,12 +46,38 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
             .ToDictionary(
                 entry => NormalizeArchivePath(entry.FullName),
                 StringComparer.OrdinalIgnoreCase);
+        var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { owningPublishedPackagePath };
+        foreach (var path in sourceEntries.Keys)
+            candidates.UnionWith(libraries[path]);
         var payload = ReadPublishedReleasePayload(
-            publishedPackagePaths,
+            candidates,
             MapRebuiltContentMatchedEntries(rebuiltPackagePaths[owningPublishedPackagePath], sourceEntries),
             owningPublishedPackagePath,
             sourceEntries,
             rebuiltPackagePaths);
+        // Update buffers compressed entries in memory. Keep large archives on the streaming path.
+        const long maxBufferedZipBytes = 128L * 1024 * 1024;
+        if (new FileInfo(releaseZipPath).Length <= maxBufferedZipBytes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Copy(releaseZipPath, destinationPath);
+            using (var destination = ZipFile.Open(destinationPath, ZipArchiveMode.Update))
+            {
+                foreach (var pair in payload)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var entry = sourceEntries[pair.Key];
+                    var published = pair.Value;
+                    if (entry.Length == published.Bytes.Length && ReadAllBytes(entry).SequenceEqual(published.Bytes))
+                        continue;
+                    destination.GetEntry(entry.FullName)!.Delete();
+                    WriteEntry(destination, entry.FullName, published.Bytes, published.LastWriteTime, published.ExternalAttributes);
+                }
+            }
+            ValidateReleaseZipPayload(destinationPath, payload);
+            return;
+        }
+
         var matched = new Dictionary<string, PublishedPackageEntry>(StringComparer.OrdinalIgnoreCase);
         using (var destination = ZipFile.Open(destinationPath, ZipArchiveMode.Create))
         {
@@ -280,11 +329,17 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
             .Where(static entry => !string.IsNullOrEmpty(entry.Name))
             .ToDictionary(
                 entry => NormalizeArchivePath(entry.FullName),
-                ReadAllBytes,
                 StringComparer.OrdinalIgnoreCase);
+        // Also detect corrupt unrelated entries when their compressed streams were copied as-is.
+        foreach (var entry in entries)
+        {
+            if (payload.ContainsKey(entry.Key)) continue;
+            using var stream = entry.Value.Open();
+            stream.CopyTo(Stream.Null);
+        }
         foreach (var item in payload)
         {
-            if (!entries.TryGetValue(item.Key, out var bytes) || !bytes.SequenceEqual(item.Value.Bytes))
+            if (!entries.TryGetValue(item.Key, out var entry) || !ReadAllBytes(entry).SequenceEqual(item.Value.Bytes))
             {
                 throw new InvalidOperationException(
                     $"Recovered release ZIP '{releaseZipPath}' does not match published package payload '{item.Key}'.");

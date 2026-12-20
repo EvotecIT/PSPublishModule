@@ -9,6 +9,33 @@ namespace PowerForge;
 
 public sealed partial class DotNetRepositoryReleaseService
 {
+    private static IEnumerable<DotNetRepositoryProjectResult> ExpandToolUploads(DotNetRepositoryProjectResult project)
+    {
+        if (project.ToolPackageRuntimeIdentifiers.Count == 0)
+        {
+            yield return project;
+            yield break;
+        }
+
+        // Give every runtime its own graph node so ordinary libraries remain parallelizable.
+        var ids = GetToolRuntimePackageIds(project).Concat(new[] { GetEffectivePackageId(project) }).ToArray();
+        if (project.Packages.Count != ids.Length)
+            throw new InvalidOperationException($"Incomplete tool package set for '{project.PackageId}'.");
+        foreach (var id in ids)
+        {
+            string fileName = $"{id}.{project.NewVersion}.nupkg";
+            string? path = project.Packages.FirstOrDefault(p =>
+                string.Equals(System.IO.Path.GetFileName(p), fileName, StringComparison.OrdinalIgnoreCase));
+            if (path is null)
+                throw new InvalidOperationException($"Missing prepared tool package '{fileName}'.");
+            yield return new DotNetRepositoryProjectResult
+            {
+                ProjectName = project.ProjectName, PackageId = id, NewVersion = project.NewVersion,
+                Packages = new List<string> { path }
+            };
+        }
+    }
+
     internal NuGetPackagePublishResult PublishPrepared(
         IReadOnlyList<DotNetRepositoryProjectResult> projects, string workingDirectory,
         string apiKey, string source, bool skipDuplicate, bool publishFailFast,
@@ -22,16 +49,29 @@ public sealed partial class DotNetRepositoryReleaseService
         var separate = includeSymbols && local;
         var packages = GetPackagesForPublish(projects, separate);
         var selected = projects.Where(p => p.Packages.Count > 0).ToArray();
-        // Keep local feeds, symbol companions and multi-artifact tools on their original ordered path.
-        if (limit == 1 || local || packages.Length < 2 || selected.Length != packages.Length ||
-            selected.Any(p => p.Packages.Count != 1 || p.ToolPackageRuntimeIdentifiers.Count != 0))
+        // Keep local feeds and non-tool multi-artifact projects on their ordered path.
+        if (limit == 1 || local || selected.Length == 0 ||
+            selected.Any(p => p.Packages.Count != 1 && p.ToolPackageRuntimeIdentifiers.Count == 0) ||
+            (packages.Length == 1 && selected.All(p => p.ToolPackageRuntimeIdentifiers.Count == 0)))
             return new NuGetPackagePublishService(_logger, push, workingDirectory).ExecutePackages(
                 packages, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols || separate,
                 remotePublishAttempted, progress, cancellationToken);
 
         var watch = Stopwatch.StartNew();
-        var plan = CreatePublishPlan(selected, false, null, DotNetRepositoryPackStrategy.MSBuild, includeSymbols, null,
+        var uploads = selected.SelectMany(ExpandToolUploads).ToArray();
+        if (uploads.Length != packages.Length)
+            throw new InvalidOperationException("Prepared upload paths must identify distinct packages.");
+        var plan = CreatePublishPlan(uploads, false, null, DotNetRepositoryPackStrategy.MSBuild, includeSymbols, null,
             cancellationToken: cancellationToken);
+        // Tool runtime requirements need not appear as nuspec dependencies. Validate the
+        // combined graph before the first remote operation, even if some libraries are ready.
+        if (selected.Any(p => p.ToolPackageRuntimeIdentifiers.Count > 0))
+        {
+            foreach (var tool in selected.Where(p => p.ToolPackageRuntimeIdentifiers.Count > 0))
+                plan.DependenciesByPackageId[GetEffectivePackageId(tool)].UnionWith(GetToolRuntimePackageIds(tool));
+            var byId = uploads.ToDictionary(GetEffectivePackageId, StringComparer.OrdinalIgnoreCase);
+            plan = new PublishPlan(OrderProjects(byId, plan.DependenciesByPackageId), plan.DependenciesByPackageId);
+        }
         var remaining = plan.OrderedProjects.ToList();
         var done = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var result = new NuGetPackagePublishResult();

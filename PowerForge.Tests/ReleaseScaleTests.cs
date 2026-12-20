@@ -63,6 +63,78 @@ public sealed class ReleaseScaleTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PreparedToolWaitsForEveryRuntimeWithoutSerializingLibraries(bool failRuntime)
+    {
+        using var root = new TemporaryDirectory();
+        string Package(string id, string? dependency = null)
+        {
+            string path = Path.Combine(root.Path, $"{id}.4.0.0.nupkg");
+            using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+            using var writer = new StreamWriter(archive.CreateEntry(id + ".nuspec").Open());
+            string dependencies = dependency == null ? "" : $"<dependencies><dependency id='{dependency}' version='4.0.0'/></dependencies>";
+            writer.Write($"<package><metadata><id>{id}</id><version>4.0.0</version>{dependencies}</metadata></package>");
+            return path;
+        }
+
+        const string tool = "OfficeIMO.Tool";
+        string[] runtimes = ["win-x64", "linux-x64", "osx-arm64"];
+        var projects = new List<DotNetRepositoryProjectResult>
+        {
+            new()
+            {
+                PackageId = tool, ProjectName = tool, NewVersion = "4.0.0",
+                ToolPackageRuntimeIdentifiers = [.. runtimes],
+                Packages = [Package(tool), .. runtimes.Select(r => Package($"{tool}.{r}", "Core"))]
+            }
+        };
+        foreach (var id in new[] { "Core", "Word", "Excel", "Consumer" })
+            projects.Add(new DotNetRepositoryProjectResult
+            {
+                PackageId = id, ProjectName = id, NewVersion = "4.0.0",
+                Packages = [Package(id, id == "Consumer" ? tool : null)]
+            });
+
+        var waves = new ConcurrentDictionary<string, int>();
+        int wave = 0;
+        var service = new DotNetRepositoryReleaseService(new BufferedLogger());
+        var result = service.PublishPrepared(projects, root.Path, "test", "https://feed.invalid/index.json",
+            true, false, false, 3, () => wave++, null, push: request =>
+            {
+                string id = Path.GetFileName(request.PackagePath)[..^".4.0.0.nupkg".Length];
+                Assert.True(waves.TryAdd(id, wave));
+                return new DotNetRepositoryReleaseService.PackagePushResult
+                {
+                    Outcome = failRuntime && id == tool + ".win-x64"
+                        ? DotNetRepositoryReleaseService.PackagePushOutcome.Failed
+                        : DotNetRepositoryReleaseService.PackagePushOutcome.Published
+                };
+            });
+        Assert.Equal(!failRuntime, result.Success);
+        Assert.Equal(waves["Core"], waves["Excel"]);
+        Assert.Equal(waves["Core"], waves["Word"]);
+        foreach (var runtime in runtimes)
+        {
+            Assert.True(waves[tool + "." + runtime] > waves["Core"]);
+            if (!failRuntime) Assert.True(waves[tool] > waves[tool + "." + runtime]);
+        }
+        Assert.Equal(!failRuntime, waves.ContainsKey(tool));
+        Assert.Equal(!failRuntime, waves.ContainsKey("Consumer"));
+        if (!failRuntime) Assert.True(waves["Consumer"] > waves[tool]);
+
+        projects[0].Packages.RemoveAt(1);
+        Assert.Throws<InvalidOperationException>(() => service.PublishPrepared(projects, root.Path, "test",
+            "https://feed.invalid/index.json", true, true, false, 3, () => Assert.Fail("Unexpected upload"), null,
+            push: _ => throw new Exception("Unexpected upload")));
+
+        projects[0].Packages = [projects[0].Packages[0]];
+        Assert.Throws<InvalidOperationException>(() => service.PublishPrepared([projects[0]], root.Path, "test",
+            "https://feed.invalid/index.json", true, true, false, 3, () => Assert.Fail("Unexpected upload"), null,
+            push: _ => throw new Exception("Unexpected upload")));
+    }
+
+    [Theory]
     [InlineData(false, true)]
     [InlineData(true, true)]
     [InlineData(true, false)]
