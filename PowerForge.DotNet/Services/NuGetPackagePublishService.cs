@@ -134,7 +134,8 @@ internal sealed class NuGetPackagePublishService
         bool suppressCompanionSymbols = false,
         Action? remotePublishAttempted = null,
         IProjectBuildProgressReporter? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyDictionary<string, string[]>? runtimePrerequisites = null)
     {
         if (packages is null)
             throw new ArgumentNullException(nameof(packages));
@@ -210,19 +211,25 @@ internal sealed class NuGetPackagePublishService
                 continue;
             }
 
-            if (!DotNetRepositoryReleaseService.CanPublishSymbolPackage(
-                    package,
-                    packagePaths,
-                    primaryPackage =>
-                        result.PackagePushResults.TryGetValue(primaryPackage, out var primaryResult) &&
-                        (primaryResult.Outcome == DotNetRepositoryReleaseService.PackagePushOutcome.Published ||
-                         primaryResult.Outcome == DotNetRepositoryReleaseService.PackagePushOutcome.SkippedDuplicate),
-                    out var primaryPackage))
+            bool Succeeded(string path) =>
+                result.PackagePushResults.TryGetValue(path, out var previous) &&
+                previous.Outcome is DotNetRepositoryReleaseService.PackagePushOutcome.Published
+                    or DotNetRepositoryReleaseService.PackagePushOutcome.SkippedDuplicate;
+
+            var missingRuntime = runtimePrerequisites != null && runtimePrerequisites.TryGetValue(package, out var required)
+                ? required.FirstOrDefault(path => !Succeeded(path)) : null;
+            var symbolReady = DotNetRepositoryReleaseService.CanPublishSymbolPackage(
+                package, packagePaths, Succeeded, out var primaryPackage);
+            if (missingRuntime != null || !symbolReady)
             {
                 watch.Stop();
-                var blockedResult = DotNetRepositoryReleaseService.CreateBlockedCompanionResult(
-                    package,
-                    primaryPackage);
+                var blockedResult = missingRuntime == null
+                    ? DotNetRepositoryReleaseService.CreateBlockedCompanionResult(package, primaryPackage)
+                    : new DotNetRepositoryReleaseService.PackagePushResult
+                    {
+                        Outcome = DotNetRepositoryReleaseService.PackagePushOutcome.Failed,
+                        Message = $"Cannot publish '{package}' because runtime '{missingRuntime}' did not publish."
+                    };
                 result.Success = false;
                 result.FailedItems.Add(package);
                 result.PackagePushResults[package] = blockedResult;

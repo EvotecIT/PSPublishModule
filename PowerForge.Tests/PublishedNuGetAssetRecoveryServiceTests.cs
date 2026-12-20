@@ -90,6 +90,12 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
         void Restore() => service.Restore("https://packages.example/v3/index.json", "1.2.3", [package, zip], CancellationToken.None);
         if (unrelated)
         {
+            using (var source = ZipFile.OpenRead(zip))
+            {
+                using var output = new MemoryStream();
+                Assert.Throws<InvalidDataException>(() =>
+                    PublishedNuGetAssetRecoveryService.CopyVerifiedEntry(source.Entries[index], output, new byte[3]));
+            }
             Assert.Throws<InvalidDataException>(Restore);
             Assert.Equal(rebuilt, File.ReadAllBytes(package));
             Assert.Equal(bytes, File.ReadAllBytes(zip));

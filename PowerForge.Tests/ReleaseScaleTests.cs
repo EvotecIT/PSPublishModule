@@ -128,6 +128,32 @@ public sealed class ReleaseScaleTests
         Assert.Equal(!failRuntime, waves.ContainsKey("Consumer"));
         if (!failRuntime) Assert.True(waves["Consumer"] > waves[tool]);
 
+        var multi = new DotNetRepositoryProjectResult
+        {
+            ProjectName = "Mixed", Packages = [Package("First"), Package("Second")]
+        };
+        foreach (var local in new[] { true, false })
+        {
+            var fallback = new List<string>();
+            var batch = local ? new[] { projects[0] } : new[] { projects[0], multi };
+            var upload = service.PublishPrepared(batch, root.Path, "test",
+                local ? root.Path : "https://feed.invalid/index.json", true, false, false, limit, null, null,
+                push: request =>
+                {
+                    fallback.Add(request.PackagePath);
+                    return new DotNetRepositoryReleaseService.PackagePushResult
+                    {
+                        Outcome = failRuntime && request.PackagePath == projects[0].Packages[1]
+                            ? DotNetRepositoryReleaseService.PackagePushOutcome.Failed
+                            : DotNetRepositoryReleaseService.PackagePushOutcome.Published
+                    };
+                });
+            Assert.Equal(!failRuntime, upload.Success);
+            Assert.Equal(!failRuntime, fallback.Contains(projects[0].Packages[0]));
+            Assert.Equal(projects[0].Packages.Skip(1), fallback.Take(runtimes.Length));
+            if (!local) Assert.Contains(multi.Packages[1], fallback);
+        }
+
         projects[0].Packages.RemoveAt(1);
         Assert.Throws<InvalidOperationException>(() => service.PublishPrepared(projects, root.Path, "test",
             "https://feed.invalid/index.json", true, true, false, 3, () => Assert.Fail("Unexpected upload"), null,

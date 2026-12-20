@@ -8,6 +8,16 @@ namespace PowerForge.Tests;
 
 public sealed class SigningScriptRetryTests
 {
+    [Fact]
+    public void OpenAuthenticodeLoadedRootRequiresTimestampRequestWhenTimestampIsUnproven()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var evidence = RunExistingSignatureHarness(false, true, false, selection: "Loaded", openSigner: true);
+        Assert.Equal(0, evidence.Failed);
+        Assert.Equal(1, evidence.Resigned);
+        Assert.Single(evidence.VerifiedFilePaths);
+    }
+
     [Theory]
     [InlineData(false, true, 0)]
     [InlineData(false, false, 1)]
@@ -493,7 +503,7 @@ public sealed class SigningScriptRetryTests
 
     private static ModuleSigningResult RunExistingSignatureHarness(
         bool overwrite, bool sameSigner, bool timestamped, bool includeUnselectedEntries = false, int targetLength = 0,
-        string? dependencyStatus = null, string policy = "Preserve", bool corrupt = false, bool emptySupplement = false, string selection = "Package", bool customRoot = false, bool nestedRoot = false)
+        string? dependencyStatus = null, string policy = "Preserve", bool corrupt = false, bool emptySupplement = false, string selection = "Package", bool customRoot = false, bool nestedRoot = false, bool openSigner = false)
     {
         string rootPath = Directory.CreateDirectory(Path.Combine(
             Path.GetTempPath(),
@@ -551,6 +561,17 @@ public sealed class SigningScriptRetryTests
                 if ([Convert]::ToBoolean('{{customRoot}}')) {
                   $dependencyRootsPath = [IO.Path]::Combine($rootPath, 'dependencies.txt')
                   [IO.File]::WriteAllText($dependencyRootsPath, [IO.Path]::Combine($rootPath, 'ThirdParty', 'Vendor'))
+                }
+                if ([Convert]::ToBoolean('{{openSigner}}')) {
+                  $scriptText = $scriptText.Replace('$native = $IsWindows -or $PSVersionTable.PSVersion.Major -le 5', '$native = $false')
+                  function Get-OpenAuthenticodeSignature {
+                    [CmdletBinding()] param([string]$LiteralPath)
+                    [pscustomobject]@{ Certificate = (Get-Item -LiteralPath $LiteralPath) }
+                  }
+                  function Set-OpenAuthenticodeSignature {
+                    [CmdletBinding()] param($LiteralPath, $Certificate, $TimeStampServer, $IncludeOption, $HashAlgorithm)
+                    if (!$TimeStampServer) { throw 'Expected a timestamp request' }
+                  }
                 }
                 $sameSigner = [Convert]::ToBoolean('{{sameSigner}}')
                 $timestamped = [Convert]::ToBoolean('{{timestamped}}')

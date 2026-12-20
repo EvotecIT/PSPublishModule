@@ -520,7 +520,11 @@ try {
         if (-not [string]::IsNullOrWhiteSpace($tp) -and $tp -eq $thisTp) {
           # A failed timestamp request can leave a valid own signature behind.
           # A new release invocation must finish that output rather than accept it.
-          if ($native -and $null -eq $sig.PSObject.Properties['TimeStamperCertificate'].Value) {
+          if (!$native -and $SelectionKind -eq 'Loaded') {
+            # OpenAuthenticode verifies the signer but this adapter cannot attest the
+            # timestamp. Keep the final-layout timestamped signing operation.
+            $preDisposition[$f] = 'Target'
+          } elseif ($native -and $null -eq $sig.PSObject.Properties['TimeStamperCertificate'].Value) {
             $preDisposition[$f] = 'Target'
             if (!$overwrite) { $timestampOnly[$f] = $true }
           } else {

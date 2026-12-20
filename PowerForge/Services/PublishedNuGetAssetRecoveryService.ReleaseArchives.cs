@@ -87,6 +87,7 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         var matched = new Dictionary<string, PublishedPackageEntry>(StringComparer.OrdinalIgnoreCase);
         using (var destination = ZipFile.Open(destinationPath, ZipArchiveMode.Create))
         {
+            var buffer = new byte[81920];
             foreach (var entry in source.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -98,7 +99,7 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
                     continue;
                 }
 
-                CopyEntry(entry, destination);
+                CopyEntry(entry, destination, buffer);
             }
         }
 
@@ -359,13 +360,7 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         foreach (var entry in entries)
         {
             if (payload.ContainsKey(entry.Key)) continue;
-            using var stream = entry.Value.Open();
-            uint crc = uint.MaxValue;
-            int count;
-            while ((count = stream.Read(buffer, 0, buffer.Length)) != 0)
-                crc = UpdateCrc(crc, buffer, count);
-            if (~crc != entry.Value.Crc32)
-                throw new InvalidDataException($"Invalid ZIP checksum for '{entry.Key}' in '{releaseZipPath}'.");
+            CopyVerifiedEntry(entry.Value, Stream.Null, buffer);
         }
 #endif
         foreach (var item in payload)
@@ -395,16 +390,33 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         return normalized;
     }
 
-    private static void CopyEntry(ZipArchiveEntry source, ZipArchive destination)
+    internal static void CopyVerifiedEntry(ZipArchiveEntry source, Stream output, byte[] buffer)
+    {
+        using var input = source.Open();
+#if NET8_0_OR_GREATER
+        uint crc = uint.MaxValue;
+        int count;
+        while ((count = input.Read(buffer, 0, buffer.Length)) != 0)
+        {
+            crc = UpdateCrc(crc, buffer, count);
+            output.Write(buffer, 0, count);
+        }
+        if (~crc != source.Crc32)
+            throw new InvalidDataException($"Invalid ZIP checksum for '{source.FullName}'.");
+#else
+        input.CopyTo(output);
+#endif
+    }
+
+    private static void CopyEntry(ZipArchiveEntry source, ZipArchive destination, byte[] buffer)
     {
         var target = destination.CreateEntry(source.FullName, CompressionLevel.Optimal);
         target.LastWriteTime = source.LastWriteTime;
         target.ExternalAttributes = source.ExternalAttributes;
         if (string.IsNullOrEmpty(source.Name))
             return;
-        using var input = source.Open();
         using var output = target.Open();
-        input.CopyTo(output);
+        CopyVerifiedEntry(source, output, buffer);
     }
 
     private static void WriteEntry(

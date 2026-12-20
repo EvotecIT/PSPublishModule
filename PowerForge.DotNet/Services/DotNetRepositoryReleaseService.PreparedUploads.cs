@@ -54,9 +54,27 @@ public sealed partial class DotNetRepositoryReleaseService
             (limit == 1 && selected.All(p => p.ToolPackageRuntimeIdentifiers.Count == 0)) ||
             selected.Any(p => p.Packages.Count != 1 && p.ToolPackageRuntimeIdentifiers.Count == 0) ||
             (packages.Length == 1 && selected.All(p => p.ToolPackageRuntimeIdentifiers.Count == 0)))
+        {
+            // Keep symbol companions separate on local feeds. Normalize runtime order
+            // even when a caller supplied the tool parent first.
+            var prerequisites = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+            var ordered = new List<string>();
+            foreach (var project in selected)
+            {
+                if (project.ToolPackageRuntimeIdentifiers.Count == 0)
+                    ordered.AddRange(project.Packages);
+                else
+                {
+                    var paths = ExpandToolUploads(project).Select(upload => upload.Packages.Single()).ToArray();
+                    prerequisites.Add(paths.Last(), paths.Take(paths.Length - 1).ToArray());
+                    ordered.AddRange(paths);
+                }
+                if (separate) ordered.AddRange(project.SymbolPackages);
+            }
             return new NuGetPackagePublishService(_logger, push, workingDirectory).ExecutePackages(
-                packages, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols || separate,
-                remotePublishAttempted, progress, cancellationToken);
+                prerequisites.Count == 0 ? packages : ordered, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols || separate,
+                remotePublishAttempted, progress, cancellationToken, prerequisites);
+        }
 
         var watch = Stopwatch.StartNew();
         var uploads = selected.SelectMany(ExpandToolUploads).ToArray();
