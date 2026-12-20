@@ -9,6 +9,21 @@ namespace PowerForge.Tests;
 public sealed class SigningScriptRetryTests
 {
     [Theory]
+    [InlineData(false, true, 0)]
+    [InlineData(false, false, 1)]
+    [InlineData(true, true, 1)]
+    public void ManifestLoadedRootVerifiesTimestampAndHonorsReplacement(
+        bool overwrite, bool timestamped, int attempts)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var evidence = RunExistingSignatureHarness(overwrite, true, timestamped, selection: "Loaded");
+        Assert.Equal(0, evidence.Failed);
+        Assert.Equal(attempts, evidence.Attempted);
+        Assert.Equal(attempts, evidence.Resigned);
+        Assert.Single(evidence.VerifiedFilePaths);
+    }
+
+    [Theory]
     [InlineData(false, false, false, 1, 0, 0, 1)]
     [InlineData(true, false, false, 1, 0, 0, 1)]
     [InlineData(false, true, true, 0, 0, 0, 0)]

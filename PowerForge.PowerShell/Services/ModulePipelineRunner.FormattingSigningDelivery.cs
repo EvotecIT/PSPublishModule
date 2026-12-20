@@ -217,8 +217,8 @@ public sealed partial class ModulePipelineRunner
     {
         SigningOptionsConfiguration loadedContentSigning = CloneSigningOptions(signing)
             ?? throw new InvalidOperationException("Signing options could not be cloned.");
-        loadedContentSigning.OverwriteSigned = true;
-        // An explicitly loaded file cannot be treated as passive dependency metadata.
+        // Mandatory selection still honors the caller's overwrite choice.
+        // The worker verifies each layout and repairs missing timestamps.
         loadedContentSigning.MandatoryContent = true;
         if (signing.OverwriteSigned != true && string.Equals(signing.DependencyPolicy, "ReplaceVendor", StringComparison.OrdinalIgnoreCase))
             loadedContentSigning.DependencyPolicy = "Preserve";
