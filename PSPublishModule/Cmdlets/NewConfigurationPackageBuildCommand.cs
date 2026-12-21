@@ -92,7 +92,7 @@ public sealed class NewConfigurationProjectBuildCommand : PSCmdlet
     /// <summary>Restore selected SDK projects together. Requires MSBuild batch packing and an output or staging path. Leave disabled for custom restore targets.</summary>
     [Parameter] public bool? GraphRestore { get; set; }
 
-    /// <summary>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</summary>
+    /// <summary>Maximum concurrent independent remote NuGet uploads (1-32, default 4). Set to 1 for sequential uploads.</summary>
     [Parameter, ValidateRange(1, 32)] public int? PublishParallelism { get; set; }
 
     /// <summary>Whether copied dependency assemblies should also be signed, overriding the referenced JSON when set.</summary>
@@ -328,7 +328,7 @@ public sealed class NewConfigurationPackageBuildCommand : PSCmdlet
     /// <summary>Restore selected SDK projects together. Requires MSBuild batch packing and an output or staging path. Leave disabled for custom restore targets.</summary>
     [Parameter] public bool? GraphRestore { get; set; }
 
-    /// <summary>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</summary>
+    /// <summary>Maximum concurrent independent remote NuGet uploads (1-32, default 4). Set to 1 for sequential uploads.</summary>
     [Parameter, ValidateRange(1, 32)] public int? PublishParallelism { get; set; }
 
     /// <summary>Whether copied dependency assemblies should also be signed.</summary>

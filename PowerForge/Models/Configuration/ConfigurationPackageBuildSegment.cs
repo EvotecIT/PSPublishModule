@@ -80,7 +80,7 @@ public sealed class ProjectBuildConfigurationReference
     /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>
     public bool? GraphRestore { get; set; }
 
-    /// <summary>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</summary>
+    /// <summary>Maximum concurrent independent remote NuGet uploads (1-32, default 4). Set to 1 for sequential uploads.</summary>
     public int? PublishParallelism { get; set; }
 
     /// <summary>Whether copied dependency assemblies should also be signed, overriding the referenced JSON when set.</summary>
@@ -269,7 +269,7 @@ public sealed class PackageBuildConfiguration
     /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>
     public bool? GraphRestore { get; set; }
 
-    /// <summary>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</summary>
+    /// <summary>Maximum concurrent independent remote NuGet uploads (1-32, default 4). Set to 1 for sequential uploads.</summary>
     public int? PublishParallelism { get; set; }
 
     /// <summary>Whether copied dependency assemblies should also be signed.</summary>

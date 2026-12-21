@@ -47,7 +47,7 @@ internal sealed class DotNetRepositoryReleasePreparationRequest
     /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>
     public bool? GraphRestore { get; set; }
 
-    /// <summary>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</summary>
+    /// <summary>Maximum concurrent independent remote NuGet uploads (1-32, default 4). Set to 1 for sequential uploads.</summary>
     public int? PublishParallelism { get; set; }
     public bool? SignAssemblies { get; set; }
     public bool? SignDependencyAssemblies { get; set; }

@@ -269,7 +269,7 @@ Accept wildcard characters: False
 ```
 
 ### -PublishParallelism
-Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).
+Maximum concurrent independent remote NuGet uploads (1-32, default 4). Set to 1 for sequential uploads.
 
 ```yaml
 Type: Int32

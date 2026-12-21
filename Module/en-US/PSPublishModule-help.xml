@@ -54104,7 +54104,7 @@ Build-Module { } to remain the primary authoring surface for combined module and
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>PublishParallelism</maml:name>
           <maml:description>
-            <maml:para>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</maml:para>
+            <maml:para>Maximum concurrent independent remote NuGet uploads (1-32, default 4). Set to 1 for sequential uploads.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
           <dev:type>
@@ -55007,7 +55007,7 @@ Build-Module { } to remain the primary authoring surface for combined module and
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>PublishParallelism</maml:name>
         <maml:description>
-          <maml:para>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</maml:para>
+          <maml:para>Maximum concurrent independent remote NuGet uploads (1-32, default 4). Set to 1 for sequential uploads.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
         <dev:type>
@@ -55847,7 +55847,7 @@ module build should coordinate with that package lane.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>PublishParallelism</maml:name>
           <maml:description>
-            <maml:para>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</maml:para>
+            <maml:para>Maximum concurrent independent remote NuGet uploads (1-32, default 4). Set to 1 for sequential uploads.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
           <dev:type>
@@ -56162,7 +56162,7 @@ module build should coordinate with that package lane.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>PublishParallelism</maml:name>
         <maml:description>
-          <maml:para>Maximum concurrent independent NuGet uploads for prepared releases (1-32, default 1).</maml:para>
+          <maml:para>Maximum concurrent independent remote NuGet uploads (1-32, default 4). Set to 1 for sequential uploads.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
         <dev:type>

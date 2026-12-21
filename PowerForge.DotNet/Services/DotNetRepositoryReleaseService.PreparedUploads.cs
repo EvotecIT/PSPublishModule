@@ -9,6 +9,17 @@ namespace PowerForge;
 
 public sealed partial class DotNetRepositoryReleaseService
 {
+    internal static int ResolvePublishParallelism(int? configured)
+    {
+        if (configured is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(configured));
+        return configured ?? 4;
+    }
+
+    private static bool CanScheduleUploads(IReadOnlyList<DotNetRepositoryProjectResult> projects, int limit, bool local)
+        => !local && projects.Count > 0 &&
+           projects.All(p => p.Packages.Count == 1 || p.ToolPackageRuntimeIdentifiers.Count > 0) &&
+           ((limit > 1 && projects.Count > 1) || projects.Any(p => p.ToolPackageRuntimeIdentifiers.Count > 0));
+
     private static IEnumerable<DotNetRepositoryProjectResult> ExpandToolUploads(DotNetRepositoryProjectResult project)
     {
         if (project.ToolPackageRuntimeIdentifiers.Count == 0)
@@ -41,7 +52,9 @@ public sealed partial class DotNetRepositoryReleaseService
         string apiKey, string source, bool skipDuplicate, bool publishFailFast,
         bool includeSymbols, int limit, Action? remotePublishAttempted,
         IProjectBuildProgressReporter? progress, CancellationToken cancellationToken = default,
-        Func<DotNetNuGetPushRequest, PackagePushResult>? push = null)
+        Func<DotNetNuGetPushRequest, PackagePushResult>? push = null,
+        IProjectBuildProgressReporterV2? detailedProgress = null,
+        Action<string, NuGetPackagePublishResult>? recordOutcome = null)
     {
         if (limit is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(limit));
         cancellationToken.ThrowIfCancellationRequested();
@@ -50,10 +63,7 @@ public sealed partial class DotNetRepositoryReleaseService
         var packages = GetPackagesForPublish(projects, separate);
         var selected = projects.Where(p => p.Packages.Count > 0).ToArray();
         // Keep local feeds and non-tool multi-artifact projects on their ordered path.
-        if (local || selected.Length == 0 ||
-            (limit == 1 && selected.All(p => p.ToolPackageRuntimeIdentifiers.Count == 0)) ||
-            selected.Any(p => p.Packages.Count != 1 && p.ToolPackageRuntimeIdentifiers.Count == 0) ||
-            (packages.Length == 1 && selected.All(p => p.ToolPackageRuntimeIdentifiers.Count == 0)))
+        if (!CanScheduleUploads(selected, limit, local))
         {
             // Keep symbol companions separate on local feeds. Normalize runtime order
             // even when a caller supplied the tool parent first.
@@ -95,7 +105,9 @@ public sealed partial class DotNetRepositoryReleaseService
         var done = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var result = new NuGetPackagePublishResult();
         var phase = ProjectBuildProgressPhase.NuGetPublish;
-        progress?.PhaseStarted(phase, packages.Length, "Publishing prepared packages");
+        detailedProgress ??= progress as IProjectBuildProgressReporterV2;
+        var items = CreateArtifactProgressItems(packages, phase, detailedProgress);
+        progress?.PhaseStarted(phase, packages.Length, $"Publishing packages (up to {limit} concurrent uploads)");
         while (remaining.Count > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -109,13 +121,16 @@ public sealed partial class DotNetRepositoryReleaseService
             {
                 var id = GetEffectivePackageId(wave[i]);
                 logs[i] = new BufferedLogger { IsVerbose = _logger.IsVerbose };
-                if (plan.DependenciesByPackageId[id].Any(dep => !done[dep]))
+                var failed = plan.DependenciesByPackageId[id].Where(dep => !done[dep]).ToArray();
+                if (failed.Length != 0)
                 {
-                    outcomes[i] = new NuGetPackagePublishResult { Success = false, ErrorMessage = $"A dependency of {id} failed to publish." };
+                    outcomes[i] = new NuGetPackagePublishResult { Success = false,
+                        ErrorMessage = $"Publish blocked for {id}: required selected package(s) {string.Join(", ", failed)} did not publish successfully." };
                     outcomes[i].FailedItems.Add(wave[i].Packages[0]);
                     continue;
                 }
                 progress?.PhaseUpdated(phase, done.Count, packages.Length, id);
+                UpdateArtifactProgress(detailedProgress, items[wave[i].Packages[0]], ProjectBuildProgressItemState.Started, "publishing");
                 ready.Add(i);
             }
 
@@ -133,11 +148,19 @@ public sealed partial class DotNetRepositoryReleaseService
             }
             finally
             {
+                // Preserve completed pushes even when another worker throws or a later guard cancels.
+                if (recordOutcome != null)
+                    for (var i = 0; i < wave.Length; i++)
+                        if (outcomes[i] is { } completed)
+                            recordOutcome(wave[i].Packages[0], completed);
                 foreach (var log in logs) ReplayBufferedLogs(log);
             }
             for (var i = 0; i < wave.Length; i++)
             {
                 var outcome = outcomes[i];
+                UpdateArtifactProgress(detailedProgress, items[wave[i].Packages[0]],
+                    outcome.Success ? ProjectBuildProgressItemState.Completed : ProjectBuildProgressItemState.Failed,
+                    outcome.ErrorMessage ?? (outcome.SkippedDuplicateItems.Count > 0 ? "already existed" : "published"));
                 remaining.Remove(wave[i]);
                 done.Add(GetEffectivePackageId(wave[i]), outcome.Success);
                 result.Success &= outcome.Success;

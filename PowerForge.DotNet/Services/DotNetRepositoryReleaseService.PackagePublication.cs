@@ -197,6 +197,31 @@ public sealed partial class DotNetRepositoryReleaseService
             return false;
         }
 
+        var limit = ResolvePublishParallelism(spec.PublishParallelism);
+        // Keep the existing per-artifact result handling for split symbol outcomes.
+        if (!spec.WhatIf && CanScheduleUploads(projects, limit, IsLocalPublishSource(source)) &&
+            (!spec.IncludeSymbols || projects.All(project => project.SymbolPackages.Count == 0)))
+        {
+            // Use the scheduler's buffered logger and cancellation-aware transport unless
+            // the caller supplied its own push handler.
+            var publication = PublishPrepared(projects, root, spec.PublishApiKey!, source, spec.SkipDuplicate,
+                spec.PublishFailFast, spec.IncludeSymbols, limit, spec.RemotePublishAttempted, progress,
+                cancellationToken, _pushPackage == PushPackageWithHeartbeat ? null :
+                    request => _pushPackage(request.PackagePath, request.ApiKey, request.Source,
+                        request.SkipDuplicate, request.SuppressCompanionSymbols, request.WorkingDirectory),
+                detailedProgress, (path, outcome) =>
+                {
+                    ApplyPublishedNuGetArtifactOutcomes(result, outcome,
+                        publishSymbolsSeparately: !spec.IncludeSymbols, skipDuplicate: spec.SkipDuplicate);
+                    if (outcome.Success) return;
+                    result.Success = false;
+                    result.ErrorMessage ??= outcome.ErrorMessage;
+                    var project = projects.First(p => p.Packages.Contains(path, StringComparer.OrdinalIgnoreCase));
+                    project.ErrorMessage ??= outcome.ErrorMessage ?? $"Publish failed for {Path.GetFileName(path)}.";
+                });
+            return !publication.Success && spec.PublishFailFast;
+        }
+
         var publishPlan = CreatePublishPlan(
             projects,
             usePlannedProjectGraph: spec.WhatIf,
