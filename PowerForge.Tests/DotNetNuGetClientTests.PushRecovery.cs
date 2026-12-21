@@ -77,7 +77,29 @@ public sealed partial class DotNetNuGetClientTests
         finally { root.Delete(recursive: true); }
     }
 
+    private static Task RefusedFollowUp(string package)
+    {
+        var refusal = new InvalidOperationException("Release state changed.");
+        using var guard = new NuGetUploadGuard(() => throw refusal);
+        Assert.Same(refusal, Assert.Throws<InvalidOperationException>(() => guard.Validate()));
+        var pending = guard.ValidateAsync(new[] { package }, followUp: true);
+        guard.Dispatch();
+        Assert.Same(refusal, Assert.Throws<InvalidOperationException>(() => guard.Validate()));
+        return pending;
+    }
+
+    [Fact]
+    public async Task FollowUpPreservesCancellation()
+    {
+        var cancelled = new OperationCanceledException();
+        using var guard = new NuGetUploadGuard(() => throw cancelled);
+        var pending = guard.ValidateAsync(new[] { "sample.nupkg" }, followUp: true);
+        guard.Dispatch();
+        Assert.Same(cancelled, await Assert.ThrowsAsync<OperationCanceledException>(() => pending));
+    }
+
     [Theory]
+    [InlineData("refused", 1, false)]
     [InlineData("stopped", 1, false)]
     [InlineData("transient", 2, true)]
     [InlineData("persistent", 2, false)]
@@ -111,7 +133,7 @@ public sealed partial class DotNetNuGetClientTests
             var result = await new DotNetNuGetClient(runner, runtimeDirectoryRoot: root.FullName)
                 {
                     UploadTiming = timing,
-                    BeforeRetryAsync = scenario == "stopped"
+                    BeforeRetryAsync = scenario == "refused" ? () => RefusedFollowUp(package) : scenario == "stopped"
                         ? () => throw new DotNetRepositoryReleaseService.AdmissionStoppedException()
                         : null
                 }
@@ -119,8 +141,8 @@ public sealed partial class DotNetNuGetClientTests
             Assert.Equal(attempts, calls);
             Assert.Equal(attempts, timing.Attempts);
             Assert.Equal(attempts - 1, timing.Retries);
-            if (scenario is "changed" or "stopped") Assert.True(result.Duration >= TimeSpan.FromSeconds(6));
-            if (scenario == "stopped") Assert.Contains("413", result.StdErr);
+            if (scenario is "changed" or "stopped" or "refused") Assert.True(result.Duration >= TimeSpan.FromSeconds(6));
+            if (scenario is "stopped" or "refused") Assert.Contains("413", result.StdErr);
             if (attempts == 2) Assert.True(result.Duration >= TimeSpan.FromSeconds(8));
             Assert.Equal(success, result.Succeeded);
             Assert.Empty(root.GetFiles("*.rsp"));

@@ -27,7 +27,7 @@ public sealed partial class DotNetRepositoryReleaseService
         internal void Abort() => _ready.TrySetResult(false);
     }
 
-    internal sealed class AdmissionStoppedException : Exception { }
+    internal sealed class AdmissionStoppedException(Exception? cause = null) : Exception("NuGet admission stopped.", cause) { }
 
     private sealed class UploadNode
     {
@@ -236,9 +236,10 @@ public sealed partial class DotNetRepositoryReleaseService
             var clock = Stopwatch.StartNew();
             try
             {
-                var joint = first && !retry && group != null;
+                var followUp = !first || retry;
+                var joint = !followUp && group != null;
                 first = false;
-                if (!joint) await owner.ValidateAsync(new[] { node.Path }).ConfigureAwait(false);
+                if (!joint) await owner.ValidateAsync(new[] { node.Path }, followUp).ConfigureAwait(false);
                 else if (!await group!.Arrive().ConfigureAwait(false))
                     throw new InvalidOperationException("A package failed to prepare for upload.");
                 token.ThrowIfCancellationRequested();

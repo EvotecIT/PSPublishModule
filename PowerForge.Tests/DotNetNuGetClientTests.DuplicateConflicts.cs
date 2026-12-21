@@ -50,10 +50,11 @@ public sealed partial class DotNetNuGetClientTests
     }
 
     [Theory]
-    [InlineData(".nupkg", 1)]
-    [InlineData(".snupkg", 1)]
-    [InlineData(".snupkg", 2)]
-    public async Task External_staged_files_are_checked_after_each_approval(string extension, int tamperAt)
+    [InlineData(".nupkg", 1, true)]
+    [InlineData(".snupkg", 1, true)]
+    [InlineData(".snupkg", 2, true)]
+    [InlineData(".snupkg", 2, false)]
+    public async Task External_staged_files_are_checked_after_each_approval(string extension, int tamperAt, bool allowPins)
     {
         var root = Directory.CreateTempSubdirectory("pf-staged-pair-");
         try
@@ -63,6 +64,8 @@ public sealed partial class DotNetNuGetClientTests
             File.WriteAllText(package, "primary");
             File.WriteAllText(Path.ChangeExtension(package, ".snupkg"), "symbols");
             int approvals = 0, sends = 0;
+            using var reads = new PublicationIntegrityReads(allowPins ? 4 : 0);
+            IOException? denied = null;
             var client = new DotNetNuGetClient(new StubProcessRunner(request =>
             {
                 sends++;
@@ -70,19 +73,28 @@ public sealed partial class DotNetNuGetClientTests
                     "error: 409 (Package already exists and cannot be modified).", request.FileName, TimeSpan.Zero, false);
             }), runtimeDirectoryRoot: root.FullName)
             {
+                CreateStagingReads = () => reads,
                 BeforeFirstPushAsync = () =>
                 {
                     if (++approvals == tamperAt)
                     {
                         var staging = Assert.Single(work.GetDirectories(".powerforge-nuget-push-*"));
-                        File.WriteAllText(Path.Combine(staging.FullName, "Sample.1.0.0" + extension), "changed");
+                        var target = Path.Combine(staging.FullName, "Sample.1.0.0" + extension);
+                        try { File.WriteAllText(target, "changed"); }
+                        catch (IOException ex) when (tamperAt == 2 && reads.HeldCount == 4 && (ex.HResult & 0xffff) == 32)
+                        {
+                            denied = ex;
+                            throw;
+                        }
                     }
                     return Task.CompletedTask;
                 }
             };
             var error = await Record.ExceptionAsync(() => client.PushPackageAsync(
                 new DotNetNuGetPushRequest(package, "fixture", "https://example.test", true, work.FullName)));
-            Assert.True(error is IOException or InvalidOperationException, error?.ToString());
+            if (denied != null) Assert.Same(denied, error);
+            else Assert.Equal("Staged NuGet package or symbols changed before upload.",
+                Assert.IsType<InvalidOperationException>(error).Message);
             Assert.Equal(tamperAt, approvals);
             Assert.Equal(tamperAt - 1, sends);
             Assert.Empty(work.GetDirectories());
@@ -92,6 +104,7 @@ public sealed partial class DotNetNuGetClientTests
     }
 
     [Theory]
+    [InlineData(-2, "", "refused", false)]
     [InlineData(-1, "", "stopped", false)]
     [InlineData(0, "Your package was pushed.", "", true)]
     [InlineData(1, "", "error: 409 (Package already exists and cannot be modified).", true)]
@@ -123,13 +136,14 @@ public sealed partial class DotNetNuGetClientTests
             {
                 BeforeFirstPushAsync = () =>
                 {
-                    if (++admissions == 2 && symbolExitCode == -1)
+                    if (++admissions == 2 && symbolExitCode == -2) return RefusedFollowUp(package);
+                    if (admissions == 2 && symbolExitCode == -1)
                         throw new DotNetRepositoryReleaseService.AdmissionStoppedException();
                     return Task.CompletedTask;
                 },
                 UploadTiming = timing
             }.PushPackageAsync(new DotNetNuGetPushRequest(package, "test-key", "https://example.test", true));
-            Assert.Equal(symbolExitCode == -1 ? new[] { package } : new[] { package, symbols }, attempts);
+            Assert.Equal(symbolExitCode < 0 ? new[] { package } : new[] { package, symbols }, attempts);
             Assert.Equal(2, admissions);
             Assert.Equal(attempts.Count, timing.Attempts);
             Assert.Equal(0, timing.Retries);

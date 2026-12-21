@@ -38,6 +38,8 @@ public sealed partial class DotNetNuGetClient
     /// </summary>
     public ILogger? Logger { get; set; }
 
+    internal Func<PublicationIntegrityReads> CreateStagingReads { get; set; } = static () => new PublicationIntegrityReads();
+
     private OperationHeartbeat? StartHeartbeat(string label)
         => Logger is null ? null : OperationHeartbeat.Start(Logger, label);
 
@@ -69,7 +71,7 @@ public sealed partial class DotNetNuGetClient
         try
         {
             pushContext = PreparePushExecutionContext(request);
-            using var pins = pushContext.Value.OriginalPackage is null ? null : new PublicationIntegrityReads();
+            using var pins = pushContext.Value.OriginalPackage is null ? null : CreateStagingReads();
             if (pins != null && pushContext.Value.OriginalPackage is string original)
             {
                 var staged = pushContext.Value.PackagePath;

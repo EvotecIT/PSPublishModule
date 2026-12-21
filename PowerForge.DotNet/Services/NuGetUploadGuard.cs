@@ -25,13 +25,22 @@ internal sealed class NuGetUploadGuard(Action<string[]> validate) : IDisposable
 
     internal Task ValidateAsync() => ValidateAsync(Array.Empty<string>());
 
-    internal Task ValidateAsync(string[] paths)
+    internal Task ValidateAsync(string[] paths, bool followUp = false)
     {
         var request = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Post(() =>
         {
             try { Validate(paths); }
-            catch (Exception error) { request.SetException(error); return; }
+            catch (Exception error)
+            {
+                // The owner rethrows the original refusal after draining. Let a worker
+                // with a registry response finish recording it before that happens.
+                request.SetException(followUp && error is not OperationCanceledException
+                    && error is not DotNetRepositoryReleaseService.AdmissionStoppedException
+                    ? new DotNetRepositoryReleaseService.AdmissionStoppedException(error)
+                    : error);
+                return;
+            }
             request.SetResult(true);
         });
         return request.Task;
