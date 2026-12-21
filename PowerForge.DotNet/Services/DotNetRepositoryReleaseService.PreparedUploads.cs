@@ -15,10 +15,10 @@ public sealed partial class DotNetRepositoryReleaseService
         return configured ?? 4;
     }
 
-    private static bool CanScheduleUploads(IReadOnlyList<DotNetRepositoryProjectResult> projects, int limit, bool local)
+    private static bool CanScheduleUploads(IReadOnlyList<DotNetRepositoryProjectResult> projects, bool local)
         => !local && projects.Count > 0 &&
            projects.All(p => p.Packages.Count == 1 || p.ToolPackageRuntimeIdentifiers.Count > 0) &&
-           ((limit > 1 && projects.Count > 1) || projects.Any(p => p.ToolPackageRuntimeIdentifiers.Count > 0));
+           (projects.Count > 1 || projects.Any(p => p.ToolPackageRuntimeIdentifiers.Count > 0));
 
     private static IEnumerable<DotNetRepositoryProjectResult> ExpandToolUploads(DotNetRepositoryProjectResult project)
     {
@@ -60,7 +60,8 @@ public sealed partial class DotNetRepositoryReleaseService
         if (limit is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(limit));
         cancellationToken.ThrowIfCancellationRequested();
         var local = IsLocalPublishSource(source);
-        // A named feed can be redirected by changes to NuGet.Config between pushes.
+        // Serializing a mutable named feed must not disable the dependency graph.
+        // Eligibility depends on the artifacts, independently of the upload limit.
         if (!Uri.TryCreate(source, UriKind.Absolute, out var endpoint) ||
             (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Scheme != Uri.UriSchemeHttp))
             limit = 1;
@@ -68,7 +69,7 @@ public sealed partial class DotNetRepositoryReleaseService
         var packages = GetPackagesForPublish(projects, separate);
         var selected = projects.Where(p => p.Packages.Count > 0).ToArray();
         // Keep local feeds and non-tool multi-artifact projects on their ordered path.
-        if (!CanScheduleUploads(selected, limit, local))
+        if (!CanScheduleUploads(selected, local))
         {
             // Keep symbol companions separate on local feeds. Normalize runtime order
             // even when a caller supplied the tool parent first.

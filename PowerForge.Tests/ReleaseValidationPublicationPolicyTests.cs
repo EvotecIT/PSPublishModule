@@ -490,8 +490,30 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
 
     [Theory]
     [InlineData("release-feed", 4)]
+    [InlineData("release-feed", 1)]
     [InlineData("https://feed.invalid/v3/index.json", 1)]
-    public void OrderedPublicationRetainsCompletedPushWhenLaterValidationThrows(string source, int limit)
+    public void SerializedRemoteFeedStillBlocksConsumersWhenDependencyFails(string source, int limit)
+    {
+        var dependency = Project("Library");
+        var consumer = Project("Consumer", ["Library"]);
+        var attempted = new List<string>();
+        var publisher = new DotNetRepositoryReleaseService(new NullLogger());
+        var result = publisher.PublishPrepared([consumer, dependency], _root, "fixture", source,
+            true, false, false, limit, null, null, push: request =>
+            {
+                attempted.Add(request.PackagePath);
+                return new() { Outcome = DotNetRepositoryReleaseService.PackagePushOutcome.Failed };
+            });
+        Assert.False(result.Success);
+        Assert.Equal(dependency.Packages.Single(), Assert.Single(attempted));
+        Assert.Contains(consumer.Packages.Single(), result.FailedItems);
+    }
+
+    [Theory]
+    [InlineData("release-feed", 4)]
+    [InlineData("https://feed.invalid/v3/index.json", 1)]
+    [InlineData("https://feed.invalid/v3/index.json", 1, true)]
+    public void OrderedPublicationRetainsCompletedPushWhenLaterValidationThrows(string source, int limit, bool local = false)
     {
         var first = Project("A");
         var second = Project("B");
@@ -499,7 +521,7 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
         var attempts = 0;
         var publisher = new DotNetRepositoryReleaseService(new NullLogger());
         var error = Assert.Throws<InvalidOperationException>(() => publisher.PublishPrepared(
-            [first, second], _root, "fixture", source, true, true, false, limit,
+            [first, second], _root, "fixture", local ? _feed : source, true, true, false, limit,
             () => { if (++attempts == 2) throw new InvalidOperationException("guard refused"); },
             null, push: _ => new() { Outcome = DotNetRepositoryReleaseService.PackagePushOutcome.Published },
             recordOutcome: outcome => published.AddRange(outcome.PublishedItems)));

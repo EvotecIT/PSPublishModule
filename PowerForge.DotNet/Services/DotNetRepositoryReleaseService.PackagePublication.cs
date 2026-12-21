@@ -199,7 +199,7 @@ public sealed partial class DotNetRepositoryReleaseService
 
         var limit = ResolvePublishParallelism(spec.PublishParallelism);
         // Keep the existing per-artifact result handling for split symbol outcomes.
-        if (!spec.WhatIf && CanScheduleUploads(projects, limit, IsLocalPublishSource(source)) &&
+        if (!spec.WhatIf && CanScheduleUploads(projects, IsLocalPublishSource(source)) &&
             (!spec.IncludeSymbols || projects.All(project => project.SymbolPackages.Count == 0)))
         {
             // Use the scheduler's buffered logger and cancellation-aware transport unless
