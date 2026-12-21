@@ -3,6 +3,7 @@ using static PowerForge.PowerForgeReleaseService;
 
 namespace PowerForge.Tests;
 
+/// <summary>Verifies guarded digest reuse, mutation detection and handle cleanup across publication attempts.</summary>
 public sealed class PublicationIntegrityReadsTests : IDisposable
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("PowerForge.Integrity.");
