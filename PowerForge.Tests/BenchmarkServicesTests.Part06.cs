@@ -214,6 +214,22 @@ public sealed partial class BenchmarkServicesTests
     }
 
     [Fact]
+    public void HostRuntime_AncestorFolderNamedLikeTheTarget_StillMapsTheAssemblyFolder()
+    {
+        var root = CreateTempRoot();
+        var current = Path.Combine(root, "net472", "bin", "net8.0", "Caller.dll");
+        var desktop = Path.Combine(root, "net472", "bin", "net472", "Caller.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(current)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(desktop)!);
+        File.WriteAllText(current, string.Empty);
+        File.WriteAllText(desktop, string.Empty);
+
+        var resolved = PowerShellBenchmarkHostRuntime.ResolveAssemblyForHost(current, "powershell");
+
+        Assert.Equal(desktop, resolved);
+    }
+
+    [Fact]
     public void HostRuntime_MapsPackagedDefaultAssembliesToCoreStandardAssemblies()
     {
         var root = CreateTempRoot();

@@ -360,7 +360,7 @@ public sealed partial class InvokeModuleBuildCommand : PSCmdlet
 
     /// <summary>Target frameworks to publish (e.g., net472, net10.0).</summary>
     [Parameter(ParameterSetName = ParameterSetModern)]
-    public string[] DotNetFramework { get; set; } = { "net472", "net10.0" };
+    public string[] DotNetFramework { get; set; } = ModuleTargetFrameworks.CreateDefault();
 
     /// <summary>Skips installing the module after build.</summary>
     [Parameter(ParameterSetName = ParameterSetModern)]

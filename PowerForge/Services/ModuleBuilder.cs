@@ -177,7 +177,7 @@ public sealed partial class ModuleBuilder
 
         if (hasCsproj)
         {
-            var frameworks = opts.Frameworks.Count > 0 ? opts.Frameworks : new[] { "net472", "net10.0" };
+            var frameworks = ModuleTargetFrameworks.ForPublish(opts.Frameworks);
             var payloads = ModuleBinaryPayloadLayout.ResolveBuildPayloads(frameworks);
             var readyToRun = ValidateReadyToRun(opts.ReadyToRun, payloads);
 

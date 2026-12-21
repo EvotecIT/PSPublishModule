@@ -191,7 +191,7 @@ public sealed class ModuleBuildPipeline
             return new ModuleBuildResult(staging, compiledManifest, compiledExports, Array.Empty<ModuleOwnerNote>());
         }
 
-        var tfms = ResolveEffectiveFrameworks(spec.Frameworks);
+        var tfms = ModuleTargetFrameworks.ForPublish(spec.Frameworks);
         var assemblyTypeAcceleratorMode = AssemblyTypeAcceleratorOptions.ResolveMode(
             spec.AssemblyTypeAcceleratorMode,
             spec.AssemblyTypeAccelerators,
@@ -278,7 +278,7 @@ public sealed class ModuleBuildPipeline
                 sharedAssemblies: spec.SharedAssemblies,
                 preloadSharedAssemblies: spec.PreloadSharedAssemblies,
                 minimumCorePowerShellVersion: spec.MinimumCorePowerShellVersion,
-                targetFrameworks: ResolveVersionCheckFrameworks(spec),
+                targetFrameworks: ModuleTargetFrameworks.ForVersionCheck(spec),
                 forceBootstrapperWrite: forceBootstrapperWrite,
                 log: message => _logger.Info(message)))
             {
@@ -606,20 +606,5 @@ public sealed class ModuleBuildPipeline
             // approximate "normalization failed" signal rather than an exact count of failed files.
             return (0, 1);
         }
-    }
-
-    /// <summary>Returns the frameworks a module build publishes: the configured list, or net472 and net10.0 when none is set.</summary>
-    internal static string[] ResolveEffectiveFrameworks(string[]? frameworks)
-        => frameworks is { Length: > 0 } ? frameworks : new[] { "net472", "net10.0" };
-
-    /// <summary>
-    /// Returns the frameworks the PowerShell 7 version check is derived from. A build that reuses an existing binary
-    /// payload publishes nothing, so only frameworks configured explicitly count; the publish defaults don't apply.
-    /// </summary>
-    internal static string[] ResolveVersionCheckFrameworks(ModuleBuildSpec? spec)
-    {
-        if (spec is null)
-            return ResolveEffectiveFrameworks(null);
-        return spec.SkipDotNetBuild ? spec.Frameworks : ResolveEffectiveFrameworks(spec.Frameworks);
     }
 }

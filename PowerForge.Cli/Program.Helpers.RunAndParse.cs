@@ -101,7 +101,7 @@ internal static partial class Program
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(version))
             return null;
 
-        var tfms = frameworks.Count > 0 ? frameworks.ToArray() : new[] { "net472", "net10.0" };
+        var tfms = ModuleTargetFrameworks.ForPublish(frameworks);
         return (name!, source!, staging, csproj, version!, configuration, tfms, author, companyName, description, tags.ToArray(), iconUri, projectUri);
     }
 

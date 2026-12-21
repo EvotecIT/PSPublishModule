@@ -144,6 +144,10 @@ internal static class PowerShellBenchmarkHostRuntime
 
     private static IEnumerable<string> ReplaceSegments(string path, string oldSegment, string newSegment)
     {
+        // Replacing a segment with itself only returns the original path, which would hide a real mapping
+        // when an ancestor folder happens to carry the target framework's name.
+        if (string.Equals(oldSegment, newSegment, StringComparison.OrdinalIgnoreCase))
+            yield break;
         var parts = path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var changed = false;
         for (var i = 0; i < parts.Length; i++)

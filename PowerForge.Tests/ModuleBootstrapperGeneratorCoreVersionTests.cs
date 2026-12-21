@@ -126,27 +126,69 @@ public sealed class ModuleBootstrapperGeneratorCoreVersionTests
     }
 
     [Fact]
-    public void ResolveEffectiveFrameworks_NoFrameworksConfigured_BuildsNet472AndNet10ForPowerShell76()
+    public void ForPublish_NoFrameworksConfigured_BuildsNet472AndNet10ForPowerShell76()
     {
-        string[] frameworks = ModuleBuildPipeline.ResolveEffectiveFrameworks(Array.Empty<string>());
+        string[] frameworks = ModuleTargetFrameworks.ForPublish(Array.Empty<string>());
 
         Assert.Equal(new[] { "net472", "net10.0" }, frameworks);
         Assert.Equal(new Version(7, 6), ModuleBootstrapperGenerator.ResolveMinimumCorePowerShellVersion(frameworks, null));
     }
 
-    [Fact]
-    public void ResolveVersionCheckFrameworks_ReusedPayloadWithoutFrameworks_DerivesNoMinimum()
+    [Theory]
+    [InlineData(true, "Demo.csproj")]
+    [InlineData(false, "")]
+    public void ForVersionCheck_BuildKeepsItsPayloadWithoutFrameworks_DerivesNoMinimum(bool skipDotNetBuild, string csprojPath)
     {
-        var spec = new ModuleBuildSpec { Name = "DemoModule", SourcePath = ".", Version = "1.0.0", SkipDotNetBuild = true };
+        var spec = new ModuleBuildSpec { Name = "DemoModule", SourcePath = ".", Version = "1.0.0", SkipDotNetBuild = skipDotNetBuild, CsprojPath = csprojPath };
 
-        string[] frameworks = ModuleBuildPipeline.ResolveVersionCheckFrameworks(spec);
+        string[] frameworks = ModuleTargetFrameworks.ForVersionCheck(spec);
 
         Assert.Empty(frameworks);
         Assert.Null(ModuleBootstrapperGenerator.ResolveMinimumCorePowerShellVersion(frameworks, null));
     }
 
     [Fact]
-    public void BinaryProfile_NoFrameworksGiven_BuildsNet10AndNet472()
+    public void ForVersionCheck_BuildPublishesWithoutFrameworks_FollowsTheDefaults()
+    {
+        var spec = new ModuleBuildSpec { Name = "DemoModule", SourcePath = ".", Version = "1.0.0", CsprojPath = "Demo.csproj" };
+
+        Assert.Equal(new[] { "net472", "net10.0" }, ModuleTargetFrameworks.ForVersionCheck(spec));
+    }
+
+    [Fact]
+    public void Generate_ScriptOnlyModuleWithInvalidMinimum_FailsTheBuild()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-bootstrapper-core-version-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "Public"));
+        File.WriteAllText(Path.Combine(root, "Public", "Get-Demo.ps1"), "function Get-Demo { 'demo' }");
+        try
+        {
+            var exception = Assert.Throws<InvalidOperationException>(() => ModuleBootstrapperGenerator.Generate(
+                root,
+                "DemoModule",
+                new ExportSet(new[] { "Get-Demo" }, Array.Empty<string>(), Array.Empty<string>()),
+                null,
+                handleRuntimes: false,
+                minimumCorePowerShellVersion: "latest"));
+
+            Assert.Contains("'latest'", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void BuildDevelopmentFrameworkCandidates_NoFrameworksDeclared_StillProbesNet8Builds()
+    {
+        string[] core = ModulePipelineRunner.BuildDevelopmentFrameworkCandidates(null, core: true);
+
+        Assert.Equal(new[] { "net10.0", "net8.0", "netstandard2.0", "net472" }, core);
+    }
+
+    [Fact]
+    public void BinaryProfile_NoFrameworksGiven_BuildsNet472AndNet10()
     {
         var profile = new ModuleBuildProfileFactory().Create(new ModuleBuildProfileRequest
         {
@@ -156,7 +198,7 @@ public sealed class ModuleBootstrapperGeneratorCoreVersionTests
         });
 
         var libraries = Assert.Single(profile.OfType<ConfigurationBuildLibrariesSegment>());
-        Assert.Equal(new[] { "net10.0", "net472" }, libraries.BuildLibraries.Framework);
+        Assert.Equal(new[] { "net472", "net10.0" }, libraries.BuildLibraries.Framework);
     }
 
     [Theory]

@@ -311,7 +311,7 @@ public sealed partial class ModulePipelineRunner
                 sharedAssemblies: plan?.BuildSpec.SharedAssemblies,
                 preloadSharedAssemblies: plan?.BuildSpec.PreloadSharedAssemblies,
                 minimumCorePowerShellVersion: plan?.BuildSpec.MinimumCorePowerShellVersion,
-                targetFrameworks: ModuleBuildPipeline.ResolveVersionCheckFrameworks(plan?.BuildSpec),
+                targetFrameworks: ModuleTargetFrameworks.ForVersionCheck(plan?.BuildSpec),
                 log: message => _logger.Info(message));
         }
         catch (Exception ex)
@@ -427,7 +427,7 @@ public sealed partial class ModulePipelineRunner
                 sharedAssemblies: plan.BuildSpec.SharedAssemblies,
                 preloadSharedAssemblies: plan.BuildSpec.PreloadSharedAssemblies,
                 minimumCorePowerShellVersion: plan.BuildSpec.MinimumCorePowerShellVersion,
-                targetFrameworks: ModuleBuildPipeline.ResolveVersionCheckFrameworks(plan.BuildSpec),
+                targetFrameworks: ModuleTargetFrameworks.ForVersionCheck(plan.BuildSpec),
                 log: message => _logger.Info(message));
 
             sourceBinaryPayloadCleanup?.Complete(_logger);
@@ -649,7 +649,7 @@ public sealed partial class ModulePipelineRunner
                 sharedAssemblies: plan.BuildSpec.SharedAssemblies,
                 preloadSharedAssemblies: plan.BuildSpec.PreloadSharedAssemblies,
                 minimumCorePowerShellVersion: plan.BuildSpec.MinimumCorePowerShellVersion,
-                targetFrameworks: ModuleBuildPipeline.ResolveVersionCheckFrameworks(plan.BuildSpec),
+                targetFrameworks: ModuleTargetFrameworks.ForVersionCheck(plan.BuildSpec),
                 forceBootstrapperWrite: true,
                 log: message => _logger.Info(message));
 
@@ -770,7 +770,7 @@ public sealed partial class ModulePipelineRunner
         return prefix + "_" + suffix;
     }
 
-    private static string[] BuildDevelopmentFrameworkCandidates(string[]? frameworks, bool core)
+    internal static string[] BuildDevelopmentFrameworkCandidates(string[]? frameworks, bool core)
     {
         var declared = (frameworks ?? Array.Empty<string>())
             .Where(static framework => !string.IsNullOrWhiteSpace(framework))
@@ -779,7 +779,8 @@ public sealed partial class ModulePipelineRunner
             .ToArray();
 
         if (declared.Length == 0)
-            declared = new[] { "net10.0", "net472", "netstandard2.0" };
+            // Probe the default targets first, then net8.0 and netstandard2.0 builds that a project may still produce.
+            declared = ModuleTargetFrameworks.CreateDefault().Concat(new[] { "net8.0", "netstandard2.0" }).ToArray();
 
         static bool IsDesktopFramework(string framework)
             => framework.StartsWith("net4", StringComparison.OrdinalIgnoreCase);

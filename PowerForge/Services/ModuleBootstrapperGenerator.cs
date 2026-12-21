@@ -72,7 +72,10 @@ internal static partial class ModuleBootstrapperGenerator
             WritePowerShellFile(librariesPath, BuildLibrariesScript(moduleName, payloadPlan));
         }
 
-        // Only a module that ships binaries gets the check. Merged script-only modules replace this bootstrapper.
+        // Only a module that ships binaries gets the check. Merged script-only modules replace this bootstrapper,
+        // but an invalid configured minimum still fails the build.
+        if (!hasLib)
+            ResolveMinimumCorePowerShellVersion(null, minimumCorePowerShellVersion);
         var coreVersionCheckBlock = hasLib
             ? BuildCoreVersionCheckBlock(
                 moduleName,
