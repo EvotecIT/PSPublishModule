@@ -15,6 +15,9 @@ public sealed class DotNetRepositoryReleaseResult
     /// <summary>Whether this result describes a preview rather than executed operations.</summary>
     public bool IsPlan { get; set; }
 
+    /// <summary>Timings for scheduled NuGet publication, when performed.</summary>
+    public NuGetPublicationMetrics? NuGetPublication { get; internal set; }
+
     /// <summary>
     /// Full Git commit captured before build and version updates, or null for non-Git input.
     /// Describes source context; it does not attest that the working tree was clean.

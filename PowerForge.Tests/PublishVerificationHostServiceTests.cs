@@ -122,7 +122,9 @@ public sealed class PublishVerificationHostServiceTests
             Assert.Equal(1, calls["www.powershellgallery.com"]);
 
             PublishedReleaseVerifier.WriteReport(path, saved);
-            await PublishedReleaseVerifier.VerifyAsync(PublishedReleaseVerifier.ReadReport(path), service,
+            var recovered = PublishedReleaseVerifier.ReadReport(path);
+            Assert.All(recovered.Checks, item => Assert.True(item.VerificationDuration > TimeSpan.Zero));
+            await PublishedReleaseVerifier.VerifyAsync(recovered, service,
                 TimeSpan.FromSeconds(5), TimeSpan.Zero, CancellationToken.None);
             Assert.Equal(6, calls.Values.Sum());
         }
@@ -195,6 +197,7 @@ public sealed class PublishVerificationHostServiceTests
         await PublishedReleaseVerifier.VerifyAsync(report, service, TimeSpan.FromMilliseconds(250),
             TimeSpan.FromSeconds(30), CancellationToken.None);
         Assert.Equal(expected, check.Result?.Status);
+        Assert.True(check.VerificationDuration > TimeSpan.Zero);
         Assert.Contains($"HTTP {(int)response}", check.Result!.Summary);
     }
 

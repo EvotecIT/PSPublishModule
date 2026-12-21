@@ -89,6 +89,26 @@ Published NuGet payload read-back allows thirty minutes per package for registry
 indexing. Progress includes elapsed time and the last HTTP status. Cancellation
 and an exhausted indexing budget retain the release failure state.
 
+### Measure NuGet uploads
+
+Remote package publication defaults to four slots. Set `PublishParallelism` to
+a value from 1 to 32 to change the limit. The scheduler starts larger eligible
+packages first and refills a slot as soon as a package finishes. A dependent
+waits for all selected prerequisites, including runtime packages for a tool.
+Local feeds and mutable credential contexts can require serial execution.
+
+A closed group of ready uploads can share one release validation. Each file
+is checked against the bytes used to plan dependencies. A separate symbol
+send or retry needs fresh approval. When fail-fast stops admission, active
+uploads drain and completed outcomes remain available for recovery.
+
+Inspect `NuGetPublication` on the project release result. `PeakUploads` counts
+overlapping transport calls, including CLI startup. A server may receive fewer
+simultaneous requests. `IdleReadySlots` sums slot time while work was ready.
+Package timings separate dependency, queue, admission and transport time.
+These intervals can overlap. Registry verification is reported separately
+when enabled. Use the same package set and feed to compare runs.
+
 ### Run a guarded release with the installed command
 
 The installed `Invoke-PowerForgeRelease` cmdlet can plan, prepare, and publish

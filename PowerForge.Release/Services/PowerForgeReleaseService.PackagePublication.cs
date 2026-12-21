@@ -10,14 +10,17 @@ internal sealed partial class PowerForgeReleaseService
         try
         {
             using var reads = new PublicationIntegrityReads();
+            var metrics = new NuGetPublicationMetrics();
             var publication = _executePackages(new ProjectBuildHostRequest {
                 ConfigPath = configPath,
                 PublicationCheckpoint = result.Packages ?? throw new InvalidOperationException("Package build checkpoint is missing."),
                 PublicationAssets = result.ReleaseAssetEntries,
+                ShareReleaseValidation = true,
+                ReleaseValidationMetrics = metrics,
                 RemotePublishAttempted = () =>
                 {
-                    ValidatePostBuildSourceState(request);
-                    ValidateReleaseValidationIntegrity(result, request.CancellationToken, reads);
+                    metrics.Measure(() => ValidatePostBuildSourceState(request), source: true);
+                    metrics.Measure(() => ValidateReleaseValidationIntegrity(result, request.CancellationToken, reads), source: false);
                 },
                 CancellationToken = request.CancellationToken
             }, spec.Packages!, configPath);

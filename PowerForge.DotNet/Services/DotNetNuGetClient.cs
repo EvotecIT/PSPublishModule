@@ -47,7 +47,11 @@ public sealed partial class DotNetNuGetClient
     /// <param name="request">Push request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Structured push result.</returns>
-    public async Task<DotNetNuGetPushResult> PushPackageAsync(DotNetNuGetPushRequest request, CancellationToken cancellationToken = default)
+    public Task<DotNetNuGetPushResult> PushPackageAsync(DotNetNuGetPushRequest request, CancellationToken cancellationToken = default)
+        => PushPackageCoreAsync(request, cancellationToken, null);
+
+    private async Task<DotNetNuGetPushResult> PushPackageCoreAsync(
+        DotNetNuGetPushRequest request, CancellationToken cancellationToken, Action? checkStaging)
     {
         if (request is null)
             throw new ArgumentNullException(nameof(request));
@@ -65,6 +69,22 @@ public sealed partial class DotNetNuGetClient
         try
         {
             pushContext = PreparePushExecutionContext(request);
+            using var pins = pushContext.Value.OriginalPackage is null ? null : new PublicationIntegrityReads();
+            if (pins != null && pushContext.Value.OriginalPackage is string original)
+            {
+                var staged = pushContext.Value.PackagePath;
+                var read = pins.BeginPass(cancellationToken);
+                var primary = read(original);
+                var symbols = read(Path.ChangeExtension(original, ".snupkg")!);
+                // Recheck the transport paths after admission, including a separate
+                // symbol send following a duplicate. Hold both files until it ends.
+                checkStaging = () =>
+                {
+                    var verify = pins.BeginPass(cancellationToken);
+                    if (verify(staged) != primary || verify(Path.ChangeExtension(staged, ".snupkg")!) != symbols)
+                        throw new InvalidOperationException("Staged NuGet package or symbols changed before upload.");
+                };
+            }
             var pushTimeout = ResolvePushTimeout(request.Timeout, _defaultTimeout, PushPayloadBytes(pushContext.Value.PackagePath, request.SuppressCompanionSymbols));
             File.WriteAllText(
                 responseFilePath,
@@ -77,12 +97,16 @@ public sealed partial class DotNetNuGetClient
             ProcessRunResult processResult;
             using (StartHeartbeat($"dotnet nuget push {Path.GetFileName(pushContext.Value.PackagePath)}"))
             {
-                ProcessRunRequest CreateCommand() => new ProcessRunRequest(
-                    _dotNetExecutable,
-                    pushContext.Value.WorkingDirectory,
-                    [$"@{responseFilePath}"],
-                    pushTimeout + TimeSpan.FromMinutes(1),
-                    environmentVariables: new Dictionary<string, string?> { ["DOTNET_CLI_UI_LANGUAGE"] = "en-US" });
+                ProcessRunRequest CreateCommand()
+                {
+                    checkStaging?.Invoke();
+                    return new ProcessRunRequest(
+                        _dotNetExecutable,
+                        pushContext.Value.WorkingDirectory,
+                        [$"@{responseFilePath}"],
+                        pushTimeout + TimeSpan.FromMinutes(1),
+                        environmentVariables: new Dictionary<string, string?> { ["DOTNET_CLI_UI_LANGUAGE"] = "en-US" });
+                }
                 processResult = await RunPushAsync(CreateCommand, pushContext.Value, request.SuppressCompanionSymbols,
                     cancellationToken).ConfigureAwait(false);
             }
@@ -98,9 +122,9 @@ public sealed partial class DotNetNuGetClient
             {
                 // Strict push stops at an existing primary package. Continue the requested companion
                 // separately, retaining the complete primary response and the companion's final error.
-                var companion = await PushPackageAsync(new DotNetNuGetPushRequest(
+                var companion = await PushPackageCoreAsync(new DotNetNuGetPushRequest(
                     symbolsPath, request.ApiKey, pushContext.Value.Source, request.SkipDuplicate,
-                    pushContext.Value.WorkingDirectory, request.Timeout, suppressCompanionSymbols: false), cancellationToken).ConfigureAwait(false);
+                    pushContext.Value.WorkingDirectory, request.Timeout, suppressCompanionSymbols: false), cancellationToken, checkStaging).ConfigureAwait(false);
                 return new DotNetNuGetPushResult(
                     companion.ExitCode,
                     string.Join(Environment.NewLine, processResult.StdOut, processResult.StdErr, companion.StdOut),
@@ -359,7 +383,7 @@ public sealed partial class DotNetNuGetClient
             var stagedSymbolPackagePath = Path.Combine(stagingDirectory, Path.GetFileName(symbolPackagePath));
             File.Copy(packagePath, stagedPackagePath);
             File.Copy(symbolPackagePath, stagedSymbolPackagePath);
-            return new PushExecutionContext(stagedPackagePath, source, stagingDirectory, stagingDirectory);
+            return new PushExecutionContext(stagedPackagePath, source, stagingDirectory, stagingDirectory, packagePath);
         }
         catch
         {
@@ -481,17 +505,20 @@ public sealed partial class DotNetNuGetClient
             string packagePath,
             string source,
             string workingDirectory,
-            string? stagingDirectory)
+            string? stagingDirectory,
+            string? originalPackage = null)
         {
             PackagePath = packagePath;
             Source = source;
             WorkingDirectory = workingDirectory;
             StagingDirectory = stagingDirectory;
+            OriginalPackage = originalPackage;
         }
 
         public string PackagePath { get; }
         public string Source { get; }
         public string WorkingDirectory { get; }
         public string? StagingDirectory { get; }
+        public string? OriginalPackage { get; }
     }
 }

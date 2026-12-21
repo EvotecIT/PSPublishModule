@@ -5,17 +5,25 @@ namespace PowerForge;
 
 public sealed partial class DotNetNuGetClient
 {
+    internal NuGetUploadTiming? UploadTiming { get; set; }
     internal Func<Task>? BeforeFirstPushAsync { get; set; }
     internal Func<Task>? BeforeRetryAsync { get; set; }
 
     private async Task<ProcessRunResult> RunPushAsync(Func<ProcessRunRequest> createCommand, PushExecutionContext context,
         bool suppressSymbols, CancellationToken cancellationToken)
     {
+        Task<ProcessRunResult> Send(bool retry = false)
+        {
+            var command = createCommand();
+            Task<ProcessRunResult> Run() => _processRunner.RunAsync(command, cancellationToken);
+            return UploadTiming is { } timing ? timing.Transport(Run, retry) : Run();
+        }
+
         async Task<ProcessRunResult> FirstPush()
         {
             if (BeforeFirstPushAsync is { } admit) await admit().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            return await _processRunner.RunAsync(createCommand(), cancellationToken).ConfigureAwait(false);
+            return await Send().ConfigureAwait(false);
         }
         var path = context.PackagePath;
         // A combined push can fail after the primary was accepted. Never replay that pair.
@@ -40,7 +48,7 @@ public sealed partial class DotNetNuGetClient
         var unchanged = File.Exists(path) && fingerprint.SequenceEqual(Fingerprint(path)) &&
             (suppressSymbols || !File.Exists(Path.ChangeExtension(path, ".snupkg")));
         wait.Stop();
-        var final = unchanged ? await _processRunner.RunAsync(createCommand(), cancellationToken).ConfigureAwait(false) : result;
+        var final = unchanged ? await Send(retry: true).ConfigureAwait(false) : result;
         var elapsed = result.Duration + wait.Elapsed + (unchanged ? final.Duration : TimeSpan.Zero);
         return new ProcessRunResult(final.ExitCode, final.StdOut, final.StdErr, final.Executable,
             elapsed, final.TimedOut, final.StandardOutputLimitExceeded, final.StandardErrorLimitExceeded, final.StartFailed);

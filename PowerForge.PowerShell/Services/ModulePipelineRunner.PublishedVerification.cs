@@ -215,6 +215,14 @@ public sealed partial class ModulePipelineRunner
                 ? TimeSpan.FromSeconds(seconds)
                 : PublishedReleaseVerifier.DefaultTimeout;
             PublishedReleaseVerifier.VerifyAsync(report, timeout).GetAwaiter().GetResult();
+            var checks = report.Checks.Where(check => check.Target.TargetKind == "NuGet").ToArray();
+            foreach (var build in result.ProjectBuildResults)
+            {
+                if (build.Result.Release is not { NuGetPublication: { } metrics } packages) continue;
+                var names = new HashSet<string>(GetPublishedNuGetPackages(packages).Select(path => Path.GetFileName(path)!), StringComparer.OrdinalIgnoreCase);
+                metrics.RegistryVerification = checks.Where(c => names.Contains(c.Target.TargetName))
+                    .Select(c => c.VerificationDuration).Max();
+            }
             PublishedReleaseVerifier.WriteReport(path, report);
             foreach (var group in report.Checks.GroupBy(static check => check.Target.TargetKind))
             {

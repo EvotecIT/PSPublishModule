@@ -563,18 +563,45 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
         var dependency = Project("A");
         var app = Project("Consumer", ["A"]);
         var release = Release(dependency, app, Project("B"), Project("C"), Project("D"), Project("Z"));
-        var result = Owner((path, _, _, _, _, _) => new()
+        using (var zip = ZipFile.Open(dependency.Packages.Single(), ZipArchiveMode.Update))
+            zip.CreateEntry("lib/priority.bin");
+        using var ready = new CountdownEvent(4);
+        using var failed = new ManualResetEventSlim();
+        var result = Owner((path, _, _, _, _, _) =>
         {
-            Outcome = path == dependency.Packages[0]
-                ? DotNetRepositoryReleaseService.PackagePushOutcome.Failed
-                : DotNetRepositoryReleaseService.PackagePushOutcome.Published,
-            Message = "fixture"
-        }).PublishExistingPackages(spec, release);
+            if (failFast)
+            {
+                ready.Signal();
+                Assert.True(ready.Wait(TimeSpan.FromSeconds(15)));
+                if (path != dependency.Packages[0])
+                    Assert.True(failed.Wait(TimeSpan.FromSeconds(15)));
+            }
+            return new()
+            {
+                Outcome = path == dependency.Packages[0]
+                    ? DotNetRepositoryReleaseService.PackagePushOutcome.Failed
+                    : DotNetRepositoryReleaseService.PackagePushOutcome.Published,
+                Message = "fixture"
+            };
+        }).PublishExistingPackages(spec, release, new FailureSignal(failed));
         Assert.False(result.Success);
         Assert.Equal(failFast ? 3 : 4, result.PublishedItems.Count);
         Assert.Equal(failFast ? 1 : 2, result.FailedItems.Count);
         Assert.DoesNotContain(app.Packages[0], result.PublishedItems);
         if (!failFast) Assert.Contains(app.Packages[0], result.FailedItems);
+    }
+
+    private sealed class FailureSignal(ManualResetEventSlim failed) : IProjectBuildProgressReporterV2
+    {
+        public void ItemUpdated(ProjectBuildProgressItem item, ProjectBuildProgressItemState state, string? detail = null)
+        {
+            if (state == ProjectBuildProgressItemState.Failed) failed.Set();
+        }
+        public void ItemsPlanned(ProjectBuildProgressPhase phase, IReadOnlyList<ProjectBuildProgressItem> items) { }
+        public void PhaseStarted(ProjectBuildProgressPhase phase, int totalItems, string? detail = null) { }
+        public void PhaseUpdated(ProjectBuildProgressPhase phase, int completedItems, int totalItems, string? detail = null) { }
+        public void PhaseCompleted(ProjectBuildProgressPhase phase, string? detail = null) { }
+        public void PhaseFailed(ProjectBuildProgressPhase phase, string? detail = null) { }
     }
 
     private ProjectBuildPublishHostConfiguration Configuration() => new() {

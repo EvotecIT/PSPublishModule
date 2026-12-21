@@ -7,6 +7,9 @@ public sealed class ProjectBuildHostRequest
 {
     internal IProjectBuildProgressReporter? Progress { get; set; }
     internal Action? RemotePublishAttempted { get; set; }
+    // Only the release owner may opt a whole-inventory check into joint launch admission.
+    internal bool ShareReleaseValidation { get; set; }
+    internal NuGetPublicationMetrics? ReleaseValidationMetrics { get; set; }
     internal Action<DotNetRepositoryReleaseSpec>? BuildSpecPrepared { get; set; }
     internal bool CoordinatedReleaseCheckpointActive { get; set; }
     internal string? ReleaseVersionFloor { get; set; }
