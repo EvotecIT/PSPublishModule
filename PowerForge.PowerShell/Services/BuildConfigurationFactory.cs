@@ -247,6 +247,7 @@ internal sealed class BuildConfigurationFactory
         if (request.NETAssemblyLoadContextSpecified) { EnsureBuildLibraries(); buildLibraries!.UseAssemblyLoadContext = request.NETAssemblyLoadContext; }
         if (request.NETSharedAssembliesSpecified) { EnsureBuildLibraries(); buildLibraries!.SharedAssemblies = request.NETSharedAssemblies ?? Array.Empty<string>(); }
         if (request.NETPreloadSharedAssembliesSpecified) { EnsureBuildLibraries(); buildLibraries!.PreloadSharedAssemblies = request.NETPreloadSharedAssemblies ?? Array.Empty<string>(); }
+        if (request.NETMinimumCorePowerShellVersionSpecified) { EnsureBuildLibraries(); buildLibraries!.MinimumCorePowerShellVersion = request.NETMinimumCorePowerShellVersion; }
         if (request.NETDevelopmentBinariesSpecified)
         {
             EnsureBuildLibraries();

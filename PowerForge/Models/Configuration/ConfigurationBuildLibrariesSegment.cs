@@ -82,6 +82,12 @@ public sealed class BuildLibrariesConfiguration
     /// <summary>Subset of shared names to preload before the binary data host. Other shared assemblies remain lazy.</summary>
     public string[]? PreloadSharedAssemblies { get; set; }
 
+    /// <summary>
+    /// Lowest PowerShell 7 release the module supports, such as "7.4". Empty derives it from the lowest .NET Core target
+    /// framework (net8.0 is 7.4, net10.0 is 7.6); the generated bootstrapper stops with a clear message on older releases.
+    /// </summary>
+    public string? MinimumCorePowerShellVersion { get; set; }
+
     /// <summary>Legacy alias for <see cref="UseAssemblyLoadContext"/>.</summary>
     public bool? NETAssemblyLoadContext { get; set; }
 

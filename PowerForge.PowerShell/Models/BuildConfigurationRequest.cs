@@ -124,6 +124,8 @@ internal sealed class BuildConfigurationRequest
     public string[]? NETSharedAssemblies { get; set; }
     public bool NETPreloadSharedAssembliesSpecified { get; set; }
     public string[]? NETPreloadSharedAssemblies { get; set; }
+    public bool NETMinimumCorePowerShellVersionSpecified { get; set; }
+    public string? NETMinimumCorePowerShellVersion { get; set; }
     public bool NETDevelopmentBinariesSpecified { get; set; }
     public bool NETDevelopmentBinaries { get; set; }
     public bool NETDevelopmentBinariesModeSpecified { get; set; }

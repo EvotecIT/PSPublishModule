@@ -2,6 +2,7 @@
 
 ## Unreleased
 ### What's Changed
+- Stop a binary module on a PowerShell 7 release older than the .NET it was built for, before any assembly loads. The generated `.psm1` reads the minimum from the lowest .NET Core target framework (net8.0 needs 7.4, net10.0 needs 7.6) and fails with a message such as "MyModule needs PowerShell 7.6 or later on PowerShell 7; this is 7.4.6. Windows PowerShell 5.1 is also supported." A module with a netstandard payload, or only Windows PowerShell targets, gets no check, and Windows PowerShell 5.1 behaves as before. Set `New-ConfigurationBuild -MinimumCorePowerShellVersion` (or `MinimumCorePowerShellVersion` in JSON) to choose another minimum.
 - Reuse verified Windows binary signatures across project outputs and within module builds.
   Set `SigningCheckpointDirectory` to keep .NET assembly results across interrupted builds.
   Project JSON and the project and package build commands also accept `SignParallelism`

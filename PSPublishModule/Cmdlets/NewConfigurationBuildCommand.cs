@@ -337,6 +337,11 @@ public sealed class NewConfigurationBuildCommand : PSCmdlet
     [Alias("PreloadSharedAssemblies")]
     public string[] NETPreloadSharedAssemblies { get; set; } = Array.Empty<string>();
 
+    /// <summary>Lowest PowerShell 7 release the module supports, such as 7.4. By default it follows the lowest .NET Core target framework (net8.0 is 7.4, net10.0 is 7.6), and the module stops with a clear message on older PowerShell 7 releases.</summary>
+    [Parameter]
+    [Alias("MinimumCorePowerShellVersion")]
+    public string? NETMinimumCorePowerShellVersion { get; set; }
+
     /// <summary>Generate checked-in source bootstrapper logic for local development binary outputs.</summary>
     [Parameter]
     public SwitchParameter NETDevelopmentBinaries { get; set; }
@@ -581,6 +586,8 @@ public sealed class NewConfigurationBuildCommand : PSCmdlet
             NETSharedAssemblies = NETSharedAssemblies,
             NETPreloadSharedAssembliesSpecified = bound.ContainsKey(nameof(NETPreloadSharedAssemblies)),
             NETPreloadSharedAssemblies = NETPreloadSharedAssemblies,
+            NETMinimumCorePowerShellVersionSpecified = bound.ContainsKey(nameof(NETMinimumCorePowerShellVersion)),
+            NETMinimumCorePowerShellVersion = NETMinimumCorePowerShellVersion,
             NETDevelopmentBinariesSpecified = bound.ContainsKey(nameof(NETDevelopmentBinaries)),
             NETDevelopmentBinaries = NETDevelopmentBinaries.IsPresent,
             NETDevelopmentBinariesModeSpecified = bound.ContainsKey(nameof(NETDevelopmentBinariesMode)),

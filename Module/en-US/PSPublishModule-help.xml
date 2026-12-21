@@ -38676,6 +38676,18 @@ should resolve dependencies from a named private feed or alternate gallery.</mam
           </dev:type>
           <dev:defaultValue>None</dev:defaultValue>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="MinimumCorePowerShellVersion">
+          <maml:name>NETMinimumCorePowerShellVersion</maml:name>
+          <maml:description>
+            <maml:para>Lowest PowerShell 7 release the module supports, such as 7.4. By default it follows the lowest .NET Core target framework (net8.0 is 7.4, net10.0 is 7.6), and the module stops with a clear message on older PowerShell 7 releases.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
         <command:parameter required="false" variableLength="true" globbing="false" pipelineInput="False" position="named" aliases="PreloadSharedAssemblies">
           <maml:name>NETPreloadSharedAssemblies</maml:name>
           <maml:description>
@@ -39867,6 +39879,18 @@ should resolve dependencies from a named private feed or alternate gallery.</mam
         <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="MinimumCorePowerShellVersion">
+        <maml:name>NETMinimumCorePowerShellVersion</maml:name>
+        <maml:description>
+          <maml:para>Lowest PowerShell 7 release the module supports, such as 7.4. By default it follows the lowest .NET Core target framework (net8.0 is 7.4, net10.0 is 7.6), and the module stops with a clear message on older PowerShell 7 releases.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
           <maml:uri />
         </dev:type>
         <dev:defaultValue>None</dev:defaultValue>

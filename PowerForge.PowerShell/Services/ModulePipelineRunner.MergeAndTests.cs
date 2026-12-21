@@ -310,6 +310,7 @@ public sealed partial class ModulePipelineRunner
                 conditionalFunctionDependencies: conditionalExportDependencies,
                 sharedAssemblies: plan?.BuildSpec.SharedAssemblies,
                 preloadSharedAssemblies: plan?.BuildSpec.PreloadSharedAssemblies,
+                minimumCorePowerShellVersion: plan?.BuildSpec.MinimumCorePowerShellVersion,
                 targetFrameworks: plan?.BuildSpec.Frameworks,
                 log: message => _logger.Info(message));
         }
@@ -425,6 +426,7 @@ public sealed partial class ModulePipelineRunner
                 developmentBinaries: developmentOptions,
                 sharedAssemblies: plan.BuildSpec.SharedAssemblies,
                 preloadSharedAssemblies: plan.BuildSpec.PreloadSharedAssemblies,
+                minimumCorePowerShellVersion: plan.BuildSpec.MinimumCorePowerShellVersion,
                 targetFrameworks: plan.BuildSpec.Frameworks,
                 log: message => _logger.Info(message));
 
@@ -646,6 +648,7 @@ public sealed partial class ModulePipelineRunner
                 conditionalFunctionDependencies: conditionalExportDependencies,
                 sharedAssemblies: plan.BuildSpec.SharedAssemblies,
                 preloadSharedAssemblies: plan.BuildSpec.PreloadSharedAssemblies,
+                minimumCorePowerShellVersion: plan.BuildSpec.MinimumCorePowerShellVersion,
                 targetFrameworks: plan.BuildSpec.Frameworks,
                 forceBootstrapperWrite: true,
                 log: message => _logger.Info(message));

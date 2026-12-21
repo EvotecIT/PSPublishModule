@@ -277,6 +277,7 @@ public sealed class ModuleBuildPipeline
                 spec.IgnoreLibraryOnLoad,
                 sharedAssemblies: spec.SharedAssemblies,
                 preloadSharedAssemblies: spec.PreloadSharedAssemblies,
+                minimumCorePowerShellVersion: spec.MinimumCorePowerShellVersion,
                 targetFrameworks: spec.Frameworks,
                 forceBootstrapperWrite: forceBootstrapperWrite,
                 log: message => _logger.Info(message)))

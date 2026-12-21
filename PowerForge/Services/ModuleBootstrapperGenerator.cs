@@ -25,7 +25,8 @@ internal static partial class ModuleBootstrapperGenerator
         bool forceBootstrapperWrite = false,
         Action<string>? log = null,
         IReadOnlyList<string>? sharedAssemblies = null,
-        IReadOnlyList<string>? preloadSharedAssemblies = null)
+        IReadOnlyList<string>? preloadSharedAssemblies = null,
+        string? minimumCorePowerShellVersion = null)
     {
         if (string.IsNullOrWhiteSpace(moduleRoot)) throw new ArgumentException("Module root is required.", nameof(moduleRoot));
         if (string.IsNullOrWhiteSpace(moduleName)) throw new ArgumentException("Module name is required.", nameof(moduleName));
@@ -71,6 +72,12 @@ internal static partial class ModuleBootstrapperGenerator
             WritePowerShellFile(librariesPath, BuildLibrariesScript(moduleName, payloadPlan));
         }
 
+        // Only a module that ships binaries derives a minimum; a configured minimum applies to any bootstrapper.
+        var coreVersionCheckBlock = BuildCoreVersionCheckBlock(
+            moduleName,
+            ResolveMinimumCorePowerShellVersion(hasLib ? targetFrameworks : null, minimumCorePowerShellVersion),
+            SupportsWindowsPowerShell(targetFrameworks));
+
         var psm1Path = Path.Combine(root, $"{moduleName}.psm1");
         var psm1Content = BuildBootstrapperPsm1(
             moduleName,
@@ -88,7 +95,8 @@ internal static partial class ModuleBootstrapperGenerator
             developmentBinaries: developmentBinaries,
             moduleRoot: root,
             sharedAssemblies: sharedAssemblies,
-            preloadSharedAssemblies: preloadSharedAssemblies);
+            preloadSharedAssemblies: preloadSharedAssemblies,
+            coreVersionCheckBlock: coreVersionCheckBlock);
         WritePowerShellFile(psm1Path, psm1Content);
         return true;
     }
@@ -272,7 +280,8 @@ internal static partial class ModuleBootstrapperGenerator
         ModuleDevelopmentBinaryBootstrapperOptions? developmentBinaries = null,
         string? moduleRoot = null,
         IReadOnlyList<string>? sharedAssemblies = null,
-        IReadOnlyList<string>? preloadSharedAssemblies = null)
+        IReadOnlyList<string>? preloadSharedAssemblies = null,
+        string coreVersionCheckBlock = "")
     {
         var includeBinaryLoader = payloadPlan is not null;
         var binaryLoaderBlock = payloadPlan is null
@@ -335,6 +344,7 @@ internal static partial class ModuleBootstrapperGenerator
         {
             ["ModuleName"] = moduleName,
             ["ScriptPreambleBlock"] = string.Empty,
+            ["CoreVersionCheckBlock"] = coreVersionCheckBlock,
             ["ModuleRootCaptureBlock"] = includeBinaryLoader
                 ? "$PowerForgeModuleRoot = $PSScriptRoot" + Environment.NewLine +
                   "$PowerForgeModulePath = $PSCommandPath"

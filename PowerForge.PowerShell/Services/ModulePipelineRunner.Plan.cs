@@ -326,6 +326,7 @@ public sealed partial class ModulePipelineRunner
             DesktopDependencyAssetFrameworks = desktopDependencyAssetFrameworks,
             SharedAssemblies = inputs.SharedAssembliesFromSegments ?? spec.Build.SharedAssemblies,
             PreloadSharedAssemblies = inputs.PreloadSharedAssembliesFromSegments ?? spec.Build.PreloadSharedAssemblies,
+            MinimumCorePowerShellVersion = inputs.MinimumCorePowerShellVersionFromSegments ?? spec.Build.MinimumCorePowerShellVersion,
             UseAssemblyLoadContext = effectiveUseAssemblyLoadContext,
             DevelopmentBinariesMode = developmentBinariesMode,
             DevelopmentBinariesPath = developmentBinariesPath,
