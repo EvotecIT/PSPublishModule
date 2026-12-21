@@ -135,11 +135,25 @@ public sealed partial class DotNetNuGetClientTests
             pushedSource = responseFileLines[6];
             Assert.True(File.Exists(stagedPackagePath));
             Assert.True(File.Exists(Path.ChangeExtension(stagedPackagePath, ".snupkg")));
+            foreach (var staged in new[] { stagedPackagePath, Path.ChangeExtension(stagedPackagePath, ".snupkg")! })
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    if (readOnly) continue;
+                    var denied = Assert.Throws<IOException>(() => File.WriteAllText(staged, "changed"));
+                    Assert.Equal(32, denied.HResult & 0xffff);
+                }
+                else
+                {
+                    Assert.Equal(UnixFileMode.UserRead, File.GetUnixFileMode(staged));
+                    Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserExecute, File.GetUnixFileMode(Path.GetDirectoryName(staged)!));
+                }
+            }
             return new ProcessRunResult(exitCode, "ok", string.Empty, request.FileName, TimeSpan.Zero, timedOut: false);
         });
         var client = new DotNetNuGetClient(
             processRunner,
-            runtimeDirectoryRoot: Path.Combine(root.FullName, "runtime"));
+            runtimeDirectoryRoot: Path.Combine(root.FullName, "runtime")) { CreateStagingReads = () => new PublicationIntegrityReads(0) };
 
         try
         {

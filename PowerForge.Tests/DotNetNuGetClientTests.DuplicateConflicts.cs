@@ -80,6 +80,8 @@ public sealed partial class DotNetNuGetClientTests
                     {
                         var staging = Assert.Single(work.GetDirectories(".powerforge-nuget-push-*"));
                         var target = Path.Combine(staging.FullName, "Sample.1.0.0" + extension);
+                        // Simulate tampering by the file owner before admission completes.
+                        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                         try { File.WriteAllText(target, "changed"); }
                         catch (IOException ex) when (tamperAt == 2 && reads.HeldCount == 4 && (ex.HResult & 0xffff) == 32)
                         {
@@ -90,9 +92,21 @@ public sealed partial class DotNetNuGetClientTests
                     return Task.CompletedTask;
                 }
             };
-            var error = await Record.ExceptionAsync(() => client.PushPackageAsync(
-                new DotNetNuGetPushRequest(package, "fixture", "https://example.test", true, work.FullName)));
+            DotNetNuGetPushResult? response = null;
+            var error = await Record.ExceptionAsync(async () =>
+            {
+                response = await client.PushPackageAsync(
+                    new DotNetNuGetPushRequest(package, "fixture", "https://example.test", true, work.FullName));
+            });
             if (denied != null) Assert.Same(denied, error);
+            else if (tamperAt == 2)
+            {
+                Assert.Null(error);
+                Assert.NotNull(response);
+                Assert.False(response.Succeeded);
+                Assert.Contains("409", response.StdOut);
+                Assert.Equal("Staged NuGet package or symbols changed before upload.", response.StdErr);
+            }
             else Assert.Equal("Staged NuGet package or symbols changed before upload.",
                 Assert.IsType<InvalidOperationException>(error).Message);
             Assert.Equal(tamperAt, approvals);

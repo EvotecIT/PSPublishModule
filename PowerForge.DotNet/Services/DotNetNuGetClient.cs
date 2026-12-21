@@ -53,7 +53,7 @@ public sealed partial class DotNetNuGetClient
         => PushPackageCoreAsync(request, cancellationToken, null);
 
     private async Task<DotNetNuGetPushResult> PushPackageCoreAsync(
-        DotNetNuGetPushRequest request, CancellationToken cancellationToken, Action? checkStaging)
+        DotNetNuGetPushRequest request, CancellationToken cancellationToken, StagedPair? staging)
     {
         if (request is null)
             throw new ArgumentNullException(nameof(request));
@@ -80,12 +80,12 @@ public sealed partial class DotNetNuGetClient
                 var symbols = read(Path.ChangeExtension(original, ".snupkg")!);
                 // Recheck the transport paths after admission, including a separate
                 // symbol send following a duplicate. Hold both files until it ends.
-                checkStaging = () =>
+                staging = new StagedPair(staged, () =>
                 {
                     var verify = pins.BeginPass(cancellationToken);
                     if (verify(staged) != primary || verify(Path.ChangeExtension(staged, ".snupkg")!) != symbols)
                         throw new InvalidOperationException("Staged NuGet package or symbols changed before upload.");
-                };
+                });
             }
             var pushTimeout = ResolvePushTimeout(request.Timeout, _defaultTimeout, PushPayloadBytes(pushContext.Value.PackagePath, request.SuppressCompanionSymbols));
             File.WriteAllText(
@@ -101,7 +101,6 @@ public sealed partial class DotNetNuGetClient
             {
                 ProcessRunRequest CreateCommand()
                 {
-                    checkStaging?.Invoke();
                     return new ProcessRunRequest(
                         _dotNetExecutable,
                         pushContext.Value.WorkingDirectory,
@@ -110,7 +109,7 @@ public sealed partial class DotNetNuGetClient
                         environmentVariables: new Dictionary<string, string?> { ["DOTNET_CLI_UI_LANGUAGE"] = "en-US" });
                 }
                 processResult = await RunPushAsync(CreateCommand, pushContext.Value, request.SuppressCompanionSymbols,
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken, staging).ConfigureAwait(false);
             }
 
             var transcript = string.Join(Environment.NewLine, processResult.StdOut, processResult.StdErr);
@@ -130,7 +129,7 @@ public sealed partial class DotNetNuGetClient
                     companion = await PushPackageCoreAsync(new DotNetNuGetPushRequest(
                         symbolsPath, request.ApiKey, pushContext.Value.Source, request.SkipDuplicate,
                         pushContext.Value.WorkingDirectory, request.Timeout, suppressCompanionSymbols: false),
-                        cancellationToken, checkStaging).ConfigureAwait(false);
+                        cancellationToken, staging).ConfigureAwait(false);
                 }
                 catch (DotNetRepositoryReleaseService.AdmissionStoppedException)
                 {
@@ -394,11 +393,12 @@ public sealed partial class DotNetNuGetClient
             $".powerforge-nuget-push-{Guid.NewGuid():N}");
         try
         {
-            Directory.CreateDirectory(stagingDirectory);
+            StagedPair.CreateDirectory(stagingDirectory);
             var stagedPackagePath = Path.Combine(stagingDirectory, Path.GetFileName(packagePath));
             var stagedSymbolPackagePath = Path.Combine(stagingDirectory, Path.GetFileName(symbolPackagePath));
             File.Copy(packagePath, stagedPackagePath);
             File.Copy(symbolPackagePath, stagedSymbolPackagePath);
+            StagedPair.Seal(stagingDirectory, stagedPackagePath, stagedSymbolPackagePath);
             return new PushExecutionContext(stagedPackagePath, source, stagingDirectory, stagingDirectory, packagePath);
         }
         catch
@@ -460,9 +460,14 @@ public sealed partial class DotNetNuGetClient
         {
             if (Directory.Exists(path))
             {
-                // This directory contains only this push's copies; snapshots can be read-only.
-                foreach (var file in new DirectoryInfo(path).EnumerateFiles())
-                    if (file.IsReadOnly) file.IsReadOnly = false;
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return;
+                StagedPair.AllowCleanup(path);
+                if (RuntimePlatform.IsWindows)
+                {
+                    // This directory contains only this push's copies; snapshots can be read-only.
+                    foreach (var file in new DirectoryInfo(path).EnumerateFiles())
+                        if ((file.Attributes & FileAttributes.ReparsePoint) == 0 && file.IsReadOnly) file.IsReadOnly = false;
+                }
                 Directory.Delete(path, recursive: true);
             }
         }

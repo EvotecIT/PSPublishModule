@@ -10,13 +10,36 @@ public sealed partial class DotNetNuGetClient
     internal Func<Task>? BeforeRetryAsync { get; set; }
 
     private async Task<ProcessRunResult> RunPushAsync(Func<ProcessRunRequest> createCommand, PushExecutionContext context,
-        bool suppressSymbols, CancellationToken cancellationToken)
+        bool suppressSymbols, CancellationToken cancellationToken, StagedPair? staging)
     {
-        Task<ProcessRunResult> Send(bool retry = false)
+        async Task<ProcessRunResult> Send(bool retry = false)
         {
+            // Even when digest reuse is disabled, deny Windows writes and deletes
+            // from before verification until the child process exits.
+            FileStream? first = null, second = null;
+            try
+            {
+                if (staging != null && RuntimePlatform.IsWindows)
+                {
+                    first = File.OpenRead(staging.Package);
+                    second = File.OpenRead(staging.Symbols);
+                }
+                staging?.Verify();
+            }
+            catch (Exception error)
+            {
+                second?.Dispose();
+                first?.Dispose();
+                if (!context.PackagePath.EndsWith(".snupkg", StringComparison.OrdinalIgnoreCase)
+                    || error is not (InvalidOperationException or IOException or UnauthorizedAccessException)) throw;
+                // Return the refused companion alongside the known primary duplicate.
+                return new ProcessRunResult(1, "", error.Message, _dotNetExecutable, TimeSpan.Zero, false);
+            }
+            using var primary = first;
+            using var symbols = second;
             var command = createCommand();
             Task<ProcessRunResult> Run() => _processRunner.RunAsync(command, cancellationToken);
-            return UploadTiming is { } timing ? timing.Transport(Run, retry) : Run();
+            return await (UploadTiming is { } timing ? timing.Transport(Run, retry) : Run()).ConfigureAwait(false);
         }
 
         async Task<ProcessRunResult> FirstPush()
