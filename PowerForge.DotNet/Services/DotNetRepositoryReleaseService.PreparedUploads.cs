@@ -154,13 +154,17 @@ public sealed partial class DotNetRepositoryReleaseService
                         if (outcomes[i] is { } completed)
                             recordOutcome(wave[i].Packages[0], completed);
                 foreach (var log in logs) ReplayBufferedLogs(log);
+                for (var i = 0; i < wave.Length; i++)
+                {
+                    if (outcomes[i] is not { } outcome) continue;
+                    UpdateArtifactProgress(detailedProgress, items[wave[i].Packages[0]],
+                        outcome.Success ? ProjectBuildProgressItemState.Completed : ProjectBuildProgressItemState.Failed,
+                        outcome.ErrorMessage ?? (outcome.SkippedDuplicateItems.Count > 0 ? "already existed" : "published"));
+                }
             }
             for (var i = 0; i < wave.Length; i++)
             {
                 var outcome = outcomes[i];
-                UpdateArtifactProgress(detailedProgress, items[wave[i].Packages[0]],
-                    outcome.Success ? ProjectBuildProgressItemState.Completed : ProjectBuildProgressItemState.Failed,
-                    outcome.ErrorMessage ?? (outcome.SkippedDuplicateItems.Count > 0 ? "already existed" : "published"));
                 remaining.Remove(wave[i]);
                 done.Add(GetEffectivePackageId(wave[i]), outcome.Success);
                 result.Success &= outcome.Success;

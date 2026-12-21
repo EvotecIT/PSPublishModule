@@ -481,7 +481,9 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
             if (path == release.Projects[1].Packages.Single()) throw new IOException("transport interrupted");
             return new() { Outcome = DotNetRepositoryReleaseService.PackagePushOutcome.Published };
         });
-        var error = Assert.Throws<AggregateException>(() => publisher.PublishExistingPackages(spec, release));
+        var progress = new NuGetPackagePublishServiceTests.RecordingProjectBuildProgress();
+        var error = Assert.Throws<AggregateException>(() => publisher.PublishExistingPackages(spec, release, progress));
+        Assert.Single(progress.Updates, update => update.State == ProjectBuildProgressItemState.Completed);
         Assert.IsType<IOException>(Assert.Single(error.Flatten().InnerExceptions));
         Assert.Equal(release.Projects[0].Packages.Single(), Assert.Single(release.PublishedPackages));
     }

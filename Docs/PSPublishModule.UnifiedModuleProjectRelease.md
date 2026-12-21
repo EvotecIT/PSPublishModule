@@ -837,7 +837,9 @@ and preserve the checkpoint. Controlled provenance rebuilding uses the normal re
 
 ### Gallery retries and release logs
 
-PowerForge retries transient upload errors from `Publish-PSResource` and
+The public Gallery can return HTTP 413 intermittently. The managed publisher checks the exact version and package hash and retries once with the same bytes only after repeated 404 responses. Persistent rejection remains a failure.
+
+PowerForge retries transient upload errors (including HTTP 413) from `Publish-PSResource` and
 `Publish-Module` on the public PowerShell Gallery. It makes up to three attempts
 with 30-second and 90-second waits. PowerForge checks the exact version before
 uploading and before each retry. A

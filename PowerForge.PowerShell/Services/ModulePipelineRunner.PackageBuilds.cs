@@ -522,16 +522,21 @@ public sealed partial class ModulePipelineRunner
             includeSymbolPackages: publishSymbolsSeparately);
 
         _logger.Info($"Publishing {packages.Length} existing package(s) from earlier package build.");
+        var recorded = false;
+        void Record(NuGetPackagePublishResult outcome)
+        {
+            ApplyPublishedNuGetArtifactOutcomes(release, outcome, publishSymbolsSeparately, configuration.SkipDuplicate ?? true);
+            recorded = true;
+        }
+
         var publish = new DotNetRepositoryReleaseService(_logger).PublishPrepared(
             release.Projects, configDirectory, apiKey!, source, configuration.SkipDuplicate ?? true,
             configuration.PublishFailFast ?? true, configuration.IncludeSymbols ?? false,
-            DotNetRepositoryReleaseService.ResolvePublishParallelism(configuration.PublishParallelism), remotePublishAttempted, progress);
+            DotNetRepositoryReleaseService.ResolvePublishParallelism(configuration.PublishParallelism), remotePublishAttempted, progress,
+            recordOutcome: (_, outcome) => Record(outcome));
 
-        ApplyPublishedNuGetArtifactOutcomes(
-            release,
-            publish,
-            publishSymbolsSeparately,
-            configuration.SkipDuplicate ?? true);
+        // The sequential fallback returns one aggregate instead of per-worker outcomes.
+        if (!recorded) Record(publish);
         if (!publish.Success)
         {
             release.Success = false;

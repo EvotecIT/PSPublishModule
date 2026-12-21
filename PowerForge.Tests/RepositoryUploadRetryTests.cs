@@ -189,6 +189,7 @@ public sealed class RepositoryUploadRetryTests
     [InlineData("Response status code does not indicate success: 500 (Internal Server Error).")]
     [InlineData("HTTP 408")]
     [InlineData("HTTP 429")]
+    [InlineData("Response status code does not indicate success: 413 (Request Entity Too Large).")]
     [InlineData("The underlying connection was closed")]
     [InlineData("The operation timed out")]
     public void Failure_ClassifiesTransientChildDiagnostics(string detail)

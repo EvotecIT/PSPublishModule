@@ -44,13 +44,14 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
     [InlineData(HttpStatusCode.Conflict, false, false)]
     [InlineData(HttpStatusCode.Created, true, false)]
     [InlineData(HttpStatusCode.Created, false, true)]
+    [InlineData(HttpStatusCode.Created, false, true, true)]
     public async Task Publish_retries_the_same_bytes_only_after_gallery_reports_the_exact_version_missing(
-        HttpStatusCode retryStatus, bool rateLimited, bool replaceOriginal)
+        HttpStatusCode retryStatus, bool rateLimited, bool replaceOriginal, bool sizeRejected = false)
     {
         using var temp = new TemporaryDirectory();
         var (path, bytes) = CreatePackage(temp);
         var missing = Respond(HttpStatusCode.NotFound);
-        var firstUpload = rateLimited ? Respond(HttpStatusCode.TooManyRequests) : ResetConnection;
+        var firstUpload = sizeRejected ? Respond(HttpStatusCode.RequestEntityTooLarge) : rateLimited ? Respond(HttpStatusCode.TooManyRequests) : ResetConnection;
         HttpResponseMessage FirstReadback()
         {
             if (replaceOriginal)

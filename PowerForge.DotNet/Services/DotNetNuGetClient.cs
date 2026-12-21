@@ -77,13 +77,12 @@ public sealed partial class DotNetNuGetClient
             ProcessRunResult processResult;
             using (StartHeartbeat($"dotnet nuget push {Path.GetFileName(pushContext.Value.PackagePath)}"))
             {
-                processResult = await _processRunner.RunAsync(
-                    new ProcessRunRequest(
-                        _dotNetExecutable,
-                        pushContext.Value.WorkingDirectory,
-                        [$"@{responseFilePath}"],
-                        // dotnet enforces the push timeout itself; the extra minute lets it report its own error.
-                        pushTimeout + TimeSpan.FromMinutes(1)),
+                var command = new ProcessRunRequest(
+                    _dotNetExecutable,
+                    pushContext.Value.WorkingDirectory,
+                    [$"@{responseFilePath}"],
+                    pushTimeout + TimeSpan.FromMinutes(1));
+                processResult = await RunPushAsync(command, pushContext.Value, request.SuppressCompanionSymbols,
                     cancellationToken).ConfigureAwait(false);
             }
 
