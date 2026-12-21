@@ -63,8 +63,12 @@ internal sealed partial class PowerForgeReleaseService
     }
 
     /// <summary>Captures exact file contents and directory inventories for immutable release inputs.</summary>
-    internal static Dictionary<string, string> CaptureValidationIntegrity(string[] roots, CancellationToken token)
+    internal static Dictionary<string, string> CaptureValidationIntegrity(string[] roots, CancellationToken token, PublicationIntegrityReads? reads = null)
     {
+        var read = reads?.BeginPass(token);
+        string Digest(string path) => read?.Invoke(path)
+            ?? DotNetPublishReleaseArtifactVerifier.ComputeSha256Async(path, token).GetAwaiter().GetResult();
+
         var hashes = new Dictionary<string, string>(PathComparer);
         foreach (var root in roots)
         {
@@ -76,7 +80,7 @@ internal sealed partial class PowerForgeReleaseService
                 hashes[root] = "directory";
                 foreach (var file in ReleaseValidationService.EnumerateValidationFiles(root, token))
                 {
-                    hashes[file] = DotNetPublishReleaseArtifactVerifier.ComputeSha256Async(file, token).GetAwaiter().GetResult();
+                    hashes[file] = Digest(file);
                 }
             }
             else
@@ -90,7 +94,7 @@ internal sealed partial class PowerForgeReleaseService
                 else
                 {
                     FileSystemPathSafety.RequireRegularFile(root);
-                    hashes[root] = DotNetPublishReleaseArtifactVerifier.ComputeSha256Async(root, token).GetAwaiter().GetResult();
+                    hashes[root] = Digest(root);
                 }
             }
         }
@@ -98,8 +102,8 @@ internal sealed partial class PowerForgeReleaseService
     }
 
     /// <summary>Rejects any changed, added, removed or substituted release input.</summary>
-    internal static void ValidateIntegrityUnchanged(string[] roots, Dictionary<string, string> expected, CancellationToken token)
-        => ValidateIntegrityHashes(expected, CaptureValidationIntegrity(roots, token));
+    internal static void ValidateIntegrityUnchanged(string[] roots, Dictionary<string, string> expected, CancellationToken token, PublicationIntegrityReads? reads = null)
+        => ValidateIntegrityHashes(expected, CaptureValidationIntegrity(roots, token, reads));
 
     private static void ValidateIntegrityHashes(
         Dictionary<string, string> expected,
@@ -126,13 +130,13 @@ internal sealed partial class PowerForgeReleaseService
 
     internal static void ValidateReleaseValidationIntegrity(
         PowerForgeReleaseResult result,
-        CancellationToken token)
+        CancellationToken token, PublicationIntegrityReads? reads = null)
     {
         var checkpoint = result.ReleaseValidationIntegrity;
         if (checkpoint is null)
             return;
 
-        ValidateIntegrityUnchanged(checkpoint.Paths, checkpoint.Hashes, token);
+        ValidateIntegrityUnchanged(checkpoint.Paths, checkpoint.Hashes, token, reads);
     }
 
     private static bool ValidateReleaseValidationIntegrityBeforePublication(

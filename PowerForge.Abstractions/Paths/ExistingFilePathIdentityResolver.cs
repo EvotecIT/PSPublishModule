@@ -289,6 +289,13 @@ internal static class ExistingFilePathIdentityResolver
     internal static string FormatWindowsFileIdentity(ulong volumeSerialNumber, ulong identifierPart0, ulong identifierPart1)
         => $"windows:{volumeSerialNumber:X16}:{identifierPart0:X16}{identifierPart1:X16}";
 
+    internal static bool IsNtfsVolume(SafeFileHandle handle)
+    {
+        var name = new StringBuilder(32);
+        return GetVolumeInformationByHandle(handle, null, 0, out _, out _, out _, name, (uint)name.Capacity)
+            && string.Equals(name.ToString(), "NTFS", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool CanUseLegacyWindowsFileIdentity(SafeFileHandle handle)
     {
         try

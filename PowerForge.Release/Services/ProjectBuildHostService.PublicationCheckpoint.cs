@@ -19,11 +19,12 @@ public sealed partial class ProjectBuildHostService
             request.RequireStagedPublicationAssets,
             includeReleaseZips: true);
         using var snapshot = ModulePackagePublicationSnapshot.Create(release, includeReleaseZips: true);
+        using var reads = new PublicationIntegrityReads();
         var publisher = new ProjectBuildPublishHostService(_logger, _publishGitHub);
         void BeforePublish()
         {
             request.CancellationToken.ThrowIfCancellationRequested();
-            snapshot.ValidateUnchanged();
+            snapshot.ValidateUnchanged(reads, request.CancellationToken);
             request.RemotePublishAttempted?.Invoke();
         }
         if (configuration.PublishNuget)
@@ -61,7 +62,7 @@ public sealed partial class ProjectBuildHostService
                 throw new InvalidOperationException(published.ErrorMessage ?? "Deferred project GitHub publication failed.");
         }
         request.CancellationToken.ThrowIfCancellationRequested();
-        snapshot.ValidateUnchanged();
+        snapshot.ValidateUnchanged(reads, request.CancellationToken);
         return checkpoint;
     }
 }

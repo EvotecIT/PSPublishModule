@@ -475,6 +475,12 @@ public sealed partial class DotNetPublishReleaseArtifactVerifier
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+        return await ComputeSha256Async(input, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async Task<string> ComputeSha256Async(Stream input, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         using var hash = SHA256.Create();
         using var sink = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write);
         await input.CopyToAsync(sink, 81920, cancellationToken).ConfigureAwait(false);

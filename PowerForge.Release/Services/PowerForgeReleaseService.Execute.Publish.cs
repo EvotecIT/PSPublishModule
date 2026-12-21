@@ -65,6 +65,7 @@ internal sealed partial class PowerForgeReleaseService
                 "Publishing validated module-owned NuGet packages");
             try
             {
+                using var reads = new PublicationIntegrityReads();
                 result.ModulePackagePublications = new ModulePackageReleaseCheckpointService(logger: _logger)
                     .Publish(
                         configPath,
@@ -77,7 +78,7 @@ internal sealed partial class PowerForgeReleaseService
                         remotePublishAttempted: () =>
                         {
                             ValidatePostBuildSourceState(request);
-                            ValidateReleaseValidationIntegrity(result, request.CancellationToken);
+                            ValidateReleaseValidationIntegrity(result, request.CancellationToken, reads);
                         },
                         progress: null,
                         cancellationToken: request.CancellationToken);

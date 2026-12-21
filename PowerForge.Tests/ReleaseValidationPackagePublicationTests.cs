@@ -43,6 +43,7 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
             return new ProcessRunResult(validationSucceeds ? 0 : 1, "observed", validationSucceeds ? "" : "probe failed",
                 request.FileName, TimeSpan.Zero, false);
         });
+        string? blockedWrite = null;
         PowerForgeReleaseValidationContext? validationContext = null;
         var service = new PowerForgeReleaseService(new NullLogger(),
             executePackages: (request, config, _) => {
@@ -75,7 +76,12 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
                 Assert.False(string.IsNullOrWhiteSpace(staged.StagedSha256));
                 if (mode == "delayed-mutation") {
                     request.RemotePublishAttempted?.Invoke();
-                    File.AppendAllText(staged.StagedPath!, "changed between package pushes");
+                    try { File.AppendAllText(staged.StagedPath!, "changed between package pushes"); }
+                    catch (IOException error) when (OperatingSystem.IsWindows() && error.HResult == unchecked((int)0x80070020))
+                    {
+                        blockedWrite = error.Message;
+                        throw;
+                    }
                     request.RemotePublishAttempted?.Invoke();
                 }
                 if (mode == "publish-failure") {
@@ -151,7 +157,10 @@ public sealed class ReleaseValidationPackagePublicationTests : IDisposable
         if (mode == "publish-failure") {
             Assert.Equal("Publication fixture failure", result.ErrorMessage);
         } else if (mode == "delayed-mutation") {
-            Assert.Contains("changed a release input", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+            if (blockedWrite is not null)
+                Assert.Equal(blockedWrite, result.ErrorMessage);
+            else
+                Assert.Contains("changed a release input", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
         } else if (!validationSucceeds) {
             Assert.Contains("failed", result.ErrorMessage!, StringComparison.OrdinalIgnoreCase);
             Assert.Same(checkpoint, result.Packages);

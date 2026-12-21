@@ -835,6 +835,15 @@ Payload-free, non-packable projects retain their identities through a read-only 
 Module preparation and destination checks run normally. Missing or corrupt payloads fail recovery
 and preserve the checkpoint. Controlled provenance rebuilding uses the normal release path.
 
+### Integrity checks during package publication
+
+PowerForge checks the release inventory and private package copies before guarded uploads and retries.
+On a fixed local NTFS volume it can reuse a SHA-256 digest while an open read handle blocks writes and
+deletion. Each pass checks the current file identity and change token. A changed identity stops publication.
+Other filesystems, redirected directories and files beyond the limit of 1,024 held handles per input set
+get a fresh hash. Handles close when publication ends, including on failure or cancellation.
+A resumed run validates the files again. Source and credential checks still run for each guarded attempt.
+
 ### Gallery retries and release logs
 
 The public Gallery can return HTTP 413 intermittently. The managed publisher checks the exact version and package hash and retries once with the same bytes only after repeated 404 responses. Persistent rejection remains a failure.

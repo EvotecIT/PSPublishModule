@@ -94,15 +94,20 @@ internal sealed class ModulePackagePublicationSnapshot : IDisposable
         }
     }
 
-    internal void ValidateUnchanged()
+    internal void ValidateUnchanged() => ValidateUnchanged(null, default);
+
+    internal void ValidateUnchanged(PublicationIntegrityReads? reads, CancellationToken token)
     {
         if (_disposed)
             throw new ObjectDisposedException(nameof(ModulePackagePublicationSnapshot));
 
+        token.ThrowIfCancellationRequested();
+        var read = reads?.BeginPass(token);
         foreach (var entry in _sha256BySnapshot)
         {
+            token.ThrowIfCancellationRequested();
             if (!File.Exists(entry.Key) ||
-                !string.Equals(ComputeSha256(entry.Key), entry.Value, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(read?.Invoke(entry.Key) ?? ComputeSha256(entry.Key), entry.Value, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
                     $"The private package publication snapshot changed before publication completed: '{entry.Key}'.");
