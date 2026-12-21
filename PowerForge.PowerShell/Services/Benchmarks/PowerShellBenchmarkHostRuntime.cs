@@ -137,6 +137,9 @@ internal static class PowerShellBenchmarkHostRuntime
             yield return candidate;
         foreach (var candidate in ReplaceSegments(currentAssemblyPath, "net472", targetFramework))
             yield return candidate;
+        // Modules imported by the caller may still ship a net8.0 payload.
+        foreach (var candidate in ReplaceSegments(currentAssemblyPath, "net8.0", targetFramework))
+            yield return candidate;
     }
 
     private static IEnumerable<string> ReplaceSegments(string path, string oldSegment, string newSegment)

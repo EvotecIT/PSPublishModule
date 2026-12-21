@@ -311,7 +311,7 @@ public sealed partial class ModulePipelineRunner
                 sharedAssemblies: plan?.BuildSpec.SharedAssemblies,
                 preloadSharedAssemblies: plan?.BuildSpec.PreloadSharedAssemblies,
                 minimumCorePowerShellVersion: plan?.BuildSpec.MinimumCorePowerShellVersion,
-                targetFrameworks: ModuleBuildPipeline.ResolveEffectiveFrameworks(plan?.BuildSpec.Frameworks),
+                targetFrameworks: ModuleBuildPipeline.ResolveVersionCheckFrameworks(plan?.BuildSpec),
                 log: message => _logger.Info(message));
         }
         catch (Exception ex)
@@ -427,7 +427,7 @@ public sealed partial class ModulePipelineRunner
                 sharedAssemblies: plan.BuildSpec.SharedAssemblies,
                 preloadSharedAssemblies: plan.BuildSpec.PreloadSharedAssemblies,
                 minimumCorePowerShellVersion: plan.BuildSpec.MinimumCorePowerShellVersion,
-                targetFrameworks: ModuleBuildPipeline.ResolveEffectiveFrameworks(plan.BuildSpec.Frameworks),
+                targetFrameworks: ModuleBuildPipeline.ResolveVersionCheckFrameworks(plan.BuildSpec),
                 log: message => _logger.Info(message));
 
             sourceBinaryPayloadCleanup?.Complete(_logger);
@@ -649,7 +649,7 @@ public sealed partial class ModulePipelineRunner
                 sharedAssemblies: plan.BuildSpec.SharedAssemblies,
                 preloadSharedAssemblies: plan.BuildSpec.PreloadSharedAssemblies,
                 minimumCorePowerShellVersion: plan.BuildSpec.MinimumCorePowerShellVersion,
-                targetFrameworks: ModuleBuildPipeline.ResolveEffectiveFrameworks(plan.BuildSpec.Frameworks),
+                targetFrameworks: ModuleBuildPipeline.ResolveVersionCheckFrameworks(plan.BuildSpec),
                 forceBootstrapperWrite: true,
                 log: message => _logger.Info(message));
 

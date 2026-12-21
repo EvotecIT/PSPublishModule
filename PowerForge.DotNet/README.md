@@ -54,4 +54,4 @@ Other components that services often need:
 
 The log-on-as-a-service right is not granted. Grant it through Group Policy for accounts that need it.
 
-The package targets `net472`, `net8.0` and `net10.0`.
+The package targets `net472` and `net10.0`.

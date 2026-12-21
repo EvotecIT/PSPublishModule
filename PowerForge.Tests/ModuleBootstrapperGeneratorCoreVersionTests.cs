@@ -135,6 +135,17 @@ public sealed class ModuleBootstrapperGeneratorCoreVersionTests
     }
 
     [Fact]
+    public void ResolveVersionCheckFrameworks_ReusedPayloadWithoutFrameworks_DerivesNoMinimum()
+    {
+        var spec = new ModuleBuildSpec { Name = "DemoModule", SourcePath = ".", Version = "1.0.0", SkipDotNetBuild = true };
+
+        string[] frameworks = ModuleBuildPipeline.ResolveVersionCheckFrameworks(spec);
+
+        Assert.Empty(frameworks);
+        Assert.Null(ModuleBootstrapperGenerator.ResolveMinimumCorePowerShellVersion(frameworks, null));
+    }
+
+    [Fact]
     public void BinaryProfile_NoFrameworksGiven_BuildsNet10AndNet472()
     {
         var profile = new ModuleBuildProfileFactory().Create(new ModuleBuildProfileRequest

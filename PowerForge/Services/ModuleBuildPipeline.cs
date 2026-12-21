@@ -278,7 +278,7 @@ public sealed class ModuleBuildPipeline
                 sharedAssemblies: spec.SharedAssemblies,
                 preloadSharedAssemblies: spec.PreloadSharedAssemblies,
                 minimumCorePowerShellVersion: spec.MinimumCorePowerShellVersion,
-                targetFrameworks: tfms,
+                targetFrameworks: ResolveVersionCheckFrameworks(spec),
                 forceBootstrapperWrite: forceBootstrapperWrite,
                 log: message => _logger.Info(message)))
             {
@@ -611,4 +611,15 @@ public sealed class ModuleBuildPipeline
     /// <summary>Returns the frameworks a module build publishes: the configured list, or net472 and net10.0 when none is set.</summary>
     internal static string[] ResolveEffectiveFrameworks(string[]? frameworks)
         => frameworks is { Length: > 0 } ? frameworks : new[] { "net472", "net10.0" };
+
+    /// <summary>
+    /// Returns the frameworks the PowerShell 7 version check is derived from. A build that reuses an existing binary
+    /// payload publishes nothing, so only frameworks configured explicitly count; the publish defaults don't apply.
+    /// </summary>
+    internal static string[] ResolveVersionCheckFrameworks(ModuleBuildSpec? spec)
+    {
+        if (spec is null)
+            return ResolveEffectiveFrameworks(null);
+        return spec.SkipDotNetBuild ? spec.Frameworks : ResolveEffectiveFrameworks(spec.Frameworks);
+    }
 }

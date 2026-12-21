@@ -27851,12 +27851,14 @@ and parent directories for standard release config file names.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>ModuleFramework</maml:name>
           <maml:description>
-            <maml:para>Target framework used by the native module-release lane.</maml:para>
+            <maml:para>Target framework the module build uses instead of its configured framework list. Auto keeps the configured list.&#xD;
+The build itself always runs in PowerShell 7.6 or later (or Windows PowerShell for net472).</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
           <command:parameterValueGroup>
             <command:parameterValue required="false" variableLength="false">auto</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">net10.0</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">net8.0</command:parameterValue>
           </command:parameterValueGroup>
           <dev:type>
             <maml:name>String</maml:name>
@@ -29344,12 +29346,14 @@ this switch requires ConfirmAppleAction and is intended only for deliberate reco
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>ModuleFramework</maml:name>
           <maml:description>
-            <maml:para>Target framework used by the native module-release lane.</maml:para>
+            <maml:para>Target framework the module build uses instead of its configured framework list. Auto keeps the configured list.&#xD;
+The build itself always runs in PowerShell 7.6 or later (or Windows PowerShell for net472).</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
           <command:parameterValueGroup>
             <command:parameterValue required="false" variableLength="false">auto</command:parameterValue>
             <command:parameterValue required="false" variableLength="false">net10.0</command:parameterValue>
+            <command:parameterValue required="false" variableLength="false">net8.0</command:parameterValue>
           </command:parameterValueGroup>
           <dev:type>
             <maml:name>String</maml:name>
@@ -30728,12 +30732,14 @@ and parent directories for standard release config file names.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>ModuleFramework</maml:name>
         <maml:description>
-          <maml:para>Target framework used by the native module-release lane.</maml:para>
+          <maml:para>Target framework the module build uses instead of its configured framework list. Auto keeps the configured list.&#xD;
+The build itself always runs in PowerShell 7.6 or later (or Windows PowerShell for net472).</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
         <command:parameterValueGroup>
           <command:parameterValue required="false" variableLength="false">auto</command:parameterValue>
           <command:parameterValue required="false" variableLength="false">net10.0</command:parameterValue>
+          <command:parameterValue required="false" variableLength="false">net8.0</command:parameterValue>
         </command:parameterValueGroup>
         <dev:type>
           <maml:name>String</maml:name>
@@ -38676,7 +38682,7 @@ should resolve dependencies from a named private feed or alternate gallery.</mam
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="MinimumCorePowerShellVersion">
           <maml:name>NETMinimumCorePowerShellVersion</maml:name>
           <maml:description>
-            <maml:para>Lowest PowerShell 7 release the module supports, such as 7.6. By default it follows the lowest .NET Core target framework (net8.0 is 7.4, net10.0 is 7.6), and the module stops with a clear message on older PowerShell 7 releases.</maml:para>
+            <maml:para>Lowest PowerShell 7 release a binary module supports, such as 7.6. By default it follows the lowest .NET Core target framework (net8.0 is 7.4, net10.0 is 7.6), and the module stops with a clear message on older PowerShell 7 releases. Script-only modules, and modules that ship a netstandard payload, get no derived check; a configured value still applies to a module with a netstandard payload.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
           <dev:type>
@@ -39883,7 +39889,7 @@ should resolve dependencies from a named private feed or alternate gallery.</mam
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="MinimumCorePowerShellVersion">
         <maml:name>NETMinimumCorePowerShellVersion</maml:name>
         <maml:description>
-          <maml:para>Lowest PowerShell 7 release the module supports, such as 7.6. By default it follows the lowest .NET Core target framework (net8.0 is 7.4, net10.0 is 7.6), and the module stops with a clear message on older PowerShell 7 releases.</maml:para>
+          <maml:para>Lowest PowerShell 7 release a binary module supports, such as 7.6. By default it follows the lowest .NET Core target framework (net8.0 is 7.4, net10.0 is 7.6), and the module stops with a clear message on older PowerShell 7 releases. Script-only modules, and modules that ship a netstandard payload, get no derived check; a configured value still applies to a module with a netstandard payload.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
         <dev:type>

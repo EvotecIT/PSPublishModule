@@ -1,6 +1,6 @@
 # PowerForge.Web.Protocols
 
-Read and write web interchange documents without loading a website generator or browser engine. The package supports .NET 8 and .NET Framework 4.7.2 and has no external runtime package dependencies. It uses the platform XML and JSON serializers; Framework uses its built-in `System.Web.Extensions` serializer.
+Read and write web interchange documents without loading a website generator or browser engine. The package supports .NET 10 and .NET Framework 4.7.2 and has no external runtime package dependencies. It uses the platform XML and JSON serializers; Framework uses its built-in `System.Web.Extensions` serializer.
 
 The library contains:
 

@@ -234,6 +234,10 @@ public sealed class ModuleBuildHostService
             : null;
     }
 
+    // PSPublishModule runs on .NET 10 in PowerShell 7, so a PowerShell 7 build host needs PowerShell 7.6 or later
+    // even when the module it builds targets an older .NET.
+    private const int MinimumModuleHostRuntimeMajor = 10;
+
     private static PowerShellHostRequirements ResolveHostRequirements(string? framework)
     {
         var defaultPreference = !RuntimePlatform.IsWindows;
@@ -243,14 +247,14 @@ public sealed class ModuleBuildHostService
 
         var targetFramework = framework!.Trim();
         if (string.Equals(targetFramework, "auto", StringComparison.OrdinalIgnoreCase))
-            return new PowerShellHostRequirements(preferPwsh: true, requiredRuntimeMajor: 8);
+            return new PowerShellHostRequirements(preferPwsh: true, requiredRuntimeMajor: MinimumModuleHostRuntimeMajor);
 
         if (targetFramework.StartsWith("netcoreapp", StringComparison.OrdinalIgnoreCase))
         {
             var coreVersionText = targetFramework.Substring("netcoreapp".Length);
             return Version.TryParse(coreVersionText, out var coreVersion)
-                ? new PowerShellHostRequirements(preferPwsh: true, requiredRuntimeMajor: coreVersion.Major)
-                : new PowerShellHostRequirements(preferPwsh: true, requiredRuntimeMajor: 0);
+                ? new PowerShellHostRequirements(preferPwsh: true, requiredRuntimeMajor: Math.Max(coreVersion.Major, MinimumModuleHostRuntimeMajor))
+                : new PowerShellHostRequirements(preferPwsh: true, requiredRuntimeMajor: MinimumModuleHostRuntimeMajor);
         }
 
         if (!targetFramework.StartsWith("net", StringComparison.OrdinalIgnoreCase))
@@ -269,7 +273,7 @@ public sealed class ModuleBuildHostService
             && Version.TryParse(versionText, out var version)
             && version.Major >= 5)
         {
-            return new PowerShellHostRequirements(preferPwsh: true, requiredRuntimeMajor: version.Major);
+            return new PowerShellHostRequirements(preferPwsh: true, requiredRuntimeMajor: Math.Max(version.Major, MinimumModuleHostRuntimeMajor));
         }
 
         return new PowerShellHostRequirements(defaultPreference, 0);

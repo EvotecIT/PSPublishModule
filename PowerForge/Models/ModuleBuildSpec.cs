@@ -185,6 +185,7 @@ public sealed class ModuleBuildSpec
     /// <summary>
     /// Lowest PowerShell 7 release the module supports, such as "7.6". Empty derives it from the lowest .NET Core target
     /// framework (net8.0 is 7.4, net10.0 is 7.6); the generated bootstrapper stops with a clear message on older releases.
+    /// Only binary modules get the check, and a module with a netstandard payload gets no derived one.
     /// </summary>
     public string? MinimumCorePowerShellVersion { get; set; }
 
