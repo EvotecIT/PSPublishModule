@@ -122,9 +122,23 @@ public sealed partial class DotNetNuGetClient
             {
                 // Strict push stops at an existing primary package. Continue the requested companion
                 // separately, retaining the complete primary response and the companion's final error.
-                var companion = await PushPackageCoreAsync(new DotNetNuGetPushRequest(
-                    symbolsPath, request.ApiKey, pushContext.Value.Source, request.SkipDuplicate,
-                    pushContext.Value.WorkingDirectory, request.Timeout, suppressCompanionSymbols: false), cancellationToken, checkStaging).ConfigureAwait(false);
+                DotNetNuGetPushResult companion;
+                try
+                {
+                    companion = await PushPackageCoreAsync(new DotNetNuGetPushRequest(
+                        symbolsPath, request.ApiKey, pushContext.Value.Source, request.SkipDuplicate,
+                        pushContext.Value.WorkingDirectory, request.Timeout, suppressCompanionSymbols: false),
+                        cancellationToken, checkStaging).ConfigureAwait(false);
+                }
+                catch (DotNetRepositoryReleaseService.AdmissionStoppedException)
+                {
+                    // The primary already exists. Preserve that response while the
+                    // incomplete pair remains a failure for dependency scheduling.
+                    var message = $"Stopped before sending {Path.GetFileName(symbolsPath)}.";
+                    return new DotNetNuGetPushResult(1,
+                        string.Join(Environment.NewLine, Path.GetFileName(pushContext.Value.PackagePath), transcript),
+                        message, processResult.Executable, processResult.Duration, false, message);
+                }
                 return new DotNetNuGetPushResult(
                     companion.ExitCode,
                     string.Join(Environment.NewLine, processResult.StdOut, processResult.StdErr, companion.StdOut),

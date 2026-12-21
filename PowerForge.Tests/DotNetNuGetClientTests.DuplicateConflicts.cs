@@ -92,6 +92,7 @@ public sealed partial class DotNetNuGetClientTests
     }
 
     [Theory]
+    [InlineData(-1, "", "stopped", false)]
     [InlineData(0, "Your package was pushed.", "", true)]
     [InlineData(1, "", "error: 409 (Package already exists and cannot be modified).", true)]
     [InlineData(1, "", "error: 409 (This package ID has been reserved).", false)]
@@ -120,12 +121,17 @@ public sealed partial class DotNetNuGetClientTests
             var timing = new NuGetUploadTiming(new NuGetPublicationMetrics(), "Sample", new FileInfo(package).Length);
             var result = await new DotNetNuGetClient(runner, runtimeDirectoryRoot: root.FullName)
             {
-                BeforeFirstPushAsync = () => { admissions++; return Task.CompletedTask; },
+                BeforeFirstPushAsync = () =>
+                {
+                    if (++admissions == 2 && symbolExitCode == -1)
+                        throw new DotNetRepositoryReleaseService.AdmissionStoppedException();
+                    return Task.CompletedTask;
+                },
                 UploadTiming = timing
             }.PushPackageAsync(new DotNetNuGetPushRequest(package, "test-key", "https://example.test", true));
-            Assert.Equal(new[] { package, symbols }, attempts);
+            Assert.Equal(symbolExitCode == -1 ? new[] { package } : new[] { package, symbols }, attempts);
             Assert.Equal(2, admissions);
-            Assert.Equal(2, timing.Attempts);
+            Assert.Equal(attempts.Count, timing.Attempts);
             Assert.Equal(0, timing.Retries);
             Assert.Equal(expectedSuccess, result.Succeeded);
             var aggregate = DotNetRepositoryReleaseService.ClassifyNuGetPushOutcome(result);

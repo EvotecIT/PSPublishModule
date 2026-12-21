@@ -27,7 +27,7 @@ public sealed partial class DotNetRepositoryReleaseService
         internal void Abort() => _ready.TrySetResult(false);
     }
 
-    private sealed class AdmissionStoppedException : Exception { }
+    internal sealed class AdmissionStoppedException : Exception { }
 
     private sealed class UploadNode
     {

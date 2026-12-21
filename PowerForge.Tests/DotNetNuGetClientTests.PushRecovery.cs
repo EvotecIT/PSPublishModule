@@ -78,6 +78,7 @@ public sealed partial class DotNetNuGetClientTests
     }
 
     [Theory]
+    [InlineData("stopped", 1, false)]
     [InlineData("transient", 2, true)]
     [InlineData("persistent", 2, false)]
     [InlineData("changed", 1, false)]
@@ -107,12 +108,19 @@ public sealed partial class DotNetNuGetClientTests
                     request.FileName, TimeSpan.FromSeconds(2), timedOut: scenario == "timeout");
             });
             var timing = new NuGetUploadTiming(new NuGetPublicationMetrics(), "Library", new FileInfo(package).Length);
-            var result = await new DotNetNuGetClient(runner, runtimeDirectoryRoot: root.FullName) { UploadTiming = timing }
+            var result = await new DotNetNuGetClient(runner, runtimeDirectoryRoot: root.FullName)
+                {
+                    UploadTiming = timing,
+                    BeforeRetryAsync = scenario == "stopped"
+                        ? () => throw new DotNetRepositoryReleaseService.AdmissionStoppedException()
+                        : null
+                }
                 .PushPackageAsync(new DotNetNuGetPushRequest(package, "test-key", source, true));
             Assert.Equal(attempts, calls);
             Assert.Equal(attempts, timing.Attempts);
             Assert.Equal(attempts - 1, timing.Retries);
-            if (scenario == "changed") Assert.True(result.Duration >= TimeSpan.FromSeconds(6));
+            if (scenario is "changed" or "stopped") Assert.True(result.Duration >= TimeSpan.FromSeconds(6));
+            if (scenario == "stopped") Assert.Contains("413", result.StdErr);
             if (attempts == 2) Assert.True(result.Duration >= TimeSpan.FromSeconds(8));
             Assert.Equal(success, result.Succeeded);
             Assert.Empty(root.GetFiles("*.rsp"));

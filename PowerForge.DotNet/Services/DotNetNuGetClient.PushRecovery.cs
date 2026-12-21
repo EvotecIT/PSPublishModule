@@ -43,9 +43,18 @@ public sealed partial class DotNetNuGetClient
         Logger?.Warn($"NuGet.org returned HTTP 413 for {Path.GetFileName(path)}. Checking the package before one retry in 5 seconds.");
         var wait = System.Diagnostics.Stopwatch.StartNew();
         await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
-        if (BeforeRetryAsync is { } validate) await validate().ConfigureAwait(false);
+        var stopped = false;
+        try
+        {
+            if (BeforeRetryAsync is { } validate) await validate().ConfigureAwait(false);
+        }
+        catch (DotNetRepositoryReleaseService.AdmissionStoppedException)
+        {
+            // A sibling failed. Retain the explicit rejection and elapsed wait.
+            stopped = true;
+        }
         cancellationToken.ThrowIfCancellationRequested();
-        var unchanged = File.Exists(path) && fingerprint.SequenceEqual(Fingerprint(path)) &&
+        var unchanged = !stopped && File.Exists(path) && fingerprint.SequenceEqual(Fingerprint(path)) &&
             (suppressSymbols || !File.Exists(Path.ChangeExtension(path, ".snupkg")));
         wait.Stop();
         var final = unchanged ? await Send(retry: true).ConfigureAwait(false) : result;
