@@ -428,13 +428,12 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
         var consumer = Project("Consumer", ["Lib1", "Lib8"]);
         var release = Release([consumer, .. packages]);
         var completed = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
-        int active = 0, peak = 0, guards = 0;
+        int active = 0, peak = 0, guards = 0, started = 0;
         var caller = Environment.CurrentManagedThreadId;
         using var admitted = new CountdownEvent(expected);
         spec.RemotePublishAttempted = () =>
         {
             Assert.Equal(caller, Environment.CurrentManagedThreadId);
-            Assert.Equal(0, active);
             guards++;
         };
         var publisher = Owner((path, _, _, _, _, _) =>
@@ -444,7 +443,7 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
             try
             {
                 Assert.InRange(count, 1, expected);
-                if (guards == 1)
+                if (Interlocked.Increment(ref started) <= expected)
                 {
                     if (count == expected) peak = count;
                     admitted.Signal();
@@ -462,6 +461,7 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
         });
         var result = publisher.PublishExistingPackages(spec, release);
         Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(9, guards);
         Assert.Equal(expected, peak);
         Assert.Equal(9, result.PublishedItems.Count);
         Assert.Equal(9, completed.Count);
@@ -488,8 +488,10 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
         Assert.Equal(release.Projects[0].Packages.Single(), Assert.Single(release.PublishedPackages));
     }
 
-    [Fact]
-    public void RemoteCheckpointKeepsCompletedUploadsWhenNextGuardStopsPublication()
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void RemoteCheckpointKeepsCompletedUploadsWhenNextGuardStopsPublication(int stopAt)
     {
         var spec = Configuration().PublicationSpec!;
         spec.PublishSource = "https://feed.invalid/v3/index.json";
@@ -497,7 +499,7 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
         var guards = 0;
         spec.RemotePublishAttempted = () =>
         {
-            if (++guards == 2) throw new InvalidOperationException("checkpoint changed");
+            if (++guards == stopAt) throw new InvalidOperationException("checkpoint changed");
         };
         var publisher = Owner((_, _, _, _, _, _) => new()
         {
@@ -505,7 +507,7 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
         });
         var error = Assert.Throws<InvalidOperationException>(() => publisher.PublishExistingPackages(spec, release));
         Assert.Equal("checkpoint changed", error.Message);
-        Assert.Equal(4, release.PublishedPackages.Distinct().Count());
+        Assert.Equal(stopAt - 1, release.PublishedPackages.Distinct().Count());
         Assert.DoesNotContain(release.Projects.Last().Packages.Single(), release.PublishedPackages);
     }
 

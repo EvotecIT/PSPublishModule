@@ -22,6 +22,7 @@ public sealed partial class DotNetNuGetClientTests
             int calls = 0;
             var runner = new StubProcessRunner(request =>
             {
+                Assert.Equal("en-US", request.EnvironmentVariables!["DOTNET_CLI_UI_LANGUAGE"]);
                 calls++;
                 if (scenario == "changed") File.WriteAllText(package, "modified");
                 var accepted = scenario == "transient" && calls == 2;

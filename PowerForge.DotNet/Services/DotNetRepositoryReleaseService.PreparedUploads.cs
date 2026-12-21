@@ -54,7 +54,8 @@ public sealed partial class DotNetRepositoryReleaseService
         IProjectBuildProgressReporter? progress, CancellationToken cancellationToken = default,
         Func<DotNetNuGetPushRequest, PackagePushResult>? push = null,
         IProjectBuildProgressReporterV2? detailedProgress = null,
-        Action<string, NuGetPackagePublishResult>? recordOutcome = null)
+        Action<string, NuGetPackagePublishResult>? recordOutcome = null,
+        bool guardEachUpload = false)
     {
         if (limit is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(limit));
         cancellationToken.ThrowIfCancellationRequested();
@@ -134,17 +135,39 @@ public sealed partial class DotNetRepositoryReleaseService
                 ready.Add(i);
             }
 
-            // Persist the remote-attempt guard on the calling thread before dispatch. Drain the
-            // entire admitted wave before reporting failure or starting a dependent upload.
-            if (ready.Count > 0) remotePublishAttempted?.Invoke();
+            void Upload(int i)
+            {
+                outcomes[i] = new NuGetPackagePublishService(logs[i], push, workingDirectory).ExecutePackages(
+                    wave[i].Packages, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols,
+                    cancellationToken: cancellationToken);
+            }
+
             try
             {
-                Parallel.ForEach(ready, new ParallelOptions { MaxDegreeOfParallelism = limit, CancellationToken = cancellationToken }, i =>
+                if (guardEachUpload && remotePublishAttempted != null)
                 {
-                    outcomes[i] = new NuGetPackagePublishService(logs[i], push, workingDirectory).ExecutePackages(
-                        wave[i].Packages, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols,
-                        cancellationToken: cancellationToken);
-                });
+                    // Snapshot and source guards are caller-thread operations. Admit each push
+                    // separately and drain admitted work even when a later guard refuses.
+                    var admitted = new List<Task>(ready.Count);
+                    try
+                    {
+                        foreach (var i in ready)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            remotePublishAttempted();
+                            admitted.Add(Task.Run(() => Upload(i), cancellationToken));
+                        }
+                    }
+                    finally
+                    {
+                        Task.WhenAll(admitted).GetAwaiter().GetResult();
+                    }
+                }
+                else
+                {
+                    if (ready.Count > 0) remotePublishAttempted?.Invoke();
+                    Parallel.ForEach(ready, new ParallelOptions { MaxDegreeOfParallelism = limit, CancellationToken = cancellationToken }, Upload);
+                }
             }
             finally
             {

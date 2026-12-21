@@ -5,18 +5,19 @@ namespace PowerForge;
 
 public sealed partial class DotNetNuGetClient
 {
-    private async Task<ProcessRunResult> RunPushAsync(ProcessRunRequest command, PushExecutionContext context,
+    private async Task<ProcessRunResult> RunPushAsync(Func<ProcessRunRequest> createCommand, PushExecutionContext context,
         bool suppressSymbols, CancellationToken cancellationToken)
     {
+        Task<ProcessRunResult> Push() => _processRunner.RunAsync(createCommand(), cancellationToken);
         var path = context.PackagePath;
         // A combined push can fail after the primary was accepted. Never replay that pair.
         if (!string.Equals(context.Source.TrimEnd('/'), "https://api.nuget.org/v3/index.json", StringComparison.OrdinalIgnoreCase) ||
             !path.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase) || !File.Exists(path) ||
             (!suppressSymbols && File.Exists(Path.ChangeExtension(path, ".snupkg"))))
-            return await _processRunner.RunAsync(command, cancellationToken).ConfigureAwait(false);
+            return await Push().ConfigureAwait(false);
 
         var fingerprint = Fingerprint(path);
-        var result = await _processRunner.RunAsync(command, cancellationToken).ConfigureAwait(false);
+        var result = await Push().ConfigureAwait(false);
         // Only retry an explicit rejected request. A timeout can mean the server accepted the upload.
         if (result.ExitCode == 0 || result.TimedOut ||
             !Regex.IsMatch(result.StdOut + "\n" + result.StdErr,
@@ -28,7 +29,7 @@ public sealed partial class DotNetNuGetClient
         if (!File.Exists(path) || !fingerprint.SequenceEqual(Fingerprint(path)) ||
             (!suppressSymbols && File.Exists(Path.ChangeExtension(path, ".snupkg"))))
             return result;
-        return await _processRunner.RunAsync(command, cancellationToken).ConfigureAwait(false);
+        return await Push().ConfigureAwait(false);
     }
 
     private static byte[] Fingerprint(string path)

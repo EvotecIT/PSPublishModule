@@ -77,12 +77,13 @@ public sealed partial class DotNetNuGetClient
             ProcessRunResult processResult;
             using (StartHeartbeat($"dotnet nuget push {Path.GetFileName(pushContext.Value.PackagePath)}"))
             {
-                var command = new ProcessRunRequest(
+                ProcessRunRequest CreateCommand() => new ProcessRunRequest(
                     _dotNetExecutable,
                     pushContext.Value.WorkingDirectory,
                     [$"@{responseFilePath}"],
-                    pushTimeout + TimeSpan.FromMinutes(1));
-                processResult = await RunPushAsync(command, pushContext.Value, request.SuppressCompanionSymbols,
+                    pushTimeout + TimeSpan.FromMinutes(1),
+                    environmentVariables: new Dictionary<string, string?> { ["DOTNET_CLI_UI_LANGUAGE"] = "en-US" });
+                processResult = await RunPushAsync(CreateCommand, pushContext.Value, request.SuppressCompanionSymbols,
                     cancellationToken).ConfigureAwait(false);
             }
 
