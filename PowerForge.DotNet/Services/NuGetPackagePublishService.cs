@@ -261,7 +261,7 @@ internal sealed class NuGetPackagePublishService
                     skipDuplicate,
                     _workingDirectory,
                     timeout: null,
-                    suppressCompanionSymbols),
+                    suppressCompanionSymbols) { BeforeRetry = remotePublishAttempted },
                 cancellationToken)
                 ?? new DotNetRepositoryReleaseService.PackagePushResult
                 {

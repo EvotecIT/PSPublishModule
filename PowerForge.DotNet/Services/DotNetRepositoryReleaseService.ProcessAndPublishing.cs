@@ -340,7 +340,8 @@ public sealed partial class DotNetRepositoryReleaseService
     internal static PackagePushResult PushPackage(
         DotNetNuGetPushRequest request,
         CancellationToken cancellationToken,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        Func<Task>? beforeRetryAsync = null)
     {
         if (request is null)
             throw new ArgumentNullException(nameof(request));
@@ -359,11 +360,11 @@ public sealed partial class DotNetRepositoryReleaseService
             return localResult;
         }
 
-        var push = new DotNetNuGetClient { Logger = logger }
-            .PushPackageAsync(request, cancellationToken)
-            .GetAwaiter()
-            .GetResult();
-        return ClassifyNuGetPushOutcome(push);
+        using var guard = request.BeforeRetry is { } validate ? new NuGetUploadGuard(validate) : null;
+        var client = new DotNetNuGetClient { Logger = logger, BeforeRetryAsync = guard != null ? guard.ValidateAsync : beforeRetryAsync };
+        var upload = client.PushPackageAsync(request, cancellationToken);
+        guard?.Wait(upload);
+        return ClassifyNuGetPushOutcome(upload.GetAwaiter().GetResult());
     }
 
     /// <summary>

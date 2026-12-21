@@ -135,37 +135,39 @@ public sealed partial class DotNetRepositoryReleaseService
                 ready.Add(i);
             }
 
+            using var guard = remotePublishAttempted == null ? null : new NuGetUploadGuard(remotePublishAttempted);
             void Upload(int i)
             {
-                outcomes[i] = new NuGetPackagePublishService(logs[i], push, workingDirectory).ExecutePackages(
+                var handler = push;
+                if (handler == null && guard != null)
+                    handler = request => PushPackage(request, cancellationToken, logs[i], guard.ValidateAsync);
+                outcomes[i] = new NuGetPackagePublishService(logs[i], handler, workingDirectory).ExecutePackages(
                     wave[i].Packages, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols,
                     cancellationToken: cancellationToken);
             }
 
             try
             {
-                if (guardEachUpload && remotePublishAttempted != null)
+                if (guard != null)
                 {
-                    // Snapshot and source guards are caller-thread operations. Admit each push
-                    // separately and drain admitted work even when a later guard refuses.
+                    if (!guardEachUpload && ready.Count > 0) guard.Validate();
                     var admitted = new List<Task>(ready.Count);
                     try
                     {
                         foreach (var i in ready)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            remotePublishAttempted();
+                            if (guardEachUpload) guard.Validate();
                             admitted.Add(Task.Run(() => Upload(i), cancellationToken));
                         }
                     }
                     finally
                     {
-                        Task.WhenAll(admitted).GetAwaiter().GetResult();
+                        guard.Wait(Task.WhenAll(admitted));
                     }
                 }
                 else
                 {
-                    if (ready.Count > 0) remotePublishAttempted?.Invoke();
                     Parallel.ForEach(ready, new ParallelOptions { MaxDegreeOfParallelism = limit, CancellationToken = cancellationToken }, Upload);
                 }
             }

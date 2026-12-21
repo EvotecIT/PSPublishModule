@@ -2,6 +2,52 @@ namespace PowerForge.Tests;
 
 public sealed partial class DotNetNuGetClientTests
 {
+    [Fact]
+    public void RefusedAdmissionAlsoStopsPendingRetries()
+    {
+        int calls = 0;
+        using var guard = new NuGetUploadGuard(() =>
+        {
+            if (++calls == 2) throw new InvalidOperationException("admission refused");
+        });
+        guard.Validate();
+        var pending = guard.ValidateAsync();
+        var refusal = Assert.Throws<InvalidOperationException>(guard.Validate);
+        Assert.Same(refusal, Assert.Throws<InvalidOperationException>(() => guard.Wait(pending)));
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void RetryIsRefusedOnTheOwnerThreadWhenReleaseStateChanges()
+    {
+        var root = Directory.CreateTempSubdirectory("pf-guard-");
+        try
+        {
+            var package = Path.Combine(root.FullName, "Library.1.0.0.nupkg");
+            File.WriteAllText(package, "unchanged");
+            var caller = Environment.CurrentManagedThreadId;
+            var calls = 0;
+            var runner = new StubProcessRunner(request =>
+            {
+                calls++;
+                return new ProcessRunResult(1, "", "error: Response status code does not indicate success: 413 (Rejected).",
+                    request.FileName, TimeSpan.Zero, timedOut: false);
+            });
+            using var guard = new NuGetUploadGuard(() =>
+            {
+                Assert.Equal(caller, Environment.CurrentManagedThreadId);
+                throw new InvalidOperationException("source changed");
+            });
+            var client = new DotNetNuGetClient(runner, runtimeDirectoryRoot: root.FullName) { BeforeRetryAsync = guard.ValidateAsync };
+            var upload = Task.Run(() => client.PushPackageAsync(
+                new DotNetNuGetPushRequest(package, "test-key", "https://api.nuget.org/v3/index.json", true)));
+            Assert.Equal("source changed", Assert.Throws<InvalidOperationException>(() => guard.Wait(upload)).Message);
+            Assert.Equal(1, calls);
+            Assert.Empty(root.GetFiles("*.rsp"));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     [Theory]
     [InlineData("transient", 2, true)]
     [InlineData("persistent", 2, false)]
@@ -29,11 +75,13 @@ public sealed partial class DotNetNuGetClientTests
                 var status = scenario == "unauthorized" ? "401" : "413";
                 return new ProcessRunResult(accepted ? 0 : 1, string.Empty,
                     accepted ? "" : $"error: Response status code does not indicate success: {status} (Rejected).",
-                    request.FileName, TimeSpan.Zero, timedOut: scenario == "timeout");
+                    request.FileName, TimeSpan.FromSeconds(2), timedOut: scenario == "timeout");
             });
             var result = await new DotNetNuGetClient(runner, runtimeDirectoryRoot: root.FullName)
                 .PushPackageAsync(new DotNetNuGetPushRequest(package, "test-key", source, true));
             Assert.Equal(attempts, calls);
+            if (scenario == "changed") Assert.True(result.Duration >= TimeSpan.FromSeconds(6));
+            if (attempts == 2) Assert.True(result.Duration >= TimeSpan.FromSeconds(8));
             Assert.Equal(success, result.Succeeded);
             Assert.Empty(root.GetFiles("*.rsp"));
         }

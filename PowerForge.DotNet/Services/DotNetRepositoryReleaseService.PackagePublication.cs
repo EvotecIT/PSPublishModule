@@ -336,13 +336,11 @@ public sealed partial class DotNetRepositoryReleaseService
             _logger.Info($"Publishing {Path.GetFileName(package)}...");
             var packageWatch = Stopwatch.StartNew();
             spec.RemotePublishAttempted?.Invoke();
-            var pushResult = _pushPackage(
-                package,
-                spec.PublishApiKey!,
-                source,
-                spec.SkipDuplicate,
-                suppressCompanionSymbols: !spec.IncludeSymbols || publishSymbolsSeparately,
-                workingDirectory: root);
+            var suppressSymbols = !spec.IncludeSymbols || publishSymbolsSeparately;
+            var pushResult = _pushPackage == PushPackageWithHeartbeat && spec.RemotePublishAttempted != null
+                ? PushPackage(new DotNetNuGetPushRequest(package, spec.PublishApiKey!, source, spec.SkipDuplicate,
+                    root, timeout: null, suppressSymbols) { BeforeRetry = spec.RemotePublishAttempted }, cancellationToken, _logger)
+                : _pushPackage(package, spec.PublishApiKey!, source, spec.SkipDuplicate, suppressSymbols, root);
             packageWatch.Stop();
             var outcomes = ClassifyPublishedArtifacts(artifacts, pushResult, spec.SkipDuplicate);
             foreach (var artifact in artifacts)

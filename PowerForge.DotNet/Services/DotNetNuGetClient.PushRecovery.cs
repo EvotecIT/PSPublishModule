@@ -5,6 +5,8 @@ namespace PowerForge;
 
 public sealed partial class DotNetNuGetClient
 {
+    internal Func<Task>? BeforeRetryAsync { get; set; }
+
     private async Task<ProcessRunResult> RunPushAsync(Func<ProcessRunRequest> createCommand, PushExecutionContext context,
         bool suppressSymbols, CancellationToken cancellationToken)
     {
@@ -25,11 +27,17 @@ public sealed partial class DotNetNuGetClient
             return result;
 
         Logger?.Warn($"NuGet.org returned HTTP 413 for {Path.GetFileName(path)}. Checking the package before one retry in 5 seconds.");
+        var wait = System.Diagnostics.Stopwatch.StartNew();
         await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
-        if (!File.Exists(path) || !fingerprint.SequenceEqual(Fingerprint(path)) ||
-            (!suppressSymbols && File.Exists(Path.ChangeExtension(path, ".snupkg"))))
-            return result;
-        return await Push().ConfigureAwait(false);
+        if (BeforeRetryAsync is { } validate) await validate().ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        var unchanged = File.Exists(path) && fingerprint.SequenceEqual(Fingerprint(path)) &&
+            (suppressSymbols || !File.Exists(Path.ChangeExtension(path, ".snupkg")));
+        wait.Stop();
+        var final = unchanged ? await Push().ConfigureAwait(false) : result;
+        var elapsed = result.Duration + wait.Elapsed + (unchanged ? final.Duration : TimeSpan.Zero);
+        return new ProcessRunResult(final.ExitCode, final.StdOut, final.StdErr, final.Executable,
+            elapsed, final.TimedOut, final.StandardOutputLimitExceeded, final.StandardErrorLimitExceeded, final.StartFailed);
     }
 
     private static byte[] Fingerprint(string path)
