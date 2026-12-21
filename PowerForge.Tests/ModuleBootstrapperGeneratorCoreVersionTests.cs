@@ -180,6 +180,56 @@ public sealed class ModuleBootstrapperGeneratorCoreVersionTests
     }
 
     [Fact]
+    public void Generate_NothingToWriteWithInvalidMinimum_FailsTheBuild()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-bootstrapper-core-version-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => ModuleBootstrapperGenerator.Generate(
+                root,
+                "DemoModule",
+                new ExportSet(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>()),
+                null,
+                handleRuntimes: false,
+                minimumCorePowerShellVersion: "latest"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void InvokeModuleBuild_NoDotnetBuildWithoutFrameworks_KeepsTheFrameworkListEmpty()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-module-frameworks-" + Guid.NewGuid().ToString("N"));
+        var module = Path.Combine(root, "DemoModule");
+        Directory.CreateDirectory(module);
+        try
+        {
+            File.WriteAllText(Path.Combine(module, "DemoModule.psm1"), "function Get-Demo { 'demo' }");
+            File.WriteAllText(Path.Combine(module, "DemoModule.psd1"), "@{RootModule='DemoModule.psm1';ModuleVersion='1.0.0';GUID='5a0e7c44-55a1-4b44-9a43-2f1f8b0f6c11';FunctionsToExport=@('Get-Demo')}");
+            var json = Path.Combine(root, "pipeline.json");
+            var state = System.Management.Automation.Runspaces.InitialSessionState.CreateDefault();
+            state.Commands.Add(new System.Management.Automation.Runspaces.SessionStateCmdletEntry("Invoke-ModuleBuild", typeof(PSPublishModule.InvokeModuleBuildCommand), null));
+            using var shell = System.Management.Automation.PowerShell.Create(state);
+            shell.AddScript($"$ErrorActionPreference='Stop'; Invoke-ModuleBuild -Path '{root.Replace("'", "''")}' -ModuleName DemoModule -CsprojPath 'Sources/DemoModule/DemoModule.csproj' -NoDotnetBuild -JsonOnly -JsonPath '{json.Replace("'", "''")}' -NoInteractive");
+            shell.Invoke();
+
+            using var document = JsonDocument.Parse(File.ReadAllText(json));
+            var build = document.RootElement.GetProperty("Build");
+            Assert.True(!build.TryGetProperty("Frameworks", out var frameworks)
+                || frameworks.ValueKind == JsonValueKind.Null
+                || frameworks.GetArrayLength() == 0);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public void BuildDevelopmentFrameworkCandidates_NoFrameworksDeclared_StillProbesNet8Builds()
     {
         string[] core = ModulePipelineRunner.BuildDevelopmentFrameworkCandidates(null, core: true);
@@ -188,7 +238,7 @@ public sealed class ModuleBootstrapperGeneratorCoreVersionTests
     }
 
     [Fact]
-    public void BinaryProfile_NoFrameworksGiven_BuildsNet472AndNet10()
+    public void BinaryProfile_NoFrameworksGiven_LeavesThemToTheBuild()
     {
         var profile = new ModuleBuildProfileFactory().Create(new ModuleBuildProfileRequest
         {
@@ -198,7 +248,7 @@ public sealed class ModuleBootstrapperGeneratorCoreVersionTests
         });
 
         var libraries = Assert.Single(profile.OfType<ConfigurationBuildLibrariesSegment>());
-        Assert.Equal(new[] { "net472", "net10.0" }, libraries.BuildLibraries.Framework);
+        Assert.True(libraries.BuildLibraries.Framework is null or { Length: 0 });
     }
 
     [Theory]

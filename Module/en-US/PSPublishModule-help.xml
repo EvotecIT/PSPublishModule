@@ -23696,7 +23696,7 @@ When provided, conflict findings can participate in diagnostics baselines and po
         <command:parameter required="false" variableLength="true" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>DotNetFramework</maml:name>
           <maml:description>
-            <maml:para>Target frameworks to publish (e.g., net472, net10.0).</maml:para>
+            <maml:para>Target frameworks to publish (e.g., net472, net10.0). When omitted, a build that publishes uses net472 and net10.0, and a build that reuses its binaries keeps their payload as it is.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">String[]</command:parameterValue>
           <dev:type>
@@ -24977,7 +24977,7 @@ When provided, conflict findings can participate in diagnostics baselines and po
       <command:parameter required="false" variableLength="true" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>DotNetFramework</maml:name>
         <maml:description>
-          <maml:para>Target frameworks to publish (e.g., net472, net10.0).</maml:para>
+          <maml:para>Target frameworks to publish (e.g., net472, net10.0). When omitted, a build that publishes uses net472 and net10.0, and a build that reuses its binaries keeps their payload as it is.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">String[]</command:parameterValue>
         <dev:type>

@@ -358,9 +358,9 @@ public sealed partial class InvokeModuleBuildCommand : PSCmdlet
     [ValidateSet("Release", "Debug")]
     public string DotNetConfiguration { get; set; } = "Release";
 
-    /// <summary>Target frameworks to publish (e.g., net472, net10.0).</summary>
+    /// <summary>Target frameworks to publish (e.g., net472, net10.0). When omitted, a build that publishes uses net472 and net10.0, and a build that reuses its binaries keeps their payload as it is.</summary>
     [Parameter(ParameterSetName = ParameterSetModern)]
-    public string[] DotNetFramework { get; set; } = ModuleTargetFrameworks.CreateDefault();
+    public string[] DotNetFramework { get; set; } = Array.Empty<string>();
 
     /// <summary>Skips installing the module after build.</summary>
     [Parameter(ParameterSetName = ParameterSetModern)]

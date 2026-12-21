@@ -255,7 +255,7 @@ Accept wildcard characters: False
 ```
 
 ### -DotNetFramework
-Target frameworks to publish (e.g., net472, net10.0).
+Target frameworks to publish (e.g., net472, net10.0). When omitted, a build that publishes uses net472 and net10.0, and a build that reuses its binaries keeps their payload as it is.
 
 ```yaml
 Type: String[]

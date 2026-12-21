@@ -230,6 +230,20 @@ public sealed partial class BenchmarkServicesTests
     }
 
     [Fact]
+    public void HostRuntime_AncestorWithThePayloadFolderName_IsLeftAsItIs()
+    {
+        var root = CreateTempRoot();
+        var current = Path.Combine(root, "net8.0", "Lib", "Standard", "net8.0", "Module.dll");
+        var core = Path.Combine(root, "net8.0", "Lib", "Standard", "net10.0", "Module.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(core)!);
+        File.WriteAllText(core, string.Empty);
+
+        var resolved = PowerShellBenchmarkHostRuntime.ResolveAssemblyForHost(current, "pwsh");
+
+        Assert.Equal(core, resolved);
+    }
+
+    [Fact]
     public void HostRuntime_MapsPackagedDefaultAssembliesToCoreStandardAssemblies()
     {
         var root = CreateTempRoot();

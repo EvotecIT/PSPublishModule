@@ -148,19 +148,17 @@ internal static class PowerShellBenchmarkHostRuntime
         // when an ancestor folder happens to carry the target framework's name.
         if (string.Equals(oldSegment, newSegment, StringComparison.OrdinalIgnoreCase))
             yield break;
+        // Rewrite only the nearest matching folder, which names the payload; ancestors with the same name stay as they are.
         var parts = path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var changed = false;
-        for (var i = 0; i < parts.Length; i++)
+        for (var i = parts.Length - 1; i >= 0; i--)
         {
             if (string.Equals(parts[i], oldSegment, StringComparison.OrdinalIgnoreCase))
             {
                 parts[i] = newSegment;
-                changed = true;
+                yield return string.Join(Path.DirectorySeparatorChar.ToString(), parts);
+                yield break;
             }
         }
-
-        if (changed)
-            yield return string.Join(Path.DirectorySeparatorChar.ToString(), parts);
     }
 
     private static object? PSVersionInfoValue(string name)

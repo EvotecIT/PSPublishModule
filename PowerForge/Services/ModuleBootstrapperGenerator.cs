@@ -32,6 +32,8 @@ internal static partial class ModuleBootstrapperGenerator
         if (string.IsNullOrWhiteSpace(moduleName)) throw new ArgumentException("Module name is required.", nameof(moduleName));
 
         SharedAssemblyOptions.Validate(sharedAssemblies, preloadSharedAssemblies, exportAssemblies);
+        // An invalid configured minimum fails the build even when no bootstrapper is written.
+        ResolveMinimumCorePowerShellVersion(null, minimumCorePowerShellVersion);
         var root = Path.GetFullPath(moduleRoot);
         if (!Directory.Exists(root)) throw new DirectoryNotFoundException($"Module root not found: {root}");
 
@@ -72,10 +74,7 @@ internal static partial class ModuleBootstrapperGenerator
             WritePowerShellFile(librariesPath, BuildLibrariesScript(moduleName, payloadPlan));
         }
 
-        // Only a module that ships binaries gets the check. Merged script-only modules replace this bootstrapper,
-        // but an invalid configured minimum still fails the build.
-        if (!hasLib)
-            ResolveMinimumCorePowerShellVersion(null, minimumCorePowerShellVersion);
+        // Only a module that ships binaries gets the check. Merged script-only modules replace this bootstrapper.
         var coreVersionCheckBlock = hasLib
             ? BuildCoreVersionCheckBlock(
                 moduleName,
