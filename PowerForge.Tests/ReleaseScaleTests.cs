@@ -100,12 +100,18 @@ public sealed class ReleaseScaleTests
 
         var waves = new ConcurrentDictionary<string, int>();
         int wave = 0;
+        using var initial = new CountdownEvent(3);
         var service = new DotNetRepositoryReleaseService(new BufferedLogger());
         var result = service.PublishPrepared(projects, root.Path, "test", "https://feed.invalid/index.json",
             true, false, false, limit, () => wave++, null, push: request =>
             {
                 string id = Path.GetFileName(request.PackagePath)[..^".4.0.0.nupkg".Length];
                 Assert.True(waves.TryAdd(id, wave));
+                if (limit > 1 && id is "Core" or "Excel" or "Word")
+                {
+                    initial.Signal();
+                    Assert.True(initial.Wait(TimeSpan.FromSeconds(15)));
+                }
                 return new DotNetRepositoryReleaseService.PackagePushResult
                 {
                     Outcome = failRuntime && id == tool + ".win-x64"
@@ -169,7 +175,7 @@ public sealed class ReleaseScaleTests
     [InlineData(false, true)]
     [InlineData(true, true)]
     [InlineData(true, false)]
-    public void PreparedUploadsDrainAdmittedWaveAndGateDependents(bool fail, bool failFast)
+    public void PreparedUploadsDrainAdmittedWorkersAndGateDependents(bool fail, bool failFast)
     {
         var root = Directory.CreateTempSubdirectory("pf-wave-");
         try
@@ -180,6 +186,8 @@ public sealed class ReleaseScaleTests
                 var id = $"Lib{i:D3}";
                 var path = Path.Combine(root.FullName, id + ".1.0.0.nupkg");
                 using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+                // Make the failing prerequisite the highest-priority ready upload.
+                if (i == 0) archive.CreateEntry("lib/first.bin");
                 using var writer = new StreamWriter(archive.CreateEntry(id + ".nuspec").Open());
                 var dependency = i == 187 ? "<dependency id='Lib000' version='1.0.0'/>" : "";
                 writer.Write($"<package><metadata><id>{id}</id><version>1.0.0</version><dependencies>{dependency}</dependencies></metadata></package>");
@@ -190,6 +198,7 @@ public sealed class ReleaseScaleTests
             var finished = new ConcurrentDictionary<string, bool>();
             var caller = Environment.CurrentManagedThreadId;
             int active = 0, guards = 0;
+            using var failureRecorded = new ManualResetEventSlim();
             var result = service.PublishPrepared(projects, root.FullName, "test", "https://feed.invalid/index.json",
                 true, failFast, false, DotNetRepositoryReleaseService.ResolvePublishParallelism(null), () => { Assert.Equal(caller, Environment.CurrentManagedThreadId); guards++; }, null,
                 push: request =>
@@ -198,6 +207,8 @@ public sealed class ReleaseScaleTests
                     Assert.InRange(Interlocked.Increment(ref active), 1, 4);
                     var id = Path.GetFileName(request.PackagePath).Split('.')[0];
                     if (id == "Lib187") Assert.True(finished["Lib000"]);
+                    if (fail && failFast && id != "Lib000")
+                        Assert.True(failureRecorded.Wait(TimeSpan.FromSeconds(15)));
                     var success = !fail || id != "Lib000";
                     Assert.True(finished.TryAdd(id, success));
                     Interlocked.Decrement(ref active);
@@ -206,7 +217,7 @@ public sealed class ReleaseScaleTests
                         Outcome = success ? DotNetRepositoryReleaseService.PackagePushOutcome.Published
                             : DotNetRepositoryReleaseService.PackagePushOutcome.Failed, Message = success ? "ok" : "test failure"
                     };
-                });
+                }, recordOutcome: outcome => { if (!outcome.Success) failureRecorded.Set(); });
             Assert.Equal(0, active);
             Assert.Equal(!fail, result.Success);
             Assert.Equal(!fail, finished.ContainsKey("Lib187"));

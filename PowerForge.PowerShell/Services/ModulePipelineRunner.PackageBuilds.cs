@@ -527,7 +527,8 @@ public sealed partial class ModulePipelineRunner
             configuration.PublishFailFast ?? true, configuration.IncludeSymbols ?? false,
             DotNetRepositoryReleaseService.ResolvePublishParallelism(configuration.PublishParallelism), remotePublishAttempted, progress,
             recordOutcome: outcome => ApplyPublishedNuGetArtifactOutcomes(
-                release, outcome, publishSymbolsSeparately, configuration.SkipDuplicate ?? true));
+                release, outcome, publishSymbolsSeparately, configuration.SkipDuplicate ?? true),
+            metrics: release.UploadMetrics = new NuGetPublicationMetrics());
         if (!publish.Success)
         {
             release.Success = false;
@@ -727,6 +728,10 @@ public sealed partial class ModulePipelineRunner
 
         if (mode is PackageBuildExecutionMode.PublishNuGet or PackageBuildExecutionMode.PublishGitHub)
         {
+            if (mode == PackageBuildExecutionMode.PublishNuGet &&
+                state.PackageBuildResultsBySegment.TryGetValue(segment, out var built) &&
+                built.Result.Release is { } build && result.Result.Release is { } publication)
+                RecordNuGetMetrics(build, publication);
             if (mode == PackageBuildExecutionMode.PublishNuGet &&
                 (state.SynchronizedReleaseCheckpoint is not null || plan.Release?.Configuration?.VerifyPublished == true))
                 state.NuGetPublishResults[segment] = result;

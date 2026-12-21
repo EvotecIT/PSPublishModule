@@ -221,7 +221,8 @@ public sealed partial class DotNetRepositoryReleaseService
                         var project = projects.First(p => p.Packages.Contains(path, StringComparer.OrdinalIgnoreCase));
                         project.ErrorMessage ??= outcome.ErrorMessage ?? $"Publish failed for {Path.GetFileName(path)}.";
                     }
-                }, guardEachUpload: true);
+                }, guardEachUpload: !spec.ShareReleaseValidation,
+                metrics: result.UploadMetrics ??= new NuGetPublicationMetrics());
             return !publication.Success && spec.PublishFailFast;
         }
 

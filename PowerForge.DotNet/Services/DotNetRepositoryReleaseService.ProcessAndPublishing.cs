@@ -342,7 +342,9 @@ public sealed partial class DotNetRepositoryReleaseService
         CancellationToken cancellationToken,
         ILogger? logger = null,
         Func<Task>? beforeRetryAsync = null,
-        bool validateFirstPush = false)
+        bool validateFirstPush = false,
+        Func<Task>? beforeFirstPush = null,
+        NuGetUploadTiming? timing = null)
     {
         if (request is null)
             throw new ArgumentNullException(nameof(request));
@@ -365,7 +367,8 @@ public sealed partial class DotNetRepositoryReleaseService
         var client = new DotNetNuGetClient
         {
             Logger = logger,
-            BeforeFirstPushAsync = validateFirstPush ? beforeRetryAsync : null,
+            BeforeFirstPushAsync = beforeFirstPush ?? (validateFirstPush ? beforeRetryAsync : null),
+            UploadTiming = timing,
             BeforeRetryAsync = guard != null ? guard.ValidateAsync : beforeRetryAsync
         };
         var upload = client.PushPackageAsync(request, cancellationToken);

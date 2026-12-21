@@ -19,6 +19,9 @@ public sealed class PublishedReleaseVerificationCheck
     /// <summary>Read-only target information for a subsequent verification pass.</summary>
     public PublishVerificationRequest Target { get; set; } = new();
 
+    /// <summary>Elapsed time from starting the latest verification pass until this check finished, including indexing waits.</summary>
+    public TimeSpan? VerificationDuration { get; set; }
+
     /// <summary>The latest observation, or null before verification starts.</summary>
     public PublishVerificationResult? Result { get; set; }
 }

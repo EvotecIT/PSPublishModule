@@ -20,25 +20,30 @@ public sealed partial class ProjectBuildHostService
             includeReleaseZips: true);
         using var snapshot = ModulePackagePublicationSnapshot.Create(release, includeReleaseZips: true);
         using var reads = new PublicationIntegrityReads();
+        var metrics = request.ReleaseValidationMetrics ?? new NuGetPublicationMetrics();
+        void ValidateCopy() => snapshot.ValidateUnchanged(reads, request.CancellationToken);
         var publisher = new ProjectBuildPublishHostService(_logger, _publishGitHub);
         void BeforePublish()
         {
             request.CancellationToken.ThrowIfCancellationRequested();
-            snapshot.ValidateUnchanged(reads, request.CancellationToken);
+            metrics.Measure(ValidateCopy, source: false);
             request.RemotePublishAttempted?.Invoke();
         }
         if (configuration.PublishNuget)
         {
             BeforePublish();
+            release.UploadMetrics = metrics;
             NuGetPackagePublishResult published;
             try
             {
                 published = publisher.PublishNuGet(configuration, release, checkpoint.RootPath,
-                    BeforePublish, request.Progress, request.CancellationToken);
+                    BeforePublish, request.Progress, request.CancellationToken,
+                    shareReleaseValidation: request.ShareReleaseValidation);
             }
             finally
             {
                 // Keep completed side effects visible even when a later guard or cancellation interrupts publication.
+                original.UploadMetrics = release.NuGetPublication;
                 original.PublishSource = release.PublishSource;
                 original.PublishedPackages.AddRange(snapshot.ResolveOriginalPaths(release.PublishedPackages));
                 original.SkippedDuplicatePackages.AddRange(snapshot.ResolveOriginalPaths(release.SkippedDuplicatePackages));

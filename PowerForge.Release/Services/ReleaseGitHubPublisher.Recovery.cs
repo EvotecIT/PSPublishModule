@@ -104,6 +104,7 @@ internal sealed partial class ReleaseGitHubPublisher
                 "Published NuGet byte recovery requires either an exact existing GitHub release or pre-GitHub registry recovery binding.");
         }
 
+        var verification = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var recovered = _restorePublishedNuGetAssets is null
@@ -145,6 +146,11 @@ internal sealed partial class ReleaseGitHubPublisher
                 version,
                 "Unable to restore exact published NuGet bytes for verified GitHub recovery. " +
                 exception.Message);
+        }
+        finally
+        {
+            if (result.Packages?.Result.Release?.NuGetPublication is { } metrics)
+                metrics.RegistryVerification = verification.Elapsed;
         }
     }
 

@@ -38,6 +38,8 @@ public sealed partial class DotNetNuGetClient
     /// </summary>
     public ILogger? Logger { get; set; }
 
+    internal Func<PublicationIntegrityReads> CreateStagingReads { get; set; } = static () => new PublicationIntegrityReads();
+
     private OperationHeartbeat? StartHeartbeat(string label)
         => Logger is null ? null : OperationHeartbeat.Start(Logger, label);
 
@@ -47,7 +49,11 @@ public sealed partial class DotNetNuGetClient
     /// <param name="request">Push request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Structured push result.</returns>
-    public async Task<DotNetNuGetPushResult> PushPackageAsync(DotNetNuGetPushRequest request, CancellationToken cancellationToken = default)
+    public Task<DotNetNuGetPushResult> PushPackageAsync(DotNetNuGetPushRequest request, CancellationToken cancellationToken = default)
+        => PushPackageCoreAsync(request, cancellationToken, null);
+
+    private async Task<DotNetNuGetPushResult> PushPackageCoreAsync(
+        DotNetNuGetPushRequest request, CancellationToken cancellationToken, StagedPair? staging)
     {
         if (request is null)
             throw new ArgumentNullException(nameof(request));
@@ -65,6 +71,22 @@ public sealed partial class DotNetNuGetClient
         try
         {
             pushContext = PreparePushExecutionContext(request);
+            using var pins = pushContext.Value.OriginalPackage is null ? null : CreateStagingReads();
+            if (pins != null && pushContext.Value.OriginalPackage is string original)
+            {
+                var staged = pushContext.Value.PackagePath;
+                var read = pins.BeginPass(cancellationToken);
+                var primary = read(original);
+                var symbols = read(Path.ChangeExtension(original, ".snupkg")!);
+                // Recheck the transport paths after admission, including a separate
+                // symbol send following a duplicate. Hold both files until it ends.
+                staging = new StagedPair(staged, () =>
+                {
+                    var verify = pins.BeginPass(cancellationToken);
+                    if (verify(staged) != primary || verify(Path.ChangeExtension(staged, ".snupkg")!) != symbols)
+                        throw new InvalidOperationException("Staged NuGet package or symbols changed before upload.");
+                });
+            }
             var pushTimeout = ResolvePushTimeout(request.Timeout, _defaultTimeout, PushPayloadBytes(pushContext.Value.PackagePath, request.SuppressCompanionSymbols));
             File.WriteAllText(
                 responseFilePath,
@@ -77,14 +99,17 @@ public sealed partial class DotNetNuGetClient
             ProcessRunResult processResult;
             using (StartHeartbeat($"dotnet nuget push {Path.GetFileName(pushContext.Value.PackagePath)}"))
             {
-                ProcessRunRequest CreateCommand() => new ProcessRunRequest(
-                    _dotNetExecutable,
-                    pushContext.Value.WorkingDirectory,
-                    [$"@{responseFilePath}"],
-                    pushTimeout + TimeSpan.FromMinutes(1),
-                    environmentVariables: new Dictionary<string, string?> { ["DOTNET_CLI_UI_LANGUAGE"] = "en-US" });
+                ProcessRunRequest CreateCommand()
+                {
+                    return new ProcessRunRequest(
+                        _dotNetExecutable,
+                        pushContext.Value.WorkingDirectory,
+                        [$"@{responseFilePath}"],
+                        pushTimeout + TimeSpan.FromMinutes(1),
+                        environmentVariables: new Dictionary<string, string?> { ["DOTNET_CLI_UI_LANGUAGE"] = "en-US" });
+                }
                 processResult = await RunPushAsync(CreateCommand, pushContext.Value, request.SuppressCompanionSymbols,
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken, staging).ConfigureAwait(false);
             }
 
             var transcript = string.Join(Environment.NewLine, processResult.StdOut, processResult.StdErr);
@@ -98,9 +123,23 @@ public sealed partial class DotNetNuGetClient
             {
                 // Strict push stops at an existing primary package. Continue the requested companion
                 // separately, retaining the complete primary response and the companion's final error.
-                var companion = await PushPackageAsync(new DotNetNuGetPushRequest(
-                    symbolsPath, request.ApiKey, pushContext.Value.Source, request.SkipDuplicate,
-                    pushContext.Value.WorkingDirectory, request.Timeout, suppressCompanionSymbols: false), cancellationToken).ConfigureAwait(false);
+                DotNetNuGetPushResult companion;
+                try
+                {
+                    companion = await PushPackageCoreAsync(new DotNetNuGetPushRequest(
+                        symbolsPath, request.ApiKey, pushContext.Value.Source, request.SkipDuplicate,
+                        pushContext.Value.WorkingDirectory, request.Timeout, suppressCompanionSymbols: false),
+                        cancellationToken, staging).ConfigureAwait(false);
+                }
+                catch (DotNetRepositoryReleaseService.AdmissionStoppedException)
+                {
+                    // The primary already exists. Preserve that response while the
+                    // incomplete pair remains a failure for dependency scheduling.
+                    var message = $"Stopped before sending {Path.GetFileName(symbolsPath)}.";
+                    return new DotNetNuGetPushResult(1,
+                        string.Join(Environment.NewLine, Path.GetFileName(pushContext.Value.PackagePath), transcript),
+                        message, processResult.Executable, processResult.Duration, false, message);
+                }
                 return new DotNetNuGetPushResult(
                     companion.ExitCode,
                     string.Join(Environment.NewLine, processResult.StdOut, processResult.StdErr, companion.StdOut),
@@ -354,12 +393,13 @@ public sealed partial class DotNetNuGetClient
             $".powerforge-nuget-push-{Guid.NewGuid():N}");
         try
         {
-            Directory.CreateDirectory(stagingDirectory);
+            StagedPair.CreateDirectory(stagingDirectory);
             var stagedPackagePath = Path.Combine(stagingDirectory, Path.GetFileName(packagePath));
             var stagedSymbolPackagePath = Path.Combine(stagingDirectory, Path.GetFileName(symbolPackagePath));
             File.Copy(packagePath, stagedPackagePath);
             File.Copy(symbolPackagePath, stagedSymbolPackagePath);
-            return new PushExecutionContext(stagedPackagePath, source, stagingDirectory, stagingDirectory);
+            StagedPair.Seal(stagingDirectory, stagedPackagePath, stagedSymbolPackagePath);
+            return new PushExecutionContext(stagedPackagePath, source, stagingDirectory, stagingDirectory, packagePath);
         }
         catch
         {
@@ -420,9 +460,14 @@ public sealed partial class DotNetNuGetClient
         {
             if (Directory.Exists(path))
             {
-                // This directory contains only this push's copies; snapshots can be read-only.
-                foreach (var file in new DirectoryInfo(path).EnumerateFiles())
-                    if (file.IsReadOnly) file.IsReadOnly = false;
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return;
+                StagedPair.AllowCleanup(path);
+                if (RuntimePlatform.IsWindows)
+                {
+                    // This directory contains only this push's copies; snapshots can be read-only.
+                    foreach (var file in new DirectoryInfo(path).EnumerateFiles())
+                        if ((file.Attributes & FileAttributes.ReparsePoint) == 0 && file.IsReadOnly) file.IsReadOnly = false;
+                }
                 Directory.Delete(path, recursive: true);
             }
         }
@@ -481,17 +526,20 @@ public sealed partial class DotNetNuGetClient
             string packagePath,
             string source,
             string workingDirectory,
-            string? stagingDirectory)
+            string? stagingDirectory,
+            string? originalPackage = null)
         {
             PackagePath = packagePath;
             Source = source;
             WorkingDirectory = workingDirectory;
             StagingDirectory = stagingDirectory;
+            OriginalPackage = originalPackage;
         }
 
         public string PackagePath { get; }
         public string Source { get; }
         public string WorkingDirectory { get; }
         public string? StagingDirectory { get; }
+        public string? OriginalPackage { get; }
     }
 }

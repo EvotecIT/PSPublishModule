@@ -80,6 +80,13 @@ public static class PublishedReleaseVerifier
 
         async Task VerifyCheckAsync(PublishedReleaseVerificationCheck check)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try { await PollAsync(check).ConfigureAwait(false); }
+            finally { check.VerificationDuration = clock.Elapsed; }
+        }
+
+        async Task PollAsync(PublishedReleaseVerificationCheck check)
+        {
             var pollInterval = TimeSpan.Zero;
             while (true)
             {

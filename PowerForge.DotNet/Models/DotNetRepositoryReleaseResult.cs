@@ -15,6 +15,12 @@ public sealed class DotNetRepositoryReleaseResult
     /// <summary>Whether this result describes a preview rather than executed operations.</summary>
     public bool IsPlan { get; set; }
 
+    // Hosts can time validation before the publisher selects a transport.
+    internal NuGetPublicationMetrics? UploadMetrics { get; set; }
+
+    /// <summary>Timings for scheduled NuGet publication. Ordered transports do not collect these metrics.</summary>
+    public NuGetPublicationMetrics? NuGetPublication => UploadMetrics is { Limit: > 0 } measured ? measured : null;
+
     /// <summary>
     /// Full Git commit captured before build and version updates, or null for non-Git input.
     /// Describes source context; it does not attest that the working tree was clean.

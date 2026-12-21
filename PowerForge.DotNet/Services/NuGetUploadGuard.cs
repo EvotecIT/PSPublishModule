@@ -2,17 +2,20 @@ using System.Collections.Concurrent;
 
 namespace PowerForge;
 
-/// <summary>Runs retry admission on the release owner's thread while it drains an upload or wave.</summary>
-internal sealed class NuGetUploadGuard(Action validate) : IDisposable
+/// <summary>Serializes first attempts and retries on the release owner's thread.</summary>
+internal sealed class NuGetUploadGuard(Action<string[]> validate) : IDisposable
 {
-    private readonly BlockingCollection<TaskCompletionSource<bool>> _requests = new();
+    internal NuGetUploadGuard(Action validate) : this(_ => validate()) { }
+    private readonly BlockingCollection<Action> _requests = new();
 
     private Exception? _refusal;
 
-    internal void Validate()
+    internal void Validate() => Validate(Array.Empty<string>());
+
+    internal void Validate(string[] paths)
     {
         if (_refusal != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(_refusal).Throw();
-        try { validate(); }
+        try { validate(paths); }
         catch (Exception error)
         {
             _refusal = error;
@@ -20,23 +23,45 @@ internal sealed class NuGetUploadGuard(Action validate) : IDisposable
         }
     }
 
-    internal Task ValidateAsync()
+    internal Task ValidateAsync() => ValidateAsync(Array.Empty<string>());
+
+    internal Task ValidateAsync(string[] paths, bool followUp = false)
     {
         var request = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _requests.Add(request);
+        Post(() =>
+        {
+            try { Validate(paths); }
+            catch (Exception error)
+            {
+                // The owner rethrows the original refusal after draining. Let a worker
+                // with a registry response finish recording it before that happens.
+                request.SetException(followUp && error is not OperationCanceledException
+                    && error is not DotNetRepositoryReleaseService.AdmissionStoppedException
+                    ? new DotNetRepositoryReleaseService.AdmissionStoppedException(error)
+                    : error);
+                return;
+            }
+            request.SetResult(true);
+        });
         return request.Task;
+    }
+
+    internal void Post(Action action) => _requests.Add(action);
+
+    internal void Dispatch() => _requests.Take()();
+
+    internal bool TryDispatch()
+    {
+        if (!_requests.TryTake(out var action)) return false;
+        action();
+        return true;
     }
 
     internal void Wait(Task uploads)
     {
         _ = uploads.ContinueWith(_ => _requests.CompleteAdding(), CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        foreach (var request in _requests.GetConsumingEnumerable())
-        {
-            try { Validate(); }
-            catch (Exception error) { request.SetException(error); continue; }
-            request.SetResult(true);
-        }
+        foreach (var action in _requests.GetConsumingEnumerable()) action();
         uploads.GetAwaiter().GetResult();
     }
 

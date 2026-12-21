@@ -5,17 +5,48 @@ namespace PowerForge;
 
 public sealed partial class DotNetNuGetClient
 {
+    internal NuGetUploadTiming? UploadTiming { get; set; }
     internal Func<Task>? BeforeFirstPushAsync { get; set; }
     internal Func<Task>? BeforeRetryAsync { get; set; }
 
     private async Task<ProcessRunResult> RunPushAsync(Func<ProcessRunRequest> createCommand, PushExecutionContext context,
-        bool suppressSymbols, CancellationToken cancellationToken)
+        bool suppressSymbols, CancellationToken cancellationToken, StagedPair? staging)
     {
+        async Task<ProcessRunResult> Send(bool retry = false)
+        {
+            // Even when digest reuse is disabled, deny Windows writes and deletes
+            // from before verification until the child process exits.
+            FileStream? first = null, second = null;
+            try
+            {
+                if (staging != null && RuntimePlatform.IsWindows)
+                {
+                    first = File.OpenRead(staging.Package);
+                    second = File.OpenRead(staging.Symbols);
+                }
+                staging?.Verify();
+            }
+            catch (Exception error)
+            {
+                second?.Dispose();
+                first?.Dispose();
+                if (!context.PackagePath.EndsWith(".snupkg", StringComparison.OrdinalIgnoreCase)
+                    || error is not (InvalidOperationException or IOException or UnauthorizedAccessException)) throw;
+                // Return the refused companion alongside the known primary duplicate.
+                return new ProcessRunResult(1, "", error.Message, _dotNetExecutable, TimeSpan.Zero, false);
+            }
+            using var primary = first;
+            using var symbols = second;
+            var command = createCommand();
+            Task<ProcessRunResult> Run() => _processRunner.RunAsync(command, cancellationToken);
+            return await (UploadTiming is { } timing ? timing.Transport(Run, retry) : Run()).ConfigureAwait(false);
+        }
+
         async Task<ProcessRunResult> FirstPush()
         {
             if (BeforeFirstPushAsync is { } admit) await admit().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            return await _processRunner.RunAsync(createCommand(), cancellationToken).ConfigureAwait(false);
+            return await Send().ConfigureAwait(false);
         }
         var path = context.PackagePath;
         // A combined push can fail after the primary was accepted. Never replay that pair.
@@ -35,12 +66,21 @@ public sealed partial class DotNetNuGetClient
         Logger?.Warn($"NuGet.org returned HTTP 413 for {Path.GetFileName(path)}. Checking the package before one retry in 5 seconds.");
         var wait = System.Diagnostics.Stopwatch.StartNew();
         await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
-        if (BeforeRetryAsync is { } validate) await validate().ConfigureAwait(false);
+        var stopped = false;
+        try
+        {
+            if (BeforeRetryAsync is { } validate) await validate().ConfigureAwait(false);
+        }
+        catch (DotNetRepositoryReleaseService.AdmissionStoppedException)
+        {
+            // A sibling failed. Retain the explicit rejection and elapsed wait.
+            stopped = true;
+        }
         cancellationToken.ThrowIfCancellationRequested();
-        var unchanged = File.Exists(path) && fingerprint.SequenceEqual(Fingerprint(path)) &&
+        var unchanged = !stopped && File.Exists(path) && fingerprint.SequenceEqual(Fingerprint(path)) &&
             (suppressSymbols || !File.Exists(Path.ChangeExtension(path, ".snupkg")));
         wait.Stop();
-        var final = unchanged ? await _processRunner.RunAsync(createCommand(), cancellationToken).ConfigureAwait(false) : result;
+        var final = unchanged ? await Send(retry: true).ConfigureAwait(false) : result;
         var elapsed = result.Duration + wait.Elapsed + (unchanged ? final.Duration : TimeSpan.Zero);
         return new ProcessRunResult(final.ExitCode, final.StdOut, final.StdErr, final.Executable,
             elapsed, final.TimedOut, final.StandardOutputLimitExceeded, final.StandardErrorLimitExceeded, final.StartFailed);

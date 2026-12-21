@@ -50,6 +50,76 @@ public sealed partial class DotNetNuGetClientTests
     }
 
     [Theory]
+    [InlineData(".nupkg", 1, true)]
+    [InlineData(".snupkg", 1, true)]
+    [InlineData(".snupkg", 2, true)]
+    [InlineData(".snupkg", 2, false)]
+    public async Task External_staged_files_are_checked_after_each_approval(string extension, int tamperAt, bool allowPins)
+    {
+        var root = Directory.CreateTempSubdirectory("pf-staged-pair-");
+        try
+        {
+            var work = root.CreateSubdirectory("work");
+            var package = Path.Combine(root.FullName, "Sample.1.0.0.nupkg");
+            File.WriteAllText(package, "primary");
+            File.WriteAllText(Path.ChangeExtension(package, ".snupkg"), "symbols");
+            int approvals = 0, sends = 0;
+            using var reads = new PublicationIntegrityReads(allowPins ? 4 : 0);
+            IOException? denied = null;
+            var client = new DotNetNuGetClient(new StubProcessRunner(request =>
+            {
+                sends++;
+                return new ProcessRunResult(1, $"Pushing {package}...",
+                    "error: 409 (Package already exists and cannot be modified).", request.FileName, TimeSpan.Zero, false);
+            }), runtimeDirectoryRoot: root.FullName)
+            {
+                CreateStagingReads = () => reads,
+                BeforeFirstPushAsync = () =>
+                {
+                    if (++approvals == tamperAt)
+                    {
+                        var staging = Assert.Single(work.GetDirectories(".powerforge-nuget-push-*"));
+                        var target = Path.Combine(staging.FullName, "Sample.1.0.0" + extension);
+                        // Simulate tampering by the file owner before admission completes.
+                        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                        try { File.WriteAllText(target, "changed"); }
+                        catch (IOException ex) when (tamperAt == 2 && reads.HeldCount == 4 && (ex.HResult & 0xffff) == 32)
+                        {
+                            denied = ex;
+                            throw;
+                        }
+                    }
+                    return Task.CompletedTask;
+                }
+            };
+            DotNetNuGetPushResult? response = null;
+            var error = await Record.ExceptionAsync(async () =>
+            {
+                response = await client.PushPackageAsync(
+                    new DotNetNuGetPushRequest(package, "fixture", "https://example.test", true, work.FullName));
+            });
+            if (denied != null) Assert.Same(denied, error);
+            else if (tamperAt == 2)
+            {
+                Assert.Null(error);
+                Assert.NotNull(response);
+                Assert.False(response.Succeeded);
+                Assert.Contains("409", response.StdOut);
+                Assert.Equal("Staged NuGet package or symbols changed before upload.", response.StdErr);
+            }
+            else Assert.Equal("Staged NuGet package or symbols changed before upload.",
+                Assert.IsType<InvalidOperationException>(error).Message);
+            Assert.Equal(tamperAt, approvals);
+            Assert.Equal(tamperAt - 1, sends);
+            Assert.Empty(work.GetDirectories());
+            Assert.Empty(root.GetFiles("*.rsp"));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData(-2, "", "refused", false)]
+    [InlineData(-1, "", "stopped", false)]
     [InlineData(0, "Your package was pushed.", "", true)]
     [InlineData(1, "", "error: 409 (Package already exists and cannot be modified).", true)]
     [InlineData(1, "", "error: 409 (This package ID has been reserved).", false)]
@@ -74,9 +144,23 @@ public sealed partial class DotNetNuGetClientTests
         });
         try
         {
+            var admissions = 0;
+            var timing = new NuGetUploadTiming(new NuGetPublicationMetrics(), "Sample", new FileInfo(package).Length);
             var result = await new DotNetNuGetClient(runner, runtimeDirectoryRoot: root.FullName)
-                .PushPackageAsync(new DotNetNuGetPushRequest(package, "test-key", "https://example.test", true));
-            Assert.Equal(new[] { package, symbols }, attempts);
+            {
+                BeforeFirstPushAsync = () =>
+                {
+                    if (++admissions == 2 && symbolExitCode == -2) return RefusedFollowUp(package);
+                    if (admissions == 2 && symbolExitCode == -1)
+                        throw new DotNetRepositoryReleaseService.AdmissionStoppedException();
+                    return Task.CompletedTask;
+                },
+                UploadTiming = timing
+            }.PushPackageAsync(new DotNetNuGetPushRequest(package, "test-key", "https://example.test", true));
+            Assert.Equal(symbolExitCode < 0 ? new[] { package } : new[] { package, symbols }, attempts);
+            Assert.Equal(2, admissions);
+            Assert.Equal(attempts.Count, timing.Attempts);
+            Assert.Equal(0, timing.Retries);
             Assert.Equal(expectedSuccess, result.Succeeded);
             var aggregate = DotNetRepositoryReleaseService.ClassifyNuGetPushOutcome(result);
             Assert.Equal(expectedSuccess, aggregate.Outcome != DotNetRepositoryReleaseService.PackagePushOutcome.Failed);

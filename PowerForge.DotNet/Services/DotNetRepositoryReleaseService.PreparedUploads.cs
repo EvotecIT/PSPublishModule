@@ -55,7 +55,7 @@ public sealed partial class DotNetRepositoryReleaseService
         Func<DotNetNuGetPushRequest, PackagePushResult>? push = null,
         IProjectBuildProgressReporterV2? detailedProgress = null,
         Action<NuGetPackagePublishResult>? recordOutcome = null,
-        bool guardEachUpload = false)
+        bool guardEachUpload = false, NuGetPublicationMetrics? metrics = null)
     {
         if (limit is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(limit));
         cancellationToken.ThrowIfCancellationRequested();
@@ -97,10 +97,21 @@ public sealed partial class DotNetRepositoryReleaseService
             finally { recordOutcome?.Invoke(orderedResult); }
         }
 
-        var watch = Stopwatch.StartNew();
         var uploads = selected.SelectMany(ExpandToolUploads).ToArray();
         if (uploads.Length != packages.Length)
             throw new InvalidOperationException("Prepared upload paths must identify distinct packages.");
+        // Bind the dependency graph to the bytes that will be sent. A prepared
+        // module build may have no outer release snapshot. Keep the read handles
+        // until all workers drain and recheck identity on every admission.
+        using var reads = new PublicationIntegrityReads();
+        metrics ??= new NuGetPublicationMetrics();
+        var verifyInputs = CapturePreparedInputs(packages, includeSymbols, reads, metrics, cancellationToken);
+        void Admit(string[] paths)
+        {
+            remotePublishAttempted?.Invoke();
+            verifyInputs(paths);
+        }
+
         var plan = CreatePublishPlan(uploads, false, null, DotNetRepositoryPackStrategy.MSBuild, includeSymbols, null,
             cancellationToken: cancellationToken);
         // Tool runtime requirements need not appear as nuspec dependencies. Validate the
@@ -112,115 +123,34 @@ public sealed partial class DotNetRepositoryReleaseService
             var byId = uploads.ToDictionary(GetEffectivePackageId, StringComparer.OrdinalIgnoreCase);
             plan = new PublishPlan(OrderProjects(byId, plan.DependenciesByPackageId), plan.DependenciesByPackageId);
         }
-        var remaining = plan.OrderedProjects.ToList();
-        var done = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        var result = new NuGetPackagePublishResult();
-        var phase = ProjectBuildProgressPhase.NuGetPublish;
-        detailedProgress ??= progress as IProjectBuildProgressReporterV2;
-        var items = CreateArtifactProgressItems(packages, phase, detailedProgress);
-        progress?.PhaseStarted(phase, packages.Length, $"Publishing packages (up to {limit} concurrent uploads)");
-        while (remaining.Count > 0)
+        return ScheduleUploads(plan, packages, workingDirectory, apiKey, source, skipDuplicate, publishFailFast,
+            includeSymbols, limit, Admit, verifyInputs, progress, cancellationToken, push, detailedProgress,
+            recordOutcome, guardEachUpload, metrics);
+    }
+
+    internal static Action<string[]> CapturePreparedInputs(string[] packages, bool includeSymbols,
+        PublicationIntegrityReads reads, NuGetPublicationMetrics metrics, CancellationToken cancellationToken)
+    {
+        var expected = new Dictionary<string, string?>(StringComparer.Ordinal);
+        void CheckInputs(IEnumerable<string> paths, bool capture)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var wave = remaining.Where(p => plan.DependenciesByPackageId[GetEffectivePackageId(p)].All(done.ContainsKey))
-                .Take(limit).ToArray();
-            if (wave.Length == 0) throw new InvalidOperationException("No independent NuGet packages remain.");
-            var logs = new BufferedLogger[wave.Length];
-            var outcomes = new NuGetPackagePublishResult[wave.Length];
-            var ready = new List<int>();
-            for (var i = 0; i < wave.Length; i++)
+            var read = reads.BeginPass(cancellationToken);
+            foreach (var path in paths)
             {
-                var id = GetEffectivePackageId(wave[i]);
-                logs[i] = new BufferedLogger { IsVerbose = _logger.IsVerbose };
-                var failed = plan.DependenciesByPackageId[id].Where(dep => !done[dep]).ToArray();
-                if (failed.Length != 0)
-                {
-                    outcomes[i] = new NuGetPackagePublishResult { Success = false,
-                        ErrorMessage = $"Publish blocked for {id}: required selected package(s) {string.Join(", ", failed)} did not publish successfully." };
-                    outcomes[i].FailedItems.Add(wave[i].Packages[0]);
-                    continue;
-                }
-                progress?.PhaseUpdated(phase, done.Count, packages.Length, id);
-                UpdateArtifactProgress(detailedProgress, items[wave[i].Packages[0]], ProjectBuildProgressItemState.Started, "publishing");
-                ready.Add(i);
+                Check(path, read(path));
+                if (!includeSymbols) continue;
+                var symbols = System.IO.Path.ChangeExtension(path, ".snupkg")!;
+                Check(symbols, System.IO.File.Exists(symbols) ? read(symbols) : null);
             }
 
-            using var guard = remotePublishAttempted == null ? null : new NuGetUploadGuard(remotePublishAttempted);
-            void Upload(int i)
+            void Check(string path, string? digest)
             {
-                var handler = push;
-                if (guard != null)
-                    handler = request =>
-                    {
-                        if (push == null)
-                            return PushPackage(request, cancellationToken, logs[i], guard.ValidateAsync, guardEachUpload);
-                        if (guardEachUpload) guard.ValidateAsync().GetAwaiter().GetResult();
-                        cancellationToken.ThrowIfCancellationRequested();
-                        return push(request);
-                    };
-                outcomes[i] = new NuGetPackagePublishService(logs[i], handler, workingDirectory).ExecutePackages(
-                    wave[i].Packages, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols,
-                    cancellationToken: cancellationToken);
+                if (capture) expected.Add(path, digest);
+                else if (expected[path] != digest)
+                    throw new InvalidOperationException($"Prepared NuGet input changed before upload: '{path}'.");
             }
-
-            try
-            {
-                if (guard != null)
-                {
-                    if (!guardEachUpload && ready.Count > 0) guard.Validate();
-                    var admitted = new List<Task>(ready.Count);
-                    try
-                    {
-                        foreach (var i in ready)
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            admitted.Add(Task.Run(() => Upload(i), cancellationToken));
-                        }
-                    }
-                    finally
-                    {
-                        guard.Wait(Task.WhenAll(admitted));
-                    }
-                }
-                else
-                {
-                    Parallel.ForEach(ready, new ParallelOptions { MaxDegreeOfParallelism = limit, CancellationToken = cancellationToken }, Upload);
-                }
-            }
-            finally
-            {
-                // Preserve completed pushes even when another worker throws or a later guard cancels.
-                if (recordOutcome != null)
-                    for (var i = 0; i < wave.Length; i++)
-                        if (outcomes[i] is { } completed)
-                            recordOutcome(completed);
-                foreach (var log in logs) ReplayBufferedLogs(log);
-                for (var i = 0; i < wave.Length; i++)
-                {
-                    if (outcomes[i] is not { } outcome) continue;
-                    UpdateArtifactProgress(detailedProgress, items[wave[i].Packages[0]],
-                        outcome.Success ? ProjectBuildProgressItemState.Completed : ProjectBuildProgressItemState.Failed,
-                        outcome.ErrorMessage ?? (outcome.SkippedDuplicateItems.Count > 0 ? "already existed" : "published"));
-                }
-            }
-            for (var i = 0; i < wave.Length; i++)
-            {
-                var outcome = outcomes[i];
-                remaining.Remove(wave[i]);
-                done.Add(GetEffectivePackageId(wave[i]), outcome.Success);
-                result.Success &= outcome.Success;
-                result.ErrorMessage ??= outcome.ErrorMessage;
-                result.PublishedItems.AddRange(outcome.PublishedItems);
-                result.SkippedDuplicateItems.AddRange(outcome.SkippedDuplicateItems);
-                result.FailedItems.AddRange(outcome.FailedItems);
-                foreach (var pair in outcome.PackagePushResults) result.PackagePushResults.Add(pair.Key, pair.Value);
-            }
-            if (!result.Success && publishFailFast) break;
         }
-        var summary = $"{done.Count}/{packages.Length} packages processed in {OperationDisplay.FormatDuration(watch.Elapsed)} (limit {limit}).";
-        _logger.Info(summary);
-        if (result.Success) progress?.PhaseCompleted(phase, summary);
-        else progress?.PhaseFailed(phase, result.ErrorMessage ?? summary);
-        return result;
+        metrics.Measure(() => CheckInputs(packages, true), source: false);
+        return paths => metrics.Measure(() => CheckInputs(paths, false), source: false);
     }
 }

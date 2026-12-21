@@ -152,7 +152,7 @@ public sealed class ProjectBuildPublishHostService
         string? repositoryRoot = null,
         Action? remotePublishAttempted = null,
         IProjectBuildProgressReporter? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool shareReleaseValidation = false)
     {
         FrameworkCompatibility.NotNull(configuration, nameof(configuration));
         FrameworkCompatibility.NotNull(release, nameof(release));
@@ -175,6 +175,7 @@ public sealed class ProjectBuildPublishHostService
         // Named sources read mutable credentials from NuGet.Config. Recheck the
         // captured destination before each push, not once for a parallel batch.
         if (validateContext != null) policy.PublishParallelism = 1;
+        policy.ShareReleaseValidation = shareReleaseValidation && validateContext == null;
         policy.RemotePublishAttempted = () => {
             cancellationToken.ThrowIfCancellationRequested();
             validateContext?.Invoke();
