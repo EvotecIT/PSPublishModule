@@ -3,6 +3,22 @@ namespace PowerForge.Tests;
 public sealed partial class DotNetNuGetClientTests
 {
     [Fact]
+    public void QueuedPushNeedsApprovalAtLaunch()
+    {
+        var caller = Environment.CurrentManagedThreadId;
+        using var guard = new NuGetUploadGuard(() =>
+        {
+            Assert.Equal(caller, Environment.CurrentManagedThreadId);
+            throw new InvalidOperationException("changed before launch");
+        });
+        var runner = new StubProcessRunner(_ => throw new InvalidOperationException("unexpected process"));
+        var client = new DotNetNuGetClient(runner) { BeforeFirstPushAsync = guard.ValidateAsync };
+        var upload = Task.Run(() => client.PushPackageAsync(
+            new DotNetNuGetPushRequest("Sample.1.0.0.nupkg", "test-key", "https://feed.invalid", true)));
+        Assert.Equal("changed before launch", Assert.Throws<InvalidOperationException>(() => guard.Wait(upload)).Message);
+    }
+
+    [Fact]
     public void RefusedAdmissionAlsoStopsPendingRetries()
     {
         int calls = 0;

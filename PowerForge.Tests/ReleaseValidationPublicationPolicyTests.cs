@@ -489,6 +489,25 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
     }
 
     [Theory]
+    [InlineData("release-feed", 4)]
+    [InlineData("https://feed.invalid/v3/index.json", 1)]
+    public void OrderedPublicationRetainsCompletedPushWhenLaterValidationThrows(string source, int limit)
+    {
+        var first = Project("A");
+        var second = Project("B");
+        var published = new List<string>();
+        var attempts = 0;
+        var publisher = new DotNetRepositoryReleaseService(new NullLogger());
+        var error = Assert.Throws<InvalidOperationException>(() => publisher.PublishPrepared(
+            [first, second], _root, "fixture", source, true, true, false, limit,
+            () => { if (++attempts == 2) throw new InvalidOperationException("guard refused"); },
+            null, push: _ => new() { Outcome = DotNetRepositoryReleaseService.PackagePushOutcome.Published },
+            recordOutcome: outcome => published.AddRange(outcome.PublishedItems)));
+        Assert.Equal("guard refused", error.Message);
+        Assert.Equal(first.Packages.Single(), Assert.Single(published));
+    }
+
+    [Theory]
     [InlineData(2)]
     [InlineData(5)]
     public void RemoteCheckpointKeepsCompletedUploadsWhenNextGuardStopsPublication(int stopAt)

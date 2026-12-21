@@ -209,15 +209,18 @@ public sealed partial class DotNetRepositoryReleaseService
                 cancellationToken, _pushPackage == PushPackageWithHeartbeat ? null :
                     request => _pushPackage(request.PackagePath, request.ApiKey, request.Source,
                         request.SkipDuplicate, request.SuppressCompanionSymbols, request.WorkingDirectory),
-                detailedProgress, (path, outcome) =>
+                detailedProgress, outcome =>
                 {
                     ApplyPublishedNuGetArtifactOutcomes(result, outcome,
                         publishSymbolsSeparately: !spec.IncludeSymbols, skipDuplicate: spec.SkipDuplicate);
                     if (outcome.Success) return;
                     result.Success = false;
                     result.ErrorMessage ??= outcome.ErrorMessage;
-                    var project = projects.First(p => p.Packages.Contains(path, StringComparer.OrdinalIgnoreCase));
-                    project.ErrorMessage ??= outcome.ErrorMessage ?? $"Publish failed for {Path.GetFileName(path)}.";
+                    foreach (var path in outcome.FailedItems)
+                    {
+                        var project = projects.First(p => p.Packages.Contains(path, StringComparer.OrdinalIgnoreCase));
+                        project.ErrorMessage ??= outcome.ErrorMessage ?? $"Publish failed for {Path.GetFileName(path)}.";
+                    }
                 }, guardEachUpload: true);
             return !publication.Success && spec.PublishFailFast;
         }

@@ -54,12 +54,16 @@ public sealed partial class DotNetRepositoryReleaseService
         IProjectBuildProgressReporter? progress, CancellationToken cancellationToken = default,
         Func<DotNetNuGetPushRequest, PackagePushResult>? push = null,
         IProjectBuildProgressReporterV2? detailedProgress = null,
-        Action<string, NuGetPackagePublishResult>? recordOutcome = null,
+        Action<NuGetPackagePublishResult>? recordOutcome = null,
         bool guardEachUpload = false)
     {
         if (limit is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(limit));
         cancellationToken.ThrowIfCancellationRequested();
         var local = IsLocalPublishSource(source);
+        // A named feed can be redirected by changes to NuGet.Config between pushes.
+        if (!Uri.TryCreate(source, UriKind.Absolute, out var endpoint) ||
+            (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Scheme != Uri.UriSchemeHttp))
+            limit = 1;
         var separate = includeSymbols && local;
         var packages = GetPackagesForPublish(projects, separate);
         var selected = projects.Where(p => p.Packages.Count > 0).ToArray();
@@ -82,9 +86,14 @@ public sealed partial class DotNetRepositoryReleaseService
                 }
                 if (separate) ordered.AddRange(project.SymbolPackages);
             }
-            return new NuGetPackagePublishService(_logger, push, workingDirectory).ExecutePackages(
-                prerequisites.Count == 0 ? packages : ordered, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols || separate,
-                remotePublishAttempted, progress, cancellationToken, prerequisites);
+            var orderedResult = new NuGetPackagePublishResult();
+            try
+            {
+                return new NuGetPackagePublishService(_logger, push, workingDirectory).ExecutePackages(
+                    prerequisites.Count == 0 ? packages : ordered, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols || separate,
+                    remotePublishAttempted, progress, cancellationToken, prerequisites, orderedResult);
+            }
+            finally { recordOutcome?.Invoke(orderedResult); }
         }
 
         var watch = Stopwatch.StartNew();
@@ -139,8 +148,15 @@ public sealed partial class DotNetRepositoryReleaseService
             void Upload(int i)
             {
                 var handler = push;
-                if (handler == null && guard != null)
-                    handler = request => PushPackage(request, cancellationToken, logs[i], guard.ValidateAsync);
+                if (guard != null)
+                    handler = request =>
+                    {
+                        if (push == null)
+                            return PushPackage(request, cancellationToken, logs[i], guard.ValidateAsync, guardEachUpload);
+                        if (guardEachUpload) guard.ValidateAsync().GetAwaiter().GetResult();
+                        cancellationToken.ThrowIfCancellationRequested();
+                        return push(request);
+                    };
                 outcomes[i] = new NuGetPackagePublishService(logs[i], handler, workingDirectory).ExecutePackages(
                     wave[i].Packages, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols,
                     cancellationToken: cancellationToken);
@@ -157,7 +173,6 @@ public sealed partial class DotNetRepositoryReleaseService
                         foreach (var i in ready)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            if (guardEachUpload) guard.Validate();
                             admitted.Add(Task.Run(() => Upload(i), cancellationToken));
                         }
                     }
@@ -177,7 +192,7 @@ public sealed partial class DotNetRepositoryReleaseService
                 if (recordOutcome != null)
                     for (var i = 0; i < wave.Length; i++)
                         if (outcomes[i] is { } completed)
-                            recordOutcome(wave[i].Packages[0], completed);
+                            recordOutcome(completed);
                 foreach (var log in logs) ReplayBufferedLogs(log);
                 for (var i = 0; i < wave.Length; i++)
                 {
