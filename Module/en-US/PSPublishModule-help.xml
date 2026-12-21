@@ -12475,7 +12475,7 @@ the PowerShell surface.</maml:para>
         <maml:introduction>
           <maml:para>PS&gt; </maml:para>
         </maml:introduction>
-        <dev:code>Get-PowerShellAssemblyMetadata -Path '.\bin\Release\net8.0\MyModule.dll'</dev:code>
+        <dev:code>Get-PowerShellAssemblyMetadata -Path '.\bin\Release\net10.0\MyModule.dll'</dev:code>
         <dev:remarks>
           <maml:para>Returns discovered cmdlet and alias names based on PowerShell attributes.</maml:para>
         </dev:remarks>
@@ -23696,7 +23696,7 @@ When provided, conflict findings can participate in diagnostics baselines and po
         <command:parameter required="false" variableLength="true" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>DotNetFramework</maml:name>
           <maml:description>
-            <maml:para>Target frameworks to publish (e.g., net472, net8.0).</maml:para>
+            <maml:para>Target frameworks to publish (e.g., net472, net10.0). When omitted, a build that publishes uses net472 and net10.0, and a build that reuses its binaries keeps their payload as it is.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">String[]</command:parameterValue>
           <dev:type>
@@ -24977,7 +24977,7 @@ When provided, conflict findings can participate in diagnostics baselines and po
       <command:parameter required="false" variableLength="true" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>DotNetFramework</maml:name>
         <maml:description>
-          <maml:para>Target frameworks to publish (e.g., net472, net8.0).</maml:para>
+          <maml:para>Target frameworks to publish (e.g., net472, net10.0). When omitted, a build that publishes uses net472 and net10.0, and a build that reuses its binaries keeps their payload as it is.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">String[]</command:parameterValue>
         <dev:type>
@@ -25615,7 +25615,7 @@ and Publish enables configured publish destinations.</maml:para>
       <command:example>
         <maml:title>Publish a .NET project into the module as part of the build</maml:title>
         <dev:code>Invoke-ModuleBuild -ModuleName 'MyModule' -Path 'C:\Git' `&#xD;
-    -CsprojPath 'C:\Git\MyModule\src\MyModule\MyModule.csproj' -DotNetFramework net8.0 -DotNetConfiguration Release `&#xD;
+    -CsprojPath 'C:\Git\MyModule\src\MyModule\MyModule.csproj' -DotNetFramework net10.0 -DotNetConfiguration Release `&#xD;
     -Settings { New-ConfigurationBuild -Enable -MergeModuleOnBuild }</dev:code>
         <dev:remarks>
           <maml:para></maml:para>
@@ -27851,7 +27851,8 @@ and parent directories for standard release config file names.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>ModuleFramework</maml:name>
           <maml:description>
-            <maml:para>Target framework used by the native module-release lane.</maml:para>
+            <maml:para>Target framework the module build uses instead of its configured framework list. Auto keeps the configured list.&#xD;
+The build itself always runs in PowerShell 7.6 or later (or Windows PowerShell for net472).</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
           <command:parameterValueGroup>
@@ -29345,7 +29346,8 @@ this switch requires ConfirmAppleAction and is intended only for deliberate reco
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>ModuleFramework</maml:name>
           <maml:description>
-            <maml:para>Target framework used by the native module-release lane.</maml:para>
+            <maml:para>Target framework the module build uses instead of its configured framework list. Auto keeps the configured list.&#xD;
+The build itself always runs in PowerShell 7.6 or later (or Windows PowerShell for net472).</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
           <command:parameterValueGroup>
@@ -30730,7 +30732,8 @@ and parent directories for standard release config file names.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>ModuleFramework</maml:name>
         <maml:description>
-          <maml:para>Target framework used by the native module-release lane.</maml:para>
+          <maml:para>Target framework the module build uses instead of its configured framework list. Auto keeps the configured list.&#xD;
+The build itself always runs in PowerShell 7.6 or later (or Windows PowerShell for net472).</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
         <command:parameterValueGroup>
@@ -38676,6 +38679,18 @@ should resolve dependencies from a named private feed or alternate gallery.</mam
           </dev:type>
           <dev:defaultValue>None</dev:defaultValue>
         </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="MinimumCorePowerShellVersion">
+          <maml:name>NETMinimumCorePowerShellVersion</maml:name>
+          <maml:description>
+            <maml:para>Lowest PowerShell 7 release a binary module supports, such as 7.6. By default it follows the lowest .NET Core target framework (net8.0 is 7.4, net10.0 is 7.6), and the module stops with a clear message on older PowerShell 7 releases. Script-only modules, and modules that ship a netstandard payload, get no derived check; a configured value still applies to a module with a netstandard payload.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
         <command:parameter required="false" variableLength="true" globbing="false" pipelineInput="False" position="named" aliases="PreloadSharedAssemblies">
           <maml:name>NETPreloadSharedAssemblies</maml:name>
           <maml:description>
@@ -38718,7 +38733,7 @@ should resolve dependencies from a named private feed or alternate gallery.</mam
             <maml:para>Adds a ReadyToRun (precompiled) PowerShell 7 payload for each runtime identifier in NETReadyToRunRuntimeIdentifier.&#xD;
 PowerShell 7 on a matching platform and .NET runtime loads it instead of the portable build, which cuts the time&#xD;
 of the first command calls. Windows PowerShell and other platforms keep the portable builds. The binary project&#xD;
-must target NETReadyToRunFramework, and the module must still ship a portable PowerShell 7 framework such as net8.0.</maml:para>
+must target NETReadyToRunFramework, and the module must still ship a portable PowerShell 7 framework such as net10.0.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -39871,6 +39886,18 @@ should resolve dependencies from a named private feed or alternate gallery.</mam
         </dev:type>
         <dev:defaultValue>None</dev:defaultValue>
       </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="MinimumCorePowerShellVersion">
+        <maml:name>NETMinimumCorePowerShellVersion</maml:name>
+        <maml:description>
+          <maml:para>Lowest PowerShell 7 release a binary module supports, such as 7.6. By default it follows the lowest .NET Core target framework (net8.0 is 7.4, net10.0 is 7.6), and the module stops with a clear message on older PowerShell 7 releases. Script-only modules, and modules that ship a netstandard payload, get no derived check; a configured value still applies to a module with a netstandard payload.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
       <command:parameter required="false" variableLength="true" globbing="false" pipelineInput="False" position="named" aliases="PreloadSharedAssemblies">
         <maml:name>NETPreloadSharedAssemblies</maml:name>
         <maml:description>
@@ -39913,7 +39940,7 @@ should resolve dependencies from a named private feed or alternate gallery.</mam
           <maml:para>Adds a ReadyToRun (precompiled) PowerShell 7 payload for each runtime identifier in NETReadyToRunRuntimeIdentifier.&#xD;
 PowerShell 7 on a matching platform and .NET runtime loads it instead of the portable build, which cuts the time&#xD;
 of the first command calls. Windows PowerShell and other platforms keep the portable builds. The binary project&#xD;
-must target NETReadyToRunFramework, and the module must still ship a portable PowerShell 7 framework such as net8.0.</maml:para>
+must target NETReadyToRunFramework, and the module must still ship a portable PowerShell 7 framework such as net10.0.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>

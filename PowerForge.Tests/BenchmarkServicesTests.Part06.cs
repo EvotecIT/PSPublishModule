@@ -189,7 +189,7 @@ public sealed partial class BenchmarkServicesTests
     public void HostRuntime_MapsPackagedStandardAssembliesToDesktopDefaultAssemblies()
     {
         var root = CreateTempRoot();
-        var current = Path.Combine(root, "Lib", "Standard", "net8.0", "PowerForge.PowerShell.dll");
+        var current = Path.Combine(root, "Lib", "Standard", "net10.0", "PowerForge.PowerShell.dll");
         var desktop = Path.Combine(root, "Lib", "Default", "net472", "PowerForge.PowerShell.dll");
         Directory.CreateDirectory(Path.GetDirectoryName(desktop)!);
         File.WriteAllText(desktop, string.Empty);
@@ -200,11 +200,55 @@ public sealed partial class BenchmarkServicesTests
     }
 
     [Fact]
+    public void HostRuntime_MapsCallerModuleNet8AssembliesToDesktopDefaultAssemblies()
+    {
+        var root = CreateTempRoot();
+        var current = Path.Combine(root, "Lib", "Standard", "net8.0", "CallerModule.dll");
+        var desktop = Path.Combine(root, "Lib", "Default", "net472", "CallerModule.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(desktop)!);
+        File.WriteAllText(desktop, string.Empty);
+
+        var resolved = PowerShellBenchmarkHostRuntime.ResolveAssemblyForHost(current, "powershell");
+
+        Assert.Equal(desktop, resolved);
+    }
+
+    [Fact]
+    public void HostRuntime_AncestorFolderNamedLikeTheTarget_StillMapsTheAssemblyFolder()
+    {
+        var root = CreateTempRoot();
+        var current = Path.Combine(root, "net472", "bin", "net8.0", "Caller.dll");
+        var desktop = Path.Combine(root, "net472", "bin", "net472", "Caller.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(current)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(desktop)!);
+        File.WriteAllText(current, string.Empty);
+        File.WriteAllText(desktop, string.Empty);
+
+        var resolved = PowerShellBenchmarkHostRuntime.ResolveAssemblyForHost(current, "powershell");
+
+        Assert.Equal(desktop, resolved);
+    }
+
+    [Fact]
+    public void HostRuntime_AncestorWithThePayloadFolderName_IsLeftAsItIs()
+    {
+        var root = CreateTempRoot();
+        var current = Path.Combine(root, "net8.0", "Lib", "Standard", "net8.0", "Module.dll");
+        var core = Path.Combine(root, "net8.0", "Lib", "Standard", "net10.0", "Module.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(core)!);
+        File.WriteAllText(core, string.Empty);
+
+        var resolved = PowerShellBenchmarkHostRuntime.ResolveAssemblyForHost(current, "pwsh");
+
+        Assert.Equal(core, resolved);
+    }
+
+    [Fact]
     public void HostRuntime_MapsPackagedDefaultAssembliesToCoreStandardAssemblies()
     {
         var root = CreateTempRoot();
         var current = Path.Combine(root, "Lib", "Default", "net472", "PowerForge.PowerShell.dll");
-        var core = Path.Combine(root, "Lib", "Standard", "net8.0", "PowerForge.PowerShell.dll");
+        var core = Path.Combine(root, "Lib", "Standard", "net10.0", "PowerForge.PowerShell.dll");
         Directory.CreateDirectory(Path.GetDirectoryName(core)!);
         File.WriteAllText(core, string.Empty);
 

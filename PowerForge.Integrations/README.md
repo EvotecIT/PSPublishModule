@@ -10,4 +10,4 @@ GitHub, Home Assistant and VirusTotal integrations shared by the PowerForge host
 
 `PowerForge` defines `IGitHubReleasePublisher`, which `ModulePublisher` uses for GitHub destinations; `GitHubReleasePublisher` implements it.
 
-The package targets `net472`, `net8.0` and `net10.0`.
+The package targets `net472` and `net10.0`.

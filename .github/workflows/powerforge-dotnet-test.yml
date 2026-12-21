@@ -14,7 +14,7 @@ on:
       matrix_json:
         description: OS/framework matrix, with optional runtime and profile for native smoke tests.
         type: string
-        default: '{"include":[{"os":"windows-latest","framework":"net472"},{"os":"windows-latest","framework":"net8.0"},{"os":"ubuntu-latest","framework":"net8.0"}]}'
+        default: '{"include":[{"os":"windows-latest","framework":"net472"},{"os":"windows-latest","framework":"net10.0"},{"os":"ubuntu-latest","framework":"net10.0"}]}'
       dotnet_version:
         description: Additional SDK versions; engine and consumer global.json files are also honored.
         type: string

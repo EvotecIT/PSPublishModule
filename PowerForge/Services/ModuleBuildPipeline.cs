@@ -191,7 +191,7 @@ public sealed class ModuleBuildPipeline
             return new ModuleBuildResult(staging, compiledManifest, compiledExports, Array.Empty<ModuleOwnerNote>());
         }
 
-        var tfms = spec.Frameworks is { Length: > 0 } ? spec.Frameworks : new[] { "net472", "net8.0" };
+        var tfms = ModuleTargetFrameworks.ForPublish(spec.Frameworks);
         var assemblyTypeAcceleratorMode = AssemblyTypeAcceleratorOptions.ResolveMode(
             spec.AssemblyTypeAcceleratorMode,
             spec.AssemblyTypeAccelerators,
@@ -277,7 +277,8 @@ public sealed class ModuleBuildPipeline
                 spec.IgnoreLibraryOnLoad,
                 sharedAssemblies: spec.SharedAssemblies,
                 preloadSharedAssemblies: spec.PreloadSharedAssemblies,
-                targetFrameworks: spec.Frameworks,
+                minimumCorePowerShellVersion: spec.MinimumCorePowerShellVersion,
+                targetFrameworks: ModuleTargetFrameworks.ForVersionCheck(spec),
                 forceBootstrapperWrite: forceBootstrapperWrite,
                 log: message => _logger.Info(message)))
             {

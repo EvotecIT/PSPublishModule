@@ -35,7 +35,7 @@ public sealed class ModuleBuildHostServiceTests
         {
             RepositoryRoot = @"C:\repo",
             ConfigPath = @"C:\repo\powerforge.json",
-            ModulePath = @"C:\repo\PSPublishModule\bin\Release\net8.0\PSPublishModule.dll",
+            ModulePath = @"C:\repo\PSPublishModule\bin\Release\net10.0\PSPublishModule.dll",
             Configuration = "Release",
             Framework = "auto",
             RunMode = ConfigurationGateMode.Build,
@@ -174,7 +174,7 @@ public sealed class ModuleBuildHostServiceTests
                     "SourcePath": "Module",
                     "CsprojPath": "Missing.csproj",
                     "Version": "1.0.0",
-                    "Frameworks": [ "net8.0" ],
+                    "Frameworks": [ "net10.0" ],
                     "ExportAssemblies": [ "{{moduleName}}.dll" ]
                   },
                   "Install": { "Enabled": false },
@@ -182,15 +182,15 @@ public sealed class ModuleBuildHostServiceTests
                 }
                 """);
             var repoRoot = RepoRootLocator.Find();
-            var modulePath = Path.Combine(repoRoot, "PSPublishModule", "bin", "Release", "net8.0", "PSPublishModule.dll");
-            Assert.True(File.Exists(modulePath), $"Built net8.0 module was not found: {modulePath}");
+            var modulePath = Path.Combine(repoRoot, "PSPublishModule", "bin", "Release", "net10.0", "PSPublishModule.dll");
+            Assert.True(File.Exists(modulePath), $"Built net10.0 module was not found: {modulePath}");
 
             var result = await new ModuleBuildHostService().ExecuteBuildAsync(new ModuleBuildHostBuildRequest
             {
                 RepositoryRoot = root.FullName,
                 ConfigPath = configPath,
                 ModulePath = modulePath,
-                Framework = "net8.0",
+                Framework = "net10.0",
                 NoDotnetBuild = true,
                 Timeout = TimeSpan.FromMinutes(1)
             });
@@ -398,16 +398,16 @@ public sealed class ModuleBuildHostServiceTests
                 "PSPublishModule",
                 "bin",
                 "Release",
-                "net8.0",
+                "net10.0",
                 "PSPublishModule.dll");
-            Assert.True(File.Exists(pspublishModulePath), $"Built net8.0 module was not found: {pspublishModulePath}");
+            Assert.True(File.Exists(pspublishModulePath), $"Built net10.0 module was not found: {pspublishModulePath}");
 
             var result = await new ModuleBuildHostService().ExecuteBuildAsync(new ModuleBuildHostBuildRequest
             {
                 RepositoryRoot = root.FullName,
                 ScriptPath = scriptPath,
                 ModulePath = pspublishModulePath,
-                Framework = "net8.0",
+                Framework = "net10.0",
                 RunMode = ConfigurationGateMode.Build,
                 ReleaseCheckpoint = true,
                 Timeout = TimeSpan.FromMinutes(1)
@@ -449,10 +449,10 @@ public sealed class ModuleBuildHostServiceTests
 
     [Theory]
     [InlineData("net472", false, 0)]
-    [InlineData("netcoreapp3.1", true, 3)]
-    [InlineData("net8.0", true, 8)]
+    [InlineData("netcoreapp3.1", true, 10)]
+    [InlineData("net8.0", true, 10)]
     [InlineData("net10.0-windows", true, 10)]
-    [InlineData("auto", true, 8)]
+    [InlineData("auto", true, 10)]
     public async Task ExecuteBuildAsync_SelectsHostCompatibleWithTargetFramework(string framework, bool modernDotNet, int requiredRuntimeMajor)
     {
         PowerShellRunRequest? captured = null;

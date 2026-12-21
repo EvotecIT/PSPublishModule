@@ -54,7 +54,7 @@ public sealed partial class PowerForgeReleaseServiceTests {
             File.WriteAllText(validation, "# validation boundary");
             string release = Path.Combine(root, "release.json");
             File.WriteAllText(release, "{}");
-            string hostModule = Path.Combine(RepoRootLocator.Find(), "PSPublishModule", "bin", "Release", "net8.0", "PSPublishModule.dll");
+            string hostModule = Path.Combine(RepoRootLocator.Find(), "PSPublishModule", "bin", "Release", "net10.0", "PSPublishModule.dll");
             Assert.True(File.Exists(hostModule), hostModule);
             var host = new ModuleBuildHostService();
             byte[]? original = null;
@@ -102,7 +102,7 @@ public sealed partial class PowerForgeReleaseServiceTests {
                 });
             var result = service.Execute(new PowerForgeReleaseSpec {
                 Module = new PowerForgeModuleReleaseOptions {
-                    RepositoryRoot = root, ScriptPath = script, ManifestPath = manifest, ModulePath = hostModule, Framework = "net8.0"
+                    RepositoryRoot = root, ScriptPath = script, ManifestPath = manifest, ModulePath = hostModule, Framework = "net10.0"
                 },
                 Validation = new PowerForgeReleaseValidationOptions {
                     AfterStaging = [new PowerForgeReleaseValidationAction { Name = "release", FilePath = validation }]

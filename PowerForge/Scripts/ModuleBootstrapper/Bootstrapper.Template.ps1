@@ -4,6 +4,7 @@
 # PowerForge script preamble begin
 {{ScriptPreambleBlock}}
 # PowerForge script preamble end
+{{CoreVersionCheckBlock}}
 
 $PowerForgeModuleName = '{{ModuleName}}'
 {{ModuleRootCaptureBlock}}

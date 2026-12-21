@@ -321,7 +321,7 @@ internal static class ModuleBinaryPayloadLayout
         return new Version(0, 0);
     }
 
-    private static bool TryParseModernFrameworkVersion(string framework, out Version version)
+    internal static bool TryParseModernFrameworkVersion(string framework, out Version version)
         => TryParseVersionSuffix(framework, new[] { "netcoreapp", "net" }, out version);
 
     private static bool TryReadCoreBaselineVersion(string libRoot, out Version version)

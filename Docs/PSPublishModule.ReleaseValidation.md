@@ -33,9 +33,9 @@ With `Packages.SameVersion = false`, package consumers choose their individual v
     "Items": [
       {
         "Id": "Example.Library",
-        "RequiredEntries": ["lib/net8.0/Example.Library.dll", "README.md"],
+        "RequiredEntries": ["lib/net10.0/Example.Library.dll", "README.md"],
         "ForbiddenEntries": ["tools/**"],
-        "DependencyFrameworks": ["net8.0"]
+        "DependencyFrameworks": ["net10.0"]
       }
     ]
   }

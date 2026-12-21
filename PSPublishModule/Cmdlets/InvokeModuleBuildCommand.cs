@@ -60,7 +60,7 @@ namespace PSPublishModule;
 /// <summary>Publish a .NET project into the module as part of the build</summary>
 /// <code>
 /// Invoke-ModuleBuild -ModuleName 'MyModule' -Path 'C:\Git' `
-///     -CsprojPath 'C:\Git\MyModule\src\MyModule\MyModule.csproj' -DotNetFramework net8.0 -DotNetConfiguration Release `
+///     -CsprojPath 'C:\Git\MyModule\src\MyModule\MyModule.csproj' -DotNetFramework net10.0 -DotNetConfiguration Release `
 ///     -Settings { New-ConfigurationBuild -Enable -MergeModuleOnBuild }
 /// </code>
 /// </example>
@@ -358,9 +358,9 @@ public sealed partial class InvokeModuleBuildCommand : PSCmdlet
     [ValidateSet("Release", "Debug")]
     public string DotNetConfiguration { get; set; } = "Release";
 
-    /// <summary>Target frameworks to publish (e.g., net472, net8.0).</summary>
+    /// <summary>Target frameworks to publish (e.g., net472, net10.0). When omitted, a build that publishes uses net472 and net10.0, and a build that reuses its binaries keeps their payload as it is.</summary>
     [Parameter(ParameterSetName = ParameterSetModern)]
-    public string[] DotNetFramework { get; set; } = { "net472", "net8.0" };
+    public string[] DotNetFramework { get; set; } = Array.Empty<string>();
 
     /// <summary>Skips installing the module after build.</summary>
     [Parameter(ParameterSetName = ParameterSetModern)]

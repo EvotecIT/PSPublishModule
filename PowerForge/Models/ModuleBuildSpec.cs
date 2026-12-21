@@ -57,7 +57,7 @@ public sealed class ModuleBuildSpec
     /// <summary>Build configuration used for publishing (e.g., Release or Debug).</summary>
     public string Configuration { get; set; } = "Release";
 
-    /// <summary>Target frameworks to publish (e.g., net472, net8.0, net10.0).</summary>
+    /// <summary>Target frameworks to publish (e.g., net472, net10.0).</summary>
     public string[] Frameworks { get; set; } = Array.Empty<string>();
 
     /// <summary>
@@ -181,6 +181,13 @@ public sealed class ModuleBuildSpec
 
     /// <summary>Subset of shared names to preload before the binary data host. Other shared assemblies remain lazy.</summary>
     public string[] PreloadSharedAssemblies { get; set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// Lowest PowerShell 7 release the module supports, such as "7.6". Empty derives it from the lowest .NET Core target
+    /// framework (net8.0 is 7.4, net10.0 is 7.6); the generated bootstrapper stops with a clear message on older releases.
+    /// Only binary modules get the check, and a module with a netstandard payload gets no derived one.
+    /// </summary>
+    public string? MinimumCorePowerShellVersion { get; set; }
 
     /// <summary>
     /// Controls whether the checked-in source module bootstrapper should load binaries from local build output.

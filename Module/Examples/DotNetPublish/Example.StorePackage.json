@@ -25,7 +25,7 @@
       "Name": "App",
       "ProjectId": "app",
       "Publish": {
-        "Framework": "net8.0-windows10.0.26100.0",
+        "Framework": "net10.0-windows10.0.26100.0",
         "Styles": [ "FrameworkDependent", "PortableCompat" ],
         "Runtimes": [ "win-x64" ],
         "OutputPath": "Artifacts/DotNetPublish/{target}/{rid}/{framework}/{style}",
@@ -52,7 +52,7 @@
       "Id": "App.Store",
       "PrepareFromTarget": "App",
       "PackagingProjectId": "store",
-      "Frameworks": [ "net8.0-windows10.0.26100.0" ],
+      "Frameworks": [ "net10.0-windows10.0.26100.0" ],
       "Runtimes": [ "win-x64" ],
       "Styles": [ "FrameworkDependent", "PortableCompat" ],
       "OutputPath": "Artifacts/DotNetPublish/Store/{storePackage}/{target}/{rid}/{framework}/{style}",

@@ -68,7 +68,7 @@ Invoke-ModuleBuild -ModuleName 'MyModule' -Path 'C:\Git' -ExitCode -Settings {
 ### EXAMPLE 4
 ```powershell
 Invoke-ModuleBuild -ModuleName 'MyModule' -Path 'C:\Git' `
-    -CsprojPath 'C:\Git\MyModule\src\MyModule\MyModule.csproj' -DotNetFramework net8.0 -DotNetConfiguration Release `
+    -CsprojPath 'C:\Git\MyModule\src\MyModule\MyModule.csproj' -DotNetFramework net10.0 -DotNetConfiguration Release `
     -Settings { New-ConfigurationBuild -Enable -MergeModuleOnBuild }
 ```
 
@@ -255,7 +255,7 @@ Accept wildcard characters: False
 ```
 
 ### -DotNetFramework
-Target frameworks to publish (e.g., net472, net8.0).
+Target frameworks to publish (e.g., net472, net10.0). When omitted, a build that publishes uses net472 and net10.0, and a build that reuses its binaries keeps their payload as it is.
 
 ```yaml
 Type: String[]

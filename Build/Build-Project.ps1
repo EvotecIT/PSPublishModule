@@ -23,7 +23,7 @@ param(
     [Alias('PublishGitHub')]
     [switch] $PublishProjectGitHub,
     [switch] $PublishToolGitHub,
-    [ValidateSet('auto', 'net10.0', 'net8.0')]
+    [ValidateSet('auto', 'net10.0')]
     [string] $ModuleFramework = 'auto',
     [string] $ModuleVersion,
     [string] $ReleaseVersion,
@@ -103,13 +103,11 @@ if (-not $shouldRun) {
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+# Windows PowerShell imports the net472 build and runs the build in a PowerShell 7.6+ child on net10.0.
 $bootstrapFrameworks = if ($PSEdition -eq 'Desktop') {
-    $desktopChildFramework = if ($ModuleFramework -eq 'auto') { 'net8.0' } else { $ModuleFramework }
-    @('net472', $desktopChildFramework) | Select-Object -Unique
-} elseif ($ModuleFramework -eq 'net10.0') {
-    @('net8.0', 'net10.0')
+    @('net472', 'net10.0')
 } else {
-    @('net8.0')
+    @('net10.0')
 }
 $importFramework = @($bootstrapFrameworks)[0]
 $moduleProject = Join-Path $repoRoot 'PSPublishModule\PSPublishModule.csproj'

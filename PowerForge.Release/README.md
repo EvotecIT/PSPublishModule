@@ -8,4 +8,4 @@ The release layer of the PowerForge packages. It sits on top of `PowerForge`, `P
 - Release validation, release artifact verification, catalog updates and the Apple TestFlight worker.
 - `ModulePipelineResult`, the module build result, because it carries project build results.
 
-The package targets `net472`, `net8.0` and `net10.0`.
+The package targets `net472` and `net10.0`.

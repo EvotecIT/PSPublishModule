@@ -299,7 +299,7 @@ public sealed class NewConfigurationBuildCommand : PSCmdlet
     /// Adds a ReadyToRun (precompiled) PowerShell 7 payload for each runtime identifier in NETReadyToRunRuntimeIdentifier.
     /// PowerShell 7 on a matching platform and .NET runtime loads it instead of the portable build, which cuts the time
     /// of the first command calls. Windows PowerShell and other platforms keep the portable builds. The binary project
-    /// must target NETReadyToRunFramework, and the module must still ship a portable PowerShell 7 framework such as net8.0.
+    /// must target NETReadyToRunFramework, and the module must still ship a portable PowerShell 7 framework such as net10.0.
     /// </summary>
     [Parameter] public SwitchParameter NETReadyToRun { get; set; }
 
@@ -336,6 +336,11 @@ public sealed class NewConfigurationBuildCommand : PSCmdlet
     [Parameter]
     [Alias("PreloadSharedAssemblies")]
     public string[] NETPreloadSharedAssemblies { get; set; } = Array.Empty<string>();
+
+    /// <summary>Lowest PowerShell 7 release a binary module supports, such as 7.6. By default it follows the lowest .NET Core target framework (net8.0 is 7.4, net10.0 is 7.6), and the module stops with a clear message on older PowerShell 7 releases. Script-only modules, and modules that ship a netstandard payload, get no derived check; a configured value still applies to a module with a netstandard payload.</summary>
+    [Parameter]
+    [Alias("MinimumCorePowerShellVersion")]
+    public string? NETMinimumCorePowerShellVersion { get; set; }
 
     /// <summary>Generate checked-in source bootstrapper logic for local development binary outputs.</summary>
     [Parameter]
@@ -581,6 +586,8 @@ public sealed class NewConfigurationBuildCommand : PSCmdlet
             NETSharedAssemblies = NETSharedAssemblies,
             NETPreloadSharedAssembliesSpecified = bound.ContainsKey(nameof(NETPreloadSharedAssemblies)),
             NETPreloadSharedAssemblies = NETPreloadSharedAssemblies,
+            NETMinimumCorePowerShellVersionSpecified = bound.ContainsKey(nameof(NETMinimumCorePowerShellVersion)),
+            NETMinimumCorePowerShellVersion = NETMinimumCorePowerShellVersion,
             NETDevelopmentBinariesSpecified = bound.ContainsKey(nameof(NETDevelopmentBinaries)),
             NETDevelopmentBinaries = NETDevelopmentBinaries.IsPresent,
             NETDevelopmentBinariesModeSpecified = bound.ContainsKey(nameof(NETDevelopmentBinariesMode)),

@@ -800,9 +800,11 @@ internal sealed partial class PowerForgeReleaseService
         var effectiveModuleFramework = request.ModuleFramework
             ?? options.Framework
             ?? (hasConfigPath ? "auto" : null);
-        var moduleImportFramework = string.Equals(effectiveModuleFramework, "auto", StringComparison.OrdinalIgnoreCase)
-            ? "net8.0"
-            : effectiveModuleFramework ?? "net8.0";
+        // The framework can also override the built module's matrix (for example net8.0), but PSPublishModule
+        // itself only ships net472 and net10.0.
+        var moduleImportFramework = string.Equals(effectiveModuleFramework, "net472", StringComparison.OrdinalIgnoreCase)
+            ? "net472"
+            : "net10.0";
         var requestedModulePath = request.ModuleHostPath ?? options.ModulePath;
         var configuredModulePath = ExpandModulePath(requestedModulePath, effectiveConfiguration, moduleImportFramework);
         var modulePath = string.IsNullOrWhiteSpace(requestedModulePath)

@@ -286,6 +286,54 @@ public sealed partial class PowerForgeReleaseServiceTests
     }
 
     [Theory]
+    [InlineData("net8.0", "net10.0")]
+    [InlineData("auto", "net10.0")]
+    public void ModuleReleasePlan_ConsumerFrameworkOverride_ImportsTheNet10Host(string moduleFramework, string hostFramework)
+    {
+        var root = CreateSandbox();
+        try
+        {
+            var configPath = Path.Combine(root, "release.json");
+            var scriptPath = Path.Combine(root, "Build-Module.ps1");
+            var manifestPath = Path.Combine(root, "Company.Tools.psd1");
+            var hostPath = Path.Combine(root, "bin", "Release", hostFramework, "PSPublishModule.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(hostPath)!);
+            File.WriteAllText(configPath, "{}");
+            File.WriteAllText(scriptPath, "param([switch] $PowerForgeReleaseStage)");
+            File.WriteAllText(manifestPath, "@{ ModuleVersion = '1.0.0' }");
+            File.WriteAllText(hostPath, string.Empty);
+
+            var result = new PowerForgeReleaseService(new NullLogger()).Execute(
+                new PowerForgeReleaseSpec
+                {
+                    Module = new PowerForgeModuleReleaseOptions
+                    {
+                        RepositoryRoot = root,
+                        ScriptPath = scriptPath,
+                        ManifestPath = manifestPath
+                    }
+                },
+                new PowerForgeReleaseRequest
+                {
+                    ConfigPath = configPath,
+                    ModuleOnly = true,
+                    PlanOnly = true,
+                    ModuleHostPath = Path.Combine(root, "bin", "{Configuration}", "{Framework}", "PSPublishModule.dll"),
+                    ModuleFramework = moduleFramework,
+                    ModuleSkipInstall = true
+                });
+
+            Assert.True(result.Success, result.ErrorMessage);
+            Assert.Equal(hostPath, result.ModulePlan!.ModulePath);
+            Assert.Equal(moduleFramework, result.ModulePlan.Framework);
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ModuleReleaseStage_TracksUnifiedGitHubPublishing(bool publishUnifiedGitHub)

@@ -151,7 +151,8 @@ public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
     public string? ModuleHostPath { get; set; }
 
     /// <summary>
-    /// Target framework used by the native module-release lane.
+    /// Target framework the module build uses instead of its configured framework list. Auto keeps the configured list.
+    /// The build itself always runs in PowerShell 7.6 or later (or Windows PowerShell for net472).
     /// </summary>
     [Parameter(ParameterSetName = ParameterSetConfig)]
     [Parameter(ParameterSetName = ParameterSetProject)]

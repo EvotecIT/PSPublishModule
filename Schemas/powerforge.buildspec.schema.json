@@ -33,6 +33,7 @@
     "IgnoreLibraryOnLoad": { "type": "array", "items": { "type": "string" } },
     "SharedAssemblies": { "type": "array", "default": [], "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$" } },
     "PreloadSharedAssemblies": { "type": "array", "default": [], "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$" } },
+    "MinimumCorePowerShellVersion": { "type": ["string", "null"], "pattern": "^$|^[0-9]+\\.[0-9]+(\\.[0-9]+)?$", "description": "Lowest PowerShell 7 release the module supports, such as 7.6. Empty derives it from the lowest .NET Core target framework." },
     "UseAssemblyLoadContext": { "type": "boolean" },
     "ReadyToRun": {
       "type": ["object", "null"],

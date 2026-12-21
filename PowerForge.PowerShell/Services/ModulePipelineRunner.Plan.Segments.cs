@@ -73,6 +73,7 @@ public sealed partial class ModulePipelineRunner
         Dictionary<string, string>? desktopDependencyAssetFrameworksFromSegments = null;
         string[]? sharedAssembliesFromSegments = null;
         string[]? preloadSharedAssembliesFromSegments = null;
+        string? minimumCorePowerShellVersionFromSegments = null;
         bool? useAssemblyLoadContextFromSegments = null;
         bool? developmentBinariesEnabledFromSegments = null;
         ModuleDevelopmentBinaryMode? developmentBinariesModeFromSegments = null;
@@ -269,6 +270,8 @@ public sealed partial class ModulePipelineRunner
                         desktopDependencyAssetFrameworksFromSegments = new(bl.DesktopDependencyAssetFrameworks, StringComparer.OrdinalIgnoreCase);
                     if (bl.SharedAssemblies is not null) sharedAssembliesFromSegments = bl.SharedAssemblies;
                     if (bl.PreloadSharedAssemblies is not null) preloadSharedAssembliesFromSegments = bl.PreloadSharedAssemblies;
+                    // An explicit empty value clears an inherited minimum so the generator derives it again.
+                    if (bl.MinimumCorePowerShellVersion is not null) minimumCorePowerShellVersionFromSegments = bl.MinimumCorePowerShellVersion;
                     if (bl.UseAssemblyLoadContext.HasValue)
                         useAssemblyLoadContextFromSegments = bl.UseAssemblyLoadContext.Value;
                     else if (bl.NETAssemblyLoadContext.HasValue)
@@ -666,6 +669,7 @@ public sealed partial class ModulePipelineRunner
             DesktopDependencyAssetFrameworksFromSegments = desktopDependencyAssetFrameworksFromSegments,
             SharedAssembliesFromSegments = sharedAssembliesFromSegments,
             PreloadSharedAssembliesFromSegments = preloadSharedAssembliesFromSegments,
+            MinimumCorePowerShellVersionFromSegments = minimumCorePowerShellVersionFromSegments,
             UseAssemblyLoadContextFromSegments = useAssemblyLoadContextFromSegments,
             DevelopmentBinariesEnabledFromSegments = developmentBinariesEnabledFromSegments,
             DevelopmentBinariesModeFromSegments = developmentBinariesModeFromSegments,
@@ -767,6 +771,7 @@ public sealed partial class ModulePipelineRunner
         internal Dictionary<string, string>? DesktopDependencyAssetFrameworksFromSegments { get; init; }
         internal string[]? SharedAssembliesFromSegments { get; init; }
         internal string[]? PreloadSharedAssembliesFromSegments { get; init; }
+        internal string? MinimumCorePowerShellVersionFromSegments { get; init; }
         internal bool? UseAssemblyLoadContextFromSegments { get; init; } = default!;
         internal bool? DevelopmentBinariesEnabledFromSegments { get; init; } = default!;
         internal ModuleDevelopmentBinaryMode? DevelopmentBinariesModeFromSegments { get; init; } = default!;

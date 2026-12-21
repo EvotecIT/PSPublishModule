@@ -45,7 +45,7 @@ public sealed class PowerForgeProjectConfigurationScaffoldService
             ? targetName
             : request.Name!.Trim();
         var explicitFramework = string.IsNullOrWhiteSpace(request.Framework) ? null : request.Framework!.Trim();
-        var framework = explicitFramework ?? InferFramework(projectPath) ?? "net8.0";
+        var framework = explicitFramework ?? InferFramework(projectPath) ?? "net10.0";
         var runtimes = ResolveRuntimes(projectPath, request.Runtimes);
         var configDirectory = Path.GetDirectoryName(outputPath) ?? projectRoot;
 

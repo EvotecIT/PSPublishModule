@@ -5,7 +5,7 @@
     [string] $Configuration = 'Release',
     [ValidateSet('win-x64', 'linux-x64', 'linux-arm64', 'osx-x64', 'osx-arm64')]
     [string[]] $Runtime,
-    [ValidateSet('net10.0', 'net8.0')]
+    [ValidateSet('net10.0')]
     [string[]] $Framework = @('net10.0'),
     [ValidateSet('SingleContained', 'SingleFx', 'Portable', 'Fx')]
     [string[]] $Flavor = @('SingleContained'),

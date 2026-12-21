@@ -25,7 +25,7 @@ the PowerShell surface.
 
 ### EXAMPLE 1
 ```powershell
-PS> Get-PowerShellAssemblyMetadata -Path '.\bin\Release\net8.0\MyModule.dll'
+PS> Get-PowerShellAssemblyMetadata -Path '.\bin\Release\net10.0\MyModule.dll'
 ```
 
 Returns discovered cmdlet and alias names based on PowerShell attributes.

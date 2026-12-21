@@ -17,7 +17,7 @@
       "StorePackageId": "powerforge.studio.store",
       "SourceTarget": "PowerForgeStudio",
       "Runtime": "win-x64",
-      "Framework": "net8.0-windows10.0.19041.0",
+      "Framework": "net10.0-windows10.0.19041.0",
       "Style": "FrameworkDependent",
       "PackagePatterns": [ "*.msixupload" ],
       "ZipPath": "Artifacts/StoreSubmit/PowerForgeStudio/submission.zip",

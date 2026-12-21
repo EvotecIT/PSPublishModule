@@ -213,8 +213,9 @@ internal sealed class ModuleBuildProfileFactory
             buildRequest.NETProjectName = request.NETProjectName;
             buildRequest.NETConfigurationSpecified = true;
             buildRequest.NETConfiguration = request.NETConfiguration;
-            buildRequest.NETFrameworkSpecified = true;
-            buildRequest.NETFramework = request.NETFramework.Length == 0 ? new[] { "net8.0", "net472" } : request.NETFramework;
+            // Omitted frameworks stay omitted; the build applies its defaults only when it publishes.
+            buildRequest.NETFrameworkSpecified = request.NETFramework.Length > 0;
+            buildRequest.NETFramework = request.NETFramework;
             buildRequest.NETHandleAssemblyWithSameNameSpecified = request.NETHandleAssemblyWithSameName;
             buildRequest.NETHandleAssemblyWithSameName = request.NETHandleAssemblyWithSameName;
             buildRequest.NETAssemblyLoadContextSpecified = request.NETAssemblyLoadContext;

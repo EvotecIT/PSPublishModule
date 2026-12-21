@@ -130,6 +130,7 @@ public static class LegacySegmentAdapter
                         IgnoreLibraryOnLoad = GetStringArray(buildLibraries, "IgnoreLibraryOnLoad") ?? GetStringArray(buildLibraries, "NETIgnoreLibraryOnLoad"),
                         SharedAssemblies = GetStringArray(buildLibraries, "SharedAssemblies") ?? GetStringArray(buildLibraries, "NETSharedAssemblies"),
                         PreloadSharedAssemblies = GetStringArray(buildLibraries, "PreloadSharedAssemblies") ?? GetStringArray(buildLibraries, "NETPreloadSharedAssemblies"),
+                        MinimumCorePowerShellVersion = GetString(buildLibraries, "MinimumCorePowerShellVersion", "NETMinimumCorePowerShellVersion"),
                         UseAssemblyLoadContext = HasKey(buildLibraries, "UseAssemblyLoadContext")
                             ? GetBool(buildLibraries, "UseAssemblyLoadContext")
                             : HasKey(buildLibraries, "NETAssemblyLoadContext")
@@ -227,6 +228,7 @@ public static class LegacySegmentAdapter
                     IgnoreLibraryOnLoad = GetStringArray(conf, "IgnoreLibraryOnLoad") ?? GetStringArray(conf, "NETIgnoreLibraryOnLoad"),
                     SharedAssemblies = GetStringArray(conf, "SharedAssemblies") ?? GetStringArray(conf, "NETSharedAssemblies"),
                     PreloadSharedAssemblies = GetStringArray(conf, "PreloadSharedAssemblies") ?? GetStringArray(conf, "NETPreloadSharedAssemblies"),
+                    MinimumCorePowerShellVersion = GetString(conf, "MinimumCorePowerShellVersion", "NETMinimumCorePowerShellVersion"),
                     UseAssemblyLoadContext = HasKey(conf, "UseAssemblyLoadContext")
                         ? GetBool(conf, "UseAssemblyLoadContext")
                         : HasKey(conf, "NETAssemblyLoadContext")

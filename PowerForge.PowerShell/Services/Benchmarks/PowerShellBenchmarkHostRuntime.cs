@@ -88,7 +88,7 @@ internal static class PowerShellBenchmarkHostRuntime
 
     internal static string ResolveAssemblyForHost(string currentAssemblyPath, string executable)
     {
-        var target = IsDesktopExecutable(executable) ? "net472" : "net8.0";
+        var target = IsDesktopExecutable(executable) ? "net472" : "net10.0";
         foreach (var candidate in GetAssemblyCandidates(currentAssemblyPath, target, IsDesktopExecutable(executable)))
         {
             if (File.Exists(candidate))
@@ -135,27 +135,30 @@ internal static class PowerShellBenchmarkHostRuntime
     {
         foreach (var candidate in ReplaceSegments(currentAssemblyPath, "net10.0", targetFramework))
             yield return candidate;
-        foreach (var candidate in ReplaceSegments(currentAssemblyPath, "net8.0", targetFramework))
-            yield return candidate;
         foreach (var candidate in ReplaceSegments(currentAssemblyPath, "net472", targetFramework))
+            yield return candidate;
+        // Modules imported by the caller may still ship a net8.0 payload.
+        foreach (var candidate in ReplaceSegments(currentAssemblyPath, "net8.0", targetFramework))
             yield return candidate;
     }
 
     private static IEnumerable<string> ReplaceSegments(string path, string oldSegment, string newSegment)
     {
+        // Replacing a segment with itself only returns the original path, which would hide a real mapping
+        // when an ancestor folder happens to carry the target framework's name.
+        if (string.Equals(oldSegment, newSegment, StringComparison.OrdinalIgnoreCase))
+            yield break;
+        // Rewrite only the nearest matching folder, which names the payload; ancestors with the same name stay as they are.
         var parts = path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var changed = false;
-        for (var i = 0; i < parts.Length; i++)
+        for (var i = parts.Length - 1; i >= 0; i--)
         {
             if (string.Equals(parts[i], oldSegment, StringComparison.OrdinalIgnoreCase))
             {
                 parts[i] = newSegment;
-                changed = true;
+                yield return string.Join(Path.DirectorySeparatorChar.ToString(), parts);
+                yield break;
             }
         }
-
-        if (changed)
-            yield return string.Join(Path.DirectorySeparatorChar.ToString(), parts);
     }
 
     private static object? PSVersionInfoValue(string name)

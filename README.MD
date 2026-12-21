@@ -143,11 +143,11 @@ The same contracts are available from PowerShell cmdlets, JSON files, and CLI co
 
 | Surface | Targets |
 | --- | --- |
-| PSPublishModule | Windows PowerShell 5.1 and PowerShell 7+ |
-| PowerForge | .NET Framework 4.7.2, .NET 8, .NET 10 |
-| PowerForge.PowerShell | .NET Framework 4.7.2, .NET 8, .NET 10 |
-| PowerForge.Cli / `powerforge` | .NET 8 and .NET 10 |
-| PowerForge.Web / `powerforge-web` | .NET 8 and .NET 10 |
+| PSPublishModule | Windows PowerShell 5.1 and PowerShell 7.6+ |
+| PowerForge | .NET Framework 4.7.2, .NET 10 |
+| PowerForge.PowerShell | .NET Framework 4.7.2, .NET 10 |
+| PowerForge.Cli / `powerforge` | .NET 10 |
+| PowerForge.Web / `powerforge-web` | .NET 10 |
 
 ## Install
 

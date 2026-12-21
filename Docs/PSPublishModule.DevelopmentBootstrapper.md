@@ -44,7 +44,7 @@ The main entrypoint is still `New-ConfigurationBuild` / `Invoke-ModuleBuild`.
 New-ConfigurationBuild `
     -NETProjectPath "$PSScriptRoot\..\Sources\Example\Example.csproj" `
     -NETProjectName 'Example' `
-    -NETFramework 'net8.0', 'net472' `
+    -NETFramework 'net10.0', 'net472' `
     -NETAssemblyLoadContext `
     -NETDevelopmentBinaries
 ```
@@ -84,6 +84,18 @@ same module through a physical directory and an alias reuses its assembly and
 cmdlet types; aliases in an export group also identify one member. Separate
 physical module copies keep separate contexts. Contexts remain non-collectible:
 restart the process to use a replaced DLL at the same physical path.
+
+### Minimum PowerShell 7 version
+
+A generated bootstrapper for a binary module checks the PowerShell 7 version before it loads any assembly. The minimum follows the lowest .NET Core target framework the module ships: net6.0 needs 7.2, net8.0 needs 7.4 and net10.0 needs 7.6. A module built for net8.0 and net10.0 therefore still loads on 7.4, because the bootstrapper picks the newest payload the running .NET supports. On an older release, import stops with a message such as:
+
+```text
+MyModule needs PowerShell 7.6 or later on PowerShell 7; this is 7.4.6. Windows PowerShell 5.1 is also supported.
+```
+
+The last sentence appears only when the module also targets .NET Framework. A netstandard payload runs on every PowerShell 7 release, so it gets no check, and Windows PowerShell 5.1 imports exactly as before.
+
+Use `New-ConfigurationBuild -NETMinimumCorePowerShellVersion 7.6` (alias `MinimumCorePowerShellVersion`, with the same build-spec and `BuildLibraries` JSON property) to choose a different minimum, for example to require 7.6 from a module that still ships net8.0. Script-only modules never get the check.
 
 ## Opt-in import flow
 

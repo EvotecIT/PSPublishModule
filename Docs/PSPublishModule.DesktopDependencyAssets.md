@@ -7,7 +7,7 @@ assets in the Desktop publish output; PowerShell Core keeps its published assets
 
 ```powershell
 New-ConfigurationBuild -NETProjectPath "$PSScriptRoot/../Sources/Example/Example.csproj" `
-    -NETFramework @('net472', 'net8.0') `
+    -NETFramework @('net472', 'net10.0') `
     -NETDesktopDependencyAssetFrameworks @{
         'System.Memory' = 'netstandard2.0'
         'System.Buffers' = 'netstandard2.0'
