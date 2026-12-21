@@ -48,6 +48,41 @@ public sealed class NuGetUploadSchedulerTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(".nupkg")]
+    [InlineData(".snupkg")]
+    public void Unpinned_worker_rechecks_its_bytes_after_the_group_was_approved(string extension)
+    {
+        var first = Package("First").Packages.Single();
+        var later = Package("Later").Packages.Single();
+        var target = Path.ChangeExtension(later, extension);
+        if (extension == ".snupkg") File.WriteAllText(target, "symbols");
+        using var reads = new PublicationIntegrityReads(capacity: 0);
+        var verify = Publisher.CapturePreparedInputs([first, later], true, reads, _metrics, default);
+        verify([first, later]);
+        var stamp = File.GetLastWriteTimeUtc(target);
+        var bytes = File.ReadAllBytes(target);
+        bytes[^1] ^= 1;
+        File.WriteAllBytes(target, bytes);
+        File.SetLastWriteTimeUtc(target, stamp);
+        verify([first]);
+        Assert.Throws<InvalidOperationException>(() => verify([later]));
+    }
+
+    [Fact]
+    public void Fresh_publication_keeps_timing_and_registry_names_on_the_returned_build()
+    {
+        var build = new DotNetRepositoryReleaseResult();
+        var published = new DotNetRepositoryReleaseResult { UploadMetrics = new NuGetPublicationMetrics { Limit = 4 } };
+        published.PublishedPackages.Add(Path.Combine("private", "Example.4.0.0.nupkg"));
+        published.SkippedDuplicatePackages.Add("Other.4.0.0.nupkg");
+        published.PublishedPackages.Add("Other.4.0.0.snupkg");
+        ModulePipelineRunner.RecordNuGetMetrics(build, published);
+        Assert.Same(published.NuGetPublication, build.NuGetPublication);
+        Assert.Equal(new[] { "Example.4.0.0.nupkg", "Other.4.0.0.nupkg" }, build.NuGetPublication!.VerificationFileNames);
+        Assert.Empty(build.PublishedPackages);
+    }
+
     [Fact]
     public void Four_prepared_uploads_share_one_fresh_check_and_overlap_in_transport()
     {

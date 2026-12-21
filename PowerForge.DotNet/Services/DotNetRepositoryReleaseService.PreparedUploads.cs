@@ -105,6 +105,32 @@ public sealed partial class DotNetRepositoryReleaseService
         // until all workers drain and recheck identity on every admission.
         using var reads = new PublicationIntegrityReads();
         metrics ??= new NuGetPublicationMetrics();
+        var verifyInputs = CapturePreparedInputs(packages, includeSymbols, reads, metrics, cancellationToken);
+        void Admit(string[] paths)
+        {
+            remotePublishAttempted?.Invoke();
+            verifyInputs(paths);
+        }
+
+        var plan = CreatePublishPlan(uploads, false, null, DotNetRepositoryPackStrategy.MSBuild, includeSymbols, null,
+            cancellationToken: cancellationToken);
+        // Tool runtime requirements need not appear as nuspec dependencies. Validate the
+        // combined graph before the first remote operation, even if some libraries are ready.
+        if (selected.Any(p => p.ToolPackageRuntimeIdentifiers.Count > 0))
+        {
+            foreach (var tool in selected.Where(p => p.ToolPackageRuntimeIdentifiers.Count > 0))
+                plan.DependenciesByPackageId[GetEffectivePackageId(tool)].UnionWith(GetToolRuntimePackageIds(tool));
+            var byId = uploads.ToDictionary(GetEffectivePackageId, StringComparer.OrdinalIgnoreCase);
+            plan = new PublishPlan(OrderProjects(byId, plan.DependenciesByPackageId), plan.DependenciesByPackageId);
+        }
+        return ScheduleUploads(plan, packages, workingDirectory, apiKey, source, skipDuplicate, publishFailFast,
+            includeSymbols, limit, Admit, verifyInputs, progress, cancellationToken, push, detailedProgress,
+            recordOutcome, guardEachUpload, metrics);
+    }
+
+    internal static Action<string[]> CapturePreparedInputs(string[] packages, bool includeSymbols,
+        PublicationIntegrityReads reads, NuGetPublicationMetrics metrics, CancellationToken cancellationToken)
+    {
         var expected = new Dictionary<string, string?>(StringComparer.Ordinal);
         void CheckInputs(IEnumerable<string> paths, bool capture)
         {
@@ -125,25 +151,6 @@ public sealed partial class DotNetRepositoryReleaseService
             }
         }
         metrics.Measure(() => CheckInputs(packages, true), source: false);
-        void Admit(string[] paths)
-        {
-            remotePublishAttempted?.Invoke();
-            metrics.Measure(() => CheckInputs(paths, false), source: false);
-        }
-
-        var plan = CreatePublishPlan(uploads, false, null, DotNetRepositoryPackStrategy.MSBuild, includeSymbols, null,
-            cancellationToken: cancellationToken);
-        // Tool runtime requirements need not appear as nuspec dependencies. Validate the
-        // combined graph before the first remote operation, even if some libraries are ready.
-        if (selected.Any(p => p.ToolPackageRuntimeIdentifiers.Count > 0))
-        {
-            foreach (var tool in selected.Where(p => p.ToolPackageRuntimeIdentifiers.Count > 0))
-                plan.DependenciesByPackageId[GetEffectivePackageId(tool)].UnionWith(GetToolRuntimePackageIds(tool));
-            var byId = uploads.ToDictionary(GetEffectivePackageId, StringComparer.OrdinalIgnoreCase);
-            plan = new PublishPlan(OrderProjects(byId, plan.DependenciesByPackageId), plan.DependenciesByPackageId);
-        }
-        return ScheduleUploads(plan, packages, workingDirectory, apiKey, source, skipDuplicate, publishFailFast,
-            includeSymbols, limit, Admit, progress, cancellationToken, push, detailedProgress,
-            recordOutcome, guardEachUpload, metrics);
+        return paths => metrics.Measure(() => CheckInputs(paths, false), source: false);
     }
 }

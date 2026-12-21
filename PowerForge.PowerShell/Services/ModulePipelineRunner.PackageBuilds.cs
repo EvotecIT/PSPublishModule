@@ -729,6 +729,10 @@ public sealed partial class ModulePipelineRunner
         if (mode is PackageBuildExecutionMode.PublishNuGet or PackageBuildExecutionMode.PublishGitHub)
         {
             if (mode == PackageBuildExecutionMode.PublishNuGet &&
+                state.PackageBuildResultsBySegment.TryGetValue(segment, out var built) &&
+                built.Result.Release is { } build && result.Result.Release is { } publication)
+                RecordNuGetMetrics(build, publication);
+            if (mode == PackageBuildExecutionMode.PublishNuGet &&
                 (state.SynchronizedReleaseCheckpoint is not null || plan.Release?.Configuration?.VerifyPublished == true))
                 state.NuGetPublishResults[segment] = result;
             if (mode == PackageBuildExecutionMode.PublishGitHub)

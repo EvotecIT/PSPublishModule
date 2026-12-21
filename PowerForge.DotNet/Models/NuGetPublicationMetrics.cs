@@ -7,6 +7,7 @@ public sealed class NuGetPublicationMetrics
 {
     private readonly object _sync = new();
     private int _active;
+    internal string[]? VerificationFileNames { get; set; }
 
     /// <summary>Maximum number of workers allowed to upload.</summary>
     public int Limit { get; internal set; }
@@ -43,8 +44,12 @@ public sealed class NuGetPublicationMetrics
         try { action(); }
         finally
         {
-            if (source) SourceValidation += clock.Elapsed;
-            else ArtifactValidation += clock.Elapsed;
+            var duration = clock.Elapsed;
+            lock (_sync)
+            {
+                if (source) SourceValidation += duration;
+                else ArtifactValidation += duration;
+            }
         }
     }
 }

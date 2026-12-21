@@ -52,7 +52,7 @@ public sealed partial class DotNetRepositoryReleaseService
 
     private NuGetPackagePublishResult ScheduleUploads(
         PublishPlan plan, string[] packages, string workingDirectory, string apiKey, string source,
-        bool skipDuplicate, bool publishFailFast, bool includeSymbols, int limit, Action<string[]> validate,
+        bool skipDuplicate, bool publishFailFast, bool includeSymbols, int limit, Action<string[]> validate, Action<string[]> verifyInputs,
         IProjectBuildProgressReporter? progress, CancellationToken token,
         Func<DotNetNuGetPushRequest, PackagePushResult>? push, IProjectBuildProgressReporterV2? detailed,
         Action<NuGetPackagePublishResult>? recordOutcome, bool guardEachUpload, NuGetPublicationMetrics metrics)
@@ -120,7 +120,7 @@ public sealed partial class DotNetRepositoryReleaseService
                 Exception? failure = null;
                 try
                 {
-                    outcome = UploadOne(node, group, owner, workingDirectory, apiKey, source, skipDuplicate,
+                    outcome = UploadOne(node, group, owner, verifyInputs, workingDirectory, apiKey, source, skipDuplicate,
                         publishFailFast, includeSymbols, token, push);
                 }
                 catch (Exception error) { failure = error; }
@@ -227,7 +227,7 @@ public sealed partial class DotNetRepositoryReleaseService
     }
 
     private static NuGetPackagePublishResult UploadOne(UploadNode node, LaunchGroup? group,
-        NuGetUploadGuard owner, string directory, string apiKey, string source, bool skipDuplicate,
+        NuGetUploadGuard owner, Action<string[]> verifyInputs, string directory, string apiKey, string source, bool skipDuplicate,
         bool failFast, bool includeSymbols, CancellationToken token, Func<DotNetNuGetPushRequest, PackagePushResult>? push)
     {
         bool first = true;
@@ -242,6 +242,9 @@ public sealed partial class DotNetRepositoryReleaseService
                 else if (!await group!.Arrive().ConfigureAwait(false))
                     throw new InvalidOperationException("A package failed to prepare for upload.");
                 token.ThrowIfCancellationRequested();
+                // A worker can resume later than its peers. Recheck its own paths
+                // here even if the group passed the release-wide admission.
+                verifyInputs(new[] { node.Path });
             }
             finally { node.Timing.AdmissionWait += clock.Elapsed; }
         }
