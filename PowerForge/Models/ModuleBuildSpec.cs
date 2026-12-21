@@ -183,7 +183,7 @@ public sealed class ModuleBuildSpec
     public string[] PreloadSharedAssemblies { get; set; } = Array.Empty<string>();
 
     /// <summary>
-    /// Lowest PowerShell 7 release the module supports, such as "7.4". Empty derives it from the lowest .NET Core target
+    /// Lowest PowerShell 7 release the module supports, such as "7.6". Empty derives it from the lowest .NET Core target
     /// framework (net8.0 is 7.4, net10.0 is 7.6); the generated bootstrapper stops with a clear message on older releases.
     /// </summary>
     public string? MinimumCorePowerShellVersion { get; set; }

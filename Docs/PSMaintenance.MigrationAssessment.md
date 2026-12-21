@@ -55,7 +55,7 @@ Notable implementation pressure:
 
 - `HtmlExporter.cs` is about 95 KB and combines rendering, tab selection, release cards, dependency/command display, and markdown handling.
 - `DocumentationPlanner.cs` is about 57 KB and contains several distinct concerns: local discovery, remote fetching, release parsing, doc classification, link normalization, and selection policy.
-- PSMaintenance targets `net8.0;net472`; PSPublishModule/PowerForge currently target `net472;net8.0;net10.0`.
+- PSMaintenance targets `net8.0;net472`; PSPublishModule/PowerForge currently target `net472;net10.0`.
 - PSMaintenance depends on `HtmlForgeX`, `HtmlForgeX.Markdown`, `OfficeIMO.Markdown`, `Spectre.Console`, and `Spectre.Console.Json`.
 
 ## What PowerForge Already Has

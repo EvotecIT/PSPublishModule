@@ -15,7 +15,7 @@ internal static partial class ModuleBootstrapperGenerator
     /// A netstandard payload runs on every PowerShell 7 release, so it needs no check.
     /// </remarks>
     /// <param name="targetFrameworks">Target frameworks the module is built for.</param>
-    /// <param name="configuredMinimum">Minimum from the build configuration, such as "7.4".</param>
+    /// <param name="configuredMinimum">Minimum from the build configuration, such as "7.6".</param>
     /// <returns>The minimum version, or null when no check is needed.</returns>
     internal static Version? ResolveMinimumCorePowerShellVersion(IReadOnlyList<string>? targetFrameworks, string? configuredMinimum)
     {
@@ -23,7 +23,7 @@ internal static partial class ModuleBootstrapperGenerator
         {
             if (!Version.TryParse(configuredMinimum!.Trim(), out var configured) || configured.Major < 6)
                 throw new InvalidOperationException(
-                    $"MinimumCorePowerShellVersion '{configuredMinimum}' is not a PowerShell 7 version. Use a value such as '7.4' or '7.6'.");
+                    $"MinimumCorePowerShellVersion '{configuredMinimum}' is not a PowerShell 7 version. Use a value such as '7.6'.");
             return configured;
         }
 

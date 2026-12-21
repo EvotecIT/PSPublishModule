@@ -121,9 +121,9 @@ try {
         $env:MSBUILDDISABLENODEREUSE = '1'
         $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
         $project = Join-Path $snapshot 'PSPublishModule/PSPublishModule.csproj'
-        $output = & dotnet build $project -c Release -f net8.0 --nologo --verbosity quiet "-p:SourceRevisionId=$toolCommit" 2>&1
+        $output = & dotnet build $project -c Release -f net10.0 --nologo --verbosity quiet "-p:SourceRevisionId=$toolCommit" 2>&1
         if ($LASTEXITCODE -ne 0) { throw "PowerForge tool bootstrap failed.`n$($output | Out-String)" }
-        $request.ModuleHostPath = Join-Path $snapshot 'PSPublishModule/bin/Release/net8.0/PSPublishModule.dll'
+        $request.ModuleHostPath = Join-Path $snapshot 'PSPublishModule/bin/Release/net10.0/PSPublishModule.dll'
         $requestPath = Join-Path $snapshot 'guarded-release-request.clixml'
         $request | Export-Clixml -LiteralPath $requestPath
         $runner = Join-Path $snapshot 'Build/Private/Invoke-PowerForgePublicReleaseBuild.ps1'

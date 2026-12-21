@@ -95,7 +95,7 @@ MyModule needs PowerShell 7.6 or later on PowerShell 7; this is 7.4.6. Windows P
 
 The last sentence appears only when the module also targets .NET Framework. A netstandard payload runs on every PowerShell 7 release, so it gets no check, and Windows PowerShell 5.1 imports exactly as before.
 
-Use `New-ConfigurationBuild -NETMinimumCorePowerShellVersion 7.4` (alias `MinimumCorePowerShellVersion`, with the same build-spec and `BuildLibraries` JSON property) to choose a different minimum, for example when a module guards newer APIs itself. A configured value also applies to a script-only bootstrapper.
+Use `New-ConfigurationBuild -NETMinimumCorePowerShellVersion 7.6` (alias `MinimumCorePowerShellVersion`, with the same build-spec and `BuildLibraries` JSON property) to choose a different minimum, for example to require 7.6 from a module that still ships net8.0. Script-only modules never get the check.
 
 ## Opt-in import flow
 

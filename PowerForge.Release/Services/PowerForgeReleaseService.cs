@@ -801,8 +801,8 @@ internal sealed partial class PowerForgeReleaseService
             ?? options.Framework
             ?? (hasConfigPath ? "auto" : null);
         var moduleImportFramework = string.Equals(effectiveModuleFramework, "auto", StringComparison.OrdinalIgnoreCase)
-            ? "net8.0"
-            : effectiveModuleFramework ?? "net8.0";
+            ? "net10.0"
+            : effectiveModuleFramework ?? "net10.0";
         var requestedModulePath = request.ModuleHostPath ?? options.ModulePath;
         var configuredModulePath = ExpandModulePath(requestedModulePath, effectiveConfiguration, moduleImportFramework);
         var modulePath = string.IsNullOrWhiteSpace(requestedModulePath)

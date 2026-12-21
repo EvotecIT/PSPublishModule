@@ -66,14 +66,14 @@ jobs:
     uses: ./.github/workflows/powerforge-dotnet-test.yml
     with:
       config_path: Tests/dotnet-test-sample.json
-      matrix_json: '{"include":[{"os":"windows-latest","framework":"net472"},{"os":"windows-latest","framework":"net8.0"},{"os":"ubuntu-latest","framework":"net8.0"},{"os":"ubuntu-latest","framework":"net10.0"},{"os":"macos-15","framework":"net8.0"}]}'
+      matrix_json: '{"include":[{"os":"windows-latest","framework":"net472"},{"os":"windows-latest","framework":"net10.0"},{"os":"ubuntu-latest","framework":"net10.0"},{"os":"macos-15","framework":"net10.0"}]}'
       result_artifact_name: dotnet-test-sample
 
   native:
     uses: ./.github/workflows/powerforge-dotnet-test.yml
     with:
       config_path: Tests/dotnet-test-sample.json
-      matrix_json: '{"include":[{"os":"windows-latest","framework":"net8.0","runtime":"win-x64","profile":"native-windows"},{"os":"ubuntu-latest","framework":"net10.0","runtime":"linux-x64","profile":"native-linux"}]}'
+      matrix_json: '{"include":[{"os":"windows-latest","framework":"net10.0","runtime":"win-x64","profile":"native-windows"},{"os":"ubuntu-latest","framework":"net10.0","runtime":"linux-x64","profile":"native-linux"}]}'
       result_artifact_name: native-test-sample
 
   additional-sdk:

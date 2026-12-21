@@ -3,7 +3,7 @@
   "profiles": [
     {
       "name": "test",
-      "buildProjects": [{ "path": "Tests/NativeTestSample/NativeTestSample.csproj", "frameworks": ["net8.0"] }],
+      "buildProjects": [{ "path": "Tests/NativeTestSample/NativeTestSample.csproj", "frameworks": ["net10.0"] }],
       "testProjects": ["Tests/DotNetTestSample/DotNetTestSample.csproj"],
       "environmentVariables": { "POWERFORGE_TEST_SAMPLE": "enabled" },
       "beforeTests": [{ "kind": "Command", "executable": "dotnet", "arguments": ["--info"] }]
@@ -20,7 +20,7 @@
     {
       "name": "build",
       "configuration": "Debug",
-      "buildProjects": [{ "path": "Tests/NativeTestSample/NativeTestSample.csproj", "frameworks": ["net8.0"] }]
+      "buildProjects": [{ "path": "Tests/NativeTestSample/NativeTestSample.csproj", "frameworks": ["net10.0"] }]
     }
   ]
 }

@@ -72,11 +72,13 @@ internal static partial class ModuleBootstrapperGenerator
             WritePowerShellFile(librariesPath, BuildLibrariesScript(moduleName, payloadPlan));
         }
 
-        // Only a module that ships binaries derives a minimum; a configured minimum applies to any bootstrapper.
-        var coreVersionCheckBlock = BuildCoreVersionCheckBlock(
-            moduleName,
-            ResolveMinimumCorePowerShellVersion(hasLib ? targetFrameworks : null, minimumCorePowerShellVersion),
-            SupportsWindowsPowerShell(targetFrameworks));
+        // Only a module that ships binaries gets the check. Merged script-only modules replace this bootstrapper.
+        var coreVersionCheckBlock = hasLib
+            ? BuildCoreVersionCheckBlock(
+                moduleName,
+                ResolveMinimumCorePowerShellVersion(targetFrameworks, minimumCorePowerShellVersion),
+                SupportsWindowsPowerShell(targetFrameworks))
+            : string.Empty;
 
         var psm1Path = Path.Combine(root, $"{moduleName}.psm1");
         var psm1Content = BuildBootstrapperPsm1(

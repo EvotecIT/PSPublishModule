@@ -189,7 +189,7 @@ public sealed partial class BenchmarkServicesTests
     public void HostRuntime_MapsPackagedStandardAssembliesToDesktopDefaultAssemblies()
     {
         var root = CreateTempRoot();
-        var current = Path.Combine(root, "Lib", "Standard", "net8.0", "PowerForge.PowerShell.dll");
+        var current = Path.Combine(root, "Lib", "Standard", "net10.0", "PowerForge.PowerShell.dll");
         var desktop = Path.Combine(root, "Lib", "Default", "net472", "PowerForge.PowerShell.dll");
         Directory.CreateDirectory(Path.GetDirectoryName(desktop)!);
         File.WriteAllText(desktop, string.Empty);
@@ -204,7 +204,7 @@ public sealed partial class BenchmarkServicesTests
     {
         var root = CreateTempRoot();
         var current = Path.Combine(root, "Lib", "Default", "net472", "PowerForge.PowerShell.dll");
-        var core = Path.Combine(root, "Lib", "Standard", "net8.0", "PowerForge.PowerShell.dll");
+        var core = Path.Combine(root, "Lib", "Standard", "net10.0", "PowerForge.PowerShell.dll");
         Directory.CreateDirectory(Path.GetDirectoryName(core)!);
         File.WriteAllText(core, string.Empty);
 

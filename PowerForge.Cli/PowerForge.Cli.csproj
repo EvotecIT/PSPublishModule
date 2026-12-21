@@ -3,7 +3,7 @@
   <PropertyGroup>
     <PackageVersion>3.0.210</PackageVersion>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net10.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PowerForge.Cli</AssemblyName>
@@ -24,7 +24,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Prevent NativeAOT publish properties from flowing into the multi-targeted core library (net472;net8.0;net10.0). -->
+    <!-- Prevent NativeAOT publish properties from flowing into the multi-targeted core library (net472;net10.0). -->
     <ProjectReference Include="..\PowerForge\PowerForge.csproj">
       <GlobalPropertiesToRemove>PublishAot;RuntimeIdentifier;SelfContained</GlobalPropertiesToRemove>
     </ProjectReference>

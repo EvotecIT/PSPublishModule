@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using PowerForge;
 
 public sealed class ModuleBootstrapperGeneratorCoreVersionTests
@@ -8,7 +10,7 @@ public sealed class ModuleBootstrapperGeneratorCoreVersionTests
     [InlineData(new[] { "net10.0-windows" }, null, "7.6")]
     [InlineData(new[] { "netstandard2.0", "net10.0" }, null, null)]
     [InlineData(new[] { "net472" }, null, null)]
-    [InlineData(new[] { "net472", "net10.0" }, "7.4", "7.4")]
+    [InlineData(new[] { "net472", "net8.0" }, "7.6", "7.6")]
     public void ResolveMinimumCorePowerShellVersion_FollowsLowestCoreFrameworkUnlessConfigured(string[] frameworks, string? configured, string? expected)
     {
         Version? minimum = ModuleBootstrapperGenerator.ResolveMinimumCorePowerShellVersion(frameworks, configured);
@@ -47,13 +49,13 @@ public sealed class ModuleBootstrapperGeneratorCoreVersionTests
     [Fact]
     public void Generate_ConfiguredMinimum_ReplacesTheDerivedVersion()
     {
-        string bootstrapper = GenerateBootstrapper(new[] { "net10.0" }, configuredMinimum: "7.4");
+        string bootstrapper = GenerateBootstrapper(new[] { "net8.0" }, configuredMinimum: "7.6");
         string check = ExtractVersionCheck(bootstrapper);
 
-        Assert.Null(RunVersionCheck(check, "Core", "7.4.0"));
+        Assert.Null(RunVersionCheck(check, "Core", "7.6.0"));
         Assert.Equal(
-            "DemoModule needs PowerShell 7.4 or later on PowerShell 7; this is 7.2.18.",
-            RunVersionCheck(check, "Core", "7.2.18"));
+            "DemoModule needs PowerShell 7.6 or later on PowerShell 7; this is 7.4.6.",
+            RunVersionCheck(check, "Core", "7.4.6"));
     }
 
     [Fact]
@@ -62,6 +64,91 @@ public sealed class ModuleBootstrapperGeneratorCoreVersionTests
         string bootstrapper = GenerateBootstrapper(new[] { "net472" }, configuredMinimum: null);
 
         Assert.DoesNotContain("needs PowerShell", bootstrapper, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generate_ScriptOnlyModuleWithConfiguredMinimum_HasNoVersionCheck()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-bootstrapper-core-version-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "Public"));
+        File.WriteAllText(Path.Combine(root, "Public", "Get-Demo.ps1"), "function Get-Demo { 'demo' }");
+        try
+        {
+            ModuleBootstrapperGenerator.Generate(
+                root,
+                "DemoModule",
+                new ExportSet(new[] { "Get-Demo" }, Array.Empty<string>(), Array.Empty<string>()),
+                null,
+                handleRuntimes: false,
+                minimumCorePowerShellVersion: "7.6");
+
+            Assert.DoesNotContain("needs PowerShell", File.ReadAllText(Path.Combine(root, "DemoModule.psm1")), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("7.6", "7.6")]
+    [InlineData("", "")]
+    public void Plan_SegmentMinimum_ReplacesTheBuildSpecValueIncludingAnEmptyOne(string segmentValue, string expected)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-plan-core-version-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var segments = new BuildConfigurationFactory().Create(new BuildConfigurationRequest
+            {
+                NETMinimumCorePowerShellVersionSpecified = true,
+                NETMinimumCorePowerShellVersion = segmentValue
+            });
+            var spec = new ModulePipelineSpec
+            {
+                Build = new ModuleBuildSpec { Name = "Product", SourcePath = root, Version = "1.0.0", MinimumCorePowerShellVersion = "7.5" },
+                Segments = segments.ToArray(),
+                Install = new ModulePipelineInstallOptions { Enabled = false }
+            };
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            options.Converters.Add(new JsonStringEnumConverter());
+            options.Converters.Add(new ConfigurationSegmentJsonConverter());
+            var copy = JsonSerializer.Deserialize<ModulePipelineSpec>(JsonSerializer.Serialize(spec, options), options)!;
+
+            var plan = new ModulePipelineRunner(new NullLogger()).Plan(copy);
+
+            Assert.Equal(expected, plan.BuildSpec.MinimumCorePowerShellVersion);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void ResolveEffectiveFrameworks_NoFrameworksConfigured_DerivesTheMinimumFromTheDefaultBuild()
+    {
+        string[] frameworks = ModuleBuildPipeline.ResolveEffectiveFrameworks(Array.Empty<string>());
+
+        Assert.Equal(new[] { "net472", "net8.0" }, frameworks);
+        Assert.Equal(new Version(7, 4), ModuleBootstrapperGenerator.ResolveMinimumCorePowerShellVersion(frameworks, null));
+    }
+
+    [Theory]
+    [InlineData("powerforge.buildspec.schema.json")]
+    [InlineData("powerforge.segments.schema.json")]
+    public void Schemas_MinimumCorePowerShellVersion_AcceptsEmptyAndVersionsOnly(string schemaFile)
+    {
+        string schemaPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Schemas", schemaFile));
+        var match = System.Text.RegularExpressions.Regex.Match(
+            File.ReadAllText(schemaPath),
+            "\"MinimumCorePowerShellVersion\"\\s*:\\s*\\{[^}]*\"pattern\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.)*\")");
+        Assert.True(match.Success);
+        string pattern = JsonSerializer.Deserialize<string>(match.Groups[1].Value)!;
+
+        Assert.Matches(pattern, "");
+        Assert.Matches(pattern, "7.6");
+        Assert.DoesNotMatch(pattern, "latest");
     }
 
     private static string GenerateBootstrapper(string[] frameworks, string? configuredMinimum)

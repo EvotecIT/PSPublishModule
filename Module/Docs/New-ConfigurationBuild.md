@@ -880,7 +880,7 @@ Accept wildcard characters: False
 ```
 
 ### -NETMinimumCorePowerShellVersion
-Lowest PowerShell 7 release the module supports, such as 7.4. By default it follows the lowest .NET Core target framework (net8.0 is 7.4, net10.0 is 7.6), and the module stops with a clear message on older PowerShell 7 releases.
+Lowest PowerShell 7 release the module supports, such as 7.6. By default it follows the lowest .NET Core target framework (net8.0 is 7.4, net10.0 is 7.6), and the module stops with a clear message on older PowerShell 7 releases.
 
 ```yaml
 Type: String

@@ -191,7 +191,7 @@ public sealed class ModuleBuildPipeline
             return new ModuleBuildResult(staging, compiledManifest, compiledExports, Array.Empty<ModuleOwnerNote>());
         }
 
-        var tfms = spec.Frameworks is { Length: > 0 } ? spec.Frameworks : new[] { "net472", "net8.0" };
+        var tfms = ResolveEffectiveFrameworks(spec.Frameworks);
         var assemblyTypeAcceleratorMode = AssemblyTypeAcceleratorOptions.ResolveMode(
             spec.AssemblyTypeAcceleratorMode,
             spec.AssemblyTypeAccelerators,
@@ -278,7 +278,7 @@ public sealed class ModuleBuildPipeline
                 sharedAssemblies: spec.SharedAssemblies,
                 preloadSharedAssemblies: spec.PreloadSharedAssemblies,
                 minimumCorePowerShellVersion: spec.MinimumCorePowerShellVersion,
-                targetFrameworks: spec.Frameworks,
+                targetFrameworks: tfms,
                 forceBootstrapperWrite: forceBootstrapperWrite,
                 log: message => _logger.Info(message)))
             {
@@ -607,4 +607,8 @@ public sealed class ModuleBuildPipeline
             return (0, 1);
         }
     }
+
+    /// <summary>Returns the frameworks a module build publishes: the configured list, or net472 and net8.0 when none is set.</summary>
+    internal static string[] ResolveEffectiveFrameworks(string[]? frameworks)
+        => frameworks is { Length: > 0 } ? frameworks : new[] { "net472", "net8.0" };
 }

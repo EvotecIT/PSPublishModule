@@ -270,7 +270,8 @@ public sealed partial class ModulePipelineRunner
                         desktopDependencyAssetFrameworksFromSegments = new(bl.DesktopDependencyAssetFrameworks, StringComparer.OrdinalIgnoreCase);
                     if (bl.SharedAssemblies is not null) sharedAssembliesFromSegments = bl.SharedAssemblies;
                     if (bl.PreloadSharedAssemblies is not null) preloadSharedAssembliesFromSegments = bl.PreloadSharedAssemblies;
-                    if (!string.IsNullOrWhiteSpace(bl.MinimumCorePowerShellVersion)) minimumCorePowerShellVersionFromSegments = bl.MinimumCorePowerShellVersion;
+                    // An explicit empty value clears an inherited minimum so the generator derives it again.
+                    if (bl.MinimumCorePowerShellVersion is not null) minimumCorePowerShellVersionFromSegments = bl.MinimumCorePowerShellVersion;
                     if (bl.UseAssemblyLoadContext.HasValue)
                         useAssemblyLoadContextFromSegments = bl.UseAssemblyLoadContext.Value;
                     else if (bl.NETAssemblyLoadContext.HasValue)

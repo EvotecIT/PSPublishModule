@@ -583,7 +583,7 @@ Target framework used by the native module-release lane.
 Type: String
 Parameter Sets: Config, Project
 Aliases: None
-Possible values: auto, net10.0, net8.0
+Possible values: auto, net10.0
 
 Required: False
 Position: named

@@ -155,7 +155,7 @@ public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
     /// </summary>
     [Parameter(ParameterSetName = ParameterSetConfig)]
     [Parameter(ParameterSetName = ParameterSetProject)]
-    [ValidateSet("auto", "net10.0", "net8.0")]
+    [ValidateSet("auto", "net10.0")]
     public string? ModuleFramework { get; set; }
 
     /// <summary>
