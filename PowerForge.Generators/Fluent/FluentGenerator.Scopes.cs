@@ -214,7 +214,7 @@ namespace PowerForge.Generators.Fluent {
                             : !_fluentTypes.Contains(Id(type)) ? "it isn't a [Fluent] type, so it has no fluent methods to forward; mark it [Fluent]"
                             : ReferencedFluentBase(type) is INamedTypeSymbol referencedBase
                                 ? "its base type '" + referencedBase.ToDisplayString() + "' gets its fluent methods in the assembly '" + referencedBase.ContainingAssembly.Name
-                                    + "', and a scope only forwards the ones generated in this assembly; remove [FluentScope] from this type, or declare a scope on the base type in its own assembly and use that one"
+                                    + "'. A scope can only forward methods generated in its own assembly. Remove [FluentScope] from this type. To use the base scope here, declare it in the base assembly and expose a public constructor or factory there because the generated constructor is internal"
                             : null;
                         string name = ScopeName(type);
                         if (problem == null && !SyntaxFacts.IsValidIdentifier(name)) {
