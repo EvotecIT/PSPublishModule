@@ -36,6 +36,8 @@ public sealed partial class NuGetTrustedPublishingService
             } }
         };
         using var snapshot = ModulePackagePublicationSnapshot.Create(snapshotRelease);
+        using var reads = new PublicationIntegrityReads();
+        void ValidateSnapshot() => snapshot.ValidateUnchanged(reads, cancellationToken);
         var directory = Path.GetDirectoryName(snapshot.Release.Projects[0].Packages[0])!;
         var snapshotManifest = Path.Combine(directory, ManifestFileName);
         File.WriteAllText(snapshotManifest, System.Text.Json.JsonSerializer.Serialize(manifest, NuGetReleaseJsonContext.Default.NuGetReleaseManifest));
@@ -84,7 +86,7 @@ public sealed partial class NuGetTrustedPublishingService
                     RootPath = directory, OutputPath = directory, PublishSource = NuGetSource,
                     PublishApiKey = feed.PublishApiKey, IncludeSymbols = symbols.Length > 0,
                     SkipDuplicate = true, PublishFailFast = true,
-                    RemotePublishAttempted = snapshot.ValidateUnchanged
+                    RemotePublishAttempted = ValidateSnapshot
                 };
                 var publication = _release.PublishExistingPackages(policy, checkpoint, cancellationToken: cancellationToken);
                 if (!publication.Success)
@@ -93,7 +95,7 @@ public sealed partial class NuGetTrustedPublishingService
             // A previous primary upload may have succeeded before its symbols failed. Resume those exact symbols.
             foreach (var symbol in symbols.Where(s => existing.Contains(Path.ChangeExtension(s.FileName, ".nupkg"))))
             {
-                snapshot.ValidateUnchanged();
+                ValidateSnapshot();
                 var push = await _nuget.PushPackageAsync(new DotNetNuGetPushRequest(
                     Path.Combine(directory, symbol.FileName), feed.PublishApiKey!, NuGetSource, skipDuplicate: true), cancellationToken).ConfigureAwait(false);
                 if (!push.Succeeded) throw new InvalidOperationException($"Symbol publication failed for '{symbol.FileName}'.");
@@ -110,7 +112,7 @@ public sealed partial class NuGetTrustedPublishingService
                     delay = TimeSpan.FromSeconds(Math.Min(30, delay.TotalSeconds * 2));
                 }
             }
-            snapshot.ValidateUnchanged();
+            ValidateSnapshot();
             _logger.Success("NuGet registry readback verified every package id, version and author signer.");
         }
         finally { Directory.Delete(scratch, recursive: true); }

@@ -9,6 +9,7 @@ internal sealed partial class PowerForgeReleaseService
         request.CancellationToken.ThrowIfCancellationRequested();
         try
         {
+            using var reads = new PublicationIntegrityReads();
             var publication = _executePackages(new ProjectBuildHostRequest {
                 ConfigPath = configPath,
                 PublicationCheckpoint = result.Packages ?? throw new InvalidOperationException("Package build checkpoint is missing."),
@@ -16,7 +17,7 @@ internal sealed partial class PowerForgeReleaseService
                 RemotePublishAttempted = () =>
                 {
                     ValidatePostBuildSourceState(request);
-                    ValidateReleaseValidationIntegrity(result, request.CancellationToken);
+                    ValidateReleaseValidationIntegrity(result, request.CancellationToken, reads);
                 },
                 CancellationToken = request.CancellationToken
             }, spec.Packages!, configPath);

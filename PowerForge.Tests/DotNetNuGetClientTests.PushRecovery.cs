@@ -33,31 +33,44 @@ public sealed partial class DotNetNuGetClientTests
         Assert.Equal(2, calls);
     }
 
-    [Fact]
-    public void RetryIsRefusedOnTheOwnerThreadWhenReleaseStateChanges()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RetryIsRefusedOnTheOwnerThreadWhenReleaseStateChanges(bool addReleaseAsset)
     {
         var root = Directory.CreateTempSubdirectory("pf-guard-");
         try
         {
             var package = Path.Combine(root.FullName, "Library.1.0.0.nupkg");
             File.WriteAllText(package, "unchanged");
+            string[] inputs = [package, Path.Combine(root.FullName, "alternate.zip")];
+            var expected = PowerForgeReleaseService.CaptureValidationIntegrity(inputs, default);
+            using var reads = new PublicationIntegrityReads();
             var caller = Environment.CurrentManagedThreadId;
             var calls = 0;
             var runner = new StubProcessRunner(request =>
             {
                 calls++;
+                if (addReleaseAsset) File.WriteAllText(inputs[1], "new release input");
                 return new ProcessRunResult(1, "", "error: Response status code does not indicate success: 413 (Rejected).",
                     request.FileName, TimeSpan.Zero, timedOut: false);
             });
             using var guard = new NuGetUploadGuard(() =>
             {
                 Assert.Equal(caller, Environment.CurrentManagedThreadId);
-                throw new InvalidOperationException("source changed");
+                if (calls > 0 && !addReleaseAsset) throw new InvalidOperationException("source changed");
+                PowerForgeReleaseService.ValidateIntegrityUnchanged(inputs, expected, default, reads);
             });
-            var client = new DotNetNuGetClient(runner, runtimeDirectoryRoot: root.FullName) { BeforeRetryAsync = guard.ValidateAsync };
+            var client = new DotNetNuGetClient(runner, runtimeDirectoryRoot: root.FullName)
+            {
+                BeforeFirstPushAsync = guard.ValidateAsync,
+                BeforeRetryAsync = guard.ValidateAsync
+            };
             var upload = Task.Run(() => client.PushPackageAsync(
                 new DotNetNuGetPushRequest(package, "test-key", "https://api.nuget.org/v3/index.json", true)));
-            Assert.Equal("source changed", Assert.Throws<InvalidOperationException>(() => guard.Wait(upload)).Message);
+            var failure = Assert.Throws<InvalidOperationException>(() => guard.Wait(upload));
+            if (addReleaseAsset) Assert.Contains("changed a release input", failure.Message);
+            else Assert.Equal("source changed", failure.Message);
             Assert.Equal(1, calls);
             Assert.Empty(root.GetFiles("*.rsp"));
         }
