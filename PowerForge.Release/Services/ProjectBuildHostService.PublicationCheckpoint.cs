@@ -32,7 +32,7 @@ public sealed partial class ProjectBuildHostService
         if (configuration.PublishNuget)
         {
             BeforePublish();
-            release.NuGetPublication = metrics;
+            release.UploadMetrics = metrics;
             NuGetPackagePublishResult published;
             try
             {
@@ -43,7 +43,7 @@ public sealed partial class ProjectBuildHostService
             finally
             {
                 // Keep completed side effects visible even when a later guard or cancellation interrupts publication.
-                original.NuGetPublication = release.NuGetPublication;
+                original.UploadMetrics = release.NuGetPublication;
                 original.PublishSource = release.PublishSource;
                 original.PublishedPackages.AddRange(snapshot.ResolveOriginalPaths(release.PublishedPackages));
                 original.SkippedDuplicatePackages.AddRange(snapshot.ResolveOriginalPaths(release.SkippedDuplicatePackages));

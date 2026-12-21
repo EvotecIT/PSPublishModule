@@ -222,7 +222,7 @@ public sealed partial class DotNetRepositoryReleaseService
                         project.ErrorMessage ??= outcome.ErrorMessage ?? $"Publish failed for {Path.GetFileName(path)}.";
                     }
                 }, guardEachUpload: !spec.ShareReleaseValidation,
-                metrics: result.NuGetPublication ??= new NuGetPublicationMetrics());
+                metrics: result.UploadMetrics ??= new NuGetPublicationMetrics());
             return !publication.Success && spec.PublishFailFast;
         }
 

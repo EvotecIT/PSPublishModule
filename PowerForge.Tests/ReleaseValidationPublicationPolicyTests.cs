@@ -397,6 +397,7 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
 
         Assert.Contains("Stop after", error.Message);
         Assert.Equal(first.Packages, release.PublishedPackages);
+        Assert.Null(release.NuGetPublication);
         Assert.DoesNotContain(later.Packages[0], release.PublishedPackages);
         Assert.Equal("A.1.0.0.nupkg", Path.GetFileName(Assert.Single(Directory.GetFiles(_feed, "*.nupkg", SearchOption.AllDirectories))));
     }

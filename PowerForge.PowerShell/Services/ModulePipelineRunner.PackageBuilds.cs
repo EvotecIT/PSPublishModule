@@ -528,7 +528,7 @@ public sealed partial class ModulePipelineRunner
             DotNetRepositoryReleaseService.ResolvePublishParallelism(configuration.PublishParallelism), remotePublishAttempted, progress,
             recordOutcome: outcome => ApplyPublishedNuGetArtifactOutcomes(
                 release, outcome, publishSymbolsSeparately, configuration.SkipDuplicate ?? true),
-            metrics: release.NuGetPublication = new NuGetPublicationMetrics());
+            metrics: release.UploadMetrics = new NuGetPublicationMetrics());
         if (!publish.Success)
         {
             release.Success = false;

@@ -26,6 +26,28 @@ public sealed class NuGetUploadSchedulerTests : IDisposable
 
     private static Publisher.PackagePushResult Published() => new() { Outcome = Publisher.PackagePushOutcome.Published };
 
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    public void Release_exposes_timings_only_when_a_scheduler_measured_the_upload(bool local, int count)
+    {
+        var release = new DotNetRepositoryReleaseResult { UploadMetrics = _metrics };
+        var packages = Enumerable.Range(0, count).Select(i => Package($"Lib{i}")).ToArray();
+        var result = _publisher.PublishPrepared(packages, _root.FullName, "fixture",
+            local ? _root.FullName : Source, true, true, false, 4, null, null,
+            push: _ => Published(), metrics: _metrics);
+        Assert.True(result.Success);
+        Assert.Equal(count, result.PublishedItems.Count);
+        if (local || count == 1) Assert.Null(release.NuGetPublication);
+        else
+        {
+            Assert.Same(_metrics, release.NuGetPublication);
+            Assert.True(_metrics.PeakUploads > 0);
+            Assert.Equal(count, _metrics.Packages.Count);
+        }
+    }
+
     [Fact]
     public void Four_prepared_uploads_share_one_fresh_check_and_overlap_in_transport()
     {
