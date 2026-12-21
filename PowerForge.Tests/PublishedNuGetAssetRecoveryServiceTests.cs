@@ -20,6 +20,171 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
     }
 
     [Fact]
+    public void IndexingWaitsReleaseDownloadSlotsAndCopiesShareOneVerifiedRead()
+    {
+        using var root = new TemporaryDirectory();
+        const string version = "1.2.3";
+        string[] ids = ["One", "Two", "Three", "Four", "Five", "Six", "Ready", "Ready"];
+        var packages = ids.Distinct().ToDictionary(id => id, id => CreatePackage(id, version, "remote"));
+        string[] paths = ids.Select((id, i) =>
+        {
+            string file = Path.Combine(root.Path, $"{i}.nupkg");
+            File.WriteAllBytes(file, CreatePackage(id, version, "local"));
+            return file;
+        }).ToArray();
+        int reads = 0;
+        var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+        var handler = new NuGetRecoveryHandler(packages)
+        {
+            BeforePackage = uri =>
+            {
+                if (uri.Contains("/ready/"))
+                {
+                    Interlocked.Increment(ref reads);
+                    ready.TrySetResult(true);
+                }
+                else if (pending.TryAdd(uri, 0)) return new HttpResponseMessage(HttpStatusCode.NotFound);
+                return null;
+            }
+        };
+        var service = new PublishedNuGetAssetRecoveryService(new NullLogger(), new NuGetV3PackageDownloader(handler),
+            delay: (_, token) => ready.Task.WaitAsync(TimeSpan.FromSeconds(10), token));
+        Assert.Equal(paths, service.Restore("https://packages.example/v3/index.json", version, paths, CancellationToken.None));
+        Assert.Equal(1, reads);
+        Assert.Equal(6, pending.Count);
+        for (int i = 0; i < ids.Length; i++) Assert.Equal(packages[ids[i]], File.ReadAllBytes(paths[i]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CorruptChecksumsAreRepairedOnlyForAuthoritativePayloads(bool unrelated)
+    {
+        using var root = new TemporaryDirectory();
+        string package = Path.Combine(root.Path, "OfficeIMO.1.2.3.nupkg");
+        string zip = Path.Combine(root.Path, "OfficeIMO.1.2.3.zip");
+        var rebuilt = CreatePackage("OfficeIMO", "1.2.3", "rebuilt");
+        File.WriteAllBytes(package, rebuilt);
+        var published = CreatePackage("OfficeIMO", "1.2.3", "published");
+        CreateReleaseZip(zip, "OfficeIMO", "published");
+        int index = unrelated ? 1 : 0;
+        uint expected;
+        using (var original = ZipFile.OpenRead(zip))
+            expected = original.Entries[index].Crc32;
+        var bytes = File.ReadAllBytes(zip);
+        int central = bytes.AsSpan().IndexOf("PK\u0001\u0002"u8);
+        Assert.True(central >= 0);
+        if (unrelated)
+        {
+            int next = bytes.AsSpan(central + 4).IndexOf("PK\u0001\u0002"u8);
+            Assert.True(next >= 0);
+            central += next + 4;
+        }
+        int local = BitConverter.ToInt32(bytes, central + 42);
+        bytes[local + 14] ^= 1;
+        bytes[central + 16] ^= 1;
+        File.WriteAllBytes(zip, bytes);
+        var service = new PublishedNuGetAssetRecoveryService(new NullLogger(),
+            new NuGetV3PackageDownloader(new NuGetRecoveryHandler(published)));
+        void Restore() => service.Restore("https://packages.example/v3/index.json", "1.2.3", [package, zip], CancellationToken.None);
+        if (unrelated)
+        {
+            using (var source = ZipFile.OpenRead(zip))
+            {
+                using var output = new MemoryStream();
+                Assert.Throws<InvalidDataException>(() =>
+                    PublishedNuGetAssetRecoveryService.CopyVerifiedEntry(source.Entries[index], output, new byte[3]));
+            }
+            Assert.Throws<InvalidDataException>(Restore);
+            Assert.Equal(rebuilt, File.ReadAllBytes(package));
+            Assert.Equal(bytes, File.ReadAllBytes(zip));
+            return;
+        }
+        Restore();
+        using var repaired = ZipFile.OpenRead(zip);
+        var entry = Assert.Single(repaired.Entries, item => item.FullName.EndsWith("OfficeIMO.dll"));
+        Assert.Equal(expected, entry.Crc32);
+        Assert.Equal("published", ReadText(entry));
+    }
+
+    [Fact]
+    public void IdenticalBytesStillRestorePublishedUnixPermissions()
+    {
+        using var root = new TemporaryDirectory();
+        var package = Path.Combine(root.Path, "Library.1.2.3.nupkg");
+        var zip = Path.Combine(root.Path, "Library.1.2.3.zip");
+        File.WriteAllBytes(package, CreatePackage("Library", "1.2.3", "published"));
+        const int executable = unchecked((int)0x81ed0000);
+        using (var original = ZipFile.Open(package, ZipArchiveMode.Update))
+            original.Entries.Single(entry => entry.Name == "Library.dll").ExternalAttributes = executable;
+        var published = File.ReadAllBytes(package);
+        CreateReleaseZip(zip, "Library", "published");
+        var service = new PublishedNuGetAssetRecoveryService(new NullLogger(),
+            new NuGetV3PackageDownloader(new NuGetRecoveryHandler(published)));
+        service.Restore("https://packages.example/v3/index.json", "1.2.3", [package, zip], CancellationToken.None);
+        using var restored = ZipFile.OpenRead(zip);
+        Assert.Equal(executable, restored.Entries.Single(item => item.FullName.EndsWith("Library.dll")).ExternalAttributes);
+    }
+
+    [Fact]
+    public void IdenticalReleasePayloadPreservesArchiveBytesButRestoresExactRegistryPackage()
+    {
+        using var root = new TemporaryDirectory();
+        string package = Path.Combine(root.Path, "OfficeIMO.1.2.3.nupkg");
+        string zip = Path.Combine(root.Path, "OfficeIMO.1.2.3.zip");
+        File.WriteAllBytes(package, CreatePackage("OfficeIMO", "1.2.3", "rebuilt"));
+        var published = CreatePackage("OfficeIMO", "1.2.3", "published");
+        CreateReleaseZip(zip, "OfficeIMO", "published");
+        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Update))
+            archive.Comment = "Preserve unrelated archive metadata";
+        byte[] original = File.ReadAllBytes(zip);
+        var service = new PublishedNuGetAssetRecoveryService(new NullLogger(),
+            new NuGetV3PackageDownloader(new NuGetRecoveryHandler(published)));
+        service.Restore("https://packages.example/v3/index.json", "1.2.3", [package, zip], CancellationToken.None);
+        Assert.Equal(original, File.ReadAllBytes(zip));
+        Assert.Equal(published, File.ReadAllBytes(package));
+    }
+
+    [Fact]
+    public void OneBrokenArchiveLeavesEveryOriginalUntouchedAndNoTemporaryFiles()
+    {
+        using var root = new TemporaryDirectory();
+        var published = new Dictionary<string, byte[]>();
+        foreach (var id in new[] { "Ready", "Broken" })
+        {
+            string prefix = Path.Combine(root.Path, id + ".1.2.3");
+            File.WriteAllBytes(prefix + ".nupkg", CreatePackage(id, "1.2.3", "original"));
+            published.Add(id, CreatePackage(id, "1.2.3", "published"));
+            if (id == "Ready") CreateReleaseZip(prefix + ".zip", id, "original");
+            else File.WriteAllText(prefix + ".zip", "not a ZIP");
+        }
+        var original = Directory.GetFiles(root.Path).ToDictionary(path => path, File.ReadAllBytes);
+        var service = new PublishedNuGetAssetRecoveryService(new NullLogger(),
+            new NuGetV3PackageDownloader(new NuGetRecoveryHandler(published)));
+        Assert.Throws<InvalidDataException>(() =>
+            service.Restore("https://packages.example/v3/index.json", "1.2.3", original.Keys, CancellationToken.None));
+        Assert.Equal(original.Count, Directory.GetFiles(root.Path).Length);
+        foreach (var file in original) Assert.Equal(file.Value, File.ReadAllBytes(file.Key));
+    }
+
+    [Fact]
+    public void DuplicateArchiveOwnersFailBeforeContactingRegistry()
+    {
+        using var root = new TemporaryDirectory();
+        var paths = new[] { "one.nupkg", "two.nupkg", "Shared.1.2.3.zip" }
+            .Select(name => Path.Combine(root.Path, name)).ToArray();
+        foreach (var path in paths.Take(2)) File.WriteAllBytes(path, CreatePackage("Shared", "1.2.3", "original"));
+        CreateReleaseZip(paths[2], "Shared", "original");
+        var handler = new NuGetRecoveryHandler(Array.Empty<byte>());
+        var service = new PublishedNuGetAssetRecoveryService(new NullLogger(), new NuGetV3PackageDownloader(handler));
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            service.Restore("https://packages.example/v3/index.json", "1.2.3", paths, CancellationToken.None));
+        Assert.Contains("same release ZIP", error.Message);
+        Assert.Empty(handler.RequestUris);
+    }
+
+    [Fact]
     public void Restore_ReportsRegistryAndLocalPhasesForTwoHundredPackages()
     {
         var directory = Directory.CreateTempSubdirectory();
@@ -33,12 +198,30 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
                 File.WriteAllBytes(paths[i], CreatePackage(ids[i], version, "rebuilt"));
 
             var logger = new BufferedLogger();
-            var handler = new NuGetRecoveryHandler(packages);
+            var fourTransfers = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            int active = 0;
+            var handler = new NuGetRecoveryHandler(packages)
+            {
+                OnTransfer = async token =>
+                {
+                    int count = Interlocked.Increment(ref active);
+                    try
+                    {
+                        Assert.InRange(count, 1, 4);
+                        if (count == 4) fourTransfers.TrySetResult(true);
+                        await fourTransfers.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+                    }
+                    finally { Interlocked.Decrement(ref active); }
+                }
+            };
             var service = new PublishedNuGetAssetRecoveryService(logger, new NuGetV3PackageDownloader(handler));
             var restored = service.Restore("https://packages.example/v3/index.json", version, paths, CancellationToken.None);
 
             Assert.Equal(paths, restored);
             Assert.Equal(paths.Length, directory.GetFiles().Length);
+            Assert.Equal(0, active);
+            Assert.Single(handler.RequestUris, uri => uri.EndsWith("/index.json", StringComparison.Ordinal));
+            Assert.Equal(201, handler.RequestUris.Count);
             for (int i = 0; i < paths.Length; i++) Assert.Equal(packages[ids[i]], File.ReadAllBytes(paths[i]));
             var timing = Assert.Single(logger.Entries, entry => entry.Message.StartsWith("NuGet recovery completed for 200 packages")).Message;
             Assert.Contains("Registry download and validation", timing);
@@ -73,12 +256,11 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             };
             bool cancelled = false;
             var service = new PublishedNuGetAssetRecoveryService(new NullLogger(), new NuGetV3PackageDownloader(handler),
-                delay: (_, token) =>
+                delay: async (_, token) =>
                 {
                     waiting.Set();
-                    cancelled = token.WaitHandle.WaitOne(TimeSpan.FromSeconds(15));
-                    if (!cancelled) throw new TimeoutException();
-                    token.ThrowIfCancellationRequested();
+                    try { await Task.Delay(TimeSpan.FromSeconds(15), token); }
+                    finally { cancelled = token.IsCancellationRequested; }
                 });
             var error = Assert.Throws<InvalidOperationException>(() =>
                 service.Restore("https://packages.example/v3/index.json", version, paths, CancellationToken.None));
@@ -653,11 +835,15 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
         try
         {
             const string ownerPackageId = "Owner.Package";
+            const string thirdDependencyId = "Shared.Third";
             const string firstDependencyId = "Shared.First";
             const string secondDependencyId = "Shared.Second";
             const string version = "3.0.81";
             const string sharedAssemblyName = "Shared.Common.dll";
             var ownerPackagePath = Path.Combine(root.FullName, $"{ownerPackageId}.{version}.nupkg");
+            var thirdDependencyPath = Path.Combine(root.FullName, $"{thirdDependencyId}.{version}.nupkg");
+            File.WriteAllBytes(thirdDependencyPath,
+                CreateLibraryPackageWithLibrary(thirdDependencyId, version, sharedAssemblyName, "rebuilt-third"));
             var firstDependencyPath = Path.Combine(root.FullName, $"{firstDependencyId}.{version}.nupkg");
             var secondDependencyPath = Path.Combine(root.FullName, $"{secondDependencyId}.{version}.nupkg");
             var ownerReleaseZipPath = Path.Combine(root.FullName, $"{ownerPackageId}.{version}.zip");
@@ -675,6 +861,7 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
                     new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase)
                     {
                         [ownerPackageId] = CreatePackage(ownerPackageId, version, "published-owner"),
+                        [thirdDependencyId] = CreateLibraryPackageWithLibrary(thirdDependencyId, version, sharedAssemblyName, "published-third"),
                         [firstDependencyId] = CreateLibraryPackageWithLibrary(
                             firstDependencyId,
                             version,
@@ -690,11 +877,11 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             var restored = service.Restore(
                 "https://packages.example/v3/index.json",
                 version,
-                [ownerPackagePath, firstDependencyPath, secondDependencyPath, ownerReleaseZipPath],
+                [ownerPackagePath, firstDependencyPath, thirdDependencyPath, secondDependencyPath, ownerReleaseZipPath],
                 CancellationToken.None);
 
             Assert.Equal(
-                [ownerPackagePath, ownerReleaseZipPath, firstDependencyPath, secondDependencyPath],
+                [ownerPackagePath, ownerReleaseZipPath, firstDependencyPath, thirdDependencyPath, secondDependencyPath],
                 restored);
             using var release = ZipFile.OpenRead(ownerReleaseZipPath);
             Assert.Equal(
@@ -728,7 +915,7 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
                 delay: (_, token) =>
                 {
                     cancellation.Cancel();
-                    token.ThrowIfCancellationRequested();
+                    return Task.FromCanceled(token);
                 });
 
             Assert.ThrowsAny<OperationCanceledException>(() => service.Restore(
@@ -759,6 +946,47 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
         {
             root.Delete(recursive: true);
         }
+    }
+
+    [Theory]
+    [InlineData(429, 20, true)]
+    [InlineData(503, 3600, false)]
+    [InlineData(403, 10, false)]
+    public void RegistryRetryHonorsServerDelayAndBudget(int status, int seconds, bool shouldRetry)
+    {
+        using var root = new TemporaryDirectory();
+        string path = Path.Combine(root.Path, "Package.1.2.3.nupkg");
+        byte[] original = CreatePackage("Package", "1.2.3", "original");
+        File.WriteAllBytes(path, original);
+        var published = CreatePackage("Package", "1.2.3", "published");
+        int attempts = 0;
+        var handler = new NuGetRecoveryHandler(published)
+        {
+            BeforePackage = _ =>
+            {
+                if (++attempts > 1) return null;
+                var response = new HttpResponseMessage((HttpStatusCode)status);
+                response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(seconds));
+                return response;
+            }
+        };
+        var waits = new List<TimeSpan>();
+        var service = new PublishedNuGetAssetRecoveryService(new NullLogger(), new NuGetV3PackageDownloader(handler),
+            delay: (duration, _) => { waits.Add(duration); return Task.CompletedTask; });
+        void Restore() => service.Restore("https://packages.example/v3/index.json", "1.2.3", [path], CancellationToken.None);
+        if (shouldRetry)
+        {
+            Restore();
+            Assert.Equal(TimeSpan.FromSeconds(seconds), Assert.Single(waits));
+            Assert.Equal(published, File.ReadAllBytes(path));
+        }
+        else
+        {
+            Assert.ThrowsAny<InvalidOperationException>(Restore);
+            Assert.Empty(waits);
+            Assert.Equal(original, File.ReadAllBytes(path));
+        }
+        Assert.Equal(shouldRetry ? 2 : 1, attempts);
     }
 
     [Fact]
@@ -960,6 +1188,7 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
         private readonly IReadOnlyDictionary<string, byte[]>? _packageBytesById;
         private int _packageNotFoundResponses;
         internal Func<string, HttpResponseMessage?>? BeforePackage { get; init; }
+        internal Func<CancellationToken, Task>? OnTransfer { get; init; }
 
         internal NuGetRecoveryHandler(byte[] packageBytes, int packageNotFoundResponses = 0)
         {
@@ -1005,10 +1234,13 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
                     $"/{item.Key.ToLowerInvariant()}/",
                     StringComparison.OrdinalIgnoreCase))
                 .Value;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new ByteArrayContent(responseBytes)
-            });
+            return RespondAsync(responseBytes, cancellationToken);
+        }
+
+        private async Task<HttpResponseMessage> RespondAsync(byte[] bytes, CancellationToken token)
+        {
+            if (OnTransfer != null) await OnTransfer(token);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
         }
     }
 

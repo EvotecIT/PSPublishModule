@@ -5,6 +5,73 @@ namespace PowerForge.Tests;
 public sealed partial class ModulePipelineScriptExecutionSeamTests
 {
     [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 4)]
+    public void Testimo_RootModuleIsCheckedInEveryLayoutButOnlyExplicitOverwriteSignsAgain(
+        bool overwrite, int expectedSignatures)
+    {
+        using var root = new TemporaryDirectory();
+        const string name = "Testimo";
+        string source = Directory.CreateDirectory(Path.Combine(root.Path, "source")).FullName;
+        string feed = Directory.CreateDirectory(Path.Combine(root.Path, "feed")).FullName;
+        File.WriteAllText(Path.Combine(source, "Testimo.psm1"), "# Testimo");
+        File.WriteAllText(Path.Combine(source, "Testimo.psd1"), """
+            @{ ModuleVersion = '0.0.96'; RootModule = 'Testimo.psm1'; Description = 'Testimo fixture'
+               Author = 'Test'; FunctionsToExport = @(); CmdletsToExport = @(); AliasesToExport = @() }
+            """);
+        var spec = CreateSignedPackedSpec(source, name, Path.Combine(root.Path, "Packed"));
+        spec.Build.Version = "0.0.96";
+        spec.Segments.OfType<ConfigurationOptionsSegment>().Single().Options.Signing!.OverwriteSigned = overwrite;
+        spec.Segments = [.. spec.Segments,
+            new ConfigurationArtefactSegment
+            {
+                ArtefactType = ArtefactType.Unpacked,
+                Configuration = new ArtefactConfiguration { Enabled = true, Path = Path.Combine(root.Path, "Unpacked") }
+            },
+            new ConfigurationPublishSegment
+            {
+                Configuration = new PublishConfiguration
+                {
+                    Enabled = true, Destination = PublishDestination.PowerShellGallery,
+                    Tool = PublishTool.ManagedModule, RepositoryName = "TestFeed", ApiKey = "test-only",
+                    Repository = new PublishRepositoryConfiguration { Name = "TestFeed", Uri = feed, EnsureRegistered = false }
+                }
+            }];
+        var hosted = new FakeHostedOperations
+        {
+            AutoSuccessfulSigningResult = true, SatisfyDependencies = true,
+            RepositoryPublisher = new ModulePublisher(new NullLogger(), new RepositorySigningTransport())
+        };
+        int signatures = 0;
+        var checkedRoots = new HashSet<string>();
+        hosted.SigningFilesCompleted = (_, files) =>
+        {
+            foreach (string file in files.Where(file => Path.GetFileName(file) == "Testimo.psm1"))
+            {
+                checkedRoots.Add(file);
+                if (hosted.LastSigningOptions!.OverwriteSigned == true || !File.ReadAllText(file).Contains("# test signature"))
+                    File.AppendAllText(file, Environment.NewLine + "# test signature " + ++signatures);
+            }
+        };
+        var result = CreateRunner(hosted).Run(spec);
+        Assert.True(Assert.Single(result.PublishResults).Succeeded);
+        Assert.Equal(2, result.ArtefactResults.Length);
+        Assert.Equal(4, checkedRoots.Count);
+        Assert.Equal(expectedSignatures, signatures);
+        if (overwrite) return;
+
+        string unpacked = Directory.GetFiles(Path.Combine(root.Path, "Unpacked"), "Testimo.psm1", SearchOption.AllDirectories).Single();
+        string expected = File.ReadAllText(unpacked);
+        Assert.Contains("# test signature 1", expected);
+        foreach (string file in new[] { Path.Combine(root.Path, "Packed", "Testimo.zip"), Path.Combine(feed, "Testimo.0.0.96.nupkg") })
+        {
+            using var archive = ZipFile.OpenRead(file);
+            using var reader = new StreamReader(archive.Entries.Single(entry => entry.Name == "Testimo.psm1").Open());
+            Assert.Equal(expected, reader.ReadToEnd());
+        }
+    }
+
+    [Theory]
     [InlineData(PublishTool.ManagedModule, true)]
     [InlineData(PublishTool.ManagedModule, false)]
     [InlineData(PublishTool.PowerShellGet, true)]

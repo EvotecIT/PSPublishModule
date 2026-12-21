@@ -1,0 +1,83 @@
+// Compiled by the selected SDK inside the isolated evaluation process.
+// No targets run in the projects being inspected.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Build.Evaluation;
+
+public sealed class ReadGraph : Microsoft.Build.Utilities.Task
+{
+    public override bool Execute()
+    {
+        using var collection = new ProjectCollection();
+        // MSBuildStartupDirectory is fixed when MSBuild starts. Use the original
+        // per-project invocation for imports that rely on the caller's directory.
+        var sdkDirectory = Path.GetDirectoryName(typeof(Project).Assembly.Location) + Path.DirectorySeparatorChar;
+        // Automatic SDK response files belong to the scalar command line. The
+        // worker loads projects directly and cannot inherit those switches.
+        if (File.Exists(Path.Combine(sdkDirectory, "MSBuild.rsp")) ||
+            File.Exists(Path.Combine(sdkDirectory, "msbuild.rsp")))
+        {
+            Log.LogError("Use per-project evaluation with the SDK response file.");
+            return false;
+        }
+        var startupChecks = new Dictionary<string, bool>();
+        bool RequiresOwnProcess(Microsoft.Build.Construction.ProjectRootElement xml)
+        {
+            if (!startupChecks.TryGetValue(xml.FullPath, out var required))
+                startupChecks[xml.FullPath] = required =
+                    File.ReadAllText(xml.FullPath).IndexOf("MSBuildStartupDirectory", StringComparison.OrdinalIgnoreCase) >= 0;
+            return required;
+        }
+
+        string line;
+        while ((line = Console.ReadLine()) != null)
+        {
+            var request = line.Split(' ').Select(x => Encoding.UTF8.GetString(Convert.FromBase64String(x))).ToArray();
+            var properties = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Configuration"] = request[1],
+                ["UseArtifactsOutput"] = "true",
+                ["ArtifactsPath"] = request[2],
+                ["ContinuousIntegrationBuild"] = "true"
+            };
+            if (request[3].Length != 0)
+                properties["TargetFramework"] = request[3];
+
+            Directory.SetCurrentDirectory(Path.GetDirectoryName(request[0]));
+            var project = collection.LoadProject(request[0], properties, null);
+            if (RequiresOwnProcess(project.Xml) || project.Imports.Any(import =>
+                !import.ImportedProject.FullPath.StartsWith(sdkDirectory, StringComparison.Ordinal) &&
+                RequiresOwnProcess(import.ImportedProject)))
+            {
+                Console.WriteLine("PFSCALAR");
+                Console.Out.Flush();
+                collection.UnloadProject(project);
+                continue;
+            }
+
+            var result = new
+            {
+                Properties = new
+                {
+                    PathMap = project.GetPropertyValue("PathMap"),
+                    TargetFrameworks = project.GetPropertyValue("TargetFrameworks"),
+                    ProjectAssetsFile = project.GetPropertyValue("ProjectAssetsFile"),
+                    CustomAfterMicrosoftCommonTargets = project.GetPropertyValue("CustomAfterMicrosoftCommonTargets")
+                },
+                Items = new
+                {
+                    ProjectReference = project.GetItems("ProjectReference")
+                        .Select(item => new { FullPath = item.GetMetadataValue("FullPath") })
+                }
+            };
+            Console.WriteLine("PFGRAPH " + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(result)));
+            Console.Out.Flush();
+            collection.UnloadProject(project);
+        }
+        return true;
+    }
+}

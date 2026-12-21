@@ -78,8 +78,7 @@ public sealed class NuGetV3PackageDownloader
         if (options is null) throw new ArgumentNullException(nameof(options));
         if (packageRequestTimeoutSeconds < 1) throw new ArgumentOutOfRangeException(nameof(packageRequestTimeoutSeconds));
 
-        using var indexHttp = PrivateGalleryHttp.CreateClient(options.RequestTimeoutSeconds, _httpHandler);
-        var packageBase = await ResolvePackageBaseAddressCachedAsync(indexHttp, serviceIndexUrl, options, cancellationToken).ConfigureAwait(false);
+        var packageBase = await ResolvePackageBaseAddressCachedAsync(serviceIndexUrl, options, cancellationToken).ConfigureAwait(false);
         var lowerId = packageId.Trim().ToLowerInvariant();
         var lowerVersion = version.Trim().ToLowerInvariant();
         var packageUri = new Uri(new Uri(EnsureTrailingSlash(packageBase)), $"{Uri.EscapeDataString(lowerId)}/{Uri.EscapeDataString(lowerVersion)}/{Uri.EscapeDataString(lowerId)}.{Uri.EscapeDataString(lowerVersion)}.nupkg");
@@ -90,9 +89,13 @@ public sealed class NuGetV3PackageDownloader
         PrivateGalleryHttp.ApplyAuthentication(request, options.Token, options.AuthenticationKind);
         using var response = await packageHttp.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
+        {
+            var retry = response.Headers.RetryAfter;
             throw new NuGetPackageDownloadException(
                 response.StatusCode,
-                $"NuGet package download failed ({(int)response.StatusCode} {response.ReasonPhrase}) for {packageId} {version}.");
+                $"NuGet package download failed ({(int)response.StatusCode} {response.ReasonPhrase}) for {packageId} {version}.",
+                retry?.Delta ?? (retry?.Date - DateTimeOffset.UtcNow));
+        }
 
         var destinationDirectory = Path.GetDirectoryName(Path.GetFullPath(destinationPath));
         if (!string.IsNullOrWhiteSpace(destinationDirectory))
@@ -103,8 +106,7 @@ public sealed class NuGetV3PackageDownloader
         await source.CopyToAsync(destination, 81920, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<string> ResolvePackageBaseAddressCachedAsync(
-        HttpClient http,
+    internal async Task<string> ResolvePackageBaseAddressCachedAsync(
         string serviceIndexUrl,
         PrivateGalleryIndexOptions options,
         CancellationToken cancellationToken)
@@ -115,6 +117,7 @@ public sealed class NuGetV3PackageDownloader
                 return cached;
         }
 
+        using var http = PrivateGalleryHttp.CreateClient(options.RequestTimeoutSeconds, _httpHandler);
         var resolved = await ResolvePackageBaseAddressUncachedAsync(http, serviceIndexUrl, options, cancellationToken).ConfigureAwait(false);
         lock (_cacheLock)
         {
@@ -165,11 +168,13 @@ public sealed class NuGetV3PackageDownloader
 
 internal sealed class NuGetPackageDownloadException : InvalidOperationException
 {
-    internal NuGetPackageDownloadException(HttpStatusCode statusCode, string message)
+    internal NuGetPackageDownloadException(HttpStatusCode statusCode, string message, TimeSpan? retryAfter = null)
         : base(message)
     {
         StatusCode = statusCode;
+        RetryAfter = retryAfter;
     }
 
     internal HttpStatusCode StatusCode { get; }
+    internal TimeSpan? RetryAfter { get; }
 }

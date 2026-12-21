@@ -15,7 +15,7 @@ if ($binaryKey -and $signedBinaries.ContainsKey($binaryKey)) {
     if (($extension.ToLowerInvariant() + (Get-PayloadDigest $f)) -cne $binaryKey) { throw 'Signing target changed' }
     if ((Get-PayloadDigest $temporary) -cne $entry.Digest) { throw 'Binary changed during verification' }
     $readOnly = [IO.FileInfo]::new($signingPath).IsReadOnly
-    if ($readOnly -and !$overwrite) { throw "Signing target is read-only: '$f'." }
+    if ($readOnly -and !$forceWrite) { throw "Signing target is read-only: '$f'." }
     if ($readOnly) { [IO.FileInfo]::new($signingPath).IsReadOnly = $false }
     try {
       [IO.File]::Replace($temporary, $signingPath, [System.Management.Automation.Language.NullString]::Value)
@@ -33,5 +33,5 @@ if ($binaryKey -and $signedBinaries.ContainsKey($binaryKey)) {
     throw 'Signature changed before timestamp recovery'
   }
 } else {
-  $r = & $signTarget $signingPath $cert $ts $overwrite
+  $r = & $signTarget $signingPath $cert $ts $forceWrite
 }

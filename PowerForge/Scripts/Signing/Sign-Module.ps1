@@ -520,7 +520,11 @@ try {
         if (-not [string]::IsNullOrWhiteSpace($tp) -and $tp -eq $thisTp) {
           # A failed timestamp request can leave a valid own signature behind.
           # A new release invocation must finish that output rather than accept it.
-          if ($native -and $null -eq $sig.PSObject.Properties['TimeStamperCertificate'].Value) {
+          if (!$native -and $SelectionKind -eq 'Loaded') {
+            # OpenAuthenticode verifies the signer but this adapter cannot attest the
+            # timestamp. Keep the final-layout timestamped signing operation.
+            $preDisposition[$f] = 'Target'
+          } elseif ($native -and $null -eq $sig.PSObject.Properties['TimeStamperCertificate'].Value) {
             $preDisposition[$f] = 'Target'
             if (!$overwrite) { $timestampOnly[$f] = $true }
           } else {
@@ -579,6 +583,9 @@ try {
 
     $source = if ($Thumbprint) { 'certificate store' } else { 'PFX' }
     EmitSigningProgress 0 $targets.Count ("Authenticode via PowerShell {0}, {1}, parallelism {2}" -f $PSVersionTable.PSVersion, $source, $parallel)
+    # Only selected targets may bypass read-only attributes. This does not
+    # change the earlier decision to keep a valid timestamped signature.
+    $forceWrite = $overwrite -or $SelectionKind -eq 'Loaded'
     $signTarget = {
       param([string]$FilePath, $Certificate, [string]$TimestampServer, [bool]$Overwrite)
       # A private-key operation may prompt for consent. Never retry it, including
@@ -604,7 +611,14 @@ try {
         if ($status -eq 'UnknownError') { $unknownError++ }
         if ($status -eq 'Valid' -and $r.PSObject.Properties['TimeStamperCertificate'] -and !$r.TimeStamperCertificate) {
           try {
-            $r = & $repairTimestamp $r (Get-WindowsSigningPath $f) $cert.Thumbprint $ts
+            $repairPath = Get-WindowsSigningPath $f
+            $restoreReadOnly = $forceWrite -and [IO.FileInfo]::new($repairPath).IsReadOnly
+            if ($restoreReadOnly) { [IO.FileInfo]::new($repairPath).IsReadOnly = $false }
+            try {
+              $r = & $repairTimestamp $r $repairPath $cert.Thumbprint $ts
+            } finally {
+              if ($restoreReadOnly) { [IO.FileInfo]::new($repairPath).IsReadOnly = $true }
+            }
           } catch {
             $fileFailure = $_.Exception.Message
           }
@@ -733,7 +747,7 @@ try {
             }
             $worker = [System.Management.Automation.PowerShell]::Create()
             $worker.RunspacePool = $pool
-            [void]$worker.AddScript($signTarget.ToString()).AddArgument($signingPath).AddArgument($cert).AddArgument($ts).AddArgument($overwrite)
+            [void]$worker.AddScript($signTarget.ToString()).AddArgument($signingPath).AddArgument($cert).AddArgument($ts).AddArgument($forceWrite)
             $inFlight.Add([pscustomobject]@{ File = $f; Worker = $worker; Handle = $worker.BeginInvoke() }) | Out-Null
           } catch {
             $r = $null

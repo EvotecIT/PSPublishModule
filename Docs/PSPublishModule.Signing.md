@@ -74,6 +74,14 @@ checkpoints and registry readback still control release recovery. Each NuGet
 package keeps its own signature. Scripts, OpenAuthenticode, and separately
 hosted module builds do not share the assembly cache.
 
+### Reuse module signatures during packaging
+
+PowerForge checks files loaded by the manifest in each output layout. On
+Windows, an unchanged root module with a valid timestamped signature from
+the selected certificate keeps that signature across unpacked, ZIP and
+Gallery outputs. Explicit overwrite still requests a new signature. Invalid
+signatures fail verification. Dependency trust rules continue to apply.
+
 ### Recover a missing timestamp
 
 When Windows returns a valid signature from the selected certificate without a

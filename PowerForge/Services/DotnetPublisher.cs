@@ -121,8 +121,7 @@ public sealed partial class DotnetPublisher
 
         var maxCpuCountArgument = isWindows ? "/m:1" : "-m:1";
         var maps = useIsolatedArtifacts
-            ? ReadFrameworkMaps(projectPath, requestedFrameworks,
-                (path, framework) => ReadProjectBuildContext(path, configuration, framework, artifacts!))
+            ? ReadFrameworkMaps(projectPath, requestedFrameworks, configuration, artifacts!)
             : null;
         foreach (var tfm in requestedFrameworks)
         {
@@ -247,7 +246,14 @@ public sealed partial class DotnetPublisher
     }
 
     private string ReadProjectGraphPathMap(string projectPath, string configuration, string tfm, string artifacts)
-        => ReadProjectGraphPathMap(projectPath, tfm, (path, framework) => ReadProjectBuildContext(path, configuration, framework, artifacts));
+        => ReadFrameworkMaps(projectPath, new[] { tfm }, configuration, artifacts)[tfm];
+
+    internal Dictionary<string, string> ReadFrameworkMaps(string projectPath, IEnumerable<string> frameworks,
+        string configuration, string artifacts)
+    {
+        using var session = new EvaluationSession(this, projectPath, configuration, artifacts);
+        return ReadFrameworkMaps(projectPath, frameworks, session.Read);
+    }
 
     private string ReadProjectGraphPathMap(string projectPath, string tfm, Func<string, string?, ProjectBuildContext> read)
     {
@@ -345,56 +351,7 @@ public sealed partial class DotnetPublisher
             $"dotnet msbuild evaluation of {Path.GetFileName(projectPath)} ({tfm ?? "project-declared frameworks"})");
         if (exitCode == 0)
         {
-            var jsonStart = stdout.IndexOf('{');
-            var jsonEnd = stdout.LastIndexOf('}');
-            if (jsonStart < 0 || jsonEnd < jsonStart)
-            {
-                throw new InvalidOperationException(
-                    $"dotnet msbuild returned an invalid PathMap/project-reference evaluation for {projectPath}.");
-            }
-
-            using var document = JsonDocument.Parse(
-                stdout.Substring(jsonStart, jsonEnd - jsonStart + 1));
-            var root = document.RootElement;
-            var pathMap = root
-                .GetProperty("Properties")
-                .GetProperty("PathMap")
-                .GetString() ?? string.Empty;
-            var targetFrameworks = root
-                .GetProperty("Properties")
-                .GetProperty("TargetFrameworks")
-                .GetString() ?? string.Empty;
-            var projectReferences = new List<string>();
-            if (root.GetProperty("Items").TryGetProperty("ProjectReference", out var references))
-            {
-                foreach (var reference in references.EnumerateArray())
-                {
-                    if (reference.TryGetProperty("FullPath", out var fullPath) &&
-                        !string.IsNullOrWhiteSpace(fullPath.GetString()))
-                    {
-                        projectReferences.Add(Path.GetFullPath(fullPath.GetString()!));
-                    }
-                }
-            }
-
-            var declaredTargetFrameworks = string.IsNullOrWhiteSpace(targetFrameworks)
-                ? Array.Empty<string>()
-                : targetFrameworks
-                    .Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
-                    .Select(static framework => framework.Trim())
-                    .Where(static framework => framework.Length > 0)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
-
-            string assetsFile = root.GetProperty("Properties").TryGetProperty("ProjectAssetsFile", out JsonElement assets)
-                ? assets.GetString() ?? string.Empty
-                : string.Empty;
-            if (!string.IsNullOrWhiteSpace(assetsFile) && !Path.IsPathRooted(assetsFile))
-                assetsFile = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(projectPath)!, assetsFile));
-            var customAfterTargets = root.GetProperty("Properties").TryGetProperty("CustomAfterMicrosoftCommonTargets", out JsonElement customAfter)
-                ? customAfter.GetString() ?? string.Empty
-                : string.Empty;
-            return new ProjectBuildContext(pathMap, projectReferences, declaredTargetFrameworks, assetsFile, customAfterTargets);
+            return ParseProjectBuildContext(projectPath, stdout);
         }
 
         _logger.Error(
@@ -404,6 +361,60 @@ public sealed partial class DotnetPublisher
         throw new InvalidOperationException(
             $"dotnet msbuild could not evaluate PathMap/project references for {projectPath} " +
             $"({tfm ?? "project-declared frameworks"}, exit {exitCode})");
+    }
+
+    private static ProjectBuildContext ParseProjectBuildContext(string projectPath, string stdout)
+    {
+        var jsonStart = stdout.IndexOf('{');
+        var jsonEnd = stdout.LastIndexOf('}');
+        if (jsonStart < 0 || jsonEnd < jsonStart)
+        {
+            throw new InvalidOperationException(
+                $"dotnet msbuild returned an invalid PathMap/project-reference evaluation for {projectPath}.");
+        }
+
+        using var document = JsonDocument.Parse(
+            stdout.Substring(jsonStart, jsonEnd - jsonStart + 1));
+        var root = document.RootElement;
+        var pathMap = root
+            .GetProperty("Properties")
+            .GetProperty("PathMap")
+            .GetString() ?? string.Empty;
+        var targetFrameworks = root
+            .GetProperty("Properties")
+            .GetProperty("TargetFrameworks")
+            .GetString() ?? string.Empty;
+        var projectReferences = new List<string>();
+        if (root.GetProperty("Items").TryGetProperty("ProjectReference", out var references))
+        {
+            foreach (var reference in references.EnumerateArray())
+            {
+                if (reference.TryGetProperty("FullPath", out var fullPath) &&
+                    !string.IsNullOrWhiteSpace(fullPath.GetString()))
+                {
+                    projectReferences.Add(Path.GetFullPath(fullPath.GetString()!));
+                }
+            }
+        }
+
+        var declaredTargetFrameworks = string.IsNullOrWhiteSpace(targetFrameworks)
+            ? Array.Empty<string>()
+            : targetFrameworks
+                .Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(static framework => framework.Trim())
+                .Where(static framework => framework.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+        string assetsFile = root.GetProperty("Properties").TryGetProperty("ProjectAssetsFile", out JsonElement assets)
+            ? assets.GetString() ?? string.Empty
+            : string.Empty;
+        if (!string.IsNullOrWhiteSpace(assetsFile) && !Path.IsPathRooted(assetsFile))
+            assetsFile = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(projectPath)!, assetsFile));
+        var customAfterTargets = root.GetProperty("Properties").TryGetProperty("CustomAfterMicrosoftCommonTargets", out JsonElement customAfter)
+            ? customAfter.GetString() ?? string.Empty
+            : string.Empty;
+        return new ProjectBuildContext(pathMap, projectReferences, declaredTargetFrameworks, assetsFile, customAfterTargets);
     }
 
     private sealed class ProjectEvaluationRequest
