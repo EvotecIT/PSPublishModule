@@ -197,6 +197,34 @@ public sealed partial class DotNetRepositoryReleaseService
             return false;
         }
 
+        var limit = ResolvePublishParallelism(spec.PublishParallelism);
+        // Keep the existing per-artifact result handling for split symbol outcomes.
+        if (!spec.WhatIf && CanScheduleUploads(projects, IsLocalPublishSource(source)) &&
+            (!spec.IncludeSymbols || projects.All(project => project.SymbolPackages.Count == 0)))
+        {
+            // Use the scheduler's buffered logger and cancellation-aware transport unless
+            // the caller supplied its own push handler.
+            var publication = PublishPrepared(projects, root, spec.PublishApiKey!, source, spec.SkipDuplicate,
+                spec.PublishFailFast, spec.IncludeSymbols, limit, spec.RemotePublishAttempted, progress,
+                cancellationToken, _pushPackage == PushPackageWithHeartbeat ? null :
+                    request => _pushPackage(request.PackagePath, request.ApiKey, request.Source,
+                        request.SkipDuplicate, request.SuppressCompanionSymbols, request.WorkingDirectory),
+                detailedProgress, outcome =>
+                {
+                    ApplyPublishedNuGetArtifactOutcomes(result, outcome,
+                        publishSymbolsSeparately: !spec.IncludeSymbols, skipDuplicate: spec.SkipDuplicate);
+                    if (outcome.Success) return;
+                    result.Success = false;
+                    result.ErrorMessage ??= outcome.ErrorMessage;
+                    foreach (var path in outcome.FailedItems)
+                    {
+                        var project = projects.First(p => p.Packages.Contains(path, StringComparer.OrdinalIgnoreCase));
+                        project.ErrorMessage ??= outcome.ErrorMessage ?? $"Publish failed for {Path.GetFileName(path)}.";
+                    }
+                }, guardEachUpload: true);
+            return !publication.Success && spec.PublishFailFast;
+        }
+
         var publishPlan = CreatePublishPlan(
             projects,
             usePlannedProjectGraph: spec.WhatIf,
@@ -311,13 +339,11 @@ public sealed partial class DotNetRepositoryReleaseService
             _logger.Info($"Publishing {Path.GetFileName(package)}...");
             var packageWatch = Stopwatch.StartNew();
             spec.RemotePublishAttempted?.Invoke();
-            var pushResult = _pushPackage(
-                package,
-                spec.PublishApiKey!,
-                source,
-                spec.SkipDuplicate,
-                suppressCompanionSymbols: !spec.IncludeSymbols || publishSymbolsSeparately,
-                workingDirectory: root);
+            var suppressSymbols = !spec.IncludeSymbols || publishSymbolsSeparately;
+            var pushResult = _pushPackage == PushPackageWithHeartbeat && spec.RemotePublishAttempted != null
+                ? PushPackage(new DotNetNuGetPushRequest(package, spec.PublishApiKey!, source, spec.SkipDuplicate,
+                    root, timeout: null, suppressSymbols) { BeforeRetry = spec.RemotePublishAttempted }, cancellationToken, _logger)
+                : _pushPackage(package, spec.PublishApiKey!, source, spec.SkipDuplicate, suppressSymbols, root);
             packageWatch.Stop();
             var outcomes = ClassifyPublishedArtifacts(artifacts, pushResult, spec.SkipDuplicate);
             foreach (var artifact in artifacts)

@@ -135,12 +135,13 @@ internal sealed class NuGetPackagePublishService
         Action? remotePublishAttempted = null,
         IProjectBuildProgressReporter? progress = null,
         CancellationToken cancellationToken = default,
-        IReadOnlyDictionary<string, string[]>? runtimePrerequisites = null)
+        IReadOnlyDictionary<string, string[]>? runtimePrerequisites = null,
+        NuGetPackagePublishResult? result = null)
     {
         if (packages is null)
             throw new ArgumentNullException(nameof(packages));
 
-        var result = new NuGetPackagePublishResult();
+        result ??= new NuGetPackagePublishResult();
         var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var packagePaths = packages
             .Where(path => !string.IsNullOrWhiteSpace(path))
@@ -261,7 +262,7 @@ internal sealed class NuGetPackagePublishService
                     skipDuplicate,
                     _workingDirectory,
                     timeout: null,
-                    suppressCompanionSymbols),
+                    suppressCompanionSymbols) { BeforeRetry = remotePublishAttempted },
                 cancellationToken)
                 ?? new DotNetRepositoryReleaseService.PackagePushResult
                 {

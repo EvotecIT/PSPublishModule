@@ -404,6 +404,179 @@ public sealed class ReleaseValidationPublicationPolicyTests : IDisposable
     private static void WriteRemoteSource(string path, string source, string password)
         => File.WriteAllText(path, $"<configuration><packageSources><clear/><add key=\"release-feed\" value=\"{SecurityElement.Escape(source)}\"/></packageSources><packageSourceCredentials><release-feed><add key=\"Username\" value=\"fixture-user\"/><add key=\"ClearTextPassword\" value=\"{password}\"/><add key=\"ValidAuthenticationTypes\" value=\"basic\"/></release-feed></packageSourceCredentials></configuration>");
 
+    [Theory]
+    [InlineData(null, 4)]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    public void RemoteCheckpointHonorsUploadLimitAndCompletesDependenciesFirst(int? limit, int expected)
+    {
+        var configPath = Path.Combine(_root, "project.build.json");
+        File.WriteAllText(configPath, JsonSerializer.Serialize(new
+        {
+            PublishSource = "https://feed.invalid/v3/index.json",
+            PublishParallelism = limit,
+            PublishNuget = true,
+            PublishApiKey = "fixture",
+            NugetSource = new[] { _feed }
+        }));
+        var host = new ProjectBuildPublishHostService(new NullLogger());
+        var configuration = host.LoadConfiguration(configPath);
+        var spec = configuration.PublicationSpec!;
+        Assert.Equal(limit, spec.PublishParallelism);
+        spec.VersionSources = [_feed];
+        var packages = Enumerable.Range(1, 8).Select(i => Project($"Lib{i}")).ToArray();
+        var consumer = Project("Consumer", ["Lib1", "Lib8"]);
+        var release = Release([consumer, .. packages]);
+        var completed = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
+        int active = 0, peak = 0, guards = 0, started = 0;
+        var caller = Environment.CurrentManagedThreadId;
+        using var admitted = new CountdownEvent(expected);
+        spec.RemotePublishAttempted = () =>
+        {
+            Assert.Equal(caller, Environment.CurrentManagedThreadId);
+            guards++;
+        };
+        var publisher = Owner((path, _, _, _, _, _) =>
+        {
+            var id = Path.GetFileName(path).Split('.')[0];
+            var count = Interlocked.Increment(ref active);
+            try
+            {
+                Assert.InRange(count, 1, expected);
+                if (Interlocked.Increment(ref started) <= expected)
+                {
+                    if (count == expected) peak = count;
+                    admitted.Signal();
+                    Assert.True(admitted.Wait(TimeSpan.FromSeconds(15)));
+                }
+                if (id == "Consumer")
+                {
+                    Assert.True(completed.ContainsKey("Lib1"));
+                    Assert.True(completed.ContainsKey("Lib8"));
+                }
+                Assert.True(completed.TryAdd(id, true));
+                return new() { Outcome = DotNetRepositoryReleaseService.PackagePushOutcome.Published };
+            }
+            finally { Interlocked.Decrement(ref active); }
+        });
+        var result = publisher.PublishExistingPackages(spec, release);
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(9, guards);
+        Assert.Equal(expected, peak);
+        Assert.Equal(9, result.PublishedItems.Count);
+        Assert.Equal(9, completed.Count);
+    }
+
+    [Fact]
+    public void RemoteCheckpointKeepsSuccessfulSiblingWhenWorkerThrows()
+    {
+        var spec = Configuration().PublicationSpec!;
+        spec.PublishSource = "https://feed.invalid/v3/index.json";
+        var release = Release(Project("A"), Project("B"));
+        using var started = new CountdownEvent(2);
+        var publisher = Owner((path, _, _, _, _, _) =>
+        {
+            started.Signal();
+            Assert.True(started.Wait(TimeSpan.FromSeconds(15)));
+            if (path == release.Projects[1].Packages.Single()) throw new IOException("transport interrupted");
+            return new() { Outcome = DotNetRepositoryReleaseService.PackagePushOutcome.Published };
+        });
+        var progress = new NuGetPackagePublishServiceTests.RecordingProjectBuildProgress();
+        var error = Assert.Throws<AggregateException>(() => publisher.PublishExistingPackages(spec, release, progress));
+        Assert.Single(progress.Updates, update => update.State == ProjectBuildProgressItemState.Completed);
+        Assert.IsType<IOException>(Assert.Single(error.Flatten().InnerExceptions));
+        Assert.Equal(release.Projects[0].Packages.Single(), Assert.Single(release.PublishedPackages));
+    }
+
+    [Theory]
+    [InlineData("release-feed", 4)]
+    [InlineData("release-feed", 1)]
+    [InlineData("https://feed.invalid/v3/index.json", 1)]
+    public void SerializedRemoteFeedStillBlocksConsumersWhenDependencyFails(string source, int limit)
+    {
+        var dependency = Project("Library");
+        var consumer = Project("Consumer", ["Library"]);
+        var attempted = new List<string>();
+        var publisher = new DotNetRepositoryReleaseService(new NullLogger());
+        var result = publisher.PublishPrepared([consumer, dependency], _root, "fixture", source,
+            true, false, false, limit, null, null, push: request =>
+            {
+                attempted.Add(request.PackagePath);
+                return new() { Outcome = DotNetRepositoryReleaseService.PackagePushOutcome.Failed };
+            });
+        Assert.False(result.Success);
+        Assert.Equal(dependency.Packages.Single(), Assert.Single(attempted));
+        Assert.Contains(consumer.Packages.Single(), result.FailedItems);
+    }
+
+    [Theory]
+    [InlineData("release-feed", 4)]
+    [InlineData("https://feed.invalid/v3/index.json", 1)]
+    [InlineData("https://feed.invalid/v3/index.json", 1, true)]
+    public void OrderedPublicationRetainsCompletedPushWhenLaterValidationThrows(string source, int limit, bool local = false)
+    {
+        var first = Project("A");
+        var second = Project("B");
+        var published = new List<string>();
+        var attempts = 0;
+        var publisher = new DotNetRepositoryReleaseService(new NullLogger());
+        var error = Assert.Throws<InvalidOperationException>(() => publisher.PublishPrepared(
+            [first, second], _root, "fixture", local ? _feed : source, true, true, false, limit,
+            () => { if (++attempts == 2) throw new InvalidOperationException("guard refused"); },
+            null, push: _ => new() { Outcome = DotNetRepositoryReleaseService.PackagePushOutcome.Published },
+            recordOutcome: outcome => published.AddRange(outcome.PublishedItems)));
+        Assert.Equal("guard refused", error.Message);
+        Assert.Equal(first.Packages.Single(), Assert.Single(published));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    public void RemoteCheckpointKeepsCompletedUploadsWhenNextGuardStopsPublication(int stopAt)
+    {
+        var spec = Configuration().PublicationSpec!;
+        spec.PublishSource = "https://feed.invalid/v3/index.json";
+        var release = Release(Project("A"), Project("B"), Project("C"), Project("D"), Project("E", ["A"]));
+        var guards = 0;
+        spec.RemotePublishAttempted = () =>
+        {
+            if (++guards == stopAt) throw new InvalidOperationException("checkpoint changed");
+        };
+        var publisher = Owner((_, _, _, _, _, _) => new()
+        {
+            Outcome = DotNetRepositoryReleaseService.PackagePushOutcome.Published
+        });
+        var error = Assert.Throws<InvalidOperationException>(() => publisher.PublishExistingPackages(spec, release));
+        Assert.Equal("checkpoint changed", error.Message);
+        Assert.Equal(stopAt - 1, release.PublishedPackages.Distinct().Count());
+        Assert.DoesNotContain(release.Projects.Last().Packages.Single(), release.PublishedPackages);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RemoteCheckpointBlocksDependentsAndDrainsActiveUploads(bool failFast)
+    {
+        var spec = Configuration().PublicationSpec!;
+        spec.PublishSource = "https://feed.invalid/v3/index.json";
+        spec.PublishFailFast = failFast;
+        var dependency = Project("A");
+        var app = Project("Consumer", ["A"]);
+        var release = Release(dependency, app, Project("B"), Project("C"), Project("D"), Project("Z"));
+        var result = Owner((path, _, _, _, _, _) => new()
+        {
+            Outcome = path == dependency.Packages[0]
+                ? DotNetRepositoryReleaseService.PackagePushOutcome.Failed
+                : DotNetRepositoryReleaseService.PackagePushOutcome.Published,
+            Message = "fixture"
+        }).PublishExistingPackages(spec, release);
+        Assert.False(result.Success);
+        Assert.Equal(failFast ? 3 : 4, result.PublishedItems.Count);
+        Assert.Equal(failFast ? 1 : 2, result.FailedItems.Count);
+        Assert.DoesNotContain(app.Packages[0], result.PublishedItems);
+        if (!failFast) Assert.Contains(app.Packages[0], result.FailedItems);
+    }
+
     private ProjectBuildPublishHostConfiguration Configuration() => new() {
         ConfigPath = Path.Combine(_root, "release.json"), PublishNuget = true, PublishSource = _feed, PublishApiKey = "fixture-key",
         PublicationSpec = new() { RootPath = _root, PublishSource = _feed, PublishApiKey = "fixture-key",

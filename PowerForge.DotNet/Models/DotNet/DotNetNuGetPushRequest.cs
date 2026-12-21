@@ -5,6 +5,8 @@ namespace PowerForge;
 /// </summary>
 public sealed class DotNetNuGetPushRequest
 {
+    internal Action? BeforeRetry { get; set; }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="DotNetNuGetPushRequest"/> class.
     /// </summary>

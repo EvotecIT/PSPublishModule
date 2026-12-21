@@ -116,6 +116,7 @@ public sealed class ProjectBuildPublishHostService
                 IncludePrerelease = config.IncludePrerelease,
                 IncludeSymbols = config.IncludeSymbols ?? false,
                 SkipDuplicate = config.SkipDuplicate ?? true,
+                PublishParallelism = config.PublishParallelism,
                 PublishFailFast = config.PublishFailFast ?? true
             },
             ConfigPath = resolvedConfigPath,
@@ -171,6 +172,9 @@ public sealed class ProjectBuildPublishHostService
         var validateContext = configuration.ValidatePublicationContext
             ?? DotNetRepositoryReleaseService.CapturePublicationDestination(policy);
         validateContext?.Invoke();
+        // Named sources read mutable credentials from NuGet.Config. Recheck the
+        // captured destination before each push, not once for a parallel batch.
+        if (validateContext != null) policy.PublishParallelism = 1;
         policy.RemotePublishAttempted = () => {
             cancellationToken.ThrowIfCancellationRequested();
             validateContext?.Invoke();

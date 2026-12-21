@@ -191,11 +191,11 @@ public sealed class ReleaseScaleTests
             var caller = Environment.CurrentManagedThreadId;
             int active = 0, guards = 0;
             var result = service.PublishPrepared(projects, root.FullName, "test", "https://feed.invalid/index.json",
-                true, failFast, false, 3, () => { Assert.Equal(caller, Environment.CurrentManagedThreadId); guards++; }, null,
+                true, failFast, false, DotNetRepositoryReleaseService.ResolvePublishParallelism(null), () => { Assert.Equal(caller, Environment.CurrentManagedThreadId); guards++; }, null,
                 push: request =>
                 {
                     Assert.True(guards > 0);
-                    Assert.InRange(Interlocked.Increment(ref active), 1, 3);
+                    Assert.InRange(Interlocked.Increment(ref active), 1, 4);
                     var id = Path.GetFileName(request.PackagePath).Split('.')[0];
                     if (id == "Lib187") Assert.True(finished["Lib000"]);
                     var success = !fail || id != "Lib000";
@@ -210,7 +210,7 @@ public sealed class ReleaseScaleTests
             Assert.Equal(0, active);
             Assert.Equal(!fail, result.Success);
             Assert.Equal(!fail, finished.ContainsKey("Lib187"));
-            Assert.Equal(fail ? (failFast ? 3 : 187) : 188, finished.Count);
+            Assert.Equal(fail ? (failFast ? 4 : 187) : 188, finished.Count);
             Assert.Equal(finished.Count, result.PackagePushResults.Count);
             Assert.Equal(fail ? (failFast ? 1 : 2) : 0, result.FailedItems.Count);
             if (!fail)

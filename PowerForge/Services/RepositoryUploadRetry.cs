@@ -24,7 +24,7 @@ internal static class RepositoryUploadRetry
             .Select(match => int.Parse(match.Groups["code"].Value, System.Globalization.CultureInfo.InvariantCulture))
             .ToArray();
         return statuses.Length > 0
-            ? statuses.All(status => status is 408 or 429 || status >= 500)
+            ? statuses.All(status => status is 408 or 413 or 429 || status >= 500)
             : TransportFailure.IsMatch(detail);
     }
 

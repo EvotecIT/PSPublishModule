@@ -525,13 +525,9 @@ public sealed partial class ModulePipelineRunner
         var publish = new DotNetRepositoryReleaseService(_logger).PublishPrepared(
             release.Projects, configDirectory, apiKey!, source, configuration.SkipDuplicate ?? true,
             configuration.PublishFailFast ?? true, configuration.IncludeSymbols ?? false,
-            configuration.PublishParallelism ?? 1, remotePublishAttempted, progress);
-
-        ApplyPublishedNuGetArtifactOutcomes(
-            release,
-            publish,
-            publishSymbolsSeparately,
-            configuration.SkipDuplicate ?? true);
+            DotNetRepositoryReleaseService.ResolvePublishParallelism(configuration.PublishParallelism), remotePublishAttempted, progress,
+            recordOutcome: outcome => ApplyPublishedNuGetArtifactOutcomes(
+                release, outcome, publishSymbolsSeparately, configuration.SkipDuplicate ?? true));
         if (!publish.Success)
         {
             release.Success = false;

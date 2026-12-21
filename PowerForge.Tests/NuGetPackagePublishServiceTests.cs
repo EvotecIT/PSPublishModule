@@ -580,7 +580,7 @@ public sealed class NuGetPackagePublishServiceTests
         }
     }
 
-    private sealed class RecordingProjectBuildProgress : IProjectBuildProgressReporterV2
+    internal sealed class RecordingProjectBuildProgress : IProjectBuildProgressReporterV2
     {
         public List<ProjectBuildProgressItem> Planned { get; } = new();
         public List<(ProjectBuildProgressItem Item, ProjectBuildProgressItemState State, string? Detail)> Updates { get; } = new();

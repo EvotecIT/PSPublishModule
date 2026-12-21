@@ -175,7 +175,7 @@ public sealed partial class ManagedModuleRepositoryClient
         => !cancellationToken.IsCancellationRequested &&
            (exception is HttpRequestException or OperationCanceledException ||
             exception is ManagedModuleRepositoryException { StatusCode: int statusCode } &&
-            RepositoryRetryTiming.IsTransientStatus((HttpStatusCode)statusCode, includeNotFound: false));
+            (statusCode == 413 || RepositoryRetryTiming.IsTransientStatus((HttpStatusCode)statusCode, includeNotFound: false)));
 
     private static string DescribeUploadFailure(Exception exception)
     {

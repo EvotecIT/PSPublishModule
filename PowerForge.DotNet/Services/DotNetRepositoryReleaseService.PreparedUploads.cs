@@ -9,6 +9,17 @@ namespace PowerForge;
 
 public sealed partial class DotNetRepositoryReleaseService
 {
+    internal static int ResolvePublishParallelism(int? configured)
+    {
+        if (configured is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(configured));
+        return configured ?? 4;
+    }
+
+    private static bool CanScheduleUploads(IReadOnlyList<DotNetRepositoryProjectResult> projects, bool local)
+        => !local && projects.Count > 0 &&
+           projects.All(p => p.Packages.Count == 1 || p.ToolPackageRuntimeIdentifiers.Count > 0) &&
+           (projects.Count > 1 || projects.Any(p => p.ToolPackageRuntimeIdentifiers.Count > 0));
+
     private static IEnumerable<DotNetRepositoryProjectResult> ExpandToolUploads(DotNetRepositoryProjectResult project)
     {
         if (project.ToolPackageRuntimeIdentifiers.Count == 0)
@@ -41,19 +52,24 @@ public sealed partial class DotNetRepositoryReleaseService
         string apiKey, string source, bool skipDuplicate, bool publishFailFast,
         bool includeSymbols, int limit, Action? remotePublishAttempted,
         IProjectBuildProgressReporter? progress, CancellationToken cancellationToken = default,
-        Func<DotNetNuGetPushRequest, PackagePushResult>? push = null)
+        Func<DotNetNuGetPushRequest, PackagePushResult>? push = null,
+        IProjectBuildProgressReporterV2? detailedProgress = null,
+        Action<NuGetPackagePublishResult>? recordOutcome = null,
+        bool guardEachUpload = false)
     {
         if (limit is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(limit));
         cancellationToken.ThrowIfCancellationRequested();
         var local = IsLocalPublishSource(source);
+        // Serializing a mutable named feed must not disable the dependency graph.
+        // Eligibility depends on the artifacts, independently of the upload limit.
+        if (!Uri.TryCreate(source, UriKind.Absolute, out var endpoint) ||
+            (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Scheme != Uri.UriSchemeHttp))
+            limit = 1;
         var separate = includeSymbols && local;
         var packages = GetPackagesForPublish(projects, separate);
         var selected = projects.Where(p => p.Packages.Count > 0).ToArray();
         // Keep local feeds and non-tool multi-artifact projects on their ordered path.
-        if (local || selected.Length == 0 ||
-            (limit == 1 && selected.All(p => p.ToolPackageRuntimeIdentifiers.Count == 0)) ||
-            selected.Any(p => p.Packages.Count != 1 && p.ToolPackageRuntimeIdentifiers.Count == 0) ||
-            (packages.Length == 1 && selected.All(p => p.ToolPackageRuntimeIdentifiers.Count == 0)))
+        if (!CanScheduleUploads(selected, local))
         {
             // Keep symbol companions separate on local feeds. Normalize runtime order
             // even when a caller supplied the tool parent first.
@@ -71,9 +87,14 @@ public sealed partial class DotNetRepositoryReleaseService
                 }
                 if (separate) ordered.AddRange(project.SymbolPackages);
             }
-            return new NuGetPackagePublishService(_logger, push, workingDirectory).ExecutePackages(
-                prerequisites.Count == 0 ? packages : ordered, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols || separate,
-                remotePublishAttempted, progress, cancellationToken, prerequisites);
+            var orderedResult = new NuGetPackagePublishResult();
+            try
+            {
+                return new NuGetPackagePublishService(_logger, push, workingDirectory).ExecutePackages(
+                    prerequisites.Count == 0 ? packages : ordered, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols || separate,
+                    remotePublishAttempted, progress, cancellationToken, prerequisites, orderedResult);
+            }
+            finally { recordOutcome?.Invoke(orderedResult); }
         }
 
         var watch = Stopwatch.StartNew();
@@ -95,7 +116,9 @@ public sealed partial class DotNetRepositoryReleaseService
         var done = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var result = new NuGetPackagePublishResult();
         var phase = ProjectBuildProgressPhase.NuGetPublish;
-        progress?.PhaseStarted(phase, packages.Length, "Publishing prepared packages");
+        detailedProgress ??= progress as IProjectBuildProgressReporterV2;
+        var items = CreateArtifactProgressItems(packages, phase, detailedProgress);
+        progress?.PhaseStarted(phase, packages.Length, $"Publishing packages (up to {limit} concurrent uploads)");
         while (remaining.Count > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -109,31 +132,76 @@ public sealed partial class DotNetRepositoryReleaseService
             {
                 var id = GetEffectivePackageId(wave[i]);
                 logs[i] = new BufferedLogger { IsVerbose = _logger.IsVerbose };
-                if (plan.DependenciesByPackageId[id].Any(dep => !done[dep]))
+                var failed = plan.DependenciesByPackageId[id].Where(dep => !done[dep]).ToArray();
+                if (failed.Length != 0)
                 {
-                    outcomes[i] = new NuGetPackagePublishResult { Success = false, ErrorMessage = $"A dependency of {id} failed to publish." };
+                    outcomes[i] = new NuGetPackagePublishResult { Success = false,
+                        ErrorMessage = $"Publish blocked for {id}: required selected package(s) {string.Join(", ", failed)} did not publish successfully." };
                     outcomes[i].FailedItems.Add(wave[i].Packages[0]);
                     continue;
                 }
                 progress?.PhaseUpdated(phase, done.Count, packages.Length, id);
+                UpdateArtifactProgress(detailedProgress, items[wave[i].Packages[0]], ProjectBuildProgressItemState.Started, "publishing");
                 ready.Add(i);
             }
 
-            // Persist the remote-attempt guard on the calling thread before dispatch. Drain the
-            // entire admitted wave before reporting failure or starting a dependent upload.
-            if (ready.Count > 0) remotePublishAttempted?.Invoke();
+            using var guard = remotePublishAttempted == null ? null : new NuGetUploadGuard(remotePublishAttempted);
+            void Upload(int i)
+            {
+                var handler = push;
+                if (guard != null)
+                    handler = request =>
+                    {
+                        if (push == null)
+                            return PushPackage(request, cancellationToken, logs[i], guard.ValidateAsync, guardEachUpload);
+                        if (guardEachUpload) guard.ValidateAsync().GetAwaiter().GetResult();
+                        cancellationToken.ThrowIfCancellationRequested();
+                        return push(request);
+                    };
+                outcomes[i] = new NuGetPackagePublishService(logs[i], handler, workingDirectory).ExecutePackages(
+                    wave[i].Packages, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols,
+                    cancellationToken: cancellationToken);
+            }
+
             try
             {
-                Parallel.ForEach(ready, new ParallelOptions { MaxDegreeOfParallelism = limit, CancellationToken = cancellationToken }, i =>
+                if (guard != null)
                 {
-                    outcomes[i] = new NuGetPackagePublishService(logs[i], push, workingDirectory).ExecutePackages(
-                        wave[i].Packages, apiKey, source, skipDuplicate, publishFailFast, !includeSymbols,
-                        cancellationToken: cancellationToken);
-                });
+                    if (!guardEachUpload && ready.Count > 0) guard.Validate();
+                    var admitted = new List<Task>(ready.Count);
+                    try
+                    {
+                        foreach (var i in ready)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            admitted.Add(Task.Run(() => Upload(i), cancellationToken));
+                        }
+                    }
+                    finally
+                    {
+                        guard.Wait(Task.WhenAll(admitted));
+                    }
+                }
+                else
+                {
+                    Parallel.ForEach(ready, new ParallelOptions { MaxDegreeOfParallelism = limit, CancellationToken = cancellationToken }, Upload);
+                }
             }
             finally
             {
+                // Preserve completed pushes even when another worker throws or a later guard cancels.
+                if (recordOutcome != null)
+                    for (var i = 0; i < wave.Length; i++)
+                        if (outcomes[i] is { } completed)
+                            recordOutcome(completed);
                 foreach (var log in logs) ReplayBufferedLogs(log);
+                for (var i = 0; i < wave.Length; i++)
+                {
+                    if (outcomes[i] is not { } outcome) continue;
+                    UpdateArtifactProgress(detailedProgress, items[wave[i].Packages[0]],
+                        outcome.Success ? ProjectBuildProgressItemState.Completed : ProjectBuildProgressItemState.Failed,
+                        outcome.ErrorMessage ?? (outcome.SkippedDuplicateItems.Count > 0 ? "already existed" : "published"));
+                }
             }
             for (var i = 0; i < wave.Length; i++)
             {
