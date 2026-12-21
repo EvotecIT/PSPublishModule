@@ -126,12 +126,26 @@ public sealed class ModuleBootstrapperGeneratorCoreVersionTests
     }
 
     [Fact]
-    public void ResolveEffectiveFrameworks_NoFrameworksConfigured_DerivesTheMinimumFromTheDefaultBuild()
+    public void ResolveEffectiveFrameworks_NoFrameworksConfigured_BuildsNet472AndNet10ForPowerShell76()
     {
         string[] frameworks = ModuleBuildPipeline.ResolveEffectiveFrameworks(Array.Empty<string>());
 
-        Assert.Equal(new[] { "net472", "net8.0" }, frameworks);
-        Assert.Equal(new Version(7, 4), ModuleBootstrapperGenerator.ResolveMinimumCorePowerShellVersion(frameworks, null));
+        Assert.Equal(new[] { "net472", "net10.0" }, frameworks);
+        Assert.Equal(new Version(7, 6), ModuleBootstrapperGenerator.ResolveMinimumCorePowerShellVersion(frameworks, null));
+    }
+
+    [Fact]
+    public void BinaryProfile_NoFrameworksGiven_BuildsNet10AndNet472()
+    {
+        var profile = new ModuleBuildProfileFactory().Create(new ModuleBuildProfileRequest
+        {
+            Profile = ModuleBuildProfileKind.Binary,
+            NETProjectPath = "Sources/Demo/Demo.csproj",
+            NETProjectName = "Demo"
+        });
+
+        var libraries = Assert.Single(profile.OfType<ConfigurationBuildLibrariesSegment>());
+        Assert.Equal(new[] { "net10.0", "net472" }, libraries.BuildLibraries.Framework);
     }
 
     [Theory]

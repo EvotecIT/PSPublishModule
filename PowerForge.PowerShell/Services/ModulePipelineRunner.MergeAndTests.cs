@@ -779,7 +779,7 @@ public sealed partial class ModulePipelineRunner
             .ToArray();
 
         if (declared.Length == 0)
-            declared = new[] { "net8.0", "net472", "netstandard2.0" };
+            declared = new[] { "net10.0", "net472", "netstandard2.0" };
 
         static bool IsDesktopFramework(string framework)
             => framework.StartsWith("net4", StringComparison.OrdinalIgnoreCase);

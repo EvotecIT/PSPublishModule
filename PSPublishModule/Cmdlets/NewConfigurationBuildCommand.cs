@@ -299,7 +299,7 @@ public sealed class NewConfigurationBuildCommand : PSCmdlet
     /// Adds a ReadyToRun (precompiled) PowerShell 7 payload for each runtime identifier in NETReadyToRunRuntimeIdentifier.
     /// PowerShell 7 on a matching platform and .NET runtime loads it instead of the portable build, which cuts the time
     /// of the first command calls. Windows PowerShell and other platforms keep the portable builds. The binary project
-    /// must target NETReadyToRunFramework, and the module must still ship a portable PowerShell 7 framework such as net8.0.
+    /// must target NETReadyToRunFramework, and the module must still ship a portable PowerShell 7 framework such as net10.0.
     /// </summary>
     [Parameter] public SwitchParameter NETReadyToRun { get; set; }
 

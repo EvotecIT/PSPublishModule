@@ -29,7 +29,7 @@ public sealed partial class ModuleBuilder
         if (!payloads.Any(static payload => payload.Kind is ModuleBinaryPayloadKind.Core or ModuleBinaryPayloadKind.Standard))
             throw new InvalidOperationException(
                 "ReadyToRun payloads need a portable PowerShell 7 payload to fall back to on other platforms and runtimes. " +
-                "Add a framework such as net8.0 to the module frameworks.");
+                "Add a framework such as net10.0 to the module frameworks.");
 
         var runtimeIdentifiers = (options.RuntimeIdentifiers is { Length: > 0 }
                 ? options.RuntimeIdentifiers

@@ -973,7 +973,7 @@ Generates compatibility matrix data for C# libraries and PowerShell modules.
       "type": "nuget",
       "id": "Example.Extensions",
       "version": "1.2.0-preview.1",
-      "targetFrameworks": ["net8.0", "net10.0"],
+      "targetFrameworks": ["net10.0"],
       "status": "preview"
     }
   ],

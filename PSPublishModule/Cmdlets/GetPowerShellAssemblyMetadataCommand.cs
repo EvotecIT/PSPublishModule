@@ -21,7 +21,7 @@ namespace PSPublishModule;
 /// <example>
 /// <summary>Inspect a compiled PowerShell module assembly</summary>
 /// <prefix>PS&gt; </prefix>
-/// <code>Get-PowerShellAssemblyMetadata -Path '.\bin\Release\net8.0\MyModule.dll'</code>
+/// <code>Get-PowerShellAssemblyMetadata -Path '.\bin\Release\net10.0\MyModule.dll'</code>
 /// <para>Returns discovered cmdlet and alias names based on PowerShell attributes.</para>
 /// </example>
 /// <example>

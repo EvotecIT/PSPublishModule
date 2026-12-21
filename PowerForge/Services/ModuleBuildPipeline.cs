@@ -608,7 +608,7 @@ public sealed class ModuleBuildPipeline
         }
     }
 
-    /// <summary>Returns the frameworks a module build publishes: the configured list, or net472 and net8.0 when none is set.</summary>
+    /// <summary>Returns the frameworks a module build publishes: the configured list, or net472 and net10.0 when none is set.</summary>
     internal static string[] ResolveEffectiveFrameworks(string[]? frameworks)
-        => frameworks is { Length: > 0 } ? frameworks : new[] { "net472", "net8.0" };
+        => frameworks is { Length: > 0 } ? frameworks : new[] { "net472", "net10.0" };
 }

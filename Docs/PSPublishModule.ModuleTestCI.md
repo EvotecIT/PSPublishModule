@@ -48,8 +48,8 @@ relative to the checkout. Declare prerequisite builds in a shared test profile:
     "name": "module",
     "configuration": "Debug",
     "buildProjects": [
-      { "path": "MyModule.PowerShell/MyModule.PowerShell.csproj", "frameworks": ["net8.0"] },
-      { "path": "MyModule.TestHost/MyModule.TestHost.csproj", "frameworks": ["net8.0"] }
+      { "path": "MyModule.PowerShell/MyModule.PowerShell.csproj", "frameworks": ["net10.0"] },
+      { "path": "MyModule.TestHost/MyModule.TestHost.csproj", "frameworks": ["net10.0"] }
     ]
   }]
 }
@@ -125,7 +125,7 @@ Add a profile to the same configuration:
 }
 ```
 
-The default matrix is Windows/net472, Windows/net8.0 and Ubuntu/net8.0. Override
+The default matrix is Windows/net472, Windows/net10.0 and Ubuntu/net10.0. Override
 `matrix_json` with `os`, `framework`, optional `runtime` and optional `profile`.
 Keep event filters and the decision to run macOS only on pull requests in the
 consumer workflow. `result_artifact_name` is the artifact prefix, with the
@@ -145,7 +145,7 @@ native process or probe fails the job and prevents later steps in that profile.
 The local equivalent is:
 
 ```powershell
-powerforge test-dotnet --config Build/test-ci.json --profile test --framework net8.0 --results-path TestResults
+powerforge test-dotnet --config Build/test-ci.json --profile test --framework net10.0 --results-path TestResults
 ```
 
 ## Reference consumer audit
@@ -160,7 +160,7 @@ the shared workflow in 40 lines.
 | --- | --- | --- |
 | .NET SDK setup | Existing PowerForge SDK action, reused by both test workflows | Required SDK versions/global.json |
 | Module and test-host builds | PowerForge .NET test plan | Project paths, Debug/Release and supported frameworks |
-| xUnit on net472/net8/net10 | PowerForge .NET workflow and test service | Test projects, OS/framework matrix and event coverage |
+| xUnit on net472/net10 | PowerForge .NET workflow and test service | Test projects, OS/framework matrix and event coverage |
 | Pester on PowerShell 5.1/7 | Existing module test service and reusable workflow | Manifest/test paths and exact Pester version |
 | Native AOT build/run | PowerForge .NET test plan | Project, runtime, executable and locale variants |
 | PS 5.1 parser check | Shared probe execution | ConsoleMonster's existing syntax assertions |

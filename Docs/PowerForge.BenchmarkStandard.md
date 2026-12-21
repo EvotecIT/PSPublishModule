@@ -50,7 +50,7 @@ policy and the comparisons.
       ],
       "cases": ["ReadTyped"],
       "expectedPlatforms": ["windows", "linux", "macos"],
-      "frameworks": ["net8.0", "net10.0"]
+      "frameworks": ["net10.0"]
     }
   ]
 }

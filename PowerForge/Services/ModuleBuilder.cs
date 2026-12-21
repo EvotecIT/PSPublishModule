@@ -65,7 +65,7 @@ public sealed partial class ModuleBuilder
         public string CsprojPath { get; set; } = string.Empty;
         /// <summary>Build configuration used for publishing (e.g., Release).</summary>
         public string Configuration { get; set; } = "Release";
-        /// <summary>Target frameworks to publish (e.g., net472, net8.0, net10.0).</summary>
+        /// <summary>Target frameworks to publish (e.g., net472, net10.0).</summary>
         public IReadOnlyList<string> Frameworks { get; set; } = Array.Empty<string>();
         /// <summary>Additional NuGet restore sources appended to the binary project publish.</summary>
         public IReadOnlyList<string> NuGetRestoreSources { get; set; } = Array.Empty<string>();
@@ -177,7 +177,7 @@ public sealed partial class ModuleBuilder
 
         if (hasCsproj)
         {
-            var frameworks = opts.Frameworks.Count > 0 ? opts.Frameworks : new[] { "net472", "net8.0" };
+            var frameworks = opts.Frameworks.Count > 0 ? opts.Frameworks : new[] { "net472", "net10.0" };
             var payloads = ModuleBinaryPayloadLayout.ResolveBuildPayloads(frameworks);
             var readyToRun = ValidateReadyToRun(opts.ReadyToRun, payloads);
 

@@ -119,7 +119,7 @@ $target = New-ConfigurationProjectTarget `
     -Name 'ChatApp' `
     -ProjectPath '.\src\ExampleApp\ExampleApp.csproj' `
     -Runtime 'win-x64' `
-    -Framework 'net8.0-windows10.0.26100.0' `
+    -Framework 'net10.0-windows10.0.26100.0' `
     -Style 'PortableCompat' `
     -OutputType Portable, Installer
 
@@ -171,7 +171,7 @@ $target = New-ConfigurationProjectTarget `
     -Name 'ChatApp' `
     -ProjectPath '.\src\ExampleApp\ExampleApp.csproj' `
     -Runtime 'win-x64' `
-    -Framework 'net8.0-windows10.0.26100.0' `
+    -Framework 'net10.0-windows10.0.26100.0' `
     -Style 'PortableCompat' `
     -OutputType Portable, Installer
 

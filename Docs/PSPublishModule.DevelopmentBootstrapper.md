@@ -44,7 +44,7 @@ The main entrypoint is still `New-ConfigurationBuild` / `Invoke-ModuleBuild`.
 New-ConfigurationBuild `
     -NETProjectPath "$PSScriptRoot\..\Sources\Example\Example.csproj" `
     -NETProjectName 'Example' `
-    -NETFramework 'net8.0', 'net472' `
+    -NETFramework 'net10.0', 'net472' `
     -NETAssemblyLoadContext `
     -NETDevelopmentBinaries
 ```

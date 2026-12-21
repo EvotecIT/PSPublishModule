@@ -40,7 +40,7 @@ public sealed class DotNetPublishConfigScaffolder
         var projectPath = ResolveProjectPath(projectRoot, options.ProjectPath);
         var framework = !string.IsNullOrWhiteSpace(options.Framework)
             ? options.Framework!.Trim()
-            : InferFramework(projectPath) ?? "net8.0";
+            : InferFramework(projectPath) ?? "net10.0";
         var runtimes = ResolveRuntimes(projectPath, options.Runtimes);
         var styles = ResolveStyles(options.Styles);
         var targetName = string.IsNullOrWhiteSpace(options.TargetName)

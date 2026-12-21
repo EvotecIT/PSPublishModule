@@ -214,7 +214,7 @@ internal sealed class ModuleBuildProfileFactory
             buildRequest.NETConfigurationSpecified = true;
             buildRequest.NETConfiguration = request.NETConfiguration;
             buildRequest.NETFrameworkSpecified = true;
-            buildRequest.NETFramework = request.NETFramework.Length == 0 ? new[] { "net8.0", "net472" } : request.NETFramework;
+            buildRequest.NETFramework = request.NETFramework.Length == 0 ? new[] { "net10.0", "net472" } : request.NETFramework;
             buildRequest.NETHandleAssemblyWithSameNameSpecified = request.NETHandleAssemblyWithSameName;
             buildRequest.NETHandleAssemblyWithSameName = request.NETHandleAssemblyWithSameName;
             buildRequest.NETAssemblyLoadContextSpecified = request.NETAssemblyLoadContext;

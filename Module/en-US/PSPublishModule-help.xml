@@ -12475,7 +12475,7 @@ the PowerShell surface.</maml:para>
         <maml:introduction>
           <maml:para>PS&gt; </maml:para>
         </maml:introduction>
-        <dev:code>Get-PowerShellAssemblyMetadata -Path '.\bin\Release\net8.0\MyModule.dll'</dev:code>
+        <dev:code>Get-PowerShellAssemblyMetadata -Path '.\bin\Release\net10.0\MyModule.dll'</dev:code>
         <dev:remarks>
           <maml:para>Returns discovered cmdlet and alias names based on PowerShell attributes.</maml:para>
         </dev:remarks>
@@ -23696,7 +23696,7 @@ When provided, conflict findings can participate in diagnostics baselines and po
         <command:parameter required="false" variableLength="true" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>DotNetFramework</maml:name>
           <maml:description>
-            <maml:para>Target frameworks to publish (e.g., net472, net8.0).</maml:para>
+            <maml:para>Target frameworks to publish (e.g., net472, net10.0).</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">String[]</command:parameterValue>
           <dev:type>
@@ -24977,7 +24977,7 @@ When provided, conflict findings can participate in diagnostics baselines and po
       <command:parameter required="false" variableLength="true" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>DotNetFramework</maml:name>
         <maml:description>
-          <maml:para>Target frameworks to publish (e.g., net472, net8.0).</maml:para>
+          <maml:para>Target frameworks to publish (e.g., net472, net10.0).</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">String[]</command:parameterValue>
         <dev:type>
@@ -25615,7 +25615,7 @@ and Publish enables configured publish destinations.</maml:para>
       <command:example>
         <maml:title>Publish a .NET project into the module as part of the build</maml:title>
         <dev:code>Invoke-ModuleBuild -ModuleName 'MyModule' -Path 'C:\Git' `&#xD;
-    -CsprojPath 'C:\Git\MyModule\src\MyModule\MyModule.csproj' -DotNetFramework net8.0 -DotNetConfiguration Release `&#xD;
+    -CsprojPath 'C:\Git\MyModule\src\MyModule\MyModule.csproj' -DotNetFramework net10.0 -DotNetConfiguration Release `&#xD;
     -Settings { New-ConfigurationBuild -Enable -MergeModuleOnBuild }</dev:code>
         <dev:remarks>
           <maml:para></maml:para>
@@ -38727,7 +38727,7 @@ should resolve dependencies from a named private feed or alternate gallery.</mam
             <maml:para>Adds a ReadyToRun (precompiled) PowerShell 7 payload for each runtime identifier in NETReadyToRunRuntimeIdentifier.&#xD;
 PowerShell 7 on a matching platform and .NET runtime loads it instead of the portable build, which cuts the time&#xD;
 of the first command calls. Windows PowerShell and other platforms keep the portable builds. The binary project&#xD;
-must target NETReadyToRunFramework, and the module must still ship a portable PowerShell 7 framework such as net8.0.</maml:para>
+must target NETReadyToRunFramework, and the module must still ship a portable PowerShell 7 framework such as net10.0.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -39934,7 +39934,7 @@ should resolve dependencies from a named private feed or alternate gallery.</mam
           <maml:para>Adds a ReadyToRun (precompiled) PowerShell 7 payload for each runtime identifier in NETReadyToRunRuntimeIdentifier.&#xD;
 PowerShell 7 on a matching platform and .NET runtime loads it instead of the portable build, which cuts the time&#xD;
 of the first command calls. Windows PowerShell and other platforms keep the portable builds. The binary project&#xD;
-must target NETReadyToRunFramework, and the module must still ship a portable PowerShell 7 framework such as net8.0.</maml:para>
+must target NETReadyToRunFramework, and the module must still ship a portable PowerShell 7 framework such as net10.0.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>

@@ -8,7 +8,7 @@ before.
 
 ```powershell
 New-ConfigurationBuild -NETProjectPath "$PSScriptRoot/../Sources/Example/Example.csproj" `
-    -NETFramework @('net472', 'net8.0') `
+    -NETFramework @('net472', 'net10.0') `
     -NETReadyToRun `
     -NETReadyToRunRuntimeIdentifier @('win-x64')
 ```
@@ -47,13 +47,12 @@ beside the portable `Lib/Core` (and `Lib/Default` for Windows PowerShell). The g
 2. Any other PowerShell 7 host loads the portable payload for its .NET version, as before.
 3. Windows PowerShell 5.1 loads `Lib/Default`, as before. It cannot use ReadyToRun code.
 
-A ReadyToRun payload has to target the runtime that runs it. Code precompiled for `net8.0` is not used by
-PowerShell 7.6 on .NET 10, so a `net8.0` payload gives no gain there; that is why the default framework is
-`net10.0`. The portable payload stays the fallback for PowerShell 7.4 and 7.5, and for platforms without a
-precompiled payload.
+A ReadyToRun payload has to target the runtime that runs it, so the default framework is `net10.0`, the
+runtime of PowerShell 7.6. The portable payload stays the fallback for platforms without a precompiled
+payload.
 
 The build needs the binary project to target the ReadyToRun framework (add `net10.0` to its
-`TargetFrameworks`) and the module to keep a portable PowerShell 7 framework such as `net8.0`. Referenced
+`TargetFrameworks`) and the module to keep a portable PowerShell 7 framework such as `net10.0`. Referenced
 libraries are built once for all runtime identifiers; only the module project is published per runtime.
 The build downloads the ReadyToRun compiler and the runtime pack for each runtime identifier from your
 NuGet sources. Which targets a build machine can compile depends on its platform, so check .NET's

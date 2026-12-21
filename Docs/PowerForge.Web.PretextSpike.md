@@ -49,7 +49,7 @@ If we added it to the engine package, it would be a new frontend/runtime concern
 
 ### 2. The repo does not currently carry a Node/Bun frontend toolchain
 
-The current engine project is a .NET library targeting `net8.0;net10.0` with package references like `OfficeIMO.Markdown`, `Scriban`, and `HtmlTinkerX` in [`PowerForge.Web.csproj`](../PowerForge.Web/PowerForge.Web.csproj).
+The current engine project is a .NET library targeting `net10.0` with package references like `OfficeIMO.Markdown`, `Scriban`, and `HtmlTinkerX` in [`PowerForge.Web.csproj`](../PowerForge.Web/PowerForge.Web.csproj).
 
 There is no repo-level `package.json`/bundler workflow in the current tree. Making `pretext` "official" at the engine level would either:
 
