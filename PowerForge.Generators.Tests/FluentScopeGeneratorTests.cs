@@ -411,7 +411,39 @@ public sealed class FluentScopeGeneratorTests {
 
         Diagnostic diagnostic = Assert.Single(diagnostics);
         Assert.Equal("PFF026", diagnostic.Id);
-        Assert.Contains("Shared.Board", diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture));
+        string message = diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains("Shared.Board", message);
+        Assert.Contains("generated constructor is internal", message);
+        Assert.Contains("public constructor or factory", message);
+    }
+
+    [Theory]
+    [InlineData("", "new Shared.BoardScope(new Panel())", false)]
+    [InlineData("public BoardScope(Board model) { Model = model; }", "new Shared.BoardScope(new Panel())", true)]
+    [InlineData("public static BoardScope Create(Board model) => new BoardScope(model);", "Shared.BoardScope.Create(new Panel())", true)]
+    public void BaseScopeConstructionAcrossAssemblies(string member, string expression, bool accessible) {
+        (Compilation library, ImmutableArray<Diagnostic> diagnostics) = TestCompiler.Run($$"""
+            using PowerForge.Fluent;
+            namespace Shared {
+                [Fluent, FluentScope] public class Board { public int Width { get; set; } }
+                public sealed partial class BoardScope { {{member}} }
+            }
+            """, LanguageVersion.Latest, null, new FluentGenerator());
+        Assert.Empty(diagnostics);
+        using MemoryStream image = new MemoryStream();
+        Assert.True(library.Emit(image).Success);
+
+        (Compilation consumer, _) = TestCompiler.Run($$"""
+            public sealed class Panel : Shared.Board {
+                public static Shared.BoardScope Open() => {{expression}};
+            }
+            """, LanguageVersion.Latest, null, new[] { MetadataReference.CreateFromImage(image.ToArray()) }, new FluentGenerator());
+        var errors = consumer.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        if (accessible) {
+            Assert.Empty(errors);
+        } else {
+            Assert.Contains(Assert.Single(errors).Id, new[] { "CS0122", "CS1729" });
+        }
     }
 
     [Fact]
