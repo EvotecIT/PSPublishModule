@@ -75,6 +75,7 @@ public sealed class ModuleBuildHostService
             requiredRuntimeMajor: hostRequirements.RequiredRuntimeMajor,
             progress: request.Progress,
             captureModuleProtocol: true,
+            signingCheckpoint: request.ModuleSigningCheckpoint,
             cancellationToken: cancellationToken);
     }
 
@@ -86,7 +87,8 @@ public sealed class ModuleBuildHostService
         int requiredRuntimeMajor,
         IPowerForgeReleaseProgressReporterV2? progress,
         bool captureModuleProtocol,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? signingCheckpoint = null)
     {
         var startedAt = Stopwatch.StartNew();
         var executableOverride = Environment.GetEnvironmentVariable("RELEASE_OPS_STUDIO_POWERSHELL_EXE");
@@ -94,7 +96,8 @@ public sealed class ModuleBuildHostService
             ? null
             : new Dictionary<string, string?>
             {
-                [ModulePipelineProgressProtocol.EnvironmentVariable] = "1"
+                [ModulePipelineProgressProtocol.EnvironmentVariable] = "1",
+                [ModuleBuildHostBuildRequest.SigningReceiptDirectory] = signingCheckpoint
             });
         string? progressFailure = null;
         var artefactOutputs = new List<PowerForgeModuleArtefactOutputSummary>();

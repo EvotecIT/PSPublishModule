@@ -111,8 +111,10 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         }
     }
 
-    [Fact]
-    public void ReadSourceProvenance_RejectsActiveGitReplacementRefs()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadSourceProvenance_RejectsActiveGitReplacementRefs(bool duringEvaluation)
     {
         string root = Directory.CreateTempSubdirectory().FullName;
         try
@@ -137,11 +139,18 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(root, "commit -m \"replacement source\"");
             string replacementRevision = RunGit(root, "rev-parse HEAD").Trim();
             RunGit(root, $"checkout --detach {approvedRevision}");
-            RunGit(root, $"replace {approvedRevision} {replacementRevision}");
+            void Replace() => RunGit(root, $"replace {approvedRevision} {replacementRevision}");
+            if (!duringEvaluation) Replace();
+            IEnumerable<string> GeneratedPaths()
+            {
+                if (duringEvaluation) Replace();
+                yield break;
+            }
 
             PublishSourceProvenance.SourceProvenance provenance =
                 PublishSourceProvenance.ReadSourceProvenance(
                     root,
+                    generatedPaths: GeneratedPaths(),
                     buildProjectPaths: [project],
                     buildConfiguration: "Release");
 

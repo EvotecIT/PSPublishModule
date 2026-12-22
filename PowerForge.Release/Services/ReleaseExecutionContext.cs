@@ -5,6 +5,8 @@ namespace PowerForge;
 /// </summary>
 internal sealed class ReleaseExecutionContext
 {
+    internal string? ModuleSigningCheckpoint { get; set; }
+
     internal ReleaseExecutionContext(
         PowerForgeReleaseSpec spec,
         PowerForgeReleaseRequest request,

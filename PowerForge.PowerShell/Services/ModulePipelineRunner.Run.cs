@@ -30,6 +30,7 @@ public sealed partial class ModulePipelineRunner
         if (plan.Release?.Configuration is { VerifyPublished: true, VerificationTimeoutSeconds: < 1 or > 86400 })
             throw new InvalidOperationException("Release VerificationTimeoutSeconds must be between 1 and 86400.");
 
+        using var signing = (_hostedOperations as PowerShellModulePipelineHostedOperations)?.BeginSigning();
         using var versionCommit = ReleaseVersionCommitSession.Begin(
             _logger,
             plan.ProjectRoot,

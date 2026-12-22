@@ -897,7 +897,7 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
     }
 
     [Fact]
-    public void Restore_ReportsThirtyMinuteIndexingBudgetAndHonorsCancellation()
+    public void Restore_ReportsIndexingBudgetAndHonorsCancellation()
     {
         var root = Directory.CreateTempSubdirectory();
         try
@@ -925,7 +925,7 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             Assert.Contains("local archive and replacement not started", timing);
             string progress = Assert.Single(logger.Entries, entry => entry.Message.Contains("HTTP status 404")).Message;
             Assert.Contains("elapsed ", progress);
-            Assert.Contains("budget 00:30:00", progress);
+            Assert.Contains("budget 00:45:00", progress);
             Assert.Contains("HTTP status 404", progress);
             Assert.Equal(original, File.ReadAllBytes(packagePath));
             Assert.Equal([packagePath], Directory.GetFiles(root.FullName));
@@ -941,6 +941,12 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             Assert.Contains("HTTP status 404", failure.Message);
             Assert.NotNull(failure.InnerException);
             Assert.Equal(original, File.ReadAllBytes(packagePath));
+
+            var resumed = new PublishedNuGetAssetRecoveryService(new NullLogger(),
+                new NuGetV3PackageDownloader(new NuGetRecoveryHandler(original)));
+            resumed.Restore("https://packages.example/v3/index.json", version, [packagePath], CancellationToken.None);
+            Assert.Equal(original, File.ReadAllBytes(packagePath));
+            Assert.Equal([packagePath], Directory.GetFiles(root.FullName));
         }
         finally
         {

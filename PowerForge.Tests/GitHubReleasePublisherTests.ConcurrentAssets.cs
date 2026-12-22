@@ -52,10 +52,9 @@ public sealed partial class GitHubReleasePublisherTests
     [InlineData(true)]
     public async Task FreshUploadsOverlapAndDrainStartedUploadsAfterFailure(bool failFirst)
     {
-        var url = $"http://127.0.0.1:{GetAvailablePort()}/";
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(url);
-        listener.Start();
+        int port = LoopbackHttpListener.GetCandidatePort();
+        using var listener = LoopbackHttpListener.Start(ref port);
+        var url = $"http://127.0.0.1:{port}/";
         var directory = Directory.CreateTempSubdirectory();
         var files = Enumerable.Range(1, 6).Select(i => Path.Combine(directory.FullName, $"{i}.zip")).ToArray();
         foreach (var file in files) File.WriteAllText(file, Path.GetFileName(file));
@@ -96,8 +95,8 @@ public sealed partial class GitHubReleasePublisherTests
                     using var reader = new StreamReader(context.Request.InputStream);
                     Assert.Equal(name, await reader.ReadToEndAsync(timeout.Token));
                     pending.Add((context, name));
-                    // Hold the first response until another upload arrives.
-                    if (pending.Count == 1 && uploaded.Count == 0) continue;
+                    // Count actual in-flight HTTP requests, independently of configured concurrency.
+                    if (pending.Count < 4 && uploaded.Count == 0) continue;
                     if (failFirst && uploaded.Count == 0)
                     {
                         // Fail while the other request is still waiting for its HTTP response.
@@ -130,7 +129,7 @@ public sealed partial class GitHubReleasePublisherTests
                 drained.TrySetResult(true);
                 await server;
                 Assert.Contains("invalid asset", failure.Message);
-                Assert.InRange(progress.Completed, 1, 2);
+                Assert.Equal(3, progress.Completed);
                 Assert.Equal(uploaded.Count, progress.Completed);
                 return;
             }

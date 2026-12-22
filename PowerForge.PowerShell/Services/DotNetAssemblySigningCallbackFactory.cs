@@ -82,13 +82,18 @@ public static class DotNetAssemblySigningCallbackFactory
     /// </summary>
     /// <param name="logger">Logger used by the signing service.</param>
     /// <returns>Assembly-signing callback suitable for .NET release services.</returns>
-    public static Action<DotNetReleaseBuildAssemblySigningRequest> Create(ILogger logger)
+    public static Action<DotNetReleaseBuildAssemblySigningRequest> Create(ILogger logger) => Create(logger, null);
+
+    internal static Action<DotNetReleaseBuildAssemblySigningRequest> Create(ILogger logger,
+        PowerShellModulePipelineHostedOperations.SigningScope? scope)
     {
         if (logger is null)
             throw new ArgumentNullException(nameof(logger));
 
         var signers = new System.Collections.Concurrent.ConcurrentDictionary<
             (string? Directory, string? Fallback), Lazy<AuthenticodeSigningService>>();
+        if (scope != null)
+            scope.PackageSignatures = () => signers.Values.Where(v => v.IsValueCreated).Select(v => v.Value.SignedFiles);
         return req =>
         {
             if (req is null)

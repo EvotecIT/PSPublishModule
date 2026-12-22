@@ -14,7 +14,9 @@ param(
   [string]$DependencyPolicy,
   [string]$AllowEmpty,
   [string]$SelectionKind,
-  [string]$DependencyRootsPath
+  [string]$DependencyRootsPath,
+  [string]$VerifiedInventory,
+  [string]$InventoryDigest
 )
 
 $ErrorActionPreference = 'Stop'
@@ -221,6 +223,13 @@ function EmitSummary(
     verifiedFilePaths       = @($verifiedFilePaths)
     preservedDependencyPaths = @($preservedDependencyPaths)
     preservedThirdPartySignatures = @($preservedThirdPartySignatures)
+  }
+  if ($env:POWERFORGE_MODULE_SIGNING_RECEIPTS -and $signedBinaries -and !$failed) {
+    $summary.binaryReceipts = @(
+      foreach ($entry in $signedBinaries.GetEnumerator()) {
+        if ($entry.Value.Source) { @{ key = $entry.Key; path = $entry.Value.Source; digest = $entry.Value.Digest } }
+      }
+    )
   }
   $json = $summary | ConvertTo-Json -Compress -Depth 6
   $b64 = [System.Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($json))
@@ -633,7 +642,7 @@ try {
       $binaryKey = $binaryKeys[$f]
       if (!$fileFailure -and $binaryKey -and !$signedBinaries.ContainsKey($binaryKey) -and
           $r.SignerCertificate.Thumbprint -eq $thisTp -and $r.TimeStamperCertificate) {
-        $signedBinaries[$binaryKey] = @{ Path = (Get-WindowsSigningPath $f); Digest = (Get-PayloadDigest $f) }
+        $signedBinaries[$binaryKey] = @{ Source = $f; Path = (Get-WindowsSigningPath $f); Digest = (Get-PayloadDigest $f) }
       }
       if ($fileFailure) {
         $failed++
@@ -673,6 +682,20 @@ try {
     # One invocation has one certificate, timestamp server, chain and digest policy.
     # Only eligible unsigned binaries enter this index, after dependency selection.
     $signedBinaries = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    $packages = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    if ($VerifiedInventory) {
+      $bytes = [IO.File]::ReadAllBytes($VerifiedInventory)
+      $sha = [Security.Cryptography.SHA256]::Create()
+      try {
+        if ([Convert]::ToBase64String($sha.ComputeHash($bytes)) -cne $InventoryDigest) {
+          throw 'Package signature inventory changed'
+        }
+      } finally { $sha.Dispose() }
+      foreach ($item in ([Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json)) {
+        if (!$packages.ContainsKey($item.key)) { $packages.Add($item.key, [Collections.Generic.List[object]]::new()) }
+        $packages[$item.key].Add($item)
+      }
+    }
     $binaryKeys = @{}
     $unique = [Collections.Generic.List[string]]::new()
     $duplicates = [Collections.Generic.List[string]]::new()
@@ -685,6 +708,18 @@ try {
         $key = $extension.ToLowerInvariant() + (Get-PayloadDigest $candidate)
         $binaryKeys[$candidate] = $key
         if (!$seen.Add($key)) { $duplicates.Add($candidate); continue }
+        # Rebuilds can clean or replace a package output before module selection.
+        # Check only relevant candidates. The copy is independently verified again.
+        if ($packages.ContainsKey($key)) {
+          foreach ($item in $packages[$key]) {
+            if (![IO.File]::Exists($item.path)) { continue }
+            if ([IO.File]::GetAttributes($item.path) -band [IO.FileAttributes]::ReparsePoint) { continue }
+            if ((Get-PayloadDigest $item.path) -cne $item.digest) { continue }
+            $signedBinaries.Add($key, @{ Path = $item.path; Digest = $item.digest })
+            break
+          }
+          if ($signedBinaries.ContainsKey($key)) { $duplicates.Add($candidate); continue }
+        }
       }
       $unique.Add($candidate)
     }

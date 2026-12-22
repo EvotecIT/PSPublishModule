@@ -222,7 +222,7 @@ public sealed partial class DotnetPublisher
     }
 
     internal Dictionary<string, string> ReadFrameworkMaps(string projectPath, IEnumerable<string> frameworks,
-        Func<string, string?, ProjectBuildContext> read)
+        Func<string, string?, ProjectBuildContext> read, string? configuration = null, string? artifacts = null)
     {
         // One configuration and isolated artifacts root. Finish the snapshot before restore can change imports.
         var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -239,7 +239,7 @@ public sealed partial class DotnetPublisher
             }
             return cache[key] = read(path, framework);
         }
-        var result = frameworks.ToDictionary(tfm => tfm, tfm => ReadProjectGraphPathMap(projectPath, tfm, Evaluate),
+        var result = frameworks.ToDictionary(tfm => tfm, tfm => ReadProjectGraphPathMap(projectPath, tfm, Evaluate, configuration, artifacts),
             StringComparer.OrdinalIgnoreCase);
         _logger.Info($"MSBuild project graph: {cache.Count} evaluations, {hits} reused in {watch.Elapsed.TotalSeconds:F1}s.");
         return result;
@@ -252,14 +252,15 @@ public sealed partial class DotnetPublisher
         string configuration, string artifacts)
     {
         using var session = new EvaluationSession(this, projectPath, configuration, artifacts);
-        return ReadFrameworkMaps(projectPath, frameworks, session.Read);
+        return ReadFrameworkMaps(projectPath, frameworks, session.Read, configuration, artifacts);
     }
 
-    private string ReadProjectGraphPathMap(string projectPath, string tfm, Func<string, string?, ProjectBuildContext> read)
+    private string ReadProjectGraphPathMap(string projectPath, string tfm, Func<string, string?, ProjectBuildContext> read, string? configuration, string? artifacts)
     {
         var projectQueue = new Queue<ProjectEvaluationRequest>();
         var visitedEvaluations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var pathMaps = new List<string>();
+        var generated = new List<string>();
         var seenPathMaps = new HashSet<string>(StringComparer.Ordinal);
         projectQueue.Enqueue(new ProjectEvaluationRequest(Path.GetFullPath(projectPath), tfm));
 
@@ -277,6 +278,12 @@ public sealed partial class DotnetPublisher
                 _projectAssetsFiles[tfm] = evaluation.ProjectAssetsFile;
                 _customAfterMicrosoftCommonTargets[tfm] = evaluation.CustomAfterMicrosoftCommonTargets;
             }
+            // A single-target reference declares its framework during the first evaluation.
+            var evaluatedFramework = request.TargetFramework ??
+                (evaluation.TargetFrameworks.Count == 0 ? evaluation.TargetFramework : null);
+            if (configuration != null && artifacts != null && string.Equals(evaluatedFramework, tfm, StringComparison.OrdinalIgnoreCase) &&
+                GeneratedSourceMap(request.ProjectPath, tfm, configuration, artifacts, evaluation) is { } mapping)
+                generated.Add(mapping);
             var pathMap = evaluation.PathMap.Trim().TrimEnd(',');
             if (!string.IsNullOrWhiteSpace(pathMap) && seenPathMaps.Add(pathMap))
                 pathMaps.Add(pathMap);
@@ -299,6 +306,8 @@ public sealed partial class DotnetPublisher
             }
         }
 
+        // Never take precedence over a custom mapping from a different reference.
+        if (pathMaps.Count == 1 && generated.Count > 0) pathMaps.InsertRange(0, generated);
         return string.Join(",", pathMaps);
     }
 
@@ -316,7 +325,10 @@ public sealed partial class DotnetPublisher
             "-verbosity:quiet",
             "-getProperty:PathMap",
             "-getProperty:TargetFrameworks",
+            "-getProperty:TargetFramework",
             "-getProperty:ProjectAssetsFile",
+            "-getProperty:IntermediateOutputPath",
+            "-getProperty:AppendTargetFrameworkToOutputPath",
             "-getProperty:CustomAfterMicrosoftCommonTargets",
             "-getItem:ProjectReference",
             $"-p:Configuration={configuration}",
@@ -414,7 +426,14 @@ public sealed partial class DotnetPublisher
         var customAfterTargets = root.GetProperty("Properties").TryGetProperty("CustomAfterMicrosoftCommonTargets", out JsonElement customAfter)
             ? customAfter.GetString() ?? string.Empty
             : string.Empty;
-        return new ProjectBuildContext(pathMap, projectReferences, declaredTargetFrameworks, assetsFile, customAfterTargets);
+        var intermediate = root.GetProperty("Properties").TryGetProperty("IntermediateOutputPath", out JsonElement output)
+            ? output.GetString() ?? string.Empty
+            : string.Empty;
+        var appendFramework = !root.GetProperty("Properties").TryGetProperty("AppendTargetFrameworkToOutputPath", out var append) ||
+            !string.Equals(append.GetString(), "false", StringComparison.OrdinalIgnoreCase);
+        var target = root.GetProperty("Properties").TryGetProperty("TargetFramework", out var framework)
+            ? framework.GetString() : null;
+        return new ProjectBuildContext(pathMap, projectReferences, declaredTargetFrameworks, assetsFile, customAfterTargets, intermediate, appendFramework, target);
     }
 
     private sealed class ProjectEvaluationRequest
@@ -437,8 +456,14 @@ public sealed partial class DotnetPublisher
             IReadOnlyList<string> projectReferences,
             IReadOnlyList<string> targetFrameworks,
             string projectAssetsFile,
-            string customAfterMicrosoftCommonTargets)
+            string customAfterMicrosoftCommonTargets,
+            string intermediateOutputPath = "",
+            bool appendFramework = true,
+            string? targetFramework = null)
         {
+            TargetFramework = targetFramework;
+            AppendFramework = appendFramework;
+            IntermediateOutputPath = intermediateOutputPath;
             PathMap = pathMap;
             ProjectReferences = projectReferences;
             TargetFrameworks = targetFrameworks;
@@ -447,6 +472,9 @@ public sealed partial class DotnetPublisher
         }
 
         internal string PathMap { get; }
+        internal string IntermediateOutputPath { get; }
+        internal bool AppendFramework { get; }
+        internal string? TargetFramework { get; }
 
         internal IReadOnlyList<string> ProjectReferences { get; }
 
@@ -468,11 +496,12 @@ public sealed partial class DotnetPublisher
         };
         ProcessStartInfoEncoding.TryApplyUtf8(psi);
         DotNetProcessLifetime.DisableBuildServerReuse(psi);
+        using var publish = new PublishArguments(args);
 
 #if NET472
-        psi.Arguments = BuildWindowsArgumentString(args);
+        psi.Arguments = BuildWindowsArgumentString(publish.Values);
 #else
-        foreach (var arg in args)
+        foreach (var arg in publish.Values)
             psi.ArgumentList.Add(arg);
 #endif
 

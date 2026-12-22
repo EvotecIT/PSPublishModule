@@ -29,6 +29,8 @@ public sealed partial class DotNetPublishPipelineRunner
             "Page",
             "Resource",
             "SplashScreen",
+            "AvaloniaXaml",
+            "AvaloniaResource",
             "RazorComponent",
             "TypeScriptCompile",
             "None"
@@ -47,6 +49,8 @@ public sealed partial class DotNetPublishPipelineRunner
         "Page",
         "Resource",
         "SplashScreen",
+        "AvaloniaXaml",
+        "AvaloniaResource",
         "RazorComponent",
         "TypeScriptCompile"
     ],

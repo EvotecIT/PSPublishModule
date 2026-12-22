@@ -11,6 +11,32 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
     IModulePipelinePublishPreflightOperations,
     IModulePipelineSigningPreflightOperations
 {
+    private readonly System.Threading.AsyncLocal<SigningScope?> signingScope = new();
+    internal SigningScope? CurrentSigning => signingScope.Value;
+    internal SigningScope BeginSigning() => new(this);
+
+    internal sealed class SigningScope : IDisposable
+    {
+        private readonly PowerShellModulePipelineHostedOperations host;
+        private readonly SigningScope? previous;
+        internal Action<DotNetReleaseBuildAssemblySigningRequest> Signer { get; }
+        internal Func<IEnumerable<SignedFileCache>>? PackageSignatures { get; set; }
+
+        internal SigningScope(PowerShellModulePipelineHostedOperations host)
+        {
+            this.host = host;
+            previous = host.CurrentSigning;
+            Signer = DotNetAssemblySigningCallbackFactory.Create(host._logger, this);
+            host.signingScope.Value = this;
+        }
+
+        public void Dispose()
+        {
+            PackageSignatures = null;
+            host.signingScope.Value = previous;
+        }
+    }
+
     private readonly IPowerShellRunner _runner;
     private readonly ILogger _logger;
     private readonly bool _isWindows;
@@ -312,6 +338,11 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         // A caller that reports progress shows the guidance with the running signing step; log it only otherwise.
         if (progress is null) _logger.Info(ModuleSigningProgressProtocol.UserGuidance);
         progress?.Invoke(0, 0, "Starting signing host");
+        var directory = Environment.GetEnvironmentVariable(ModuleBuildHostBuildRequest.SigningReceiptDirectory);
+        var receipts = _isWindows && signingInput.Thumbprint.Length > 0 && !string.IsNullOrWhiteSpace(directory)
+            ? new ModuleSigningReceipts(directory!, rootPath, normalizedPackageFilePaths, signingInput.Thumbprint, signing)
+            : null;
+        string? inventory = null;
         string? dependencies = null;
         var packageFileListPath = WriteTemporaryLineFile(normalizedPackageFilePaths);
         PowerShellRunResult result;
@@ -330,6 +361,20 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
                 dependencies = WriteTemporaryLineFile(signing.DependencyRoots);
                 args.Add(dependencies);
             }
+            if (_isWindows && signingInput.Thumbprint.Length != 0 && CurrentSigning?.PackageSignatures is { } inventorySource &&
+                ModuleSigningReceipts.PackageInventory(inventorySource(), signingInput.Thumbprint, signing) is { } bytes)
+            {
+                if (dependencies == null) args.Add(string.Empty);
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                var path = packageFileListPath + ".verified";
+                using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    inventory = path;
+                    stream.Write(bytes, 0, bytes.Length);
+                }
+                args.Add(path);
+                args.Add(Convert.ToBase64String(sha.ComputeHash(bytes)));
+            }
             result = RunModuleSigningScript(
                 signing,
                 signingInput,
@@ -345,11 +390,15 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
                     }
                 });
             foreach (var warning in warnings) _logger.Warn(warning);
-            attemptSummary = TryExtractSigningSummary(result.StdOut);
+            attemptSummary = TryExtractSigningSummary(result.StdOut, result.ExitCode == 0 ? receipts : null);
             summary = attemptSummary;
         }
         finally
         {
+            if (inventory != null)
+            {
+                try { File.Delete(inventory); } catch (Exception ex) { _logger.Warn($"Could not remove signing receipts {inventory}: {ex.Message}"); }
+            }
             if (dependencies is not null)
             {
                 try { File.Delete(dependencies); } catch (Exception ex) { _logger.Warn($"Could not remove dependency inventory {dependencies}: {ex.Message}"); }
@@ -556,7 +605,7 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         return null;
     }
 
-    private static ModuleSigningResult? TryExtractSigningSummary(string stdout)
+    private static ModuleSigningResult? TryExtractSigningSummary(string stdout, ModuleSigningReceipts? receipts)
     {
         foreach (var line in SplitLines(stdout))
         {
@@ -567,11 +616,18 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
 
             try
             {
-                return JsonSerializer.Deserialize<ModuleSigningResult>(
+                var result = JsonSerializer.Deserialize<ModuleSigningResult>(
                     decoded,
                     new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                if (receipts != null && result?.Success == true)
+                {
+                    using var document = JsonDocument.Parse(decoded);
+                    if (document.RootElement.TryGetProperty("binaryReceipts", out var entries))
+                        receipts.Save(result, entries);
+                }
+                return result;
             }
-            catch
+            catch (JsonException) when (receipts == null)
             {
                 return null;
             }
