@@ -85,7 +85,8 @@ commit. The public publish run builds and signs the release once, verifies the
 staged module and NuGet DLLs, then publishes the validated payload.
 `Prepare` is available for a standalone signed preview.
 
-Published NuGet payload read-back allows 45 minutes per package for indexing.
+Published NuGet payload read-back allows two hours per package for indexing by default.
+Set `GitHub.NuGetIndexingTimeoutSeconds` in the release JSON to choose a budget from 1 to 86400 seconds.
 Retries wait 5, 10, 20 and then 30 seconds, honoring longer server delays.
 A cancelled or expired read stops the release. Keep the staged files for recovery.
 
@@ -712,7 +713,11 @@ New-ConfigurationRelease -VersionSource ProjectBuild -PrimaryProject 'Contoso.Co
 For a module pipeline JSON configuration, set `"VerifyPublished": true` in the `Release` segment's `Configuration`.
 PowerForge checks the exact packages on NuGet.org, the exact module package on the PowerShell Gallery, and the
 expected assets on public GitHub releases. It checks destinations in parallel and waits for registry indexing
-for up to 30 minutes. Use `-VerificationTimeoutSeconds` or the matching JSON setting to choose a shorter wait.
+for up to two hours. Use `-VerificationTimeoutSeconds` or the matching JSON setting to choose a budget from 1 to 86400 seconds.
+New NuGet.org checks record indexing, download and content verification separately. PowerForge compares
+the package identity and NuGet content hash with the local upload, allowing repository countersigning.
+Older reports without a hash retain their availability check. The report saves progress as results arrive.
+Retrying it skips completed targets and respects server retry delays.
 Build, documentation, and plan runs skip this check.
 
 The report is written under your release stage root, in `metadata/published-release-<module>-<version>.json`.
@@ -870,6 +875,19 @@ without building, signing, or publishing.
   To restart deliberately, set `New-ConfigurationRelease -RestartRelease` (alias `-Fresh`) or
   `"RestartRelease": true` in the Release segment. `ResumeIncompleteRelease` remains available to preserve a
   checkpoint across an identity change. Source, operation and payload checks still apply.
+
+To validate a candidate before publishing, run the synchronized publish configuration with
+`New-ConfigurationRelease -PrepareOnly` (or `"PrepareOnly": true` in its JSON configuration).
+Use the intended signing settings from the start. Preparation builds the packages and stages the
+release assets without publishing or installing. Test those assets and keep the workspace and cache intact.
+For publication, remove `-PrepareOnly` and add `-ResumeIncompleteRelease -ReusePreparedPackages`.
+PowerForge checks the source, engine, SDK, resolved dependency files, signing policy and cached payload.
+A changed candidate requires fresh preparation. An unsigned build cannot satisfy a signed release.
+Preparation requires a fresh synchronized publish plan and excludes controlled provenance workflows.
+
+Runtime staging uses up to two concurrent no-build publish calls by default on hosts with at least
+four logical processors. Shared or uncertain output paths stay sequential. Set
+`ToolPublishParallelism` to 1 to serialize staging.
 
 For a partial publication with a complete payload cache, add `ReusePreparedPackages` alongside
 `ResumeIncompleteRelease` to retain the

@@ -321,6 +321,7 @@ internal static partial class SynchronizedReleaseCheckpointStore
         SynchronizedReleaseCheckpoint checkpoint,
         string checkpointPath)
     {
+        if (checkpoint.PreparedCandidate) return false;
         var hasNoBoundPayload = checkpoint.SourceFingerprint is not null &&
                                 checkpoint.SourceFingerprint.Length == 0 &&
                                 checkpoint.SourceComponents is { Length: 0 } &&

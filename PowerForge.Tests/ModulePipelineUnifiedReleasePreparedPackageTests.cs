@@ -7,6 +7,11 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
 {
     [Theory]
     [InlineData("none")]
+    [InlineData("prepare")]
+    [InlineData("prepare-source")]
+    [InlineData("prepare-package")]
+    [InlineData("prepare-dependencies")]
+    [InlineData("prepare-signing")]
     [InlineData("package")]
     [InlineData("archive")]
     [InlineData("module")]
@@ -35,6 +40,13 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             if (damage == "payload-free")
                 configuration["ExpectedVersionMap"]!["NoPackage"] = "2.0.X";
             File.WriteAllText(configPath, configuration.ToJsonString());
+            bool preparing = damage.StartsWith("prepare", StringComparison.Ordinal);
+            var assets = Path.Combine(root, "obj", "project.assets.json");
+            if (damage == "prepare-dependencies")
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(assets)!);
+                File.WriteAllText(assets, "{}");
+            }
             int builds = 0;
             int plans = 0;
             int publishes = 0;
@@ -108,7 +120,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             GitHubReleasePublishResult Publish(GitHubReleasePublishRequest request)
             {
                 publishes++;
-                if (publishes == 1)
+                if (!preparing && publishes == 1)
                     throw new InvalidOperationException("Simulated remote outage");
                 Assert.Equal(originalPackage, File.ReadAllBytes(Assert.Single(request.AssetFilePaths, path => Path.GetFileName(path) == name + "." + version + ".nupkg")));
                 return new GitHubReleasePublishResult
@@ -120,32 +132,48 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                 };
             }
 
-            FakeHostedOperations Hosted() => new(new List<string>())
+            var events = new List<string>();
+            FakeHostedOperations Hosted() => new(events)
             {
                 ModuleAction = (action, context) => CreateActionResult(action, context, succeeded: true)
             };
             var first = CreateRunner(Hosted(), Build, Publish);
-            var failure = Assert.Throws<InvalidOperationException>(() => first.Run(CreateGalleryAndGitHubReleaseSpec(root, staging, name)));
-            Assert.Contains("Simulated remote outage", failure.Message);
+            var initial = CreateGalleryAndGitHubReleaseSpec(root, staging, name);
+            if (preparing)
+            {
+                var preparation = Assert.Single(initial.Segments.OfType<ConfigurationReleaseSegment>()).Configuration;
+                preparation.ResumeIncompleteRelease = false;
+                preparation.PrepareOnly = true;
+                var prepared = first.Run(initial);
+                Assert.Empty(prepared.PublishResults);
+                Assert.DoesNotContain("module:PowerShellGallery", events);
+                Assert.Equal(0, publishes);
+            }
+            else
+            {
+                var failure = Assert.Throws<InvalidOperationException>(() => first.Run(initial));
+                Assert.Contains("Simulated remote outage", failure.Message);
+            }
             string cache = Assert.Single(Directory.GetDirectories(GetCoordinatedReleaseCheckpointRoot(root), "*.payload"));
             string checkpoint = Path.ChangeExtension(cache, ".json");
             byte[] originalCheckpoint = File.ReadAllBytes(checkpoint);
             string? corrupt = damage switch
             {
-                "package" => Assert.Single(Directory.GetFiles(cache, "*.nupkg", SearchOption.AllDirectories)),
+                "package" or "prepare-package" => Assert.Single(Directory.GetFiles(cache, "*.nupkg", SearchOption.AllDirectories)),
                 "archive" => Assert.Single(Directory.GetFiles(Path.Combine(cache, "package-lane"), "*.zip", SearchOption.AllDirectories)),
                 "module" => Path.Combine(cache, "module", name + ".psm1"),
-                "source" => Path.Combine(root, name + ".psm1"),
+                "prepare-dependencies" => assets,
+                "source" or "prepare-source" => Path.Combine(root, name + ".psm1"),
                 _ => null
             };
             if (corrupt is not null)
                 File.AppendAllText(corrupt, "\n# changed bytes\n");
-            var resumed = CreateGalleryAndGitHubReleaseSpec(root, staging + "-resumed", name);
+            var resumed = CreateGalleryAndGitHubReleaseSpec(root, staging + "-resumed", name, signed: damage == "prepare-signing");
             var recovery = Assert.Single(resumed.Segments.OfType<ConfigurationReleaseSegment>()).Configuration;
             recovery.ReusePreparedPackages = true;
             recovery.ResumeIncompleteRelease = damage != "resume-disabled";
             var second = CreateRunner(Hosted(), Build, Publish);
-            if (damage is "none" or "dependency-order" or "payload-free")
+            if (damage is "none" or "prepare" or "dependency-order" or "payload-free")
             {
                 var result = second.Run(resumed);
                 Assert.Equal(version, result.Plan.ResolvedVersion);
@@ -159,7 +187,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                     Assert.False(payloadFree.IsPackable);
                     Assert.Null(payloadFree.NewVersion);
                 }
-                Assert.Equal(2, publishes);
+                Assert.Equal(preparing ? 1 : 2, publishes);
                 AssertNoCoordinatedReleaseCheckpoint(root);
             }
             else
@@ -167,14 +195,15 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                 var rejected = Assert.Throws<InvalidOperationException>(() => second.Run(resumed));
                 string expectedFailure = damage switch
                 {
-                    "source" => "source differs",
+                    "source" or "prepare-source" or "prepare-dependencies" => "source differs",
+                    "prepare-signing" => "signing policy changed",
                     "resume-disabled" => "requires ResumeIncompleteRelease",
                     _ => "missing or corrupt"
                 };
                 Assert.Contains(expectedFailure, rejected.Message, StringComparison.OrdinalIgnoreCase);
-                Assert.Equal(1, publishes);
+                Assert.Equal(preparing ? 0 : 1, publishes);
                 Assert.True(Directory.Exists(cache));
-                if (damage != "source")
+                if (expectedFailure != "source differs")
                     Assert.Equal(originalCheckpoint, File.ReadAllBytes(checkpoint));
             }
             Assert.Equal(1, builds);
@@ -211,6 +240,13 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             var runner = CreateRunner(new FakeHostedOperations(new List<string>()), (_, _, _) => throw new InvalidOperationException("Builder must not run"));
             var failure = Assert.Throws<InvalidOperationException>(() => runner.Run(spec));
             Assert.Contains("requires ResumeIncompleteRelease", failure.Message);
+            var configuration = Assert.Single(spec.Segments.OfType<ConfigurationReleaseSegment>()).Configuration;
+            configuration.PrepareOnly = true;
+            configuration.ReusePreparedPackages = false;
+            configuration.ResumeIncompleteRelease = false;
+            configuration.RestartRelease = true;
+            Assert.Contains("PrepareOnly requires", Assert.Throws<InvalidOperationException>(() => runner.Run(spec)).Message);
+            AssertNoCoordinatedReleaseCheckpoint(root);
         }
         finally
         {

@@ -1181,6 +1181,7 @@
             "RequireEntries": { "type": "boolean" }
           }
         },
+        "PrepareOnly": { "type": "boolean" },
         "ReusePreparedPackages": { "type": "boolean" },
         "VerifyPublished": {
           "type": "boolean",
@@ -1191,7 +1192,7 @@
           "type": ["integer", "null"],
           "minimum": 1,
           "maximum": 86400,
-          "description": "Maximum wait for public destinations after publishing. Omit to use 1800 seconds."
+          "description": "Maximum wait for public destinations after publishing. Omit to use 7200 seconds."
         },
         "CommitVersionChanges": {
           "type": "string",

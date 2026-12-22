@@ -518,6 +518,9 @@ internal sealed class PowerForgeReleaseGitHubOptions
     /// </summary>
     public bool RequirePublishedNuGetAssets { get; set; }
 
+    /// <summary>Seconds to allow each NuGet package to become available for exact-byte restoration.</summary>
+    public int? NuGetIndexingTimeoutSeconds { get; set; }
+
     /// <summary>
     /// During verified recovery, replace rebuilt module archive payloads with the exact module
     /// files already published by <see cref="PublishedModuleSource"/> before checksums are regenerated.

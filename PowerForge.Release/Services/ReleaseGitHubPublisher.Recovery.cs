@@ -40,6 +40,8 @@ internal sealed partial class ReleaseGitHubPublisher
 
     private static string? GetVerifiedGitHubRecoveryConfigurationError(PowerForgeReleaseGitHubOptions gitHub)
     {
+        if (gitHub.NuGetIndexingTimeoutSeconds is < 1 or > 86400)
+            return "NuGetIndexingTimeoutSeconds must be between 1 and 86400.";
         if (!IsExactGitCommitSha(gitHub.Commitish))
             return "Verified GitHub recovery requires GitHub.Commitish to be an exact 40-character commit SHA.";
         if (!gitHub.RequirePublishedNuGetAssets)
@@ -108,7 +110,8 @@ internal sealed partial class ReleaseGitHubPublisher
         try
         {
             var recovered = _restorePublishedNuGetAssets is null
-                ? new PublishedNuGetAssetRecoveryService(_logger).Restore(
+                ? new PublishedNuGetAssetRecoveryService(_logger, indexingTimeout:
+                    gitHub.NuGetIndexingTimeoutSeconds is int seconds ? TimeSpan.FromSeconds(seconds) : null).Restore(
                     spec.Packages?.PublishSource ?? string.Empty,
                     version,
                     result.ReleaseAssets,

@@ -33,7 +33,7 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
 
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _downloader = downloader;
-        _indexingTimeout = indexingTimeout ?? TimeSpan.FromMinutes(45);
+        _indexingTimeout = indexingTimeout ?? PublishedReleaseVerifier.DefaultTimeout;
         _retryDelay = retryDelay ?? TimeSpan.FromSeconds(5);
         _serviceIndexRequestTimeoutSeconds = serviceIndexRequestTimeoutSeconds;
         _downloadRequestTimeoutSeconds = downloadRequestTimeoutSeconds;

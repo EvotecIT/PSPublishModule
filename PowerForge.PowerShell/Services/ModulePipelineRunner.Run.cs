@@ -30,12 +30,19 @@ public sealed partial class ModulePipelineRunner
         if (plan.Release?.Configuration is { VerifyPublished: true, VerificationTimeoutSeconds: < 1 or > 86400 })
             throw new InvalidOperationException("Release VerificationTimeoutSeconds must be between 1 and 86400.");
 
+        if (plan.Release?.Configuration is { PrepareOnly: true } prepare &&
+            (!prepare.SynchronizeModuleVersion || prepare.RestartRelease || prepare.ResumeIncompleteRelease ||
+             prepare.ReusePreparedPackages || plan.ReleaseCheckpoint || plan.RequireReleaseSourceUnchanged ||
+             plan.GenerateReleaseProvenance || plan.GateMode is not (null or ConfigurationGateMode.Publish) ||
+             !PublishesFromThisRun(plan)))
+            throw new InvalidOperationException("PrepareOnly requires a fresh synchronized publish plan without recovery or controlled provenance.");
+
         using var signing = (_hostedOperations as PowerShellModulePipelineHostedOperations)?.BeginSigning();
         using var versionCommit = ReleaseVersionCommitSession.Begin(
             _logger,
             plan.ProjectRoot,
             plan.Release?.Configuration?.CommitVersionChanges ?? ReleaseVersionCommitMode.Off,
-            PublishesFromThisRun(plan));
+            plan.Release?.Configuration?.PrepareOnly != true && PublishesFromThisRun(plan));
         ModulePipelineResult result;
         bool coordinatedReleaseFinalized;
         try
@@ -139,7 +146,10 @@ public sealed partial class ModulePipelineRunner
         if (preflightPrecomputedPlan && DependencyResolver.ShouldRefreshPrecomputedPlanAfterOnlineRequiredModulePreflight(spec, plan))
         {
             DependencyResolver.EnsureRequiredModuleOnlineResolutionToolInstalledIfNeededForRun(spec);
+            var preparing = plan.Release?.Configuration?.PrepareOnly == true;
             plan = Plan(spec);
+            if (preparing != (plan.Release?.Configuration?.PrepareOnly == true))
+                throw new InvalidOperationException("PrepareOnly changed during dependency resolution.");
             if (plan.GateMode == ConfigurationGateMode.Documentation)
                 EnsureDocumentationGateConfigured(plan);
         }
@@ -228,6 +238,11 @@ public sealed partial class ModulePipelineRunner
             ExecuteValidationPhases(plan, session, state);
             ExecuteTestPhases(plan, session, state);
             ExecutePackagingPublishAndInstallPhases(spec, plan, session, packagingRequiredModules, pipeline, state);
+            if (plan.Release?.Configuration?.PrepareOnly == true)
+            {
+                coordinatedReleaseFinalized = false;
+                return BuildPipelineResult(spec, plan, state);
+            }
 
             var result = BuildPipelineResult(spec, plan, state);
             // Save the retry input before retiring the durable publication evidence.

@@ -100,6 +100,8 @@ public sealed partial class DotNetRepositoryReleaseService
             result.FailedItems.AddRange(outcome.FailedItems);
             foreach (var pair in outcome.PackagePushResults) result.PackagePushResults.Add(pair.Key, pair.Value);
             recordOutcome?.Invoke(outcome);
+            if (done.Count % 10 == 0 || done.Count == packages.Length)
+                _logger.Info($"NuGet uploads: {done.Count}/{packages.Length} finished, {running} active, limit {limit}.");
             UpdateArtifactProgress(detailed, items[node.Path],
                 outcome.Success ? ProjectBuildProgressItemState.Completed : ProjectBuildProgressItemState.Failed,
                 outcome.ErrorMessage ?? (outcome.SkippedDuplicateItems.Count > 0 ? "already existed" : "published"));
@@ -144,6 +146,8 @@ public sealed partial class DotNetRepositoryReleaseService
                 }
             });
             running++;
+            if (done.Count == 0 && (running == limit || running == 1))
+                _logger.Info($"NuGet uploads: {done.Count}/{packages.Length} finished, {running} active, limit {limit}.");
         }
         bool Stopped() => refusal != null || errors.Count > 0 || token.IsCancellationRequested || (publishFailFast && !result.Success);
         void Fill()

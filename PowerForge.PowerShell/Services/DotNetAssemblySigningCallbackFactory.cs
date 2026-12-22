@@ -102,7 +102,7 @@ public static class DotNetAssemblySigningCallbackFactory
             var key = (SigningRecoverySettings.Checkpoint(req.SigningCheckpointDirectory),
                 SigningRecoverySettings.Timestamp(req.TimestampFallbackUrl));
             var signingService = signers.GetOrAdd(key, settings => new Lazy<AuthenticodeSigningService>(
-                () => new AuthenticodeSigningService(logger, settings.Directory, settings.Fallback))).Value;
+                () => new AuthenticodeSigningService(logger, settings.Directory, settings.Fallback, scope?.ModuleSignatures))).Value;
             var lookupTimer = System.Diagnostics.Stopwatch.StartNew();
             var lookup = signingService.SelectCertificateFromStore(req.LocalStore, req.CertificateThumbprint);
             logger.Verbose($"Signing certificate lookup took {lookupTimer.Elapsed:c}.");

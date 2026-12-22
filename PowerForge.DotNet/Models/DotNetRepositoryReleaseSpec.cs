@@ -128,7 +128,7 @@ public sealed class DotNetRepositoryReleaseSpec
     /// <summary>Maximum concurrent project payload checks after MSBuild batch packing (1-32, default up to 8).</summary>
     public int? PackageValidationParallelism { get; set; }
 
-    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).</summary>
+    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 2 with at least four logical processors, otherwise 1).</summary>
     public int? ToolPublishParallelism { get; set; }
 
     /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>

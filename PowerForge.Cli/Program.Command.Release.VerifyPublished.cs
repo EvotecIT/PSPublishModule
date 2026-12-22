@@ -38,9 +38,8 @@ internal static partial class Program
         try
         {
             var report = PublishedReleaseVerifier.ReadReport(path!);
-            PublishedReleaseVerifier.VerifyAsync(report, timeout, cancellation.Token).GetAwaiter().GetResult();
-            PublishedReleaseVerifier.WriteReport(path!, report);
-            bool complete = report.Checks.Length > 0 && report.Checks.All(static check => check.Result?.Status == PublishVerificationStatus.Verified);
+            PublishedReleaseVerifier.VerifyAndSaveAsync(report, path!, timeout, cancellation.Token).GetAwaiter().GetResult();
+            bool complete = report.Checks.Length > 0 && report.Checks.All(PublishedReleaseVerifier.IsVerified);
             int exitCode = complete ? 0 : 1;
             if (outputJson)
             {

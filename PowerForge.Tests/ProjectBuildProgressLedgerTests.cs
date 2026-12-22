@@ -315,8 +315,9 @@ public sealed class ProjectBuildProgressLedgerTests
                 error = string.Empty;
                 return packages.Count > 0;
             };
+            var log = new BufferedLogger();
             var service = new DotNetRepositoryReleaseService(
-                new NullLogger(),
+                log,
                 signer,
                 (_, _) => "ABCDEF");
 
@@ -339,6 +340,8 @@ public sealed class ProjectBuildProgressLedgerTests
                 progress);
 
             Assert.Equal(!timeout, result.Success);
+            Assert.Contains(log.Entries, entry => entry.Message.Contains(timeout ? "NuGet signing 2/3" : "NuGet signing 1/1") &&
+                entry.Message.EndsWith(timeout ? "failed" : "signed", StringComparison.Ordinal));
             var signingItems = progress.Planned
                 .Where(item => item.Phase == ProjectBuildProgressPhase.PackageSigning)
                 .ToArray();

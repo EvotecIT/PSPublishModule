@@ -11,7 +11,7 @@ namespace PowerForge;
 /// <summary>
 /// Shared host service for verifying published GitHub, NuGet, and PowerShell repository targets.
 /// </summary>
-public sealed class PublishVerificationHostService : IDisposable
+public sealed partial class PublishVerificationHostService : IDisposable
 {
 
     private readonly HttpClient _httpClient;
@@ -259,6 +259,10 @@ public sealed class PublishVerificationHostService : IDisposable
         {
             return Skipped("Could not derive a public package endpoint from the configured NuGet source.");
         }
+
+        if (recorded != null && request.NuGetContentHash != null &&
+            probeUri.Host.Equals("api.nuget.org", StringComparison.OrdinalIgnoreCase))
+            return await VerifyNuGetContentAsync(probeUri, identity, request.NuGetContentHash, cancellationToken).ConfigureAwait(false);
 
         var response = await SendProbeAsync(probeUri, cancellationToken).ConfigureAwait(false);
         if (!response.Succeeded)

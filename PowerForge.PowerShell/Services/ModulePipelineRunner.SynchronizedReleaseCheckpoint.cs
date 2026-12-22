@@ -83,6 +83,14 @@ public sealed partial class ModulePipelineRunner
                 $"Gate mode {plan.GateMode} cannot run while coordinated release checkpoint '{path}' is incomplete because it may mutate release-bound source files. Resume or explicitly abandon the coordinated release before running this gate.");
         }
 
+        if (release?.PrepareOnly == true || (checkpoint.PreparedCandidate &&
+            release is not { ResumeIncompleteRelease: true, ReusePreparedPackages: true }))
+            throw new InvalidOperationException("A release checkpoint exists. Resume a prepared candidate with ResumeIncompleteRelease and ReusePreparedPackages or explicitly restart.");
+
+        if (checkpoint.PreparedCandidate &&
+            !checkpoint.SourceComponents.Contains(SynchronizedReleaseCheckpointStore.PreparedSigningPolicy(plan), StringComparer.Ordinal))
+            throw new InvalidOperationException("The prepared module signing policy changed. Prepare a new candidate before publishing.");
+
         if (release is { ResumeIncompleteRelease: false, ReusePreparedPackages: false } &&
             GetReleaseCheckpointIdentityChange(plan, release, checkpoint) is { } identityChange)
         {
@@ -94,7 +102,7 @@ public sealed partial class ModulePipelineRunner
         {
             ValidateSynchronizedReleaseCheckpoint(plan, checkpoint, path);
         }
-        catch (InvalidOperationException) when (SynchronizedReleaseCheckpointStore.IsResettableSynchronizedReleaseCheckpoint(checkpoint, path))
+        catch (InvalidOperationException) when (!checkpoint.PreparedCandidate && SynchronizedReleaseCheckpointStore.IsResettableSynchronizedReleaseCheckpoint(checkpoint, path))
         {
             SynchronizedReleaseCheckpointStore.DeleteResettableSynchronizedReleaseCheckpoint(
                 _logger,

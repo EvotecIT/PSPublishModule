@@ -17,6 +17,28 @@ public sealed class ReleaseThroughputTests : IDisposable
         return path;
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(7200, true)]
+    [InlineData(86400, true)]
+    [InlineData(86401, false)]
+    public void VerifiedRecoveryValidatesIndexingTimeBeforePublishing(int seconds, bool valid)
+    {
+        var options = new PowerForgeReleaseGitHubOptions
+        {
+            Commitish = Sha, RequirePublishedModuleAssets = true, RequirePublishedNuGetAssets = true,
+            PublishedModuleSource = "https://www.powershellgallery.com/api/v2",
+            RecoverPublishedRegistryAssetsBeforeGitHubRelease = true,
+            NuGetIndexingTimeoutSeconds = seconds
+        };
+        if (valid)
+            ReleaseGitHubPublisher.ValidateVerifiedGitHubRecoveryConfiguration(options);
+        else
+            Assert.Contains("NuGetIndexingTimeoutSeconds", Assert.Throws<InvalidOperationException>(() =>
+                ReleaseGitHubPublisher.ValidateVerifiedGitHubRecoveryConfiguration(options)).Message);
+    }
+
     [Fact]
     public void OnlyIndependentCheckpointedToolsCanOverlapRegistryVerification()
     {

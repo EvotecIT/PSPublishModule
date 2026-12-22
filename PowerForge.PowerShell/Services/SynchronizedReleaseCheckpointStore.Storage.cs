@@ -158,6 +158,7 @@ internal static partial class SynchronizedReleaseCheckpointStore
             previous.AttemptedOperations is null || candidate.AttemptedOperations is null ||
             previous.CompletedOperations is null || candidate.CompletedOperations is null ||
             previous.OperationFingerprints is null || candidate.OperationFingerprints is null ||
+            previous.PreparedCandidate && !candidate.PreparedCandidate ||
             previous.SourceComponents is null || candidate.SourceComponents is null ||
             previous.PayloadComponents is null || candidate.PayloadComponents is null ||
             previous.PlannedLanes is null || candidate.PlannedLanes is null ||
@@ -406,6 +407,7 @@ internal static partial class SynchronizedReleaseCheckpointStore
     internal sealed class SynchronizedReleaseCheckpoint
     {
         public int SchemaVersion { get; set; } = 5;
+        public bool PreparedCandidate { get; set; }
         public string ModuleName { get; set; } = string.Empty;
         public ReleaseVersionSource ReleaseSource { get; set; }
         public string? PrimaryProject { get; set; }

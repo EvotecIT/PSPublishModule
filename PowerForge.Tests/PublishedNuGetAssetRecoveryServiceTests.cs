@@ -925,7 +925,7 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             Assert.Contains("local archive and replacement not started", timing);
             string progress = Assert.Single(logger.Entries, entry => entry.Message.Contains("HTTP status 404")).Message;
             Assert.Contains("elapsed ", progress);
-            Assert.Contains("budget 00:45:00", progress);
+            Assert.Contains("budget 02:00:00", progress);
             Assert.Contains("HTTP status 404", progress);
             Assert.Equal(original, File.ReadAllBytes(packagePath));
             Assert.Equal([packagePath], Directory.GetFiles(root.FullName));
@@ -956,7 +956,8 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
 
     [Theory]
     [InlineData(429, 20, true)]
-    [InlineData(503, 3600, false)]
+    [InlineData(503, 3600, true)]
+    [InlineData(503, 8000, false)]
     [InlineData(403, 10, false)]
     public void RegistryRetryHonorsServerDelayAndBudget(int status, int seconds, bool shouldRetry)
     {

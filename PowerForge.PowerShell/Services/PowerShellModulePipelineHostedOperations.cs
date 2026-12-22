@@ -20,6 +20,7 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         private readonly PowerShellModulePipelineHostedOperations host;
         private readonly SigningScope? previous;
         internal Action<DotNetReleaseBuildAssemblySigningRequest> Signer { get; }
+        internal SignedFileCache ModuleSignatures { get; } = new();
         internal Func<IEnumerable<SignedFileCache>>? PackageSignatures { get; set; }
 
         internal SigningScope(PowerShellModulePipelineHostedOperations host)
@@ -339,9 +340,13 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
         if (progress is null) _logger.Info(ModuleSigningProgressProtocol.UserGuidance);
         progress?.Invoke(0, 0, "Starting signing host");
         var directory = Environment.GetEnvironmentVariable(ModuleBuildHostBuildRequest.SigningReceiptDirectory);
-        var receipts = _isWindows && signingInput.Thumbprint.Length > 0 && !string.IsNullOrWhiteSpace(directory)
-            ? new ModuleSigningReceipts(directory!, rootPath, normalizedPackageFilePaths, signingInput.Thumbprint, signing)
+        var scope = CurrentSigning;
+        var receipts = _isWindows && signingInput.Thumbprint.Length > 0 && (scope != null || !string.IsNullOrWhiteSpace(directory))
+            ? new ModuleSigningReceipts(SigningRecoverySettings.Checkpoint(directory), rootPath,
+                normalizedPackageFilePaths, signingInput.Thumbprint, signing, scope?.ModuleSignatures)
             : null;
+        var moduleSignatures = scope?.ModuleSignatures ?? new SignedFileCache();
+        receipts?.LoadPersisted(moduleSignatures);
         string? inventory = null;
         string? dependencies = null;
         var packageFileListPath = WriteTemporaryLineFile(normalizedPackageFilePaths);
@@ -361,8 +366,8 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
                 dependencies = WriteTemporaryLineFile(signing.DependencyRoots);
                 args.Add(dependencies);
             }
-            if (_isWindows && signingInput.Thumbprint.Length != 0 && CurrentSigning?.PackageSignatures is { } inventorySource &&
-                ModuleSigningReceipts.PackageInventory(inventorySource(), signingInput.Thumbprint, signing) is { } bytes)
+            if (receipts != null && ModuleSigningReceipts.PackageInventory(
+                (scope?.PackageSignatures?.Invoke() ?? []).Append(moduleSignatures), signingInput.Thumbprint, signing) is { } bytes)
             {
                 if (dependencies == null) args.Add(string.Empty);
                 using var sha = System.Security.Cryptography.SHA256.Create();
@@ -478,7 +483,7 @@ internal sealed partial class PowerShellModulePipelineHostedOperations :
                 ? PowerShellHostRequirement.WindowsPowerShell
                 : PowerShellHostRequirement.Any,
             outputLineReceived: outputLineReceived,
-            environmentVariables: CreateSigningEnvironment(signing, input.PfxBase64, input.PfxPassword));
+            environmentVariables: CreateSigningEnvironment(signing, input.PfxBase64, input.PfxPassword, useWindowsPowerShellStoreCertificate && CurrentSigning != null));
     }
 
     private void LogSigningDiagnostics(PowerShellRunResult result)

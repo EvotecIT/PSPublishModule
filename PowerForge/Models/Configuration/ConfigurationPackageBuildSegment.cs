@@ -74,7 +74,7 @@ public sealed class ProjectBuildConfigurationReference
     /// <summary>Maximum concurrent project payload checks after MSBuild batch packing (1-32, default up to 8).</summary>
     public int? PackageValidationParallelism { get; set; }
 
-    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).</summary>
+    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 2 with at least four logical processors, otherwise 1).</summary>
     public int? ToolPublishParallelism { get; set; }
 
     /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>
@@ -263,7 +263,7 @@ public sealed class PackageBuildConfiguration
     /// <summary>Maximum concurrent project payload checks after MSBuild batch packing (1-32, default up to 8).</summary>
     public int? PackageValidationParallelism { get; set; }
 
-    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).</summary>
+    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 2 with at least four logical processors, otherwise 1).</summary>
     public int? ToolPublishParallelism { get; set; }
 
     /// <summary>Restore selected SDK projects together in MSBuild batch mode. Leave disabled for custom restore targets.</summary>
@@ -557,6 +557,9 @@ public sealed class ReleaseConfiguration
     /// </summary>
     public bool ReusePreparedPackages { get; set; }
 
+    /// <summary>Build and validate a coordinated release, retaining exact packages before any publication.</summary>
+    public bool PrepareOnly { get; set; }
+
     /// <summary>
     /// Saves the version numbers a publish run wrote into tracked files to Git once every publish step succeeds:
     /// <see cref="ReleaseVersionCommitMode.Off"/> (default), <see cref="ReleaseVersionCommitMode.Commit"/> or
@@ -567,7 +570,7 @@ public sealed class ReleaseConfiguration
     /// <summary>After a publish, check the exact public package versions and GitHub release assets.</summary>
     public bool VerifyPublished { get; set; }
 
-    /// <summary>Maximum wait, in seconds, for public destinations. The default is 1800 seconds.</summary>
+    /// <summary>Maximum wait, in seconds, for public destinations. The default is 7200 seconds.</summary>
     public int? VerificationTimeoutSeconds { get; set; }
 
     /// <summary>Explicit release version used when <see cref="VersionSource"/> is <see cref="ReleaseVersionSource.Manual"/>.</summary>

@@ -81,6 +81,21 @@ public sealed partial class ModulePipelineRunner
         RefreshFinalizedArtefactIntegrity(plan, state);
         ValidateRequestedReleaseVersion(plan, state);
 
+        if (plan.Release?.Configuration?.PrepareOnly == true)
+        {
+            var checkpoint = state.SynchronizedReleaseCheckpoint;
+            if (checkpoint == null || state.IsResumingSynchronizedRelease ||
+                !state.ProjectBuildResults.Any(lane => lane.Result.Release?.Projects.Any(p => p.Packages.Count > 0) == true))
+                throw new InvalidOperationException("PrepareOnly requires a fresh coordinated package build.");
+            state.ReleaseCoordinationResult = PrepareUnifiedReleaseAssets(plan, state, publishId: null);
+            ValidateFinalizedModulePayloadIntegrity(state);
+            ValidateDeliveredArtefactIntegrity(plan, state);
+            checkpoint.PreparedCandidate = true;
+            SynchronizedReleaseCheckpointStore.BindSynchronizedReleasePayload(_logger, plan, buildResult, state);
+            _logger.Success($"Prepared {checkpoint.Version}. Validate the staged assets, then resume with ResumeIncompleteRelease and ReusePreparedPackages.");
+            return;
+        }
+
         var publishingEnabled = plan.GateMode is null or ConfigurationGateMode.Publish;
         if (publishingEnabled)
         {

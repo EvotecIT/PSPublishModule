@@ -29,6 +29,9 @@ public sealed class PublishVerificationRequest
     /// <summary>Exact published package or module identity for verification without local files.</summary>
     public string? PackageId { get; set; }
 
+    /// <summary>NuGet content hash of the admitted package, independent of repository countersigning.</summary>
+    public string? NuGetContentHash { get; set; }
+
     /// <summary>Exact package or module version, or the GitHub release tag.</summary>
     public string? Version { get; set; }
 

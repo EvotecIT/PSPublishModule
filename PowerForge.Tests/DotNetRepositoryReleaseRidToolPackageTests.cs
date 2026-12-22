@@ -75,7 +75,7 @@ public sealed class DotNetRepositoryReleaseRidToolPackageTests
                     OutputPath = Path.Combine(root.FullName, "packages"),
                     Pack = true,
                     PackStrategy = packStrategy,
-                    ToolPublishParallelism = signDependencyAssemblies ? 2 : null,
+                    ToolPublishParallelism = signDependencyAssemblies ? 2 : signAssemblies ? 1 : null,
                     Publish = false,
                     UpdateVersions = false,
                     CreateReleaseZip = false,
@@ -98,7 +98,8 @@ public sealed class DotNetRepositoryReleaseRidToolPackageTests
                 _ => { });
 
             Assert.True(result.Success, result.ErrorMessage);
-            Assert.Equal(signDependencyAssemblies, logger.Entries.Any(entry => entry.Message.Contains("2 runtime(s)")));
+            Assert.Equal(signDependencyAssemblies || (!signAssemblies && Environment.ProcessorCount >= 4),
+                logger.Entries.Any(entry => entry.Message.Contains("2 runtime(s)")));
             var project = Assert.Single(result.Projects, project => project.ProjectName == "Sample.Tool");
             Assert.Equal(new[] { "linux-x64", "any" }, project.ToolPackageRuntimeIdentifiers);
             // Runtime packages come first, so a feed never lists the tool before the packages it points to.
