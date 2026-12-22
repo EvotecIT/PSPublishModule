@@ -95,8 +95,13 @@ A guarded stable release pinned to an exact commit can stage independent tool
 archives in a new draft while registry verification runs. Package files, module
 archives and release metadata wait for verified registry bytes. Before publication,
 PowerForge checks the source, local hashes, draft identity, tag and complete remote
-inventory including asset IDs and SHA-256 digests. If interrupted, inspect the
-reported draft before retrying. PowerForge never automatically adopts that draft.
+inventory including asset IDs and SHA-256 digests. PowerForge retries transient
+verification reads. It sends a single promotion request with `If-Match` when the
+server supplies a strong ETag, then verifies published metadata and assets.
+Keep other writers off the release during publication. The server may not
+enforce conditional writes, and asset edits can race with promotion.
+If interrupted, inspect the reported release ID and publication state before
+retrying. PowerForge never automatically adopts that draft.
 
 On Windows, identical unsigned DLLs and executables can reuse a timestamped
 signature across package and module builds when the signing policy matches.

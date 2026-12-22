@@ -85,7 +85,9 @@ public sealed partial class GitHubReleasePublisher
         }
         void Upload(string[] files, CancellationToken cancellation)
         {
-            void RequirePrivateDraft()
+            void RequirePrivateDraft() => ExecuteAssetVerificationWithRetry(
+                $"GitHub draft {draft.Id} verification", Verify, cancellation);
+            void Verify()
             {
                 if (TryGetTagCommitSha(owner, repo, key, api, tag, cancellation) != null)
                     throw new InvalidOperationException($"Tag '{tag}' appeared during draft upload.");
@@ -96,31 +98,37 @@ public sealed partial class GitHubReleasePublisher
                 result.ReplacedExistingAssets, result.UploadedAssets, request.Progress, cancellation, ids, RequirePrivateDraft);
         }
 
+        bool promotionStarted = false;
         try
         {
             CheckDraft(draft);
             RunDraftStages(ct => Upload(early, ct), request.CompleteRegistryVerification!, token);
             request.RevalidateBeforePromotion!();
             Upload(late, token);
-            var approved = request.RevalidateBeforePromotion!();
-            if (TryGetTagCommitSha(owner, repo, key, api, tag, token) != null)
-                throw new InvalidOperationException($"GitHub tag '{tag}' appeared before promotion.");
-            CheckDraft(GetReleaseById(owner, repo, key, api, draft.Id, token));
-            var inventory = ListReleaseAssets(owner, repo, key, api, draft.Id, token);
-            if (inventory.Count != paths.Length) throw new InvalidOperationException("Draft inventory changed.");
-            foreach (var path in paths)
+            EntityTagHeaderValue? validator = null;
+            void VerifyPromotion()
             {
-                token.ThrowIfCancellationRequested();
-                var name = Path.GetFileName(path);
-                var remote = FindUniqueReleaseAsset(inventory, name);
-                if (!approved.TryGetValue(path, out var hash) || hash.Length != 64 || !hash.All(Uri.IsHexDigit))
-                    throw new InvalidOperationException($"Missing approved digest for '{name}'.");
-                var digest = "sha256:" + hash;
-                if (remote == null || remote.Id != ids[name] || remote.State != "uploaded" ||
-                    !string.Equals(remote.Digest, digest, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException($"Unverified draft asset '{name}'.");
-            }
+                var approved = request.RevalidateBeforePromotion!();
+                if (TryGetTagCommitSha(owner, repo, key, api, tag, token) != null)
+                    throw new InvalidOperationException($"GitHub tag '{tag}' appeared before promotion.");
+                var inventory = ListReleaseAssets(owner, repo, key, api, draft.Id, token);
+                if (inventory.Count != paths.Length) throw new InvalidOperationException("Draft inventory changed.");
+                foreach (var path in paths)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var name = Path.GetFileName(path);
+                    var remote = FindUniqueReleaseAsset(inventory, name);
+                    if (!approved.TryGetValue(path, out var hash) || hash.Length != 64 || !hash.All(Uri.IsHexDigit))
+                        throw new InvalidOperationException($"Missing approved digest for '{name}'.");
+                    var digest = "sha256:" + hash;
+                    if (remote == null || remote.Id != ids[name] || remote.State != "uploaded" ||
+                        !string.Equals(remote.Digest, digest, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException($"Unverified draft asset '{name}'.");
+                }
 
+                CheckDraft(GetReleaseById(owner, repo, key, api, draft.Id, token, value => validator = value));
+            }
+            ExecuteAssetVerificationWithRetry("GitHub pre-promotion verification", VerifyPromotion, token);
             token.ThrowIfCancellationRequested();
             // Never replay an ambiguous PATCH. A later run must reconcile by exact ID.
             using var publish = new HttpRequestMessage(new HttpMethod("PATCH"),
@@ -129,11 +137,30 @@ public sealed partial class GitHubReleasePublisher
                 Content = new StringContent("{\"draft\":false}", Encoding.UTF8, "application/json")
             };
             publish.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+            // Weak validators cannot be used with If-Match. Always verify the published state too.
+            if (validator is { IsWeak: false } && validator.Tag != "*")
+                publish.Headers.IfMatch.Add(validator);
+            promotionStarted = true;
             using var response = SharedClient.SendAsync(publish, token).GetAwaiter().GetResult();
             response.EnsureSuccessStatusCode();
             ValidateFinalAssetSetWithRetry("GitHub promoted asset verification", owner, repo, key, api,
                 draft.Id, tag, request.ExpectedReleaseBodyMarker, revision, true, ids, true, token);
-            result.HtmlUrl = GetReleaseById(owner, repo, key, api, draft.Id, token).HtmlUrl;
+            ExecuteAssetVerificationWithRetry("GitHub published metadata verification", () =>
+            {
+                var current = GetReleaseById(owner, repo, key, api, draft.Id, token);
+                if (current.Id != draft.Id || current.IsDraft || current.IsPreRelease ||
+                    current.TagName != tag || current.Name != draft.Name || current.Body != draft.Body ||
+                    string.IsNullOrEmpty(current.PublishedAt))
+                    throw new InvalidOperationException($"Published release {draft.Id} no longer matches the verified draft.");
+                result.HtmlUrl = current.HtmlUrl;
+            }, token);
+        }
+        catch (OperationCanceledException ex)
+        {
+            var state = promotionStarted ? "Promotion may have completed." : "Promotion was not attempted.";
+            var message = $"Canceled. {state} Inspect GitHub release {draft.Id} for '{tag}' before retrying.";
+            _logger.Warn(message);
+            throw new OperationCanceledException(message, ex, ex.CancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

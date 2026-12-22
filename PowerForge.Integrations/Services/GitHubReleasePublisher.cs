@@ -382,7 +382,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
 
     private GitHubReleaseApiResponse GetReleaseById(
         string owner, string repo, string token, string apiBaseUrl, long releaseId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action<EntityTagHeaderValue?>? captureTag = null)
     {
         var uri = BuildApiUri(apiBaseUrl, $"/repos/{owner}/{repo}/releases/{releaseId}");
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
@@ -398,6 +398,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
         var parsed = Deserialize<CreateReleaseResponse>(responseText);
         if (string.IsNullOrWhiteSpace(parsed.UploadUrl))
             throw new InvalidOperationException($"GitHub get-release-by-id succeeded for release {releaseId} but upload_url was empty.");
+        captureTag?.Invoke(response.Headers.ETag);
         return new GitHubReleaseApiResponse(parsed.Id, parsed.HtmlUrl ?? string.Empty, parsed.UploadUrl!,
             reusedExistingRelease: true, parsed.Body, parsed.Draft, parsed.Prerelease,
             parsed.PublishedAt, parsed.TargetCommitish, parsed.TagName, parsed.Name);

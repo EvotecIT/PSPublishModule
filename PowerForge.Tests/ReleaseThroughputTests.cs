@@ -117,6 +117,12 @@ public sealed class ReleaseThroughputTests : IDisposable
     [InlineData("success")]
     [InlineData("registry-timeout")]
     [InlineData("tamper")]
+    [InlineData("retry-upload-read")]
+    [InlineData("retry-promotion-read")]
+    [InlineData("published-title")]
+    [InlineData("published-body")]
+    [InlineData("canceled")]
+    [InlineData("precondition")]
     [InlineData("prior-draft")]
     [InlineData("external-promotion")]
     [InlineData("renamed")]
@@ -133,9 +139,13 @@ public sealed class ReleaseThroughputTests : IDisposable
         using var first = new ManualResetEventSlim();
         var uploads = new Dictionary<string, byte[]>();
         int promotions = 0, creates = 0, validations = 0;
-        bool verified = false;
+        bool verified = false, interrupted = false;
+        int attempts = 0, delays = 0;
+        bool success = scenario is "success" or "retry-upload-read" or "retry-promotion-read";
         object Release() => new { id = 42, tag_name = "v1",
-            name = scenario == "renamed" && validations == 2 ? "other" : "v1",
+            name = (scenario == "renamed" && validations == 2) ||
+                   (scenario == "published-title" && promotions > 0) ? "other" : "v1",
+            body = scenario == "published-body" && promotions > 0 ? "changed" : null,
             draft = promotions == 0 && !(scenario == "external-promotion" && creates > 0),
             target_commitish = Sha, html_url = api + "release", upload_url = api + "uploads{?name,label}",
             published_at = promotions == 0 ? null : "2026-01-02T03:04:05Z" };
@@ -177,8 +187,28 @@ public sealed class ReleaseThroughputTests : IDisposable
                     if (scenario == "unplanned") items.Add(new { id = 90, name = "stray" });
                     data = items;
                 }
+                else if (path.EndsWith("/releases/42") && req.HttpMethod == "GET")
+                {
+                    if (!interrupted && ((scenario == "retry-upload-read" && uploads.Count == 0) ||
+                        (scenario == "retry-promotion-read" && validations == 2)))
+                    {
+                        interrupted = true;
+                        response.StatusCode = 503;
+                    }
+                    if (scenario != "retry-upload-read")
+                        response.Headers["ETag"] = scenario == "retry-promotion-read" ? "W/\"weak\"" : "\"verified\"";
+                }
                 else if (req.HttpMethod == "PATCH")
                 {
+                    attempts++;
+                    if (scenario.StartsWith("retry-", StringComparison.Ordinal)) Assert.Null(req.Headers["If-Match"]);
+                    else Assert.Equal("\"verified\"", req.Headers["If-Match"]);
+                    if (scenario == "precondition")
+                    {
+                        response.StatusCode = 412;
+                        response.Close();
+                        continue;
+                    }
                     using var body = await JsonDocument.ParseAsync(req.InputStream);
                     Assert.False(body.RootElement.GetProperty("draft").GetBoolean());
                     promotions++;
@@ -207,6 +237,7 @@ public sealed class ReleaseThroughputTests : IDisposable
             CompleteRegistryVerification = token =>
             {
                 Assert.True(first.Wait(TimeSpan.FromSeconds(10), token));
+                if (scenario == "canceled") throw new OperationCanceledException(token);
                 if (scenario == "registry-timeout") throw new TimeoutException("Indexing timeout");
                 File.WriteAllText(late, "registry");
                 verified = true;
@@ -219,10 +250,16 @@ public sealed class ReleaseThroughputTests : IDisposable
         };
         try
         {
-            var publisher = new GitHubReleasePublisher(new NullLogger());
+            var publisher = new GitHubReleasePublisher(new NullLogger(), (_, _) => Interlocked.Increment(ref delays));
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            if (scenario == "success")
+            if (success)
                 Assert.True(publisher.PublishRelease(request, timeout.Token).Succeeded);
+            else if (scenario == "canceled")
+            {
+                var canceled = Assert.ThrowsAny<OperationCanceledException>(() => publisher.PublishRelease(request, timeout.Token));
+                Assert.Contains("Inspect GitHub release 42", canceled.Message);
+                Assert.Contains("not attempted", canceled.Message);
+            }
             else
             {
                 var error = Assert.Throws<InvalidOperationException>(() => publisher.PublishRelease(request, timeout.Token));
@@ -231,12 +268,16 @@ public sealed class ReleaseThroughputTests : IDisposable
                 if (scenario == "source-changed") Assert.Contains("Changed", error.Message);
                 if (scenario == "renamed") Assert.Contains("no longer matches", error.Message);
                 if (scenario == "external-promotion") Assert.Empty(uploads);
+                if (scenario.StartsWith("published-")) Assert.Contains("Published release 42", error.Message);
+                if (scenario == "precondition") Assert.Contains("412", error.Message);
             }
         }
         finally { listener.Stop(); await server.WaitAsync(TimeSpan.FromSeconds(5)); }
-        Assert.Equal(scenario == "success" ? 1 : 0, promotions);
+        Assert.Equal(scenario.StartsWith("retry-") ? 1 : 0, delays);
+        Assert.Equal(success || scenario.StartsWith("published-") ? 1 : 0, promotions);
+        Assert.Equal(promotions + (scenario == "precondition" ? 1 : 0), attempts);
         Assert.Equal(scenario == "prior-draft" ? 0 : 1, creates);
-        if (scenario == "success") Assert.Equal("registry"u8.ToArray(), uploads["package.nupkg"]);
+        if (success) Assert.Equal("registry"u8.ToArray(), uploads["package.nupkg"]);
         if (scenario == "registry-timeout") Assert.Equal("tool.zip", Assert.Single(uploads.Keys));
     }
 }
