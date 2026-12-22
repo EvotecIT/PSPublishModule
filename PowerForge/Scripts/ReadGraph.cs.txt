@@ -67,6 +67,7 @@ public sealed class ReadGraph : Microsoft.Build.Utilities.Task
                     TargetFrameworks = project.GetPropertyValue("TargetFrameworks"),
                     ProjectAssetsFile = project.GetPropertyValue("ProjectAssetsFile"),
                     IntermediateOutputPath = project.GetPropertyValue("IntermediateOutputPath"),
+                    AppendTargetFrameworkToOutputPath = project.GetPropertyValue("AppendTargetFrameworkToOutputPath"),
                     CustomAfterMicrosoftCommonTargets = project.GetPropertyValue("CustomAfterMicrosoftCommonTargets")
                 },
                 Items = new

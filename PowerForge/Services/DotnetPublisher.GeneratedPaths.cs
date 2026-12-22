@@ -37,7 +37,7 @@ public sealed partial class DotnetPublisher
         if (!string.Equals(intermediate, release, comparison) &&
             !string.Equals(intermediate, release + "_" + framework, comparison)) return null;
         return intermediate + Path.DirectorySeparatorChar +
-            "=/_/" + relative.Replace('\\', '/') + "obj/Release/" + framework + "/";
+            "=/_/" + relative.Replace('\\', '/') + "obj/Release/" + (evaluation.AppendFramework ? framework + "/" : "");
     }
 
     private static bool CanTransportMap(string value) =>
@@ -74,7 +74,9 @@ public sealed partial class DotnetPublisher
             }
             catch
             {
-                Dispose();
+                try { Dispose(); }
+                catch (IOException) { /* Preserve the setup failure. */ }
+                catch (UnauthorizedAccessException) { /* Preserve the setup failure. */ }
                 throw;
             }
         }

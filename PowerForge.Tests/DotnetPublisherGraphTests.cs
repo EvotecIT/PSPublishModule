@@ -20,11 +20,13 @@ public sealed class DotnetPublisherGraphTests : IDisposable
         string assets = Path.Combine(obj, "Library", "project.assets.json");
         char sep = Path.DirectorySeparatorChar;
         string map = $"{obj}{sep}=/_/obj/,{_root}{sep}=/_/";
-        string? Read(string value, string file, string configuration = "Release", string pivot = "release_net10.0") =>
+        string? Read(string value, string file, string configuration = "Release", string pivot = "release_net10.0", bool append = true) =>
             DotnetPublisher.GeneratedSourceMap(project, "net10.0", configuration, Path.Combine(_root, "isolated"),
-                new DotnetPublisher.ProjectBuildContext(value, [], [], file, "", Path.Combine(obj, "Library", pivot) + sep));
+                new DotnetPublisher.ProjectBuildContext(value, [], [], file, "", Path.Combine(obj, "Library", pivot) + sep, append));
         Assert.Equal(Path.Combine(obj, "Library", "release") + sep + "=/_/Sources/Library/obj/Release/net10.0/",
             Read(map, assets, pivot: "release"));
+        Assert.Equal(Path.Combine(obj, "Library", "release") + sep + "=/_/Sources/Library/obj/Release/",
+            Read(map, assets, pivot: "release", append: false));
         Assert.Null(Read(map, assets, pivot: "custom"));
         Assert.Null(Read(map, assets, pivot: "release_net8.0"));
         Assert.Equal(Path.Combine(obj, "Library", "release_net10.0") + sep + "=/_/Sources/Library/obj/Release/net10.0/",
@@ -73,6 +75,7 @@ public sealed class DotnetPublisherGraphTests : IDisposable
                 <PathMap>lib=$(Configuration)-$(TargetFramework)</PathMap>
                 <ProjectAssetsFile>assets.json</ProjectAssetsFile>
                 <IntermediateOutputPath>obj/$(TargetFramework)/</IntermediateOutputPath>
+                <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
                 <CustomAfterMicrosoftCommonTargets>custom.targets</CustomAfterMicrosoftCommonTargets>
               </PropertyGroup>
               <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
@@ -101,6 +104,7 @@ public sealed class DotnetPublisherGraphTests : IDisposable
         var context = session.Read(lib, "net10.0");
         Assert.Empty(context.ProjectReferences);
         Assert.Equal("custom.targets", context.CustomAfterMicrosoftCommonTargets);
+        Assert.False(context.AppendFramework);
         Assert.Equal("obj/net10.0/", context.IntermediateOutputPath.Replace('\\', '/'));
         Assert.Equal(Path.Combine(_root, "sub folder", "assets.json"), context.ProjectAssetsFile);
     }
