@@ -273,10 +273,23 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     public void ReadSourceProvenance_AcceptsInactiveWildcardPackageImport()
     {
         PublishSourceProvenance.SourceProvenance provenance = ReadPackageTargetProvenance(
+            "Package.ConstantFalseWildcard",
+            "<Project><Import Project=\"$(MSBuildThisFileDirectory)optional/*.targets\" Condition=\"false\" /></Project>");
+
+        Assert.False(provenance.Dirty, string.Join(Environment.NewLine, provenance.DirtyReasons));
+    }
+
+    [Fact]
+    public void ReadSourceProvenance_RejectsWildcardPackageImportWithMutableGuard()
+    {
+        // An unset property in the source checkout does not prove the wildcard stays inactive.
+        PublishSourceProvenance.SourceProvenance provenance = ReadPackageTargetProvenance(
             "Package.InactiveWildcard",
             "<Project><Import Project=\"$(MSBuildThisFileDirectory)optional/*.targets\" Condition=\"'$(EnableOptional)' == 'true'\" /></Project>");
 
-        Assert.False(provenance.Dirty, string.Join(Environment.NewLine, provenance.DirtyReasons));
+        Assert.True(provenance.Dirty);
+        Assert.Contains(provenance.DirtyReasons, reason =>
+            reason.Contains("Library.dll", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

@@ -788,6 +788,9 @@ public sealed partial class DotNetPublishPipelineRunner
                     "Project",
                     StringComparison.OrdinalIgnoreCase))?
                 .Value ?? string.Empty;
+            // A literal false cannot depend on the checkout, environment or property overrides.
+            if (string.Equals(import.Attribute("Condition")?.Value, "false", StringComparison.OrdinalIgnoreCase))
+                continue;
             // A wildcard can select a new file after controlled overrides change an
             // import condition. The declared-input inventory cannot enumerate that file.
             if (DecodeMsBuildEscapes(project).IndexOfAny(new[] { '*', '?' }) >= 0)

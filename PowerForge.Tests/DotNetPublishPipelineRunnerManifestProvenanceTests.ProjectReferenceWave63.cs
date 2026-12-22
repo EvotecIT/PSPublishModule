@@ -5,6 +5,40 @@ namespace PowerForge.Tests;
 
 public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 {
+    // Build the trusted baseline with the same revision and symbol settings as controlled replay.
+    private static DotNetPublishPlan BuildControlledNoBuildFixture(string root, string projectPath)
+    {
+        RunGit(root, "commit -m \"approved source\"");
+        string revision = RunGit(root, "rev-parse HEAD").Trim();
+        RunDotNet(root, $"build \"{projectPath}\" -c Release --no-restore --nologo " +
+            $"/p:SourceRevisionId={revision} /p:IncludeSourceRevisionInInformationalVersion=true " +
+            "/p:ContinuousIntegrationBuild=true /p:DebugType=None /p:DebugSymbols=false");
+        return new DotNetPublishPlan
+        {
+            UseControlledSourceProvenance = true,
+            SourceRevision = revision,
+            ProjectRoot = root,
+            Configuration = "Release",
+            NoBuildInPublish = true,
+            Targets =
+            [
+                new DotNetPublishTargetPlan
+                {
+                    Name = "App",
+                    ProjectPath = projectPath,
+                    Combinations =
+                    [
+                        new DotNetPublishTargetCombination
+                        {
+                            Framework = "net8.0",
+                            Style = DotNetPublishStyle.FrameworkDependent
+                        }
+                    ]
+                }
+            ]
+        };
+    }
+
     [Theory]
     [InlineData("obj/Release/net8.0/App.dll")]
     [InlineData("bin/Release/net8.0/App.deps.json")]
@@ -33,31 +67,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(Path.Combine(root, ".gitignore"), "bin/\nobj/\n");
             RunDotNet(root, $"restore \"{projectPath}\" --use-lock-file --nologo");
             RunGit(root, "add .");
-            RunGit(root, "commit -m \"approved source\"");
-            RunDotNet(root, $"build \"{projectPath}\" -c Release --no-restore --nologo");
-            var plan = new DotNetPublishPlan
-            {
-                UseControlledSourceProvenance = true,
-                ProjectRoot = root,
-                Configuration = "Release",
-                NoBuildInPublish = true,
-                Targets =
-                [
-                    new DotNetPublishTargetPlan
-                    {
-                        Name = "App",
-                        ProjectPath = projectPath,
-                        Combinations =
-                        [
-                            new DotNetPublishTargetCombination
-                            {
-                                Framework = "net8.0",
-                                Style = DotNetPublishStyle.FrameworkDependent
-                            }
-                        ]
-                    }
-                ]
-            };
+            DotNetPublishPlan plan = BuildControlledNoBuildFixture(root, projectPath);
 
             PublishSourceProvenance.SourceProvenance clean =
                 PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);

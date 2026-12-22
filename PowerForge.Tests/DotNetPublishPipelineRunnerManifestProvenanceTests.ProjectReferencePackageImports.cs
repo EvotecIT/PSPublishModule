@@ -71,6 +71,15 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </configuration>
                 """);
 
+            // Each variant generates different bytes for the same package identity.
+            // NUGET_PACKAGES can override the folder in NuGet.Config on a build agent.
+            File.WriteAllText(Path.Combine(root, "Directory.Build.props"), """
+                <Project>
+                  <PropertyGroup>
+                    <RestorePackagesPath>$(MSBuildThisFileDirectory).nuget/packages</RestorePackagesPath>
+                  </PropertyGroup>
+                </Project>
+                """);
             string appProject = Path.Combine(appDirectory, "App.csproj");
             string bridgeProject = Path.Combine(bridgeDirectory, "Bridge.csproj");
             string sharedProject = Path.Combine(sharedDirectory, "Shared.csproj");
@@ -130,6 +139,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 "/p:ContinuousIntegrationBuild=true /p:DebugType=None /p:DebugSymbols=false");
             var plan = new DotNetPublishPlan
             {
+                UseControlledSourceProvenance = true,
                 ProjectRoot = root,
                 Configuration = "Release",
                 SourceRevision = revision,

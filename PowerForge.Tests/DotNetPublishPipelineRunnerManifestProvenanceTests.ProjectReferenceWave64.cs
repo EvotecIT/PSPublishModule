@@ -33,31 +33,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(Path.Combine(root, ".gitignore"), "bin/\nobj/\npublish-target-ran.txt\n");
             RunDotNet(root, $"restore \"{projectPath}\" --use-lock-file --nologo");
             RunGit(root, "add .");
-            RunGit(root, "commit -m \"approved source\"");
-            RunDotNet(root, $"build \"{projectPath}\" -c Release --no-restore --nologo");
-            var plan = new DotNetPublishPlan
-            {
-                UseControlledSourceProvenance = true,
-                ProjectRoot = root,
-                Configuration = "Release",
-                NoBuildInPublish = true,
-                Targets =
-                [
-                    new DotNetPublishTargetPlan
-                    {
-                        Name = "App",
-                        ProjectPath = projectPath,
-                        Combinations =
-                        [
-                            new DotNetPublishTargetCombination
-                            {
-                                Framework = "net8.0",
-                                Style = DotNetPublishStyle.FrameworkDependent
-                            }
-                        ]
-                    }
-                ]
-            };
+            DotNetPublishPlan plan = BuildControlledNoBuildFixture(root, projectPath);
 
             PublishSourceProvenance.SourceProvenance provenance =
                 PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
