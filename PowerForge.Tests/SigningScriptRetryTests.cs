@@ -249,16 +249,29 @@ public sealed class SigningScriptRetryTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(3)]
-    public void ModuleSigning_ReusesOnlyIdenticalUnsignedBinaryTargets(int workers)
+    [InlineData(1, "none", 2)]
+    [InlineData(3, "none", 2)]
+    [InlineData(1, "package", 1)]
+    [InlineData(3, "package", 1)]
+    [InlineData(1, "different-policy", 2)]
+    [InlineData(1, "deleted", 2)]
+    [InlineData(1, "rebuilt", 2)]
+    [InlineData(1, "wrong-signer", 1)]
+    [InlineData(1, "missing-timestamp", 1)]
+    public void ModuleSigning_ReusesOnlyIdenticalUnsignedBinaryTargets(int workers, string source, int calls)
     {
         if (!OperatingSystem.IsWindows()) return;
-        var evidence = RunSigningProviderFailureHarness(false, false, signingSucceeds: true, binaries: true, workers: workers);
+        var evidence = RunSigningProviderFailureHarness(false, false, signingSucceeds: true, binaries: true, workers: workers, source: source);
+        Assert.Equal(calls, evidence.SigningCallCount);
+        if (source is "wrong-signer" or "missing-timestamp")
+        {
+            Assert.True(evidence.Summary.Failed > 0);
+            Assert.Contains(evidence.Summary.FailedFiles, failure => failure.Contains("Cannot reuse binary"));
+            return;
+        }
         Assert.Empty(evidence.Summary.FailedFiles);
         Assert.Equal(0, evidence.Summary.Failed);
         Assert.Equal(12, evidence.Summary.SignedNew);
-        Assert.Equal(2, evidence.SigningCallCount);
     }
 
     private static (
@@ -275,7 +288,7 @@ public sealed class SigningScriptRetryTests
             bool currentUserHasEkuRestriction = true,
             bool signingSucceeds = false,
             FileAttributes? signingTargetAttributes = null,
-            int resultFailuresBeforeSuccess = 0, bool binaries = false, int workers = 1)
+            int resultFailuresBeforeSuccess = 0, bool binaries = false, int workers = 1, string source = "none")
     {
         var rootPath = Directory.CreateDirectory(Path.Combine(
             Path.GetTempPath(),
@@ -300,6 +313,27 @@ public sealed class SigningScriptRetryTests
             File.WriteAllLines(packageFileListPath, packageFilePaths);
 
             var script = EmbeddedScripts.Load("Scripts/Signing/Sign-Module.ps1");
+            string inventory = "", digest = "";
+            if (source != "none")
+            {
+                var cache = new SignedFileCache();
+                var package = Path.Combine(rootPath, "package.dll");
+                File.WriteAllText(package, "# test");
+                const string certificate = "0123456789ABCDEF";
+                string policy = AuthenticodeSigningService.WindowsPolicy(certificate, "SHA256", "All",
+                    "http://timestamp.digicert.com", SigningRecoverySettings.Timestamp(null), true);
+                cache.Sign(package, policy, path => { File.AppendAllText(path, "-signed"); return path; }, path => path, out _);
+                var bytes = ModuleSigningReceipts.PackageInventory([cache], certificate,
+                    new SigningOptionsConfiguration { OverwriteSigned = source != "different-policy" });
+                if (bytes != null)
+                {
+                    inventory = Path.Combine(rootPath, "inventory.json");
+                    File.WriteAllBytes(inventory, bytes);
+                    digest = SignedFileCache.Digest(inventory);
+                    if (source == "deleted") File.Delete(package);
+                    if (source == "rebuilt") File.WriteAllText(package, "different-signed");
+                }
+            }
             var includeB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(binaries ? "*.dll" : "*.ps1"));
             var precheckFailurePath = includePrecheckFailure ? packageFilePaths[0] : string.Empty;
             var harness = $$"""
@@ -345,7 +379,9 @@ public sealed class SigningScriptRetryTests
                   [CmdletBinding()]
                   param([Alias('LiteralPath')][string]$FilePath)
                   if ([IO.File]::ReadAllText($FilePath).EndsWith('-signed')) {
-                    return [pscustomobject]@{ Status = 'Valid'; SignerCertificate = [pscustomobject]@{Thumbprint='0123456789ABCDEF'}; TimeStamperCertificate = 'tsa' }
+                    $identity = if ('{{source}}' -eq 'wrong-signer') { 'OTHER' } else { '0123456789ABCDEF' }
+                    $timestamp = if ('{{source}}' -ne 'missing-timestamp') { 'tsa' }
+                    return [pscustomobject]@{ Status = 'Valid'; SignerCertificate = [pscustomobject]@{Thumbprint=$identity}; TimeStamperCertificate = $timestamp }
                   }
                   $status = if ($FilePath -eq $precheckFailurePath) { 'HashMismatch' } else { 'NotSigned' }
                   [pscustomobject]@{ Status = $status; SignerCertificate = $null }
@@ -406,6 +442,8 @@ public sealed class SigningScriptRetryTests
                   -PfxPath '' `
                   -PfxBase64 '' `
                   -PfxPassword '' `
+                  -VerifiedInventory '{{inventory.Replace("'", "''")}}' `
+                  -InventoryDigest '{{digest}}' `
                   -Parallelism '{{workers}}' `
                   -OverwriteSigned '{{(binaries ? "1" : "0")}}'
                 """;
@@ -419,7 +457,8 @@ public sealed class SigningScriptRetryTests
                 try
                 {
                     Assert.True(duplicate.IsReadOnly);
-                    Assert.Equal("# test-signed", File.ReadAllText(duplicate.FullName));
+                    Assert.Equal(source is "wrong-signer" or "missing-timestamp" ? "# test" : "# test-signed",
+                        File.ReadAllText(duplicate.FullName));
                 }
                 finally { duplicate.IsReadOnly = false; }
             }

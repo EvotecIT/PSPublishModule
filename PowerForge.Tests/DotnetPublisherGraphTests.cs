@@ -13,6 +13,41 @@ public sealed class DotnetPublisherGraphTests : IDisposable
     }
 
     [Fact]
+    public void IsolatedGeneratedSourcesUseTheSameDebugPathsAsThePackage()
+    {
+        string project = Write("Sources/Library/Library.csproj", "<Project />");
+        string obj = Path.Combine(_root, "isolated", "obj");
+        string assets = Path.Combine(obj, "Library", "project.assets.json");
+        char sep = Path.DirectorySeparatorChar;
+        string map = $"{obj}{sep}=/_/obj/,{_root}{sep}=/_/";
+        string? Read(string value, string file, string configuration = "Release") =>
+            DotnetPublisher.GeneratedSourceMap(project, "net10.0", configuration, Path.Combine(_root, "isolated"),
+                new DotnetPublisher.ProjectBuildContext(value, [], [], file, ""));
+        Assert.Equal(Path.Combine(obj, "Library", "release_net10.0") + sep + "=/_/Sources/Library/obj/Release/net10.0/",
+            Read(map, assets));
+        Assert.Null(Read(map, assets, "Debug"));
+        Assert.Null(Read(map, Path.Combine(_root, "custom.json")));
+        Assert.Null(Read("custom=target," + map, assets));
+        Assert.Null(Read(map.Replace("/_/obj/", "/custom/"), assets));
+        Assert.Null(Read(map.Replace(_root + sep + "=", _root + "-sibling" + sep + "="), assets));
+    }
+
+    [Fact]
+    public void LongMapsUseOneQuotedResponseArgumentAndCleanup()
+    {
+        string map = "-p:PathMap=" + string.Join("%2C", Enumerable.Range(1, 2000).Select(i => $"some path/{i}=/_/{i}"));
+        string path;
+        using (var arguments = new DotnetPublisher.PublishArguments(["publish", map, "--output", "out"]))
+        {
+            path = arguments.Values[1].Substring(1);
+            Assert.Equal(["publish", "@" + path, "--output", "out"], arguments.Values);
+            Assert.Equal("\"" + map + "\"", Assert.Single(File.ReadAllLines(path)));
+        }
+        Assert.False(File.Exists(path));
+        Assert.Throws<InvalidOperationException>(() => new DotnetPublisher.PublishArguments([map + "\"\n-p:Other=true"]));
+    }
+
+    [Fact]
     public void SharedSdkEvaluatesConditionalReferencesAndPreservesRootMetadata()
     {
         var root = Write("Root.csproj", """

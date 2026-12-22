@@ -2585,6 +2585,48 @@ public sealed partial class ModulePipelineHostedOperationsTests
         Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), timeout);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PackageInventoryIsBoundToChildArgumentsAndRemovedEvenOnFailure(bool fail)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var cache = new SignedFileCache();
+            string assembly = Path.Combine(root.FullName, "assembly.dll");
+            File.WriteAllText(assembly, "payload");
+            const string certificate = "0123456789ABCDEF";
+            string policy = AuthenticodeSigningService.WindowsPolicy(certificate, "SHA256", "All",
+                "http://timestamp.digicert.com", SigningRecoverySettings.Timestamp(null), false);
+            cache.Sign(assembly, policy, p => { File.AppendAllText(p, "-signed"); return p; }, p => p, out _);
+            string? path = null;
+            var runner = new RecordingPowerShellRunner(request =>
+            {
+                Assert.Equal(string.Empty, request.Arguments[15]);
+                path = request.Arguments[16];
+                Assert.Equal(SignedFileCache.Digest(path), request.Arguments[17]);
+                if (fail) throw new IOException("Child failed");
+                return new PowerShellRunResult(0, EncodeSigningSummary(new ModuleSigningResult()), "", "powershell.exe");
+            });
+            var operations = new PowerShellModulePipelineHostedOperations(runner, new NullLogger(), isWindows: true);
+            void Sign() => operations.SignModuleOutput("Example", root.FullName, [assembly], ["*.dll"], [],
+                new SigningOptionsConfiguration { CertificateThumbprint = certificate });
+            using (var first = operations.BeginSigning())
+            {
+                first.PackageSignatures = () => [cache];
+                if (fail) Assert.Throws<IOException>(Sign);
+                else Sign();
+            }
+            Assert.Null(operations.CurrentSigning);
+            using (var second = operations.BeginSigning())
+                Assert.Empty(second.PackageSignatures!());
+            Assert.NotNull(path);
+            Assert.False(File.Exists(path));
+        }
+        finally { root.Delete(true); }
+    }
+
     [Fact]
     public void SignModuleOutput_UsesWindowsPowerShellForWindowsStoreCertificate()
     {

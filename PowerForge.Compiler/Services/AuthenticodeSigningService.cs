@@ -16,8 +16,14 @@ namespace PowerForge;
 /// </summary>
 public sealed class AuthenticodeSigningService
 {
+    internal static string WindowsPolicy(string thumbprint, string? algorithm, string? chain, string? server,
+        string? fallback, bool overwrite) =>
+        string.Join("|", new[] { thumbprint, algorithm, chain, server, fallback, overwrite.ToString() }
+            .Select(value => $"{value?.Length}:{value}"));
+
     private readonly ILogger _logger;
     private readonly SignedFileCache _signedFiles;
+    internal SignedFileCache SignedFiles => _signedFiles;
     private readonly string? _timestampFallbackUrl;
 
     /// <summary>
@@ -265,10 +271,8 @@ public sealed class AuthenticodeSigningService
             return Array.Empty<PSObject>();
 
         var fallback = SigningRecoverySettings.Timestamp(_timestampFallbackUrl);
-        var policy = string.Join("|", new[] { request.Certificate.Thumbprint, request.HashAlgorithm,
-            request.WindowsIncludeChain, request.TimeStampServer, fallback,
-            request.OverwriteSigned.ToString() }
-            .Select(value => $"{value?.Length}:{value}"));
+        var policy = WindowsPolicy(request.Certificate.Thumbprint, request.HashAlgorithm,
+            request.WindowsIncludeChain, request.TimeStampServer, fallback, request.OverwriteSigned);
         int reused = 0, timestampOnlyCount = 0;
         long providerTicks = 0, validationTicks = 0, repairTicks = 0;
         var signedFiles = SignScheduled(filesToSign, request, new[] { "Set-AuthenticodeSignature", "Get-AuthenticodeSignature" }, (createPowerShell, target) =>

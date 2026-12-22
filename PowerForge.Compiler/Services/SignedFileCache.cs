@@ -17,8 +17,19 @@ internal sealed class SignedFileCache
             checkpoint = new SigningCheckpoint(checkpointDirectory!);
     }
 
-    private readonly Dictionary<string, (string Path, string Hash)> entries = new(StringComparer.Ordinal);
+    // Staging cleanup often removes the most recent copy. Retain a small set
+    // of independently verified paths, never a global cache or key material.
+    private readonly Dictionary<string, (string Path, string Hash)[]> entries = new(StringComparer.Ordinal);
     private readonly object[] gates = Enumerable.Range(0, 32).Select(_ => new object()).ToArray();
+
+    internal IEnumerable<(string Key, string Path, string Hash)> Snapshot(string policy)
+    {
+        var prefix = policy + "|";
+        lock (entries)
+            return entries.Where(pair => pair.Key.StartsWith(prefix, StringComparison.Ordinal))
+                .SelectMany(pair => pair.Value.Select(item =>
+                    (pair.Key.Substring(prefix.Length).Replace("|", ""), item.Path, item.Hash))).ToArray();
+    }
 
     internal T Sign<T>(string file, string policy, Func<string, T> sign, Func<string, T> verify, out bool reused, bool overwrite = false)
     {
@@ -33,12 +44,10 @@ internal sealed class SignedFileCache
         string key = policy + "|" + extension + "|" + input;
         lock (gates[(key.GetHashCode() & int.MaxValue) % gates.Length])
         {
-            (string Path, string Hash) entry;
+            (string Path, string Hash)[]? previous;
             lock (entries)
-                entries.TryGetValue(key, out entry);
-            if (checkpoint != null && (entry.Path == null || !File.Exists(entry.Path) || Digest(entry.Path) != entry.Hash))
-                entry = checkpoint.Read(key) ?? default;
-
+                entries.TryGetValue(key, out previous);
+            var candidates = previous ?? Array.Empty<(string Path, string Hash)>();
             // Work beside the target so replacement stays on the same volume, including long paths.
             string temporary = Path.Combine(Path.GetDirectoryName(file)!, Guid.NewGuid().ToString("N") + extension);
             if (temporary.Length >= 260 && Path.DirectorySeparatorChar == '\\')
@@ -46,19 +55,34 @@ internal sealed class SignedFileCache
             bool created = false;
             try
             {
-                if (entry.Path != null && File.Exists(entry.Path))
+                bool CopyVerified((string Path, string Hash) candidate)
                 {
                     try
                     {
-                        File.Copy(entry.Path, temporary);
-                        created = true;
-                        new FileInfo(temporary).IsReadOnly = false;
+                        if ((File.GetAttributes(candidate.Path) & FileAttributes.ReparsePoint) != 0)
+                            return false;
+                        File.Copy(candidate.Path, temporary);
                     }
-                    catch (FileNotFoundException) when (!File.Exists(entry.Path)) { }
-                    reused = created && Digest(temporary) == entry.Hash;
+                    catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                    {
+                        return false;
+                    }
+                    created = true;
+                    new FileInfo(temporary).IsReadOnly = false;
+                    if (Digest(temporary) == candidate.Hash) return true;
+                    File.Delete(temporary);
+                    created = false;
+                    return false;
                 }
-                if (checkpoint != null && entry.Path != null && !reused)
-                    throw new InvalidDataException("The signing checkpoint payload changed: " + entry.Path);
+
+                var entry = candidates.FirstOrDefault(CopyVerified);
+                if (entry.Path == null && checkpoint?.Read(key) is { } persisted)
+                {
+                    if (!CopyVerified(persisted))
+                        throw new InvalidDataException("The signing checkpoint payload changed: " + persisted.Path);
+                    entry = persisted;
+                }
+                reused = entry.Path != null;
                 if (!reused)
                 {
                     File.Copy(file, temporary, created);
@@ -91,8 +115,11 @@ internal sealed class SignedFileCache
                 if (Digest(file) != signed)
                     throw new IOException($"Signed output changed during verification: '{file}'.");
                 if (!reused) checkpoint?.Save(key, file, signed);
+                var retained = new[] { (Path: file, Hash: signed) }
+                    .Concat(candidates.Where(item => !string.Equals(item.Path, file, StringComparison.Ordinal)))
+                    .Take(4).ToArray();
                 lock (entries)
-                    entries[key] = (file, signed);
+                    entries[key] = retained;
                 return result;
             }
             finally

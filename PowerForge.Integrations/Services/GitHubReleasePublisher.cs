@@ -63,7 +63,8 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
         var releaseNotes = request.ReleaseNotes;
         var commitish = request.Commitish;
         var generateReleaseNotes = request.GenerateReleaseNotes;
-        var isDraft = request.IsDraft;
+        var overlap = request.CompleteRegistryVerification != null;
+        var isDraft = request.IsDraft || overlap;
         var isPreRelease = request.IsPreRelease;
         var reuseExistingReleaseOnConflict = request.ReuseExistingReleaseOnConflict;
         var requireExpectedExistingRelease = request.RequireExpectedExistingRelease;
@@ -102,9 +103,16 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                 GitHubReleaseAssetProgressState.Planned);
         }
 
+        if (overlap)
+        {
+            ValidateDraftRequest(request, assets);
+            EnsureNoMatchingRelease(owner, repo, token, apiBaseUrl, tagName, cancellationToken);
+        }
         if (isDraft && !string.IsNullOrWhiteSpace(expectedTagCommitSha))
         {
             var existingTagCommit = TryGetTagCommitSha(owner, repo, token!, apiBaseUrl, tagName!, cancellationToken);
+            if (overlap && existingTagCommit != null)
+                throw new InvalidOperationException("The GitHub tag already exists. Refusing to stage a second release.");
             if (existingTagCommit is not null &&
                 !string.Equals(existingTagCommit, expectedTagCommitSha, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException(
@@ -154,7 +162,11 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
             ReusedExistingRelease = release.ReusedExistingRelease
         };
 
-        if (assets.Length > 0)
+        if (overlap)
+        {
+            PublishVerifiedDraft(request, release, assets, apiBaseUrl, result, cancellationToken);
+        }
+        else if (assets.Length > 0)
         {
             var uploadUrl = RemoveUploadUrlTemplate(release.UploadUrl);
             var assetUploadWatch = Stopwatch.StartNew();
@@ -315,7 +327,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
             parsed.Prerelease,
             parsed.PublishedAt,
             parsed.TargetCommitish,
-            parsed.TagName);
+            parsed.TagName, parsed.Name);
     }
 
     private static bool HasPreparedReleaseNotes(string? body, string? prepared, bool includesGeneratedNotes)
@@ -365,7 +377,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
             parsed.Prerelease,
             parsed.PublishedAt,
             parsed.TargetCommitish,
-            parsed.TagName);
+            parsed.TagName, parsed.Name);
     }
 
     private GitHubReleaseApiResponse GetReleaseById(
@@ -388,7 +400,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
             throw new InvalidOperationException($"GitHub get-release-by-id succeeded for release {releaseId} but upload_url was empty.");
         return new GitHubReleaseApiResponse(parsed.Id, parsed.HtmlUrl ?? string.Empty, parsed.UploadUrl!,
             reusedExistingRelease: true, parsed.Body, parsed.Draft, parsed.Prerelease,
-            parsed.PublishedAt, parsed.TargetCommitish, parsed.TagName);
+            parsed.PublishedAt, parsed.TargetCommitish, parsed.TagName, parsed.Name);
     }
 
     private IReadOnlyList<string> UploadAssets(
@@ -409,11 +421,12 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
         List<string> replacedExistingAssets,
         List<string> uploadedAssets,
         IGitHubReleaseProgressReporter? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Dictionary<string, long>? priorAssets = null, Action? checkDraft = null)
     {
         var skippedAssets = new List<string>();
         var authorizedAssetNames = CreateAuthorizedAssetNameSet(assets);
-        var verifiedAssetIds = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var verifiedAssetIds = priorAssets ?? new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         var replaceableAssets = replaceExistingAssets
             ? CreateReplaceableAssetMap(ListReleaseAssetsWithRetry(
                 "GitHub replacement asset inventory",
@@ -428,13 +441,15 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
             ValidateExistingAssetNamesAuthorized(replaceableAssets.Keys, authorizedAssetNames);
 
         // Replacement and reconciliation mutate existing remote state and remain ordered.
-        int workers = replaceExistingAssets || reusedExistingRelease || assets.Length < 4 ? 1 : 3;
+        int workers = replaceExistingAssets || reusedExistingRelease || assets.Length < 4 ? 1 : 4;
+        // Keep result and progress indexes in caller order, including recovery.
+        var order = AssetUploadOrder(assets, workers);
         if (workers > 1 && progress != null) progress = new SerializedProgress(progress);
         var completed = new string?[assets.Length];
         int admissionClosed = 0;
         try
         {
-            ReleaseBatch.Run(assets.Length, workers, cancellationToken, UploadOne);
+            ReleaseBatch.Run(assets.Length, workers, cancellationToken, (slot, admission) => UploadOne(order[slot], admission));
         }
         finally
         {
@@ -580,15 +595,12 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                     expectedTagCommitSha,
                     requirePublishedStableRelease,
                     cancellationToken),
-                () => ReconcileReleaseAssetAfterUploadFailure(
-                    owner,
-                    repo,
-                    token,
-                    apiBaseUrl,
-                    releaseId,
-                    fileName,
-                    cancellationToken),
-                cancellationToken);
+                () =>
+                {
+                    checkDraft?.Invoke();
+                    return ReconcileReleaseAssetAfterUploadFailure(owner, repo, token, apiBaseUrl, releaseId, fileName, cancellationToken);
+                },
+                cancellationToken, checkDraft);
             var respText = resp.Content.ReadAsStringAsync().ConfigureAwait(false).GetAwaiter().GetResult();
 
             using (resp)
@@ -695,6 +707,13 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
         }
 
         return skippedAssets;
+    }
+
+    internal static int[] AssetUploadOrder(string[] paths, int workers)
+    {
+        var indices = Enumerable.Range(0, paths.Length);
+        return workers <= 1 ? indices.ToArray() :
+            indices.OrderByDescending(index => new FileInfo(paths[index]).Length).ToArray();
     }
 
     private sealed class SerializedProgress(IGitHubReleaseProgressReporter reporter) : IGitHubReleaseProgressReporter
@@ -818,6 +837,9 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
     [DataContract]
     private sealed class CreateReleaseResponse
     {
+        [DataMember(Name = "name")]
+        public string? Name { get; set; }
+
         [DataMember(Name = "tag_name")]
         public string? TagName { get; set; }
 
@@ -857,6 +879,9 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
 
         [DataMember(Name = "state")]
         public string? State { get; set; }
+
+        [DataMember(Name = "digest")]
+        public string? Digest { get; set; }
     }
 
     [DataContract]
@@ -897,8 +922,10 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
             bool isPreRelease = false,
             string? publishedAt = null,
             string? targetCommitish = null,
-            string? tagName = null)
+            string? tagName = null,
+            string? name = null)
         {
+            Name = name;
             Id = id;
             HtmlUrl = htmlUrl;
             UploadUrl = uploadUrl;
@@ -911,6 +938,7 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
             TagName = tagName;
         }
 
+        public string? Name { get; }
         public long Id { get; }
         public string HtmlUrl { get; }
         public string UploadUrl { get; }

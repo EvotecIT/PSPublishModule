@@ -80,4 +80,9 @@ public sealed class GitHubReleasePublishRequest
 
     /// <summary>Optional structured reporter for release asset upload progress.</summary>
     public IGitHubReleaseProgressReporter? Progress { get; set; }
+
+    // Only the guarded coordinator can supply the registry and source barriers.
+    internal string[] IndependentDraftAssets { get; set; } = Array.Empty<string>();
+    internal Action<CancellationToken>? CompleteRegistryVerification { get; set; }
+    internal Func<IReadOnlyDictionary<string, string>>? RevalidateBeforePromotion { get; set; }
 }

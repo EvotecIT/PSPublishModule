@@ -176,7 +176,7 @@ public sealed partial class GitHubReleasePublisher {
         Action<long, long>? reportProgress,
         Action validateReleaseBeforeRetry,
         Func<AssetUploadReconciliationState> reconcileUpload,
-        CancellationToken cancellationToken) {
+        CancellationToken cancellationToken, Action? checkDraft = null) {
         if (validateReleaseBeforeRetry is null) throw new ArgumentNullException(nameof(validateReleaseBeforeRetry));
         if (reconcileUpload is null) throw new ArgumentNullException(nameof(reconcileUpload));
         var sawTransientFailure = false;
@@ -184,6 +184,7 @@ public sealed partial class GitHubReleasePublisher {
             cancellationToken.ThrowIfCancellationRequested();
             if (attempt > 1)
                 validateReleaseBeforeRetry();
+            checkDraft?.Invoke();
             HttpResponseMessage response;
             try {
                 response = UploadAssetOnce(

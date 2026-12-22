@@ -85,9 +85,30 @@ commit. The public publish run builds and signs the release once, verifies the
 staged module and NuGet DLLs, then publishes the validated payload.
 `Prepare` is available for a standalone signed preview.
 
-Published NuGet payload read-back allows thirty minutes per package for registry
-indexing. Progress includes elapsed time and the last HTTP status. Cancellation
-and an exhausted indexing budget retain the release failure state.
+Published NuGet payload read-back allows 45 minutes per package for indexing.
+Retries wait 5, 10, 20 and then 30 seconds, honoring longer server delays.
+A cancelled or expired read stops the release. Keep the staged files for recovery.
+
+Fresh GitHub releases with at least four assets upload up to four files at a time,
+starting with the largest. Existing releases and replacements stay sequential.
+A guarded stable release pinned to an exact commit can stage independent tool
+archives in a new draft while registry verification runs. Package files, module
+archives and release metadata wait for verified registry bytes. Before publication,
+PowerForge checks the source, local hashes, draft identity, tag and complete remote
+inventory including asset IDs and SHA-256 digests. If interrupted, inspect the
+reported draft before retrying. PowerForge never automatically adopts that draft.
+
+On Windows, identical unsigned DLLs and executables can reuse a timestamped
+signature across package and module builds when the signing policy matches.
+For a Release build that already maps the repository to `/_/` and isolated
+intermediates to `/_/obj/`, the module publisher maps generated source paths to
+the SDK package layout. This keeps embedded debug information consistent without
+sharing build directories. Different bytes always require separate signatures.
+
+The module still selects its own targets. The package signer checks the protected
+receipt and verifies the signature on the copy and the installed destination.
+Automatic receipts expire with the temporary release directory. An explicitly
+configured checkpoint remains available across runs.
 
 ### Measure NuGet uploads
 

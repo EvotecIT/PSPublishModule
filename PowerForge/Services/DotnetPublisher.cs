@@ -222,7 +222,7 @@ public sealed partial class DotnetPublisher
     }
 
     internal Dictionary<string, string> ReadFrameworkMaps(string projectPath, IEnumerable<string> frameworks,
-        Func<string, string?, ProjectBuildContext> read)
+        Func<string, string?, ProjectBuildContext> read, string? configuration = null, string? artifacts = null)
     {
         // One configuration and isolated artifacts root. Finish the snapshot before restore can change imports.
         var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -239,7 +239,7 @@ public sealed partial class DotnetPublisher
             }
             return cache[key] = read(path, framework);
         }
-        var result = frameworks.ToDictionary(tfm => tfm, tfm => ReadProjectGraphPathMap(projectPath, tfm, Evaluate),
+        var result = frameworks.ToDictionary(tfm => tfm, tfm => ReadProjectGraphPathMap(projectPath, tfm, Evaluate, configuration, artifacts),
             StringComparer.OrdinalIgnoreCase);
         _logger.Info($"MSBuild project graph: {cache.Count} evaluations, {hits} reused in {watch.Elapsed.TotalSeconds:F1}s.");
         return result;
@@ -252,14 +252,15 @@ public sealed partial class DotnetPublisher
         string configuration, string artifacts)
     {
         using var session = new EvaluationSession(this, projectPath, configuration, artifacts);
-        return ReadFrameworkMaps(projectPath, frameworks, session.Read);
+        return ReadFrameworkMaps(projectPath, frameworks, session.Read, configuration, artifacts);
     }
 
-    private string ReadProjectGraphPathMap(string projectPath, string tfm, Func<string, string?, ProjectBuildContext> read)
+    private string ReadProjectGraphPathMap(string projectPath, string tfm, Func<string, string?, ProjectBuildContext> read, string? configuration, string? artifacts)
     {
         var projectQueue = new Queue<ProjectEvaluationRequest>();
         var visitedEvaluations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var pathMaps = new List<string>();
+        var generated = new List<string>();
         var seenPathMaps = new HashSet<string>(StringComparer.Ordinal);
         projectQueue.Enqueue(new ProjectEvaluationRequest(Path.GetFullPath(projectPath), tfm));
 
@@ -277,6 +278,9 @@ public sealed partial class DotnetPublisher
                 _projectAssetsFiles[tfm] = evaluation.ProjectAssetsFile;
                 _customAfterMicrosoftCommonTargets[tfm] = evaluation.CustomAfterMicrosoftCommonTargets;
             }
+            if (configuration != null && artifacts != null && request.TargetFramework == tfm &&
+                GeneratedSourceMap(request.ProjectPath, tfm, configuration, artifacts, evaluation) is { } mapping)
+                generated.Add(mapping);
             var pathMap = evaluation.PathMap.Trim().TrimEnd(',');
             if (!string.IsNullOrWhiteSpace(pathMap) && seenPathMaps.Add(pathMap))
                 pathMaps.Add(pathMap);
@@ -299,6 +303,8 @@ public sealed partial class DotnetPublisher
             }
         }
 
+        // Never take precedence over a custom mapping from a different reference.
+        if (pathMaps.Count == 1 && generated.Count > 0) pathMaps.InsertRange(0, generated);
         return string.Join(",", pathMaps);
     }
 
@@ -468,11 +474,12 @@ public sealed partial class DotnetPublisher
         };
         ProcessStartInfoEncoding.TryApplyUtf8(psi);
         DotNetProcessLifetime.DisableBuildServerReuse(psi);
+        using var publish = new PublishArguments(args);
 
 #if NET472
-        psi.Arguments = BuildWindowsArgumentString(args);
+        psi.Arguments = BuildWindowsArgumentString(publish.Values);
 #else
-        foreach (var arg in args)
+        foreach (var arg in publish.Values)
             psi.ArgumentList.Add(arg);
 #endif
 

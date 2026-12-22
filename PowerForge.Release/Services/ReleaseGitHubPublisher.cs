@@ -30,6 +30,34 @@ internal sealed partial class ReleaseGitHubPublisher
         _validateRecoveredGitHubAssets = validateRecoveredGitHubAssets;
     }
 
+    internal static string[] IndependentDraftAssets(PowerForgeReleaseGitHubOptions options,
+        PowerForgeReleaseResult result, PowerForgeReleaseRequest request)
+    {
+        if (!options.RecoverPublishedRegistryAssetsBeforeGitHubRelease || !options.RequirePublishedNuGetAssets ||
+            !options.RequirePublishedModuleAssets || options.IsDraft || options.IsPreRelease ||
+            options.ReuseExistingRelease || options.ReplaceExistingAssets || options.ExpectedExistingReleaseId.HasValue ||
+            options.RequireExpectedExistingRelease || options.RequirePublishedStableRelease ||
+            !IsExactGitCommitSha(options.Commitish) ||
+            !string.Equals(request.ExpectedSourceRevision, options.Commitish, StringComparison.OrdinalIgnoreCase) ||
+            result.ReleaseValidationIntegrity is null)
+            return [];
+
+        var files = new HashSet<string>(result.ReleaseAssets, StringComparer.Ordinal);
+        return result.ReleaseAssetEntries.Where(e =>
+                e.Category is PowerForgeReleaseAssetCategory.Portable or PowerForgeReleaseAssetCategory.Tool &&
+                e.StagedPath != null && files.Contains(e.StagedPath) &&
+                e.IsFinalPackageOutput && string.IsNullOrEmpty(e.PackageId) &&
+                e.Source is ReleaseToolPlanner.NativePowerForgeArchiveSource or "DotNetPublish" or "LegacyTools" &&
+                result.ReleaseValidationIntegrity.Hashes.TryGetValue(e.StagedPath, out var digest) &&
+                digest.Length == 64 && digest.All(Uri.IsHexDigit) &&
+                string.Equals(e.StagedSha256, digest, StringComparison.OrdinalIgnoreCase) &&
+                !e.StagedPath.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase) &&
+                !e.StagedPath.EndsWith(".snupkg", StringComparison.OrdinalIgnoreCase) &&
+                !result.ReleaseAssets.Any(p => p.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(Path.GetFileNameWithoutExtension(p) + ".zip", Path.GetFileName(e.StagedPath), StringComparison.OrdinalIgnoreCase)))
+            .Select(e => e.StagedPath!).Distinct(StringComparer.Ordinal).ToArray();
+    }
+
     internal PowerForgeUnifiedGitHubReleaseResult PublishUnifiedGitHubRelease(
         PowerForgeReleaseSpec spec,
         string configDirectory,
@@ -64,47 +92,59 @@ internal sealed partial class ReleaseGitHubPublisher
         if (resolved.Error is not null)
             return resolved.Error;
 
-        var recoveryError = RestorePublishedNuGetAssetsForGitHubRecovery(
-            spec,
-            gitHub,
-            result,
-            resolved.Owner ?? string.Empty,
-            resolved.Repository ?? string.Empty,
-            version!,
-            cancellationToken,
-            out var recoveredPublishedNuGetAssets,
-            out var recoveredPublishedPackageReleaseZips);
-        if (recoveryError is not null)
-            return recoveryError;
-
-        recoveryError = RestorePublishedModuleAssetsForGitHubRecovery(
-            gitHub,
-            result,
-            resolved.Owner ?? string.Empty,
-            resolved.Repository ?? string.Empty,
-            version!,
-            cancellationToken,
-            out var recoveredPublishedModuleAssets);
-        if (recoveryError is not null)
-            return recoveryError;
-        if (recoveredPublishedNuGetAssets.Length > 0 ||
-            recoveredPublishedPackageReleaseZips.Length > 0 ||
-            recoveredPublishedModuleAssets.Length > 0)
+        string[] recoveredPublishedNuGetAssets = [], recoveredPublishedPackageReleaseZips = [], recoveredPublishedModuleAssets = [];
+        PowerForgeUnifiedGitHubReleaseResult? Recover(CancellationToken verificationToken)
         {
-            try
+            var recoveryError = RestorePublishedNuGetAssetsForGitHubRecovery(
+                spec,
+                gitHub,
+                result,
+                resolved.Owner ?? string.Empty,
+                resolved.Repository ?? string.Empty,
+                version!,
+                verificationToken,
+                out recoveredPublishedNuGetAssets,
+                out recoveredPublishedPackageReleaseZips);
+            if (recoveryError is not null)
+                return recoveryError;
+
+            recoveryError = RestorePublishedModuleAssetsForGitHubRecovery(
+                gitHub,
+                result,
+                resolved.Owner ?? string.Empty,
+                resolved.Repository ?? string.Empty,
+                version!,
+                verificationToken,
+                out recoveredPublishedModuleAssets);
+            if (recoveryError is not null)
+                return recoveryError;
+            if (recoveredPublishedNuGetAssets.Length > 0 ||
+                recoveredPublishedPackageReleaseZips.Length > 0 ||
+                recoveredPublishedModuleAssets.Length > 0)
             {
-                var restoredPaths = recoveredPublishedNuGetAssets.Concat(recoveredPublishedPackageReleaseZips)
-                    .Concat(recoveredPublishedModuleAssets);
-                if (!_validateRecoveredGitHubAssets(spec, request, result, configDirectory, sharedReleaseVersion, restoredPaths))
+                try
                 {
-                    return new PowerForgeUnifiedGitHubReleaseResult { Success = false, ErrorMessage = result.ErrorMessage };
+                    var restoredPaths = recoveredPublishedNuGetAssets.Concat(recoveredPublishedPackageReleaseZips)
+                        .Concat(recoveredPublishedModuleAssets);
+                    if (!_validateRecoveredGitHubAssets(spec, request, result, configDirectory, sharedReleaseVersion, restoredPaths))
+                    {
+                        return new PowerForgeUnifiedGitHubReleaseResult { Success = false, ErrorMessage = result.ErrorMessage };
+                    }
+                }
+                catch (Exception exception) when (!verificationToken.IsCancellationRequested)
+                {
+                    return new PowerForgeUnifiedGitHubReleaseResult { Success = false, ErrorMessage = exception.Message };
                 }
             }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-            {
-                return new PowerForgeUnifiedGitHubReleaseResult { Success = false, ErrorMessage = exception.Message };
-            }
+            return null;
         }
+
+        // Tool archives do not depend on registry countersignatures. Never
+        // overlap existing-release recovery, package ZIPs, or summary files.
+        var independent = IndependentDraftAssets(gitHub, result, request);
+        bool registryVerified = independent.Length == 0;
+        if (independent.Length == 0 && Recover(cancellationToken) is { } failure)
+            return failure;
 
         var expectedAssets = result.ReleaseAssets
             .Concat(new[]
@@ -197,11 +237,27 @@ internal sealed partial class ReleaseGitHubPublisher
                     RequirePublishedStableRelease = gitHub.RequirePublishedStableRelease,
                     ReplaceExistingAssets = gitHub.ReuseExistingRelease && gitHub.ReplaceExistingAssets,
                     AssetFilePaths = assets,
+                    IndependentDraftAssets = independent,
+                    CompleteRegistryVerification = independent.Length == 0 ? null : token =>
+                    {
+                        if (Recover(token) is { } error)
+                            throw new InvalidOperationException(error.ErrorMessage ?? "Registry verification failed.");
+                        registryVerified = true;
+                    },
+                    RevalidateBeforePromotion = independent.Length == 0 ? null : () =>
+                    {
+                        if (!registryVerified) throw new InvalidOperationException("Registry verification is incomplete.");
+                        ValidatePostBuildSourceState(request);
+                        ValidateReleaseValidationIntegrity(result, request.CancellationToken);
+                        return result.ReleaseValidationIntegrity!.Hashes;
+                    },
                     Progress = request.Progress is IPowerForgeReleaseProgressReporterV2 detailedProgress
                         ? new GitHubReleaseProgressAdapter(detailedProgress)
                         : null
                 },
                 cancellationToken);
+            if (publishResult.Succeeded && !registryVerified)
+                throw new InvalidOperationException("Publisher did not complete registry verification.");
 
             return new PowerForgeUnifiedGitHubReleaseResult
             {

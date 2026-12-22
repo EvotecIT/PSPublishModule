@@ -38,6 +38,18 @@ internal sealed partial class PowerForgeReleaseService
                 configurationOverride,
                 packagePublishingRequested,
                 publishUnifiedGitHub);
+            if (runPackages && spec.Packages != null)
+                ApplyPackageRequestOverrides(spec.Packages, request, configurationOverride);
+            // The module builds before package signing (including coordinated releases).
+            // Share only protected receipts, never the signing key or process-wide state.
+            if (Path.DirectorySeparatorChar == '\\' && runPackages && !request.PlanOnly && !request.ValidateOnly &&
+                spec.Packages is { SignAssemblies: not false } packages &&
+                !string.IsNullOrWhiteSpace(packages.CertificateThumbprint) && (!module.Request.SignModuleWasSpecified || module.Request.SignModule))
+            {
+                context.ModuleSigningCheckpoint = SigningRecoverySettings.Checkpoint(packages.SigningCheckpointDirectory)
+                    ?? temporaryReleaseDirectory.GetOrCreateSubdirectory("signatures");
+                module.Request.ModuleSigningCheckpoint = context.ModuleSigningCheckpoint;
+            }
             result.ModulePlan = module.Plan;
             result.ModuleAssets = module.ArtifactPaths;
             if (captureModuleArtifactProvenance)
@@ -211,6 +223,7 @@ internal sealed partial class PowerForgeReleaseService
                 request,
                 configurationOverride,
                 publishUnifiedGitHub,
+                moduleSigningCheckpoint: context.ModuleSigningCheckpoint,
                 deferPublishing: HasAfterStagingValidation(spec, result));
             result.Packages = packages;
             if (!packages.Success)
@@ -451,6 +464,7 @@ internal sealed partial class PowerForgeReleaseService
                 publishUnifiedGitHub,
                 request.ResolvedReleaseVersion,
                 spec.Module!.VersionPrimaryProject,
+                moduleSigningCheckpoint: context.ModuleSigningCheckpoint,
                 deferPublishing: HasAfterStagingValidation(spec, result));
             result.Packages = packages;
             if (!packages.Success)

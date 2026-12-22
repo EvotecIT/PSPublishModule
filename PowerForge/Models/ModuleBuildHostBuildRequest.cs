@@ -5,6 +5,8 @@ namespace PowerForge;
 /// </summary>
 public sealed class ModuleBuildHostBuildRequest
 {
+    internal const string SigningReceiptDirectory = "POWERFORGE_MODULE_SIGNING_RECEIPTS";
+    internal string? ModuleSigningCheckpoint { get; set; }
     internal IPowerForgeReleaseProgressReporterV2? Progress { get; set; }
 
     /// <summary>

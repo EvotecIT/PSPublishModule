@@ -30,6 +30,8 @@ public sealed partial class GitHubReleasePublisher
         try { release = GetReleaseByTag(owner, repository, token, api, tag, reusedExistingRelease: true, cancellationToken); }
         catch (GitHubApiRequestException exception) when (exception.StatusCode == HttpStatusCode.NotFound) { release = null; }
         var observed = TryGetTagCommitSha(owner, repository, token, api, tag, cancellationToken);
+        if (release is null && observed is null)
+            EnsureNoMatchingRelease(owner, repository, token, api, tag, cancellationToken);
         return ResolveGuardedRecovery(tag, revision, observed, release?.Id, release?.TagName,
             release?.IsDraft ?? false, release?.IsPreRelease ?? false, release?.PublishedAt);
     }

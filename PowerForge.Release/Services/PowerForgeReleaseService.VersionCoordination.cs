@@ -107,7 +107,8 @@ internal sealed partial class PowerForgeReleaseService
         string? releaseVersionFloorProject = null,
         bool forcePlanOnly = false,
         bool suppressPublishing = false,
-        bool deferPublishing = false)
+        bool deferPublishing = false,
+        string? moduleSigningCheckpoint = null)
     {
         ApplyPackageRequestOverrides(packages, request, configurationOverride);
         var canApplyReleaseVersionFloor = packages.UpdateVersions != false;
@@ -123,6 +124,8 @@ internal sealed partial class PowerForgeReleaseService
             BuildSpecPrepared = preparedSpec =>
             {
                 ValidateAuthorizedPackageProjectSelection(request, preparedSpec);
+                if (moduleSigningCheckpoint != null && string.IsNullOrWhiteSpace(preparedSpec.SigningCheckpointDirectory))
+                    preparedSpec.SigningCheckpointDirectory = moduleSigningCheckpoint;
                 request.PackageBuildSpec = preparedSpec;
             },
             RemotePublishAttempted = () => ValidatePostBuildSourceState(request),

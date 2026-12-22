@@ -33,7 +33,7 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
 
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _downloader = downloader;
-        _indexingTimeout = indexingTimeout ?? TimeSpan.FromMinutes(30);
+        _indexingTimeout = indexingTimeout ?? TimeSpan.FromMinutes(45);
         _retryDelay = retryDelay ?? TimeSpan.FromSeconds(5);
         _serviceIndexRequestTimeoutSeconds = serviceIndexRequestTimeoutSeconds;
         _downloadRequestTimeoutSeconds = downloadRequestTimeoutSeconds;
@@ -246,6 +246,12 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         CancellationToken cancellationToken)
     {
         System.Diagnostics.Stopwatch? started = null;
+        int refusals = 0;
+        NuGetPackageDownloadException? last = null;
+        InvalidOperationException Expired() => new(
+            $"Published NuGet package {packageId} {expectedVersion} is still unreadable after {started!.Elapsed:c} " +
+            $"(indexing budget {_indexingTimeout:c}, last HTTP status {(int)last!.StatusCode}). " +
+            $"Keep the signed payload and resume verification without resending the package. {last.Message}", last);
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -255,6 +261,7 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
                 await slots.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
+                    if (last != null && started!.Elapsed >= _indexingTimeout) throw Expired();
                     started ??= System.Diagnostics.Stopwatch.StartNew();
                     await downloader.DownloadPackageWithTimeoutAsync(
                         serviceIndexUrl, packageId, expectedVersion, destinationPath,
@@ -272,21 +279,23 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
             {
                 var elapsed = started!.Elapsed;
                 var remaining = _indexingTimeout - elapsed;
-                if (remaining <= TimeSpan.Zero || exception.RetryAfter > remaining)
-                {
-                    throw new InvalidOperationException(
-                        $"Published NuGet package {packageId} {expectedVersion} is still unreadable after {elapsed:c} " +
-                        $"(indexing budget {_indexingTimeout:c}, last HTTP status {(int)exception.StatusCode}). " +
-                        exception.Message,
-                        exception);
-                }
+                last = exception;
+                var delay = IndexingDelay(_retryDelay, refusals++, exception.RetryAfter);
+                if (remaining <= TimeSpan.Zero || delay >= remaining) throw Expired();
                 _logger.Info(
                     $"Published NuGet package {packageId} {expectedVersion} is not readable yet; waiting for registry indexing " +
                     $"(elapsed {elapsed:c}, budget {_indexingTimeout:c}, last HTTP status {(int)exception.StatusCode}).");
-                var delay = exception.RetryAfter is TimeSpan retry && retry > _retryDelay ? retry : _retryDelay;
-                await _delay(delay < remaining ? delay : remaining, cancellationToken).ConfigureAwait(false);
+                await _delay(delay, cancellationToken).ConfigureAwait(false);
             }
         }
+    }
+
+    internal static TimeSpan IndexingDelay(TimeSpan initial, int refusals, TimeSpan? retryAfter)
+    {
+        var delay = initial;
+        for (int i = 0; i < Math.Min(3, refusals) && delay < TimeSpan.FromSeconds(30); i++)
+            delay = TimeSpan.FromTicks(Math.Min(TimeSpan.FromSeconds(30).Ticks, delay.Ticks * 2));
+        return retryAfter is TimeSpan retry && retry > delay ? retry : delay;
     }
 
     private static bool IsRetryableIndexingStatus(HttpStatusCode statusCode)

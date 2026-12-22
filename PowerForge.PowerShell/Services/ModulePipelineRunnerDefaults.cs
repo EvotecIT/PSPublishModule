@@ -44,10 +44,11 @@ internal static class ModulePipelineRunnerDefaults
 
         var resolvedRunner = powerShellRunner ?? new PowerShellRunner();
         var versionStepper = new ModuleVersionStepper(logger, resolvedRunner);
+        var host = hostedOperations ?? new PowerShellModulePipelineHostedOperations(resolvedRunner, logger);
         return new ModulePipelineRunnerServices(
             resolvedRunner,
             moduleDependencyMetadataProvider ?? new PowerShellModuleDependencyMetadataProvider(resolvedRunner, logger),
-            hostedOperations ?? new PowerShellModulePipelineHostedOperations(resolvedRunner, logger),
+            host,
             manifestMutator ?? new AstModuleManifestMutator(),
             missingFunctionAnalysisService ?? new PowerShellMissingFunctionAnalysisService(),
             scriptFunctionExportDetector ?? new PowerShellScriptFunctionExportDetector(),
@@ -55,7 +56,8 @@ internal static class ModulePipelineRunnerDefaults
             {
                 var service = new ProjectBuildHostService(
                     logger,
-                    DotNetAssemblySigningCallbackFactory.Create(logger),
+                    (host as PowerShellModulePipelineHostedOperations)?.CurrentSigning?.Signer
+                        ?? DotNetAssemblySigningCallbackFactory.Create(logger),
                     DotNetAssemblySigningCallbackFactory.CreatePreflight(logger));
                 return configuration is null
                     ? service.Execute(request)

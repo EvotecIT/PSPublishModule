@@ -31,15 +31,19 @@ internal static partial class PublishSourceProvenance
                 string.IsNullOrWhiteSpace(revision) ? null : revision,
                 null);
         }
-        var replacementRefs = ReadGitRawText(
-            gitRoot!,
-            "for-each-ref --format=\"%(refname)\" refs/replace");
-        bool replacementRefQueryFailed = replacementRefs is null;
-        bool hasReplacementRefs = !string.IsNullOrWhiteSpace(replacementRefs);
-
-        var trackedStatus = ReadGitRawText(gitRoot!, "status --porcelain=v1 -z --untracked-files=no --ignore-submodules=none");
+        // Keep both snapshots around scope evaluation. Only independent, read-only
+        // Git commands within a snapshot can run together. Never reuse a previous
+        // admission's view of the index, checkout, or replacement refs.
+        string? replacementRefs = null, trackedStatus = null, untrackedOutput = null;
+        const string replacementCommand = "for-each-ref --format=\"%(refname)\" refs/replace";
+        const string trackedCommand = "status --porcelain=v1 -z --untracked-files=no --ignore-submodules=none";
+        const string othersCommand = "ls-files --others --exclude-standard -z";
         var hasWriterContext = cleanTrackedGeneratedProvenanceState is not null
             && !string.IsNullOrWhiteSpace(msiReservationOwner);
+        Parallel.Invoke(
+            () => replacementRefs = ReadGitRawText(gitRoot!, replacementCommand),
+            () => trackedStatus = ReadGitRawText(gitRoot!, trackedCommand),
+            () => { if (!hasWriterContext) untrackedOutput = ReadGitRawText(gitRoot!, othersCommand); });
         if (hasWriterContext && trackedStatus is not null)
         {
             trackedGeneratedPaths = MsiVersionStateLedger.GetVerifiedMsiVersionStateWrites(
@@ -50,9 +54,9 @@ internal static partial class PublishSourceProvenance
         }
 
         var finalTrackedStatus = hasWriterContext
-            ? ReadGitRawText(gitRoot!, "status --porcelain=v1 -z --untracked-files=no --ignore-submodules=none")
+            ? ReadGitRawText(gitRoot!, trackedCommand)
             : trackedStatus;
-        var untrackedOutput = ReadGitRawText(gitRoot!, "ls-files --others --exclude-standard -z");
+        if (hasWriterContext) untrackedOutput = ReadGitRawText(gitRoot!, othersCommand);
         var statusChangedDuringVerification = hasWriterContext
             && !string.Equals(trackedStatus, finalTrackedStatus, StringComparison.Ordinal);
         string[] bundleSourceInputs = EnumerateBundleSourceInputs(buildPlan);
@@ -83,12 +87,13 @@ internal static partial class PublishSourceProvenance
             buildConfiguration,
             buildPlan,
             buildStep);
-        var postEvaluationTrackedStatus = ReadGitRawText(
-            gitRoot!,
-            "status --porcelain=v1 -z --untracked-files=no --ignore-submodules=none");
-        var postEvaluationUntrackedOutput = ReadGitRawText(
-            gitRoot!,
-            "ls-files --others --exclude-standard -z");
+        string? postEvaluationTrackedStatus = null, postEvaluationUntrackedOutput = null, finalReplacementRefs = null;
+        Parallel.Invoke(
+            () => finalReplacementRefs = ReadGitRawText(gitRoot!, replacementCommand),
+            () => postEvaluationTrackedStatus = ReadGitRawText(gitRoot!, trackedCommand),
+            () => postEvaluationUntrackedOutput = ReadGitRawText(gitRoot!, othersCommand));
+        bool replacementRefQueryFailed = replacementRefs is null || finalReplacementRefs is null;
+        bool hasReplacementRefs = !string.IsNullOrWhiteSpace(replacementRefs) || !string.IsNullOrWhiteSpace(finalReplacementRefs);
         var postEvaluationRevision = ReadGitText(projectRoot, "rev-parse HEAD");
         bool revisionChangedDuringVerification =
             string.IsNullOrWhiteSpace(gitRevision) ||
