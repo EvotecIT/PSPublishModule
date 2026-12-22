@@ -3,6 +3,7 @@ using System.Reflection;
 
 namespace PowerForge.Tests;
 
+[Collection(ProcessEnvironmentCollection.Name)]
 public sealed class DotNetBuildEnvironmentLifetimeTests
 {
     private static readonly string[] InheritedNames =
@@ -36,10 +37,12 @@ public sealed class DotNetBuildEnvironmentLifetimeTests
                 """);
             var environment = CreateEnvironment(configureRuntime, null);
             Assert.Null(environment["UNAPPROVED_AMBIENT_BUILD_VALUE"]);
+            // A cold SDK can take over 30 seconds to start on a busy Windows runner.
+            // This test checks the child environment, not SDK startup performance.
             var result = await new ProcessRunner().RunAsync(new ProcessRunRequest(
-                "dotnet", root, ["msbuild", project, "-t:CaptureEnvironment", "--nologo"], TimeSpan.FromSeconds(30), environment));
+                "dotnet", root, ["msbuild", project, "-t:CaptureEnvironment", "--nologo"], TimeSpan.FromSeconds(90), environment));
 
-            Assert.True(result.Succeeded, result.StdOut + result.StdErr);
+            Assert.True(result.Succeeded, $"CaptureEnvironment (configureRuntime={configureRuntime}): {result.StdOut}{result.StdErr}");
             Assert.Equal("1|0", File.ReadAllText(Path.Combine(root, "environment.txt")).Trim());
         }
         finally { Directory.Delete(root, recursive: true); }
