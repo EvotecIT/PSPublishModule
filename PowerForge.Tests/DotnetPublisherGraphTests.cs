@@ -2,7 +2,7 @@ namespace PowerForge.Tests;
 
 public sealed class DotnetPublisherGraphTests : IDisposable
 {
-    private readonly string _root = Directory.CreateTempSubdirectory("graph space-").FullName;
+    private readonly string _root = Directory.CreateTempSubdirectory("graph space workspace@2-").FullName;
 
     private string Write(string name, string content)
     {
@@ -30,6 +30,7 @@ public sealed class DotnetPublisherGraphTests : IDisposable
         Assert.Equal(Path.Combine(obj, "Library", "release_net10.0") + sep + "=/_/Sources/Library/obj/Release/net10.0/",
             Read(map, assets));
         Assert.Null(Read(map, assets, "Debug"));
+        Assert.Null(Read(map.Replace("workspace@2", "workspace@(Compile)"), assets));
         Assert.Null(Read(map, Path.Combine(_root, "custom.json")));
         Assert.Null(Read("custom=target," + map, assets));
         Assert.Null(Read(map.Replace("/_/obj/", "/custom/"), assets));
