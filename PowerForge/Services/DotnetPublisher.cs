@@ -278,7 +278,10 @@ public sealed partial class DotnetPublisher
                 _projectAssetsFiles[tfm] = evaluation.ProjectAssetsFile;
                 _customAfterMicrosoftCommonTargets[tfm] = evaluation.CustomAfterMicrosoftCommonTargets;
             }
-            if (configuration != null && artifacts != null && request.TargetFramework == tfm &&
+            // A single-target reference declares its framework during the first evaluation.
+            var evaluatedFramework = request.TargetFramework ??
+                (evaluation.TargetFrameworks.Count == 0 ? evaluation.TargetFramework : null);
+            if (configuration != null && artifacts != null && string.Equals(evaluatedFramework, tfm, StringComparison.OrdinalIgnoreCase) &&
                 GeneratedSourceMap(request.ProjectPath, tfm, configuration, artifacts, evaluation) is { } mapping)
                 generated.Add(mapping);
             var pathMap = evaluation.PathMap.Trim().TrimEnd(',');
@@ -322,6 +325,7 @@ public sealed partial class DotnetPublisher
             "-verbosity:quiet",
             "-getProperty:PathMap",
             "-getProperty:TargetFrameworks",
+            "-getProperty:TargetFramework",
             "-getProperty:ProjectAssetsFile",
             "-getProperty:IntermediateOutputPath",
             "-getProperty:AppendTargetFrameworkToOutputPath",
@@ -427,7 +431,9 @@ public sealed partial class DotnetPublisher
             : string.Empty;
         var appendFramework = !root.GetProperty("Properties").TryGetProperty("AppendTargetFrameworkToOutputPath", out var append) ||
             !string.Equals(append.GetString(), "false", StringComparison.OrdinalIgnoreCase);
-        return new ProjectBuildContext(pathMap, projectReferences, declaredTargetFrameworks, assetsFile, customAfterTargets, intermediate, appendFramework);
+        var target = root.GetProperty("Properties").TryGetProperty("TargetFramework", out var framework)
+            ? framework.GetString() : null;
+        return new ProjectBuildContext(pathMap, projectReferences, declaredTargetFrameworks, assetsFile, customAfterTargets, intermediate, appendFramework, target);
     }
 
     private sealed class ProjectEvaluationRequest
@@ -452,8 +458,10 @@ public sealed partial class DotnetPublisher
             string projectAssetsFile,
             string customAfterMicrosoftCommonTargets,
             string intermediateOutputPath = "",
-            bool appendFramework = true)
+            bool appendFramework = true,
+            string? targetFramework = null)
         {
+            TargetFramework = targetFramework;
             AppendFramework = appendFramework;
             IntermediateOutputPath = intermediateOutputPath;
             PathMap = pathMap;
@@ -466,6 +474,7 @@ public sealed partial class DotnetPublisher
         internal string PathMap { get; }
         internal string IntermediateOutputPath { get; }
         internal bool AppendFramework { get; }
+        internal string? TargetFramework { get; }
 
         internal IReadOnlyList<string> ProjectReferences { get; }
 

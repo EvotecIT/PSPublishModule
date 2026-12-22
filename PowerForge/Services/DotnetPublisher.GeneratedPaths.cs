@@ -41,8 +41,8 @@ public sealed partial class DotnetPublisher
     }
 
     private static bool CanTransportMap(string value) =>
-        !value.Any(c => char.IsControl(c) || c is '"' or '%' or ';' or '$') &&
-        !value.Contains("@(");
+        !value.Any(c => char.IsControl(c) || c is '"' or '%' or ';') &&
+        !value.Contains("@(") && !value.Contains("$(");
 
     internal sealed class PublishArguments : IDisposable
     {

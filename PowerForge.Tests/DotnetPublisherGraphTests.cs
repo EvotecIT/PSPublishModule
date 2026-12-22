@@ -39,10 +39,33 @@ public sealed class DotnetPublisherGraphTests : IDisposable
         Assert.Null(Read(map.Replace(_root + sep + "=", _root + "-sibling" + sep + "="), assets));
     }
 
+    [Theory]
+    [InlineData("net10.0", true)]
+    [InlineData("net8.0", false)]
+    public void SingleTargetReferenceUsesItsDeclaredFramework(string framework, bool expected)
+    {
+        var root = Write("Root.csproj", "<Project><ItemGroup><ProjectReference Include=\"Lib/Lib.csproj\" /></ItemGroup></Project>");
+        var sep = Path.DirectorySeparatorChar;
+        var obj = Path.Combine(_root, "obj");
+        Write("Lib/Lib.csproj", $"""
+            <Project>
+              <PropertyGroup>
+                <TargetFramework>{framework}</TargetFramework>
+                <PathMap>{obj}{sep}=/_/obj/,{_root}{sep}=/_/</PathMap>
+                <ProjectAssetsFile>{Path.Combine(obj, "Lib", "project.assets.json")}</ProjectAssetsFile>
+                <IntermediateOutputPath>{Path.Combine(obj, "Lib", "release")}</IntermediateOutputPath>
+              </PropertyGroup>
+            </Project>
+            """);
+        var publisher = new DotnetPublisher(new BufferedLogger());
+        var map = publisher.ReadFrameworkMaps(root, ["net10.0"], "Release", _root)["net10.0"];
+        Assert.Equal(expected, map.Contains("=/_/Lib/obj/Release/net10.0/"));
+    }
+
     [Fact]
     public void LongMapsUseOneQuotedResponseArgumentAndCleanup()
     {
-        string map = "-p:PathMap=" + string.Join("%2C", Enumerable.Range(1, 2000).Select(i => $"some path/workspace@2/{i}=/_/{i}"));
+        string map = "-p:PathMap=" + string.Join("%2C", Enumerable.Range(1, 2000).Select(i => $"some path/workspace@2/cache$2/{i}=/_/{i}"));
         string path;
         using (var arguments = new DotnetPublisher.PublishArguments(["publish", map, "--output", "out"]))
         {
@@ -51,7 +74,7 @@ public sealed class DotnetPublisherGraphTests : IDisposable
             Assert.Equal("\"" + map + "\"", Assert.Single(File.ReadAllLines(path)));
         }
         Assert.False(File.Exists(path));
-        foreach (var suffix in new[] { "@(Compile)", "\n", "\"", "\\" })
+        foreach (var suffix in new[] { "$(Configuration)", "@(Compile)", "\n", "\"", "\\" })
             Assert.Throws<InvalidOperationException>(() => new DotnetPublisher.PublishArguments([map + suffix]));
         Assert.Throws<InvalidOperationException>(() => new DotnetPublisher.PublishArguments([map + "\"\n-p:Other=true"]));
     }
