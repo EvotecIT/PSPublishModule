@@ -77,6 +77,10 @@ public sealed class CatalogUpdateServiceTests : IDisposable
         var submitted = await service.SubmitAsync(_profile, ProfilePath, _release, ReleasePath, Output,
             "winget", null, null, true);
         Assert.Equal("Submitted", submitted.Winget.State);
+        var status = await service.StatusAsync(_profile, ProfilePath, ReleasePath, Output, "missing-store.json",
+            path => throw new FileNotFoundException(path));
+        Assert.Equal("open", status.Winget.RemoteStatus);
+        Assert.Equal("NotPrepared", status.Store.State);
         var combined = await PrepareChannel("store", "release-123", Output + "-combined", Output);
         Assert.Equal(4, combined.Files.Count);
         Assert.Equal(submitted.Winget.Reference, combined.Winget.Reference);
@@ -102,7 +106,9 @@ public sealed class CatalogUpdateServiceTests : IDisposable
         Assert.Equal("submission-123", first.Store.Reference);
         await service.SubmitAsync(_profile, ProfilePath, _release, ReleasePath, Output, "all", spec, StorePath, true);
         Assert.Equal(1, runner.Calls); Assert.Equal(3, handler.Mutations);
-        var snapshot = await service.StatusAsync(_profile, ProfilePath, ReleasePath, Output, spec, StorePath);
+        await Assert.ThrowsAsync<FileNotFoundException>(() => service.StatusAsync(_profile, ProfilePath,
+            ReleasePath, Output, StorePath, path => throw new FileNotFoundException(path)));
+        var snapshot = await service.StatusAsync(_profile, ProfilePath, ReleasePath, Output, StorePath, path => (spec, path));
         Assert.Equal("PUBLISHED", snapshot.Store.RemoteStatus); Assert.Equal(3, handler.Mutations);
         Assert.DoesNotContain("test-token", File.ReadAllText(Path.Combine(Output, "catalog-update.json")));
     }

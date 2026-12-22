@@ -82,7 +82,7 @@ try {
         } else { throw "Unexpected request $Uri" }
     }
     $parameters = @{ToolPath = 'owner.dll'; ProfilePath = $profilePath; ReleaseTag = 'App-v1.2.3';
-        DeliveryReleaseId = ''; OutputPath = (Join-Path $fixtureRoot 'prepared'); Channel = 'winget'}
+        DeliveryReleaseId = '   '; OutputPath = (Join-Path $fixtureRoot 'prepared'); Channel = 'winget'}
     & "$PSScriptRoot/catalog-update-workflow.ps1" -Action Prepare @parameters
     if ($global:CatalogWorkflowTestState.Calls[0] -contains '--delivery-release' -or $global:CatalogWorkflowTestState.Calls[0] -notcontains 'winget') { throw 'Unexpected Store requirement.' }
     foreach ($case in @(@(200,0,'already contains'), @(403,0,'Cannot verify'), @(404,1,'Possible open'))) {

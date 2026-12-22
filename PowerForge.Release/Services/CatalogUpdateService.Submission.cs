@@ -100,7 +100,8 @@ internal sealed partial class CatalogUpdateService
     }
 
     public async Task<CatalogUpdateReceipt> StatusAsync(CatalogUpdateSpec profile, string profilePath,
-        string releaseConfigPath, string output, StoreSubmissionSpec? storeSpec, string? storeConfigPath,
+        string releaseConfigPath, string output, string? storeConfigPath,
+        Func<string, (StoreSubmissionSpec Value, string FullPath)> loadStore,
         CancellationToken cancellationToken = default)
     {
         using var fileLock = new FileStream(Path.Combine(output, "catalog-update.lock"), FileMode.OpenOrCreate,
@@ -110,6 +111,8 @@ internal sealed partial class CatalogUpdateService
             receipt.Winget.RemoteStatus = await _readWingetStatus(receipt.Winget.Reference!, cancellationToken).ConfigureAwait(false);
         if (receipt.Store.State == "Submitted" && !string.IsNullOrWhiteSpace(receipt.Store.Reference))
         {
+            StoreSubmissionSpec? storeSpec = null;
+            if (storeConfigPath is not null) (storeSpec, storeConfigPath) = loadStore(storeConfigPath);
             RequireStoreConfiguration(profile, storeSpec, storeConfigPath, output);
             if (Hash(storeConfigPath!) != receipt.Store.ConfigurationSha256)
                 throw new InvalidOperationException("Store configuration changed since submission. Restore the configuration used for this receipt.");

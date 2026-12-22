@@ -28,6 +28,7 @@ if ($Action -eq 'Prepare') {
     foreach ($name in @($ManifestName, $ChecksumsName)) {
         if ($name -notmatch '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$') { throw 'Release metadata names must be safe basenames.' }
     }
+    if ([string]::IsNullOrWhiteSpace($DeliveryReleaseId)) { $DeliveryReleaseId = '' }
     if ($Channel -ne 'winget' -and !$DeliveryReleaseId) { throw 'Store preparation requires a delivery release ID.' }
     $previous = Get-TrustedCatalogArtifact $artifactPrefix
     $restoreRoot = "$OutputPath-restored"

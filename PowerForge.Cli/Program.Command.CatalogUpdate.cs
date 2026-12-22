@@ -48,9 +48,9 @@ internal static partial class Program
                     (profile.StoreConfigPath is null ? null : Path.Combine(basePath, profile.StoreConfigPath));
                 StoreSubmissionSpec? store = null;
                 if (action == "submit" && TryGetOptionValue(args, "--channel") == "winget") storePath = null;
-                if (storePath is not null) { var loaded = LoadStoreSubmissionSpecWithPath(storePath); store = loaded.Value; storePath = loaded.FullPath; }
+                if (action == "submit" && storePath is not null) { var loaded = LoadStoreSubmissionSpecWithPath(storePath); store = loaded.Value; storePath = loaded.FullPath; }
                 result = action == "status"
-                    ? service.StatusAsync(profile, profilePath, release.FullPath, output, store, storePath).GetAwaiter().GetResult()
+                    ? service.StatusAsync(profile, profilePath, release.FullPath, output, storePath, LoadStoreSubmissionSpecWithPath).GetAwaiter().GetResult()
                     : service.SubmitAsync(profile, profilePath, release.Value, release.FullPath, output,
                         TryGetOptionValue(args, "--channel") ?? "all", store, storePath, args.Contains("--execute"), reservationKey: TryGetOptionValue(args, "--reservation-key"),
                         requireAuthentication: args.Contains("--require-authentication")).GetAwaiter().GetResult();
