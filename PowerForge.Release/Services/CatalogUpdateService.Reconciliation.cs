@@ -13,6 +13,7 @@ internal sealed partial class CatalogUpdateService
             throw new ArgumentException("Reserve requires a channel and a fresh 32-character hexadecimal reservation key.");
         using var fileLock = new FileStream(Path.Combine(output, "catalog-update.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var receipt = Read(output, profilePath, releaseConfigPath);
+        RequirePreparedChannel(receipt, channel);
         var channels = channel == "all" ? new[] { receipt.Winget, receipt.Store } : new[] { channel == "winget" ? receipt.Winget : receipt.Store };
         foreach (var selected in channels.Where(value => value.State != "Submitted")) RequirePrepared(selected, "Catalog");
         if (channels.Contains(receipt.Store) && receipt.Store.State != "Submitted")
@@ -33,6 +34,7 @@ internal sealed partial class CatalogUpdateService
         if (!confirmed) throw new InvalidOperationException("Reconciliation requires --confirm-reconciled after checking the exact package version and installer URLs in the remote service.");
         using var fileLock = new FileStream(Path.Combine(output, "catalog-update.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var receipt = Read(output, profilePath, releaseConfigPath);
+        RequirePreparedChannel(receipt, channel);
         var selected = channel switch { "winget" => receipt.Winget, "store" => receipt.Store, _ => throw new ArgumentException("Reconcile one channel: winget or store.") };
         if (selected.State is not ("Reserved" or "Attempting")) throw new InvalidOperationException("Only a reserved or uncertain submission attempt can be reconciled.");
         if (reference == "none")

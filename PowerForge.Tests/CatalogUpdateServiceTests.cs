@@ -54,6 +54,39 @@ public sealed class CatalogUpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task WingetOnly_PreparesWithoutStoreAndPreservesSubmissionWhenAddingStore()
+    {
+        var runner = new Runner();
+        var service = Service(runner);
+        Task<CatalogUpdateReceipt> PrepareChannel(string channel, string id, string output, string? resume = null) =>
+            service.PrepareAsync(_profile, ProfilePath, _release, ReleasePath,
+                Path.Combine(_root, "manifest.json"), Path.Combine(_root, "SHA256SUMS.txt"), _root,
+                output, id, resumeFrom: resume, channel: channel);
+        await Assert.ThrowsAsync<ArgumentException>(() => PrepareChannel("unknown", "", Output));
+        foreach (var channel in new[] { "all", "store" })
+            await Assert.ThrowsAsync<InvalidOperationException>(() => PrepareChannel(channel, "", Output));
+        var prepared = await PrepareChannel("winget", "", Output);
+        Assert.Equal(3, prepared.Files.Count);
+        Assert.Equal("NotPrepared", prepared.Store.State);
+        Assert.False(File.Exists(Path.Combine(Output, "desktop-packages.json")));
+        Assert.All(prepared.Artifacts, item => Assert.Empty(item.StoreUrl));
+        Assert.Throws<InvalidOperationException>(() => service.Reserve(Output, ProfilePath, ReleasePath,
+            "store", Guid.NewGuid().ToString("N"), StorePath));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SubmitAsync(_profile, ProfilePath,
+            _release, ReleasePath, Output, "all", StoreSpec(), StorePath, true));
+        var submitted = await service.SubmitAsync(_profile, ProfilePath, _release, ReleasePath, Output,
+            "winget", null, null, true);
+        Assert.Equal("Submitted", submitted.Winget.State);
+        var combined = await PrepareChannel("store", "release-123", Output + "-combined", Output);
+        Assert.Equal(4, combined.Files.Count);
+        Assert.Equal(submitted.Winget.Reference, combined.Winget.Reference);
+        Assert.Equal("Submitted", combined.Winget.State);
+        Assert.Equal("Prepared", combined.Store.State);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            PrepareChannel("winget", "", Output + "-downgrade", Output + "-combined"));
+    }
+
+    [Fact]
     public async Task Submit_ResumesCompletedChannelsWithoutResubmitting()
     {
         var runner = new Runner();

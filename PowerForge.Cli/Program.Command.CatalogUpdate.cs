@@ -34,8 +34,8 @@ internal static partial class Program
             CatalogUpdateReceipt result;
             if (action == "prepare")
                 result = service.PrepareAsync(profile, profilePath, release.Value, release.FullPath, Required("--manifest"),
-                    Required("--checksums"), Required("--asset-root"), output, Required("--delivery-release"),
-                    resumeFrom: TryGetOptionValue(args, "--resume-from")).GetAwaiter().GetResult();
+                    Required("--checksums"), Required("--asset-root"), output, TryGetOptionValue(args, "--delivery-release") ?? string.Empty,
+                    resumeFrom: TryGetOptionValue(args, "--resume-from"), channel: TryGetOptionValue(args, "--channel") ?? "all").GetAwaiter().GetResult();
             else if (action == "reconcile")
                 result = service.Reconcile(output, profilePath, release.FullPath, Required("--channel"), Required("--reference"), args.Contains("--confirm-reconciled"),
                     TryGetOptionValue(args, "--store-config") ?? (profile.StoreConfigPath is null ? null : Path.Combine(basePath, profile.StoreConfigPath)));
@@ -47,6 +47,7 @@ internal static partial class Program
                 var storePath = TryGetOptionValue(args, "--store-config") ??
                     (profile.StoreConfigPath is null ? null : Path.Combine(basePath, profile.StoreConfigPath));
                 StoreSubmissionSpec? store = null;
+                if (action == "submit" && TryGetOptionValue(args, "--channel") == "winget") storePath = null;
                 if (storePath is not null) { var loaded = LoadStoreSubmissionSpecWithPath(storePath); store = loaded.Value; storePath = loaded.FullPath; }
                 result = action == "status"
                     ? service.StatusAsync(profile, profilePath, release.FullPath, output, store, storePath).GetAwaiter().GetResult()

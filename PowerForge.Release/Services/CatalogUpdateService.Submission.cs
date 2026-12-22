@@ -16,6 +16,7 @@ internal sealed partial class CatalogUpdateService
         using var fileLock = new FileStream(Path.Combine(output, "catalog-update.lock"), FileMode.OpenOrCreate,
             FileAccess.ReadWrite, FileShare.None);
         var receipt = Read(output, profilePath, releaseConfigPath);
+        RequirePreparedChannel(receipt, channel);
         var doWinget = channel is "winget" or "all";
         var doStore = channel is "store" or "all";
         PowerForgeWingetSubmissionPlan? wingetPlan = null;
