@@ -47,6 +47,11 @@ the installed `winget` executable and verifies each selected remote installer.
 Add `--execute` to invoke the existing wingetcreate and Store API submission
 owners. Select `--channel winget`, `store` or `all` (default). Use
 `--store-config` to override the profile's Store configuration location.
+For WinGet alone, use `--channel winget` during preparation and submission.
+A new WinGet-only receipt needs no delivery ID. When resuming a combined
+receipt without specifying an ID, PowerForge reuses its original ID and
+revalidates the Store assets before retaining both channels’ progress.
+
 Add `--require-authentication` to preflight credentials and read Store readiness
 without sending packages. Live submission performs this check automatically and
 refuses an active Store submission, even when its modules report ready.
@@ -67,6 +72,11 @@ exact package version, URLs and remote submission before adopting a result:
 powerforge release catalog reconcile --config ./catalog.json --out ./catalog-1.2.3 `
     --channel winget --reference 'https://github.com/microsoft/winget-pkgs/pull/123' --confirm-reconciled
 ```
+
+When the duplicate check finds an existing WinGet PR, verify its package ID,
+version, installer URLs and hashes before using the command above on a
+`Prepared` receipt. The PR URL and explicit confirmation are required.
+A search match alone never records a successful submission.
 
 For Store reconciliation use its submission ID and the same Store configuration.
 Only after confirming that no submission exists may an operator use

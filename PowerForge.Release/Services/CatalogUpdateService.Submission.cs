@@ -16,6 +16,7 @@ internal sealed partial class CatalogUpdateService
         using var fileLock = new FileStream(Path.Combine(output, "catalog-update.lock"), FileMode.OpenOrCreate,
             FileAccess.ReadWrite, FileShare.None);
         var receipt = Read(output, profilePath, releaseConfigPath);
+        RequirePreparedChannel(receipt, channel);
         var doWinget = channel is "winget" or "all";
         var doStore = channel is "store" or "all";
         PowerForgeWingetSubmissionPlan? wingetPlan = null;
@@ -99,16 +100,22 @@ internal sealed partial class CatalogUpdateService
     }
 
     public async Task<CatalogUpdateReceipt> StatusAsync(CatalogUpdateSpec profile, string profilePath,
-        string releaseConfigPath, string output, StoreSubmissionSpec? storeSpec, string? storeConfigPath,
+        string releaseConfigPath, string output, string? storeConfigPath,
+        Func<string, (StoreSubmissionSpec Value, string FullPath)> loadStore,
         CancellationToken cancellationToken = default)
     {
         using var fileLock = new FileStream(Path.Combine(output, "catalog-update.lock"), FileMode.OpenOrCreate,
             FileAccess.ReadWrite, FileShare.None);
         var receipt = Read(output, profilePath, releaseConfigPath);
         if (receipt.Winget.State == "Submitted" && !string.IsNullOrWhiteSpace(receipt.Winget.Reference))
+        {
             receipt.Winget.RemoteStatus = await _readWingetStatus(receipt.Winget.Reference!, cancellationToken).ConfigureAwait(false);
+            Save(output, receipt);
+        }
         if (receipt.Store.State == "Submitted" && !string.IsNullOrWhiteSpace(receipt.Store.Reference))
         {
+            StoreSubmissionSpec? storeSpec = null;
+            if (storeConfigPath is not null) (storeSpec, storeConfigPath) = loadStore(storeConfigPath);
             RequireStoreConfiguration(profile, storeSpec, storeConfigPath, output);
             if (Hash(storeConfigPath!) != receipt.Store.ConfigurationSha256)
                 throw new InvalidOperationException("Store configuration changed since submission. Restore the configuration used for this receipt.");
@@ -116,8 +123,8 @@ internal sealed partial class CatalogUpdateService
             { TargetName = profile.StoreTargetName, SubmissionId = receipt.Store.Reference, WaitForCommit = false });
             var result = await _store.GetDesktopStatusAsync(storeSpec!, plan, cancellationToken).ConfigureAwait(false);
             receipt.Store.RemoteStatus = result.FinalStatus;
+            Save(output, receipt);
         }
-        Save(output, receipt);
         return receipt;
     }
 

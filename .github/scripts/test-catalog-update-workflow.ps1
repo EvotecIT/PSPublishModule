@@ -68,14 +68,32 @@ try {
         if ($args[3] -eq 'prepare') {
             $output = $args[[Array]::IndexOf($args, '--out') + 1]
             New-Item -ItemType Directory -Path $output | Out-Null
-            Set-Content -LiteralPath (Join-Path $output 'catalog-update.json') -Value '{"Winget":{"State":"Prepared"},"Store":{"State":"Prepared"}}'
+            Set-Content -LiteralPath (Join-Path $output 'catalog-update.json') -Value '{"PackageIdentifier":"Microsoft.VCRedist.2015+.x64","PackageVersion":"1.2.3+build","Winget":{"State":"Prepared"},"Store":{"State":"Prepared"}}'
         } elseif ($args[3] -eq 'submit' -and $global:CatalogWorkflowTestState.PreflightUnavailable) {
             $global:LASTEXITCODE = 1
         }
     }
+    function Invoke-RestMethod {
+        param($Uri, [switch]$SkipHttpErrorCheck, $StatusCodeVariable, $TimeoutSec)
+        if ($Uri -like '*/contents/manifests/m/Microsoft/VCRedist/2015%2B/x64/1.2.3%2Bbuild') {
+            Set-Variable -Name $StatusCodeVariable -Scope 1 -Value $global:CatalogWorkflowTestState.Http
+        } elseif ($Uri -like '*/search/issues*') {
+            @{ incomplete_results = $false; total_count = $global:CatalogWorkflowTestState.Open }
+        } else { throw "Unexpected request $Uri" }
+    }
     $parameters = @{ToolPath = 'owner.dll'; ProfilePath = $profilePath; ReleaseTag = 'App-v1.2.3';
-        DeliveryReleaseId = 'release-123'; OutputPath = (Join-Path $fixtureRoot 'prepared'); Channel = 'winget'}
+        DeliveryReleaseId = '   '; OutputPath = (Join-Path $fixtureRoot 'prepared'); Channel = 'winget'}
     & "$PSScriptRoot/catalog-update-workflow.ps1" -Action Prepare @parameters
+    if ($global:CatalogWorkflowTestState.Calls[0] -contains '--delivery-release' -or $global:CatalogWorkflowTestState.Calls[0] -notcontains 'winget') { throw 'Unexpected Store requirement.' }
+    foreach ($case in @(@(200,0,'already contains'), @(403,0,'Cannot verify'), @(404,1,'Possible open'))) {
+        $global:CatalogWorkflowTestState.Http = $case[0]
+        $global:CatalogWorkflowTestState.Open = $case[1]
+        try {
+            & "$PSScriptRoot/catalog-update-workflow.ps1" -Action Reserve @parameters
+            throw 'Unexpected successful reservation.'
+        } catch { if ($_.Exception.Message -notlike "*$($case[2])*") { throw } }
+    }
+    $global:CatalogWorkflowTestState.Open = 0
     if ($global:CatalogWorkflowTestState.Downloads.Count -ne 1 -or $global:CatalogWorkflowTestState.Downloads[0][2] -ne 200) { throw 'Untrusted newer receipt displaced the trusted dispatch receipt.' }
     if ($global:CatalogWorkflowTestState.Calls[0] -notcontains '--resume-from' -or $global:CatalogWorkflowTestState.Calls[1] -contains '--execute') { throw 'Restored input was not requalified before preflight.' }
     & "$PSScriptRoot/catalog-update-workflow.ps1" -Action Reserve @parameters

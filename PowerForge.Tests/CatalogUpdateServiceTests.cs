@@ -54,6 +54,67 @@ public sealed class CatalogUpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task WingetOnly_PreparesWithoutStoreAndPreservesSubmissionWhenAddingStore()
+    {
+        var runner = new Runner();
+        var service = Service(runner);
+        Task<CatalogUpdateReceipt> PrepareChannel(string channel, string id, string output, string? resume = null) =>
+            service.PrepareAsync(_profile, ProfilePath, _release, ReleasePath,
+                Path.Combine(_root, "manifest.json"), Path.Combine(_root, "SHA256SUMS.txt"), _root,
+                output, id, resumeFrom: resume, channel: channel);
+        await Assert.ThrowsAsync<ArgumentException>(() => PrepareChannel("unknown", "", Output));
+        foreach (var channel in new[] { "all", "store" })
+            await Assert.ThrowsAsync<InvalidOperationException>(() => PrepareChannel(channel, "", Output));
+        var prepared = await PrepareChannel("winget", "", Output);
+        Assert.Equal(3, prepared.Files.Count);
+        Assert.Equal("NotPrepared", prepared.Store.State);
+        Assert.False(File.Exists(Path.Combine(Output, "desktop-packages.json")));
+        Assert.All(prepared.Artifacts, item => Assert.Empty(item.StoreUrl));
+        Assert.Throws<InvalidOperationException>(() => service.Reserve(Output, ProfilePath, ReleasePath,
+            "store", Guid.NewGuid().ToString("N"), StorePath));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SubmitAsync(_profile, ProfilePath,
+            _release, ReleasePath, Output, "all", StoreSpec(), StorePath, true));
+        var submitted = await service.SubmitAsync(_profile, ProfilePath, _release, ReleasePath, Output,
+            "winget", null, null, true);
+        Assert.Equal("Submitted", submitted.Winget.State);
+        var status = await service.StatusAsync(_profile, ProfilePath, ReleasePath, Output, "missing-store.json",
+            path => throw new FileNotFoundException(path));
+        Assert.Equal("open", status.Winget.RemoteStatus);
+        Assert.Equal("NotPrepared", status.Store.State);
+        var combined = await PrepareChannel("store", "release-123", Output + "-combined", Output);
+        Assert.Equal(4, combined.Files.Count);
+        Assert.Equal(submitted.Winget.Reference, combined.Winget.Reference);
+        Assert.Equal("Submitted", combined.Winget.State);
+        Assert.Equal("Prepared", combined.Store.State);
+        var restored = await PrepareChannel("winget", "", Output + "-restored", Output + "-combined");
+        Assert.Equal("release-123", restored.DeliveryReleaseId);
+        Assert.Equal(combined.Files["desktop-packages.json"], restored.Files["desktop-packages.json"]);
+        Assert.Equal(combined.Winget.Reference, restored.Winget.Reference);
+        Assert.Equal(combined.Store.State, restored.Store.State);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            PrepareChannel("winget", "other", Output + "-changed", Output + "-combined"));
+    }
+
+    [Fact]
+    public async Task PreparedReceiptCanAdoptOnlyAnExplicitlyConfirmedWinGetPullRequest()
+    {
+        var service = Service();
+        await Prepare(service);
+        const string reference = "https://github.com/microsoft/winget-pkgs/pull/456";
+        CatalogUpdateReceipt Adopt(string channel, string value, bool confirm = true) =>
+            service.Reconcile(Output, ProfilePath, ReleasePath, channel, value, confirm);
+        Assert.Throws<InvalidOperationException>(() => Adopt("winget", reference, false));
+        Assert.Throws<InvalidOperationException>(() => Adopt("winget", "none"));
+        Assert.Throws<InvalidOperationException>(() => Adopt("winget", reference + "/files"));
+        Assert.Throws<InvalidOperationException>(() => Adopt("store", "submission-1"));
+        var result = Adopt("winget", reference);
+        Assert.Equal("Submitted", result.Winget.State);
+        Assert.Equal(reference, result.Winget.Reference);
+        Assert.Equal("Prepared", result.Store.State);
+        Assert.Throws<InvalidOperationException>(() => Adopt("winget", reference + "1"));
+    }
+
+    [Fact]
     public async Task Submit_ResumesCompletedChannelsWithoutResubmitting()
     {
         var runner = new Runner();
@@ -69,7 +130,12 @@ public sealed class CatalogUpdateServiceTests : IDisposable
         Assert.Equal("submission-123", first.Store.Reference);
         await service.SubmitAsync(_profile, ProfilePath, _release, ReleasePath, Output, "all", spec, StorePath, true);
         Assert.Equal(1, runner.Calls); Assert.Equal(3, handler.Mutations);
-        var snapshot = await service.StatusAsync(_profile, ProfilePath, ReleasePath, Output, spec, StorePath);
+        await Assert.ThrowsAsync<FileNotFoundException>(() => service.StatusAsync(_profile, ProfilePath,
+            ReleasePath, Output, StorePath, path => throw new FileNotFoundException(path)));
+        var partial = service.Read(Output, ProfilePath, ReleasePath);
+        Assert.Equal("open", partial.Winget.RemoteStatus);
+        Assert.Equal("Submitted", partial.Store.State);
+        var snapshot = await service.StatusAsync(_profile, ProfilePath, ReleasePath, Output, StorePath, path => (spec, path));
         Assert.Equal("PUBLISHED", snapshot.Store.RemoteStatus); Assert.Equal(3, handler.Mutations);
         Assert.DoesNotContain("test-token", File.ReadAllText(Path.Combine(Output, "catalog-update.json")));
     }

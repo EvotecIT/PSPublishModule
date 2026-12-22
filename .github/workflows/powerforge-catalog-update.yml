@@ -13,7 +13,8 @@ on:
         required: true
         type: string
       delivery-release-id:
-        required: true
+        required: false
+        default: ''
         type: string
       manifest-name:
         type: string
