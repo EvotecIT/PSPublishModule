@@ -108,7 +108,10 @@ internal sealed partial class CatalogUpdateService
             FileAccess.ReadWrite, FileShare.None);
         var receipt = Read(output, profilePath, releaseConfigPath);
         if (receipt.Winget.State == "Submitted" && !string.IsNullOrWhiteSpace(receipt.Winget.Reference))
+        {
             receipt.Winget.RemoteStatus = await _readWingetStatus(receipt.Winget.Reference!, cancellationToken).ConfigureAwait(false);
+            Save(output, receipt);
+        }
         if (receipt.Store.State == "Submitted" && !string.IsNullOrWhiteSpace(receipt.Store.Reference))
         {
             StoreSubmissionSpec? storeSpec = null;
@@ -120,8 +123,8 @@ internal sealed partial class CatalogUpdateService
             { TargetName = profile.StoreTargetName, SubmissionId = receipt.Store.Reference, WaitForCommit = false });
             var result = await _store.GetDesktopStatusAsync(storeSpec!, plan, cancellationToken).ConfigureAwait(false);
             receipt.Store.RemoteStatus = result.FinalStatus;
+            Save(output, receipt);
         }
-        Save(output, receipt);
         return receipt;
     }
 

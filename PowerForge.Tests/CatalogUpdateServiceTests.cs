@@ -108,6 +108,9 @@ public sealed class CatalogUpdateServiceTests : IDisposable
         Assert.Equal(1, runner.Calls); Assert.Equal(3, handler.Mutations);
         await Assert.ThrowsAsync<FileNotFoundException>(() => service.StatusAsync(_profile, ProfilePath,
             ReleasePath, Output, StorePath, path => throw new FileNotFoundException(path)));
+        var partial = service.Read(Output, ProfilePath, ReleasePath);
+        Assert.Equal("open", partial.Winget.RemoteStatus);
+        Assert.Equal("Submitted", partial.Store.State);
         var snapshot = await service.StatusAsync(_profile, ProfilePath, ReleasePath, Output, StorePath, path => (spec, path));
         Assert.Equal("PUBLISHED", snapshot.Store.RemoteStatus); Assert.Equal(3, handler.Mutations);
         Assert.DoesNotContain("test-token", File.ReadAllText(Path.Combine(Output, "catalog-update.json")));
