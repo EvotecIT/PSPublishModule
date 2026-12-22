@@ -7,8 +7,12 @@ namespace PowerForge;
 public sealed partial class AppleMacAppDeploymentService
 {
     private const string LaunchServicesRegister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
-    private const string RunningAppsScript = "ObjC.import('AppKit'); function run(a) { return JSON.stringify($.NSWorkspace.sharedWorkspace.runningApplications.js.filter(x => ObjC.unwrap(x.bundleIdentifier) === a[0]).map(x => ({pid:Number(x.processIdentifier), executable:ObjC.unwrap(x.executableURL.URLByResolvingSymlinksInPath.path), bundle:ObjC.unwrap(x.bundleURL.URLByResolvingSymlinksInPath.path), started:Number(x.launchDate.timeIntervalSince1970)}))); }";
-    private const string TerminateAppScript = "ObjC.import('AppKit'); function run(a) { const apps=$.NSWorkspace.sharedWorkspace.runningApplications.js.filter(x => Number(x.processIdentifier) === Number(a[0])); if (apps.length === 0) return 'already-exited'; const app=apps[0]; if (ObjC.unwrap(app.bundleURL.URLByResolvingSymlinksInPath.path) !== a[1] || ObjC.unwrap(app.executableURL.URLByResolvingSymlinksInPath.path) !== a[2] || Number(app.launchDate.timeIntervalSince1970) !== Number(a[3])) throw Error('Application identity changed before termination'); if (!app.terminate) throw Error('Application refused termination'); return 'termination-requested'; }";
+    // NSRunningApplication.launchDate is nil for apps launchd starts, such as LaunchAgents. The kernel
+    // records a start time for every process: proc_pidinfo(PROC_PIDTBSDINFO) fills a 136-byte
+    // proc_bsdinfo that ends with the start seconds and microseconds. It is only compared, never parsed.
+    private const string ProcessStartFunction = "ObjC.import('AppKit'); ObjC.bindFunction('proc_pidinfo', ['int', ['int', 'int', 'uint64', 'void *', 'int']]); function started(pid) { const info=$.NSMutableData.dataWithLength(136); return $.proc_pidinfo(pid, 3, 0, info.mutableBytes, 136) === 136 ? ObjC.unwrap(info.subdataWithRange($.NSMakeRange(120, 16)).base64EncodedStringWithOptions(0)) : null; } ";
+    internal const string RunningAppsScript = ProcessStartFunction + "function run(a) { return JSON.stringify($.NSWorkspace.sharedWorkspace.runningApplications.js.filter(x => ObjC.unwrap(x.bundleIdentifier) === a[0]).map(x => ({pid:Number(x.processIdentifier), executable:ObjC.unwrap(x.executableURL.URLByResolvingSymlinksInPath.path), bundle:ObjC.unwrap(x.bundleURL.URLByResolvingSymlinksInPath.path), started:started(Number(x.processIdentifier))}))); }";
+    private const string TerminateAppScript = ProcessStartFunction + "function run(a) { const apps=$.NSWorkspace.sharedWorkspace.runningApplications.js.filter(x => Number(x.processIdentifier) === Number(a[0])); if (apps.length === 0) return 'already-exited'; const app=apps[0]; if (ObjC.unwrap(app.bundleURL.URLByResolvingSymlinksInPath.path) !== a[1] || ObjC.unwrap(app.executableURL.URLByResolvingSymlinksInPath.path) !== a[2] || started(Number(a[0])) !== a[3]) throw Error('Application identity changed before termination'); if (!app.terminate) throw Error('Application refused termination'); return 'termination-requested'; }";
 
     /// <summary>Hashes a staged bundle, including the link and file rules used by the installer.</summary>
     /// <param name="appPath">Existing application bundle.</param>
@@ -61,8 +65,10 @@ public sealed partial class AppleMacAppDeploymentService
                     throw new InvalidOperationException($"Bundle {bundleId} is running from another location: {app.Bundle} (PID {app.Pid}). Stop that copy explicitly first.");
                 if (!request.TerminateExisting)
                     throw new InvalidOperationException("The app is running and termination was not requested.");
+                if (string.IsNullOrEmpty(app.Started))
+                    throw new InvalidOperationException($"The start time of {app.Bundle} (PID {app.Pid}) could not be read, so it was not stopped and installation was not started.");
                 await RunBundleToolAsync("/usr/bin/osascript", installRoot,
-                    new[] { "-l", "JavaScript", "-e", TerminateAppScript, app.Pid.ToString(CultureInfo.InvariantCulture), app.Bundle, app.Executable, app.Started.ToString("R", CultureInfo.InvariantCulture) },
+                    new[] { "-l", "JavaScript", "-e", TerminateAppScript, app.Pid.ToString(CultureInfo.InvariantCulture), app.Bundle, app.Executable, app.Started! },
                     cancellationToken).ConfigureAwait(false);
             }
             await WaitForAppsToExitAsync(bundleId, installRoot, cancellationToken).ConfigureAwait(false);
@@ -137,7 +143,7 @@ public sealed partial class AppleMacAppDeploymentService
             new[] { "-l", "JavaScript", "-e", RunningAppsScript, bundleId }, cancellationToken).ConfigureAwait(false);
         using var json = JsonDocument.Parse(process.StdOut.Trim());
         return json.RootElement.EnumerateArray().Select(app => new RunningBundle(
-            app.GetProperty("pid").GetInt32(), app.GetProperty("executable").GetString()!, app.GetProperty("bundle").GetString()!, app.GetProperty("started").GetDouble())).ToList();
+            app.GetProperty("pid").GetInt32(), app.GetProperty("executable").GetString()!, app.GetProperty("bundle").GetString()!, app.GetProperty("started").GetString())).ToList();
     }
 
     private async Task WaitForAppsToExitAsync(string bundleId, string root, CancellationToken cancellationToken)
@@ -147,7 +153,7 @@ public sealed partial class AppleMacAppDeploymentService
             if ((await ReadRunningAppsAsync(bundleId, root, cancellationToken).ConfigureAwait(false)).Count == 0) return;
             await Task.Delay(200, cancellationToken).ConfigureAwait(false);
         }
-        throw new InvalidOperationException("The existing app did not exit; installation was not started.");
+        throw new InvalidOperationException("The existing app did not exit; installation was not started. If a KeepAlive LaunchAgent restarts it, unload that agent first.");
     }
 
     private async Task<ProcessRunResult> RunBundleToolAsync(string executable, string root, string[] arguments, CancellationToken cancellationToken)
@@ -182,9 +188,9 @@ public sealed partial class AppleMacAppDeploymentService
 
     private sealed class RunningBundle
     {
-        internal RunningBundle(int pid, string executable, string bundle, double started)
+        internal RunningBundle(int pid, string executable, string bundle, string? started)
         {
-            if (pid <= 0 || started <= 0 || double.IsNaN(started) || double.IsInfinity(started))
+            if (pid <= 0)
                 throw new InvalidOperationException("The running-app inventory returned an invalid process identity.");
             Pid = pid;
             Executable = executable;
@@ -194,6 +200,7 @@ public sealed partial class AppleMacAppDeploymentService
         internal int Pid { get; }
         internal string Executable { get; }
         internal string Bundle { get; }
-        internal double Started { get; }
+        /// <summary>Opaque kernel start time; null when the process has already gone or cannot be read.</summary>
+        internal string? Started { get; }
     }
 }
