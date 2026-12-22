@@ -323,6 +323,7 @@ public sealed partial class DotnetPublisher
             "-getProperty:PathMap",
             "-getProperty:TargetFrameworks",
             "-getProperty:ProjectAssetsFile",
+            "-getProperty:IntermediateOutputPath",
             "-getProperty:CustomAfterMicrosoftCommonTargets",
             "-getItem:ProjectReference",
             $"-p:Configuration={configuration}",
@@ -420,7 +421,10 @@ public sealed partial class DotnetPublisher
         var customAfterTargets = root.GetProperty("Properties").TryGetProperty("CustomAfterMicrosoftCommonTargets", out JsonElement customAfter)
             ? customAfter.GetString() ?? string.Empty
             : string.Empty;
-        return new ProjectBuildContext(pathMap, projectReferences, declaredTargetFrameworks, assetsFile, customAfterTargets);
+        var intermediate = root.GetProperty("Properties").TryGetProperty("IntermediateOutputPath", out JsonElement output)
+            ? output.GetString() ?? string.Empty
+            : string.Empty;
+        return new ProjectBuildContext(pathMap, projectReferences, declaredTargetFrameworks, assetsFile, customAfterTargets, intermediate);
     }
 
     private sealed class ProjectEvaluationRequest
@@ -443,8 +447,10 @@ public sealed partial class DotnetPublisher
             IReadOnlyList<string> projectReferences,
             IReadOnlyList<string> targetFrameworks,
             string projectAssetsFile,
-            string customAfterMicrosoftCommonTargets)
+            string customAfterMicrosoftCommonTargets,
+            string intermediateOutputPath = "")
         {
+            IntermediateOutputPath = intermediateOutputPath;
             PathMap = pathMap;
             ProjectReferences = projectReferences;
             TargetFrameworks = targetFrameworks;
@@ -453,6 +459,7 @@ public sealed partial class DotnetPublisher
         }
 
         internal string PathMap { get; }
+        internal string IntermediateOutputPath { get; }
 
         internal IReadOnlyList<string> ProjectReferences { get; }
 

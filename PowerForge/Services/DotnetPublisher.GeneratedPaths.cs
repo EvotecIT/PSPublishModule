@@ -29,7 +29,14 @@ public sealed partial class DotnetPublisher
             !project.StartsWith(root, comparison) || !CanTransportMap(project) || project.IndexOfAny(new[] { ',', '=' }) >= 0)
             return null;
         var relative = project.Substring(root.Length, project.Length - root.Length - Path.GetFileName(project).Length);
-        return Path.Combine(obj, name, "release_" + framework) + Path.DirectorySeparatorChar +
+        // The SDK omits the framework pivot for single-target projects.
+        if (string.IsNullOrWhiteSpace(evaluation.IntermediateOutputPath)) return null;
+        var intermediate = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(project)!, evaluation.IntermediateOutputPath))
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var release = Path.Combine(obj, name, "release");
+        if (!string.Equals(intermediate, release, comparison) &&
+            !string.Equals(intermediate, release + "_" + framework, comparison)) return null;
+        return intermediate + Path.DirectorySeparatorChar +
             "=/_/" + relative.Replace('\\', '/') + "obj/Release/" + framework + "/";
     }
 
