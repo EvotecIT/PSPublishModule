@@ -157,6 +157,11 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </configuration>
                 """);
 
+            // Keep the deliberately colliding archives away from the user's NuGet cache.
+            string cache = Path.Combine(root, "obj", "cache");
+            File.WriteAllText(Path.Combine(root, "Directory.Build.props"), """
+                <Project><PropertyGroup><RestorePackagesPath>$(MSBuildThisFileDirectory)obj/cache</RestorePackagesPath></PropertyGroup></Project>
+                """);
             (string appProject, string libraryProject, _) = CreateWave40EmbeddedProjectFixture(
                 root,
                 """
@@ -173,6 +178,15 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             Assert.False(provenance.Dirty, string.Join(Environment.NewLine, provenance.DirtyReasons));
             Assert.Empty(provenance.DirtyPaths);
+
+            // A matching filename cannot substitute for the locked identity and bytes.
+            string first = Directory.GetFiles(Path.Combine(cache, "a.1", "2.3.4"), "*.nupkg").Single();
+            string second = Directory.GetFiles(Path.Combine(cache, "a", "1.2.3.4"), "*.nupkg").Single();
+            File.Copy(second, first, overwrite: true);
+            var swapped = PublishSourceProvenance.ReadSourceProvenance(
+                root, buildProjectPaths: [appProject], buildConfiguration: "Release");
+            Assert.True(swapped.Dirty);
+            Assert.Contains("did not match its committed content hash", string.Join(Environment.NewLine, swapped.DirtyReasons));
         }
         finally
         {

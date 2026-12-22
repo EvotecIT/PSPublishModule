@@ -200,8 +200,25 @@ public sealed partial class DotNetPublishPipelineRunner
                 allowSdkManagedToolchainPackages);
     }
 
+    private static string PackageCollisionDirectory(string directory, string id)
+        => Path.Combine(directory, "pf-" + id.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
     private sealed partial class VerifiedPackageArchiveCache
     {
+        // A.1|2.3.4 and A|1.2.3.4 have the same flat filename. NuGet's local
+        // feed also scans one directory deep. Separate ambiguous names by the
+        // position of the ID/version separator, never by untrusted path text.
+        private static HashSet<string> CollidingArchiveNames(IEnumerable<string> keys)
+            => new(keys.GroupBy(key => key.Replace('|', '.') + ".nupkg", StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Skip(1).Any()).Select(group => group.Key), StringComparer.OrdinalIgnoreCase);
+
+        private static string ArchiveDestination(string directory, string id, string name, HashSet<string> collisions)
+        {
+            if (collisions.Contains(name))
+                directory = Directory.CreateDirectory(PackageCollisionDirectory(directory, id)).FullName;
+            return Path.Combine(directory, name);
+        }
+
         internal bool TrySeedVerifiedRestoreSource(
             string destination,
             IReadOnlyDictionary<string, string> archivePathsByPackageKey)
@@ -209,6 +226,7 @@ public sealed partial class DotNetPublishPipelineRunner
             try
             {
                 Directory.CreateDirectory(destination);
+                var collisions = CollidingArchiveNames(archivePathsByPackageKey.Keys);
                 foreach (KeyValuePair<string, string> package in archivePathsByPackageKey.OrderBy(
                              entry => entry.Key,
                              StringComparer.OrdinalIgnoreCase))
@@ -222,9 +240,8 @@ public sealed partial class DotNetPublishPipelineRunner
                         return false;
                     string packageId = package.Key.Substring(0, separator);
                     string packageVersion = package.Key.Substring(separator + 1);
-                    string destinationPath = Path.Combine(
-                        destination,
-                        packageId + "." + packageVersion + ".nupkg");
+                    string destinationPath = ArchiveDestination(destination, packageId,
+                        packageId + "." + packageVersion + ".nupkg", collisions);
                     if (File.Exists(destinationPath))
                         return false;
                     cached.Archive.CopyTo(destinationPath);
@@ -256,6 +273,7 @@ public sealed partial class DotNetPublishPipelineRunner
             try
             {
                 Directory.CreateDirectory(destination);
+                var collisions = CollidingArchiveNames(archivePathsByPackageKey.Keys);
                 foreach (KeyValuePair<string, string> package in archivePathsByPackageKey.OrderBy(
                              entry => entry.Key,
                              StringComparer.OrdinalIgnoreCase))
@@ -292,7 +310,7 @@ public sealed partial class DotNetPublishPipelineRunner
                         failureReason = $"package contains an unverified build input: '{package.Key}'{sdkDetail}";
                         return false;
                     }
-                    string destinationPath = Path.Combine(destination, Path.GetFileName(cached.SourcePath));
+                    string destinationPath = ArchiveDestination(destination, packageId, Path.GetFileName(cached.SourcePath), collisions);
                     if (File.Exists(destinationPath))
                     {
                         // SDK-evidence archives can originate in an isolated root that is

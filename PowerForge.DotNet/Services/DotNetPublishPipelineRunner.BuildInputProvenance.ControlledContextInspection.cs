@@ -158,7 +158,9 @@ public sealed partial class DotNetPublishPipelineRunner
                     string[] segments = PathNormalization.GetRelativePath(root!, path).Replace('\\', '/').Split('/');
                     if (segments.Length <= 2 || !trustedIdentities.TryGetValue(segments[0] + "|" + segments[1], out string? hash)) continue;
                     string archiveName = segments[0] + "." + segments[1] + ".nupkg";
-                    string? archivePath = Directory.EnumerateFiles(Path.Combine(outputRoot, "packages-source"), "*.nupkg")
+                    string feed = Path.Combine(outputRoot, "packages-source");
+                    string bucket = PackageCollisionDirectory(feed, segments[0]);
+                    string? archivePath = Directory.EnumerateFiles(File.Exists(Path.Combine(bucket, archiveName)) ? bucket : feed, "*.nupkg")
                         .FirstOrDefault(candidate => Path.GetFileName(candidate).Equals(archiveName, StringComparison.OrdinalIgnoreCase));
                     if (archivePath is null) continue;
                     using VerifiedPackageArchive? archive = VerifiedPackageArchive.TryOpen(archivePath, hash);
