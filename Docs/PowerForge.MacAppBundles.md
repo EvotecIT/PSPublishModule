@@ -37,9 +37,10 @@ job's process: a `RunAtLoad` agent stays loaded and takes over again at the next
 login. Run `launchctl kickstart gui/<uid>/<label>` after quitting the new copy to
 hand it back sooner.
 
-Unload an agent that uses `KeepAlive` with `launchctl bootout` before deploying,
-and bootstrap it again afterwards. Otherwise launchd restarts the old copy as soon
-as it quits, which holds the installation or leaves two copies running.
+Unload an agent that uses `KeepAlive` with `launchctl bootout` before deploying.
+Otherwise launchd restarts the old copy as soon as it quits, which holds the
+installation or leaves two copies running. Afterwards, quit the copy that the
+deployment started and then bootstrap the agent, which starts its own.
 
 An exit code from `open` does not establish a successful launch. The service checks
 the running app's paths and compares the mapped executable's device/inode with
