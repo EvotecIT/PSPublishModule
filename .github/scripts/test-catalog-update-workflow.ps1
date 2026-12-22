@@ -68,14 +68,14 @@ try {
         if ($args[3] -eq 'prepare') {
             $output = $args[[Array]::IndexOf($args, '--out') + 1]
             New-Item -ItemType Directory -Path $output | Out-Null
-            Set-Content -LiteralPath (Join-Path $output 'catalog-update.json') -Value '{"PackageIdentifier":"Fixture.App","PackageVersion":"1.2.3","Winget":{"State":"Prepared"},"Store":{"State":"Prepared"}}'
+            Set-Content -LiteralPath (Join-Path $output 'catalog-update.json') -Value '{"PackageIdentifier":"Microsoft.VCRedist.2015+.x64","PackageVersion":"1.2.3+build","Winget":{"State":"Prepared"},"Store":{"State":"Prepared"}}'
         } elseif ($args[3] -eq 'submit' -and $global:CatalogWorkflowTestState.PreflightUnavailable) {
             $global:LASTEXITCODE = 1
         }
     }
     function Invoke-RestMethod {
         param($Uri, [switch]$SkipHttpErrorCheck, $StatusCodeVariable, $TimeoutSec)
-        if ($Uri -like '*/contents/manifests/f/Fixture/App/1.2.3') {
+        if ($Uri -like '*/contents/manifests/m/Microsoft/VCRedist/2015%2B/x64/1.2.3%2Bbuild') {
             Set-Variable -Name $StatusCodeVariable -Scope 1 -Value $global:CatalogWorkflowTestState.Http
         } elseif ($Uri -like '*/search/issues*') {
             @{ incomplete_results = $false; total_count = $global:CatalogWorkflowTestState.Open }

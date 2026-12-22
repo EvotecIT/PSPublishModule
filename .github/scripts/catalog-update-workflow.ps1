@@ -69,10 +69,18 @@ if ($Action -eq 'Prepare') {
         if ($receipt.Winget.State -eq 'Prepared') {
             $id = $receipt.PackageIdentifier
             $version = $receipt.PackageVersion
-            if ($id -notmatch '^[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)+$' -or $version -notmatch '^[a-z0-9][a-z0-9._+-]*$') {
+            # PowerForge validated the identity during preparation. Keep each component
+            # one URI segment even for identifiers such as Microsoft.VCRedist.2015+.x64.
+            if ($id -isnot [string] -or !$id.Contains('.') -or $version -isnot [string]) {
                 throw 'Invalid WinGet package identity for duplicate check.'
             }
-            $path = $id.Substring(0, 1).ToLowerInvariant() + '/' + $id.Replace('.', '/') + '/' + $version
+            $segments = @($id.Substring(0, 1).ToLowerInvariant()) + $id.Split('.') + @($version)
+            $path = ($segments | ForEach-Object {
+                if ([string]::IsNullOrWhiteSpace($_) -or $_ -match '[\p{Cc}"/\\]' -or $_ -in '.', '..') {
+                    throw 'Unsafe WinGet path segment.'
+                }
+                [uri]::EscapeDataString($_)
+            }) -join '/'
             $api = 'https://api.github.com'
             $null = Invoke-RestMethod "$api/repos/microsoft/winget-pkgs/contents/manifests/$path" -SkipHttpErrorCheck -StatusCodeVariable code -TimeoutSec 30
             if ($code -eq 200) { throw "WinGet already contains $id $version." }
