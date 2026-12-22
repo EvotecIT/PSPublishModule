@@ -39,7 +39,7 @@ public sealed class DotnetPublisherGraphTests : IDisposable
     [Fact]
     public void LongMapsUseOneQuotedResponseArgumentAndCleanup()
     {
-        string map = "-p:PathMap=" + string.Join("%2C", Enumerable.Range(1, 2000).Select(i => $"some path/{i}=/_/{i}"));
+        string map = "-p:PathMap=" + string.Join("%2C", Enumerable.Range(1, 2000).Select(i => $"some path/workspace@2/{i}=/_/{i}"));
         string path;
         using (var arguments = new DotnetPublisher.PublishArguments(["publish", map, "--output", "out"]))
         {
@@ -48,6 +48,8 @@ public sealed class DotnetPublisherGraphTests : IDisposable
             Assert.Equal("\"" + map + "\"", Assert.Single(File.ReadAllLines(path)));
         }
         Assert.False(File.Exists(path));
+        foreach (var suffix in new[] { "@(Compile)", "\n", "\"", "\\" })
+            Assert.Throws<InvalidOperationException>(() => new DotnetPublisher.PublishArguments([map + suffix]));
         Assert.Throws<InvalidOperationException>(() => new DotnetPublisher.PublishArguments([map + "\"\n-p:Other=true"]));
     }
 

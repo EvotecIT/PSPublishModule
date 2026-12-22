@@ -40,8 +40,9 @@ public sealed partial class DotnetPublisher
             "=/_/" + relative.Replace('\\', '/') + "obj/Release/" + framework + "/";
     }
 
-    private static bool CanTransportMap(string value) =>
-        !value.Any(c => char.IsControl(c) || c is '"' or '%' or ';' or '$' or '@');
+    private static bool CanTransportMap(string value, bool responseFile = false) =>
+        !value.Any(c => char.IsControl(c) || c is '"' or '%' or ';' or '$' || (!responseFile && c == '@')) &&
+        !value.Contains("@(");
 
     internal sealed class PublishArguments : IDisposable
     {
@@ -54,7 +55,7 @@ public sealed partial class DotnetPublisher
             Values = arguments;
             var map = arguments.SingleOrDefault(a => a.StartsWith("-p:PathMap=", StringComparison.Ordinal));
             if (map == null || map.Length < 16000) return;
-            if (!CanTransportMap(map.Replace("%2C", ",")) || map.EndsWith("\\", StringComparison.Ordinal))
+            if (!CanTransportMap(map.Replace("%2C", ","), responseFile: true) || map.EndsWith("\\", StringComparison.Ordinal))
                 throw new InvalidOperationException("The long compiler path map cannot be represented safely in a response file.");
 
             var path = Path.Combine(Path.GetTempPath(), $"pf-pathmap-{Guid.NewGuid():N}.rsp");
