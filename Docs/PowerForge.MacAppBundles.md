@@ -39,8 +39,9 @@ hand it back sooner.
 
 Unload an agent that uses `KeepAlive` with `launchctl bootout` before deploying.
 Otherwise launchd restarts the old copy as soon as it quits, which holds the
-installation or leaves two copies running. Afterwards, quit the copy that the
-deployment started and then bootstrap the agent, which starts its own.
+installation or leaves two copies running. Afterwards, even if the deployment
+failed, quit any copy that is still running and then bootstrap the agent, which
+starts its own.
 
 An exit code from `open` does not establish a successful launch. The service checks
 the running app's paths and compares the mapped executable's device/inode with
