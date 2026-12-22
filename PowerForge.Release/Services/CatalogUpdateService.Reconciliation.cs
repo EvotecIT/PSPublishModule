@@ -36,14 +36,16 @@ internal sealed partial class CatalogUpdateService
         var receipt = Read(output, profilePath, releaseConfigPath);
         RequirePreparedChannel(receipt, channel);
         var selected = channel switch { "winget" => receipt.Winget, "store" => receipt.Store, _ => throw new ArgumentException("Reconcile one channel: winget or store.") };
-        if (selected.State is not ("Reserved" or "Attempting")) throw new InvalidOperationException("Only a reserved or uncertain submission attempt can be reconciled.");
+        bool adoptingWinget = channel == "winget" && selected.State == "Prepared" && reference != "none";
+        if (!adoptingWinget && selected.State is not ("Reserved" or "Attempting"))
+            throw new InvalidOperationException("Reconcile a reserved or uncertain attempt, or confirm an existing WinGet PR for a prepared release.");
         if (reference == "none")
         {
             selected.State = "Prepared"; selected.ReservationKey = null;
             selected.Reference = null; selected.RemoteStatus = "OperatorConfirmedNoSubmission";
             Save(output, receipt); return receipt;
         }
-        if (channel == "winget" ? !Regex.IsMatch(reference, @"^https://github\.com/microsoft/winget-pkgs/pull/[0-9]+$", RegexOptions.CultureInvariant) :
+        if (channel == "winget" ? !Regex.IsMatch(reference, @"^https://github\.com/microsoft/winget-pkgs/pull/[1-9][0-9]*\z", RegexOptions.CultureInvariant) :
             !Regex.IsMatch(reference, "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$", RegexOptions.CultureInvariant))
             throw new InvalidOperationException("Invalid catalog submission reference.");
         if (channel == "store")

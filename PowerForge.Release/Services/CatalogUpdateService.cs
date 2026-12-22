@@ -36,6 +36,9 @@ internal sealed partial class CatalogUpdateService
             throw new InvalidOperationException("Prepared output exists. Use submit/status to resume, or prepare a new directory.");
         if (channel is not ("all" or "store" or "winget"))
             throw new ArgumentException("Channel must be winget, store or all.");
+        // A WinGet retry must preserve and requalify any prior Store delivery.
+        if (channel == "winget" && resumeFrom is not null && string.IsNullOrWhiteSpace(deliveryReleaseId))
+            deliveryReleaseId = Read(resumeFrom, profilePath, releaseConfigPath).DeliveryReleaseId;
         bool includeStore = channel != "winget" || !string.IsNullOrWhiteSpace(deliveryReleaseId);
         if (includeStore && (string.IsNullOrWhiteSpace(profile.StoreInstallerUrlTemplate) ||
             !profile.StoreInstallerUrlTemplate!.Contains("{releaseId}") || !profile.StoreInstallerUrlTemplate.Contains("{artifactKey}") ||

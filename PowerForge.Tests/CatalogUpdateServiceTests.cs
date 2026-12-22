@@ -86,8 +86,32 @@ public sealed class CatalogUpdateServiceTests : IDisposable
         Assert.Equal(submitted.Winget.Reference, combined.Winget.Reference);
         Assert.Equal("Submitted", combined.Winget.State);
         Assert.Equal("Prepared", combined.Store.State);
+        var restored = await PrepareChannel("winget", "", Output + "-restored", Output + "-combined");
+        Assert.Equal("release-123", restored.DeliveryReleaseId);
+        Assert.Equal(combined.Files["desktop-packages.json"], restored.Files["desktop-packages.json"]);
+        Assert.Equal(combined.Winget.Reference, restored.Winget.Reference);
+        Assert.Equal(combined.Store.State, restored.Store.State);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            PrepareChannel("winget", "", Output + "-downgrade", Output + "-combined"));
+            PrepareChannel("winget", "other", Output + "-changed", Output + "-combined"));
+    }
+
+    [Fact]
+    public async Task PreparedReceiptCanAdoptOnlyAnExplicitlyConfirmedWinGetPullRequest()
+    {
+        var service = Service();
+        await Prepare(service);
+        const string reference = "https://github.com/microsoft/winget-pkgs/pull/456";
+        CatalogUpdateReceipt Adopt(string channel, string value, bool confirm = true) =>
+            service.Reconcile(Output, ProfilePath, ReleasePath, channel, value, confirm);
+        Assert.Throws<InvalidOperationException>(() => Adopt("winget", reference, false));
+        Assert.Throws<InvalidOperationException>(() => Adopt("winget", "none"));
+        Assert.Throws<InvalidOperationException>(() => Adopt("winget", reference + "/files"));
+        Assert.Throws<InvalidOperationException>(() => Adopt("store", "submission-1"));
+        var result = Adopt("winget", reference);
+        Assert.Equal("Submitted", result.Winget.State);
+        Assert.Equal(reference, result.Winget.Reference);
+        Assert.Equal("Prepared", result.Store.State);
+        Assert.Throws<InvalidOperationException>(() => Adopt("winget", reference + "1"));
     }
 
     [Fact]
