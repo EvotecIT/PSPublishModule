@@ -76,6 +76,35 @@ public sealed class AppleMacAppBundleDeploymentTests
         Assert.False(File.Exists(fixture.InstalledExecutable));
     }
 
+    [Fact]
+    public async Task DeployBundle_DoesNotStopAnAppWhoseStartTimeIsUnknown()
+    {
+        using var fixture = new BundleFixture();
+        var service = new AppleMacAppDeploymentService(fixture.CreateRunner(false, unknownStart: true));
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeployBundleAsync(
+            fixture.Source, AppleMacAppDeploymentService.GetBundleSha256(fixture.Source),
+            new AppleMacAppDeploymentRequest { InstallRoot = fixture.InstallRoot }));
+        Assert.Contains("start time", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(1, fixture.Commands.Count(command => command == "/usr/bin/osascript"));
+        Assert.DoesNotContain("/usr/bin/ditto", fixture.Commands);
+    }
+
+    [Fact]
+    public async Task RunningApps_ReportTheKernelStartTimeOfAnAppWithoutALaunchDate()
+    {
+        // launchd always starts Finder, so NSRunningApplication.launchDate is nil for it.
+        if (!OperatingSystem.IsMacOS() || System.Diagnostics.Process.GetProcessesByName("Finder").Length == 0) return;
+        var result = await new ProcessRunner().RunAsync(new ProcessRunRequest("/usr/bin/osascript", Path.GetTempPath(),
+            new[] { "-l", "JavaScript", "-e", AppleMacAppDeploymentService.RunningAppsScript, "com.apple.finder" }, TimeSpan.FromSeconds(20)));
+        Assert.True(result.Succeeded, result.StdErr);
+        using var json = JsonDocument.Parse(result.StdOut);
+        var app = Assert.Single(json.RootElement.EnumerateArray());
+        var started = Convert.FromBase64String(app.GetProperty("started").GetString()!);
+        var actual = DateTimeOffset.FromUnixTimeSeconds(BitConverter.ToInt64(started, 0)).UtcDateTime;
+        using var process = System.Diagnostics.Process.GetProcessById(app.GetProperty("pid").GetInt32());
+        Assert.InRange((process.StartTime.ToUniversalTime() - actual).TotalSeconds, -2, 2);
+    }
+
     private sealed class BundleFixture : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "powerforge-bundle-" + Guid.NewGuid().ToString("N"));
@@ -91,10 +120,10 @@ public sealed class AppleMacAppBundleDeploymentTests
             File.WriteAllText(Path.Combine(Source, "Contents", "Info.plist"), "fixture metadata");
             File.WriteAllText(Path.Combine(Source, "Contents", "MacOS", "Fixture"), "new executable");
         }
-        internal IProcessRunner CreateRunner(bool staleInode, bool foreignBundle = false, bool staleProcess = false)
-            => new BundleRunner(this, staleInode, foreignBundle, staleProcess);
+        internal IProcessRunner CreateRunner(bool staleInode, bool foreignBundle = false, bool staleProcess = false, bool unknownStart = false)
+            => new BundleRunner(this, staleInode, foreignBundle, staleProcess, unknownStart);
         public void Dispose() => Directory.Delete(_root, recursive: true);
-        private sealed class BundleRunner(BundleFixture fixture, bool staleInode, bool foreignBundle, bool staleProcess) : IProcessRunner
+        private sealed class BundleRunner(BundleFixture fixture, bool staleInode, bool foreignBundle, bool staleProcess, bool unknownStart) : IProcessRunner
         {
             private bool _launched;
             public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken = default)
@@ -109,7 +138,7 @@ public sealed class AppleMacAppBundleDeploymentTests
                     case "/usr/bin/osascript":
                         if (request.Arguments.Count > 5 && staleProcess)
                             return Task.FromResult(new ProcessRunResult(1, string.Empty, "Application identity changed before termination", request.FileName, TimeSpan.Zero, false));
-                        output = !_launched && !foreignBundle && !staleProcess ? "[]" : JsonSerializer.Serialize(new[] { new { pid = 2468, executable = fixture.InstalledExecutable, bundle = foreignBundle ? "/another/Fixture.app.old" : Path.Combine(fixture.InstallRoot, "Fixture.app"), started = 1700000000.25 } });
+                        output = !_launched && !foreignBundle && !staleProcess && !unknownStart ? "[]" : JsonSerializer.Serialize(new[] { new { pid = 2468, executable = fixture.InstalledExecutable, bundle = foreignBundle ? "/another/Fixture.app.old" : Path.Combine(fixture.InstallRoot, "Fixture.app"), started = unknownStart ? null : "APdTZQAAAACQ0AMAAAAAAA==" } });
                         break;
                     case "/usr/bin/ditto":
                         CopyTree(request.Arguments[0], request.Arguments[1]);

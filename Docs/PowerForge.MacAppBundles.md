@@ -27,9 +27,21 @@ only. Launch requires the current console user's account and GUI domain; this AP
 does not provide cross-user access or invoke sudo.
 
 Before replacement, the service requests termination of the current app after
-checking its bundle, executable, PID and launch time. It refuses to stop another
+checking its bundle, executable, PID and process start time. It refuses to stop another
 installation of the same bundle ID. It then refreshes Launch Services and uses a
 new, fresh launch. This avoids reopening a moved-aside copy of an app.
+
+The start time comes from the kernel, so an app started at login by a LaunchAgent
+can be replaced too. The new copy is started with `open` and is not the launchd
+job's process: a `RunAtLoad` agent stays loaded and takes over again at the next
+login. Run `launchctl kickstart gui/<uid>/<label>` after quitting the new copy to
+hand it back sooner.
+
+Unload an agent that uses `KeepAlive` with `launchctl bootout` before deploying.
+Otherwise launchd restarts the old copy as soon as it quits, which holds the
+installation or leaves two copies running. Afterwards, even if the deployment
+failed, quit any copy that is still running and then bootstrap the agent, which
+starts its own.
 
 An exit code from `open` does not establish a successful launch. The service checks
 the running app's paths and compares the mapped executable's device/inode with
