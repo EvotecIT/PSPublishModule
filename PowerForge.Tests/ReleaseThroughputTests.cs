@@ -17,6 +17,28 @@ public sealed class ReleaseThroughputTests : IDisposable
         return path;
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(7200, true)]
+    [InlineData(86400, true)]
+    [InlineData(86401, false)]
+    public void VerifiedRecoveryValidatesIndexingTimeBeforePublishing(int seconds, bool valid)
+    {
+        var options = new PowerForgeReleaseGitHubOptions
+        {
+            Commitish = Sha, RequirePublishedModuleAssets = true, RequirePublishedNuGetAssets = true,
+            PublishedModuleSource = "https://www.powershellgallery.com/api/v2",
+            RecoverPublishedRegistryAssetsBeforeGitHubRelease = true,
+            NuGetIndexingTimeoutSeconds = seconds
+        };
+        if (valid)
+            ReleaseGitHubPublisher.ValidateVerifiedGitHubRecoveryConfiguration(options);
+        else
+            Assert.Contains("NuGetIndexingTimeoutSeconds", Assert.Throws<InvalidOperationException>(() =>
+                ReleaseGitHubPublisher.ValidateVerifiedGitHubRecoveryConfiguration(options)).Message);
+    }
+
     [Fact]
     public void OnlyIndependentCheckpointedToolsCanOverlapRegistryVerification()
     {
@@ -149,13 +171,15 @@ public sealed class ReleaseThroughputTests : IDisposable
             draft = promotions == 0 && !(scenario == "external-promotion" && creates > 0),
             target_commitish = Sha, html_url = api + "release", upload_url = api + "uploads{?name,label}",
             published_at = promotions == 0 ? null : "2026-01-02T03:04:05Z" };
+        using var stopping = new CancellationTokenSource();
         var server = Task.Run(async () =>
         {
-            while (listener.IsListening)
+            while (!stopping.IsCancellationRequested)
             {
                 HttpListenerContext ctx;
                 try { ctx = await listener.GetContextAsync(); }
-                catch (Exception) when (!listener.IsListening) { return; }
+                catch (HttpListenerException) when (stopping.IsCancellationRequested) { return; }
+                catch (ObjectDisposedException) when (stopping.IsCancellationRequested) { return; }
                 var req = ctx.Request;
                 string path = req.Url!.AbsolutePath;
                 object data = Release();
@@ -272,7 +296,13 @@ public sealed class ReleaseThroughputTests : IDisposable
                 if (scenario == "precondition") Assert.Contains("412", error.Message);
             }
         }
-        finally { listener.Stop(); await server.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally
+        {
+            // Stop can abort a pending accept before IsListening changes on Windows.
+            stopping.Cancel();
+            listener.Stop();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
         Assert.Equal(scenario.StartsWith("retry-") ? 1 : 0, delays);
         Assert.Equal(success || scenario.StartsWith("published-") ? 1 : 0, promotions);
         Assert.Equal(promotions + (scenario == "precondition" ? 1 : 0), attempts);

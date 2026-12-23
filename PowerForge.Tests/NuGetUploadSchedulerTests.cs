@@ -86,10 +86,12 @@ public sealed class NuGetUploadSchedulerTests : IDisposable
     [Fact]
     public void Four_prepared_uploads_share_one_fresh_check_and_overlap_in_transport()
     {
+        var log = new BufferedLogger();
+        var publisher = new Publisher(log);
         using var arrived = new CountdownEvent(4);
         var owner = Environment.CurrentManagedThreadId;
         int approvals = 0;
-        var result = _publisher.PublishPrepared(Enumerable.Range(0, 4).Select(i => Package($"Lib{i}")).ToArray(),
+        var result = publisher.PublishPrepared(Enumerable.Range(0, 4).Select(i => Package($"Lib{i}")).ToArray(),
             _root.FullName, "fixture", Source, true, true, false, 4, () =>
             {
                 Assert.Equal(owner, Environment.CurrentManagedThreadId);
@@ -102,6 +104,8 @@ public sealed class NuGetUploadSchedulerTests : IDisposable
                 return Published();
             }, metrics: _metrics);
         Assert.True(result.Success);
+        Assert.Contains(log.Entries, entry => entry.Message.Contains("4 active, limit 4"));
+        Assert.Contains(log.Entries, entry => entry.Message.Contains("4/4 finished"));
         Assert.Equal(4, _metrics.PeakUploads);
         Assert.Equal(4, _metrics.Limit);
         Assert.Equal(4, _metrics.Packages.Count);

@@ -36,7 +36,7 @@ internal static partial class Program
             return 2;
         }
 
-        Console.WriteLine("Usage: powerforge pipeline --config <Pipeline.json> [--output json]");
+        Console.WriteLine("Usage: powerforge pipeline --config <Pipeline.json> [--resume-prepared|--restart-preparation] [--output json]");
         return 2;
     }
 
@@ -45,6 +45,15 @@ internal static partial class Program
     {
         var loaded = LoadPipelineSpecWithPath(configPath);
         spec = loaded.Value;
+        bool resume = argv.Contains("--resume-prepared", StringComparer.OrdinalIgnoreCase);
+        bool restart = argv.Contains("--restart-preparation", StringComparer.OrdinalIgnoreCase);
+        if (resume || restart)
+        {
+            var releases = spec.Segments.OfType<ConfigurationReleaseSegment>().ToArray();
+            if (resume == restart || releases.Length != 1)
+                throw new InvalidOperationException("Choose one preparation operation and supply exactly one Release segment.");
+            releases[0].Configuration.ContinuePreparation(restart);
+        }
         ResolvePipelineSpecPaths(spec, loaded.FullPath);
         spec.Diagnostics ??= new ModulePipelineDiagnosticsOptions();
         var diagnosticsBaselinePath = TryGetOptionValue(argv, "--diagnostics-baseline");

@@ -925,7 +925,7 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             Assert.Contains("local archive and replacement not started", timing);
             string progress = Assert.Single(logger.Entries, entry => entry.Message.Contains("HTTP status 404")).Message;
             Assert.Contains("elapsed ", progress);
-            Assert.Contains("budget 00:45:00", progress);
+            Assert.Contains("budget 02:00:00", progress);
             Assert.Contains("HTTP status 404", progress);
             Assert.Equal(original, File.ReadAllBytes(packagePath));
             Assert.Equal([packagePath], Directory.GetFiles(root.FullName));
@@ -956,7 +956,8 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
 
     [Theory]
     [InlineData(429, 20, true)]
-    [InlineData(503, 3600, false)]
+    [InlineData(503, 3600, true)]
+    [InlineData(503, 8000, false)]
     [InlineData(403, 10, false)]
     public void RegistryRetryHonorsServerDelayAndBudget(int status, int seconds, bool shouldRetry)
     {
@@ -996,6 +997,22 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
     }
 
     [Fact]
+    public void IndexingBudgetStopsActiveReadWithoutReplacingThePackage()
+    {
+        using var root = new TemporaryDirectory();
+        var path = Path.Combine(root.Path, "Package.1.2.3.nupkg");
+        var original = CreatePackage("Package", "1.2.3", "original");
+        File.WriteAllBytes(path, original);
+        var service = new PublishedNuGetAssetRecoveryService(new NullLogger(),
+            new NuGetV3PackageDownloader(new NeverCompletingPackageHandler()),
+            indexingTimeout: TimeSpan.FromMilliseconds(250), downloadRequestTimeoutSeconds: 5);
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            service.Restore("https://packages.example/v3/index.json", "1.2.3", [path], CancellationToken.None));
+        Assert.Contains("indexing budget", error.Message);
+        Assert.Equal(original, File.ReadAllBytes(path));
+    }
+
+    [Fact]
     public void Restore_RetriesUntilNewlyPublishedPackageIsReadable()
     {
         var root = Directory.CreateTempSubdirectory();
@@ -1010,8 +1027,12 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             var service = new PublishedNuGetAssetRecoveryService(
                 new NullLogger(),
                 new NuGetV3PackageDownloader(handler),
-                indexingTimeout: TimeSpan.FromSeconds(1),
-                retryDelay: TimeSpan.Zero);
+                indexingTimeout: TimeSpan.FromSeconds(3),
+                delay: (wait, _) =>
+                {
+                    Assert.InRange(wait, TimeSpan.FromMilliseconds(1), TimeSpan.FromSeconds(1.5));
+                    return Task.CompletedTask;
+                });
 
             service.Restore(
                 "https://packages.example/v3/index.json",

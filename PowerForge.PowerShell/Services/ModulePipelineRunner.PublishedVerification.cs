@@ -85,6 +85,7 @@ public sealed partial class ModulePipelineRunner
                 TargetName = Path.GetFileName(path)!,
                 Destination = "https://api.nuget.org/v3/index.json",
                 PackageId = identity.Id,
+                NuGetContentHash = package.GetContentHash(CancellationToken.None),
                 Version = identity.Version.ToNormalizedString()
             };
         }
@@ -140,7 +141,7 @@ public sealed partial class ModulePipelineRunner
 
     private static PublishedReleaseVerificationReport? CreatePublishedVerificationReport(ModulePipelinePlan plan, ModulePipelineRunState state)
     {
-        if (plan.Release?.Configuration?.VerifyPublished != true || plan.GateMode is not (null or ConfigurationGateMode.Publish))
+        if (plan.Release?.Configuration is not { VerifyPublished: true, PrepareOnly: false } || plan.GateMode is not (null or ConfigurationGateMode.Publish))
             return null;
 
         var recorded = state.SynchronizedReleaseCheckpoint?.VerificationTargets ?? state.VerificationTargets;
@@ -224,7 +225,29 @@ public sealed partial class ModulePipelineRunner
             var timeout = release.VerificationTimeoutSeconds is int seconds
                 ? TimeSpan.FromSeconds(seconds)
                 : PublishedReleaseVerifier.DefaultTimeout;
-            PublishedReleaseVerifier.VerifyAsync(report, timeout).GetAwaiter().GetResult();
+            var targets = report.Checks.Where(check => check.Target.NuGetContentHash != null).ToArray();
+            void ReportProgress()
+            {
+                if (targets.Length == 0) return;
+                // Take each observation once so counts stay consistent while workers complete.
+                var observations = targets.Select(c => c.Result).ToArray();
+                _logger.Info($"NuGet verification: {targets.Length} accepted or duplicate, {observations.Count(r => r?.Indexed == true)} indexed, " +
+                    $"{observations.Count(r => r?.Downloaded == true)} downloaded, {observations.Count(r => r?.ContentVerified == true)} content verified.");
+            }
+
+            using var stop = new CancellationTokenSource();
+            var verification = PublishedReleaseVerifier.VerifyAndSaveAsync(report, path, timeout, stop.Token);
+            try
+            {
+                while (!verification.IsCompleted && Task.WhenAny(verification, Task.Delay(30000)).GetAwaiter().GetResult() != verification)
+                    ReportProgress();
+            }
+            finally
+            {
+                if (!verification.IsCompleted) stop.Cancel();
+                verification.GetAwaiter().GetResult();
+            }
+            ReportProgress();
             var checks = report.Checks.Where(check => check.Target.TargetKind == "NuGet").ToArray();
             foreach (var build in result.ProjectBuildResults)
             {
@@ -234,11 +257,10 @@ public sealed partial class ModulePipelineRunner
                 metrics.RegistryVerification = checks.Where(c => names.Contains(c.Target.TargetName))
                     .Select(c => c.VerificationDuration).Max();
             }
-            PublishedReleaseVerifier.WriteReport(path, report);
             foreach (var group in report.Checks.GroupBy(static check => check.Target.TargetKind))
             {
                 int total = group.Count();
-                int verified = group.Count(static check => check.Result?.Status == PublishVerificationStatus.Verified);
+                int verified = group.Count(PublishedReleaseVerifier.IsVerified);
                 string summary = $"Publish verification ({group.Key}): {verified}/{total} verified.";
                 if (verified == total) _logger.Success(summary);
                 else WarnPublishedVerification(summary + " See the verification report for details.");

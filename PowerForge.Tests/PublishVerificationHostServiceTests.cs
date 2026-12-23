@@ -201,6 +201,173 @@ public sealed class PublishVerificationHostServiceTests
         Assert.Contains($"HTTP {(int)response}", check.Result!.Summary);
     }
 
+    [Theory]
+    [InlineData("matching", PublishVerificationStatus.Verified)]
+    [InlineData("different", PublishVerificationStatus.Failed)]
+    [InlineData("damaged", PublishVerificationStatus.Failed)]
+    [InlineData("throttled", PublishVerificationStatus.Failed)]
+    [InlineData("unlisted", PublishVerificationStatus.Failed)]
+    [InlineData("incomplete-index", PublishVerificationStatus.Failed)]
+    [InlineData("truncated", PublishVerificationStatus.Failed)]
+    public async Task RegistryVerificationDistinguishesAvailabilityFromContent(string scenario, PublishVerificationStatus status)
+    {
+        using var sample = CreateTemporaryPackage("Contoso", "4.0.1");
+        string hash;
+        using (var original = new NuGet.Packaging.PackageArchiveReader(sample.PackagePath))
+            hash = original.GetContentHash(CancellationToken.None);
+        if (scenario == "different")
+        {
+            using var changed = ZipFile.Open(sample.PackagePath, ZipArchiveMode.Update);
+            changed.CreateEntry("lib/extra.dll");
+        }
+        int downloads = 0;
+        using var client = new HttpClient(new StubHttpMessageHandler(request =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            if (request.RequestUri!.AbsolutePath == "/v3-flatcontainer/contoso/index.json")
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
+                    scenario == "incomplete-index" ? "{}" : scenario == "unlisted" ? """{"versions":["4.0.0"]}""" : """{"versions":["4.0.1"]}""") };
+            Assert.Equal("/v3-flatcontainer/contoso/4.0.1/contoso.4.0.1.nupkg", request.RequestUri.AbsolutePath);
+            downloads++;
+            if (scenario == "truncated")
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2]) };
+                response.Content.Headers.ContentLength = 100;
+                return response;
+            }
+            if (scenario == "throttled")
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter = new(TimeSpan.FromMinutes(2));
+                return response;
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(
+                scenario == "damaged" ? [1, 2, 3] : File.ReadAllBytes(sample.PackagePath)) };
+        }));
+        using var service = new PublishVerificationHostService(client, new PowerShellRepositoryResolver());
+        var result = await service.VerifyPublicReleaseAsync(new PublishVerificationRequest
+        {
+            PackageId = "Contoso", Version = "4.0.1", TargetKind = "NuGet",
+            Destination = "https://api.nuget.org/v3/index.json", NuGetContentHash = hash
+        }, CancellationToken.None);
+        Assert.Equal(status, result.Status);
+        Assert.Equal(scenario == "matching", result.ContentVerified);
+        bool listed = scenario is not ("unlisted" or "incomplete-index");
+        Assert.Equal(listed, result.Indexed);
+        Assert.Equal(listed ? 1 : 0, downloads);
+        Assert.Equal(scenario is "matching" or "damaged" or "different", result.Downloaded);
+        Assert.Equal(!listed || scenario is "throttled" or "truncated", result.Retryable);
+        if (scenario == "throttled") Assert.True(result.RetryNotBeforeUtc > DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public async Task LargeReleaseResumesAfterIndexingDelayWithoutFetchingVerifiedPackages()
+    {
+        using var sample = CreateTemporaryPackage("Last", "4.0.1");
+        using var original = new NuGet.Packaging.PackageArchiveReader(sample.PackagePath);
+        var hash = original.GetContentHash(CancellationToken.None);
+        var report = new PublishedReleaseVerificationReport
+        {
+            ReleaseVersion = "4.0.1",
+            Checks = Enumerable.Range(1, 197).Select(i => new PublishedReleaseVerificationCheck
+            {
+                Target = new() { TargetKind = "NuGet", PackageId = i == 197 ? "Last" : $"Ready{i}",
+                    Version = "4.0.1", Destination = "https://api.nuget.org/v3/index.json", NuGetContentHash = hash },
+                Result = i == 197 ? null : new() { Status = PublishVerificationStatus.Verified,
+                    Indexed = true, Downloaded = true, ContentVerified = true }
+            }).ToArray()
+        };
+        int requests = 0;
+        using var client = new HttpClient(new StubHttpMessageHandler(request =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Contains("/last/", request.RequestUri!.AbsolutePath);
+            if (++requests == 1)
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter = new(TimeSpan.FromMinutes(84));
+                return response;
+            }
+            if (request.RequestUri.AbsolutePath.EndsWith("/index.json", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"versions":["4.0.1"]}""") };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(sample.PackagePath)) };
+        }));
+        using var host = new PublishVerificationHostService(client, new PowerShellRepositoryResolver());
+        var file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json");
+        try
+        {
+            await PublishedReleaseVerifier.VerifyAsync(report, host, TimeSpan.FromMilliseconds(500), TimeSpan.Zero, CancellationToken.None, file);
+            var saved = PublishedReleaseVerifier.ReadReport(file);
+            Assert.Equal(196, saved.Checks.Count(PublishedReleaseVerifier.IsVerified));
+            var last = saved.Checks.Last().Result!;
+            Assert.True(last.RetryNotBeforeUtc > DateTimeOffset.UtcNow.AddMinutes(83));
+            last.RetryNotBeforeUtc = DateTimeOffset.UtcNow.AddSeconds(-1);
+            await PublishedReleaseVerifier.VerifyAsync(saved, host, TimeSpan.FromSeconds(10), TimeSpan.Zero, CancellationToken.None, file);
+            Assert.Equal(197, PublishedReleaseVerifier.ReadReport(file).Checks.Count(PublishedReleaseVerifier.IsVerified));
+            Assert.Equal(3, requests);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public async Task InterruptedVerificationResumesOnlyUnfinishedPackages()
+    {
+        using var cancel = new CancellationTokenSource();
+        var report = new PublishedReleaseVerificationReport
+        {
+            ReleaseVersion = "4.0.1",
+            Checks = new[] { "Ready", "Later" }.Select(id => new PublishedReleaseVerificationCheck
+            {
+                Target = new() { TargetKind = "NuGet", TargetName = id, PackageId = id,
+                    Version = "4.0.1", Destination = "https://api.nuget.org/v3/index.json" }
+            }).ToArray()
+        };
+        var file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json");
+        int ready = 0;
+        using var client = new HttpClient(new StubHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.Contains("/ready/")) ready++;
+            else if (!cancel.IsCancellationRequested)
+            {
+                cancel.Cancel();
+                throw new OperationCanceledException(cancel.Token);
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }));
+        using var host = new PublishVerificationHostService(client, new PowerShellRepositoryResolver());
+        try
+        {
+            Assert.True(PublishedReleaseVerifier.DefaultTimeout > TimeSpan.FromMinutes(84));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PublishedReleaseVerifier.VerifyAsync(
+                report, host, TimeSpan.FromSeconds(10), TimeSpan.Zero, cancel.Token, file));
+            var saved = PublishedReleaseVerifier.ReadReport(file);
+            Assert.Equal(PublishVerificationStatus.Verified, saved.Checks[0].Result?.Status);
+            await PublishedReleaseVerifier.VerifyAsync(saved, host, TimeSpan.FromSeconds(10), TimeSpan.Zero, CancellationToken.None, file);
+            Assert.All(PublishedReleaseVerifier.ReadReport(file).Checks, c => Assert.Equal(PublishVerificationStatus.Verified, c.Result?.Status));
+            Assert.Equal(1, ready);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public async Task ReleaseVerification_StaleAvailabilityCannotPassContentCheckOnTimeout()
+    {
+        var check = new PublishedReleaseVerificationCheck
+        {
+            Target = new PublishVerificationRequest { TargetKind = "NuGet", NuGetContentHash = "expected" },
+            Result = new PublishVerificationResult
+            {
+                Status = PublishVerificationStatus.Verified,
+                RetryNotBeforeUtc = DateTimeOffset.UtcNow.AddMinutes(5)
+            }
+        };
+        var report = new PublishedReleaseVerificationReport { ReleaseVersion = "1.0", Checks = [check] };
+        Assert.False(PublishedReleaseVerifier.IsVerified(check));
+        await PublishedReleaseVerifier.VerifyAsync(report, TimeSpan.FromMilliseconds(100));
+        Assert.Equal(PublishVerificationStatus.Pending, check.Result.Status);
+        Assert.False(PublishedReleaseVerifier.IsVerified(check));
+    }
+
     [Fact]
     public async Task ReleaseVerification_PreservesGitHubRateLimitResetAcrossSavedRetries()
     {

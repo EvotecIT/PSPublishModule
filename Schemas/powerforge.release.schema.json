@@ -207,6 +207,7 @@
           "type": "boolean",
           "description": "When ReuseExistingRelease is true, delete same-named assets before uploading replacements."
         },
+        "NuGetIndexingTimeoutSeconds": { "type": ["integer", "null"], "minimum": 1, "maximum": 86400 },
         "RequirePublishedNuGetAssets": {
           "type": "boolean",
           "description": "During verified recovery, replace rebuilt .nupkg assets with the exact bytes already published by Packages.PublishSource before checksums and GitHub assets are regenerated."

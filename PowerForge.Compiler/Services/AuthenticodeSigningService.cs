@@ -31,10 +31,10 @@ public sealed class AuthenticodeSigningService
     /// </summary>
     public AuthenticodeSigningService(ILogger logger) : this(logger, null) { }
 
-    internal AuthenticodeSigningService(ILogger logger, string? checkpointDirectory, string? timestampFallbackUrl = null)
+    internal AuthenticodeSigningService(ILogger logger, string? checkpointDirectory, string? timestampFallbackUrl = null, SignedFileCache? upstream = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _signedFiles = new SignedFileCache(checkpointDirectory);
+        _signedFiles = new SignedFileCache(checkpointDirectory, upstream);
         _timestampFallbackUrl = timestampFallbackUrl;
     }
 
@@ -571,6 +571,7 @@ public sealed class AuthenticodeSigningService
         if (signatures.Count != literalPaths.Length)
             throw new InvalidOperationException($"Authenticode precheck incomplete. Received {signatures.Count} results for {literalPaths.Length} files.");
         var unsigned = new List<string>();
+        int sameSigner = 0, thirdParty = 0;
 
         foreach (var signature in signatures)
         {
@@ -594,12 +595,19 @@ public sealed class AuthenticodeSigningService
                 NormalizeThumbprint(signer.Thumbprint) == NormalizeThumbprint(request.Certificate.Thumbprint) &&
                 signature.Properties["TimeStamperCertificate"]?.Value is null;
             if (!string.Equals(status, "NotSigned", StringComparison.OrdinalIgnoreCase) && !needsTimestamp)
+            {
+                if (signer != null && NormalizeThumbprint(signer.Thumbprint) == NormalizeThumbprint(request.Certificate.Thumbprint))
+                    sameSigner++;
+                else
+                    thirdParty++;
                 continue;
+            }
 
             if (needsTimestamp) partialSignatures.Add(originalPath);
             unsigned.Add(originalPath);
         }
 
+        _logger.Info($"Authenticode precheck: {unsigned.Count} pending, {sameSigner} already signed by this certificate, {thirdParty} third-party preserved.");
         return unsigned.ToArray();
     }
 

@@ -86,7 +86,7 @@ public sealed class NewConfigurationProjectBuildCommand : PSCmdlet
     /// <summary>Maximum concurrent project payload checks after MSBuild batch packing (1-32, default up to 8).</summary>
     [Parameter, ValidateRange(1, 32)] public int? PackageValidationParallelism { get; set; }
 
-    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).</summary>
+    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 2 with at least four logical processors, otherwise 1).</summary>
     [Parameter, ValidateRange(1, 8)] public int? ToolPublishParallelism { get; set; }
 
     /// <summary>Restore selected SDK projects together. Requires MSBuild batch packing and an output or staging path. Leave disabled for custom restore targets.</summary>
@@ -322,7 +322,7 @@ public sealed class NewConfigurationPackageBuildCommand : PSCmdlet
     /// <summary>Maximum concurrent project payload checks after MSBuild batch packing (1-32, default up to 8).</summary>
     [Parameter, ValidateRange(1, 32)] public int? PackageValidationParallelism { get; set; }
 
-    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).</summary>
+    /// <summary>Maximum concurrent publishes for isolated tool runtimes (1-8, default 2 with at least four logical processors, otherwise 1).</summary>
     [Parameter, ValidateRange(1, 8)] public int? ToolPublishParallelism { get; set; }
 
     /// <summary>Restore selected SDK projects together. Requires MSBuild batch packing and an output or staging path. Leave disabled for custom restore targets.</summary>
@@ -549,6 +549,9 @@ public sealed class NewConfigurationReleaseCommand : PSCmdlet
     /// </summary>
     [Parameter] public SwitchParameter ReusePreparedPackages { get; set; }
 
+    /// <summary>Retain validated release packages without publishing or installing them.</summary>
+    [Parameter] public SwitchParameter PrepareOnly { get; set; }
+
     /// <summary>
     /// Saves the version numbers a publish run wrote into tracked files (module manifest, project files and other
     /// version metadata) to Git once every publish step succeeds. <c>Off</c> (default) leaves them uncommitted,
@@ -564,7 +567,7 @@ public sealed class NewConfigurationReleaseCommand : PSCmdlet
     /// </summary>
     [Parameter] public SwitchParameter VerifyPublished { get; set; }
 
-    /// <summary>Maximum time to wait for public destinations after publishing. Defaults to 1800 seconds.</summary>
+    /// <summary>Maximum time to wait for public destinations after publishing. Defaults to 7200 seconds.</summary>
     [Parameter, ValidateRange(1, 86400)] public int? VerificationTimeoutSeconds { get; set; }
 
     /// <summary>Preferred build order for high-level release lanes.</summary>
@@ -591,6 +594,7 @@ public sealed class NewConfigurationReleaseCommand : PSCmdlet
                 RestartRelease = RestartRelease.IsPresent,
                 Changelog = Changelog,
                 ReusePreparedPackages = ReusePreparedPackages.IsPresent,
+                PrepareOnly = PrepareOnly.IsPresent,
                 CommitVersionChanges = CommitVersionChanges,
                 VerifyPublished = VerifyPublished.IsPresent,
                 VerificationTimeoutSeconds = VerificationTimeoutSeconds,

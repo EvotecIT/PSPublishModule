@@ -326,6 +326,8 @@ public sealed class PowerForgeProjectCmdletTests
         ps.AddCommand("New-ConfigurationRelease")
             .AddParameter("VersionSource", ReleaseVersionSource.PackageBuild)
             .AddParameter("PrimaryProject", "HtmlTinkerX")
+            .AddParameter("PrepareOnly")
+            .AddParameter("VerificationTimeoutSeconds", 7200)
             .AddParameter("BuildOrder", new[] { "PackageBuild", "Module" })
             .AddParameter("PublishOrder", new[] { "NuGet", "PowerShellGallery", "GitHub" });
 
@@ -338,6 +340,8 @@ public sealed class PowerForgeProjectCmdletTests
         Assert.Equal("HtmlTinkerX", segment.Configuration.PrimaryProject);
         Assert.True(segment.Configuration.SynchronizeModuleVersion);
         Assert.False(segment.Configuration.ResumeIncompleteRelease);
+        Assert.True(segment.Configuration.PrepareOnly);
+        Assert.Equal(7200, segment.Configuration.VerificationTimeoutSeconds);
         Assert.False(segment.Configuration.ReusePreparedPackages);
         Assert.Equal(new[] { "PackageBuild", "Module" }, segment.Configuration.BuildOrder);
         Assert.Equal(new[] { "NuGet", "PowerShellGallery", "GitHub" }, segment.Configuration.PublishOrder);

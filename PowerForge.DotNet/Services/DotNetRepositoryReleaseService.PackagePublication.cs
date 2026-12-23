@@ -105,8 +105,12 @@ public sealed partial class DotNetRepositoryReleaseService
                 outcome?.Duration);
             if (outcome is not null)
             {
-                signedCount++;
-                reportedPackages.Add(package);
+                if (reportedPackages.Add(package))
+                {
+                    signedCount++;
+                    if (signedCount == 1 || signedCount % 10 == 0 || signedCount == packages.Length || !outcome.Succeeded)
+                        _logger.Info($"NuGet signing {signedCount}/{packages.Length} · {Path.GetFileName(package)} · {(outcome.Succeeded ? "signed" : "failed")}");
+                }
             }
             progress?.PhaseUpdated(ProjectBuildProgressPhase.PackageSigning, signedCount, packages.Length,
                 $"{Path.GetFileName(package)} — {detail}");

@@ -15,5 +15,14 @@ public sealed class PublishVerificationResult
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? RetryNotBeforeUtc { get; set; }
 
+    /// <summary>Whether the exact version appeared in the NuGet flat-container index.</summary>
+    public bool Indexed { get; set; }
+
+    /// <summary>Whether the full package was successfully downloaded.</summary>
+    public bool Downloaded { get; set; }
+
+    /// <summary>Whether NuGet validated the downloaded package against the submitted content hash.</summary>
+    public bool ContentVerified { get; set; }
+
     internal bool Retryable { get; set; }
 }

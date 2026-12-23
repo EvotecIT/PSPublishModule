@@ -11,8 +11,11 @@ internal sealed class SignedFileCache
 {
     private readonly SigningCheckpoint? checkpoint;
 
-    internal SignedFileCache(string? checkpointDirectory = null)
+    private readonly SignedFileCache? upstream;
+
+    internal SignedFileCache(string? checkpointDirectory = null, SignedFileCache? upstream = null)
     {
+        this.upstream = upstream;
         if (!string.IsNullOrWhiteSpace(checkpointDirectory))
             checkpoint = new SigningCheckpoint(checkpointDirectory!);
     }
@@ -31,6 +34,24 @@ internal sealed class SignedFileCache
                     (pair.Key.Substring(prefix.Length).Replace("|", ""), item.Path, item.Hash))).ToArray();
     }
 
+    // A module host supplied this receipt after verifying its output. It is only a candidate:
+    // the consumer still verifies the copied bytes, signer and timestamp before and after replacing.
+    internal void Remember(string key, string path, string digest)
+    {
+        lock (entries)
+        {
+            entries.TryGetValue(key, out var existing);
+            entries[key] = new[] { (Path: path, Hash: digest) }
+                .Concat((existing ?? []).Where(item => !string.Equals(item.Path, path, StringComparison.Ordinal)))
+                .Take(4).ToArray();
+        }
+    }
+
+    private (string Path, string Hash)[] Candidates(string key)
+    {
+        lock (entries) return entries.TryGetValue(key, out var found) ? found : [];
+    }
+
     internal T Sign<T>(string file, string policy, Func<string, T> sign, Func<string, T> verify, out bool reused, bool overwrite = false)
     {
         reused = false;
@@ -44,10 +65,7 @@ internal sealed class SignedFileCache
         string key = policy + "|" + extension + "|" + input;
         lock (gates[(key.GetHashCode() & int.MaxValue) % gates.Length])
         {
-            (string Path, string Hash)[]? previous;
-            lock (entries)
-                entries.TryGetValue(key, out previous);
-            var candidates = previous ?? Array.Empty<(string Path, string Hash)>();
+            var candidates = Candidates(key);
             // Work beside the target so replacement stays on the same volume, including long paths.
             string temporary = Path.Combine(Path.GetDirectoryName(file)!, Guid.NewGuid().ToString("N") + extension);
             if (temporary.Length >= 260 && Path.DirectorySeparatorChar == '\\')
@@ -76,6 +94,8 @@ internal sealed class SignedFileCache
                 }
 
                 var entry = candidates.FirstOrDefault(CopyVerified);
+                if (entry.Path == null && upstream != null)
+                    entry = upstream.Candidates(key).FirstOrDefault(CopyVerified);
                 if (entry.Path == null && checkpoint?.Read(key) is { } persisted)
                 {
                     if (!CopyVerified(persisted))
@@ -115,11 +135,7 @@ internal sealed class SignedFileCache
                 if (Digest(file) != signed)
                     throw new IOException($"Signed output changed during verification: '{file}'.");
                 if (!reused) checkpoint?.Save(key, file, signed);
-                var retained = new[] { (Path: file, Hash: signed) }
-                    .Concat(candidates.Where(item => !string.Equals(item.Path, file, StringComparison.Ordinal)))
-                    .Take(4).ToArray();
-                lock (entries)
-                    entries[key] = retained;
+                Remember(key, file, signed);
                 return result;
             }
             finally

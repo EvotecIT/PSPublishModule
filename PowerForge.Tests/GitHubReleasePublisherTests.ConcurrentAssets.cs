@@ -138,6 +138,8 @@ public sealed partial class GitHubReleasePublisherTests
             Assert.True(result.AllAssetUploadsSucceeded);
             Assert.Equal(files.Select(Path.GetFileName), result.UploadedAssets);
             Assert.Equal(files.Length, uploaded.Count);
+            Assert.Contains(logger.Entries, entry => entry.Message.Contains("6 assets, concurrency limit 4"));
+            Assert.Contains(logger.Entries, entry => entry.Message.Contains("Batch uploads: 6/6"));
             Assert.Contains(logger.Entries, entry => entry.Message.Contains("asset upload phase completed in") &&
                 entry.Message.Contains("6 uploaded, 0 skipped"));
         }

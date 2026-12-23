@@ -445,6 +445,8 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
         int workers = replaceExistingAssets || reusedExistingRelease || assets.Length < 4 ? 1 : 4;
         // Keep result and progress indexes in caller order, including recovery.
         var order = AssetUploadOrder(assets, workers);
+        int uploadedCount = 0;
+        _logger.Info($"GitHub upload batch: {assets.Length} assets, concurrency limit {workers}.");
         if (workers > 1 && progress != null) progress = new SerializedProgress(progress);
         var completed = new string?[assets.Length];
         int admissionClosed = 0;
@@ -685,7 +687,9 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
                 GitHubReleaseAssetProgressState.Uploaded,
                 assetSize,
                 assetSize);
-            _logger.Success($"Uploaded GitHub release asset: {fileName} in {OperationDisplay.FormatDuration(assetWatch.Elapsed)} ({OperationDisplay.FormatBytes(assetSize)}).");
+            var uploaded = Interlocked.Increment(ref uploadedCount);
+            _logger.Success($"Uploaded GitHub release asset: {fileName} in {OperationDisplay.FormatDuration(assetWatch.Elapsed)} ({OperationDisplay.FormatBytes(assetSize)}). " +
+                $"Batch uploads: {uploaded}/{assets.Length}.");
         }
 
         if (verifiedAssetIds.Count > 0) {

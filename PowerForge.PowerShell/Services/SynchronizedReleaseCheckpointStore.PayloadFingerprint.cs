@@ -108,12 +108,29 @@ internal static partial class SynchronizedReleaseCheckpointStore
                 $"Coordinated release checkpoint path '{checkpointPath}' has no parent directory."),
             Path.GetFileNameWithoutExtension(checkpointPath) + ".payload");
 
+    internal static string PreparedSigningPolicy(ModulePipelinePlan plan)
+    {
+        var signing = plan.Signing;
+        var signingPolicy = CreateSynchronizedReleaseFingerprint(
+            plan.SignModule.ToString(), plan.Delivery?.Sign.ToString(),
+            signing?.CertificateThumbprint, signing?.CertificatePFXPath,
+            signing?.CertificatePFXBase64, signing?.CertificatePFXBase64EnvironmentVariable,
+            SerializeSynchronizedReleaseValues(signing?.AllowedCertificateThumbprints),
+            SerializeSynchronizedReleaseValues(signing?.Include),
+            SerializeSynchronizedReleaseValues(signing?.ExcludePaths),
+            signing?.DependencyPolicy, signing?.IncludeInternals.ToString(),
+            signing?.IncludeBinaries.ToString(), signing?.IncludeExe.ToString(),
+            signing?.OverwriteSigned.ToString(), SigningRecoverySettings.Timestamp(signing?.TimestampFallbackUrl));
+        return $"module-signing|{signingPolicy}";
+    }
+
     private static string[] CreateSynchronizedReleaseSourceComponents(
         ModulePipelinePlan plan,
         ModulePipelineRunState state)
     {
         var projectRoot = Path.GetFullPath(plan.ProjectRoot);
         var exclusions = ResolveSynchronizedReleaseSourceExclusions(plan, state);
+        var prepared = state.SynchronizedReleaseCheckpoint?.PreparedCandidate == true;
         var components = new List<string>();
         if (state.ReleaseChangelog is not null)
             components.Add($"changelog|{state.SynchronizedReleaseCheckpoint!.ChangelogOriginalHash}");
@@ -124,7 +141,26 @@ internal static partial class SynchronizedReleaseCheckpointStore
                 components,
                 $"source/{Path.GetFileName(entry)}",
                 entry,
-                exclusions);
+                exclusions, prepared);
+        }
+
+        if (prepared)
+        {
+            // A module may live several levels below the package tree (e.g. PowerShell/PSWriteOffice).
+            components.Add($"engine|{typeof(ModulePipelineRunner).Module.ModuleVersionId}");
+            components.Add($"revision|{plan.SourceCommitSha}");
+            components.Add(PreparedSigningPolicy(plan));
+            foreach (var root in state.ProjectBuildResults.Select(lane => Path.GetFullPath(lane.RootPath))
+                         .Distinct(PathComparison.Platform == StringComparison.OrdinalIgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))
+            {
+                var sdk = new ProcessRunner().RunAsync(new ProcessRunRequest(
+                    "dotnet", root, new[] { "--version" }, TimeSpan.FromSeconds(30))).GetAwaiter().GetResult();
+                if (!sdk.Succeeded || string.IsNullOrWhiteSpace(sdk.StdOut))
+                    throw new InvalidOperationException("Could not verify the package SDK for the prepared candidate.");
+                components.Add($"sdk|{root}|{sdk.StdOut.Trim()}");
+                if (!string.Equals(root, projectRoot, PathComparison.Platform))
+                    AddSynchronizedReleaseSourceComponent(components, $"package-root/{root}", root, exclusions, true);
+            }
         }
 
         if (components.Count == 0)
@@ -191,8 +227,10 @@ internal static partial class SynchronizedReleaseCheckpointStore
         ICollection<string> components,
         string label,
         string path,
-        IReadOnlyCollection<string> exclusions)
+        IReadOnlyCollection<string> exclusions,
+        bool prepared = false)
     {
+        if (prepared) AddResolvedDependencies(path);
         if (ShouldExcludeSynchronizedReleaseSourcePath(path, exclusions))
             return;
         if (File.Exists(path))
@@ -206,6 +244,16 @@ internal static partial class SynchronizedReleaseCheckpointStore
             return;
         }
 
+        // Bind the resolved dependency graph without hashing volatile intermediate outputs.
+        void AddResolvedDependencies(string entry)
+        {
+            if (!string.Equals(Path.GetFileName(entry), "obj", PathComparison.Platform) || !Directory.Exists(entry))
+                return;
+            var assets = Path.Combine(entry, "project.assets.json");
+            if ((File.GetAttributes(entry) & FileAttributes.ReparsePoint) == 0 && File.Exists(assets))
+                components.Add($"dependencies|{assets}|{ComputeSynchronizedReleaseFileHash(assets)}");
+        }
+
         var records = new List<string>();
         var pending = new Stack<string>();
         pending.Push(path);
@@ -214,6 +262,7 @@ internal static partial class SynchronizedReleaseCheckpointStore
             var directory = pending.Pop();
             foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
             {
+                if (prepared) AddResolvedDependencies(entry);
                 if (ShouldExcludeSynchronizedReleaseSourcePath(entry, exclusions))
                     continue;
                 if (File.Exists(entry))
@@ -750,20 +799,12 @@ internal static partial class SynchronizedReleaseCheckpointStore
         if (expected is null || expected.Count == 0)
             return "stored source components are unavailable";
 
-        var expectedByLabel = expected.ToDictionary(
-            GetSynchronizedReleaseComponentLabel,
-            static value => value,
-            StringComparer.Ordinal);
-        var actualByLabel = actual.ToDictionary(
-            GetSynchronizedReleaseComponentLabel,
-            static value => value,
-            StringComparer.Ordinal);
-        var changed = expectedByLabel.Keys
-            .Union(actualByLabel.Keys, StringComparer.Ordinal)
-            .Where(label =>
-                !expectedByLabel.TryGetValue(label, out var expectedValue) ||
-                !actualByLabel.TryGetValue(label, out var actualValue) ||
-                !string.Equals(expectedValue, actualValue, StringComparison.Ordinal))
+        var expectedByLabel = expected.ToLookup(GetSynchronizedReleaseComponentLabel, StringComparer.Ordinal);
+        var actualByLabel = actual.ToLookup(GetSynchronizedReleaseComponentLabel, StringComparer.Ordinal);
+        var changed = expectedByLabel.Select(group => group.Key)
+            .Union(actualByLabel.Select(group => group.Key), StringComparer.Ordinal)
+            .Where(label => !expectedByLabel[label].OrderBy(value => value, StringComparer.Ordinal)
+                .SequenceEqual(actualByLabel[label].OrderBy(value => value, StringComparer.Ordinal), StringComparer.Ordinal))
             .OrderBy(static label => label, StringComparer.Ordinal)
             .Take(5)
             .ToArray();

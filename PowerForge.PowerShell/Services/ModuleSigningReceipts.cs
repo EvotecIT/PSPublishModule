@@ -6,7 +6,8 @@ namespace PowerForge;
 internal sealed class ModuleSigningReceipts
 {
     private readonly Dictionary<string, string> inputs = new(StringComparer.OrdinalIgnoreCase);
-    private readonly SigningCheckpoint checkpoint;
+    private readonly SigningCheckpoint? checkpoint;
+    private readonly SignedFileCache? current;
     private readonly string thumbprint;
     private readonly string policy;
 
@@ -26,10 +27,11 @@ internal sealed class ModuleSigningReceipts
         return inventory.Length == 0 ? null : JsonSerializer.SerializeToUtf8Bytes(inventory);
     }
 
-    internal ModuleSigningReceipts(string directory, string root, string[] paths, string thumbprint,
-        SigningOptionsConfiguration signing)
+    internal ModuleSigningReceipts(string? directory, string root, string[] paths, string thumbprint,
+        SigningOptionsConfiguration signing, SignedFileCache? current = null)
     {
-        checkpoint = new SigningCheckpoint(directory);
+        this.current = current;
+        if (!string.IsNullOrWhiteSpace(directory)) checkpoint = new SigningCheckpoint(directory!);
         this.thumbprint = thumbprint.ToUpperInvariant();
         policy = Policy(this.thumbprint, signing);
         string prefix = Path.GetFullPath(root).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
@@ -50,6 +52,21 @@ internal sealed class ModuleSigningReceipts
         }
     }
 
+    internal void LoadPersisted(SignedFileCache cache)
+    {
+        if (checkpoint == null) return;
+        foreach (var input in inputs.Values.Distinct(StringComparer.Ordinal))
+        {
+            string key = CacheKey(input);
+            if (checkpoint.Read(key) is not { } entry) continue;
+            if (SignedFileCache.Digest(entry.Path) != entry.Hash)
+                throw new InvalidDataException("Module signing checkpoint payload changed: " + entry.Path);
+            cache.Remember(key, entry.Path, entry.Hash);
+        }
+    }
+
+    private string CacheKey(string input) => policy + "|" + input.Substring(0, 4) + "|" + input.Substring(4);
+
     internal void Save(ModuleSigningResult result, JsonElement receipts)
     {
         if (!result.Success || !string.Equals(result.CertificateThumbprint, thumbprint, StringComparison.OrdinalIgnoreCase))
@@ -65,7 +82,8 @@ internal sealed class ModuleSigningReceipts
                 throw new InvalidDataException("Module signing receipt changed: " + path);
             // SignedFileCache rechecks the digest, certificate and timestamp on both
             // the temporary copy and the destination before accepting a cache hit.
-            checkpoint.Save(policy + "|" + key.Substring(0, 4) + "|" + key.Substring(4), path, signed);
+            checkpoint?.Save(CacheKey(key), path, signed);
+            current?.Remember(CacheKey(key), path, signed);
         }
     }
 }

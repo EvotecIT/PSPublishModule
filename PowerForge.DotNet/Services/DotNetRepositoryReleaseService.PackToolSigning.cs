@@ -29,6 +29,8 @@ public sealed partial class DotNetRepositoryReleaseService
         onlyPackToolProjects = new HashSet<DotNetRepositoryProjectResult>();
         var configuration = string.IsNullOrWhiteSpace(spec.Configuration) ? "Release" : spec.Configuration.Trim();
         var packProperties = CreatePackToolStagingGlobalProperties(packageOutputPath);
+        // Only overlap no-build publish calls after proving independent build and publish outputs.
+        var limit = spec.ToolPublishParallelism ?? (Environment.ProcessorCount >= 4 ? 2 : 1);
         var plans = new List<PackToolPublishPlan>();
 
         foreach (var project in projects)
@@ -111,7 +113,7 @@ public sealed partial class DotNetRepositoryReleaseService
                     }
 
                     var isolated = false;
-                    if (spec.ToolPublishParallelism > 1 && runtimeIdentifier != null && runtimeIdentifiers.Count > 1 &&
+                    if (limit > 1 && runtimeIdentifier != null && runtimeIdentifiers.Count > 1 &&
                         HasIsolatedToolPaths(workingDirectory, configuration, targetFramework, runtimeIdentifier, properties))
                     {
                         // Build has different global properties. A shared build output must be consumed
@@ -149,7 +151,7 @@ public sealed partial class DotNetRepositoryReleaseService
             {
                 var first = plans[start];
                 var count = 1;
-                while (first.Isolated && count < (spec.ToolPublishParallelism ?? 1) && start + count < plans.Count)
+                while (first.Isolated && count < limit && start + count < plans.Count)
                 {
                     var next = plans[start + count];
                     if (!next.Isolated || next.Project != first.Project || next.TargetFramework != first.TargetFramework)
@@ -164,6 +166,8 @@ public sealed partial class DotNetRepositoryReleaseService
                         return false;
                 }
 
+                if (count > 1)
+                    logger.Info($"Staging {first.Project.ProjectName} runtimes {start + 1}-{start + count}/{plans.Count} concurrently (limit {limit}).");
                 var failure = count == 1
                     ? PublishToolRuntime(first, configuration, logger)
                     : ResolveProjectPlanningItems(logger, $"Preparing {first.Project.ProjectName}", count,
