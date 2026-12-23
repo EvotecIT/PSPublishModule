@@ -1,3 +1,4 @@
+using OfficeIMO;
 using OfficeIMO.Markdown;
 
 namespace PowerForge.Blazor;
@@ -7,7 +8,7 @@ namespace PowerForge.Blazor;
 /// </summary>
 public class MarkdownRenderer : IDocumentationRenderer
 {
-    private static readonly MarkdownReaderOptions GitHubLikeReaderOptions = new()
+    private static readonly MarkdownLoadOptions GitHubLikeReaderOptions = new()
     {
         // GitHub-flavored markdown does not support definition lists by default.
         DefinitionLists = false
@@ -28,9 +29,9 @@ public class MarkdownRenderer : IDocumentationRenderer
 
         try
         {
-            var doc = MarkdownReader.Parse(content, GitHubLikeReaderOptions);
+            var doc = MarkdownDocument.Parse(content, GitHubLikeReaderOptions);
             var htmlOptions = BuildHtmlOptions(options);
-            var html = doc.ToHtmlFragment(htmlOptions);
+            var html = doc.ToHtml(htmlOptions);
 
             // Apply wrapper class if specified
             if (!string.IsNullOrEmpty(options?.WrapperClass))
@@ -53,17 +54,18 @@ public class MarkdownRenderer : IDocumentationRenderer
         return Task.FromResult(RenderToHtml(content, contentType, options));
     }
 
-    private HtmlOptions BuildHtmlOptions(RenderOptions? options)
+    private MarkdownHtmlExportOptions BuildHtmlOptions(RenderOptions? options)
     {
-        var htmlOptions = new HtmlOptions
+        var htmlOptions = new MarkdownHtmlExportOptions
         {
-            Kind = HtmlKind.Fragment
+            DocumentOutput = { DefaultStyles = OfficeHtmlStyleDelivery.None },
+            AssetOutputMode = MarkdownAssetOutputMode.ManifestOnly
         };
 
         // Configure PrismJS for syntax highlighting
         if (options?.EnableSyntaxHighlighting ?? _options.EnableSyntaxHighlighting)
         {
-            htmlOptions.Prism = new PrismOptions
+            htmlOptions.Prism = new MarkdownPrismOptions
             {
                 Enabled = true,
                 Theme = _options.PrismTheme
@@ -87,7 +89,7 @@ public class MarkdownRendererOptions
     /// <summary>
     /// Prism theme to use. Defaults to Tomorrow.
     /// </summary>
-    public PrismTheme PrismTheme { get; set; } = PrismTheme.GithubAuto;
+    public MarkdownPrismTheme PrismTheme { get; set; } = MarkdownPrismTheme.GithubAuto;
 
     /// <summary>
     /// Default CSS class for rendered content.
