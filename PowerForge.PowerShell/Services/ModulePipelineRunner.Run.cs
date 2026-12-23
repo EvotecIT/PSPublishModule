@@ -42,7 +42,7 @@ public sealed partial class ModulePipelineRunner
             _logger,
             plan.ProjectRoot,
             plan.Release?.Configuration?.CommitVersionChanges ?? ReleaseVersionCommitMode.Off,
-            plan.Release?.Configuration?.PrepareOnly != true && PublishesFromThisRun(plan));
+            PublishesFromThisRun(plan));
         ModulePipelineResult result;
         bool coordinatedReleaseFinalized;
         try
@@ -56,11 +56,14 @@ public sealed partial class ModulePipelineRunner
         }
 
         var finalPlan = result.Plan ?? plan;
+        // Preparation records tracked version stamps for the later publish run without committing them.
+        var deferVersionCommit = finalPlan.Release?.Configuration?.PrepareOnly == true;
         versionCommit.Complete(
-            releaseSucceeded: coordinatedReleaseFinalized,
+            releaseSucceeded: coordinatedReleaseFinalized || deferVersionCommit,
             plan.ModuleName,
             FormatReleaseVersion(finalPlan),
-            CollectReleaseVersions(finalPlan, result));
+            CollectReleaseVersions(finalPlan, result),
+            deferUntilPublished: deferVersionCommit);
         VerifyPublishedRelease(finalPlan, result);
         return result;
     }

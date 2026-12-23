@@ -885,10 +885,22 @@ from script parameters at invocation time. Use `-PrepareOnly` for preparation an
 `-ResumeIncompleteRelease -ReusePreparedPackages` for publication. To discard an unsubmitted candidate,
 use `-PrepareOnly -RestartRelease` to archive its checkpoint and prepare again.
 
-For JSON, leave `"PrepareOnly": true` in the Release configuration for all steps. Run
-`powerforge pipeline --config Pipeline.json` to prepare. Add `--resume-prepared` to publish the tested candidate
-or `--restart-preparation` to archive it and prepare a replacement. Both switches act in memory.
-Changing the file itself invalidates the source fingerprint.
+For JSON, use PowerForge 3.0.213 or later and leave `"PrepareOnly": true` in the Release configuration
+for all steps. **Older CLIs can ignore this setting and publish immediately.** Check the executable
+before the first run and use the same binary through publication.
+
+```powershell
+$cli = (Get-Command powerforge -CommandType Application -ErrorAction Stop).Source
+$helpText = & $cli --help | Out-String
+if ($LASTEXITCODE -ne 0 -or $helpText -notmatch '--resume-prepared') {
+    throw 'This PowerForge CLI does not support prepared releases.'
+}
+& $cli pipeline --config Pipeline.json
+```
+
+After successful validation, add `--resume-prepared` to the final command to publish the tested candidate.
+Use `--restart-preparation` instead to archive an interrupted or unsubmitted preparation and start again.
+Both switches act in memory. Changing the file itself invalidates the source fingerprint.
 PowerForge checks the source, engine, SDK, resolved dependency files, signing policy and cached payload.
 A changed candidate requires fresh preparation. An unsigned build cannot satisfy a signed release.
 Preparation requires a fresh synchronized publish plan and excludes controlled provenance workflows.

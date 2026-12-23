@@ -90,7 +90,6 @@ public sealed partial class ModulePipelineRunner
             state.ReleaseCoordinationResult = PrepareUnifiedReleaseAssets(plan, state, publishId: null);
             ValidateFinalizedModulePayloadIntegrity(state);
             ValidateDeliveredArtefactIntegrity(plan, state);
-            checkpoint.PreparedCandidate = true;
             SynchronizedReleaseCheckpointStore.BindSynchronizedReleasePayload(_logger, plan, buildResult, state);
             _logger.Success($"Prepared {checkpoint.Version}. Validate the staged assets, then resume with ResumeIncompleteRelease and ReusePreparedPackages.");
             return;

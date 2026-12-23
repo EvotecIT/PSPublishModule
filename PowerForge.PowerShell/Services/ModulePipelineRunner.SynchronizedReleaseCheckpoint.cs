@@ -94,6 +94,9 @@ public sealed partial class ModulePipelineRunner
             release is not { ResumeIncompleteRelease: true, ReusePreparedPackages: true }))
             throw new InvalidOperationException("A release checkpoint exists. Resume a prepared candidate with ResumeIncompleteRelease and ReusePreparedPackages or explicitly restart.");
 
+        if (checkpoint.PreparedCandidate && string.IsNullOrWhiteSpace(checkpoint.PayloadFingerprint))
+            throw new InvalidOperationException("Preparation did not finish. Use PrepareOnly with RestartRelease or --restart-preparation to start over.");
+
         if (checkpoint.PreparedCandidate &&
             !checkpoint.SourceComponents.Contains(SynchronizedReleaseCheckpointStore.PreparedSigningPolicy(plan), StringComparer.Ordinal))
             throw new InvalidOperationException("The prepared module signing policy changed. Prepare a new candidate before publishing.");
@@ -207,6 +210,8 @@ public sealed partial class ModulePipelineRunner
         var plannedOperations = ResolvePlannedSynchronizedPublishOperationKeys(plan);
         var checkpoint = new SynchronizedReleaseCheckpointStore.SynchronizedReleaseCheckpoint
         {
+            // Bind preparation intent before the first build. Only a bound payload can be promoted.
+            PreparedCandidate = release.PrepareOnly,
             ModuleName = plan.ModuleName,
             ReleaseSource = release.VersionSource,
             PrimaryProject = SynchronizedReleaseCheckpointStore.NormalizeCheckpointValue(release.PrimaryProject),
