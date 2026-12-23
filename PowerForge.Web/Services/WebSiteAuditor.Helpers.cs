@@ -1247,8 +1247,7 @@ public static partial class WebSiteAuditor
                 return true;
 
             var tagName = parent.TagName;
-            if (tagName.Equals("HEADER", StringComparison.OrdinalIgnoreCase) ||
-                tagName.Equals("FOOTER", StringComparison.OrdinalIgnoreCase) ||
+            if (IsSiteWideHeaderOrFooter(parent) ||
                 tagName.Equals("NAV", StringComparison.OrdinalIgnoreCase) ||
                 tagName.Equals("ASIDE", StringComparison.OrdinalIgnoreCase) ||
                 tagName.Equals("TEMPLATE", StringComparison.OrdinalIgnoreCase))
@@ -1261,6 +1260,11 @@ public static partial class WebSiteAuditor
 
         return false;
     }
+
+    // A header or footer inside main or sectioning content belongs to that content, not to the site.
+    private static bool IsSiteWideHeaderOrFooter(AngleSharp.Dom.IElement element) =>
+        element.Matches("header,footer") &&
+        element.ParentElement?.Closest("main,[role='main'],article,section") is null;
 
     private static int ParseHeadingLevel(string? tagName)
     {
