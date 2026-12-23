@@ -997,6 +997,22 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
     }
 
     [Fact]
+    public void IndexingBudgetStopsActiveReadWithoutReplacingThePackage()
+    {
+        using var root = new TemporaryDirectory();
+        var path = Path.Combine(root.Path, "Package.1.2.3.nupkg");
+        var original = CreatePackage("Package", "1.2.3", "original");
+        File.WriteAllBytes(path, original);
+        var service = new PublishedNuGetAssetRecoveryService(new NullLogger(),
+            new NuGetV3PackageDownloader(new NeverCompletingPackageHandler()),
+            indexingTimeout: TimeSpan.FromMilliseconds(250), downloadRequestTimeoutSeconds: 5);
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            service.Restore("https://packages.example/v3/index.json", "1.2.3", [path], CancellationToken.None));
+        Assert.Contains("indexing budget", error.Message);
+        Assert.Equal(original, File.ReadAllBytes(path));
+    }
+
+    [Fact]
     public void Restore_RetriesUntilNewlyPublishedPackageIsReadable()
     {
         var root = Directory.CreateTempSubdirectory();
@@ -1011,8 +1027,12 @@ public sealed class PublishedNuGetAssetRecoveryServiceTests
             var service = new PublishedNuGetAssetRecoveryService(
                 new NullLogger(),
                 new NuGetV3PackageDownloader(handler),
-                indexingTimeout: TimeSpan.FromSeconds(1),
-                retryDelay: TimeSpan.Zero);
+                indexingTimeout: TimeSpan.FromSeconds(3),
+                delay: (wait, _) =>
+                {
+                    Assert.InRange(wait, TimeSpan.FromMilliseconds(1), TimeSpan.FromSeconds(1.5));
+                    return Task.CompletedTask;
+                });
 
             service.Restore(
                 "https://packages.example/v3/index.json",

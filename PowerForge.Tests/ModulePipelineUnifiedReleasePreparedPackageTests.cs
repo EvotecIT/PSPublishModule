@@ -8,6 +8,8 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
     [Theory]
     [InlineData("none")]
     [InlineData("prepare")]
+    [InlineData("prepare-json")]
+    [InlineData("prepare-restart")]
     [InlineData("prepare-source")]
     [InlineData("prepare-package")]
     [InlineData("prepare-dependencies")]
@@ -46,6 +48,9 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(assets)!);
                 File.WriteAllText(assets, "{}");
+                var other = Path.Combine(root, "Second", "obj");
+                Directory.CreateDirectory(other);
+                File.WriteAllText(Path.Combine(other, "project.assets.json"), "{}");
             }
             int builds = 0;
             int plans = 0;
@@ -84,7 +89,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                     };
                 }
                 builds++;
-                Assert.Equal(1, builds);
+                Assert.True(builds == 1 || (damage == "prepare-restart" && builds == 2));
                 var result = CreateProjectBuildResult(root, name, version, Path.Combine(root, "Artifacts", "NuGet"), request, path);
                 var project = Assert.Single(result.Result.Release!.Projects);
                 string package = Assert.Single(project.Packages);
@@ -139,12 +144,23 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             };
             var first = CreateRunner(Hosted(), Build, Publish);
             var initial = CreateGalleryAndGitHubReleaseSpec(root, staging, name);
+            string releasePath = Path.Combine(root, "release.json");
             if (preparing)
             {
                 var preparation = Assert.Single(initial.Segments.OfType<ConfigurationReleaseSegment>()).Configuration;
                 preparation.ResumeIncompleteRelease = false;
                 preparation.PrepareOnly = true;
+                if (damage == "prepare-json")
+                    File.WriteAllText(releasePath, System.Text.Json.JsonSerializer.Serialize(preparation));
                 var prepared = first.Run(initial);
+                if (damage == "prepare-restart")
+                {
+                    preparation.ContinuePreparation(restart: true);
+                    var replacement = CreateGalleryAndGitHubReleaseSpec(root, staging + "-replacement", name);
+                    Assert.Single(replacement.Segments.OfType<ConfigurationReleaseSegment>()).Configuration = preparation;
+                    Assert.Empty(CreateRunner(Hosted(), Build, Publish).Run(replacement).PublishResults);
+                    Assert.True(Directory.Exists(Path.Combine(GetCoordinatedReleaseCheckpointRoot(root), "archive")));
+                }
                 Assert.Empty(prepared.PublishResults);
                 Assert.DoesNotContain("module:PowerShellGallery", events);
                 Assert.Equal(0, publishes);
@@ -170,10 +186,19 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                 File.AppendAllText(corrupt, "\n# changed bytes\n");
             var resumed = CreateGalleryAndGitHubReleaseSpec(root, staging + "-resumed", name, signed: damage == "prepare-signing");
             var recovery = Assert.Single(resumed.Segments.OfType<ConfigurationReleaseSegment>()).Configuration;
-            recovery.ReusePreparedPackages = true;
-            recovery.ResumeIncompleteRelease = damage != "resume-disabled";
+            if (damage == "prepare-json")
+            {
+                var segment = Assert.Single(resumed.Segments.OfType<ConfigurationReleaseSegment>());
+                segment.Configuration = System.Text.Json.JsonSerializer.Deserialize<ReleaseConfiguration>(File.ReadAllText(releasePath))!;
+                segment.Configuration.ContinuePreparation(restart: false);
+            }
+            else
+            {
+                recovery.ReusePreparedPackages = true;
+                recovery.ResumeIncompleteRelease = damage != "resume-disabled";
+            }
             var second = CreateRunner(Hosted(), Build, Publish);
-            if (damage is "none" or "prepare" or "dependency-order" or "payload-free")
+            if (damage is "none" or "prepare" or "prepare-json" or "prepare-restart" or "dependency-order" or "payload-free")
             {
                 var result = second.Run(resumed);
                 Assert.Equal(version, result.Plan.ResolvedVersion);
@@ -206,13 +231,14 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
                 if (expectedFailure != "source differs")
                     Assert.Equal(originalCheckpoint, File.ReadAllBytes(checkpoint));
             }
-            Assert.Equal(1, builds);
+            Assert.Equal(damage == "prepare-restart" ? 2 : 1, builds);
             Assert.Equal(damage == "payload-free" ? 1 : 0, plans);
         }
         finally
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
             if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+            if (Directory.Exists(staging + "-replacement")) Directory.Delete(staging + "-replacement", recursive: true);
             if (Directory.Exists(staging + "-resumed")) Directory.Delete(staging + "-resumed", recursive: true);
         }
     }
@@ -245,6 +271,7 @@ public sealed partial class ModulePipelineUnifiedReleaseTests
             configuration.ReusePreparedPackages = false;
             configuration.ResumeIncompleteRelease = false;
             configuration.RestartRelease = true;
+            configuration.ReusePreparedPackages = true;
             Assert.Contains("PrepareOnly requires", Assert.Throws<InvalidOperationException>(() => runner.Run(spec)).Message);
             AssertNoCoordinatedReleaseCheckpoint(root);
         }

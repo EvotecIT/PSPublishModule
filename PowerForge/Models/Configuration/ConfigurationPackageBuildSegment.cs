@@ -560,6 +560,17 @@ public sealed class ReleaseConfiguration
     /// <summary>Build and validate a coordinated release, retaining exact packages before any publication.</summary>
     public bool PrepareOnly { get; set; }
 
+    /// <summary>Transition an unchanged preparation configuration in memory for a retry or promotion.</summary>
+    public void ContinuePreparation(bool restart)
+    {
+        if (!PrepareOnly || RestartRelease || ResumeIncompleteRelease || ReusePreparedPackages)
+            throw new InvalidOperationException("Expected a fresh PrepareOnly configuration without recovery flags.");
+        RestartRelease = restart;
+        PrepareOnly = restart;
+        ResumeIncompleteRelease = !restart;
+        ReusePreparedPackages = !restart;
+    }
+
     /// <summary>
     /// Saves the version numbers a publish run wrote into tracked files to Git once every publish step succeeds:
     /// <see cref="ReleaseVersionCommitMode.Off"/> (default), <see cref="ReleaseVersionCommitMode.Commit"/> or

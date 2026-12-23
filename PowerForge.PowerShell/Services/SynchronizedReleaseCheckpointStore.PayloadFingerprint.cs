@@ -799,20 +799,12 @@ internal static partial class SynchronizedReleaseCheckpointStore
         if (expected is null || expected.Count == 0)
             return "stored source components are unavailable";
 
-        var expectedByLabel = expected.ToDictionary(
-            GetSynchronizedReleaseComponentLabel,
-            static value => value,
-            StringComparer.Ordinal);
-        var actualByLabel = actual.ToDictionary(
-            GetSynchronizedReleaseComponentLabel,
-            static value => value,
-            StringComparer.Ordinal);
-        var changed = expectedByLabel.Keys
-            .Union(actualByLabel.Keys, StringComparer.Ordinal)
-            .Where(label =>
-                !expectedByLabel.TryGetValue(label, out var expectedValue) ||
-                !actualByLabel.TryGetValue(label, out var actualValue) ||
-                !string.Equals(expectedValue, actualValue, StringComparison.Ordinal))
+        var expectedByLabel = expected.ToLookup(GetSynchronizedReleaseComponentLabel, StringComparer.Ordinal);
+        var actualByLabel = actual.ToLookup(GetSynchronizedReleaseComponentLabel, StringComparer.Ordinal);
+        var changed = expectedByLabel.Select(group => group.Key)
+            .Union(actualByLabel.Select(group => group.Key), StringComparer.Ordinal)
+            .Where(label => !expectedByLabel[label].OrderBy(value => value, StringComparer.Ordinal)
+                .SequenceEqual(actualByLabel[label].OrderBy(value => value, StringComparer.Ordinal), StringComparer.Ordinal))
             .OrderBy(static label => label, StringComparer.Ordinal)
             .Take(5)
             .ToArray();

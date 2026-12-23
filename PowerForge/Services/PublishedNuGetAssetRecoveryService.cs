@@ -250,29 +250,40 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
         NuGetPackageDownloadException? last = null;
         InvalidOperationException Expired() => new(
             $"Published NuGet package {packageId} {expectedVersion} is still unreadable after {started!.Elapsed:c} " +
-            $"(indexing budget {_indexingTimeout:c}, last HTTP status {(int)last!.StatusCode}). " +
-            $"Keep the signed payload and resume verification without resending the package. {last.Message}", last);
+            $"(indexing budget {_indexingTimeout:c}, " +
+            (last == null ? "no HTTP response" : $"last HTTP status {(int)last.StatusCode}") +
+            $"). Keep the signed payload and resume verification without resending the package. {last?.Message}", last);
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             TryDelete(destinationPath);
             try
             {
-                await slots.WaitAsync(cancellationToken).ConfigureAwait(false);
+                await slots.WaitAsync(budget.Token).ConfigureAwait(false);
                 try
                 {
                     if (last != null && started!.Elapsed >= _indexingTimeout) throw Expired();
-                    started ??= System.Diagnostics.Stopwatch.StartNew();
+                    if (started == null)
+                    {
+                        started = System.Diagnostics.Stopwatch.StartNew();
+                        // A zero budget is a single probe without retries.
+                        if (_indexingTimeout > TimeSpan.Zero) budget.CancelAfter(_indexingTimeout);
+                    }
                     await downloader.DownloadPackageWithTimeoutAsync(
                         serviceIndexUrl, packageId, expectedVersion, destinationPath,
                         options,
-                        _downloadRequestTimeoutSeconds, cancellationToken).ConfigureAwait(false);
+                        _downloadRequestTimeoutSeconds, budget.Token).ConfigureAwait(false);
                 }
                 finally
                 {
                     slots.Release();
                 }
                 return;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && budget.IsCancellationRequested)
+            {
+                throw Expired();
             }
             catch (NuGetPackageDownloadException exception)
                 when (IsRetryableIndexingStatus(exception.StatusCode))
@@ -281,7 +292,13 @@ internal sealed partial class PublishedNuGetAssetRecoveryService
                 var remaining = _indexingTimeout - elapsed;
                 last = exception;
                 var delay = IndexingDelay(_retryDelay, refusals++, exception.RetryAfter);
-                if (remaining <= TimeSpan.Zero || delay >= remaining) throw Expired();
+                if (remaining <= TimeSpan.Zero) throw Expired();
+                if (delay >= remaining && refusals == 1)
+                {
+                    delay = TimeSpan.FromTicks(remaining.Ticks / 2);
+                    if (exception.RetryAfter is TimeSpan retry && retry > delay) delay = retry;
+                }
+                if (delay >= remaining) throw Expired();
                 _logger.Info(
                     $"Published NuGet package {packageId} {expectedVersion} is not readable yet; waiting for registry indexing " +
                     $"(elapsed {elapsed:c}, budget {_indexingTimeout:c}, last HTTP status {(int)exception.StatusCode}).");

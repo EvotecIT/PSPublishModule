@@ -23,6 +23,13 @@ public sealed partial class ModulePipelineRunner
         var release = plan.Release?.Configuration;
         if (checkpointExists && shouldUseCheckpoint && release?.RestartRelease == true)
         {
+            if (release.PrepareOnly)
+            {
+                var old = SynchronizedReleaseCheckpointStore.ReadSynchronizedReleaseCheckpoint(path).Checkpoint;
+                if (!old.PreparedCandidate || old.AttemptedOperations.Length != 0 || old.CompletedOperations.Length != 0 ||
+                    old.GitHubReleases.Length != 0 || old.AuxiliaryRemoteSideEffectsObserved)
+                    throw new InvalidOperationException("Only an unsubmitted prepared candidate can be replaced during preparation.");
+            }
             state.SynchronizedReleaseCheckpointPath = path;
             SynchronizedReleaseCheckpointStore.ArchiveSynchronizedReleaseCheckpoint(
                 _logger,

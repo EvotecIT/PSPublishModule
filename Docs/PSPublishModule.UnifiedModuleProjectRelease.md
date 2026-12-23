@@ -880,7 +880,15 @@ To validate a candidate before publishing, run the synchronized publish configur
 `New-ConfigurationRelease -PrepareOnly` (or `"PrepareOnly": true` in its JSON configuration).
 Use the intended signing settings from the start. Preparation builds the packages and stages the
 release assets without publishing or installing. Test those assets and keep the workspace and cache intact.
-For publication, remove `-PrepareOnly` and add `-ResumeIncompleteRelease -ReusePreparedPackages`.
+Keep the source files unchanged, including the build script and JSON. For PowerShell, pass switches
+from script parameters at invocation time. Use `-PrepareOnly` for preparation and
+`-ResumeIncompleteRelease -ReusePreparedPackages` for publication. To discard an unsubmitted candidate,
+use `-PrepareOnly -RestartRelease` to archive its checkpoint and prepare again.
+
+For JSON, leave `"PrepareOnly": true` in the Release configuration for all steps. Run
+`powerforge pipeline --config Pipeline.json` to prepare. Add `--resume-prepared` to publish the tested candidate
+or `--restart-preparation` to archive it and prepare a replacement. Both switches act in memory.
+Changing the file itself invalidates the source fingerprint.
 PowerForge checks the source, engine, SDK, resolved dependency files, signing policy and cached payload.
 A changed candidate requires fresh preparation. An unsigned build cannot satisfy a signed release.
 Preparation requires a fresh synchronized publish plan and excludes controlled provenance workflows.

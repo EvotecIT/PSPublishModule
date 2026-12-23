@@ -31,11 +31,11 @@ public sealed partial class ModulePipelineRunner
             throw new InvalidOperationException("Release VerificationTimeoutSeconds must be between 1 and 86400.");
 
         if (plan.Release?.Configuration is { PrepareOnly: true } prepare &&
-            (!prepare.SynchronizeModuleVersion || prepare.RestartRelease || prepare.ResumeIncompleteRelease ||
+            (!prepare.SynchronizeModuleVersion || prepare.ResumeIncompleteRelease ||
              prepare.ReusePreparedPackages || plan.ReleaseCheckpoint || plan.RequireReleaseSourceUnchanged ||
              plan.GenerateReleaseProvenance || plan.GateMode is not (null or ConfigurationGateMode.Publish) ||
              !PublishesFromThisRun(plan)))
-            throw new InvalidOperationException("PrepareOnly requires a fresh synchronized publish plan without recovery or controlled provenance.");
+            throw new InvalidOperationException("PrepareOnly requires a synchronized publish plan without resume, package reuse or controlled provenance.");
 
         using var signing = (_hostedOperations as PowerShellModulePipelineHostedOperations)?.BeginSigning();
         using var versionCommit = ReleaseVersionCommitSession.Begin(
