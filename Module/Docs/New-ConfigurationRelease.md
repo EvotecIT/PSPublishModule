@@ -11,7 +11,7 @@ Creates repo-level release coordination settings for a module and package build.
 ## SYNTAX
 ### __AllParameterSets
 ```powershell
-New-ConfigurationRelease [-StageRoot <string>] [-VersionSource <ReleaseVersionSource>] [-Version <string>] [-PrimaryProject <string>] [-SynchronizeModuleVersion] [-ResumeIncompleteRelease] [-RestartRelease] [-Changelog <ReleaseChangelogConfiguration>] [-ReusePreparedPackages] [-CommitVersionChanges <ReleaseVersionCommitMode>] [-VerifyPublished] [-VerificationTimeoutSeconds <Int32>] [-BuildOrder <string[]>] [-PublishOrder <string[]>] [<CommonParameters>]
+New-ConfigurationRelease [-StageRoot <string>] [-VersionSource <ReleaseVersionSource>] [-Version <string>] [-PrimaryProject <string>] [-SynchronizeModuleVersion] [-ResumeIncompleteRelease] [-RestartRelease] [-Changelog <ReleaseChangelogConfiguration>] [-ReusePreparedPackages] [-PrepareOnly] [-CommitVersionChanges <ReleaseVersionCommitMode>] [-VerifyPublished] [-VerificationTimeoutSeconds <Int32>] [-BuildOrder <string[]>] [-PublishOrder <string[]>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -71,6 +71,22 @@ Type: ReleaseVersionCommitMode
 Parameter Sets: __AllParameterSets
 Aliases: None
 Possible values: Off, Commit, Push
+
+Required: False
+Position: named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -PrepareOnly
+Retain validated release packages without publishing or installing them.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: __AllParameterSets
+Aliases: None
+Possible values:
 
 Required: False
 Position: named
@@ -203,7 +219,7 @@ Accept wildcard characters: False
 ```
 
 ### -VerificationTimeoutSeconds
-Maximum time to wait for public destinations after publishing. Defaults to 1800 seconds.
+Maximum time to wait for public destinations after publishing. Defaults to 7200 seconds.
 
 ```yaml
 Type: Int32

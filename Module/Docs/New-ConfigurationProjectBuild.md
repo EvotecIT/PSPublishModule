@@ -381,7 +381,7 @@ Accept wildcard characters: False
 ```
 
 ### -ToolPublishParallelism
-Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).
+Maximum concurrent publishes for isolated tool runtimes (1-8, default 2 with at least four logical processors, otherwise 1).
 
 ```yaml
 Type: Int32
