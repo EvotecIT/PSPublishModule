@@ -227,8 +227,8 @@ public sealed partial class RunnerHousekeepingService
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
         {
-            // The native error code tells a sharing violation from a permission problem when reading the log.
-            run.Retained.Add($"{path} — {error.GetType().Name} (0x{error.HResult:X8})");
+            // The native error code tells a sharing violation from a permission problem, and the message names the rule that kept the entry.
+            run.Retained.Add($"{path} — {error.GetType().Name} (0x{error.HResult:X8}): {error.Message}");
         }
     }
 

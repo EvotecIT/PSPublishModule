@@ -30,11 +30,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # List only runners registered for the organization. A runner that belongs to
+        # another repository never picks up a job from here.
         runner:
           - name: github-runner-linux
             labels: '["self-hosted","linux","runner-github-runner-linux"]'
-          - name: github-runner-linux-01
-            labels: '["self-hosted","linux","runner-github-runner-linux-01"]'
           - name: github-runner-linux-02
             labels: '["self-hosted","linux","runner-github-runner-linux-02"]'
           - name: github-runner-linux-03

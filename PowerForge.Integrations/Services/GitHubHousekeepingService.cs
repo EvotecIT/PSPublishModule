@@ -190,7 +190,11 @@ public sealed class GitHubHousekeepingService
         result.Success = result.FailedSections.Length == 0;
 
         if (!result.Success && string.IsNullOrWhiteSpace(result.Message))
+        {
             result.Message = $"Housekeeping failed for section(s): {string.Join(", ", result.FailedSections)}.";
+            if (result.Runner is { Success: false } && !string.IsNullOrWhiteSpace(result.Runner.Message))
+                result.Message += " " + result.Runner.Message;
+        }
 
         _logger.Info($"GitHub housekeeping requested: {string.Join(", ", result.RequestedSections)}.");
         _logger.Info($"GitHub housekeeping completed: {string.Join(", ", result.CompletedSections)}.");

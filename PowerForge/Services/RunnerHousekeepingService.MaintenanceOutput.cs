@@ -210,8 +210,17 @@ public sealed partial class RunnerHousekeepingService
             { run.Retained.Add(job.Workspace + " — " + error.Message); }
             finally { run.State.Jobs.Remove(job); run.State.Jobs.Add(job); }
         }
-        MaintenanceLegacyTemp(run, runner.TempPath);
-        MaintenanceRetainOnIo(run, runner.TempPath, () => MaintenanceClearChildren(run, runner.TempPath, runner.TempPath, DateTime.MaxValue));
+        // A job temp retention period covers these fixtures below, so their own shorter age must not apply first.
+        if (!run.Spec.JobTempRetentionHours.HasValue) MaintenanceLegacyTemp(run, runner.TempPath);
+        if (run.Spec.JobDownloadRetentionMinutes is { } minutes)
+            MaintenanceHttpCache(run, MaintenanceJobHttpCache(runner), runner.TempPath, minutes);
+        // Only this runner's jobs write here and none is running, so with a retention period set, databases and packages
+        // are leftovers too. A build started outside a job may still use them, so they wait until it ends.
+        var retention = run.Spec.JobTempRetentionHours;
+        MaintenanceRetainOnIo(run, runner.TempPath, () => MaintenanceClearChildren(run, runner.TempPath, runner.TempPath,
+            retention.HasValue ? DateTime.UtcNow.AddHours(-retention.Value) : DateTime.MaxValue,
+            sensitive: !retention.HasValue || run.IndependentBuild,
+            excluded: retention.HasValue ? MaintenanceJobHttpCache(runner) : null));
         if (!run.ActiveRunnerRoots.Contains(runner.RootPath))
         {
             var temporary = Path.Combine(runner.WorkRootPath, "_temp");
@@ -235,6 +244,8 @@ public sealed partial class RunnerHousekeepingService
         if (run.Deep && !run.ActiveRunnerRoots.Contains(runner.RootPath))
             MaintenanceRetainOnIo(run, runner.WorkRootPath, () => MaintenanceCodeQl(run, runner));
     }
+
+    private static string MaintenanceJobHttpCache(RunnerMaintenanceRegistration runner) => Path.Combine(runner.TempPath, "nuget-http");
 
     private static void MaintenanceRetainOnIo(MaintenanceRun run, string path, Action cleanup)
     {
@@ -293,11 +304,13 @@ public sealed partial class RunnerHousekeepingService
             if (Directory.GetLastWriteTimeUtc(version.Path) >= DateTime.UtcNow.AddDays(-30) ||
                 entries.Any(path => File.GetLastWriteTimeUtc(path) >= DateTime.UtcNow.AddDays(-30)) ||
                 !entries.Any(path => path.EndsWith(".complete", StringComparison.Ordinal) && File.Exists(path))) continue;
-            MaintenanceIsolate(run, version.Path, runner.WorkRootPath, directory: true);
+            // Every bundle ships a Java runtime whose .dat files would otherwise look like private payloads.
+            MaintenanceIsolate(run, version.Path, runner.WorkRootPath, directory: true, sensitive: false);
         }
     }
 
-    private static void MaintenanceClearChildren(MaintenanceRun run, string path, string root, DateTime olderThan)
+    private static void MaintenanceClearChildren(MaintenanceRun run, string path, string root, DateTime olderThan,
+        bool sensitive = true, string? excluded = null)
     {
         if (!Directory.Exists(path)) return;
         MaintenancePhysicalPath(path);
@@ -306,11 +319,11 @@ public sealed partial class RunnerHousekeepingService
             if (run.Expired) break;
             MaintenanceRetainOnIo(run, child, () =>
             {
-                if (Path.GetFileName(child) == MaintenanceQuarantine || File.GetLastWriteTimeUtc(child) >= olderThan) return;
+                if (Path.GetFileName(child) == MaintenanceQuarantine || excluded is not null && PathsEqual(child, excluded) || File.GetLastWriteTimeUtc(child) >= olderThan) return;
                 var directory = Directory.Exists(child);
                 var owner = directory ? null : MaintenanceRuntimeIpcOwner(child);
                 if (owner.HasValue && MaintenanceProcessAlive(owner.Value)) return;
-                MaintenanceIsolate(run, child, root, directory, runtimeIpc: owner.HasValue, olderThan: olderThan == DateTime.MaxValue ? null : olderThan);
+                MaintenanceIsolate(run, child, root, directory, sensitive, runtimeIpc: owner.HasValue, olderThan: olderThan == DateTime.MaxValue ? null : olderThan);
             });
         }
     }
