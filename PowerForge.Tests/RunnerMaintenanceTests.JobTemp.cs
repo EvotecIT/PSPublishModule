@@ -85,6 +85,7 @@ public sealed partial class RunnerMaintenanceTests
     [Theory]
     [InlineData("VBCSCompiler", "Roslyn/bincore/VBCSCompiler.exe", "\"-pipename:example\"", "job", true)]
     [InlineData("dotnet", "Roslyn/bincore/VBCSCompiler.dll", "\"-pipename:example\"", "job", true)]
+    [InlineData("dotnet", "Roslyn/bincore/VBCSCompiler.dll", "-pipename:example", "job with Linux arguments", true)]
     [InlineData("dotnet", "MSBuild.dll", "/nologo /nodemode:1 /nodeReuse:true", "job", true)]
     [InlineData("VBCSCompiler", "Roslyn/bincore/VBCSCompiler.exe", "\"-pipename:example\"", "outside", false)]
     [InlineData("dotnet", "Roslyn/bincore/VBCSCompiler.dll", "\"-pipename:example\"", "outside", false)]
@@ -96,8 +97,8 @@ public sealed partial class RunnerMaintenanceTests
     {
         using var fixture = new Installation();
         fixture.Spec.JobTempRetentionHours = 0;
-        var dotnet = Path.Combine(fixture.Root, "dotnet", OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
-        var server = Path.GetFullPath(Path.Combine(fixture.Root, "dotnet", "sdk", "10.0.303", file));
+        var dotnet = Path.Combine(fixture.Root, "dotnet sdk", OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+        var server = Path.GetFullPath(Path.Combine(fixture.Root, "dotnet sdk", "sdk", "10.0.303", file));
         foreach (var path in new[] { dotnet, server })
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -109,6 +110,8 @@ public sealed partial class RunnerMaintenanceTests
             Id = int.MaxValue, Name = name, StartTicks = 1, Executable = native ? server : dotnet,
             CommandLine = native ? $"\"{server}\" {arguments}" : $"\"{dotnet}\" \"{server}\" {arguments}"
         };
+        if (origin == "job with Linux arguments")
+            process.CommandLine = RunnerMaintenanceProcesses.JoinArguments($"{dotnet}\0{server}\0{arguments}\0");
         var processes = new Dictionary<int, RunnerMaintenanceProcess> { [process.Id] = process };
         if (origin == "job beside an outside build")
             processes[int.MaxValue - 1] = new RunnerMaintenanceProcess { Id = int.MaxValue - 1, Name = "dotnet", StartTicks = 1, Executable = dotnet, CommandLine = "dotnet build App.sln" };

@@ -191,9 +191,13 @@ internal static partial class RunnerMaintenanceProcesses
         return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
     }
 
+    // Linux separates arguments with NUL. Quote the ones with spaces so a path stays in one piece, as in a Windows command line.
+    internal static string JoinArguments(string value) => string.Join(" ",
+        value.TrimEnd('\0').Split('\0').Select(argument => argument.IndexOf(' ') >= 0 ? "\"" + argument + "\"" : argument));
+
     private static string ReadCommandLine(int id)
     {
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return File.ReadAllText($"/proc/{id}/cmdline").Replace('\0', ' ');
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return JoinArguments(File.ReadAllText($"/proc/{id}/cmdline"));
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return Run("ps", "/", "-p", id.ToString(), "-o", "command=");
         var process = OpenProcess(0x1000, false, id);
         if (process == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
