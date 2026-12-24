@@ -360,12 +360,12 @@ internal sealed class MamlHelpWriter
             .ToArray();
 
         var aliasValue = aliases.Length == 0 ? "none" : string.Join(",", aliases);
+        var required = ParameterRequiredInSet(p, setName, syntaxText);
         var position = NormalizePosition(ParameterValueInSet(p.ParameterSetPositions, setName, p.Position));
-        var pipelineInput = ParameterValueInSet(p.ParameterSetPipelineInput, setName, p.PipelineInput);
+        var pipelineInput = ParameterPipelineInputInSet(p, setName, required);
 
         var typeName = string.IsNullOrWhiteSpace(p.Type) ? "Object" : p.Type.Trim();
         var isArray = typeName.EndsWith("[]", StringComparison.Ordinal);
-        var required = ParameterRequiredInSet(p, setName, syntaxText);
 
         writer.WriteStartElement("command", "parameter", CommandNs);
         writer.WriteAttributeString("required", required ? "true" : "false");
@@ -548,6 +548,30 @@ internal sealed class MamlHelpWriter
                     return entry.Value;
         }
         return aggregateValue;
+    }
+
+    /// <summary>
+    /// Combines a set's own pipeline binding with the binding declared for all sets, because PowerShell applies both.
+    /// A set that makes the parameter mandatory without its own pipeline binding must receive it as an argument.
+    /// </summary>
+    private static string? ParameterPipelineInputInSet(DocumentationParameterHelp parameter, string? setName, bool required)
+    {
+        var inSet = ParameterValueInSet(parameter.ParameterSetPipelineInput, setName, parameter.PipelineInput);
+        if (string.IsNullOrEmpty(setName) || parameter.ParameterSetPipelineInput is not { Count: > 0 } valuesBySet)
+            return inSet;
+
+        var inAllSets = ParameterValueInSet(valuesBySet, "__AllParameterSets", "False");
+        var acceptsInSet = Accepts(inSet, "ByValue") || Accepts(inSet, "ByPropertyName");
+        if (required && !acceptsInSet) return inSet;
+
+        var byValue = Accepts(inSet, "ByValue") || Accepts(inAllSets, "ByValue");
+        var byPropertyName = Accepts(inSet, "ByPropertyName") || Accepts(inAllSets, "ByPropertyName");
+        if (byValue && byPropertyName) return "True (ByValue, ByPropertyName)";
+        if (byValue) return "True (ByValue)";
+        return byPropertyName ? "True (ByPropertyName)" : inSet;
+
+        static bool Accepts(string? pipelineInput, string binding)
+            => pipelineInput is not null && pipelineInput.IndexOf(binding, StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private static bool ParameterRequiredInSet(DocumentationParameterHelp p, string? setName, string? syntaxText)

@@ -91,7 +91,14 @@ function New-PositionFixture {
         [Parameter(Mandatory = $true, ParameterSetName = 'Accordion')]
         [switch] $Accordion,
         [Parameter(ValueFromPipeline = $true)]
-        [string] $Shared
+        [string] $Shared,
+        [Parameter(ValueFromPipeline = $true)]
+        [Parameter(ParameterSetName = 'Section', ValueFromPipelineByPropertyName = $true)]
+        [Parameter(ParameterSetName = 'Accordion', Position = 1)]
+        [string] $Combined,
+        [Parameter(ValueFromPipeline = $true)]
+        [Parameter(ParameterSetName = 'Section', Mandatory = $true)]
+        [string] $Argument
     )
 }
 Export-ModuleMember -Function New-PositionFixture
@@ -118,6 +125,13 @@ Export-ModuleMember -Function New-PositionFixture
                 Assert.Equal("False", (string?)Parameter(accordion, "Content").Attribute("pipelineInput"));
                 Assert.Equal("True (ByValue)", (string?)Parameter(section, "Shared").Attribute("pipelineInput"));
                 Assert.Equal("True (ByValue)", (string?)Parameter(accordion, "Shared").Attribute("pipelineInput"));
+
+                // PowerShell also applies the all-sets binding in a named set, except where that set makes the
+                // parameter mandatory without its own pipeline binding and reports it missing instead.
+                Assert.Equal("True (ByValue, ByPropertyName)", (string?)Parameter(section, "Combined").Attribute("pipelineInput"));
+                Assert.Equal("True (ByValue)", (string?)Parameter(accordion, "Combined").Attribute("pipelineInput"));
+                Assert.Equal("False", (string?)Parameter(section, "Argument").Attribute("pipelineInput"));
+                Assert.Equal("True (ByValue)", (string?)Parameter(accordion, "Argument").Attribute("pipelineInput"));
 
                 // The shared section and Markdown describe the parameter once, so they report what any set accepts.
                 var shared = Assert.Single(document.Descendants(), element => element.Name.LocalName == "parameters");
