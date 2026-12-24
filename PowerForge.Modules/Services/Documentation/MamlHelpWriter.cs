@@ -560,7 +560,9 @@ internal sealed class MamlHelpWriter
         if (string.IsNullOrEmpty(setName) || parameter.ParameterSetPipelineInput is not { Count: > 0 } valuesBySet)
             return inSet;
 
-        var inAllSets = ParameterValueInSet(valuesBySet, "__AllParameterSets", "False");
+        // A module can define a real set named "(All)", so only PowerShell's own name for all sets is shared here.
+        var inAllSets = valuesBySet.FirstOrDefault(static entry =>
+            string.Equals(entry.Key, "__AllParameterSets", StringComparison.OrdinalIgnoreCase)).Value;
         var acceptsInSet = Accepts(inSet, "ByValue") || Accepts(inSet, "ByPropertyName");
         if (required && !acceptsInSet) return inSet;
 
