@@ -14,6 +14,26 @@ powerforge powershell dynamic .\report.ps1 --check                 # only list w
 Building needs the .NET 10 SDK, and `--native` also needs the platform's C++ build tools. Script parameters work as in
 PowerShell: `report.exe -Name Ada -Count 2`.
 
+## The finished program
+
+```powershell
+powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --version 1.2.0 --no-console --include templates,settings.json
+```
+
+- `--icon` takes an `.ico` file, or a square `.png` picture of up to 256 pixels.
+- `--version` sets the version. Without it, the version comes from the script's `PSScriptInfo` comment, as do the company, author
+  and copyright. The synopsis of the script's help becomes the description.
+- `--no-console` starts without a console window, for scripts that show their own windows or run in the background. Output can
+  still be redirected. Questions such as `Read-Host` are errors, and a script that fails shows its errors in a message box.
+- `--admin` makes Windows ask for administrator rights when the program starts. A script with `#Requires -RunAsAdministrator`
+  always gets this. Windows then opens a new console window unless the program is started from an elevated one.
+- `--include` packages files and folders that the script reads, or programs it runs. The scripts must name them through a path
+  that starts at `$PSScriptRoot`, such as `"$PSScriptRoot/templates/$name.html"`. A file with the same name beside the program is
+  used instead of the packaged one, so settings can be changed later. Changes to the packaged copy don't last. The program
+  runs in PowerShell, as with `--with-powershell`.
+
+`--icon`, `--no-console` and `--admin` are only for Windows.
+
 ## What works
 
 - Functions, parameters with validation and parameter sets, pipeline input, splatting, dynamic scopes and script blocks.
@@ -90,8 +110,9 @@ What to know about the result:
 - With Windows PowerShell, scripts and modules are extracted to the same place, in a folder that only the user, administrators
   and the system can change.
 - The scripts are stored as text, so anyone with the file can read them.
-- Error messages name the extracted script. `$PSScriptRoot` is the folder of the executable, and in another script file the folder it had relative to the script. Data
-  files aren't included. The output lists the ones it recognizes, which must be beside the executable.
+- Error messages name the extracted script. `$PSScriptRoot` is the folder of the executable, and in another
+  script file the folder it had relative to the script. Data files are only included with `--include`. The output lists the
+  ones it recognizes, which must otherwise be beside the executable.
 - Modules that belong to Windows, modules and commands that this machine doesn't have, and modules or scripts whose place is only
   known at run time aren't included. The output names them. They must exist where the program runs.
 - `Start-Job` works, but in PowerShell 7 not with `--self-contained`.

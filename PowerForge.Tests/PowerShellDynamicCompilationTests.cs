@@ -259,6 +259,92 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     }
 
     [Fact]
+    public async Task ProgramHasTheDetailsAndFilesItWasGiven()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        foreach (var (name, content) in new[] { ("settings.json", "packaged"), ("templates/one.txt", "one"), ("templates/sub/two.txt", "two"), ("lib/helper.ps1", "function Get-Template($name) { Get-Content \"$PSScriptRoot/../templates/$name.txt\" }") })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_root, name))!);
+            File.WriteAllText(Path.Combine(_root, name), content);
+        }
+        var script = Write("""
+            <#PSScriptInfo
+            .VERSION 2.5.1-beta
+            .AUTHOR Ada
+            .COMPANYNAME
+            .COPYRIGHT 100% $free; really
+            #>
+            <#
+            .SYNOPSIS
+            Shows  files.
+            #>
+            . $PSScriptRoot/lib/helper.ps1
+            $name = 'one'; $folder = Split-Path -Parent $MyInvocation.MyCommand.Path
+            Get-Content "$folder\settings.json"
+            Get-Content (Join-Path $PSScriptRoot "templates\$name.txt")
+            Get-Content $PSScriptRoot/templates/sub/two.txt
+            @(Get-ChildItem "$($PSScriptRoot)\templates" -Recurse -File).Count
+            Get-Template $name
+            [Environment]::OSVersion.Version.Major
+            """);
+        var expected = Run("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script);
+        var icon = Path.Combine(_root, "icon.png");
+        File.WriteAllBytes(icon, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mM4IWfznxLMMGrAqAGjBgwXAwDrXiEfKeEgNQAAAABJRU5ErkJggg=="));
+
+        var hosted = PowerShellDynamicCompiler.Host(File.ReadAllText(script), script, windows: true, data: new[] { Path.Combine(_root, "settings.json"), Path.Combine(_root, "templates") });
+        Assert.Empty(hosted.Blockers);
+        Assert.Empty(hosted.Notes);
+        Assert.Empty(hosted.Data);
+        var program = await PowerShellDynamicExecutableBuilder.BuildAsync(hosted, new(script, Path.Combine(_root, "out")) { Icon = icon, NoConsole = true }, Path.Combine(_root, "work"));
+        Directory.Delete(Path.Combine(_root, "templates"), recursive: true);
+        _extract = Path.Combine(_root, "extracted");
+
+        Assert.Equal((0, "packaged\none\ntwo\n2\none\n10"), expected);
+        Assert.Equal(expected, Run(program));
+        // A file beside the program replaces the packaged one.
+        File.WriteAllText(Path.Combine(_root, "out", "settings.json"), "own");
+        Assert.StartsWith("own\none\n", Run(program).Output);
+        var details = FileVersionInfo.GetVersionInfo(program);
+        Assert.Equal(("script", "Ada", "2.5.1-beta", "100% $free; really", "Shows files."), (details.FileDescription, details.CompanyName, details.ProductVersion, details.LegalCopyright, details.Comments));
+    }
+
+    [Theory]
+    [InlineData("1", false, null, "asInvoker")]
+    [InlineData("1", true, null, "requireAdministrator")]
+    [InlineData("#Requires -RunAsAdministrator\n1", false, null, "requireAdministrator")]
+    [InlineData("1", false, "1.x", "'1.x' is not a version")]
+    [InlineData("1", false, "1.70000", "'1.70000' is not a version")]
+    public void ProgramAsksForAdministratorRightsWhenNeeded(string text, bool administrator, string? version, string expected)
+    {
+        var script = Write(text);
+        string Result()
+        {
+            try { PowerShellDynamicProgram.Properties(new(script, _root) { Administrator = administrator, Version = version }, _root, "script"); return File.ReadAllText(Path.Combine(_root, "Program.manifest")); }
+            catch (InvalidOperationException error) { return error.Message; }
+        }
+
+        Assert.Contains(expected, Result());
+    }
+
+    [Theory]
+    [InlineData("Get-Content \"$PSScriptRoot/data/$name\"", "Get-Content \"${env:HostedData0}/$name\"")]
+    [InlineData("Join-Path $PSScriptRoot data\\$name", "Join-Path ${env:HostedData0} \\$name")]
+    [InlineData("& \"$PSScriptRoot/data/$name.ps1\"", "& \"${env:HostedData0}/$name.ps1\"")]
+    // Only names that start the same.
+    [InlineData("Get-Content \"$PSScriptRoot/data$name\"", null)]
+    [InlineData("Get-Content \"$PSScriptRoot/data2/$name\"", null)]
+    public void PathIntoAnIncludedFolderLeadsToThePackagedCopy(string text, string? expected)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "data")).FullName;
+
+        var hosted = PowerShellDynamicCompiler.Host(text, Path.Combine(_root, "script.ps1"), data: new[] { folder });
+
+        Assert.Empty(hosted.Blockers);
+        if (expected is null) Assert.Contains("No script names", Assert.Single(hosted.Notes));
+        else Assert.Equal(expected, hosted.Source);
+    }
+
+    [Fact]
     public void ModuleOfAUsingStatementIsPackaged()
     {
         File.WriteAllText(Path.Combine(_root, "Shapes.psm1"), "class Shape { [int] $Size }");

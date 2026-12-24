@@ -15,6 +15,13 @@ public static partial class HostedScript
 
     [STAThread]
     private static int Main(string[] args)
+#if WINDOWLESS
+        => Windowless.Run(() => Start(args));
+#else
+        => Start(args);
+#endif
+
+    private static int Start(string[] args)
     {
         try { Root = Extract(); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine(error.Message); return 1; }

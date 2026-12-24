@@ -3,7 +3,20 @@ using System.Text;
 namespace PowerForge;
 
 /// <summary>How the prototype packages a dynamic script.</summary>
-internal sealed record PowerShellDynamicBuildOptions(string SourcePath, string OutputDirectory, bool NativeAot = false, bool SelfContained = false);
+internal sealed record PowerShellDynamicBuildOptions(string SourcePath, string OutputDirectory, bool NativeAot = false, bool SelfContained = false)
+{
+    /// <summary>An .ico file, or a square .png picture.</summary>
+    internal string? Icon { get; init; }
+
+    /// <summary>The program's version. Without one, the version in the script's PSScriptInfo is used.</summary>
+    internal string? Version { get; init; }
+
+    /// <summary>Starts without a console window.</summary>
+    internal bool NoConsole { get; init; }
+
+    /// <summary>Windows asks for administrator rights when the program starts, as it does when the script requires them.</summary>
+    internal bool Administrator { get; init; }
+}
 
 /// <summary>Writes the generated project for a dynamic script and publishes it with the installed .NET SDK.</summary>
 internal static class PowerShellDynamicExecutableBuilder
@@ -65,6 +78,7 @@ internal static class PowerShellDynamicExecutableBuilder
             stream.CopyTo(file);
         }
         File.WriteAllText(Path.Combine(workspace, "CompiledScript.cs"), compilation.Source);
+        WriteCode(workspace, "Windowless.cs");
         var kept = Kept(compilation.NamedTypes);
         File.WriteAllText(Path.Combine(workspace, "Roots.xml"), Roots(kept, name));
         File.WriteAllText(Path.Combine(workspace, "KeptTypes.cs"), "namespace PowerForge.Generated.Dynamic;\n\ninternal static class KeptTypes\n{\n    internal static readonly HashSet<string> Names = new()\n    {\n" +
@@ -73,7 +87,7 @@ internal static class PowerShellDynamicExecutableBuilder
         File.WriteAllText(Path.Combine(workspace, name + ".csproj"), $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
-                <OutputType>Exe</OutputType>
+                {PowerShellDynamicProgram.Properties(options, workspace, name)}
                 <TargetFramework>net10.0</TargetFramework>
                 <AssemblyName>{System.Security.SecurityElement.Escape(name)}</AssemblyName>
                 <RootNamespace>PowerForge.Compiled</RootNamespace>
@@ -104,7 +118,7 @@ internal static class PowerShellDynamicExecutableBuilder
         File.WriteAllText(Path.Combine(workspace, name + ".csproj"), $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
-                <OutputType>Exe</OutputType>
+                {PowerShellDynamicProgram.Properties(options, workspace, name)}
                 <TargetFramework>{(script.HasWindows ? "net10.0-windows" : "net10.0")}</TargetFramework>
                 <AssemblyName>{System.Security.SecurityElement.Escape(name)}</AssemblyName>
                 <RootNamespace>PowerForge.Compiled</RootNamespace>
@@ -124,9 +138,9 @@ internal static class PowerShellDynamicExecutableBuilder
                 <PackageReference Include="Microsoft.PowerShell.SDK" Version="{PowerShellCompilationGeneratedPackageCatalog.GetVersion("Microsoft.PowerShell.SDK")}" />
                 <PackageReference Include="System.Security.Cryptography.Xml" Version="{PowerShellCompilationGeneratedPackageCatalog.GetVersion("System.Security.Cryptography.Xml")}" />
                 <FrameworkReference Include="Microsoft.WindowsDesktop.App" Condition="'{script.HasWindows}' == 'True'" />
-                <Compile Include="HostedScript.cs;PackagedPowerShell.cs" />
-                <EmbeddedResource Include="Files.txt" LogicalName="Files.txt" />
-                <Content Include="ScriptModules/**/*;ScriptFiles/**/*" CopyToPublishDirectory="Always" />
+                <Compile Include="HostedScript.cs;Windowless.cs;PackagedPowerShell.cs" />
+                <EmbeddedResource Include="Files.txt;Data.txt" LogicalName="%(Filename)%(Extension)" />
+                <Content Include="ScriptModules/**/*;ScriptFiles/**/*;ScriptData/**/*" CopyToPublishDirectory="Always" />
               </ItemGroup>
               <!-- Start-Job runs the pwsh program of the PowerShell it is in. This one starts the same library as the executable. -->
               <Target Name="AddPowerShellForJobs" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="_GetAppHostPaths;_CreateAppHost" Condition="'{script.StartsJobs}' == 'True'">
@@ -158,12 +172,7 @@ internal static class PowerShellDynamicExecutableBuilder
     /// <summary>Writes the program's code, and the scripts and modules that are extracted when it starts.</summary>
     private static void WriteScripts(PowerShellHostedScript script, PowerShellDynamicBuildOptions options, string workspace, string content, string starter)
     {
-        foreach (var code in new[] { "HostedScript.cs", starter })
-        {
-            using var program = typeof(PowerShellDynamicExecutableBuilder).Assembly.GetManifestResourceStream("PowerForge.PowerShell.Compilation.DynamicHost." + code)!;
-            using var copy = File.Create(Path.Combine(workspace, code));
-            program.CopyTo(copy);
-        }
+        foreach (var code in new[] { "HostedScript.cs", "Windowless.cs", starter }) WriteCode(workspace, code);
         // Windows PowerShell reads a file without a mark in the machine's code page.
         var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
         Directory.CreateDirectory(content);
@@ -174,10 +183,30 @@ internal static class PowerShellDynamicExecutableBuilder
         // Files.txt tells the program where each file was, seen from the script.
         File.WriteAllText(Path.Combine(workspace, "Files.txt"), string.Join("\n", all.Select(file => Path.GetRelativePath(Path.GetDirectoryName(all[0].Path)!, file.Path).Replace('\\', '/'))));
         foreach (var file in all) File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(files, $"{file.Number}")).FullName, Path.GetFileName(file.Path)), file.Source, encoding);
+        // Data.txt does the same for the files that the scripts read.
+        File.WriteAllText(Path.Combine(workspace, "Data.txt"), string.Join("\n", script.Included.Select(data => Path.GetRelativePath(Path.GetDirectoryName(all[0].Path)!, data.Path).Replace('\\', '/'))));
+        var included = Path.Combine(content, "ScriptData");
+        if (Directory.Exists(included)) Directory.Delete(included, recursive: true);
+        foreach (var data in script.Included) CopyData(data.Path, Path.Combine(included, $"{data.Number}", Path.GetFileName(data.Path)));
         var modules = Path.Combine(content, "ScriptModules");
         if (Directory.Exists(modules)) Directory.Delete(modules, recursive: true);
         foreach (var module in script.Modules) CopyModule(module.Folder, Path.Combine(modules, module.Name), module.Folder, script.WindowsPowerShell);
         foreach (var file in script.Files.Where(static item => item.IsModule)) File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(modules, Path.GetFileNameWithoutExtension(file.Path))).FullName, Path.GetFileName(file.Path)), file.Source, encoding);
+    }
+
+    private static void WriteCode(string workspace, string code)
+    {
+        using var program = typeof(PowerShellDynamicExecutableBuilder).Assembly.GetManifestResourceStream("PowerForge.PowerShell.Compilation.DynamicHost." + code)!;
+        using var copy = File.Create(Path.Combine(workspace, code));
+        program.CopyTo(copy);
+    }
+
+    private static void CopyData(string from, string to)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        if (File.Exists(from)) { File.Copy(from, to); return; }
+        foreach (var item in new DirectoryInfo(from).EnumerateFileSystemInfos())
+            if ((item.Attributes & FileAttributes.ReparsePoint) == 0) CopyData(item.FullName, Path.Combine(to, item.Name));
     }
 
     private static void CopyModule(string from, string to, string root, bool windows)
@@ -207,7 +236,7 @@ internal static class PowerShellDynamicExecutableBuilder
         File.WriteAllText(Path.Combine(workspace, name + ".csproj"), $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
-                <OutputType>Exe</OutputType>
+                {PowerShellDynamicProgram.Properties(options, workspace, name)}
                 <TargetFramework>net472</TargetFramework>
                 <AssemblyName>{System.Security.SecurityElement.Escape(name)}</AssemblyName>
                 <RootNamespace>PowerForge.Compiled</RootNamespace>
@@ -216,6 +245,8 @@ internal static class PowerShellDynamicExecutableBuilder
                 <EnableDefaultItems>false</EnableDefaultItems>
                 <PlatformTarget>AnyCPU</PlatformTarget>
                 <Prefer32Bit>false</Prefer32Bit>
+                <!-- powershell.exe names no .NET version, so .NET keeps some older behavior for it. -->
+                <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
                 <DebugType>none</DebugType>
                 <!-- Without settings of its own, the program is one file. -->
                 <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
@@ -225,8 +256,8 @@ internal static class PowerShellDynamicExecutableBuilder
                 <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="{PowerShellCompilationGeneratedPackageCatalog.GetVersion("Microsoft.NETFramework.ReferenceAssemblies")}" PrivateAssets="all" />
                 <PackageReference Include="Microsoft.PowerShell.5.ReferenceAssemblies" Version="{PowerShellCompilationGeneratedPackageCatalog.GetVersion("Microsoft.PowerShell.5.ReferenceAssemblies")}" ExcludeAssets="runtime" PrivateAssets="all" />
                 <Reference Include="System.IO.Compression;System.IO.Compression.FileSystem" />
-                <Compile Include="HostedScript.cs;WindowsPowerShell.cs" />
-                <EmbeddedResource Include="Files.txt;Payload.zip;Payload.id" LogicalName="%(Filename)%(Extension)" />
+                <Compile Include="HostedScript.cs;Windowless.cs;WindowsPowerShell.cs" />
+                <EmbeddedResource Include="Files.txt;Data.txt;Payload.zip;Payload.id" LogicalName="%(Filename)%(Extension)" />
               </ItemGroup>
             </Project>
             """);

@@ -32,6 +32,9 @@ internal sealed record PowerShellHostedScript(string Source, IReadOnlyList<Power
     /// <summary>Files in its own folder that the script names. The ones it reads must be beside the executable.</summary>
     internal IReadOnlyList<string> Data { get; init; } = System.Array.Empty<string>();
 
+    /// <summary>Files and folders to package for the script to read.</summary>
+    internal IReadOnlyList<PowerShellHostedData> Included { get; init; } = System.Array.Empty<PowerShellHostedData>();
+
     /// <summary>Commands that no module on this machine has.</summary>
     internal IReadOnlyList<string> Missing { get; init; } = System.Array.Empty<string>();
 
@@ -84,19 +87,20 @@ internal sealed partial class PowerShellDynamicCompiler
     /// Works out what a script needs in order to run in a PowerShell packaged with it, or in Windows PowerShell. Unless that is
     /// chosen, only a script that can't work in PowerShell 7 uses Windows PowerShell.
     /// </summary>
-    internal static PowerShellHostedScript Host(string text, string path, IReadOnlyList<string>? include = null, bool? windows = null)
+    internal static PowerShellHostedScript Host(string text, string path, IReadOnlyList<string>? include = null, bool? windows = null, IReadOnlyList<string>? data = null)
     {
-        var result = Host(text, path, include, windows == true);
+        var result = Host(text, path, include, windows == true, data);
         if (windows is not null || result.Legacy.Count == 0 || !OperatingSystem.IsWindows()) return result;
-        var old = Host(text, path, include, true);
+        var old = Host(text, path, include, true, data);
         return old.Succeeded && old.Unavailable.Count == 0 ? old with { Legacy = result.Legacy } : result;
     }
 
-    private static PowerShellHostedScript Host(string text, string path, IReadOnlyList<string>? include, bool windows)
+    private static PowerShellHostedScript Host(string text, string path, IReadOnlyList<string>? include, bool windows, IReadOnlyList<string>? data)
     {
         var syntax = Parser.ParseInput(text, path, out _, out var errors);
         var compiler = new PowerShellDynamicCompiler { _windows = windows };
         compiler._unit = compiler._script = new Unit("", path);
+        foreach (var item in data ?? System.Array.Empty<string>()) compiler._included.Add(new(compiler._included.Count, Path.TrimEndingDirectorySeparator(Path.GetFullPath(item))));
         return compiler.HostScript(syntax, text, errors, include ?? System.Array.Empty<string>());
     }
 
@@ -107,6 +111,7 @@ internal sealed partial class PowerShellDynamicCompiler
         Requirements(syntax);
         var source = HostSource(syntax, text, errors, 0);
         FindCommands();
+        foreach (var data in _included.Where(item => !_reached.Contains(item))) _notes.Add($"No script names {data.Path} through a path built from $PSScriptRoot, so none of them will find the included copy.");
         if (_absent.Count > 0) _notes.Add("These modules aren't on this machine in a suitable version, so they aren't included. They must be installed where the program runs: " + string.Join(", ", _absent));
         if (_unavailable.Count > 0) _notes.Add("Windows PowerShell 5.1 doesn't have these commands: " + string.Join(", ", _unavailable));
         return new(source, _blockers, _hosted.Values.OrderBy(static item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray(), _external.ToArray())
@@ -114,6 +119,7 @@ internal sealed partial class PowerShellDynamicCompiler
             Files = _files.OrderBy(static item => item.Number).ToArray(),
             Notes = _notes.ToArray(),
             Data = _data.ToArray(),
+            Included = _included,
             Missing = _missing.ToArray(),
             StartsJobs = _called.ContainsKey("Start-Job") || _called.ContainsKey("sajb"),
             HasWindows = OperatingSystem.IsWindows() && _files.Select(static item => item.Source).Append(text).Any(static item => Desktop.IsMatch(item)),

@@ -9,6 +9,13 @@ public static partial class HostedScript
     private static string Program => Environment.ProcessPath!;
 
     private static int Main(string[] args)
+#if WINDOWLESS
+        => Windowless.Run(() => Start(args));
+#else
+        => Start(args);
+#endif
+
+    private static int Start(string[] args)
     {
         // A packaged script shouldn't report usage to Microsoft unless its user asked for that.
         if (Environment.GetEnvironmentVariable("POWERSHELL_TELEMETRY_OPTOUT") is null) Environment.SetEnvironmentVariable("POWERSHELL_TELEMETRY_OPTOUT", "1");

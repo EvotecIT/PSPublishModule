@@ -37,6 +37,19 @@ public static partial class HostedScript
             Environment.SetEnvironmentVariable("HostedPath" + number, place);
             Environment.SetEnvironmentVariable("HostedFolder" + number, Path.GetDirectoryName(place));
         }
-        return new[] { "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", main }.Concat(args).ToArray();
+        // Included files are read from the package, unless there is another version beside the program.
+        var data = Resource("Data.txt").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        for (var number = 0; number < data.Length; number++)
+        {
+            var beside = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Program)!, data[number]));
+            var replaced = !data[number].StartsWith("../", StringComparison.Ordinal) && (File.Exists(beside) || Directory.Exists(beside));
+            Environment.SetEnvironmentVariable("HostedData" + number, replaced ? beside : Extracted($"ScriptData/{number}/{Path.GetFileName(data[number])}"));
+        }
+        var start = new[] { "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", main }.Concat(args);
+#if WINDOWLESS
+        // Nobody could answer a question in a console that isn't shown.
+        start = new[] { "-NonInteractive" }.Concat(start);
+#endif
+        return start.ToArray();
     }
 }

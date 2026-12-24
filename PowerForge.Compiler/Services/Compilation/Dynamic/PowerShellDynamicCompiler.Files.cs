@@ -25,6 +25,7 @@ internal sealed partial class PowerShellDynamicCompiler
         foreach (var error in errors.Where(error => !IsWorkflow(error, errors) && !IsUsing(error, syntax))) _blockers.Add(new(PowerShellDynamicBlockerKind.Syntax, "ParseError", error.Message, error.Extent.StartLineNumber, number == 0 ? null : _unit.Path));
         if (_windows && syntax.Find(IsNewSyntax, true) is { } later) Block(later, PowerShellDynamicBlockerKind.Syntax, "syntax", $"Windows PowerShell 5.1 doesn't know this syntax: {later.Extent.Text.Split('\n')[0]}");
         var changes = new List<(IScriptExtent Place, string Text)>();
+        var data = HostData(syntax);
         foreach (var use in syntax.UsingStatements) if (HostUsing(use) is { } change) changes.Add(change);
         foreach (var function in syntax.FindAll(static node => node is FunctionDefinitionAst, true).Cast<FunctionDefinitionAst>()) _defined.Add(FunctionName(function));
         foreach (var command in syntax.FindAll(static node => node is CommandAst, true).Cast<CommandAst>())
@@ -33,7 +34,7 @@ internal sealed partial class PowerShellDynamicCompiler
             if (name is not null && !_called.ContainsKey(name)) _called[name] = (command, _unit);
             if (name?.ToLowerInvariant() is "import-module" or "ipmo") changes.AddRange(HostImport(command));
             else if (name?.ToLowerInvariant() is "set-alias" or "new-alias" or "sal" or "nal") { if (Alias(command) is { } alias) _defined.Add(alias.Name); }
-            else changes.AddRange(HostFiles(command));
+            else changes.AddRange(HostFiles(command, data.Exists(item => item.Start >= command.CommandElements[0].Extent.StartOffset && item.End <= command.CommandElements[0].Extent.EndOffset)));
         }
         foreach (var variable in syntax.FindAll(static node => node is VariableExpressionAst, true).Cast<VariableExpressionAst>())
         {
@@ -46,23 +47,23 @@ internal sealed partial class PowerShellDynamicCompiler
             }
         }
         foreach (var part in syntax.FindAll(static node => node is ExpandableStringExpressionAst or CommandAst, true))
-            if (part.Extent.Text.IndexOf("PSScriptRoot", StringComparison.OrdinalIgnoreCase) >= 0 && Text(part, FolderOf(part)) is { } data && Path.GetExtension(data).ToLowerInvariant() is not ("" or ".ps1" or ".psd1" or ".psm1" or ".dll") && File.Exists(data))
-                _data.Add(Path.GetRelativePath(Path.GetDirectoryName(_script.Path)!, Path.GetFullPath(data)));
+            if (part.Extent.Text.IndexOf("PSScriptRoot", StringComparison.OrdinalIgnoreCase) >= 0 && Text(part, FolderOf(part)) is { } file && Path.GetExtension(file).ToLowerInvariant() is not ("" or ".ps1" or ".psd1" or ".psm1" or ".dll") && File.Exists(file) && Included(file) is null)
+                _data.Add(Path.GetRelativePath(Path.GetDirectoryName(_script.Path)!, Path.GetFullPath(file)));
 
         var source = new StringBuilder();
         var end = 0;
         // A path that is replaced as a whole can contain a variable that would be replaced as well.
-        foreach (var (place, replacement) in changes.OrderBy(static item => item.Place.StartOffset).ThenByDescending(static item => item.Place.EndOffset))
+        foreach (var (from, to, replacement) in data.Concat(changes.Select(static item => (Start: item.Place.StartOffset, End: item.Place.EndOffset, item.Text))).OrderBy(static item => item.Start).ThenByDescending(static item => item.End))
         {
-            if (place.StartOffset < end) continue;
-            source.Append(text, end, place.StartOffset - end).Append(replacement);
-            end = place.EndOffset;
+            if (from < end) continue;
+            source.Append(text, end, from - end).Append(replacement);
+            end = to;
         }
         return source.Append(text, end, text.Length - end).ToString();
     }
 
     /// <summary>Packages the script files a command runs, and points the command at them.</summary>
-    private IEnumerable<(IScriptExtent, string)> HostFiles(CommandAst command)
+    private IEnumerable<(IScriptExtent, string)> HostFiles(CommandAst command, bool included)
     {
         // Invoke-Command and the job commands can take a script file.
         for (var index = 1; index < command.CommandElements.Count - 1; index++)
@@ -88,6 +89,7 @@ internal sealed partial class PowerShellDynamicCompiler
         else if (target is VariableExpressionAst { VariablePath.UserPath: var own } && own.Equals("PSCommandPath", StringComparison.OrdinalIgnoreCase)) Block(command, PowerShellDynamicBlockerKind.Command, "$PSCommandPath", "A packaged script cannot start its own file.");
         else if (command.InvocationOperator == TokenKind.Dot ? !IsBlock(target) : Mentions(target, static node => node is StringConstantExpressionAst text && IsScript(text.Value) || node is ExpandableStringExpressionAst expandable && IsScript(expandable.Value)))
         {
+            if (included) yield break;
             if (IsLocal(target)) Block(command, PowerShellDynamicBlockerKind.Command, target.Extent.Text, $"The script file that {target.Extent.Text} names is in the script's own folder, but which one it is must be known when the script is packaged.");
             else LeaveToRunTime(command, $"runs {target.Extent.Text}");
         }

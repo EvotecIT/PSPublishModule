@@ -7,6 +7,13 @@ namespace PowerForge.Compiled;
 internal static class Program
 {
     private static int Main(string[] args)
+#if WINDOWLESS
+        => Windowless.Run(() => Start(args));
+#else
+        => Start(args);
+#endif
+
+    private static int Start(string[] args)
     {
         // PowerShell also knows the older encodings, such as Windows-1250.
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
