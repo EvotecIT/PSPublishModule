@@ -28,7 +28,7 @@ jobs:
           cutoff="$(date -u -d "-${MAX_WAIT_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ)"
           runs="$(for status in requested waiting pending queued in_progress; do
             gh api --paginate "repos/$GH_REPO/actions/workflows/runner-housekeeping.yml/runs?status=$status&per_page=100" \
-              --jq '.workflow_runs[] | "\(.created_at) \(.id)"'
+              --jq '.workflow_runs[] | "\(.created_at) \(.id)"' || exit 1
           done | awk -v cutoff="$cutoff" '$1 < cutoff { print $2 }' | sort -u)"
           for run in $runs; do
             jobs="$(gh run view "$run" --json jobs)"

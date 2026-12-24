@@ -210,7 +210,8 @@ public sealed partial class RunnerHousekeepingService
             { run.Retained.Add(job.Workspace + " — " + error.Message); }
             finally { run.State.Jobs.Remove(job); run.State.Jobs.Add(job); }
         }
-        MaintenanceLegacyTemp(run, runner.TempPath);
+        // A job temp retention period covers these fixtures below, so their own shorter age must not apply first.
+        if (!run.Spec.JobTempRetentionHours.HasValue) MaintenanceLegacyTemp(run, runner.TempPath);
         if (run.Spec.JobDownloadRetentionMinutes is { } minutes)
             MaintenanceHttpCache(run, MaintenanceJobHttpCache(runner), runner.TempPath, minutes);
         // Only this runner's jobs write here and none is running, so with a retention period set, databases and packages

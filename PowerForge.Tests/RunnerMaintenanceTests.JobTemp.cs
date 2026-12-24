@@ -36,6 +36,29 @@ public sealed partial class RunnerMaintenanceTests
         if (hours is null) Assert.Contains(result.Retained, entry => entry.StartsWith(leftover, StringComparison.Ordinal) && entry.Contains("database payload", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(72, true)]
+    [InlineData(24, false)]
+    public void Maintain_JobTempRetentionReplacesFixtureAge(int hours, bool kept)
+    {
+        using var fixture = new Installation();
+        fixture.Spec.JobTempRetentionHours = hours;
+        fixture.Spec.LegacyTemporaryRoots = new[] { new RunnerMaintenanceTemporaryRoot
+        {
+            RootPath = fixture.Runner.TempPath, Prefix = "fixture-", MinimumAgeHours = 24, FileExtensions = new[] { ".txt" }
+        } };
+        var output = Path.Combine(fixture.Runner.TempPath, "fixture-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(output);
+        File.WriteAllText(Path.Combine(output, "result.txt"), "content");
+        File.SetLastWriteTimeUtc(Path.Combine(output, "result.txt"), DateTime.UtcNow.AddHours(-48));
+        Directory.SetLastWriteTimeUtc(output, DateTime.UtcNow.AddHours(-48));
+
+        var result = fixture.Service.Maintain(fixture.Spec, dryRun: false);
+
+        Assert.True(result.Success, string.Join("\n", result.Errors));
+        Assert.Equal(kept, Directory.Exists(output));
+    }
+
     [Fact]
     public void Maintain_KeepsDatabasesInJobTempWhileAnotherBuildIsActive()
     {
