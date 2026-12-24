@@ -76,7 +76,7 @@ jobs:
     name: ${{ matrix.runner.name }}
     uses: ./.github/workflows/powerforge-github-runner-housekeeping.yml
     with:
-      config_path: ./.powerforge/runner-housekeeping.json
+      config_path: ./.powerforge/runner-housekeeping-windows.json
       apply: ${{ github.event_name != 'workflow_dispatch' || inputs.apply == 'true' }}
       powerforge_ref: ${{ github.sha }}
       runner_labels_json: ${{ matrix.runner.labels }}
