@@ -21,7 +21,7 @@ internal static class Program
         var script = new Script(output);
         try
         {
-            PsFunction.Enter(script.Root, Path.GetFileName(script.File), script.File, CompiledScript.Parameters, CompiledScript.Options, Read(args), false, CompiledScript.Options.Advanced || CompiledScript.Parameters.Length > 0, output);
+            PsFunction.Enter(script.Root, Path.GetFileName(script.File), script.File, CompiledScript.Parameters, CompiledScript.Options, Read(args), false, CompiledScript.Options.Advanced, output);
             CompiledScript.Run(script.Root, output);
             output.Flush();
             return 0;
@@ -39,12 +39,19 @@ internal static class Program
     private static Arguments Read(string[] args)
     {
         var result = new Arguments();
-        foreach (var argument in args)
+        for (var index = 0; index < args.Length; index++)
         {
+            var argument = args[index];
             if (argument.Length < 2 || argument[0] != '-' || !char.IsLetter(argument.TrimStart('-').FirstOrDefault())) { result.Value(argument); continue; }
             var name = argument.TrimStart('-');
             var split = name.IndexOfAny(new[] { ':', '=' });
-            if (split < 0) { result.Named(name); continue; }
+            if (split < 0)
+            {
+                result.Named(name);
+                // What follows a parameter that takes a value is that value, also when it looks like a parameter.
+                if (index + 1 < args.Length && Parameter.Find(CompiledScript.Parameters, name) is { Length: 1 } known && !known[0].Switch) result.Value(args[++index]);
+                continue;
+            }
             var value = name[(split + 1)..];
             result.Pair(name[..split], value.ToLowerInvariant() switch { "$true" or "true" => true, "$false" or "false" => false, _ => value });
         }

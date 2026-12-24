@@ -22,9 +22,6 @@ internal sealed class NativeArguments
     /// <summary>A parameter written with a colon, such as -p:Name.</summary>
     internal NativeArguments Joined(string name, object? value) { foreach (var item in Each(value)) Items.Add(name + Ps.Str(item)); return this; }
 
-    /// <summary>Values written with commas and no spaces stay one argument.</summary>
-    internal NativeArguments List(object?[] items) { Items.Add(string.Join(",", items.Select(Ps.Str))); return this; }
-
     internal NativeArguments Splat(object? value) => value is IDictionary ? throw new RuntimeException("Splatting a hashtable to a program is not supported in a compiled script.") : Value(value);
 
     private static IEnumerable<object?> Each(object? value) => value is null or PsNothing ? Enumerable.Empty<object?>() : value is IDictionary ? new[] { value } : Ps.Items(value).Where(static item => item is not null);
@@ -34,6 +31,7 @@ internal sealed class NativeArguments
 internal sealed class NativeStage(Scope scope, string name, NativeArguments arguments, Errors errors) : Stage
 {
     private readonly BlockingCollection<object?> _lines = new();
+    private string _file = "";
     private Process? _process;
     private ConsoleSink? _input;
     private bool _captured;
@@ -41,9 +39,11 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
 
     internal static string NotFound(string name) => $"The term '{name}' is not recognized as a name of a cmdlet, function, script file, or executable program.{Environment.NewLine}Check the spelling of the name, or if a path was included, verify that the path is correct and try again.";
 
-    internal override void Begin()
+    internal override void Prepare() => _file = Find(name) ?? throw new RuntimeException(NotFound(name));
+
+    protected override void Begin()
     {
-        var file = Find(name) ?? throw new RuntimeException(NotFound(name));
+        var file = _file;
         // Output that nothing reads goes straight to the console, so programs keep their colors and progress.
         _captured = Next is not ConsoleSink || errors == Errors.Merge;
         var start = new ProcessStartInfo(file)
@@ -52,7 +52,8 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
             RedirectStandardInput = HasInput, RedirectStandardOutput = _captured, RedirectStandardError = errors != Errors.Show
         };
         if (HasInput) start.StandardInputEncoding = new UTF8Encoding(false);
-        if (OperatingSystem.IsWindows() && Legacy(file)) start.Arguments = string.Join(" ", arguments.Items.Select(Quoted));
+        var passing = Ps.Str(scope.Cell("PSNativeCommandArgumentPassing").Peek());
+        if (passing.Equals("Legacy", StringComparison.OrdinalIgnoreCase) || passing.Equals("Windows", StringComparison.OrdinalIgnoreCase) && Legacy(file)) start.Arguments = string.Join(" ", arguments.Items.Select(Quoted));
         else foreach (var item in arguments.Items) start.ArgumentList.Add(item);
         Console.Out.Flush();
         try { _process = Process.Start(start)!; }
@@ -80,9 +81,19 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
         try { _input!.Write(value); }
         // The program may stop reading before the input ends.
         catch (IOException) { }
+        // What the program has written so far moves on, so that a later command can stop an endless input.
+        while (_lines.TryTake(out var line)) Next.Write(line);
     }
 
-    internal override void End()
+    /// <summary>The program would otherwise wait for the rest of its input.</summary>
+    internal override void Abort()
+    {
+        if (_process is null || _detached) return;
+        Stop(_process);
+        _process.Dispose();
+    }
+
+    protected override void End()
     {
         using var process = _process!;
         if (_detached) return;

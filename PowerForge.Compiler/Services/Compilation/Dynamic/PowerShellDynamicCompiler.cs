@@ -61,10 +61,16 @@ internal sealed partial class PowerShellDynamicCompiler
             else Block(use, PowerShellDynamicBlockerKind.Syntax, "using " + use.UsingStatementKind.ToString().ToLowerInvariant());
         if (syntax.ScriptRequirements is { } required && (required.RequiredModules.Count > 0 || required.IsElevationRequired))
             Block(syntax, PowerShellDynamicBlockerKind.Syntax, "#Requires", "A #Requires statement for modules or elevation is not supported.");
+        // The runtime behaves like PowerShell 7, so a script that asks for something else is not for it.
+        else if (SnapIn.IsMatch(syntax.Extent.Text) || syntax.ScriptRequirements is { } needs && (needs.RequiredPSEditions.Count > 0 && !needs.RequiredPSEditions.Contains("Core", StringComparer.OrdinalIgnoreCase) ||
+            needs.RequiredPSVersion > Version.Parse(PowerShellCompilationGeneratedPackageCatalog.GetVersion("Microsoft.PowerShell.SDK"))))
+            Block(syntax, PowerShellDynamicBlockerKind.Syntax, "#Requires", "The script requires a different PowerShell than the one a compiled script behaves like.");
         foreach (var function in syntax.FindAll(static node => node is FunctionDefinitionAst, true).Cast<FunctionDefinitionAst>())
             _script.Inner.Add(FunctionName(function));
+        foreach (var command in syntax.FindAll(static node => node is CommandAst, true).Cast<CommandAst>())
+            if (IsAliasing(command) && Alias(command) is { } alias) _script.Inner.Add(alias.Name);
 
-        _strict = syntax.Find(static node => node is CommandAst command && "Set-StrictMode".Equals(command.GetCommandName(), StringComparison.OrdinalIgnoreCase), true) is not null;
+        _strict = MayBeStrict(syntax);
 
         Imports(syntax);
         var parameters = Parameters(syntax.ParamBlock, null);
@@ -83,6 +89,9 @@ internal sealed partial class PowerShellDynamicCompiler
         source.Append(modules).Append(_methods).Append("}\n");
         return new(source.ToString(), _blockers, _types.Named, _modules.Values.Select(static item => $"{item.Name} {item.Version} from {item.Path}").ToArray());
     }
+
+    /// <summary>Set-StrictMode can also be called by its full name or through a variable, so mentioning it is enough. Checks that are not needed only cost time.</summary>
+    private static bool MayBeStrict(ScriptBlockAst syntax) => syntax.Extent.Text.IndexOf("StrictMode", StringComparison.OrdinalIgnoreCase) >= 0;
 
     private static string FunctionName(FunctionDefinitionAst function)
         => function.Name.StartsWith("script:", StringComparison.OrdinalIgnoreCase) || function.Name.StartsWith("global:", StringComparison.OrdinalIgnoreCase)
@@ -145,13 +154,13 @@ internal sealed partial class PowerShellDynamicCompiler
         var parameters = Parameters(body.ParamBlock, function.Parameters);
         var process = body.ProcessBlock;
         var end = body.EndBlock;
-        return $"s.Define({Quote(FunctionName(function))}, new PsFunction({Quote(function.Name)}, {parameters}, {Options(body.ParamBlock)}, {Method(body.BeginBlock)}, {Method(process)}, {Method(end)}));";
+        return $"s.Define({Quote(FunctionName(function))}, new PsFunction({Quote(function.Name)}, {parameters}, {Options(body.ParamBlock, function.Parameters)}, {Method(body.BeginBlock)}, {Method(process)}, {Method(end)}));";
     }
 
-    private string Options(ParamBlockAst? block)
+    private string Options(ParamBlockAst? block, IReadOnlyList<ParameterAst>? declared = null)
     {
         var settings = new List<string>();
-        if (IsAdvanced(block)) settings.Add("Advanced = true");
+        if (IsAdvanced(block, declared)) settings.Add("Advanced = true");
         var chosen = "";
         foreach (var item in block?.Attributes.Where(static item => item.TypeName.Name.Equals("CmdletBinding", StringComparison.OrdinalIgnoreCase)).SelectMany(static item => item.NamedArguments) ?? Enumerable.Empty<NamedAttributeArgumentAst>())
         {
@@ -171,9 +180,9 @@ internal sealed partial class PowerShellDynamicCompiler
     private static bool On(NamedAttributeArgumentAst item)
         => item.ExpressionOmitted || item.Argument is VariableExpressionAst { VariablePath.UserPath: var flag } && flag.Equals("true", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsAdvanced(ParamBlockAst? block)
-        => block is not null && (block.Attributes.Any(static item => item.TypeName.Name.Equals("CmdletBinding", StringComparison.OrdinalIgnoreCase)) ||
-            block.Parameters.SelectMany(static item => item.Attributes).Any(static item => item.TypeName.Name.Equals("Parameter", StringComparison.OrdinalIgnoreCase)));
+    private static bool IsAdvanced(ParamBlockAst? block, IReadOnlyList<ParameterAst>? declared)
+        => block?.Attributes.Any(static item => item.TypeName.Name.Equals("CmdletBinding", StringComparison.OrdinalIgnoreCase)) == true ||
+            (block?.Parameters ?? declared)?.SelectMany(static item => item.Attributes).Any(static item => item.TypeName.Name.Equals("Parameter", StringComparison.OrdinalIgnoreCase)) == true;
 
     private string Parameters(ParamBlockAst? block, IReadOnlyList<ParameterAst>? declared)
     {
@@ -226,8 +235,11 @@ internal sealed partial class PowerShellDynamicCompiler
                     if (grouped) sets.Add($"new ParameterSet({set}) {{ {string.Join(", ", described.Distinct())} }}");
                     break;
                 case "alias": settings.Add("Aliases = new string[] { " + string.Join(", ", attribute.PositionalArguments.Select((_, index) => "Ps.Str(" + Argument(index) + ")")) + " }"); break;
-                case "allownull" or "allowemptystring" or "allowemptycollection": settings.Add("AllowEmpty = true"); break;
-                case "validatenotnull" or "validatenotnullorempty": checks.Add("Checks.NotEmpty(n, v);"); break;
+                case "allownull": settings.Add("AllowNull = true"); break;
+                case "allowemptystring": settings.Add("AllowEmptyString = true"); break;
+                case "allowemptycollection": settings.Add("AllowEmptyCollection = true"); break;
+                case "validatenotnull": checks.Add("Checks.NotNull(n, v);"); break;
+                case "validatenotnullorempty": checks.Add("Checks.NotEmpty(n, v);"); break;
                 case "validateset" when attribute.NamedArguments.Count == 0: checks.Add("Checks.Set(n, v, " + string.Join(", ", attribute.PositionalArguments.Select((_, index) => Argument(index))) + ");"); break;
                 case "validaterange" when attribute.PositionalArguments.Count == 2: checks.Add($"Checks.Range(n, v, {Argument(0)}, {Argument(1)});"); break;
                 case "validatepattern" when attribute.NamedArguments.Count == 0: checks.Add($"Checks.Pattern(n, v, {Argument(0)});"); break;

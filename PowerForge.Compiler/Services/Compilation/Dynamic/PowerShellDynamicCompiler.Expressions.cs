@@ -85,15 +85,15 @@ internal sealed partial class PowerShellDynamicCompiler
     }
 
     /// <summary>Runs statements inside an expression and collects what they write.</summary>
-    private string Capture(IReadOnlyList<StatementAst> statements, Frame frame)
+    private string Capture(IReadOnlyList<StatementAst> statements, Frame frame, bool nested = false)
     {
         var output = Name("o");
         var (loops, value) = (frame.Loops, frame.Value);
         (frame.Loops, frame.Value) = (0, true);
         try
         {
-            // An error in a statement used as a value belongs to the statement that needs the value.
-            var body = statements.Count == 1 ? Body(statements[0], frame, output) : Statements(statements, frame, output);
+            // An error in a statement used as a value belongs to the statement that needs the value, except inside $( ) and @( ).
+            var body = statements.Count == 1 && !nested ? Body(statements[0], frame, output) : Statements(statements, frame, output);
             return output + " => { " + body + " }";
         }
         finally { (frame.Loops, frame.Value) = (loops, value); }
@@ -149,7 +149,8 @@ internal sealed partial class PowerShellDynamicCompiler
             case MemberExpressionAst member:
                 return member.Static
                     ? member.Expression is TypeExpressionAst owner ? $"Members.{(_strict ? "StrictStatic(s, " : "GetStatic(")}{TypeOf(owner.TypeName, owner)}, {MemberName(member.Member, frame)})" : Block(member, PowerShellDynamicBlockerKind.Syntax, "static member of a computed type")
-                    : _strict ? $"Members.Strict(s, {Expression(member.Expression, frame)}, {MemberName(member.Member, frame)}, {(member.NullConditional ? "true" : "false")})"
+                    : member.NullConditional ? NullConditional(member, frame, target => _strict ? $"Members.Strict(s, {target}, {MemberName(member.Member, frame)}, true)" : $"Members.Get({target}, {MemberName(member.Member, frame)})")
+                    : _strict ? $"Members.Strict(s, {Expression(member.Expression, frame)}, {MemberName(member.Member, frame)})"
                     : $"Members.Get({Expression(member.Expression, frame)}, {MemberName(member.Member, frame)})";
             case IndexExpressionAst index:
                 if (!index.NullConditional) return $"Members.{(_strict ? "StrictIndex(s, " : "Index(")}{Expression(index.Target, frame)}, {Expression(index.Index, frame)})";
@@ -185,10 +186,29 @@ internal sealed partial class PowerShellDynamicCompiler
     {
         if (block.Traps?.Count > 0) Block(block, PowerShellDynamicBlockerKind.Syntax, "trap");
         if (block.Statements.Count == 0) return raw ? "PsNothing.Value" : "null";
-        if (block.Statements.Count == 1 && Pure(block.Statements[0]) is { } single) return raw ? Direct(single, frame) : $"Ps.N({Direct(single, frame)})";
-        var captured = "Pipe.Capture(" + Capture(block.Statements, frame) + ")";
+        if (block.Statements.Count == 1 && Pure(block.Statements[0]) is { } single && Certain(single)) return raw ? Direct(single, frame) : $"Ps.N({Direct(single, frame)})";
+        var captured = "Pipe.Capture(" + Capture(block.Statements, frame, nested: true) + ")";
         return raw ? captured : "Ps.N(" + captured + ")";
     }
+
+    /// <summary>
+    /// True when an expression cannot fail. An error inside $( ) ends only the statement in there, and the code around it goes
+    /// on, so anything else is compiled as a statement of its own. A single expression in @( ) is part of the code around it.
+    /// </summary>
+    private bool Certain(ExpressionAst expression) => expression switch
+    {
+        ConstantExpressionAst or ScriptBlockExpressionAst => true,
+        VariableExpressionAst => !_strict,
+        ExpandableStringExpressionAst text => text.NestedExpressions.All(item => item is SubExpressionAst || Certain(item)),
+        ParenExpressionAst paren => Pure(paren.Pipeline) is { } inner && Certain(inner),
+        SubExpressionAst or ArrayExpressionAst => true,
+        ArrayLiteralAst list => list.Elements.All(Certain),
+        InvokeMemberExpressionAst => false,
+        MemberExpressionAst { Static: false, Member: StringConstantExpressionAst } member => !_strict && Certain(member.Expression),
+        BinaryExpressionAst { Operator: TokenKind.Ieq or TokenKind.Ine or TokenKind.Ceq or TokenKind.Cne or TokenKind.And or TokenKind.Or } pair => Certain(pair.Left) && Certain(pair.Right),
+        UnaryExpressionAst { TokenKind: TokenKind.Not or TokenKind.Exclaim } unary => Certain(unary.Child),
+        _ => false
+    };
 
     private string Direct(ExpressionAst expression, Frame frame)
     {
@@ -207,7 +227,7 @@ internal sealed partial class PowerShellDynamicCompiler
             var output = Name("o");
             return $"Pipe.CaptureArray({output} => {output}.WriteAll({Expression(single, frame, true)}))";
         }
-        return "Pipe.CaptureArray(" + Capture(statements, frame) + ")";
+        return "Pipe.CaptureArray(" + Capture(statements, frame, nested: true) + ")";
     }
 
     private string Table(string factory, HashtableAst table, Frame frame)
@@ -228,6 +248,13 @@ internal sealed partial class PowerShellDynamicCompiler
     private string MemberName(CommandElementAst member, Frame frame)
         => member is StringConstantExpressionAst name ? Quote(name.Value) : member is ExpressionAst computed ? $"Ps.Str({Expression(computed, frame)})" : Block(member, PowerShellDynamicBlockerKind.Syntax, "member name");
 
+    /// <summary>Nothing after ?. runs when the value before it is null.</summary>
+    private string NullConditional(MemberExpressionAst member, Frame frame, Func<string, string> use)
+    {
+        var held = Name("x");
+        return $"({Expression(member.Expression, frame)} is {{ }} {held} ? {use(held)} : null)";
+    }
+
     private string Invoke(InvokeMemberExpressionAst call, Frame frame)
     {
         var arguments = string.Concat((call.Arguments ?? Enumerable.Empty<ExpressionAst>()).Select(item => ", " + Expression(item, frame)));
@@ -237,7 +264,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (call.GenericTypeArguments?.Count > 0) return Block(call, PowerShellDynamicBlockerKind.Syntax, "generic method call");
         if (call.Static)
             return call.Expression is TypeExpressionAst type ? $"Members.CallStatic({TypeOf(type.TypeName, type)}, {name}{arguments})" : Block(call, PowerShellDynamicBlockerKind.Syntax, "static method of a computed type");
-        return $"{(call.NullConditional ? "Assign" : "Members")}.Call({Expression(call.Expression, frame)}, {name}{arguments})";
+        return call.NullConditional ? NullConditional(call, frame, target => $"Members.Call({target}, {name}{arguments})") : $"Members.Call({Expression(call.Expression, frame)}, {name}{arguments})";
     }
 
     private string Unary(UnaryExpressionAst unary, Frame frame)

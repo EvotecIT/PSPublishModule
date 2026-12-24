@@ -51,18 +51,27 @@ internal sealed partial class PowerShellDynamicCompiler
                 case CommandParameterAst { Argument: { } value } parameter:
                     var name = text.Substring(0, value.Extent.StartOffset - parameter.Extent.StartOffset);
                     return name.Length > 0 && char.IsWhiteSpace(name[name.Length - 1])
-                        ? $".Text({Quote(name.TrimEnd())}).Value({Expression(value, frame)})" : $".Joined({Quote(name)}, {Expression(value, frame)})";
+                        ? $".Text({Quote(name.TrimEnd())})" + (IsNumber(value) ? $".Text({Quote(value.Extent.Text)})" : $".Value({Expression(value, frame)})")
+                        // A number keeps the way it is written.
+                        : IsNumber(value) ? $".Text({Quote(text)})" : value is ArrayLiteralAst items ? List(items, text) : $".Joined({Quote(name)}, {Expression(value, frame)})";
                 case CommandParameterAst: return $".Text({Quote(text)})";
                 case VariableExpressionAst { Splatted: true } splat: return $".Splat({Cell(splat.VariablePath.UserPath, frame)}.Get())";
                 case StringConstantExpressionAst { StringConstantType: StringConstantType.BareWord } word:
                     return word.Value.StartsWith("~", StringComparison.Ordinal) ? Block(element, PowerShellDynamicBlockerKind.Syntax, "~ in a program's argument") : $".Text({Quote(word.Value)})";
                 case ConstantExpressionAst and not StringConstantExpressionAst: return $".Text({Quote(text)})";
                 case ArrayLiteralAst list:
-                    return text.Any(char.IsWhiteSpace) ? Block(element, PowerShellDynamicBlockerKind.Syntax, "list with spaces as a program's argument") : $".List({Expression(list, frame)})";
+                    return List(list, text);
                 case ExpressionAst value: return $".Value({Expression(value, frame)})";
                 default: return Block(element, PowerShellDynamicBlockerKind.Syntax, "command argument");
             }
         }));
+
+    private static bool IsNumber(ExpressionAst value) => value is ConstantExpressionAst and not StringConstantExpressionAst;
+
+    /// <summary>PowerShell 7 passes a list to a program as it is written, even a variable in it, which no script means.</summary>
+    private string List(ArrayLiteralAst list, string text)
+        => list.Elements.All(item => IsNumber(item) || item is StringConstantExpressionAst { StringConstantType: StringConstantType.BareWord }) && !text.Any(char.IsWhiteSpace) ? $".Text({Quote(text)})"
+            : Block(list, PowerShellDynamicBlockerKind.Syntax, "list as a program's argument", "PowerShell 7 passes a list to a program as it is written, without the values of its variables. Put it in double quotes instead.");
 
     /// <summary>A command whose name is only known while the script runs. The runtime decides whether it gets PowerShell's or a program's arguments.</summary>
     private string Computed(CommandAst command, ExpressionAst target, Frame frame)

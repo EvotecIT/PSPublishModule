@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Management.Automation;
 using System.Management.Automation.Language;
+using PowerForge.Generated.Dynamic;
 
 namespace PowerForge;
 
@@ -57,7 +58,14 @@ internal sealed partial class PowerShellDynamicCompiler
     {
         if (unit.Imported.TryGetValue(name, out var modules)) foreach (var module in modules) Demand(module, name);
         if (unit.Needed.ContainsKey(name)) return;
-        if (unit.Aliases.TryGetValue(name, out var target)) { unit.Needed[name] = null; Demand(unit, target); }
+        if (unit.Aliases.TryGetValue(name, out var target))
+        {
+            unit.Needed[name] = null;
+            Demand(unit, target);
+            // An alias for something the runtime does not have would only fail while the program runs.
+            if (!unit.Contains(target) && !Resolves(target))
+                _blockers.Add(new(PowerShellDynamicBlockerKind.Command, name, $"The alias '{name}' stands for '{target}', which is not available without PowerShell.", 1, Path.GetFileName(unit.Path)));
+        }
         else if (unit.Functions.ContainsKey(name)) { unit.Needed[name] = null; _pending.Enqueue((unit, name)); }
     }
 
@@ -229,8 +237,11 @@ internal sealed partial class PowerShellDynamicCompiler
         // Commands of a required module that is missing or binary are reported where they are called.
         foreach (var item in manifest["RequiredModules"] is IEnumerable required and not string and not IDictionary ? required.Cast<object?>() : new[] { manifest["RequiredModules"] })
         {
-            var needed = item is IDictionary table ? $"{table["ModuleName"]}" : $"{item}";
-            if (needed.Length == 0 || SilentModules.Contains(needed) || FindModule(needed, Path.GetDirectoryName(file)!) is not { } path || Manifest(path) is not true) continue;
+            var limits = item as IDictionary;
+            var needed = limits is null ? $"{item}" : $"{limits["ModuleName"]}";
+            Version? Limit(string key) => Version.TryParse($"{limits?[key]}".Replace("*", "65535"), out var version) ? version : null;
+            if (needed.Length == 0 || SilentModules.Contains(needed)) continue;
+            if (FindModule(needed, Path.GetDirectoryName(file)!, limits is null ? null : version => Fits(version, Limit("ModuleVersion"), Limit("MaximumVersion"), Limit("RequiredVersion"))) is not { } path || Manifest(path) is not true) continue;
             if (LoadModule(path, source) is not { } other) continue;
             unit.Requires.Add(other);
             Expose(_script, other);
@@ -270,7 +281,7 @@ internal sealed partial class PowerShellDynamicCompiler
             if (use.UsingStatementKind == UsingStatementKind.Namespace) _types.Import(use.Name.Value);
             else Block(use, PowerShellDynamicBlockerKind.Syntax, "using " + use.UsingStatementKind.ToString().ToLowerInvariant());
         if (syntax.ParamBlock is { Parameters.Count: > 0 }) Block(syntax.ParamBlock, PowerShellDynamicBlockerKind.Syntax, "param in a module");
-        if (syntax.Find(static node => node is CommandAst command && "Set-StrictMode".Equals(command.GetCommandName(), StringComparison.OrdinalIgnoreCase), true) is not null) unit.Strict = true;
+        if (MayBeStrict(syntax)) unit.Strict = true;
         var folder = Path.GetDirectoryName(file)!;
         var statements = (syntax.EndBlock?.Statements ?? Enumerable.Empty<StatementAst>()).ToList();
         var sources = new Dictionary<StatementAst, List<string>>();
@@ -280,7 +291,7 @@ internal sealed partial class PowerShellDynamicCompiler
             var files = new List<string>();
             foreach (var dot in statement.FindAll(static node => node is CommandAst { InvocationOperator: TokenKind.Dot }, true).Cast<CommandAst>())
             {
-                if (Sourced(dot, folder) is not { } found) { files = null; break; }
+                if (!OnlyLoads(statement, dot) || Sourced(dot, folder) is not { } found) { files = null; break; }
                 files!.AddRange(found);
             }
             if (files is null || files.Count == 0 && statement.Find(static node => node is CommandAst { InvocationOperator: TokenKind.Dot }, true) is null) continue;
@@ -319,6 +330,25 @@ internal sealed partial class PowerShellDynamicCompiler
             foreach (var inner in statement.FindAll(static node => node is FunctionDefinitionAst, true).Cast<FunctionDefinitionAst>()) unit.Inner.Add(FunctionName(inner));
             unit.Statements.Add(statement);
         }
+    }
+
+    /// <summary>True when a statement does nothing but load the file, so that the file can take its place.</summary>
+    private static bool OnlyLoads(StatementAst statement, CommandAst dot)
+    {
+        static bool IsMessage(StatementAst item) => item is PipelineAst { PipelineElements: { Count: 1 } parts } && parts[0] is CommandAst command && command.GetCommandName()?.ToLowerInvariant() is "write-verbose" or "write-debug";
+        for (Ast node = dot; node != statement; node = node.Parent)
+        {
+            if (node.Parent is IfStatementAst choice)
+            {
+                // The usual question before loading files is whether they are there, which is known now.
+                if (choice.Clauses.Count != 1 || choice.ElseClause is not null || choice.Clauses[0].Item2 != node || choice.Clauses[0].Item1 is not PipelineAst { PipelineElements: { Count: 1 } test } || test[0] is not CommandAst check ||
+                    !"Test-Path".Equals(check.GetCommandName(), StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            else if (node.Parent is SwitchStatementAst or WhileStatementAst or DoWhileStatementAst or DoUntilStatementAst or ForStatementAst or PipelineChainAst || node.Parent is TryStatementAst { Finally: not null }) return false;
+            var siblings = node.Parent switch { StatementBlockAst block => block.Statements, NamedBlockAst block => block.Statements, _ => null };
+            if (siblings?.Any(item => item != node && !IsMessage(item) && item.Find(static inner => inner is CommandAst { InvocationOperator: TokenKind.Dot }, true) is null) == true) return false;
+        }
+        return true;
     }
 
     private static IEnumerable<string> Variables(Ast node)
@@ -391,7 +421,7 @@ internal sealed partial class PowerShellDynamicCompiler
         Ast root = variable;
         while (root.Parent is not null) root = root.Parent;
         var name = variable.VariablePath.UserPath;
-        var found = root.FindAll(node => node is AssignmentStatementAst assignment && assignment.Left.Find(item => item is VariableExpressionAst left && left.VariablePath.UserPath.Equals(name, StringComparison.OrdinalIgnoreCase), true) is not null ||
+        var found = root.FindAll(node => node is ForEachStatementAst loop && loop.Variable.VariablePath.UserPath.Equals(name, StringComparison.OrdinalIgnoreCase) || node is AssignmentStatementAst assignment && assignment.Left.Find(item => item is VariableExpressionAst left && left.VariablePath.UserPath.Equals(name, StringComparison.OrdinalIgnoreCase), true) is not null ||
             node is ParameterAst parameter && parameter.Name.VariablePath.UserPath.Equals(name, StringComparison.OrdinalIgnoreCase), true).ToArray();
         return found.Length == 1 && found[0] is AssignmentStatementAst { Operator: TokenKind.Equals, Left: VariableExpressionAst, Parent: NamedBlockAst { Parent: ScriptBlockAst { Parent: null } } } single && single.Extent.StartOffset < variable.Extent.StartOffset ? single.Right : null;
     }

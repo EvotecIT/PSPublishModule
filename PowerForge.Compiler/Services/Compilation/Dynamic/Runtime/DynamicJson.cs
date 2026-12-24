@@ -197,7 +197,7 @@ internal sealed partial class CommandStage
     {
         if (_fromPipeline && _items.Count == 0) return;
         var value = !_fromPipeline ? this["InputObject"] : _items.Count == 1 && !On("AsArray") ? _items[0] : _items.ToArray();
-        if (!_fromPipeline && On("AsArray") && value is not IList) value = new[] { value };
+        if (!_fromPipeline && On("AsArray")) value = new[] { value };
         var escape = Has("EscapeHandling") ? new[] { "Default", "EscapeNonAscii", "EscapeHtml" }.FirstOrDefault(known => known.Equals(Ps.Str(this["EscapeHandling"]), StringComparison.OrdinalIgnoreCase)) : "Default";
         if (escape is null) throw new RuntimeException($"Cannot convert value \"{Ps.Str(this["EscapeHandling"])}\" for parameter 'EscapeHandling'.");
         Next.Write(Json.Write(value, Has("Depth") ? Number("Depth") : 2, On("Compress"), On("EnumsAsStrings"), escape, text => Stream("WarningPreference", "Continue", "WARNING: ", text)));

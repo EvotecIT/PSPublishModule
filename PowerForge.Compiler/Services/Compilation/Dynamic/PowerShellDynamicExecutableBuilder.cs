@@ -71,11 +71,14 @@ internal static class PowerShellDynamicExecutableBuilder
     private static void WriteProject(PowerShellDynamicCompilation compilation, PowerShellDynamicBuildOptions options, string workspace, string name)
     {
         var assembly = typeof(PowerShellDynamicExecutableBuilder).Assembly;
+        // A chosen workspace can hold the code of an earlier build that contained PowerShell, so each file is named.
+        var sources = new List<string> { "CompiledScript.cs", "KeptTypes.cs", "Windowless.cs" };
         foreach (var resource in assembly.GetManifestResourceNames().Where(static item => item.StartsWith(ResourcePrefix, StringComparison.Ordinal)))
         {
             using var stream = assembly.GetManifestResourceStream(resource)!;
             using var file = File.Create(Path.Combine(workspace, resource.Substring(ResourcePrefix.Length)));
             stream.CopyTo(file);
+            sources.Add(resource.Substring(ResourcePrefix.Length));
         }
         File.WriteAllText(Path.Combine(workspace, "CompiledScript.cs"), compilation.Source);
         WriteCode(workspace, "Windowless.cs");
@@ -103,7 +106,7 @@ internal static class PowerShellDynamicExecutableBuilder
                 <TieredPGO>true</TieredPGO>
               </PropertyGroup>
               <ItemGroup>
-                <Compile Include="*.cs" />
+                <Compile Include="{string.Join(";", sources)}" />
                 <TrimmerRootDescriptor Include="Roots.xml" />
               </ItemGroup>
             </Project>

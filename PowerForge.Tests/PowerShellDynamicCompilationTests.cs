@@ -9,6 +9,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("powerforge-dynamic-").FullName;
     private string? _extract;
+    private string _errors = "";
 
     [Theory]
     [InlineData("Language")]
@@ -23,6 +24,10 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Programs")]
     [InlineData("Modules")]
     [InlineData("Binding")]
+    [InlineData("Parameters")]
+    [InlineData("Pipelines")]
+    [InlineData("Values")]
+    [InlineData("Activation")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -30,17 +35,25 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         var script = Path.Combine(AppContext.BaseDirectory, "Fixtures", "PowerShellCompilationDynamic", name + ".ps1");
 
         var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-File", script);
+        var reported = Errors().Where(static item => !item.Contains("CursorPosition", StringComparison.Ordinal)).ToArray();
         var actual = Run(await Build(script));
 
         Assert.Equal(expected, actual);
+        // PowerShell shows the place as well, and breaks long messages into lines.
+        Assert.Collection(Errors(), reported.Select(text => (Action<string>)(error => Assert.Contains(error, text))).ToArray());
+
+        string[] Errors() => System.Text.RegularExpressions.Regex.Split(_errors, @"(?m)^[\w-]+: ").Skip(1).Select(static text => System.Text.RegularExpressions.Regex.Replace(text, @"[\s|]", "")).ToArray();
     }
 
     [Fact]
     public async Task ScriptParametersBindFromTheCommandLineAndExitSetsTheCode()
     {
         var script = Write("param([Parameter(Mandatory)][string]$Name, [int]$Count = 1, [string]$End = $(if ($Count -gt 1) { '!' } else { '.' }), [switch]$Loud)\n1..$Count | ForEach-Object { \"$Name $_ $Loud$End\" }; exit 7");
+        // A chosen working folder can hold the files of an earlier build.
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(_root, "work")).FullName, "Earlier.cs"), "not C#");
         var program = await Build(script);
 
+        Assert.Equal((7, "-Ada 1 False."), Run(program, "-Name", "-Ada"));
         Assert.Equal((7, "Ada 1 True!\nAda 2 True!"), Run(program, "-Name", "Ada", "--Count=2", "-Loud"));
         Assert.Equal((1, ""), Run(program, "-Name", "Ada", "-Unknown", "1"));
     }
@@ -93,6 +106,10 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("[System.Management.Automation.Runspaces.Runspace]", "[System.Management.Automation.Runspaces.Runspace]")]
     [InlineData(". ./other.ps1", "dot-sourcing")]
     [InlineData("Write-Output 1 > file.txt", "redirection")]
+    [InlineData("$a = 1; git log $a,2", "list as a program's argument")]
+    [InlineData("1 | Where-Object { trap { continue } $_ }", "trap")]
+    [InlineData("#Requires -PSEdition Desktop\n1", "#Requires")]
+    [InlineData("#Requires -Version 99.0\n1", "#Requires")]
     public void UnsupportedConstructStopsCompilation(string script, string expected)
     {
         var compilation = PowerShellDynamicCompiler.Compile(script, "script.ps1");
@@ -108,6 +125,9 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("function Get-Thing { 1 }\n$shared = 1\nExport-ModuleMember -Function Get-Thing -Variable shared", "Get-Thing", "Import-Module")]
     [InlineData("function Get-Thing { 1 }\n. (Get-Something)", "Get-Thing", "dot-sourcing")]
     [InlineData("function Get-Thing { Get-Service }", "1", null)]
+    [InlineData("Set-Alias Get-Thing Get-Inner; Set-Alias Get-Inner Get-Date", "Get-Thing", null)]
+    [InlineData("Set-Alias Get-Thing Get-Service", "Get-Thing", "Get-Thing")]
+    [InlineData("function Get-Thing { 1 }\nif ($env:LOAD) { . $PSScriptRoot/script.ps1 }", "Get-Thing", "dot-sourcing")]
     public void OnlyReachableModuleCodeStopsCompilation(string module, string call, string? expected)
     {
         File.WriteAllText(Path.Combine(_root, "Sample.psm1"), module);
@@ -357,6 +377,49 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     }
 
     [Fact]
+    public void ModulesWithTheSameNameAreNotMixedUp()
+    {
+        foreach (var folder in new[] { "a", "b" }) File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(_root, folder)).FullName, "Shapes.psm1"), "class Shape { }");
+
+        var hosted = PowerShellDynamicCompiler.Host("using module ./a/Shapes.psm1\nusing module ./b/Shapes.psm1\n1", Path.Combine(_root, "script.ps1"));
+
+        Assert.Contains("two different modules named 'Shapes'", Assert.Single(hosted.Blockers).Message);
+    }
+
+    [Theory]
+    [InlineData("Get-Old", true)]
+    [InlineData("Get-Indirect", true)]
+    [InlineData("Get-New", false)]
+    // This one looks at the version before it chooses a command.
+    [InlineData("Get-Either", false)]
+    public void ModuleFunctionsThatAreCalledDecideWhichPowerShellIsUsed(string call, bool expected)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "Tools")).FullName;
+        File.WriteAllText(Path.Combine(folder, "Tools.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Tools.psm1' }");
+        File.WriteAllText(Path.Combine(folder, "Tools.psm1"), "function Get-Old { Get-WmiObject Win32_Bios }\nfunction Get-Indirect { Get-Old }\nfunction Get-New { Get-CimInstance Win32_Bios }\n" +
+            "function Get-Either { if ($PSVersionTable.PSVersion.Major -gt 5) { Get-CimInstance Win32_Bios } else { Get-WmiObject Win32_Bios } }");
+
+        var hosted = PowerShellDynamicCompiler.Host("Import-Module $PSScriptRoot/Tools/Tools.psd1\n" + call, Path.Combine(_root, "script.ps1"));
+
+        Assert.Empty(hosted.Blockers);
+        Assert.Equal(expected ? new[] { "Get-WmiObject" } : Array.Empty<string>(), hosted.Legacy);
+    }
+
+    [Fact]
+    public void ModulesThatAPackagedModuleUsesArePackagedToo()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "Tools")).FullName;
+        File.WriteAllText(Path.Combine(folder, "Tools.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Tools.psm1' }");
+        File.WriteAllText(Path.Combine(folder, "Tools.psm1"), "function Save-It { Compress-Archive a b }\nfunction Save-Other { Get-NoSuchThing }");
+
+        var hosted = PowerShellDynamicCompiler.Host("Import-Module $PSScriptRoot/Tools/Tools.psd1\nSave-It", Path.Combine(_root, "script.ps1"));
+
+        Assert.Empty(hosted.Blockers);
+        Assert.Equal(new[] { "Microsoft.PowerShell.Archive", "Tools" }, hosted.Modules.Select(static item => item.Name));
+        Assert.Empty(hosted.Missing);
+    }
+
+    [Fact]
     public void ModulesOfCommandsAreFoundWithoutAnImport()
     {
         var hosted = PowerShellDynamicCompiler.Host("function Get-Own { }\nGet-Own; Get-Content a; Compress-Archive a b; Get-NoSuchThing; git status", Path.Combine(_root, "script.ps1"));
@@ -386,6 +449,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("$root = if ($PSScriptRoot) { $PSScriptRoot } else { '.' }\n& \"$root/lib.ps1\"")]
     [InlineData("$root = (Get-Item (Split-Path $PSCommandPath)).FullName\n. $root/lib.ps1")]
     [InlineData("Invoke-Command -FilePath $PSScriptRoot/lib.ps1")]
+    [InlineData("Invoke-Command -FilePath:\"$PSScriptRoot/lib.ps1\"")]
     [InlineData(".\\lib.ps1 -Name x")]
     public void ScriptFileIsFoundThroughTheUsualPaths(string text)
     {
@@ -460,9 +524,10 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         start.Environment["NO_COLOR"] = "1";
         if (_extract is not null) start.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = _extract;
         using var process = Process.Start(start)!;
-        _ = process.StandardError.ReadToEndAsync();
+        var errors = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
+        _errors = errors.GetAwaiter().GetResult();
         // PowerShell keeps its table header styling when only the output is redirected.
         output = System.Text.RegularExpressions.Regex.Replace(output, "\u001b\\[[0-9;]*m", "");
         return (process.ExitCode, output.ReplaceLineEndings("\n").Trim('\n'));

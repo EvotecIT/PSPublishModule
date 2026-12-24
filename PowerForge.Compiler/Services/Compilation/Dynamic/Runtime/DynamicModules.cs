@@ -28,5 +28,5 @@ internal sealed class PsModule(string name, Action<Scope> define, Body? setup, s
 internal sealed class ImportStage(Scope scope, bool force, Func<PsModule[]> modules) : Stage
 {
     public override void Write(object? value) { }
-    internal override void End() { foreach (var module in modules()) module.Import(scope, force); }
+    protected override void End() { foreach (var module in modules()) module.Import(scope, force); }
 }

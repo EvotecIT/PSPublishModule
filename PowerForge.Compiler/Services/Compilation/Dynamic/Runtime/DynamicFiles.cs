@@ -79,8 +79,9 @@ internal sealed partial class CommandStage
         if (literal) value = this["LiteralPath"];
         else if (_fromPipeline && parameter == "Path" && name != "New-Item" && value is PSCustomObject custom)
         {
-            var label = new[] { "Path", "LiteralPath", "PSPath", "FullName" }.FirstOrDefault(custom.Has) ?? throw new RuntimeException("The input object cannot be bound to any parameters for the command.");
-            value = custom[label];
+            var label = new[] { "LiteralPath", "PSPath", "Path" }.FirstOrDefault(custom.Has);
+            literal = label is not (null or "Path");
+            value = label is null ? Ps.Str(custom) : custom[label];
         }
         if (value is null) throw new RuntimeException($"Cannot bind argument to parameter '{parameter}' because it is null.");
         foreach (var item in Ps.Items(value))
@@ -341,8 +342,10 @@ internal sealed partial class CommandStage
         if (_fromPipeline && HasInput && _items.Count == 0) return;
         var encoding = Files.Encoding(this["Encoding"]);
         var ending = On("NoNewline") ? "" : Environment.NewLine;
-        var values = _fromPipeline && HasInput ? _items : Ps.Array(this["Value"]).ToList();
-        var text = string.Concat(values.SelectMany(static item => item is null ? Enumerable.Empty<object?>() : Ps.Items(item)).Select(item => (item is IFormattable number and not Enum ? Ps.Text(number, System.Globalization.CultureInfo.CurrentCulture) : Ps.Str(item)) + ending));
+        // Each input is written on its own, and -PassThru repeats those that reached the file.
+        var records = _fromPipeline && HasInput ? _items.Select(static item => Ps.Array(item)).ToList() : new List<object?[]> { Ps.Array(this["Value"]) };
+        var written = 0;
+        var text = string.Concat(records.SelectMany(static item => item).SelectMany(static item => item is null ? Enumerable.Empty<object?>() : Ps.Items(item)).Select(item => (item is IFormattable number and not Enum ? Ps.Text(number, System.Globalization.CultureInfo.CurrentCulture) : Ps.Str(item)) + ending));
         foreach (var (path, literal) in Paths(this["Path"]))
         {
             var targets = !literal && IsPattern(path) ? Find(path, false, On("Force")).Select(static item => item.FullName).ToList() : new List<string> { Full(path) };
@@ -350,10 +353,10 @@ internal sealed partial class CommandStage
             foreach (var target in targets)
             {
                 if (Directory.Exists(target)) throw new RuntimeException($"Unable to clear content of '{target}' because it is a directory. Clear-Content is only supported on files.");
-                Attempt(() => Save(target, text, encoding, append));
+                Attempt(() => { Save(target, text, encoding, append); written++; });
             }
         }
-        if (On("PassThru")) foreach (var item in values) Next.Write(item);
+        if (On("PassThru")) foreach (var record in records) for (var index = 0; index < written; index++) Next.Write(record);
     }
 
     private void Save(string path, string text, Encoding encoding, bool append)
@@ -369,7 +372,8 @@ internal sealed partial class CommandStage
         if (On("NoClobber") && !On("Append") && File.Exists(path)) throw new RuntimeException($"The file '{path}' already exists.");
         var width = Has("Width") ? Number("Width") : 0;
         var items = Inputs();
-        var text = On("NoNewline") ? string.Concat(items.Select(static item => Ps.Str(item))) : ConsoleSink.Render(items, width);
+        var text = ConsoleSink.Render(items, width);
+        if (On("NoNewline")) text = text.Replace(Environment.NewLine, "");
         try { Save(path, text, Files.Encoding(this["Encoding"]), On("Append")); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new RuntimeException(error.Message, error); }
     }

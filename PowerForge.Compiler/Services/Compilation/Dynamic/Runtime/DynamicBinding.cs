@@ -36,11 +36,17 @@ internal sealed class Parameter(string name)
     internal bool Pipeline { get; init; }
     internal bool ByName { get; init; }
     internal bool Remaining { get; init; }
-    internal bool AllowEmpty { get; init; }
+    internal bool AllowNull { get; init; }
+    internal bool AllowEmptyString { get; init; }
+    internal bool AllowEmptyCollection { get; init; }
     internal ParameterSet[]? Sets { get; init; }
     internal Func<Scope, object?>? Default { get; init; }
     internal Action<Scope, string, object?>? Validate { get; init; }
     internal bool Matches(string text) => Name.Equals(text, StringComparison.OrdinalIgnoreCase) || Aliases.Contains(text, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The parameters a name can mean: itself, or the beginning of longer ones.</summary>
+    internal static Parameter[] Find(IEnumerable<Parameter> parameters, string text)
+        => parameters.Where(item => item.Matches(text)).ToArray() is { Length: > 0 } exact ? exact : parameters.Where(item => item.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase)).ToArray();
 
     internal ParameterSet? Of(string set) => Sets?.FirstOrDefault(item => item.Name.Equals(set, StringComparison.OrdinalIgnoreCase)) ?? Sets?.FirstOrDefault(static item => item.Name == ParameterSet.All);
 
@@ -51,7 +57,7 @@ internal sealed class Parameter(string name)
         var chosen = Of(set) ?? new ParameterSet(set);
         return new Parameter(Name)
         {
-            Aliases = Aliases, Type = Type, Switch = Switch, AllowEmpty = AllowEmpty, Default = Default, Validate = Validate,
+            Aliases = Aliases, Type = Type, Switch = Switch, AllowNull = AllowNull, AllowEmptyString = AllowEmptyString, AllowEmptyCollection = AllowEmptyCollection, Default = Default, Validate = Validate,
             Mandatory = chosen.Mandatory, Position = chosen.Position, Pipeline = chosen.Pipeline, ByName = chosen.ByName, Remaining = chosen.Remaining
         };
     }
@@ -70,13 +76,14 @@ internal sealed class Arguments
 {
     private const string Ambiguous = "Parameter set cannot be resolved using the specified named parameters. One or more parameters issued cannot be used together or an insufficient number of parameters were provided.";
     private readonly List<(string? Name, object? Value, bool Paired)> _items = new();
+    private readonly HashSet<int> _splatted = new();
     internal Arguments Value(object? value) { _items.Add((null, Ps.N(value), false)); return this; }
     internal Arguments Named(string name) { _items.Add((name, null, false)); return this; }
     internal Arguments Pair(string name, object? value) { _items.Add((name, Ps.N(value), true)); return this; }
 
     internal Arguments Splat(object? value)
     {
-        if (value is IDictionary table) foreach (DictionaryEntry entry in table) Pair(Ps.Str(entry.Key), entry.Value);
+        if (value is IDictionary table) foreach (DictionaryEntry entry in table) { _splatted.Add(_items.Count); Pair(Ps.Str(entry.Key), entry.Value); }
         else foreach (var item in Ps.Loop(value)) Value(item);
         return this;
     }
@@ -94,8 +101,7 @@ internal sealed class Arguments
         {
             var (name, value, paired) = _items[index];
             if (name is null) { loose.Add(value); unnamed.Add((value, false)); continue; }
-            var matches = parameters.Where(item => item.Matches(name)).ToArray();
-            if (matches.Length == 0) matches = parameters.Where(item => item.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var matches = Parameter.Find(parameters, name);
             if (matches.Length == 0 && !strict)
             {
                 // A simple function takes an unknown parameter together with the value after it.
@@ -108,13 +114,17 @@ internal sealed class Arguments
                 ? $"A parameter cannot be found that matches parameter name '{name}'."
                 : $"Parameter cannot be processed because the parameter name '{name}' is ambiguous.");
             var parameter = matches[0];
-            if (parameter.Switch) { bound[parameter.Name] = paired ? Ps.Box(Ps.Truth(value)) : Ps.True; continue; }
+            // A parameter written in the call wins over the same one in a splatted table.
+            if (_splatted.Contains(index) && _items.Where((item, place) => item.Name is not null && !_splatted.Contains(place)).Any(item => Parameter.Find(parameters, item.Name!) is { Length: 1 } own && own[0] == parameter)) continue;
+            if (bound.ContainsKey(parameter.Name)) throw new RuntimeException($"Cannot bind parameter because parameter '{parameter.Name}' is specified more than once. To provide multiple values to parameters that can accept multiple values, use the array syntax. For example, \"-parameter value1,value2,value3\".");
+            if (parameter.Switch) { if (paired && value is not (bool or null))
+                    throw new RuntimeException($"Cannot process argument transformation on parameter '{parameter.Name}'. Cannot convert value \"{value.GetType()}\" to type \"System.Management.Automation.SwitchParameter\". Boolean parameters accept only Boolean values and numbers, such as $True, $False, 1 or 0.");
+                bound[parameter.Name] = paired ? Ps.Box(value is true) : Ps.True; continue; }
             if (!paired)
             {
                 if (index + 1 >= _items.Count || _items[index + 1].Name is not null) throw new RuntimeException($"Missing an argument for parameter '{parameter.Name}'.");
                 value = _items[++index].Value;
             }
-            if (bound.ContainsKey(parameter.Name)) throw new RuntimeException($"Cannot bind parameter because parameter '{parameter.Name}' is specified more than once.");
             bound[parameter.Name] = value;
         }
         var sets = parameters.Where(static item => item.Sets is not null).SelectMany(static item => item.Sets!).Select(static item => item.Name)

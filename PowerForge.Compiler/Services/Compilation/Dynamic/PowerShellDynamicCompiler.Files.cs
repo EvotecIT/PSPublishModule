@@ -66,9 +66,9 @@ internal sealed partial class PowerShellDynamicCompiler
     private IEnumerable<(IScriptExtent, string)> HostFiles(CommandAst command, bool included)
     {
         // Invoke-Command and the job commands can take a script file.
-        for (var index = 1; index < command.CommandElements.Count - 1; index++)
-            if (command.CommandElements[index] is CommandParameterAst { Argument: null } parameter && parameter.ParameterName.Equals("FilePath", StringComparison.OrdinalIgnoreCase) &&
-                Text(command.CommandElements[index + 1], FolderOf(command)) is { } file && IsScript(file) && HostFile(file, command) is { } passed) yield return (command.CommandElements[index + 1].Extent, passed);
+        for (var index = 1; index < command.CommandElements.Count; index++)
+            if (command.CommandElements[index] is CommandParameterAst parameter && parameter.ParameterName.Equals("FilePath", StringComparison.OrdinalIgnoreCase) && (parameter.Argument ?? command.CommandElements.ElementAtOrDefault(index + 1)) is { } given &&
+                Text(given, FolderOf(command)) is { } file && IsScript(file) && HostFile(file, command) is { } passed) yield return (given.Extent, passed);
 
         var target = command.CommandElements[0];
         if (target is ScriptBlockExpressionAst) yield break;
@@ -115,10 +115,21 @@ internal sealed partial class PowerShellDynamicCompiler
         if (use.UsingStatementKind == UsingStatementKind.Assembly && use.Name.Value.IndexOfAny(new[] { '/', '\\' }) >= 0) Block(use, PowerShellDynamicBlockerKind.Syntax, "using assembly", "A library file that 'using assembly' names is not packaged yet.");
         if (use.UsingStatementKind != UsingStatementKind.Module) return null;
         var place = use.Name ?? use.ModuleSpecification.KeyValuePairs.FirstOrDefault(static item => item.Item1.Extent.Text.Trim('\'', '"').Equals("ModuleName", StringComparison.OrdinalIgnoreCase))?.Item2.Find(static node => node is StringConstantExpressionAst, true) as StringConstantExpressionAst;
-        if (place is null || HostModule(place.Value, FolderOf(use), use, static _ => true) is not { } name || name == place.Value) return null;
+        Version? Limit(string key) => Version.TryParse(use.ModuleSpecification?.KeyValuePairs.FirstOrDefault(item => item.Item1.Extent.Text.Trim('\'', '"').Equals(key, StringComparison.OrdinalIgnoreCase))?.Item2.Extent.Text.Trim('\'', '"').Replace("*", "65535"), out var version) ? version : null;
+        if (place is null || HostModule(place.Value, FolderOf(use), use, version => Fits(version, Limit("ModuleVersion"), Limit("MaximumVersion"), Limit("RequiredVersion"))) is not { } name || name == place.Value) return null;
         // The statement only takes a fixed name or path, so a module that is just a file gets a place among the packaged modules.
         var index = _files.FindIndex(item => name == Variable(item.Number));
-        if (index >= 0) { _files[index] = _files[index] with { IsModule = true }; name = Path.GetFileNameWithoutExtension(_files[index].Path); }
+        if (index >= 0)
+        {
+            name = Path.GetFileNameWithoutExtension(_files[index].Path);
+            // Both would become the same file among the packaged modules.
+            if (_files.Exists(item => item.IsModule && item.Path != _files[index].Path && Path.GetFileNameWithoutExtension(item.Path).Equals(name, StringComparison.OrdinalIgnoreCase)))
+            {
+                Block(use, PowerShellDynamicBlockerKind.Syntax, "using module", $"The script uses two different modules named '{name}'. Give one of the files another name.");
+                return null;
+            }
+            _files[index] = _files[index] with { IsModule = true };
+        }
         return (place.Extent, "'" + name.Replace("'", "''") + "'");
     }
 

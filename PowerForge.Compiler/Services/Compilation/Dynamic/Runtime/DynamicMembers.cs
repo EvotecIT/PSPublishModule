@@ -26,6 +26,7 @@ internal static class Members
             case null or PsNothing: return IsCount(name) ? Ps.Box(0) : null;
             case PSCustomObject custom when custom.Has(name): return custom[name];
             case IDictionary table when table.Contains(name): return table[name];
+            case not (IDictionary or string) when name.Equals("PSObject", StringComparison.OrdinalIgnoreCase): return new PsObjectView(target);
             case string text when name.Equals("Length", StringComparison.OrdinalIgnoreCase): return Ps.Box(text.Length);
             case ICollection list when name.Equals("Count", StringComparison.OrdinalIgnoreCase): return Ps.Box(list.Count);
             case System.Xml.XmlNode: throw new RuntimeException("Reading XML elements as properties is not supported in a compiled script yet.");
@@ -57,6 +58,14 @@ internal static class Members
         if (scope.Strict < 2 || conditional && target is (null or PsNothing)) return Get(target, name);
         if (target is IEnumerator and not IEnumerable) target = Ps.Items(target).ToArray();
         return Found(target, name) ? Get(target, name) : throw new RuntimeException($"The property '{name}' cannot be found on this object. Verify that the property exists.");
+    }
+
+    /// <summary>Where-Object and ForEach-Object report a name that an object does not have, and go on with the next object.</summary>
+    internal static bool Known(Scope scope, object? target, string name, string kind)
+    {
+        if (scope.Strict < 2 || Found(target, name) || target is not null && kind == "member" && Array.Exists(target.GetType().GetMethods(), method => method.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return true;
+        scope.Script.Fail(scope, null, target is null ? "Cannot operate on a 'null' input object." : $"The input name \"{name}\" cannot be resolved to a {kind}.");
+        return false;
     }
 
     private static bool Found(object? target, string name)
@@ -423,7 +432,9 @@ internal static class Assign
     }
 
     internal static object? SetMember(object? target, string name, object? value) { Members.Set(target, name, value); return value; }
-    internal static object? SetIndex(object? target, object? index, object? value) { Members.SetIndex(target, index, value); return value; }
+
+    /// <summary>PowerShell works out the value before the place it goes to.</summary>
+    internal static object? SetIndex(object? value, object? target, object? index) { Members.SetIndex(target, index, value); return value; }
     internal static object? Environment(string name, object? value) { System.Environment.SetEnvironmentVariable(name, value is null ? null : Ps.Str(value)); return value; }
 
     internal static object? After(Cell cell, int step)
@@ -442,7 +453,6 @@ internal static class Assign
         return value;
     }
 
-    internal static object? Call(object? target, string name, params object?[] arguments) => target is null or PsNothing ? null : Members.Call(target, name, arguments);
     internal static object? GetOrCall(object? target, string name) => target is null || Members.Has(target, name) || target is PSCustomObject ? Members.Get(target, name) : Members.Call(target, name);
 }
 
@@ -450,5 +460,5 @@ internal static class Assign
 internal sealed class ValueStage(Func<object?> value) : Stage
 {
     public override void Write(object? item) { }
-    internal override void End() => Next.Write(value());
+    protected override void End() => Next.Write(value());
 }

@@ -1,6 +1,7 @@
 #nullable enable
 using System.Collections;
 using System.Globalization;
+using System.Numerics;
 using System.Text.RegularExpressions;
 
 namespace PowerForge.Generated.Dynamic;
@@ -75,7 +76,20 @@ internal static partial class Ps
             return operation switch { '+' => x + y, '-' => x - y, '*' => x * y, '/' => x / y, _ => x % y };
         }
         if (a is double or float || b is double or float) return Real(operation, ToReal(a), ToReal(b));
-        if (a is ulong || b is ulong) return Real(operation, ToReal(a), ToReal(b));
+        if (a is ulong or uint || b is ulong or uint)
+        {
+            var (first, second) = (new BigInteger(System.Convert.ToDecimal(a, CultureInfo.InvariantCulture)), new BigInteger(System.Convert.ToDecimal(b, CultureInfo.InvariantCulture)));
+            var wide = a is ulong || b is ulong;
+            // A negative number next to one without a sign needs a type that holds both.
+            if (wide && (first < 0 || second < 0)) return Arithmetic(operation, (decimal)first, (decimal)second);
+            if (wide || first >= 0 && second >= 0 && a is not long && b is not long)
+            {
+                if (second == 0 && operation is '/' or '%' && second == 0) throw Zero();
+                if (operation == '/' && first % second != 0) return ToReal(a) / ToReal(b);
+                var result = operation switch { '+' => first + second, '-' => first - second, '*' => first * second, '/' => first / second, _ => first % second };
+                return result < 0 || result > (wide ? ulong.MaxValue : uint.MaxValue) ? (double)result : wide ? (ulong)result : (object)(uint)result;
+            }
+        }
         var m = System.Convert.ToInt64(a, CultureInfo.InvariantCulture);
         var n = System.Convert.ToInt64(b, CultureInfo.InvariantCulture);
         if (operation is '/' or '%')
@@ -119,9 +133,7 @@ internal static partial class Ps
             var trimmed = text.Trim();
             if (trimmed.Length == 0) return Box(0);
             if (int.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var small)) return small;
-            if (long.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole)) return whole;
-            if (double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var real)) return real;
-            return Convert(text, typeof(int));
+            return Scan(trimmed) ?? Convert(text, typeof(int));
         }
         throw new RuntimeException($"Method invocation failed because [{TypeName((left ?? right)!.GetType())}] does not contain a method named '{OperatorName(operation)}'.");
     }
@@ -224,14 +236,40 @@ internal static partial class Ps
         for (var index = 0; index < pattern.Length; index++)
         {
             var letter = pattern[index];
-            var close = letter == '[' ? pattern.IndexOf(']', index + 1) : -1;
             if (letter == '`' && index + 1 < pattern.Length) builder.Append(Regex.Escape(pattern[++index].ToString()));
             else if (letter == '*') builder.Append(".*");
             else if (letter == '?') builder.Append('.');
-            else if (close > index) { builder.Append('[').Append(pattern, index + 1, close - index - 1).Append(']'); index = close; }
+            else if (letter == '[') index = Class(pattern, index, builder);
             else builder.Append(Regex.Escape(letter.ToString()));
         }
-        return new Regex(builder.Append('$').ToString(), RegexOptions.Singleline | RegexOptions.CultureInvariant | (sensitive ? RegexOptions.None : RegexOptions.IgnoreCase));
+        return new Regex(builder.Append(@"\z").ToString(), RegexOptions.Singleline | RegexOptions.CultureInvariant | (sensitive ? RegexOptions.None : RegexOptions.IgnoreCase));
+    }
+
+    /// <summary>Translates [a-z] and returns the position of its end. Only ranges have a meaning inside, and a bracket that comes first is a letter.</summary>
+    private static int Class(string pattern, int start, System.Text.StringBuilder builder)
+    {
+        RuntimeException Invalid() => new($"The specified wildcard character pattern is not valid: {pattern}");
+        var letters = new List<(char Letter, bool Dash)>();
+        var index = start + 1;
+        for (; index < pattern.Length && (pattern[index] != ']' || letters.Count == 0); index++)
+        {
+            var escaped = pattern[index] == '`' && index + 1 < pattern.Length;
+            if (escaped) index++;
+            letters.Add((pattern[index], !escaped && pattern[index] == '-'));
+        }
+        if (index >= pattern.Length) throw Invalid();
+        static string Code(char letter) => "\\u" + ((int)letter).ToString("X4", CultureInfo.InvariantCulture);
+        builder.Append('[');
+        for (var place = 0; place < letters.Count; place++)
+        {
+            builder.Append(Code(letters[place].Letter));
+            if (place + 2 >= letters.Count || !letters[place + 1].Dash) continue;
+            if (letters[place + 2].Letter < letters[place].Letter) throw Invalid();
+            builder.Append('-').Append(Code(letters[place + 2].Letter));
+            place += 2;
+        }
+        builder.Append(']');
+        return index;
     }
 
     internal static Regex Pattern(object? value, bool sensitive)
@@ -273,6 +311,8 @@ internal static partial class Ps
         var options = parts.Length > 2 ? Str(parts[2]) : "";
         if (options.Length != 0 && !options.Equals("SimpleMatch", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"The split option '{options}' is not supported in a compiled script.");
         var pattern = Pattern(options.Length == 0 ? parts[0] : Regex.Escape(Str(parts[0])), sensitive);
+        // A negative limit counts the parts from the end.
+        if (limit < 0) (pattern, limit) = (new Regex(pattern.ToString(), pattern.Options | RegexOptions.RightToLeft), -limit);
         return Items(left).SelectMany(item => limit > 0 ? pattern.Split(Str(item), limit) : pattern.Split(Str(item))).Cast<object?>().ToArray();
     }
 
@@ -306,6 +346,17 @@ internal static partial class Ps
             return Enum.ToObject(type, operation switch { '&' => x & y, '|' => x | y, _ => x ^ y });
         }
         var a = Whole(left); var b = Whole(right);
+        if (a is ulong or uint && operation is '<' or '>' && a is ulong or uint)
+        {
+            var places = (int)Convert(b, typeof(int));
+            return a is ulong wide ? operation == '<' ? wide << places : wide >> places : operation == '<' ? (uint)a << places : (object)((uint)a >> places);
+        }
+        if (operation is not ('<' or '>') && (a is ulong || b is ulong || a is uint && b is uint or int and >= 0 || b is uint && a is int and >= 0))
+        {
+            var (x, y) = ((ulong)Convert(a, typeof(ulong)), (ulong)Convert(b, typeof(ulong)));
+            var bits = operation switch { '&' => x & y, '|' => x | y, _ => x ^ y };
+            return a is ulong || b is ulong ? bits : (object)(uint)bits;
+        }
         if (operation is '<' or '>')
             return a is int number ? Box(operation == '<' ? number << (int)Convert(b, typeof(int)) : number >> (int)Convert(b, typeof(int)))
                 : operation == '<' ? (long)a << (int)Convert(b, typeof(int)) : (long)a >> (int)Convert(b, typeof(int));
@@ -314,8 +365,8 @@ internal static partial class Ps
         return operation switch { '&' => p & q, '|' => p | q, _ => p ^ q };
     }
 
-    internal static object BitNot(object? value) => Whole(value) is int number ? Box(~number) : ~(long)Whole(value);
+    internal static object BitNot(object? value) => Whole(value) switch { int number => Box(~number), ulong wide => ~wide, uint single => ~single, var other => ~(long)other };
 
-    private static object Whole(object? value) => Number(value, '&', value, value) is var number && number is int or long ? number
+    private static object Whole(object? value) => Number(value, '&', value, value) is var number && number is int or long or uint or ulong ? number
         : number is byte or short or sbyte or ushort ? (int)Convert(number, typeof(int)) : Convert(number, typeof(long));
 }

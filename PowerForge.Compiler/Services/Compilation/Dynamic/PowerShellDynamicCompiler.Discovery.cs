@@ -21,12 +21,20 @@ internal sealed partial class PowerShellDynamicCompiler
     /// <summary>Commands that open a window with a library that only an installed PowerShell has.</summary>
     private static readonly HashSet<string> Graphical = new(StringComparer.OrdinalIgnoreCase) { "Out-GridView", "ogv", "Show-Command", "shcm" };
 
+    /// <summary>A module that is found can call commands of further modules.</summary>
     private void FindCommands()
     {
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        FollowModules();
+        do FindCommands(known); while (FollowModules());
+    }
+
+    private void FindCommands(HashSet<string> known)
+    {
         var open = new Dictionary<string, (CommandAst Command, Unit Unit)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, use) in _called)
+        foreach (var (name, use) in _called.ToArray())
         {
-            if (_defined.Contains(name)) continue;
+            if (!known.Add(name) || _defined.Contains(name)) continue;
             // Short names such as sc and curl can also be programs.
             var old = PowerShellPackagedCommands.OnlyInWindowsPowerShell.Contains(name) && (name.Contains('-') || Removed.ContainsKey(name));
             if (!_windows && (old || Graphical.Contains(name)))
@@ -54,13 +62,14 @@ internal sealed partial class PowerShellDynamicCompiler
                 if (seen.Add(Path.GetFileName(folder)) && FindModule(Path.GetFileName(folder), ".") is { } file) Take(file, true);
             }
         // Other names are usually programs, which must be installed where the script runs in any case.
-        foreach (var name in open.Keys.Where(static name => Regex.IsMatch(name, @"^[a-z]+-[a-z]\w*$", RegexOptions.IgnoreCase))) _missing.Add(name);
+        foreach (var name in open.Keys.Where(name => Regex.IsMatch(name, @"^[a-z]+-[a-z]\w*$", RegexOptions.IgnoreCase) && !_inModules.ContainsKey(name) && !_moduleCode.Values.Any(code => code.ContainsKey(name)))) _missing.Add(name);
 
         void Take(string file, bool add)
         {
             foreach (var name in Provides(file, open.Keys))
             {
-                if (add) Use(Path.GetFileNameWithoutExtension(file), open[name]);
+                if (add && _inModules.TryGetValue(name, out var caller)) Quietly(caller, () => Use(Path.GetFileNameWithoutExtension(file), open[name]));
+                else if (add) Use(Path.GetFileNameWithoutExtension(file), open[name]);
                 open.Remove(name);
             }
         }
@@ -81,10 +90,12 @@ internal sealed partial class PowerShellDynamicCompiler
         var manifest = file.EndsWith(".psd1", StringComparison.OrdinalIgnoreCase);
         if (!manifest) return file.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) ? names.Where(name => Declares(text, name)).ToArray() : System.Array.Empty<string>();
         // Reading a manifest takes far longer than searching it.
-        var all = text.IndexOf('*') >= 0;
+        var keys = new[] { "FunctionsToExport", "CmdletsToExport", "AliasesToExport" };
+        // A manifest without one of these lines exports everything of that kind.
+        var all = text.IndexOf('*') >= 0 || keys.Any(key => text.IndexOf(key, StringComparison.OrdinalIgnoreCase) < 0);
         var possible = names.Where(name => all || text.Contains(name, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (possible.Length == 0 || ReadManifest(file) is not { } table) return System.Array.Empty<string>();
-        var exports = new[] { "FunctionsToExport", "CmdletsToExport", "AliasesToExport" }.SelectMany(key => table[key] is IEnumerable many and not string ? many.Cast<object?>().Select(static item => $"{item}") : new[] { $"{table[key]}" }).Where(static item => item.Length > 0).ToArray();
+        var exports = keys.SelectMany(key => !table.ContainsKey(key) ? new[] { "*" } : table[key] is IEnumerable many and not string ? many.Cast<object?>().Select(static item => $"{item}") : new[] { $"{table[key]}" }).Where(static item => item.Length > 0).ToArray();
         var root = Path.Combine(Path.GetDirectoryName(file)!, $"{table["RootModule"] ?? table["ModuleToProcess"]}");
         string? code = null;
         return possible.Where(name => exports.Any(export => export == "*" ? Declares(code ??= root.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) && File.Exists(root) ? File.ReadAllText(root) : "", name)

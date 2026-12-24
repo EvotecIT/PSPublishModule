@@ -94,9 +94,11 @@ internal sealed partial class PowerShellDynamicCompiler
         var item = Name("i");
         var variable = Cell(loop.Variable, frame);
         var source = Pure(loop.Condition) is BinaryExpressionAst { Operator: TokenKind.DotDot } range && Whole(range.Left) && Whole(range.Right)
-            ? $"Ps.Steps({range.Left.Extent.Text}, {range.Right.Extent.Text})" : null;
+            ? Steps(range) : null;
         return $"foreach (var {item} in {source ?? $"Ps.Loop({Value(loop.Condition, frame, raw: true)})"}) {{ {variable}.Set({(source is null ? item : $"Ps.Box({item})")}); {Loop(loop.Body, frame, output)} }}";
     }
+
+    private static string Steps(BinaryExpressionAst range) => string.Format(System.Globalization.CultureInfo.InvariantCulture, "Ps.Steps({0}, {1})", ((ConstantExpressionAst)range.Left).Value, ((ConstantExpressionAst)range.Right).Value);
 
     private static bool Whole(ExpressionAst expression) => expression is ConstantExpressionAst { Value: int } and not StringConstantExpressionAst;
 
@@ -202,7 +204,7 @@ internal sealed partial class PowerShellDynamicCompiler
                     : $"Assign.Member({Expression(member.Expression, frame)}, {MemberName(member.Member, frame)}, {old} => {Combine(old)}{(_strict ? ", s" : "")})";
             case IndexExpressionAst index:
                 var before = Name("x");
-                return plain ? $"Assign.SetIndex({Expression(index.Target, frame)}, {Expression(index.Index, frame)}, {value})"
+                return plain ? $"Assign.SetIndex({value}, {Expression(index.Target, frame)}, {Expression(index.Index, frame)})"
                     : $"Assign.Index({Expression(index.Target, frame)}, {Expression(index.Index, frame)}, {before} => {Combine(before)})";
             case ArrayLiteralAst many when plain:
                 return $"Assign.Many({value}, {string.Join(", ", many.Elements.Select(item => { var part = Name("x"); return part + " => " + Store(item, operation, part, frame); }))})";

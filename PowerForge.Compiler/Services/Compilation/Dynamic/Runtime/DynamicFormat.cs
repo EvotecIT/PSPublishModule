@@ -86,7 +86,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
 
     public void Flush()
     {
-        if (_table) Table(_held, Members.Names(_held.First(static item => item is PSCustomObject)).Select(static name => new Column(name, item => Members.Get(item, name))).ToArray(), Array.Empty<string>());
+        if (_table) Table(Read(_held, Members.Names(_held.First(static item => item is PSCustomObject)).Select(static name => new Column(name, item => Members.Get(item, name))).ToArray(), false), Array.Empty<string>());
         else if (_kind is not (Kind.Plain or Kind.Custom)) writer.WriteLine();
         _held.Clear();
         (_kind, _table, _folder) = (Kind.Plain, false, null);
@@ -109,7 +109,10 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     private static RuntimeException Unsupported(object value)
         => new($"Displaying an object of type [{Ps.TypeName(value.GetType())}] here is not supported in a compiled script yet. Select the properties to show or convert it to text first.");
 
-    private static string Line(object value) => value switch
+    internal static bool IsPlain(object value) => value is not PSCustomObject && KindOf(value) == Kind.Plain;
+    internal void Plain(string text) => writer.WriteLine(text);
+
+    internal static string Line(object value) => value switch
     {
         PSCustomObject { Count: 0 } => "",
         DateTime date => date.ToString("F", CultureInfo.CurrentCulture),
@@ -142,17 +145,20 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         return table && value is (double or float or decimal) ? ((IFormattable)value).ToString("F2", CultureInfo.CurrentCulture) : Show(value);
     }
 
-    private void List(object row) => List(row, Members.Names(row).Select(name => new Column(name, item => Members.Get(item, name))).ToArray());
+    private void List(object row) => List(Read(row, Members.Names(row).Select(name => new Column(name, item => Members.Get(item, name))).ToArray()));
 
     internal void Blank() => writer.WriteLine();
 
-    internal void List(object row, IReadOnlyList<Column> columns)
+    /// <summary>The names and values to show, read when the script formats them.</summary>
+    internal static (string Name, string Text)[] Read(object row, IReadOnlyList<Column> columns) => columns.Select(column => (column.Name, Cell(column, row, false))).ToArray();
+
+    internal void List((string Name, string Text)[] columns)
     {
-        if (columns.Count == 0) return;
+        if (columns.Length == 0) return;
         var label = columns.Max(static column => column.Name.Length);
         foreach (var column in columns)
         {
-            var lines = Wrap(Cell(column, row, false), _width - label - 3);
+            var lines = Wrap(column.Text, _width - label - 3);
             writer.WriteLine(column.Name.PadRight(label) + " : " + string.Join(Environment.NewLine + new string(' ', label + 3), lines));
         }
         writer.WriteLine();
@@ -170,22 +176,37 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         return lines;
     }
 
-    /// <summary>Writes a table between blank lines. Rows that are plain values are written as they are.</summary>
-    internal void Table(IReadOnlyList<object> rows, IReadOnlyList<Column> columns, IReadOnlyList<string> heading, bool wrap = false, bool header = true, bool last = true)
+    /// <summary>What a table shows, read when the script formats it. A row without cells is a plain value, which is written as it is.</summary>
+    internal sealed record Grid(string[] Names, bool[] Right, (string Text, string[]? Cells)[] Rows, bool Wrap);
+
+    internal static Grid Read(IEnumerable<object> rows, IReadOnlyList<Column> columns, bool wrap)
     {
-        if (columns.Count == 0) { writer.WriteLine(); return; }
         // A dictionary fills one row per entry.
         var lines = rows.SelectMany(static row => row is IDictionary table ? table.Cast<DictionaryEntry>().Select(static entry => PSCustomObject.FromEntry(entry)) : new[] { row }).ToArray();
-        var cells = lines.Select(row => KindOf(row) == Kind.Plain ? null : columns.Select(column => Cell(column, row, true)).ToArray()).ToArray();
-        if (!wrap) foreach (var row in cells) for (var index = 0; index < row?.Length; index++) row[index] = FirstLine(row[index]);
-        var first = lines.First(row => KindOf(row) != Kind.Plain);
-        var right = columns.Select(column => column.Right ?? (column.Read(first) is var value && (first is not PSCustomObject { Entry: true } && (value is bool or char or Enum || Ps.IsNumber(value))))).ToArray();
+        var first = lines.FirstOrDefault(static row => KindOf(row) != Kind.Plain);
+        return new(columns.Select(static column => column.Name).ToArray(),
+            columns.Select(column => column.Right ?? (first is not (null or PSCustomObject { Entry: true }) && column.Read(first) is var value && (value is bool or char or Enum || Ps.IsNumber(value)))).ToArray(),
+            lines.Select(row => KindOf(row) == Kind.Plain ? (Line(row), null) : ("", columns.Select(column => Cell(column, row, true) is var text && wrap ? text : FirstLine(text)).ToArray())).ToArray<(string, string[]?)>(), wrap);
+    }
+
+    /// <summary>Writes a table between blank lines.</summary>
+    internal void Table(Grid grid, IReadOnlyList<string> heading, bool header = true, bool last = true)
+    {
+        // Plain values before the first row with columns come before the table.
+        var lines = grid.Rows;
+        var start = 0;
+        while (start < lines.Length && lines[start].Cells is null) writer.WriteLine(lines[start++].Text);
+        if (start == lines.Length) return;
+        lines = lines[start..];
+        var (columns, right, wrap) = (grid.Names, grid.Right, grid.Wrap);
+        if (columns.Length == 0) { writer.WriteLine(); return; }
+        var cells = lines.Select(static line => line.Cells).ToArray();
         var widths = new List<int>();
         var room = _width;
         // A table that is too wide keeps its first columns whole, shortens the next one and drops the rest.
-        for (var column = 0; column < columns.Count && room > 0; column++)
+        for (var column = 0; column < columns.Length && room > 0; column++)
         {
-            var wanted = Math.Max(columns[column].Name.Length, cells.Where(static row => row is not null).Max(row => row![column].ReplaceLineEndings("\n").Split('\n').Max(static line => line.Length)));
+            var wanted = Math.Max(columns[column].Length, cells.Where(static row => row is not null).Max(row => row![column].ReplaceLineEndings("\n").Split('\n').Max(static line => line.Length)));
             widths.Add(Math.Min(wanted, room));
             room -= wanted + 1;
         }
@@ -193,7 +214,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         {
             // A number keeps its last digits.
             var fitted = right[column] && text.Length > widths[column] ? "…" + text[(text.Length - widths[column] + 1)..] : Fit(text, widths[column]);
-            return right[column] ? fitted.PadLeft(widths[column]) : column == columns.Count - 1 ? fitted : fitted.PadRight(widths[column]);
+            return right[column] ? fitted.PadLeft(widths[column]) : column == columns.Length - 1 ? fitted : fitted.PadRight(widths[column]);
         }
         string Line(IEnumerable<string> texts) => string.Join(" ", texts.Take(widths.Count).Select(Place));
         writer.WriteLine();
@@ -201,13 +222,13 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         if (header)
         {
             // Unlike values, headers that are too long continue on the next line.
-            var names = widths.Select((size, column) => Wrap(columns[column].Name, size)).ToArray();
+            var names = widths.Select((size, column) => Wrap(columns[column], size)).ToArray();
             for (var line = 0; line < names.Max(static name => name.Count); line++) writer.WriteLine(Line(names.Select(name => line < name.Count ? name[line] : "")).TrimEnd());
-            writer.WriteLine(Line(widths.Select((size, column) => new string('-', Math.Min(size, columns[column].Name.Length)))));
+            writer.WriteLine(Line(widths.Select((size, column) => new string('-', Math.Min(size, columns[column].Length)))));
         }
         for (var index = 0; index < lines.Length; index++)
         {
-            if (cells[index] is not { } row) { writer.WriteLine(ConsoleSink.Line(lines[index])); continue; }
+            if (cells[index] is not { } row) { writer.WriteLine(lines[index].Text); continue; }
             if (!wrap) { writer.WriteLine(Line(row)); continue; }
             var parts = row.Take(widths.Count).Select((text, column) => Wrap(text, widths[column])).ToArray();
             for (var line = 0; line < parts.Max(static part => part.Count); line++) writer.WriteLine(Line(parts.Select(part => line < part.Count ? part[line] : "")).TrimEnd());
@@ -244,25 +265,37 @@ internal sealed partial class CommandStage
         var (wrap, header) = (On("Wrap"), !On("HideTableHeaders"));
         if (!table)
         {
-            var lists = rows.Select(row => (row, Columns(row, int.MaxValue))).ToArray();
-            Next.Write(new PsFormatted(console => { console.Blank(); foreach (var (row, columns) in lists) console.List(row, columns); }));
+            // A plain value has no properties to list, so it is written as it is.
+            var lists = rows.Select(row => ConsoleSink.IsPlain(row) ? (ConsoleSink.Line(row), System.Array.Empty<(string, string)>()) : ("", ConsoleSink.Read(row, Columns(row, int.MaxValue)))).ToArray<(string Text, (string, string)[] Values)>();
+            Next.Write(new PsFormatted(console =>
+            {
+                var started = false;
+                foreach (var (text, values) in lists)
+                {
+                    if (text.Length > 0) { console.Plain(text); continue; }
+                    if (!started) console.Blank();
+                    started = true;
+                    console.List(values);
+                }
+                if (!started && lists.All(static item => item.Text.Length == 0)) console.Blank();
+            }));
             return;
         }
         if (!Has("GroupBy"))
         {
-            var columns = Columns(rows[0], 10);
-            Next.Write(new PsFormatted(console => console.Table(rows, columns, System.Array.Empty<string>(), wrap, header)));
+            var grid = ConsoleSink.Read(rows, Columns(rows.FirstOrDefault(static row => !ConsoleSink.IsPlain(row)) ?? rows[0], 10), wrap);
+            Next.Write(new PsFormatted(console => console.Table(grid, System.Array.Empty<string>(), header)));
             return;
         }
-        var groups = new List<(List<object> Rows, List<ConsoleSink.Column> Columns, string[] Heading)>();
+        var groups = new List<(ConsoleSink.Grid Grid, string[] Heading)>();
         for (var (start, index) = (0, 1); index <= rows.Count; index++)
         {
             var (label, value, _) = Property(rows[start], this["GroupBy"]);
             if (index < rows.Count && Ps.Same(Property(rows[index], this["GroupBy"]).Value, value)) continue;
-            groups.Add((rows.GetRange(start, index - start), Columns(rows[start], 10), new[] { $"   {label}: {Ps.Str(value)}", "" }));
+            groups.Add((ConsoleSink.Read(rows.GetRange(start, index - start), Columns(rows[start], 10), wrap), new[] { $"   {label}: {Ps.Str(value)}", "" }));
             start = index;
         }
-        Next.Write(new PsFormatted(console => { for (var index = 0; index < groups.Count; index++) console.Table(groups[index].Rows, groups[index].Columns, groups[index].Heading, wrap, header, last: index == groups.Count - 1); }));
+        Next.Write(new PsFormatted(console => { for (var index = 0; index < groups.Count; index++) console.Table(groups[index].Grid, groups[index].Heading, header, last: index == groups.Count - 1); }));
     }
 
     private List<ConsoleSink.Column> Columns(object first, int limit)

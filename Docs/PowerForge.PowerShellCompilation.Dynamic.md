@@ -9,6 +9,7 @@ gets PowerShell packaged with it, see [below](#scripts-that-need-powershell).
 powerforge powershell dynamic .\report.ps1 --out .\dist            # small executable, needs the .NET 10 runtime
 powerforge powershell dynamic .\report.ps1 --out .\dist --native   # one native file, needs nothing installed
 powerforge powershell dynamic .\report.ps1 --check                 # only list what stops the script from compiling
+powerforge powershell dynamic .\report.ps1 --output json           # the result for another program to read
 ```
 
 Building needs the .NET 10 SDK, and `--native` also needs the platform's C++ build tools. Script parameters work as in
@@ -48,7 +49,7 @@ powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --versio
 - `[CmdletBinding()]`, `$PSCmdlet`, `$MyInvocation`, and `-WhatIf`, `-Confirm` and `-Verbose` on functions and the script.
 - `Set-StrictMode` from version 2, `Clear-Host`, and `Write-Color` from PSWriteColor.
 - Script modules, see below.
-- `Format-Table`, `Format-List` and `Out-String`, and the usual aliases of all these commands.
+- `Format-Table`, `Format-List` and `Out-String`, the usual aliases of all these commands, and `Set-Alias` for your own.
 
 `DynamicCommandTable.cs` lists the commands with their parameters. Custom objects, hashtables, files and paths are
 displayed as PowerShell displays them.
@@ -92,7 +93,8 @@ PowerShell's. The modules don't need to be installed where it runs.
 What the script uses is found and included:
 
 - **Modules** named in `Import-Module`, `using module` or `#Requires -Modules`, the modules they require, and the modules of commands that
-  the script uses without importing them. Whole module folders are included, except hidden files and the Windows PowerShell
+  the script uses without importing them. The functions that the script calls in a script module are followed too, so what they
+  need is included, and a command that only Windows PowerShell has selects Windows PowerShell. Whole module folders are included, except hidden files and the Windows PowerShell
   libraries of modules that have both, or the PowerShell 7 ones for Windows PowerShell.
 - **A single `.psm1` file**, wherever it is, with the script files it loads.
 - **Script files** that the script runs or dot-sources through a name or a path built from `$PSScriptRoot`, and the files
@@ -121,8 +123,9 @@ What to know about the result:
 ## What stops a script
 
 Without PowerShell, the compiler rejects anything it can't reproduce, with a line number: other commands, other script files,
-dot-sourcing, redirection to files, classes, `$?` and types that belong to PowerShell. A program that isn't in the
-compiler's list needs its extension or path, because an unknown name could be a module's command.
+dot-sourcing, redirection to files, classes, `trap`, `$?` and types that belong to PowerShell. A program that isn't in the
+compiler's list needs its extension or path, because an unknown name could be a module's command. A list with variables as a program's argument, such as `git log $a,$b`,
+must be in double quotes: PowerShell 7 passes the text `$a,$b` itself, which no script means.
 
 `$PSCmdlet.ShouldProcess()` prints its preview under `-WhatIf`. A change that would ask for confirmation stops the script,
 because a compiled script doesn't ask; `-Confirm:$false` lets it go ahead.

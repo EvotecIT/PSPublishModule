@@ -44,7 +44,7 @@ internal sealed partial class PowerShellDynamicCompiler
             start = 1;
             var sink = Name("p");
             source = first.Expression is BinaryExpressionAst { Operator: TokenKind.DotDot } range && Whole(range.Left) && Whole(range.Right)
-                ? $"{sink} => {{ foreach (var i in Ps.Steps({range.Left.Extent.Text}, {range.Right.Extent.Text})) {sink}.Write(Ps.Box(i)); }}"
+                ? $"{sink} => {{ foreach (var i in {Steps(range)}) {sink}.Write(Ps.Box(i)); }}"
                 : $"{sink} => {sink}.WriteAll({Expression(first.Expression, frame, raw: true)})";
             if (elements.Count == 1) return $"{output}.WriteAll({Expression(first.Expression, frame, raw: true)});";
         }
@@ -72,6 +72,8 @@ internal sealed partial class PowerShellDynamicCompiler
             if (target is ScriptBlockExpressionAst) return $"((PsScriptBlock){Expression(target, frame)}).Call(s, {Arguments(elements.Skip(1), frame)})";
             return Computed(command, target, frame);
         }
+        if (_unit == _script && IsAliasing(command) && Alias(command) is { } given)
+            return Calls(given.Target) || Resolves(given.Target) ? $"s.Aliased({Quote(given.Name)}, {Quote(given.Target)})" : BlockCommand(command, given.Target, frame);
         if (Calls(name) && BuiltInAliases.Contains(name)) return Block(command, PowerShellDynamicBlockerKind.Command, name, $"'{name}' is also a PowerShell alias, which wins over the function. Rename the function.");
         // PowerShell runs this too, but passes the values as one array. Strict mode makes it an error.
         if (_strict && Calls(name) && elements.Count == 2 && elements[1] is ParenExpressionAst { Pipeline: PipelineAst inside } && elements[1].Extent.StartOffset == elements[0].Extent.EndOffset && Pure(inside) is ArrayLiteralAst)
@@ -92,6 +94,10 @@ internal sealed partial class PowerShellDynamicCompiler
         CheckParameters(command, resolved, declared);
         return $"new CommandStage({Quote(resolved)}, s, {Arguments(elements.Skip(1), frame)})";
     }
+
+    private static bool IsAliasing(CommandAst command) => command.GetCommandName()?.ToLowerInvariant() is "set-alias" or "new-alias" or "sal" or "nal";
+
+    private static bool Resolves(string name) => DynamicCommandTable.Commands.ContainsKey(name) || DynamicCommandTable.Aliases.ContainsKey(name);
 
     /// <summary>Reports an unknown command, and keeps looking for other reasons inside its arguments.</summary>
     private string BlockCommand(CommandAst command, string name, Frame frame)
@@ -125,7 +131,12 @@ internal sealed partial class PowerShellDynamicCompiler
     private static bool IsPlainBlock(CommandElementAst element, out ScriptBlockAst block)
     {
         block = (element as ScriptBlockExpressionAst)?.ScriptBlock!;
-        return block is { ParamBlock: null, BeginBlock: null, ProcessBlock: null, DynamicParamBlock: null };
+        return block is not null && IsPlain(block);
+    }
+
+    private static bool IsPlain(ScriptBlockAst block)
+    {
+        return block is { ParamBlock: null, BeginBlock: null, ProcessBlock: null, DynamicParamBlock: null, CleanBlock: null };
     }
 
     /// <summary>Compiles a filter into the calling method, so that it reads the caller's variables without a lookup.</summary>
@@ -137,17 +148,21 @@ internal sealed partial class PowerShellDynamicCompiler
         if (elements.Count > 0 && elements[0] is CommandParameterAst { Argument: null } first && first.ParameterName.Equals("Property", StringComparison.OrdinalIgnoreCase)) elements.RemoveAt(0);
         if (elements.Count == 0 || elements[0] is not StringConstantExpressionAst property) return null;
         var value = $"Members.Get({Read("_", frame)}, {Quote(property.Value)})";
-        if (elements.Count == 1) return $"new WhereStage({Cell("_", frame)}, () => Ps.Truth({value}))";
+        var known = _strict ? $"Members.Known(s, {Read("_", frame)}, {Quote(property.Value)}, \"property\") && " : "";
+        if (elements.Count == 1) return $"new WhereStage({Cell("_", frame)}, () => {known}Ps.Truth({value}))";
         if (elements[1] is not CommandParameterAst comparison || !Comparisons.TryGetValue(comparison.ParameterName, out var operation)) return null;
         var other = comparison.Argument ?? (elements.Count == 3 ? elements[2] as ExpressionAst : null);
         if (other is null || elements.Count > 3) return null;
-        return $"new WhereStage({Cell("_", frame)}, () => Ps.Truth({Operate(command, operation, value, Expression(other, frame), frame)}))";
+        if (other is ConstantExpressionAst) return $"new WhereStage({Cell("_", frame)}, () => {known}Ps.Truth({Operate(command, operation, value, Expression(other, frame), frame)}))";
+        var held = Name("x");
+        return $"Blocks.Given({Expression(other, frame)}, {held} => new WhereStage({Cell("_", frame)}, () => {known}Ps.Truth({Operate(command, operation, value, held, frame)})))";
     }
 
     private string Test(ScriptBlockAst block, Frame frame)
     {
+        if (!IsPlain(block)) return "Ps.Truth(" + Block(block, PowerShellDynamicBlockerKind.Syntax, "begin or process in a condition") + ")";
         var statements = block.EndBlock.Statements;
-        if (statements.Count == 1 && Pure(statements[0]) is { } single) return Truth(single, frame);
+        if (block.EndBlock.Traps is not { Count: > 0 } && statements.Count == 1 && Pure(statements[0]) is { } single) return Truth(single, frame);
         return "Ps.Truth(Pipe.Capture(" + Inline(block, frame) + "))";
     }
 
@@ -170,7 +185,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (elements.Length == 1 && elements[0] is StringConstantExpressionAst member)
         {
             var target = Name("o");
-            return $"new ForEachStage({Cell("_", frame)}, null, {target} => {target}.WriteAll(Assign.GetOrCall({Read("_", frame)}, {Quote(member.Value)})), null)";
+            return $"new ForEachStage({Cell("_", frame)}, null, {target} => {{ {(_strict ? $"if (Members.Known(s, {Read("_", frame)}, {Quote(member.Value)}, \"member\")) " : "")}{target}.WriteAll(Assign.GetOrCall({Read("_", frame)}, {Quote(member.Value)})); }}, null)";
         }
         for (var index = 0; index < elements.Length; index++)
         {

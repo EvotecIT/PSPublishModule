@@ -9,6 +9,7 @@ internal sealed class Cell(Scope owner, string name)
 {
     private object? _value;
     private Type? _type;
+    private Action<object?>? _check;
     internal bool Assigned { get; private set; }
 
     internal object? Get() => Ps.N(Raw());
@@ -22,10 +23,25 @@ internal sealed class Cell(Scope owner, string name)
 
     internal object? Set(object? value)
     {
-        _value = _type is null ? value : Ps.Convert(value, _type);
+        if (_type is not null) value = Ps.Convert(value, _type);
+        if (_check is not null)
+        {
+            try { _check(Ps.N(value)); }
+            catch (RuntimeException error) { throw new RuntimeException($"The variable cannot be validated because the value {Ps.Str(value)} is not a valid value for the {name} variable.", error); }
+        }
+        _value = value;
         Assigned = true;
         return _value;
     }
+
+    /// <summary>Gives a variable a type while it is still null, which most types do not accept later.</summary>
+    internal void Declare(Type type) => Accept(type, null);
+
+    /// <summary>Stores what a caller gave for a parameter, which is already converted and checked.</summary>
+    internal void Accept(Type? type, object? value) { _type = type; Restore(value, true); }
+
+    /// <summary>The validation attributes of a parameter also apply to what the function assigns to it.</summary>
+    internal void Guard(Action<object?> check) => _check = check;
 
     internal object? Constrain(Type type, object? value)
     {
@@ -108,7 +124,14 @@ internal sealed class Scope(Scope? parent, Script script, string? module = null)
         (_functions ??= new(StringComparer.OrdinalIgnoreCase))[name] = function;
     }
 
-    internal void Alias(string name, string target) => Define(name, Function(target));
+    /// <summary>An alias finds its target when it is used, which can be another alias or a built-in command.</summary>
+    internal Stage Aliased(string name, string target)
+    {
+        Alias(name, target);
+        return new CommandStage("Out-Null", this, new Arguments());
+    }
+
+    internal void Alias(string name, string target) => Define(name, new PsFunction(name, target));
 
     internal bool Defines(string name)
     {
@@ -137,6 +160,7 @@ internal sealed class Script
         Root.Cell("ConfirmPreference").Set("High");
         Root.Cell("WhatIfPreference").Set(Ps.False);
         Root.Cell("PSNativeCommandUseErrorActionPreference").Set(Ps.False);
+        Root.Cell("PSNativeCommandArgumentPassing").Set(OperatingSystem.IsWindows() ? "Windows" : "Standard");
     }
     internal Scope Root { get; }
 
@@ -210,22 +234,50 @@ internal delegate void Body(Scope scope, Out output);
 /// <summary>A function written in the script.</summary>
 internal sealed class PsFunction(string name, Parameter[] parameters, Binding binding, Body? begin, Body? process, Body? end)
 {
+    private readonly string? _target;
+
+    /// <summary>An alias for a function or a built-in command.</summary>
+    internal PsFunction(string name, string target) : this(name, System.Array.Empty<Parameter>(), new Binding(), null, null, null) => _target = target;
+
     internal string Name { get; } = name;
     internal Scope? Home { get; set; }
-    internal Stage Call(Scope caller, Arguments arguments) => new FunctionStage(this, caller, arguments);
+    internal Stage Call(Scope caller, Arguments arguments) => _target is null ? new FunctionStage(this, caller, arguments) : Blocks.Call(Home ?? caller, _target, caller, arguments);
 
-    internal static void Assign(Scope scope, string command, Parameter parameter, object? value)
+    internal static void Assign(Scope scope, bool advanced, Parameter parameter, object? value)
     {
-        if (parameter.Type is not null) value = scope.Cell(parameter.Name).Constrain(parameter.Type, Converted(command, parameter, value));
-        else scope.Cell(parameter.Name).Set(value);
-        if (parameter.Mandatory && !parameter.AllowEmpty && (value is null || value is string { Length: 0 } || value is IList { Count: 0 }))
-            throw new RuntimeException($"Cannot bind argument to parameter '{parameter.Name}' because it is {(value is null ? "null" : value is string ? "an empty string" : "an empty array")}.");
-        parameter.Validate?.Invoke(scope, parameter.Name, scope.Cell(parameter.Name).Peek());
+        if (parameter.Type is not null) value = Converted(advanced, parameter, value);
+        if (parameter.Mandatory && Refused(parameter, value) is { } reason) throw new RuntimeException($"Cannot bind argument to parameter '{parameter.Name}' because it is {reason}.");
+        parameter.Validate?.Invoke(scope, parameter.Name, value);
+        scope.Cell(parameter.Name).Accept(parameter.Type, value);
     }
 
-    private static object? Converted(string command, Parameter parameter, object? value)
+    /// <summary>What a mandatory parameter does not accept without one of the Allow attributes.</summary>
+    private static string? Refused(Parameter parameter, object? value)
     {
-        try { return Ps.Convert(value, parameter.Type!); }
+        if (value is null) return parameter.AllowNull ? null : "null";
+        if (parameter.Type is not { } type) return null;
+        if (type == typeof(string)) return value is string { Length: 0 } && !parameter.AllowEmptyString ? "an empty string" : null;
+        if (type.IsInterface || value is not IList items || type == typeof(object)) return null;
+        if (items.Count == 0) return parameter.AllowEmptyCollection ? null : type.IsArray ? "an empty array" : "an empty collection";
+        if (type.IsArray && type.GetElementType()!.IsValueType) return null;
+        foreach (var item in items)
+        {
+            if (Ps.N(item) is null && !parameter.AllowNull) return "null";
+            if (item is string { Length: 0 } && !parameter.AllowEmptyString && (type == typeof(string[]) || type == typeof(List<string>))) return "an empty string";
+        }
+        return null;
+    }
+
+    private static object? Converted(bool advanced, Parameter parameter, object? value)
+    {
+        try
+        {
+            // A parameter takes less than a cast does: no lists as text in an advanced function, and only numbers as a Boolean.
+            if (parameter.Type == typeof(string) && advanced && value is Array) throw new RuntimeException("Cannot convert value to type System.String.");
+            if (parameter.Type == typeof(bool) && value is not bool && !Ps.IsNumber(value))
+                throw new RuntimeException($"Cannot convert value \"{(value is null ? "" : value.GetType())}\" to type \"System.Boolean\". Boolean parameters accept only Boolean values and numbers, such as $True, $False, 1 or 0.");
+            return Ps.Convert(value, parameter.Type!);
+        }
         catch (RuntimeException error) { throw new RuntimeException($"Cannot process argument transformation on parameter '{parameter.Name}'. {error.Message}", error.InnerException); }
     }
 
@@ -251,7 +303,7 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
         parameters = parameters.Select(item => item.In(set)).ToArray();
         var missing = parameters.Where(item => item.Mandatory && !bound.ContainsKey(item.Name) && !(hasInput && (item.Pipeline || item.ByName))).Select(static item => item.Name).ToArray();
         if (missing.Length > 0) throw new RuntimeException($"Cannot process command because of one or more missing mandatory parameters: {string.Join(" ", missing)}.");
-        Prepare(scope, command, parameters, bound, rest);
+        Prepare(scope, binding.Advanced, parameters, bound, rest);
         var table = (Hashtable)scope.Cell("PSBoundParameters").Peek()!;
         foreach (var (key, value) in extra) table[key] = value;
         scope.Invocation = new PsInvocation(command, path, path is null ? scope.Script.File : "", table, rest.ToArray());
@@ -259,20 +311,23 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
         return parameters;
     }
 
-    private static void Prepare(Scope scope, string command, Parameter[] parameters, Dictionary<string, object?> bound, List<object?> rest)
+    private static void Prepare(Scope scope, bool advanced, Parameter[] parameters, Dictionary<string, object?> bound, List<object?> rest)
     {
         scope.Cell("args").Set(rest.ToArray());
         foreach (var parameter in parameters)
-            if (bound.TryGetValue(parameter.Name, out var value)) Assign(scope, command, parameter, value);
+            if (bound.TryGetValue(parameter.Name, out var value)) Assign(scope, advanced, parameter, value);
         foreach (var parameter in parameters)
         {
             if (bound.ContainsKey(parameter.Name)) continue;
             var fallback = parameter.Default is { } factory ? factory(scope) : parameter.Switch ? Ps.False : null;
-            if (parameter.Type is null || parameter.Default is null && !parameter.Type.IsValueType && parameter.Type != typeof(string)) scope.Cell(parameter.Name).Set(fallback);
-            else if (parameter.Default is null && parameter.Type == typeof(string)) scope.Cell(parameter.Name).Constrain(typeof(string), "");
-            else if (parameter.Default is null && parameter.Type.IsValueType && !Ps.IsNumeric(parameter.Type) && parameter.Type != typeof(bool)) scope.Cell(parameter.Name).Set(null);
-            else scope.Cell(parameter.Name).Constrain(parameter.Type, fallback);
+            var cell = scope.Cell(parameter.Name);
+            if (parameter.Type is null) cell.Set(fallback);
+            else if (parameter.Default is not null || parameter.Switch || Ps.IsNumeric(parameter.Type) || parameter.Type == typeof(bool)) cell.Constrain(parameter.Type, fallback);
+            else if (parameter.Type == typeof(string)) cell.Constrain(typeof(string), "");
+            else cell.Declare(parameter.Type);
         }
+        foreach (var parameter in parameters)
+            if (parameter.Validate is { } check) scope.Cell(parameter.Name).Guard(value => check(scope, parameter.Name, value));
         var table = new Hashtable(StringComparer.OrdinalIgnoreCase);
         foreach (var name in bound.Keys) table[name] = scope.Cell(name).Peek();
         scope.Cell("PSBoundParameters").Set(table);
@@ -283,33 +338,69 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
         private readonly Scope _scope = Scope.Enter(function.Home ?? caller.Home, caller);
         private readonly List<object?> _input = new();
         private Parameter[] _fromPipeline = System.Array.Empty<Parameter>();
+        private (object? Value, bool Assigned)[] _defaults = System.Array.Empty<(object?, bool)>();
+        private readonly HashSet<string> _taken = new(StringComparer.OrdinalIgnoreCase);
+        private Hashtable _bound = null!;
         private bool _received;
 
-        internal override void Begin()
+        internal override void Prepare()
         {
             var declared = Enter(_scope, function.Name, null, function.Declared, function.Options, arguments, HasInput, function.Options.Advanced, Next);
-            var bound = (Hashtable)_scope.Cell("PSBoundParameters").Peek()!;
-            _fromPipeline = declared.Where(item => (item.Pipeline || item.ByName) && !bound.ContainsKey(item.Name)).ToArray();
+            _bound = (Hashtable)_scope.Cell("PSBoundParameters").Peek()!;
+            if (!HasInput) return;
+            _fromPipeline = declared.Where(item => (item.Pipeline || item.ByName) && !_bound.ContainsKey(item.Name)).ToArray();
+            _defaults = _fromPipeline.Select(item => (_scope.Cell(item.Name).Peek(), _scope.Cell(item.Name).Assigned)).ToArray();
+        }
+
+        protected override void Begin()
+        {
+            _scope.Cell("input").Set(System.Array.Empty<object?>().GetEnumerator());
             function.Begin?.Invoke(_scope, Next);
         }
 
         public override void Write(object? value)
         {
             _received = true;
-            if (function.Process is null) { _input.Add(value); if (_fromPipeline.Length == 0) return; }
-            var whole = _fromPipeline.FirstOrDefault(static item => item.Pipeline);
-            var named = _fromPipeline.Where(item => item.ByName && value is not null && (item.Aliases.Append(item.Name)).Any(name => Members.Has(value, name))).ToArray();
-            if (named.Length > 0)
-                foreach (var item in named) Assign(_scope, function.Name, item, Members.Get(value, item.Aliases.Append(item.Name).First(name => Members.Has(value, name))));
-            else if (whole is not null) Assign(_scope, function.Name, whole, value);
-            else if (function.Options.Advanced && function.Process is not null)
-                throw new RuntimeException("The input object cannot be bound to any parameters for the command either because the command does not take pipeline input or the input and its properties do not match any of the parameters that take pipeline input.");
-            if (function.Process is null) return;
+            if (function.Options.Advanced)
+            {
+                // A value that does not fit is reported, and the next one gets its turn.
+                try { if (Bind(value) is { } problem) { _scope.Script.Fail(_scope, null, problem); return; } }
+                catch (RuntimeException error) { _scope.Script.Fail(_scope, null, error.Message, error); return; }
+            }
+            if (function.Process is null) { _input.Add(value); return; }
             _scope.Cell("_").Set(value);
+            _scope.Cell("input").Set(new[] { value }.GetEnumerator());
             function.Process(_scope, Next);
         }
 
-        internal override void End()
+        /// <summary>Gives one input to every parameter that takes it, whole or by property, and first in the type it already has. Returns why it does not fit.</summary>
+        private string? Bind(object? value)
+        {
+            // What the previous input set does not carry over to this one.
+            for (var index = 0; index < _fromPipeline.Length; index++)
+            {
+                if (!_taken.Remove(_fromPipeline[index].Name)) continue;
+                _scope.Cell(_fromPipeline[index].Name).Restore(_defaults[index].Value, _defaults[index].Assigned);
+            }
+            foreach (var item in _fromPipeline)
+            {
+                var name = item.ByName && value is not null ? item.Aliases.Prepend(item.Name).FirstOrDefault(name => Members.Has(value, name)) : null;
+                var part = name is null ? null : Members.Get(value, name);
+                var taken = item.Pipeline && item.Accepts(value, false) ? value : name is not null && item.Accepts(part, false) ? part
+                    : item.Pipeline && item.Accepts(value, true) ? value : name is not null ? part : PsNothing.Value;
+                if (taken is PsNothing) continue;
+                Assign(_scope, true, item, taken);
+                _taken.Add(item.Name);
+                // $PSBoundParameters keeps what earlier inputs set, as in PowerShell.
+                _bound[item.Name] = _scope.Cell(item.Name).Peek();
+            }
+            if (_taken.Count == 0)
+                return "The input object cannot be bound to any parameters for the command either because the command does not take pipeline input or the input and its properties do not match any of the parameters that take pipeline input.";
+            var missing = _fromPipeline.Where(item => item.Mandatory && !_taken.Contains(item.Name)).Select(static item => item.Name).ToArray();
+            return missing.Length == 0 ? null : "The input object cannot be bound because it did not contain the information required to bind all mandatory parameters:  " + string.Join(" ", missing);
+        }
+
+        protected override void End()
         {
             if (!HasInput && !_received) function.Process?.Invoke(_scope, Next);
             _scope.Cell("input").Set(_input.ToArray().GetEnumerator());

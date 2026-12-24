@@ -13,7 +13,7 @@ internal sealed partial class CommandStage
         {
             case "Write-Output":
                 if (!Has("InputObject") && !HasInput) return;
-                if (_fromPipeline || On("NoEnumerate")) Next.Write(value); else Next.WriteAll(value);
+                if (On("NoEnumerate")) Next.Write(value); else Next.WriteAll(value);
                 return;
             case "Write-Host": Host(value); return;
             case "Write-Warning": Stream("WarningPreference", "Continue", "WARNING: ", value); return;
@@ -165,6 +165,8 @@ internal sealed partial class CommandStage
             var path = Ps.Str(item);
             if (path.Length == 0) { Fail("Cannot bind argument to parameter 'Path' because it is an empty string."); continue; }
             if (path.StartsWith("env:", StringComparison.OrdinalIgnoreCase)) { Next.Write(Ps.Box(Environment.GetEnvironmentVariable(path[4..].TrimStart('\\', '/')) is not null)); continue; }
+            // A drive that no PowerShell has is just a path that is not there.
+            if (path.IndexOf(':') is > 1 and var drive && !path.Contains("::", StringComparison.Ordinal) && !Array.Exists(new[] { "HKLM", "HKCU", "Cert", "WSMan", "Variable", "Function", "Alias", "Temp" }, known => known.Equals(path[..drive], StringComparison.OrdinalIgnoreCase))) { Next.Write(Ps.False); continue; }
             var kind = Has("PathType") ? Ps.Str(this["PathType"]) : "Any";
             var found = Has("LiteralPath") || !IsPattern(path) ? new[] { Full(path) } : Find(path, false, false).Select(static match => match.FullName);
             Next.Write(Ps.Box(found.Any(match => kind.Equals("Leaf", StringComparison.OrdinalIgnoreCase) ? File.Exists(match) : kind.Equals("Container", StringComparison.OrdinalIgnoreCase) ? Directory.Exists(match) : Path.Exists(match))));

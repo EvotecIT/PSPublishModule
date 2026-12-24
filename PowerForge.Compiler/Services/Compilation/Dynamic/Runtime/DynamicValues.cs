@@ -102,6 +102,7 @@ internal static partial class Ps
         IFormattable number => Text(number, CultureInfo.InvariantCulture),
         IDictionary => value.GetType().ToString(),
         IEnumerable items and not IConvertible => string.Join(" ", items.Cast<object?>().Select(Element)),
+        IEnumerator => string.Join(" ", Items(value).Select(Element)),
         _ => value.ToString() ?? string.Empty
     };
 
@@ -160,6 +161,7 @@ internal static partial class Ps
         {
             return ConvertCore(value, target);
         }
+        catch (InvalidCastException error) when (error.Message.StartsWith("Cannot convert", StringComparison.Ordinal)) { throw new RuntimeException(error.Message, error); }
         catch (Exception error) when (error is FormatException or OverflowException or InvalidCastException or ArgumentException)
         {
             throw new RuntimeException($"Cannot convert value \"{Str(value)}\" to type \"{TypeName(target)}\". Error: \"{error.Message}\"", error);
@@ -174,12 +176,12 @@ internal static partial class Ps
         if (target == typeof(Array)) return value is null ? null! : ToArray(value, typeof(object));
         if (value is null) return target.IsValueType && IsNumeric(target) ? ToNumber(0, target) : target == typeof(char) ? '\0'
             : target.IsValueType ? throw new InvalidCastException($"Cannot convert null to type \"{TypeName(target)}\".") : null!;
-        if (value is IList { Count: 1 } single && !typeof(IEnumerable).IsAssignableFrom(target)) return Convert(single[0], target);
+        if (target.IsEnum && value is IList { Count: 1 } single) return Convert(single[0], target);
         if (target.IsEnum) return value is string name ? Enum.Parse(target, name, ignoreCase: true) : Enum.ToObject(target, ToNumber(value, Enum.GetUnderlyingType(target)));
         if (IsNumeric(target)) return ToNumber(value, target);
-        if (target == typeof(char)) return value is string { Length: 1 } text ? text[0] : (char)(ushort)ToNumber(value, typeof(ushort));
+        if (target == typeof(char) && value is not System.Array) return value is string { Length: 1 } text ? text[0] : (char)(ushort)ToNumber(value, typeof(ushort));
         var written = value as string ?? (value is IFormattable or char ? Str(value) : null);
-        if (target == typeof(DateTime) && value is long ticks) return new DateTime(ticks);
+        if (target == typeof(DateTime) && value is int or long) return new DateTime(System.Convert.ToInt64(value, CultureInfo.InvariantCulture));
         if (target == typeof(TimeSpan) && value is int or long) return new TimeSpan(System.Convert.ToInt64(value, CultureInfo.InvariantCulture));
         if (written is not null)
         {
@@ -205,9 +207,13 @@ internal static partial class Ps
             foreach (var item in Items(value)) list.Add(Convert(item, element));
             return list;
         }
-        if (value is not IDictionary) return Members.New(target, value);
-        throw new InvalidCastException($"Cannot convert the \"{Str(value)}\" value of type \"{TypeName(value.GetType())}\" to type \"{TypeName(target)}\".");
+        if (value is not IDictionary && !typeof(IDictionary).IsAssignableFrom(target) && !(value is IConvertible && typeof(IList).IsAssignableFrom(target)) && (value is not System.Array || System.Array.Exists(target.GetConstructors(), item => item.GetParameters() is { Length: 1 } only && only[0].ParameterType.IsInstanceOfType(value)))) return Members.New(target, value);
+        throw Unlike(value, target);
     }
+
+    /// <summary>A list is named by its type, not by what is in it.</summary>
+    private static InvalidCastException Unlike(object value, Type target)
+        => new($"Cannot convert the \"{(value is IEnumerable and not string ? TypeName(value.GetType()) : Str(value))}\" value of type \"{TypeName(value.GetType())}\" to type \"{TypeName(target)}\".");
 
     internal static bool IsNumeric(Type type) => type == typeof(int) || type == typeof(long) || type == typeof(double) || type == typeof(decimal) ||
         type == typeof(float) || type == typeof(byte) || type == typeof(short) || type == typeof(sbyte) || type == typeof(ushort) || type == typeof(uint) || type == typeof(ulong);
@@ -219,15 +225,14 @@ internal static partial class Ps
         {
             text = text.Trim();
             if (text.Length == 0) value = 0;
-            else if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) value = long.Parse(text.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-            else if (target == typeof(double)) return double.Parse(text, CultureInfo.InvariantCulture);
-            else if (target == typeof(float)) return float.Parse(text, CultureInfo.InvariantCulture);
-            else if (target == typeof(decimal)) return decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+            else if (target == typeof(double) && double.TryParse(text, CultureInfo.InvariantCulture, out var real)) return real;
+            else if (target == typeof(float) && float.TryParse(text, CultureInfo.InvariantCulture, out var small)) return small;
+            else if (target == typeof(decimal) && decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact)) return exact;
             else if (long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var whole)) value = whole;
-            else if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var real)) value = real;
+            else if (Scan(text, target == typeof(ulong) || target == typeof(uint)) is { } number) value = number is System.Numerics.BigInteger big ? (decimal)big : number;
             else throw new FormatException($"The input string '{text}' was not in a correct format.");
         }
-        else if (value is not IConvertible) throw new InvalidCastException($"Cannot convert the \"{Str(value)}\" value of type \"{TypeName(value!.GetType())}\" to type \"{TypeName(target)}\".");
+        else if (value is not IConvertible) throw Unlike(value!, target);
         return value is int same && target == typeof(int) ? Box(same) : System.Convert.ChangeType(value, target, CultureInfo.InvariantCulture)!;
     }
 
