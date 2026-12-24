@@ -1,0 +1,39 @@
+name: Runner Housekeeping Queue Limit
+
+# timeout-minutes starts only when a runner picks a job up. Without this, one
+# missing runner keeps a housekeeping run open for a day and delays the next one.
+on:
+  schedule:
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  stop-stalled-runs:
+    if: ${{ github.repository == 'EvotecIT/PSPublishModule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Stop housekeeping runs that only wait for a runner
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MAX_WAIT_HOURS: "5"
+        run: |
+          set -euo pipefail
+          cutoff="$(date -u -d "-${MAX_WAIT_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ)"
+          runs="$(gh run list --workflow runner-housekeeping.yml --limit 20 --json databaseId,status,createdAt \
+            | jq -r --arg cutoff "$cutoff" '.[] | select(.status != "completed" and .createdAt < $cutoff) | .databaseId')"
+          for run in $runs; do
+            jobs="$(gh run view "$run" --json jobs)"
+            if [[ "$(jq '[.jobs[] | select(.status == "in_progress")] | length' <<<"$jobs")" != "0" ]]; then
+              echo "Run $run still has a job in progress."
+              continue
+            fi
+            jq -r '.jobs[] | select(.status != "completed") | "::warning::No runner picked up \(.name)."' <<<"$jobs"
+            gh run cancel "$run"
+          done

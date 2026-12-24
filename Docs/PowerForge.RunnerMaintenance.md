@@ -75,13 +75,13 @@ Preserved custom hooks retain their foreground duration, output, exit status and
 
 | Storage | Treatment |
 | --- | --- |
-| Private job temp | Reconcile at job boundaries and idle timer passes. Preserve package, key and database payloads requiring a specific producer contract. Keep live runtime IPC and retire recognized abandoned runtime pipes. |
+| Private job temp | Reconcile at job boundaries and idle timer passes. Preserve package, key and database payloads requiring a specific producer contract. Keep live runtime IPC and retire recognized abandoned runtime pipes. Set `jobTempRetentionHours` to remove those payloads as well once a job has finished: `0` removes them when the job ends, and a larger value keeps them that long for diagnosis. Entries containing links or nested Git repositories stay. |
 | Runner `_temp` | Retire closed entries older than one day after the worker exits. Current hook file-command storage stays available through runner finalization. |
 | CI project output | Remove untracked `bin`, `obj`, `TestResults` and artifact staging beneath recorded CI workspaces with a matching source revision. Preserve protected workspace families and sensitive payloads. |
 | Completed checkout | After three days, retire recorded, unchanged, detached, clean CI checkouts. Preserve modified files, branches, nested repositories and redirected paths. |
 | Runner diagnostics | Remove closed logs older than seven days. |
 | Legacy generated fixtures | Match explicit producer prefixes, GUID identities, allowed files/directories and minimum age from the local policy. |
-| NuGet HTTP downloads | Retire legacy `.dat` files older than thirty minutes. New downloads use job-temp storage. |
+| NuGet HTTP downloads | Retire legacy `.dat` files older than thirty minutes. New downloads use the `nuget-http` folder in job temp, which grows until `jobDownloadRetentionMinutes` sets how long they stay. A later restore downloads removed entries again. |
 | Expanded NuGet packages | Combine completion metadata with observed CI project and installed-tool references. Retire complete, known-public versions after thirty days of disuse. Disk pressure below twenty GiB retains a thirty-GiB recovery target until eligible cleanup finishes. Private, incomplete and unknown-source packages are retained. |
 | CodeQL cache | Keep the two newest stable versions. Older completed versions become eligible after thirty days. |
 | Docker builder cache | Optional `dockerBuilderCacheGiB` enables Docker's own unused-builder-cache pruning after seven days, with the configured retained budget. |

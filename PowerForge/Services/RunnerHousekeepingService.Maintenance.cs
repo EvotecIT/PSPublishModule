@@ -189,7 +189,7 @@ public sealed partial class RunnerHousekeepingService
     {
         if (!Path.IsPathRooted(spec.StateRootPath) || spec.Runners.Length == 0 || spec.MinimumFreeGiB < 0 ||
             spec.TargetFreeGiB < spec.MinimumFreeGiB || spec.MaximumRunSeconds < 1 || spec.AdmissionTimeoutSeconds < 1 ||
-            spec.WorkspaceRetentionDays < 0 || spec.NuGetRetentionDays < 0 || spec.DeepIntervalHours < 1 || spec.DockerBuilderCacheGiB < 1)
+            spec.WorkspaceRetentionDays < 0 || spec.NuGetRetentionDays < 0 || spec.DeepIntervalHours < 1 || spec.JobTempRetentionHours < 0 || spec.JobDownloadRetentionMinutes < 0 || spec.DockerBuilderCacheGiB < 1)
             throw new ArgumentException("Invalid maintenance roots, thresholds or retention policy.");
         MaintenancePhysicalPath(spec.StateRootPath);
         var durableRoots = spec.Runners.SelectMany(r => new[] { r.RootPath, r.WorkRootPath }).Concat(new[]

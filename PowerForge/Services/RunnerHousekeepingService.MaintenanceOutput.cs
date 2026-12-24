@@ -211,6 +211,14 @@ public sealed partial class RunnerHousekeepingService
             finally { run.State.Jobs.Remove(job); run.State.Jobs.Add(job); }
         }
         MaintenanceLegacyTemp(run, runner.TempPath);
+        if (run.Spec.JobDownloadRetentionMinutes is { } minutes)
+            MaintenanceHttpCache(run, MaintenanceJobHttpCache(runner), runner.TempPath, minutes);
+        if (run.Spec.JobTempRetentionHours is { } hours)
+        {
+            // Only this runner's jobs write here and none is running, so databases and packages are their leftovers too.
+            MaintenanceRetainOnIo(run, runner.TempPath, () => MaintenanceClearChildren(run, runner.TempPath, runner.TempPath,
+                DateTime.UtcNow.AddHours(-hours), sensitive: false, excluded: MaintenanceJobHttpCache(runner)));
+        }
         MaintenanceRetainOnIo(run, runner.TempPath, () => MaintenanceClearChildren(run, runner.TempPath, runner.TempPath, DateTime.MaxValue));
         if (!run.ActiveRunnerRoots.Contains(runner.RootPath))
         {
@@ -235,6 +243,8 @@ public sealed partial class RunnerHousekeepingService
         if (run.Deep && !run.ActiveRunnerRoots.Contains(runner.RootPath))
             MaintenanceRetainOnIo(run, runner.WorkRootPath, () => MaintenanceCodeQl(run, runner));
     }
+
+    private static string MaintenanceJobHttpCache(RunnerMaintenanceRegistration runner) => Path.Combine(runner.TempPath, "nuget-http");
 
     private static void MaintenanceRetainOnIo(MaintenanceRun run, string path, Action cleanup)
     {
@@ -293,11 +303,13 @@ public sealed partial class RunnerHousekeepingService
             if (Directory.GetLastWriteTimeUtc(version.Path) >= DateTime.UtcNow.AddDays(-30) ||
                 entries.Any(path => File.GetLastWriteTimeUtc(path) >= DateTime.UtcNow.AddDays(-30)) ||
                 !entries.Any(path => path.EndsWith(".complete", StringComparison.Ordinal) && File.Exists(path))) continue;
-            MaintenanceIsolate(run, version.Path, runner.WorkRootPath, directory: true);
+            // Every bundle ships a Java runtime whose .dat files would otherwise look like private payloads.
+            MaintenanceIsolate(run, version.Path, runner.WorkRootPath, directory: true, sensitive: false);
         }
     }
 
-    private static void MaintenanceClearChildren(MaintenanceRun run, string path, string root, DateTime olderThan)
+    private static void MaintenanceClearChildren(MaintenanceRun run, string path, string root, DateTime olderThan,
+        bool sensitive = true, string? excluded = null)
     {
         if (!Directory.Exists(path)) return;
         MaintenancePhysicalPath(path);
@@ -306,11 +318,11 @@ public sealed partial class RunnerHousekeepingService
             if (run.Expired) break;
             MaintenanceRetainOnIo(run, child, () =>
             {
-                if (Path.GetFileName(child) == MaintenanceQuarantine || File.GetLastWriteTimeUtc(child) >= olderThan) return;
+                if (Path.GetFileName(child) == MaintenanceQuarantine || excluded is not null && PathsEqual(child, excluded) || File.GetLastWriteTimeUtc(child) >= olderThan) return;
                 var directory = Directory.Exists(child);
                 var owner = directory ? null : MaintenanceRuntimeIpcOwner(child);
                 if (owner.HasValue && MaintenanceProcessAlive(owner.Value)) return;
-                MaintenanceIsolate(run, child, root, directory, runtimeIpc: owner.HasValue, olderThan: olderThan == DateTime.MaxValue ? null : olderThan);
+                MaintenanceIsolate(run, child, root, directory, sensitive, runtimeIpc: owner.HasValue, olderThan: olderThan == DateTime.MaxValue ? null : olderThan);
             });
         }
     }
