@@ -213,13 +213,13 @@ public sealed partial class RunnerHousekeepingService
         MaintenanceLegacyTemp(run, runner.TempPath);
         if (run.Spec.JobDownloadRetentionMinutes is { } minutes)
             MaintenanceHttpCache(run, MaintenanceJobHttpCache(runner), runner.TempPath, minutes);
-        if (run.Spec.JobTempRetentionHours is { } hours)
-        {
-            // Only this runner's jobs write here and none is running, so databases and packages are their leftovers too.
-            MaintenanceRetainOnIo(run, runner.TempPath, () => MaintenanceClearChildren(run, runner.TempPath, runner.TempPath,
-                DateTime.UtcNow.AddHours(-hours), sensitive: false, excluded: MaintenanceJobHttpCache(runner)));
-        }
-        MaintenanceRetainOnIo(run, runner.TempPath, () => MaintenanceClearChildren(run, runner.TempPath, runner.TempPath, DateTime.MaxValue));
+        // Only this runner's jobs write here and none is running, so with a retention period set, databases and packages
+        // are leftovers too. A build started outside a job may still use them, so they wait until it ends.
+        var retention = run.Spec.JobTempRetentionHours;
+        MaintenanceRetainOnIo(run, runner.TempPath, () => MaintenanceClearChildren(run, runner.TempPath, runner.TempPath,
+            retention.HasValue ? DateTime.UtcNow.AddHours(-retention.Value) : DateTime.MaxValue,
+            sensitive: !retention.HasValue || run.IndependentBuild,
+            excluded: retention.HasValue ? MaintenanceJobHttpCache(runner) : null));
         if (!run.ActiveRunnerRoots.Contains(runner.RootPath))
         {
             var temporary = Path.Combine(runner.WorkRootPath, "_temp");

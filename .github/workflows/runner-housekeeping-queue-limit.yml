@@ -26,8 +26,10 @@ jobs:
         run: |
           set -euo pipefail
           cutoff="$(date -u -d "-${MAX_WAIT_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ)"
-          runs="$(gh run list --workflow runner-housekeeping.yml --limit 20 --json databaseId,status,createdAt \
-            | jq -r --arg cutoff "$cutoff" '.[] | select(.status != "completed" and .createdAt < $cutoff) | .databaseId')"
+          runs="$(for status in requested waiting pending queued in_progress; do
+            gh api --paginate "repos/$GH_REPO/actions/workflows/runner-housekeeping.yml/runs?status=$status&per_page=100" \
+              --jq '.workflow_runs[] | "\(.created_at) \(.id)"'
+          done | awk -v cutoff="$cutoff" '$1 < cutoff { print $2 }' | sort -u)"
           for run in $runs; do
             jobs="$(gh run view "$run" --json jobs)"
             if [[ "$(jq '[.jobs[] | select(.status == "in_progress")] | length' <<<"$jobs")" != "0" ]]; then
@@ -35,5 +37,8 @@ jobs:
               continue
             fi
             jq -r '.jobs[] | select(.status != "completed") | "::warning::No runner picked up \(.name)."' <<<"$jobs"
-            gh run cancel "$run"
+            if ! gh run cancel "$run"; then
+              [[ "$(gh run view "$run" --json status --jq .status)" == "completed" ]] \
+                || echo "::warning::Run $run could not be cancelled."
+            fi
           done

@@ -75,7 +75,7 @@ Preserved custom hooks retain their foreground duration, output, exit status and
 
 | Storage | Treatment |
 | --- | --- |
-| Private job temp | Reconcile at job boundaries and idle timer passes. Preserve package, key and database payloads requiring a specific producer contract. Keep live runtime IPC and retire recognized abandoned runtime pipes. Set `jobTempRetentionHours` to remove those payloads as well once a job has finished: `0` removes them when the job ends, and a larger value keeps them that long for diagnosis. Entries containing links or nested Git repositories stay. |
+| Private job temp | Reconcile at job boundaries and idle timer passes. Preserve package, key and database payloads requiring a specific producer contract. Keep live runtime IPC and retire recognized abandoned runtime pipes. Set `jobTempRetentionHours` to treat every entry alike: `0` removes all of them when the job ends, and a larger value keeps all of them that long for diagnosis. Protected payloads still wait while a build outside a job is active. Entries containing links or nested Git repositories stay. |
 | Runner `_temp` | Retire closed entries older than one day after the worker exits. Current hook file-command storage stays available through runner finalization. |
 | CI project output | Remove untracked `bin`, `obj`, `TestResults` and artifact staging beneath recorded CI workspaces with a matching source revision. Preserve protected workspace families and sensitive payloads. |
 | Completed checkout | After three days, retire recorded, unchanged, detached, clean CI checkouts. Preserve modified files, branches, nested repositories and redirected paths. |

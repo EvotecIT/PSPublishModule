@@ -13,20 +13,48 @@ public sealed partial class RunnerMaintenanceTests
         var leftover = Path.Combine(fixture.Runner.TempPath, "test-run");
         var download = Path.Combine(fixture.Runner.TempPath, "nuget-http", "source", "list_example.dat");
         var database = Path.Combine(leftover, "history.sqlite");
-        foreach (var path in new[] { download, database })
+        var ordinary = Path.Combine(fixture.Runner.TempPath, "output", "log.txt");
+        foreach (var path in new[] { download, database, ordinary })
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, "content");
             File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(-1));
         }
         Directory.SetLastWriteTimeUtc(leftover, DateTime.UtcNow.AddHours(-1));
+        Directory.SetLastWriteTimeUtc(Path.GetDirectoryName(ordinary)!, DateTime.UtcNow.AddHours(-1));
+
+        var plan = fixture.Service.Maintain(fixture.Spec);
+        Assert.Equal(plan.PlannedPaths.Distinct().Count(), plan.PlannedPaths.Length);
+        Assert.Equal(hours == 0, plan.PlannedPaths.Contains(leftover));
 
         var result = fixture.Service.Maintain(fixture.Spec, dryRun: false);
 
         Assert.True(result.Success, string.Join("\n", result.Errors));
         Assert.Equal(hours != 0, File.Exists(database));
+        Assert.Equal(hours == 24, File.Exists(ordinary));
         Assert.True(File.Exists(download));
-        if (hours != 0) Assert.Contains(result.Retained, entry => entry.StartsWith(leftover, StringComparison.Ordinal) && entry.Contains("database payload", StringComparison.Ordinal));
+        if (hours is null) Assert.Contains(result.Retained, entry => entry.StartsWith(leftover, StringComparison.Ordinal) && entry.Contains("database payload", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Maintain_KeepsDatabasesInJobTempWhileAnotherBuildIsActive()
+    {
+        using var fixture = new Installation();
+        fixture.Spec.JobTempRetentionHours = 0;
+        var database = Path.Combine(fixture.Runner.TempPath, "test-run", "history.sqlite");
+        Directory.CreateDirectory(Path.GetDirectoryName(database)!);
+        File.WriteAllText(database, "content");
+        var build = new RunnerMaintenanceProcess { Id = int.MaxValue, Name = "msbuild", StartTicks = 1 };
+        var service = new RunnerHousekeepingService(new NullLogger(), (out bool incomplete) =>
+        {
+            incomplete = false;
+            return new Dictionary<int, RunnerMaintenanceProcess> { [build.Id] = build };
+        });
+
+        var result = service.Maintain(fixture.Spec, dryRun: false);
+
+        Assert.True(result.Success, string.Join("\n", result.Errors));
+        Assert.True(File.Exists(database));
     }
 
     [Fact]

@@ -71,7 +71,7 @@ public sealed class GitHubRunnerHousekeepingWorkflowTests
 
         Assert.Contains("runs-on: ubuntu-latest", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("actions: write", workflowYaml, StringComparison.Ordinal);
-        Assert.Contains("--workflow runner-housekeeping.yml", workflowYaml, StringComparison.Ordinal);
+        Assert.Contains("workflows/runner-housekeeping.yml/runs?status=$status", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("select(.status == \"in_progress\")", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("gh run cancel", workflowYaml, StringComparison.Ordinal);
     }

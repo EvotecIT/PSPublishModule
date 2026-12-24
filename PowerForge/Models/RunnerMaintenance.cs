@@ -39,7 +39,7 @@ public sealed class RunnerMaintenanceSpec
 
     /// <summary>
     /// Hours that output from finished jobs stays in a runner's private job temp, whatever its file type. Zero removes it when the
-    /// job ends. When omitted, entries that hold packages, keys or databases are kept.
+    /// job ends. When omitted, ordinary output is removed when the job ends and entries that hold packages, keys or databases are kept.
     /// </summary>
     public int? JobTempRetentionHours { get; set; }
 
