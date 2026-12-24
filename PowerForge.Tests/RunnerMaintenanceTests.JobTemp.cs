@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace PowerForge.Tests;
 
 public sealed partial class RunnerMaintenanceTests
@@ -78,6 +80,63 @@ public sealed partial class RunnerMaintenanceTests
 
         Assert.True(result.Success, string.Join("\n", result.Errors));
         Assert.True(File.Exists(database));
+    }
+
+    [Theory]
+    [InlineData("VBCSCompiler", "Roslyn/bincore/VBCSCompiler.exe", "\"-pipename:example\"", "job", true)]
+    [InlineData("dotnet", "Roslyn/bincore/VBCSCompiler.dll", "\"-pipename:example\"", "job", true)]
+    [InlineData("dotnet", "MSBuild.dll", "/nologo /nodemode:1 /nodeReuse:true", "job", true)]
+    [InlineData("VBCSCompiler", "Roslyn/bincore/VBCSCompiler.exe", "\"-pipename:example\"", "outside", false)]
+    [InlineData("dotnet", "Roslyn/bincore/VBCSCompiler.dll", "\"-pipename:example\"", "outside", false)]
+    [InlineData("dotnet", "MSBuild.dll", "/nologo /nodemode:1 /nodeReuse:true", "outside", false)]
+    [InlineData("VBCSCompiler", "Roslyn/bincore/VBCSCompiler.exe", "\"-pipename:example\"", "job beside an outside build", false)]
+    [InlineData("VBCSCompiler", "../../elsewhere/VBCSCompiler.exe", "\"-pipename:example\"", "job", false)]
+    [InlineData("dotnet", "MSBuild.dll", "/nologo /nodemode:1 /nodeReuse:false", "job", false)]
+    public void Maintain_OnlyIgnoresIdleSdkServersLeftByAJob(string name, string file, string arguments, string origin, bool cleared)
+    {
+        using var fixture = new Installation();
+        fixture.Spec.JobTempRetentionHours = 0;
+        var dotnet = Path.Combine(fixture.Root, "dotnet", OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+        var server = Path.GetFullPath(Path.Combine(fixture.Root, "dotnet", "sdk", "10.0.303", file));
+        foreach (var path in new[] { dotnet, server })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, string.Empty);
+        }
+        var native = name == "VBCSCompiler";
+        var process = new RunnerMaintenanceProcess
+        {
+            Id = int.MaxValue, Name = name, StartTicks = 1, Executable = native ? server : dotnet,
+            CommandLine = native ? $"\"{server}\" {arguments}" : $"\"{dotnet}\" \"{server}\" {arguments}"
+        };
+        var processes = new Dictionary<int, RunnerMaintenanceProcess> { [process.Id] = process };
+        if (origin == "job beside an outside build")
+            processes[int.MaxValue - 1] = new RunnerMaintenanceProcess { Id = int.MaxValue - 1, Name = "dotnet", StartTicks = 1, Executable = dotnet, CommandLine = "dotnet build App.sln" };
+        if (origin != "outside")
+        {
+            var state = new RunnerMaintenanceState();
+            var job = new RunnerMaintenanceJob { RunnerRoot = fixture.Runner.RootPath,
+                Workspace = Path.Combine(fixture.Runner.WorkRootPath, "Example"), WorkerId = int.MaxValue - 2, WorkerStartTicks = 1 };
+            job.Processes.Add(new RunnerMaintenanceProcessIdentity { Id = process.Id, StartTicks = process.StartTicks });
+            state.Jobs.Add(job);
+            Directory.CreateDirectory(fixture.Spec.StateRootPath);
+            File.WriteAllText(Path.Combine(fixture.Spec.StateRootPath, "state.json"),
+                JsonSerializer.Serialize(state, RunnerMaintenanceJsonContext.Default.RunnerMaintenanceState));
+        }
+        var database = Path.Combine(fixture.Runner.TempPath, "test-run", "history.sqlite");
+        Directory.CreateDirectory(Path.GetDirectoryName(database)!);
+        File.WriteAllText(database, "content");
+        var service = new RunnerHousekeepingService(new NullLogger(), (out bool incomplete) =>
+        {
+            incomplete = false;
+            return processes;
+        });
+
+        var result = service.Maintain(fixture.Spec, dryRun: false);
+
+        Assert.True(result.Success, string.Join("\n", result.Errors));
+        Assert.Equal(cleared, !File.Exists(database));
+        Assert.Equal(cleared, !result.Deferred);
     }
 
     [Fact]
