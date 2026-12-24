@@ -93,8 +93,26 @@ public sealed class GitHubRunnerHousekeepingWorkflowTests
         Assert.Equal(0, runner.GetProperty("WorkspacesRetentionDays").GetInt32());
         Assert.True(runner.GetProperty("PruneDotNetSdks").GetBoolean());
         Assert.Equal(1, runner.GetProperty("DotNetSdkVersionsToKeepPerMajorMinor").GetInt32());
-        Assert.True(runner.GetProperty("CleanWindowsComponentStore").GetBoolean());
         Assert.False(runner.TryGetProperty("DotNetRootPath", out _));
+    }
+
+    [Fact]
+    public void WindowsCallerConfig_ShouldKeepSdksAndComponentStore()
+    {
+        var repoRoot = FindRepoRoot();
+        var workflowYaml = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "runner-housekeeping.yml"));
+        var windowsJob = workflowYaml.Substring(workflowYaml.IndexOf("cleanup-windows-runner:", StringComparison.Ordinal));
+        Assert.Contains("config_path: ./.powerforge/runner-housekeeping-windows.json", windowsJob, StringComparison.Ordinal);
+
+        using var document = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(repoRoot, ".powerforge", "runner-housekeeping-windows.json")));
+        var runner = document.RootElement.GetProperty("Runner");
+
+        Assert.True(runner.GetProperty("Enabled").GetBoolean());
+        Assert.Equal(20, runner.GetProperty("MinFreeGb").GetInt32());
+        Assert.True(runner.GetProperty("CleanWorkspaces").GetBoolean());
+        Assert.False(runner.GetProperty("PruneDotNetSdks").GetBoolean());
+        Assert.False(runner.GetProperty("CleanWindowsComponentStore").GetBoolean());
     }
 
     private static string FindRepoRoot()

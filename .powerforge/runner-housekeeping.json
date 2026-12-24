@@ -20,7 +20,6 @@
     "IncludeDockerVolumes": false,
     "ToolCacheRetentionDays": 30,
     "PruneDotNetSdks": true,
-    "DotNetSdkVersionsToKeepPerMajorMinor": 1,
-    "CleanWindowsComponentStore": true
+    "DotNetSdkVersionsToKeepPerMajorMinor": 1
   }
 }
