@@ -183,7 +183,8 @@ public sealed class DocumentationCommandIdentityCompatibilityTests
                         new DocumentationSyntaxHelp { Name = literal, Text = "Get-Test -Value <string>" },
                         new DocumentationSyntaxHelp { Name = " A ", Text = "Get-Test -Value <string>" },
                         new DocumentationSyntaxHelp { Name = "A", Text = "Get-Test -Value <string>" },
-                        new DocumentationSyntaxHelp { Name = "' A '", Text = "Get-Test -Value <string>" }
+                        new DocumentationSyntaxHelp { Name = "' A '", Text = "Get-Test -Value <string>" },
+                        new DocumentationSyntaxHelp { Name = "(All)", Text = "Get-Test -Value <string>" }
                     ],
                     Parameters =
                     [
@@ -191,14 +192,15 @@ public sealed class DocumentationCommandIdentityCompatibilityTests
                         {
                             Name = "Value",
                             Type = "String",
-                            ParameterSets = [invalid, literal, " A ", "A", "' A '"],
+                            ParameterSets = [invalid, literal, " A ", "A", "' A '", "(All)"],
                             ParameterSetRequired = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
                             {
                                 [invalid] = true,
                                 [literal] = false,
                                 [" A "] = true,
                                 ["A"] = false,
-                                ["' A '"] = false
+                                ["' A '"] = false,
+                                ["(All)"] = false
                             },
                             ParameterSetPositions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                             {
@@ -206,7 +208,17 @@ public sealed class DocumentationCommandIdentityCompatibilityTests
                                 [literal] = "Named",
                                 [" A "] = "1",
                                 ["A"] = "2",
-                                ["' A '"] = "3"
+                                ["' A '"] = "3",
+                                ["(All)"] = "4"
+                            },
+                            ParameterSetPipelineInput = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                            {
+                                [invalid] = "True (ByValue)",
+                                [literal] = "False",
+                                [" A "] = "False",
+                                ["A"] = "False",
+                                ["' A '"] = "False",
+                                ["(All)"] = "True (ByPropertyName)"
                             }
                         }
                     ]
@@ -218,12 +230,12 @@ public sealed class DocumentationCommandIdentityCompatibilityTests
         var command = payload.Commands[0];
         Assert.Equal("S%uD800 [encoded 1]", command.DefaultParameterSet);
         Assert.Equal(
-            ["S%uD800 [encoded 1]", "S%uD800", " A ", "A", "' A '"],
+            ["S%uD800 [encoded 1]", "S%uD800", " A ", "A", "' A '", "(All)"],
             command.Syntax.Select(item => item.Name).ToArray());
         Assert.Equal(
-            ["S%uD800 [encoded 1]", "S%uD800", " A ", "A", "' A '"],
+            ["S%uD800 [encoded 1]", "S%uD800", " A ", "A", "' A '", "(All)"],
             command.Parameters[0].ParameterSets);
-        Assert.Equal(5, command.Parameters[0].ParameterSetRequired.Count);
+        Assert.Equal(6, command.Parameters[0].ParameterSetRequired.Count);
 
         var root = Path.Combine(Path.GetTempPath(), "pf-doc-parameter-set-identity-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -231,7 +243,7 @@ public sealed class DocumentationCommandIdentityCompatibilityTests
         {
             new MarkdownHelpWriter().WriteCommandHelpFiles(payload, payload.ModuleName, root);
             Assert.Contains(
-                "Parameter Sets: S%uD800 [encoded 1], S%uD800, ' A ' [encoded 1], A, ' A '",
+                "Parameter Sets: S%uD800 [encoded 1], S%uD800, ' A ' [encoded 1], A, ' A ', (All)",
                 File.ReadAllText(Path.Combine(root, "Get-Test.md")),
                 StringComparison.Ordinal);
             var mamlPath = new MamlHelpWriter().WriteExternalHelpFile(payload, payload.ModuleName, root);
@@ -243,13 +255,14 @@ public sealed class DocumentationCommandIdentityCompatibilityTests
                 .Select(attribute => attribute!.Value)
                 .ToArray();
             Assert.Equal(
-                ["S%uD800 [encoded 1]", "S%uD800", " A ", "A", "' A '"],
+                ["S%uD800 [encoded 1]", "S%uD800", " A ", "A", "' A '", "(All)"],
                 setNames);
-            var positions = XDocument.Load(mamlPath).Descendants()
+            string[] SetValues(string attribute) => XDocument.Load(mamlPath).Descendants()
                 .Where(element => element.Name.LocalName == "syntaxItem")
-                .Select(set => set.Elements().Single(element => element.Name.LocalName == "parameter").Attribute("position")?.Value ?? string.Empty)
+                .Select(set => set.Elements().Single(element => element.Name.LocalName == "parameter").Attribute(attribute)?.Value ?? string.Empty)
                 .ToArray();
-            Assert.Equal(["0", "named", "1", "2", "3"], positions);
+            Assert.Equal(["0", "named", "1", "2", "3", "4"], SetValues("position"));
+            Assert.Equal(["True (ByValue)", "False", "False", "False", "False", "True (ByPropertyName)"], SetValues("pipelineInput"));
         }
         finally
         {

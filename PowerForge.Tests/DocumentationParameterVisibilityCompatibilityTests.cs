@@ -5,7 +5,7 @@ namespace PowerForge.Tests;
 public sealed class DocumentationParameterVisibilityCompatibilityTests
 {
     [Fact]
-    public void CompiledHelp_PreservesPositionsAndMembershipForEachSyntaxSet()
+    public void CompiledHelp_PreservesBindingAndMembershipForEachSyntaxSet()
     {
         var root = Path.Combine(Path.GetTempPath(), "pf-compiled-positions-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -21,7 +21,7 @@ Creates a position fixture.
     param(
         [Parameter(Mandatory = $true, Position = 0, ParameterSetName = 'Section')]
         [string] $Key,
-        [Parameter(ParameterSetName = 'Section')]
+        [Parameter(ParameterSetName = 'Section', ValueFromPipelineByPropertyName = $true)]
         [Parameter(Mandatory = $true, Position = 0, ParameterSetName = 'Accordion')]
         [string] $Content,
         [Parameter(Mandatory = $true, ParameterSetName = 'Accordion')]
@@ -35,7 +35,7 @@ Creates a position fixture.
             var sourcePath = Path.Combine(root, "fixture.ps1");
             File.WriteAllText(sourcePath, source);
             var result = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(
-                new[] { sourcePath }, "PositionFixture", "Commands", "net10.0");
+                new[] { sourcePath }, "PositionFixture", "Commands", "net10.0", PowerShellCompilationCapabilities.HybridModule);
             Assert.Empty(result.Diagnostics);
             var path = PowerShellCompiledHelpWriter.WriteExternalHelp("PositionFixture", root, result.Methods);
             var syntax = System.Xml.Linq.XDocument.Load(path!).Descendants()
@@ -52,6 +52,8 @@ Creates a position fixture.
                 .Single(element => element.Elements().Any(child => child.Name.LocalName == "name" && child.Value == "Content"));
             Assert.Equal("named", (string?)Content(section).Attribute("position"));
             Assert.Equal("0", (string?)Content(accordion).Attribute("position"));
+            Assert.Equal("True (ByPropertyName)", (string?)Content(section).Attribute("pipelineInput"));
+            Assert.Equal("False", (string?)Content(accordion).Attribute("pipelineInput"));
         }
         finally
         {
@@ -60,7 +62,7 @@ Creates a position fixture.
     }
 
     [Fact]
-    public void Collector_PreservesParameterPositionsForEachSyntaxSetAcrossHosts()
+    public void Collector_PreservesParameterBindingForEachSyntaxSetAcrossHosts()
     {
         var root = Path.Combine(Path.GetTempPath(), "pf-parameter-positions-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -83,11 +85,20 @@ function New-PositionFixture {
     param(
         [Parameter(Mandatory = $true, Position = 0, ParameterSetName = 'Section')]
         [string] $Key,
-        [Parameter(ParameterSetName = 'Section')]
+        [Parameter(ParameterSetName = 'Section', ValueFromPipelineByPropertyName = $true)]
         [Parameter(Mandatory = $true, Position = 0, ParameterSetName = 'Accordion')]
         [object] $Content,
         [Parameter(Mandatory = $true, ParameterSetName = 'Accordion')]
-        [switch] $Accordion
+        [switch] $Accordion,
+        [Parameter(ValueFromPipeline = $true)]
+        [string] $Shared,
+        [Parameter(ValueFromPipeline = $true)]
+        [Parameter(ParameterSetName = 'Section', ValueFromPipelineByPropertyName = $true)]
+        [Parameter(ParameterSetName = 'Accordion', Position = 1)]
+        [string] $Combined,
+        [Parameter(ValueFromPipeline = $true)]
+        [Parameter(ParameterSetName = 'Section', Mandatory = $true)]
+        [string] $Argument
     )
 }
 Export-ModuleMember -Function New-PositionFixture
@@ -110,6 +121,26 @@ Export-ModuleMember -Function New-PositionFixture
                 Assert.Equal("0", (string?)Parameter(accordion, "Content").Attribute("position"));
                 Assert.Equal("false", (string?)Parameter(section, "Content").Attribute("required"));
                 Assert.Equal("true", (string?)Parameter(accordion, "Content").Attribute("required"));
+                Assert.Equal("True (ByPropertyName)", (string?)Parameter(section, "Content").Attribute("pipelineInput"));
+                Assert.Equal("False", (string?)Parameter(accordion, "Content").Attribute("pipelineInput"));
+                Assert.Equal("True (ByValue)", (string?)Parameter(section, "Shared").Attribute("pipelineInput"));
+                Assert.Equal("True (ByValue)", (string?)Parameter(accordion, "Shared").Attribute("pipelineInput"));
+
+                // PowerShell also applies the all-sets binding in a named set, except where that set makes the
+                // parameter mandatory without its own pipeline binding and reports it missing instead.
+                Assert.Equal("True (ByValue, ByPropertyName)", (string?)Parameter(section, "Combined").Attribute("pipelineInput"));
+                Assert.Equal("True (ByValue)", (string?)Parameter(accordion, "Combined").Attribute("pipelineInput"));
+                Assert.Equal("False", (string?)Parameter(section, "Argument").Attribute("pipelineInput"));
+                Assert.Equal("True (ByValue)", (string?)Parameter(accordion, "Argument").Attribute("pipelineInput"));
+
+                // The shared section and Markdown describe the parameter once, so they report what any set accepts.
+                var shared = Assert.Single(document.Descendants(), element => element.Name.LocalName == "parameters");
+                Assert.Equal("True (ByPropertyName)", (string?)Parameter(shared, "Content").Attribute("pipelineInput"));
+                Assert.Equal("false", (string?)Parameter(shared, "Content").Attribute("required"));
+                var markdown = MarkdownHelpWriter.RenderCommandMarkdown("PositionFixture", Assert.Single(payload.Commands));
+                var content = markdown.Substring(markdown.IndexOf("### -Content", StringComparison.Ordinal));
+                content = content.Substring(0, content.IndexOf("\n### ", StringComparison.Ordinal));
+                Assert.Contains("Accept pipeline input: True (ByPropertyName)", content, StringComparison.Ordinal);
             }
         }
         finally

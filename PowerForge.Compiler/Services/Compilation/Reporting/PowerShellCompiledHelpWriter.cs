@@ -47,7 +47,9 @@ internal static class PowerShellCompiledHelpWriter
                 Aliases = parameter.Aliases.ToList(),
                 DontShow = parameter.Bindings.All(static binding => binding.DontShow),
                 Position = GetPosition(parameter),
-                PipelineInput = GetPipelineInput(parameter),
+                PipelineInput = GetPipelineInput(
+                    parameter.Bindings.Any(static binding => binding.ValueFromPipeline),
+                    parameter.Bindings.Any(static binding => binding.ValueFromPipelineByPropertyName)),
                 AcceptWildcardCharacters = parameter.SupportsWildcards
             };
             foreach (var binding in parameter.Bindings)
@@ -56,6 +58,7 @@ internal static class PowerShellCompiledHelpWriter
                 if (!entry.ParameterSets.Contains(setName, StringComparer.OrdinalIgnoreCase)) entry.ParameterSets.Add(setName);
                 entry.ParameterSetRequired[setName] = binding.Mandatory;
                 entry.ParameterSetPositions[setName] = binding.Position?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "Named";
+                entry.ParameterSetPipelineInput[setName] = GetPipelineInput(binding.ValueFromPipeline, binding.ValueFromPipelineByPropertyName);
             }
             command.Parameters.Add(entry);
         }
@@ -107,10 +110,8 @@ internal static class PowerShellCompiledHelpWriter
         return positions.Length == 1 ? positions[0].ToString(System.Globalization.CultureInfo.InvariantCulture) : "Named";
     }
 
-    private static string GetPipelineInput(PowerShellCompilationParameter parameter)
+    private static string GetPipelineInput(bool byValue, bool byProperty)
     {
-        var byValue = parameter.Bindings.Any(static binding => binding.ValueFromPipeline);
-        var byProperty = parameter.Bindings.Any(static binding => binding.ValueFromPipelineByPropertyName);
         if (byValue && byProperty) return "True (ByValue, ByPropertyName)";
         if (byValue) return "True (ByValue)";
         if (byProperty) return "True (ByPropertyName)";
