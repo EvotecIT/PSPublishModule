@@ -332,6 +332,10 @@ internal sealed class DocumentationParameterHelp
     [DataMember(Name = "parameterSetPositions")]
     public Dictionary<string, string> ParameterSetPositions { get; set; } = new();
 
+    /// <summary>Pipeline input text by parameter set name for syntax rendering.</summary>
+    [DataMember(Name = "parameterSetPipelineInput")]
+    public Dictionary<string, string> ParameterSetPipelineInput { get; set; } = new();
+
     /// <summary>Position information (Named/0/1/...).</summary>
     [DataMember(Name = "position")]
     public string Position { get; set; } = string.Empty;
@@ -356,7 +360,7 @@ internal sealed class DocumentationParameterHelp
     [DataMember(Name = "metadataDefaultValue")]
     public DocumentationRuntimeValue? MetadataDefaultValue { get; set; }
 
-    /// <summary>Pipeline input text (True/False/ByValue/ByPropertyName).</summary>
+    /// <summary>Pipeline input accepted by at least one parameter set (True/False/ByValue/ByPropertyName).</summary>
     [DataMember(Name = "pipelineInput")]
     public string PipelineInput { get; set; } = string.Empty;
 

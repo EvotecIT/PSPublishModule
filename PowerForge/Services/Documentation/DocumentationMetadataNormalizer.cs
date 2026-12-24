@@ -220,6 +220,7 @@ internal static class DocumentationMetadataNormalizer
             rawNames.AddRange(parameter.ParameterSets ?? new List<string>());
             rawNames.AddRange((parameter.ParameterSetRequired ?? new Dictionary<string, bool>()).Keys);
             rawNames.AddRange((parameter.ParameterSetPositions ?? new Dictionary<string, string>()).Keys);
+            rawNames.AddRange((parameter.ParameterSetPipelineInput ?? new Dictionary<string, string>()).Keys);
         }
 
         var reserved = new HashSet<string>(
@@ -244,6 +245,10 @@ internal static class DocumentationMetadataNormalizer
             return map.TryGetValue(raw, out var display) ? display : raw;
         }
 
+        Dictionary<string, string> MapKeys(Dictionary<string, string>? valuesBySet)
+            => (valuesBySet ?? new Dictionary<string, string>())
+                .ToDictionary(entry => Map(entry.Key), entry => entry.Value, StringComparer.OrdinalIgnoreCase);
+
         if (command.DefaultParameterSet is not null)
             command.DefaultParameterSet = Map(command.DefaultParameterSet);
         foreach (var syntax in command.Syntax ?? new List<DocumentationSyntaxHelp>())
@@ -260,8 +265,8 @@ internal static class DocumentationMetadataNormalizer
                     (requiredBySet.TryGetValue(name, out var required) && required);
             }
             parameter.ParameterSetRequired = requiredBySet;
-            parameter.ParameterSetPositions = (parameter.ParameterSetPositions ?? new Dictionary<string, string>())
-                .ToDictionary(entry => Map(entry.Key), entry => entry.Value, StringComparer.OrdinalIgnoreCase);
+            parameter.ParameterSetPositions = MapKeys(parameter.ParameterSetPositions);
+            parameter.ParameterSetPipelineInput = MapKeys(parameter.ParameterSetPipelineInput);
         }
     }
 

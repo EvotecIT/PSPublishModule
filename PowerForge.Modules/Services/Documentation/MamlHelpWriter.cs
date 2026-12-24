@@ -360,7 +360,8 @@ internal sealed class MamlHelpWriter
             .ToArray();
 
         var aliasValue = aliases.Length == 0 ? "none" : string.Join(",", aliases);
-        var position = ParameterPositionInSet(p, setName);
+        var position = NormalizePosition(ParameterValueInSet(p.ParameterSetPositions, setName, p.Position));
+        var pipelineInput = ParameterValueInSet(p.ParameterSetPipelineInput, setName, p.PipelineInput);
 
         var typeName = string.IsNullOrWhiteSpace(p.Type) ? "Object" : p.Type.Trim();
         var isArray = typeName.EndsWith("[]", StringComparison.Ordinal);
@@ -370,7 +371,7 @@ internal sealed class MamlHelpWriter
         writer.WriteAttributeString("required", required ? "true" : "false");
         writer.WriteAttributeString("variableLength", isArray ? "true" : "false");
         writer.WriteAttributeString("globbing", p.AcceptWildcardCharacters ? "true" : "false");
-        writer.WriteAttributeString("pipelineInput", string.IsNullOrWhiteSpace(p.PipelineInput) ? "False" : p.PipelineInput.Trim());
+        writer.WriteAttributeString("pipelineInput", string.IsNullOrWhiteSpace(pipelineInput) ? "False" : pipelineInput!.Trim());
         writer.WriteAttributeString("position", position);
         writer.WriteAttributeString("aliases", aliasValue);
 
@@ -531,19 +532,22 @@ internal sealed class MamlHelpWriter
         return false;
     }
 
-    private static string ParameterPositionInSet(DocumentationParameterHelp parameter, string? setName)
+    private static string? ParameterValueInSet(
+        IReadOnlyDictionary<string, string>? valuesBySet,
+        string? setName,
+        string? aggregateValue)
     {
-        if (!string.IsNullOrEmpty(setName) && parameter.ParameterSetPositions is { Count: > 0 } positions)
+        if (!string.IsNullOrEmpty(setName) && valuesBySet is { Count: > 0 })
         {
-            foreach (var entry in positions)
+            foreach (var entry in valuesBySet)
                 if (string.Equals(entry.Key, setName, StringComparison.OrdinalIgnoreCase))
-                    return NormalizePosition(entry.Value);
-            foreach (var entry in positions)
+                    return entry.Value;
+            foreach (var entry in valuesBySet)
                 if (string.Equals(entry.Key, "__AllParameterSets", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(entry.Key, "(All)", StringComparison.OrdinalIgnoreCase))
-                    return NormalizePosition(entry.Value);
+                    return entry.Value;
         }
-        return NormalizePosition(parameter.Position);
+        return aggregateValue;
     }
 
     private static bool ParameterRequiredInSet(DocumentationParameterHelp p, string? setName, string? syntaxText)

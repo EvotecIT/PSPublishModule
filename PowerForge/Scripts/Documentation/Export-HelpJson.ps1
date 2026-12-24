@@ -493,6 +493,14 @@ try {
       $required = $false
       $parameterSetRequired = @{}
       $parameterSetPositions = @{}
+      $parameterSetPipelineInput = @{}
+      $formatPipelineInput = {
+        param([bool]$byValue, [bool]$byPropertyName)
+        if ($byValue -and $byPropertyName) { 'True (ByValue, ByPropertyName)' }
+        elseif ($byValue) { 'True (ByValue)' }
+        elseif ($byPropertyName) { 'True (ByPropertyName)' }
+        else { 'False' }
+      }
       $named = $true
       $pos = $null
       $pipeByValue = $false
@@ -519,6 +527,9 @@ try {
               if ($pPos -ne -2147483648) {
                 $named = $false
                 if ($null -eq $pos -or $pPos -lt $pos) { $pos = $pPos }
+              }
+              if ($setName) {
+                $parameterSetPipelineInput[$setName] = [string](& $formatPipelineInput $psm.ValueFromPipeline $psm.ValueFromPipelineByPropertyName)
               }
               if ($psm.ValueFromPipeline) { $pipeByValue = $true }
               if ($psm.ValueFromPipelineByPropertyName) { $pipeByProp = $true }
@@ -598,10 +609,7 @@ try {
       if (-not $sets -or $sets.Count -eq 0) { $sets = @('(All)') }
 
       $positionText = if ($named -or $null -eq $pos) { 'named' } else { [string]$pos }
-      $pipelineInput = 'False'
-      if ($pipeByValue -and $pipeByProp) { $pipelineInput = 'True (ByValue, ByPropertyName)' }
-      elseif ($pipeByValue) { $pipelineInput = 'True (ByValue)' }
-      elseif ($pipeByProp) { $pipelineInput = 'True (ByPropertyName)' }
+      $pipelineInput = [string](& $formatPipelineInput $pipeByValue $pipeByProp)
 
       $parameters += [ordered]@{
         name = $pn
@@ -623,6 +631,7 @@ try {
         required = [bool]$required
         parameterSetRequired = $parameterSetRequired
         parameterSetPositions = $parameterSetPositions
+        parameterSetPipelineInput = $parameterSetPipelineInput
         position = $positionText
         defaultValue = $defaultValue
         hasMetadataDefault = [bool]$hasMetadataDefault
