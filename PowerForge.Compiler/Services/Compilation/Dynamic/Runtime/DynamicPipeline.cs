@@ -1,0 +1,362 @@
+#nullable enable
+using System.Collections;
+using System.Globalization;
+
+namespace PowerForge.Generated.Dynamic;
+
+/// <summary>Where a statement writes its results.</summary>
+internal abstract class Out
+{
+    public abstract void Write(object? value);
+    internal void WriteAll(object? value)
+    {
+        if (value is null or string) { Write(value); return; }
+        foreach (var item in Ps.Items(value)) Write(item);
+    }
+}
+
+internal interface ISink { void Flush(); }
+
+/// <summary>Collects output for an assignment or an expression: nothing, one value, or an array.</summary>
+internal sealed class Collector : Out
+{
+    private object? _first;
+    private List<object?>? _items;
+    private int _count;
+
+    public override void Write(object? value)
+    {
+        if (_count++ == 0) _first = value;
+        else (_items ??= new List<object?> { _first }).Add(value);
+    }
+
+    internal object? Result() => _count switch { 0 => PsNothing.Value, 1 => _first, _ => _items!.ToArray() };
+    internal object?[] ToArray() => _count switch { 0 => System.Array.Empty<object?>(), 1 => new[] { _first }, _ => _items!.ToArray() };
+}
+
+/// <summary>One command in a running pipeline.</summary>
+internal abstract class Stage : Out
+{
+    internal Out Next { get; set; } = null!;
+    internal bool HasInput { get; set; }
+    internal virtual void Begin() { }
+    internal virtual void End() { }
+}
+
+internal static class Pipe
+{
+    internal static void Run(Out output, Action<Out>? source, params Stage[] stages)
+    {
+        for (var index = 0; index < stages.Length; index++)
+        {
+            stages[index].Next = index + 1 < stages.Length ? stages[index + 1] : output;
+            stages[index].HasInput = index > 0 || source is not null;
+        }
+        var from = 0;
+        foreach (var stage in stages) stage.Begin();
+        try { source?.Invoke(stages[0]); }
+        catch (PsStopPipeline stop) when (System.Array.IndexOf(stages, stop.Owner) is var owner && owner >= 0) { from = System.Array.IndexOf(stages, stop.Owner); }
+        for (var index = from; index < stages.Length; index++)
+        {
+            try { stages[index].End(); }
+            // The commands before the one that has enough input do not finish.
+            catch (PsStopPipeline stop) when (System.Array.IndexOf(stages, stop.Owner) >= index) { index = System.Array.IndexOf(stages, stop.Owner) - 1; }
+        }
+    }
+
+    internal static object? Capture(Action<Out> body)
+    {
+        var collector = new Collector();
+        body(collector);
+        return collector.Result();
+    }
+
+    internal static object?[] CaptureArray(Action<Out> body)
+    {
+        var collector = new Collector();
+        body(collector);
+        return collector.ToArray();
+    }
+}
+
+/// <summary>Where-Object with a condition compiled into the calling code.</summary>
+internal sealed class WhereStage(Cell item, Func<bool> test) : Stage
+{
+    public override void Write(object? value)
+    {
+        var (before, assigned) = (item.Assigned ? item.Raw() : null, item.Assigned);
+        item.Set(value);
+        bool keep;
+        try { keep = test(); }
+        finally { item.Restore(before, assigned); }
+        if (keep) Next.Write(value);
+    }
+}
+
+/// <summary>ForEach-Object with its blocks compiled into the calling code.</summary>
+internal sealed class ForEachStage(Cell item, Action<Out>? begin, Action<Out> process, Action<Out>? end) : Stage
+{
+    internal override void Begin() => begin?.Invoke(Next);
+
+    public override void Write(object? value)
+    {
+        var (before, assigned) = (item.Assigned ? item.Raw() : null, item.Assigned);
+        item.Set(value);
+        try { process(Next); }
+        finally { item.Restore(before, assigned); }
+    }
+
+    internal override void End()
+    {
+        if (!HasInput) process(Next);
+        end?.Invoke(Next);
+    }
+}
+
+/// <summary>A built-in command. It binds its arguments first, then receives pipeline input.</summary>
+internal sealed partial class CommandStage(string name, Scope scope, Arguments arguments) : Stage
+{
+    private static readonly Dictionary<string, Parameter[]> Parsed = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<object?> _items = new();
+    private Dictionary<string, object?> _bound = null!;
+    private string? _pipeline;
+    private bool _fromPipeline;
+    private int _seen;
+
+    private static Parameter[] Declared(string name)
+    {
+        if (Parsed.TryGetValue(name, out var ready)) return ready;
+        var result = new List<Parameter> { new("ErrorAction") { Aliases = new[] { "ea" } } };
+        foreach (var part in DynamicCommandTable.Commands[name].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var text = part.TrimEnd('!', '|', '+', '*');
+            var at = text.IndexOf('@');
+            var names = (at < 0 ? text : text[..at]).Split('/');
+            result.Add(new Parameter(names[0])
+            {
+                Aliases = names[1..],
+                Switch = part.Contains('!'), Pipeline = part.Contains('|'), Remaining = part.Contains('*'),
+                Position = at < 0 ? int.MaxValue : int.Parse(text[(at + 1)..], CultureInfo.InvariantCulture)
+            });
+        }
+        return Parsed[name] = result.ToArray();
+    }
+
+    private object? this[string parameter] => _bound.TryGetValue(parameter, out var value) ? value : null;
+    private bool Has(string parameter) => _bound.ContainsKey(parameter);
+    private bool On(string parameter) => Ps.Truth(this[parameter]);
+    private int Number(string parameter) => (int)Ps.Convert(this[parameter], typeof(int));
+    private void Fail(string message, Exception? inner = null) => scope.Script.Fail(scope, Has("ErrorAction") ? Ps.Str(this["ErrorAction"]) : null, message, inner);
+
+    internal override void Begin()
+    {
+        var declared = Declared(name);
+        _bound = arguments.Bind(name, declared, out _);
+        _pipeline = declared.FirstOrDefault(static item => item.Pipeline)?.Name;
+        _fromPipeline = _pipeline is not null && !Has(_pipeline);
+        if (name == "ForEach-Object" && this["Begin"] is PsScriptBlock begin) Next.WriteAll(begin.Here(scope, null));
+        if (name == "Select-Object" && Has("First") && Number("First") == 0) _seen = -1;
+    }
+
+    public override void Write(object? value)
+    {
+        if (!_fromPipeline) return;
+        switch (name)
+        {
+            case "Where-Object": if (Ps.Truth(Ps.N(((PsScriptBlock)this["FilterScript"]!).Here(scope, value)))) Next.Write(value); break;
+            case "ForEach-Object": Next.WriteAll(((PsScriptBlock)this["Process"]!).Here(scope, value)); break;
+            case "Select-Object" when !Has("Last") && !On("Unique"): Select(value); break;
+            case "Out-Null": break;
+            case "Sort-Object" or "Group-Object" or "Measure-Object" or "Select-Object" or "Out-String" or "ConvertFrom-Json" or "ConvertTo-Json" or "Set-Content" or "Add-Content" or "Out-File" or "Format-Table" or "Format-List": _items.Add(value); break;
+            default: Single(value); break;
+        }
+    }
+
+    private void Select(object? value)
+    {
+        if (_seen < 0) throw new PsStopPipeline(this);
+        var position = _seen++;
+        var skip = Has("Skip") ? Number("Skip") : 0;
+        if (position < skip) return;
+        Next.WriteAllOrOne(Project(value), Has("ExpandProperty"));
+        if (Has("First") && position - skip + 1 >= Number("First")) throw new PsStopPipeline(this);
+    }
+
+    internal override void End()
+    {
+        switch (name)
+        {
+            case "Sort-Object": Sort(); return;
+            case "Group-Object": Group(); return;
+            case "Measure-Object": Measure(); return;
+            case "ForEach-Object": if (this["End"] is PsScriptBlock end) Next.WriteAll(end.Here(scope, null)); return;
+            case "Out-String": Next.Write(ConsoleSink.Render(Inputs(), Has("Width") ? Number("Width") : 0)); return;
+            case "ConvertFrom-Json": FromJson(); return;
+            case "ConvertTo-Json": ToJson(); return;
+            case "Set-Content" or "Add-Content": WriteContent(name == "Add-Content"); return;
+            case "Out-File": OutFile(); return;
+            case "Format-Table" or "Format-List": Layout(name == "Format-Table"); return;
+            case "Where-Object" or "Out-Null": return;
+            case "Select-Object":
+                if (!Has("Last") && !On("Unique")) { if (Has("InputObject")) Next.Write(Project(this["InputObject"])); return; }
+                var chosen = _items.AsEnumerable();
+                if (Has("Skip")) chosen = Has("Last") ? chosen.SkipLast(Number("Skip")) : chosen.Skip(Number("Skip"));
+                if (Has("Last")) chosen = chosen.TakeLast(Number("Last"));
+                if (Has("First")) chosen = chosen.Take(Number("First"));
+                var results = chosen.Select(Project).ToList();
+                if (On("Unique")) results = Distinct(results, sensitive: true);
+                foreach (var item in results) Next.WriteAllOrOne(item, Has("ExpandProperty"));
+                return;
+        }
+        if (HasInput && _fromPipeline) return;
+        if (_pipeline is not null && Has(_pipeline)) Single(this[_pipeline]);
+        else Single(null);
+    }
+
+    private static List<object?> Distinct(IEnumerable<object?> items, bool sensitive)
+    {
+        var result = new List<object?>();
+        foreach (var item in items)
+            if (!result.Any(existing => existing is PSCustomObject a && item is PSCustomObject b
+                ? a.Names.SequenceEqual(b.Names, StringComparer.OrdinalIgnoreCase) && a.Names.All(key => Ps.Same(a[key], b[key], sensitive)) : Ps.Same(existing, item, sensitive))) result.Add(item);
+        return result;
+    }
+
+    /// <summary>Reads a property given by name, or computed by a script block or an expression table.</summary>
+    private static (string Name, object? Value, bool Descending) Property(object? item, object? wanted)
+    {
+        if (wanted is PsScriptBlock block) return (block.ToString().Trim(), block.WithItem(item), false);
+        if (wanted is IDictionary table)
+        {
+            object? Key(params string[] keys) => keys.Where(table.Contains).Select(key => table[key]).FirstOrDefault();
+            var expression = Key("Expression", "e");
+            var value = expression is PsScriptBlock code ? code.WithItem(item) : Read(item, Ps.Str(expression));
+            return (Ps.Str(Key("Name", "n", "Label", "l") ?? expression), value, Ps.Truth(Key("Descending")));
+        }
+        return (Ps.Str(wanted), Read(item, Ps.Str(wanted)), false);
+    }
+
+    private object? Project(object? item)
+    {
+        if (Has("ExpandProperty"))
+        {
+            var property = Ps.Str(this["ExpandProperty"]);
+            if (Members.Has(item, property)) return Members.Get(item, property);
+            Fail($"Property \"{property}\" cannot be found.");
+            return PsNothing.Value;
+        }
+        var excluded = Has("ExcludeProperty") ? Ps.Array(this["ExcludeProperty"]).Select(static text => Ps.Wildcard(Ps.Str(text))).ToArray() : null;
+        if (!Has("Property") && excluded is null) return item;
+        var result = new PSCustomObject();
+        foreach (var wanted in Has("Property") ? Ps.Array(this["Property"]) : new object?[] { "*" })
+        {
+            if (wanted is string text && text.IndexOfAny(new[] { '*', '?' }) >= 0)
+            {
+                var pattern = Ps.Wildcard(text);
+                if (item is null) continue;
+                foreach (var name in Members.Names(item)) if (pattern.IsMatch(name)) result[name] = Members.Get(item, name);
+                continue;
+            }
+            var (label, value, _) = Property(item, wanted);
+            if (item is not null && wanted is string) label = Label(item, label);
+            result[label] = value;
+        }
+        if (excluded is not null) foreach (var name in result.Names.ToArray()) if (excluded.Any(pattern => pattern.IsMatch(name))) result.Remove(name);
+        return result;
+    }
+
+    private static int Order(object? left, object? right)
+    {
+        if (left is string a && right is string b) return string.Compare(a, b, CultureInfo.CurrentCulture, CompareOptions.IgnoreCase);
+        if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;
+        try { return Ps.Compare(left, right); }
+        catch (RuntimeException) { return string.Compare(Ps.Str(left), Ps.Str(right), CultureInfo.CurrentCulture, CompareOptions.IgnoreCase); }
+    }
+
+    private void Sort()
+    {
+        var wanted = Has("Property") ? Ps.Array(this["Property"]) : null;
+        var descending = On("Descending");
+        var rows = _items.Where(static item => item is not null).Select(item => (Item: item, Keys: wanted is null ? new[] { (Value: item, Down: descending) }
+            : wanted.Select(property => { var (_, value, down) = Property(item, property); return (Value: value, Down: down || descending); }).ToArray())).ToList();
+        int Compare((object? Value, bool Down)[] left, (object? Value, bool Down)[] right)
+        {
+            for (var index = 0; index < left.Length; index++)
+                if (Order(left[index].Value, right[index].Value) is var order && order != 0) return left[index].Down ? -order : order;
+            return 0;
+        }
+        var sorted = rows.OrderBy(static row => row.Keys, Comparer<(object? Value, bool Down)[]>.Create(Compare)).ToList();
+        for (var index = 0; index < sorted.Count; index++)
+            if (!On("Unique") || index == 0 || Compare(sorted[index - 1].Keys, sorted[index].Keys) != 0) Next.Write(sorted[index].Item);
+    }
+
+    private void Group()
+    {
+        var wanted = Has("Property") ? Ps.Array(this["Property"]) : null;
+        var groups = new List<(object?[] Key, List<object?> Items)>();
+        foreach (var item in _items)
+        {
+            var key = wanted is null ? new[] { item } : wanted.Select(property => Property(item, property).Value).ToArray();
+            var found = groups.FirstOrDefault(group => group.Key.Zip(key).All(static pair => Ps.Same(pair.First, pair.Second)));
+            if (found.Items is null) groups.Add((key, new List<object?> { item })); else found.Items.Add(item);
+        }
+        groups = groups.OrderBy(static group => group.Key, Comparer<object?[]>.Create(static (a, b) => a.Zip(b).Select(static pair => Order(pair.First, pair.Second)).FirstOrDefault(static order => order != 0))).ToList();
+        if (On("AsHashTable"))
+        {
+            var table = new Hashtable(StringComparer.OrdinalIgnoreCase);
+            foreach (var (key, items) in groups) table[On("AsString") ? Ps.Str(key[0]) : key[0] ?? ""] = items.ToArray();
+            Next.Write(table);
+            return;
+        }
+        foreach (var (key, items) in groups)
+        {
+            var text = string.Join(", ", key.Select(Ps.Str));
+            Next.Write(On("NoElement") ? Ps.Object("Count", Ps.Box(items.Count), "Name", text) : Ps.Object("Count", Ps.Box(items.Count), "Name", text, "Group", items.ToArray()));
+        }
+    }
+
+    private void Measure()
+    {
+        var property = Has("Property") ? Ps.Str(this["Property"]) : null;
+        var values = _items.Where(item => property is null ? item is not null : Members.Has(item, property)).Select(item => property is null ? item : Members.Get(item, property)).ToArray();
+        object? Real(bool wanted, Func<double[], double> compute) => wanted && values.Length > 0 ? compute(values.Select(static value => (double)Ps.Convert(value, typeof(double))).ToArray()) : null;
+        object? Edge(bool wanted, int direction) => wanted && values.Length > 0 ? values.Aggregate((best, value) => Order(value, best) * direction > 0 ? value : best) is var edge && Ps.IsNumber(edge) ? Ps.Convert(edge, typeof(double)) : edge : null;
+        Next.Write(Ps.Object("Count", Ps.Box(values.Length), "Average", Real(On("Average"), static all => all.Average()), "Sum", Real(On("Sum"), static all => all.Sum()),
+            "Maximum", Edge(On("Maximum"), 1), "Minimum", Edge(On("Minimum"), -1), "StandardDeviation", null, "Property", property));
+    }
+}
+
+internal static class OutExtensions
+{
+    internal static void WriteAllOrOne(this Out output, object? value, bool enumerate)
+    {
+        if (enumerate) output.WriteAll(value); else if (value is not PsNothing) output.Write(value);
+    }
+}
+
+/// <summary>Drops everything, for output that a script sends to $null.</summary>
+internal sealed class Discard : Out
+{
+    internal static readonly Discard Output = new();
+    public override void Write(object? value) { }
+}
+
+internal static class Blocks
+{
+    /// <summary>Runs what follows the call operator: a script block, or the name of a function, command or program.</summary>
+    internal static Stage Invoke(Scope scope, object? value, Func<Arguments> arguments, Func<NativeArguments> native, Errors errors)
+    {
+        var name = Ps.Str(value);
+        if (value is PsScriptBlock || scope.Defines(name) || DynamicCommandTable.Aliases.ContainsKey(name) || DynamicCommandTable.Commands.ContainsKey(name))
+        {
+            if (errors != Errors.Show) throw new RuntimeException("Redirecting the errors of a command that is not a program is not supported in a compiled script.");
+            if (value is PsScriptBlock block) return block.Call(scope, arguments());
+            if (DynamicCommandTable.Aliases.TryGetValue(name, out var target)) name = target;
+            else if (scope.Defines(name)) return scope.Function(name).Call(scope, arguments());
+            return new CommandStage(DynamicCommandTable.Commands.Keys.First(key => key.Equals(name, StringComparison.OrdinalIgnoreCase)), scope, arguments());
+        }
+        if (name.Length == 0) throw new RuntimeException("The expression after '&' in a pipeline element produced an object that was not valid. It must result in a command name, a script block, or a CommandInfo object.");
+        if (scope.Script.Omitted.Contains(name)) throw new RuntimeException($"'{name}' was not compiled, because the script does not call it by name.");
+        return new NativeStage(scope, name, native(), errors);
+    }
+}

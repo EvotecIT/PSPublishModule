@@ -1,0 +1,386 @@
+using System.Diagnostics;
+using PowerForge;
+using Xunit;
+
+namespace PowerForge.Tests;
+
+/// <summary>Scripts compiled against the dynamic runtime, compared with PowerShell itself.</summary>
+public sealed class PowerShellDynamicCompilationTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("powerforge-dynamic-").FullName;
+    private string? _extract;
+
+    [Theory]
+    [InlineData("Language")]
+    [InlineData("Functions")]
+    [InlineData("Errors")]
+    [InlineData("Objects")]
+    [InlineData("Json")]
+    [InlineData("Formatting")]
+    [InlineData("Files")]
+    [InlineData("Strict")]
+    [InlineData("Cmdlets")]
+    [InlineData("Programs")]
+    [InlineData("Modules")]
+    [InlineData("Binding")]
+    public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
+    {
+        // These use Windows programs, or file errors and listings that are specific to each system.
+        if (name is "Files" or "Programs" && !OperatingSystem.IsWindows()) return;
+        var script = Path.Combine(AppContext.BaseDirectory, "Fixtures", "PowerShellCompilationDynamic", name + ".ps1");
+
+        var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-File", script);
+        var actual = Run(await Build(script));
+
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public async Task ScriptParametersBindFromTheCommandLineAndExitSetsTheCode()
+    {
+        var script = Write("param([Parameter(Mandatory)][string]$Name, [int]$Count = 1, [string]$End = $(if ($Count -gt 1) { '!' } else { '.' }), [switch]$Loud)\n1..$Count | ForEach-Object { \"$Name $_ $Loud$End\" }; exit 7");
+        var program = await Build(script);
+
+        Assert.Equal((7, "Ada 1 True!\nAda 2 True!"), Run(program, "-Name", "Ada", "--Count=2", "-Loud"));
+        Assert.Equal((1, ""), Run(program, "-Name", "Ada", "-Unknown", "1"));
+    }
+
+    [Theory]
+    [InlineData("Remove-Item keep -Recurse -WhatIf")]
+    [InlineData("Remove-Item keep/a.txt -Confirm")]
+    [InlineData("Remove-Item keep")]
+    [InlineData("Set-Content keep/a.txt 'gone' -WhatIf")]
+    [InlineData("Move-Item keep moved -WhatIf")]
+    [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess)] param() Remove-Item keep -Recurse }; Clear-It -WhatIf")]
+    [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess)] param() Remove-Item keep -Recurse }; Clear-It -Confirm")]
+    [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')] param() if ($PSCmdlet.ShouldProcess('x')) { Remove-Item keep -Recurse } }; Clear-It")]
+    [InlineData("Remove-Item linked -Recurse -Force; throw 'links are removed, not followed'")]
+    public async Task FileChangeThatCannotBePreviewedOrConfirmedLeavesFilesAlone(string command)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "files")).FullName;
+        Directory.CreateDirectory(Path.Combine(folder, "keep"));
+        Directory.CreateDirectory(Path.Combine(folder, "linked"));
+        var kept = Path.Combine(folder, "keep", "a.txt");
+        File.WriteAllText(kept, "original");
+        var link = Path.Combine(folder, "linked", "link");
+        // A junction needs no special rights on Windows.
+        if (OperatingSystem.IsWindows()) Run("cmd", "/c", "mklink", "/J", link, Path.Combine(folder, "keep"));
+        else Directory.CreateSymbolicLink(link, Path.Combine(folder, "keep"));
+        Assert.True(Directory.Exists(link));
+
+        var program = await Build(Write("param([string]$Folder)\n$ErrorActionPreference = 'Stop'\ntry { " + command.Replace("keep", "\"$Folder/keep\"").Replace("\"/a.txt", "/a.txt\"").Replace("moved", "\"$Folder/moved\"").Replace("-Item linked", "-Item \"$Folder/linked\"") + " } catch { if (\"$_\" -match 'is not supported in a compiled script|has children|does not ask|not followed') { exit 5 }; \"$_\" }"));
+
+        Assert.Equal((5, ""), Run(program, "-Folder", folder));
+        Assert.Equal("original", File.ReadAllText(kept));
+        Assert.Equal(!command.Contains("linked"), Directory.Exists(link));
+        // The recursive cleanup of the test folder can't remove a junction.
+        if (Directory.Exists(link)) Directory.Delete(link);
+    }
+
+    [Theory]
+    [InlineData("Import-Module No.Such.Module", "Import-Module")]
+    [InlineData("param($Module)\nImport-Module $Module", "Import-Module")]
+    [InlineData("'a' | Where-Object { Get-Service }", "Get-Service")]
+    [InlineData("Invoke-SomethingUnknown", "Invoke-SomethingUnknown")]
+    [InlineData("somecommand -a", "somecommand")]
+    [InlineData("./other.ps1", "./other.ps1")]
+    [InlineData("$other = \"$PSScriptRoot/other.ps1\"; & $other", "running another script")]
+    [InlineData("dotnet build > log.txt", "redirection")]
+    [InlineData("1 | Select-Object -Index 0", "Select-Object -Index")]
+    [InlineData("function sort { 'mine' }; sort", "sort")]
+    [InlineData("if ($?) { 'ok' }", "$?")]
+    [InlineData("[xml]'<a/>'", "[xml]")]
+    [InlineData("[System.Management.Automation.Runspaces.Runspace]", "[System.Management.Automation.Runspaces.Runspace]")]
+    [InlineData(". ./other.ps1", "dot-sourcing")]
+    [InlineData("Write-Output 1 > file.txt", "redirection")]
+    public void UnsupportedConstructStopsCompilation(string script, string expected)
+    {
+        var compilation = PowerShellDynamicCompiler.Compile(script, "script.ps1");
+
+        Assert.Equal(expected, Assert.Single(compilation.Blockers).Name);
+    }
+
+    [Theory]
+    [InlineData("function Get-Thing { Get-Service }", "Get-Thing", "Get-Service")]
+    [InlineData("function Get-Thing { Get-Inner }\nfunction Get-Inner { Get-Service }", "Get-Thing", "Get-Service")]
+    [InlineData("function Get-Thing { Get-Content $PSScriptRoot/data.txt }", "Get-Thing", "$PSScriptRoot in a module")]
+    [InlineData("function Get-Thing { 1 }\nfunction Get-Other { 2 }\nExport-ModuleMember -Function Get-Other", "Get-Thing", "Get-Thing")]
+    [InlineData("function Get-Thing { 1 }\n$shared = 1\nExport-ModuleMember -Function Get-Thing -Variable shared", "Get-Thing", "Import-Module")]
+    [InlineData("function Get-Thing { 1 }\n. (Get-Something)", "Get-Thing", "dot-sourcing")]
+    [InlineData("function Get-Thing { Get-Service }", "1", null)]
+    public void OnlyReachableModuleCodeStopsCompilation(string module, string call, string? expected)
+    {
+        File.WriteAllText(Path.Combine(_root, "Sample.psm1"), module);
+        var script = Write("Import-Module $PSScriptRoot/Sample.psm1\n" + call);
+
+        var compilation = PowerShellDynamicCompiler.Compile(File.ReadAllText(script), script);
+
+        Assert.Equal(expected, compilation.Blockers.SingleOrDefault()?.Name);
+    }
+
+    [Fact]
+    public async Task WriteColorWritesWhatTheModuleWrites()
+    {
+        var log = Path.Combine(_root, "log.txt");
+        var program = await Build(Write("param([string]$Log)\nImport-Module PSWriteColor\nWrite-Color 'a ', 'b' -Color Red, Green -StartSpaces 2 -LinesBefore 1 -LogFile $Log -LogTime $false\nWrite-Color -Text 'c' -C Yellow -NoNewLine\nWrite-Color 'd'"));
+
+        Assert.Equal((0, "  a b\ncd"), Run(program, "-Log", log));
+        Assert.Equal("a b" + Environment.NewLine, File.ReadAllText(log, System.Text.Encoding.Unicode));
+    }
+
+    [Fact]
+    public async Task ScriptWithABinaryModuleRunsInThePowerShellPackagedWithIt()
+    {
+        var pwsh = Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh";
+        var module = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Sample")).FullName;
+        const string code = "using System.Management.Automation; [Cmdlet(\"Get\", \"Sample\")] public class GetSample : PSCmdlet { [Parameter(ValueFromPipeline = true)] public int Value { get; set; } protected override void ProcessRecord() { WriteObject(Value * 2); } }";
+        Assert.Equal(0, Run(pwsh, "-NoProfile", "-Command", $"Add-Type -TypeDefinition '{code}' -OutputAssembly '{Path.Combine(module, "Sample.dll")}'").ExitCode);
+        File.WriteAllText(Path.Combine(module, "Sample.psd1"), "@{ RootModule = 'Sample.dll'; ModuleVersion = '1.2.3'; CmdletsToExport = 'Get-Sample' }");
+        var script = Write("""
+            param([Parameter(Mandatory)][ValidateSet('ok', 'throw', 'exit', 'inner')][string] $Do, [int] $Count = 1)
+            Import-Module "$PSScriptRoot/Modules/Sample/Sample.psd1" -ErrorAction Stop
+            $script:seen = 1..$Count | Get-Sample
+            function Show { "$script:seen $((Get-Module Sample).Version) $(Split-Path -Leaf $PSCommandPath)" }
+            Show
+            Split-Path -Leaf $MyInvocation.MyCommand.Path
+            [pscustomobject]@{ Name = 'a'; Date = [datetime]'2024-02-03' } | Format-Table
+            switch ($Do) { 'throw' { throw 'bad' } 'exit' { exit 9 } 'inner' { & { param([int] $Number) } -Number x } }
+            'end'
+            """);
+        string[][] calls = { new[] { "-Do", "ok", "-Count", "3" }, new[] { "-Do", "throw" }, new[] { "-Do", "exit" }, new[] { "-Do", "inner" }, new[] { "-Do", "none" }, new[] { "-Do", "ok", "-Unknown", "1" } };
+        var expected = calls.Select(call => Run(pwsh, new[] { "-NoProfile", "-NonInteractive", "-File", script }.Concat(call).ToArray())).ToArray();
+
+        var text = File.ReadAllText(script);
+        Assert.Contains(PowerShellDynamicCompiler.Compile(text, script).Blockers, static blocker => blocker.NeedsPowerShell);
+        var hosted = PowerShellDynamicCompiler.Host(text, script);
+        Assert.Empty(hosted.Blockers);
+        var program = await PowerShellDynamicExecutableBuilder.BuildAsync(hosted, new(script, Path.Combine(_root, "out")), Path.Combine(_root, "work"));
+        Directory.Delete(Path.Combine(_root, "Modules"), recursive: true);
+        // Keep the extracted files in the test's own folder.
+        _extract = Path.Combine(_root, "extracted");
+
+        Assert.Equal(expected, calls.Select(call => Run(program, call)).ToArray());
+    }
+
+    [Fact]
+    public async Task ScriptFilesRunAsTheyDoBesideTheScript()
+    {
+        void Add(string name, string text)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_root, "source", name))!);
+            File.WriteAllText(Path.Combine(_root, "source", name), text);
+        }
+        Add("lib/helpers.ps1", """
+            function Get-Place { "$(Split-Path -Leaf $PSScriptRoot) $(Split-Path -Leaf $PSCommandPath)" }
+            function Get-Data { Get-Content $PSScriptRoot/../data.txt }
+            if ($MyInvocation.InvocationName -ne '.') { 'not dot-sourced' }
+            . $PSScriptRoot\nested.ps1
+            return
+            'not reached'
+            """);
+        Add("lib/nested.ps1", "$nested = 'nested'");
+        Add("lib/child.ps1", "param([string] $Name)\n$script:value = $Name\n\"child $Name $(Split-Path -Leaf $MyInvocation.MyCommand.Path)\"\nexit 3");
+        Add("parts/b.ps1", "function Get-B { 'b' }");
+        Add("parts/a.ps1", "function Get-A { 'a' }");
+        Add("data.txt", "data");
+        Add("script.ps1", """
+            $script:value = 'main'
+            . "$PSScriptRoot/lib/helpers.ps1"
+            foreach ($file in Get-ChildItem -Path $PSScriptRoot/parts -Filter *.ps1) { $file.Name; . $file.FullName }
+            & (Join-Path $PSScriptRoot 'lib/child.ps1') -Name x
+            "$LASTEXITCODE $script:value $nested $(Get-A)$(Get-B)"
+            Get-Place
+            Get-Data
+            (Get-Command Compress-Archive).Source
+            Start-Job { 1 + 1 } | Receive-Job -Wait
+            """);
+        var script = Path.Combine(_root, "source", "script.ps1");
+        var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-File", script);
+
+        var hosted = PowerShellDynamicCompiler.Host(File.ReadAllText(script), script);
+        Assert.Empty(hosted.Blockers);
+        Assert.Equal(new[] { "data.txt" }, hosted.Data);
+        var program = await PowerShellDynamicExecutableBuilder.BuildAsync(hosted, new(script, Path.Combine(_root, "out")), Path.Combine(_root, "work"));
+        Directory.Delete(Path.Combine(_root, "source"), recursive: true);
+        File.WriteAllText(Path.Combine(_root, "out", "data.txt"), "data");
+        _extract = Path.Combine(_root, "extracted");
+
+        Assert.Contains("3 main nested ab", expected.Output);
+        Assert.Equal(expected, Run(program));
+    }
+
+    [Fact]
+    public async Task ScriptThatNeedsWindowsPowerShellUsesTheOneInWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Directory.CreateDirectory(Path.Combine(_root, "lib"));
+        File.WriteAllText(Path.Combine(_root, "lib", "Loose.psm1"), "$inner = 'loose'\nfunction Get-Loose { \"$inner $(Split-Path -Leaf $PSScriptRoot)\" }\nfunction Get-Inner { }\nExport-ModuleMember -Function Get-Loose");
+        var script = Write("""
+            param([Parameter(Mandatory)][int] $Count, [switch] $Fail)
+            Import-Module $PSScriptRoot/lib/Loose.psm1
+            workflow Get-Numbers { param([int[]] $Items) foreach -parallel ($item in $Items) { $item * 2 } }
+            Get-Numbers -Items (1..$Count) | Sort-Object
+            (Get-WmiObject Win32_OperatingSystem).Name.Length -gt 0
+            Get-Loose
+            "$($PSVersionTable.PSVersion.Major) $(Split-Path -Leaf $MyInvocation.MyCommand.Path) $(@(Get-Command -Module Loose).Count)"
+            if ($Fail) { throw 'bad' }
+            exit 7
+            """);
+        string[][] calls = { new[] { "-Count", "2" }, new[] { "2", "-Fail" }, new[] { "x" } };
+        var expected = calls.Select(call => Run("powershell.exe", new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script }.Concat(call).ToArray())).ToArray();
+
+        var hosted = PowerShellDynamicCompiler.Host(File.ReadAllText(script), script);
+        Assert.Empty(hosted.Blockers);
+        Assert.Equal(new[] { "Get-WmiObject", "workflow" }, hosted.Legacy);
+        var program = await PowerShellDynamicExecutableBuilder.BuildAsync(hosted, new(script, Path.Combine(_root, "out")), Path.Combine(_root, "work"));
+        Directory.Delete(Path.Combine(_root, "lib"), recursive: true);
+        _extract = Path.Combine(_root, "extracted");
+
+        Assert.Equal((7, "2\n4\nTrue\nloose lib\n5 script.ps1 1"), expected[0]);
+        Assert.Equal(expected, calls.Select(call => Run(program, call)).ToArray());
+        Assert.InRange(new FileInfo(program).Length, 1, 100_000);
+    }
+
+    [Theory]
+    [InlineData("Get-CimInstance Win32_Bios", false)]
+    [InlineData("Get-WmiObject Win32_Bios", true)]
+    [InlineData("1 | Out-GridView", true)]
+    [InlineData("#Requires -PSEdition Desktop\n1", true)]
+    // Neither PowerShell has everything these use.
+    [InlineData("Get-WmiObject Win32_Bios; Test-Json '{}'", false)]
+    [InlineData("Get-WmiObject Win32_Bios; $a ?? 1", false)]
+    public void WindowsPowerShellIsUsedOnlyWhenNeeded(string text, bool expected)
+    {
+        var hosted = PowerShellDynamicCompiler.Host(text, Path.Combine(_root, "script.ps1"));
+
+        Assert.Empty(hosted.Blockers);
+        Assert.Equal(expected && OperatingSystem.IsWindows(), hosted.WindowsPowerShell);
+        if (text.Contains("Wmi") && !hosted.WindowsPowerShell) Assert.Contains("Use Get-CimInstance instead", Assert.Single(hosted.Notes));
+    }
+
+    [Fact]
+    public void ModuleOfAUsingStatementIsPackaged()
+    {
+        File.WriteAllText(Path.Combine(_root, "Shapes.psm1"), "class Shape { [int] $Size }");
+
+        var hosted = PowerShellDynamicCompiler.Host("using module ./Shapes.psm1\n[Shape]::new().Size", Path.Combine(_root, "script.ps1"));
+
+        Assert.Empty(hosted.Blockers);
+        Assert.StartsWith("using module 'Shapes'", hosted.Source);
+        Assert.Equal(Path.Combine(_root, "Shapes.psm1"), Assert.Single(hosted.Files).Path);
+    }
+
+    [Fact]
+    public void ModulesOfCommandsAreFoundWithoutAnImport()
+    {
+        var hosted = PowerShellDynamicCompiler.Host("function Get-Own { }\nGet-Own; Get-Content a; Compress-Archive a b; Get-NoSuchThing; git status", Path.Combine(_root, "script.ps1"));
+
+        Assert.Empty(hosted.Blockers);
+        Assert.Equal("Microsoft.PowerShell.Archive", Assert.Single(hosted.Modules).Name);
+        Assert.Equal(new[] { "Get-NoSuchThing" }, hosted.Missing);
+    }
+
+    [Theory]
+    [InlineData("param($Module)\nImport-Module $Module", "imports $Module")]
+    [InlineData("Import-Module No.Such.Module", "installed where the program runs: No.Such.Module")]
+    [InlineData("Import-Module \"$env:TOOLS/Tool.psd1\"", "imports \"$env:TOOLS/Tool.psd1\"")]
+    [InlineData("param($Folder)\n& \"$Folder/other.ps1\"", "runs \"$Folder/other.ps1\"")]
+    [InlineData("$block = { 1 }\n. $block", null)]
+    public void WhatMayFailWhereTheProgramRunsIsReported(string text, string? expected)
+    {
+        var hosted = PowerShellDynamicCompiler.Host(text, Path.Combine(_root, "script.ps1"));
+
+        Assert.Empty(hosted.Blockers);
+        if (expected is null) Assert.Empty(hosted.Notes);
+        else Assert.Contains(expected, Assert.Single(hosted.Notes));
+    }
+
+    [Theory]
+    [InlineData("$root = Split-Path -Parent $MyInvocation.MyCommand.Path\n. (Join-Path $root 'lib.ps1')")]
+    [InlineData("$root = if ($PSScriptRoot) { $PSScriptRoot } else { '.' }\n& \"$root/lib.ps1\"")]
+    [InlineData("$root = (Get-Item (Split-Path $PSCommandPath)).FullName\n. $root/lib.ps1")]
+    [InlineData("Invoke-Command -FilePath $PSScriptRoot/lib.ps1")]
+    [InlineData(".\\lib.ps1 -Name x")]
+    public void ScriptFileIsFoundThroughTheUsualPaths(string text)
+    {
+        File.WriteAllText(Path.Combine(_root, "lib.ps1"), "1");
+
+        var hosted = PowerShellDynamicCompiler.Host(text, Path.Combine(_root, "script.ps1"));
+
+        Assert.Empty(hosted.Blockers);
+        Assert.Equal(Path.Combine(_root, "lib.ps1"), Assert.Single(hosted.Files).Path);
+        Assert.Contains("${env:HostedFile1}", hosted.Source);
+    }
+
+    [Fact]
+    public void InstalledModuleReplacesASourceCheckoutOfTheSameModule()
+    {
+        var installed = PowerShellDynamicCompiler.Host("Import-Module Microsoft.PowerShell.Archive", Path.Combine(_root, "script.ps1")).Modules.Single();
+        var manifest = File.ReadAllText(Path.Combine(installed.Folder, "Microsoft.PowerShell.Archive.psd1"));
+        Directory.CreateDirectory(Path.Combine(_root, "checkout", ".git"));
+        PowerShellHostedScript Host(string text)
+        {
+            File.WriteAllText(Path.Combine(_root, "checkout", "Microsoft.PowerShell.Archive.psd1"), text);
+            return PowerShellDynamicCompiler.Host("Import-Module $PSScriptRoot/checkout/Microsoft.PowerShell.Archive.psd1", Path.Combine(_root, "script.ps1"));
+        }
+
+        var same = Host(manifest);
+        Assert.Empty(same.Blockers);
+        Assert.Equal(installed.Folder, Assert.Single(same.Modules).Folder);
+        Assert.Single(same.Notes);
+        // Another module can have the same name.
+        Assert.Contains("source checkout", Assert.Single(Host("@{ ModuleVersion = '1.0'; GUID = '" + Guid.NewGuid() + "' }").Blockers).Message);
+    }
+
+    [Theory]
+    [InlineData("Import-Module $PSScriptRoot/No/No.psd1", "was not found")]
+    [InlineData("param($Module)\nImport-Module \"$PSScriptRoot/$Module\"", "must be known")]
+    [InlineData("Import-Module $PSScriptRoot/Checkout/Checkout.psd1", "is a source checkout")]
+    [InlineData("Import-Module $PSScriptRoot/Other/Sample.psd1", "folder with its own name")]
+    [InlineData("Import-Module $PSScriptRoot/Needs/Needs.psd1 -MinimumVersion $Version", "version of a module must be known")]
+    [InlineData(". $PSScriptRoot/other.ps1", "other.ps1' was not found")]
+    [InlineData("param($File)\n$path = Join-Path $PSScriptRoot $File\n. $path", "must be known")]
+    [InlineData("using assembly ./lib.dll", "using assembly")]
+    public void ScriptThatCannotBePackagedIsRejected(string text, string expected)
+    {
+        foreach (var file in new[] { "Checkout/Checkout.psd1", "Other/Sample.psd1", "Needs/Needs.psd1" })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_root, file))!);
+            File.WriteAllText(Path.Combine(_root, file), file.StartsWith("Needs", StringComparison.Ordinal) ? "@{ ModuleVersion = '1.0' }" : "@{ ModuleVersion = '1.0' }");
+        }
+        Directory.CreateDirectory(Path.Combine(_root, "Checkout", ".git"));
+
+        Assert.Contains(expected, Assert.Single(PowerShellDynamicCompiler.Host(text, Path.Combine(_root, "script.ps1")).Blockers).Message);
+    }
+
+    private string Write(string text)
+    {
+        var path = Path.Combine(_root, "script.ps1");
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    private async Task<string> Build(string script)
+    {
+        var compilation = PowerShellDynamicCompiler.Compile(File.ReadAllText(script), script);
+        Assert.Empty(compilation.Blockers);
+        return await PowerShellDynamicExecutableBuilder.BuildAsync(compilation, new(script, Path.Combine(_root, "out")), Path.Combine(_root, "work"));
+    }
+
+    private (int ExitCode, string Output) Run(string file, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        start.Environment["NO_COLOR"] = "1";
+        if (_extract is not null) start.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = _extract;
+        using var process = Process.Start(start)!;
+        _ = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        // PowerShell keeps its table header styling when only the output is redirected.
+        output = System.Text.RegularExpressions.Regex.Replace(output, "\u001b\\[[0-9;]*m", "");
+        return (process.ExitCode, output.ReplaceLineEndings("\n").Trim('\n'));
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+}

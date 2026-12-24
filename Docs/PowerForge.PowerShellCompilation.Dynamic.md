@@ -1,0 +1,128 @@
+# Dynamic script compilation (prototype)
+
+The Strict compiler needs to prove the type of every value. Most scripts don't give it enough to do that. This prototype
+takes the other route: values stay objects, and a small runtime decides what `+`, `-eq` or `.Name` means while the script
+runs. The result is an executable that doesn't contain or start PowerShell. A script that needs more than the runtime has
+gets PowerShell packaged with it, see [below](#scripts-that-need-powershell).
+
+```powershell
+powerforge powershell dynamic .\report.ps1 --out .\dist            # small executable, needs the .NET 10 runtime
+powerforge powershell dynamic .\report.ps1 --out .\dist --native   # one native file, needs nothing installed
+powerforge powershell dynamic .\report.ps1 --check                 # only list what stops the script from compiling
+```
+
+Building needs the .NET 10 SDK, and `--native` also needs the platform's C++ build tools. Script parameters work as in
+PowerShell: `report.exe -Name Ada -Count 2`.
+
+## What works
+
+- Functions, parameters with validation and parameter sets, pipeline input, splatting, dynamic scopes and script blocks.
+- Hashtables, `[pscustomobject]`, arrays, strings, .NET types and methods, and PowerShell's conversions and operators.
+- `try`/`catch`/`finally`, `$ErrorActionPreference`, and continuing with the next statement after an error.
+- `Where-Object`, `ForEach-Object`, `Select-Object`, `Sort-Object`, `Group-Object`, `Measure-Object`, the `Write-*` commands,
+  `Test-Path`, `Join-Path`, `Split-Path`, `Get-Date`, `New-Object`, `Add-Member`, `Start-Sleep`.
+- JSON: `ConvertFrom-Json` and `ConvertTo-Json`, with PowerShell's date, number and depth rules.
+- Files and folders: `Get-Content`, `Set-Content`, `Add-Content`, `Out-File`, `Get-ChildItem`, `Get-Item`, `New-Item`,
+  `Copy-Item`, `Move-Item`, `Rename-Item`, `Remove-Item`, `Resolve-Path`, `Convert-Path`, `Get-Location`.
+- Programs such as `git` and `dotnet`, or any path to one, with `$LASTEXITCODE`, pipeline input, `2>$null` and `2>&1`.
+- `[CmdletBinding()]`, `$PSCmdlet`, `$MyInvocation`, and `-WhatIf`, `-Confirm` and `-Verbose` on functions and the script.
+- `Set-StrictMode` from version 2, `Clear-Host`, and `Write-Color` from PSWriteColor.
+- Script modules, see below.
+- `Format-Table`, `Format-List` and `Out-String`, and the usual aliases of all these commands.
+
+`DynamicCommandTable.cs` lists the commands with their parameters. Custom objects, hashtables, files and paths are
+displayed as PowerShell displays them.
+
+## Modules
+
+`Import-Module` compiles a script module into the executable, so the module isn't needed where the program runs. The
+compiler must know which module it is: a name, or a path built from `$PSScriptRoot`. A name is looked up in
+`PSModulePath` on the machine that compiles, a relative path in the script's folder and then the folders above it. The
+output lists each module with its version.
+
+- Only functions the script can reach are compiled. What the others need doesn't matter.
+- Modules keep their own `$script:` variables, private functions, exports and aliases. Loaders that dot-source the files
+  of `Public` and `Private` folders are followed.
+- Tab completion declarations are ignored.
+- Binary modules, nested modules, type and format files and exported variables need PowerShell.
+- Module code that reads files through `$PSScriptRoot` stops the script.
+- A function that is only called through a name in a variable isn't compiled. Calling it is an error that says so.
+
+## Scripts that need PowerShell
+
+When a script can't be compiled, for example because it imports a binary module or uses `Get-Service`, the executable
+runs the script in PowerShell instead. The output says so and gives the reasons. There are two kinds:
+
+- **PowerShell 7** is packaged with the script. Nothing but .NET 10 needs to be installed, and with `--self-contained` not even that.
+- **Windows PowerShell 5.1** is part of Windows, so the executable only holds the script and its modules, and starts at about
+  12 KB. It is chosen when a script uses something PowerShell 7 doesn't have: `Get-WmiObject`, `Get-EventLog`, snap-ins,
+  workflows, `Out-GridView` or `#Requires -PSEdition Desktop`. If the script also needs something only PowerShell 7 has, it
+  stays with PowerShell 7, and the output names what fails.
+
+```powershell
+powerforge powershell dynamic .\excel.ps1 --out .\dist                        # packages PowerShell if the script needs it
+powerforge powershell dynamic .\report.ps1 --out .\dist --with-powershell     # always packages PowerShell
+powerforge powershell dynamic .\report.ps1 --out .\dist --windows-powershell  # always uses Windows PowerShell 5.1
+powerforge powershell dynamic .\report.ps1 --out .\dist --without-powershell  # never does, and lists what stops the script
+```
+
+The script runs as a file in PowerShell's own console host, so output, errors, parameters, `#Requires` and exit codes are
+PowerShell's. The modules don't need to be installed where it runs.
+
+What the script uses is found and included:
+
+- **Modules** named in `Import-Module`, `using module` or `#Requires -Modules`, the modules they require, and the modules of commands that
+  the script uses without importing them. Whole module folders are included, except hidden files and the Windows PowerShell
+  libraries of modules that have both, or the PowerShell 7 ones for Windows PowerShell.
+- **A single `.psm1` file**, wherever it is, with the script files it loads.
+- **Script files** that the script runs or dot-sources through a name or a path built from `$PSScriptRoot`, and the files
+  those use. Loops over `Get-ChildItem $PSScriptRoot/Private/*.ps1` are followed.
+- **A module from a source checkout** is replaced by the installed module with the same name and GUID, because a checkout
+  holds much more than the module. The output names both versions. Without an installed one, the script is refused.
+- **A module whose name is only known at run time** must be named: `--module PSWriteHTML,PSWriteOffice`. The script must then
+  import it by name, not by path.
+
+What to know about the result:
+
+- With PowerShell 7, the file is about 60 MB plus the modules. A script that uses WPF or Windows Forms also needs the .NET
+  desktop runtime. The first start extracts the file to the user's temporary folder, or to `DOTNET_BUNDLE_EXTRACT_BASE_DIR`.
+  Later starts take about as long as `pwsh -NoProfile -File`.
+- With Windows PowerShell, scripts and modules are extracted to the same place, in a folder that only the user, administrators
+  and the system can change.
+- The scripts are stored as text, so anyone with the file can read them.
+- Error messages name the extracted script. `$PSScriptRoot` is the folder of the executable, and in another script file the folder it had relative to the script. Data
+  files aren't included. The output lists the ones it recognizes, which must be beside the executable.
+- Modules that belong to Windows, modules and commands that this machine doesn't have, and modules or scripts whose place is only
+  known at run time aren't included. The output names them. They must exist where the program runs.
+- `Start-Job` works, but in PowerShell 7 not with `--self-contained`.
+- `using assembly` with a path isn't supported, and `--native` can't contain PowerShell.
+
+## What stops a script
+
+Without PowerShell, the compiler rejects anything it can't reproduce, with a line number: other commands, other script files,
+dot-sourcing, redirection to files, classes, `$?` and types that belong to PowerShell. A program that isn't in the
+compiler's list needs its extension or path, because an unknown name could be a module's command.
+
+`$PSCmdlet.ShouldProcess()` prints its preview under `-WhatIf`. A change that would ask for confirmation stops the script,
+because a compiled script doesn't ask; `-Confirm:$false` lets it go ahead.
+
+The file commands have no preview of their own. `-WhatIf` and `-Confirm`, also from a calling function, and removing a
+folder with content without `-Recurse` stop the script before that command changes anything. Removing a folder also removes the links in it, but never what they point to.
+
+Some cases only show up while the script runs, and raise an error: converting other .NET objects to JSON, displaying
+.NET objects that have no simple text form, and in a native build, reading a member of a type the script doesn't
+name.
+
+## Known differences
+
+- Error messages are one line, without the source excerpt PowerShell adds.
+- `$PSCommandPath` and the script's own `$MyInvocation.MyCommand` name the executable, not the `.ps1` file.
+- A table of custom objects appears when it is complete, because its column widths depend on every row.
+- The text after "Conversion from JSON failed with error:" comes from the .NET parser and differs.
+- File errors, attributes and listings follow PowerShell on Windows. Other systems haven't been compared.
+
+## How it fits together
+
+`PowerShellDynamicCompiler` turns the syntax tree into C#. The files in `Dynamic/Runtime` are embedded as source and
+compiled into each executable. `PowerShellDynamicCompilationTests` runs the scripts in
+`Fixtures/PowerShellCompilationDynamic` both ways and compares the output.

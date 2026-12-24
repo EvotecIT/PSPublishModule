@@ -1,0 +1,46 @@
+#nullable enable
+using System.Collections;
+using PowerForge.Generated.Dynamic;
+
+namespace PowerForge.Compiled;
+
+internal static class Program
+{
+    private static int Main(string[] args)
+    {
+        // PowerShell also knows the older encodings, such as Windows-1250.
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+        var output = new ConsoleSink(Console.Out);
+        var script = new Script(output);
+        try
+        {
+            PsFunction.Enter(script.Root, Path.GetFileName(script.File), script.File, CompiledScript.Parameters, CompiledScript.Options, Read(args), false, CompiledScript.Options.Advanced || CompiledScript.Parameters.Length > 0, output);
+            CompiledScript.Run(script.Root, output);
+            output.Flush();
+            return 0;
+        }
+        catch (PsExit exit) { output.Flush(); return exit.Code; }
+        catch (Exception error)
+        {
+            output.Flush();
+            Script.ReportError(error.Message);
+            return 1;
+        }
+    }
+
+    /// <summary>Accepts -Name value, -Name:value and --Name=value.</summary>
+    private static Arguments Read(string[] args)
+    {
+        var result = new Arguments();
+        foreach (var argument in args)
+        {
+            if (argument.Length < 2 || argument[0] != '-' || !char.IsLetter(argument.TrimStart('-').FirstOrDefault())) { result.Value(argument); continue; }
+            var name = argument.TrimStart('-');
+            var split = name.IndexOfAny(new[] { ':', '=' });
+            if (split < 0) { result.Named(name); continue; }
+            var value = name[(split + 1)..];
+            result.Pair(name[..split], value.ToLowerInvariant() switch { "$true" or "true" => true, "$false" or "false" => false, _ => value });
+        }
+        return result;
+    }
+}

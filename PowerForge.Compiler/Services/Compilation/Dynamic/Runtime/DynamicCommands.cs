@@ -1,0 +1,210 @@
+#nullable enable
+using System.Collections;
+using System.Globalization;
+
+namespace PowerForge.Generated.Dynamic;
+
+internal sealed partial class CommandStage
+{
+    /// <summary>Runs a command that handles one input at a time.</summary>
+    private void Single(object? value)
+    {
+        switch (name)
+        {
+            case "Write-Output":
+                if (!Has("InputObject") && !HasInput) return;
+                if (_fromPipeline || On("NoEnumerate")) Next.Write(value); else Next.WriteAll(value);
+                return;
+            case "Write-Host": Host(value); return;
+            case "Write-Warning": Stream("WarningPreference", "Continue", "WARNING: ", value); return;
+            case "Write-Verbose": Stream("VerbosePreference", "SilentlyContinue", "VERBOSE: ", value); return;
+            case "Write-Debug": Stream("DebugPreference", "SilentlyContinue", "DEBUG: ", value); return;
+            case "Write-Information": Stream("InformationPreference", "SilentlyContinue", "", value); return;
+            case "Write-Error": Fail(Ps.Str(value)); return;
+            case "Get-Date": Date(value); return;
+            case "Join-Path": Join(value); return;
+            case "Split-Path": foreach (var item in Ps.Items(value)) Split(Ps.Str(item)); return;
+            case "Test-Path": Test(Has("LiteralPath") ? this["LiteralPath"] : value); return;
+            case "Get-Content": Content(value); return;
+            case "New-Item": NewItem(value); return;
+            case "Get-Item": GetItem(value); return;
+            case "Get-ChildItem": GetChildren(value); return;
+            case "Remove-Item": RemoveItems(value); return;
+            case "Copy-Item": Transfer(value, move: false); return;
+            case "Move-Item": Transfer(value, move: true); return;
+            case "Rename-Item": RenameItem(value); return;
+            case "Resolve-Path": ResolvePaths(value, text: false); return;
+            case "Convert-Path": ResolvePaths(value, text: true); return;
+            case "Get-Location": Next.Write(new PsPathInfo(Environment.CurrentDirectory)); return;
+            case "Start-Sleep": System.Threading.Thread.Sleep(Has("Milliseconds") ? Number("Milliseconds") : (int)((double)Ps.Convert(this["Seconds"], typeof(double)) * 1000)); return;
+            case "New-Object": Create(); return;
+            case "Clear-Host": if (!Console.IsOutputRedirected) Console.Clear(); return;
+            case "Set-StrictMode": StrictMode(); return;
+            case "Write-Color": WriteColor(this["Text"]); return;
+            case "Add-Member": Member(value); return;
+            default: throw new RuntimeException($"The command '{name}' is not supported.");
+        }
+    }
+
+    private void StrictMode()
+    {
+        if (On("Off")) { scope.Strict = 0; return; }
+        if (!Has("Version")) throw new RuntimeException("Cannot process command because of one or more missing mandatory parameters: Version.");
+        var text = Ps.Str(this["Version"]);
+        scope.Strict = text.Equals("Latest", StringComparison.OrdinalIgnoreCase) ? 3 : text.Split('.')[0] switch
+        {
+            "2" => 2, "3" or "4" or "5" or "6" or "7" => 3,
+            // Version 1 treats variables inside strings differently.
+            _ => throw new RuntimeException($"Set-StrictMode -Version {text} is not supported in a compiled script.")
+        };
+    }
+
+    /// <summary>Write-Color from the PSWriteColor module: one line whose parts have their own colors.</summary>
+    private void WriteColor(object? value)
+    {
+        var text = value is null ? System.Array.Empty<string>() : Ps.Array(value).Select(Ps.Str).ToArray();
+        var colors = Has("Color") ? Ps.Array(this["Color"]).Select(Color).ToArray() : new[] { ConsoleColor.White };
+        var backgrounds = this["BackGroundColor"] is { } given ? Ps.Array(given).Select(Color).ToArray() : null;
+        if (!On("NoConsoleOutput"))
+        {
+            if (backgrounds is not null && backgrounds.Length != colors.Length) { Fail("Colors, BackGroundColors parameters count doesn't match. Terminated."); return; }
+            string Repeat(string part, string parameter) => string.Concat(Enumerable.Repeat(part, Has(parameter) ? Math.Max(0, Number(parameter)) : 0));
+            var center = On("HorizontalCenter") && !Console.IsOutputRedirected ? Math.Max(0, Console.BufferWidth / 2 - text.Sum(static part => part.Length) / 2) : 0;
+            Console.Out.Write(Repeat("\n", "LinesBefore") + new string(' ', center) + Repeat("\t", "StartTab") + Repeat(" ", "StartSpaces") + (On("ShowTime") ? $"[{Stamp()}] " : ""));
+            for (var index = 0; index < text.Length; index++)
+            {
+                if (!Console.IsOutputRedirected)
+                {
+                    Console.ForegroundColor = index < colors.Length ? colors[index] : colors[0];
+                    if (backgrounds is not null) Console.BackgroundColor = index < backgrounds.Length ? backgrounds[index] : backgrounds[0];
+                }
+                Console.Out.Write(text[index]);
+                if (!Console.IsOutputRedirected) Console.ResetColor();
+            }
+            Console.Out.Write((On("NoNewLine") ? "" : Environment.NewLine) + Repeat("\n", "LinesAfter"));
+        }
+        if (text.Length == 0 || Ps.Str(this["LogFile"]) is not { Length: > 0 } log) return;
+        var line = (Has("LogTime") && !On("LogTime") ? "" : $"[{Stamp()}] ") + string.Concat(text) + Environment.NewLine;
+        var tries = Has("LogRetry") ? Number("LogRetry") : 2;
+        for (var attempt = 1; ; attempt++)
+        {
+            try { Save(Full(log), line, Files.Encoding(Has("Encoding") ? this["Encoding"] : "Unicode"), append: true); return; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Stream("WarningPreference", "Continue", "WARNING: ", $"Write-Color - Couldn't write to log file {error.Message}. {(attempt == tries ? "Tried" : "Retrying...")} ({attempt}/{tries}){(attempt == tries ? ")" : "")}");
+                if (attempt >= tries) return;
+            }
+        }
+
+        static ConsoleColor Color(object? name) => (ConsoleColor)Ps.Convert(name, typeof(ConsoleColor));
+        string Stamp() => DateTime.Now.ToString(Has("DateTimeFormat") ? Ps.Str(this["DateTimeFormat"]) : "yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture);
+    }
+
+    private void Stream(string preference, string fallback, string prefix, object? value)
+    {
+        var setting = Ps.Str(scope.Cell(preference).Peek());
+        if (setting.Length == 0) setting = fallback;
+        if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) Console.Out.WriteLine(prefix + Ps.Str(value));
+        else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"The running command stopped because the preference variable \"{preference}\" or common parameter is set to Stop: {Ps.Str(value)}") { Terminating = scope.Script.TryDepth == 0 };
+    }
+
+    private void Host(object? value)
+    {
+        var separator = Has("Separator") ? Ps.Str(this["Separator"]) : " ";
+        var text = value is IEnumerable and not string and not IDictionary ? string.Join(separator, Ps.Items(value).Select(Ps.Str)) : Ps.Str(value);
+        var colors = !Console.IsOutputRedirected && (Has("ForegroundColor") || Has("BackgroundColor"));
+        if (colors && Has("ForegroundColor")) Console.ForegroundColor = (ConsoleColor)Ps.Convert(this["ForegroundColor"], typeof(ConsoleColor));
+        if (colors && Has("BackgroundColor")) Console.BackgroundColor = (ConsoleColor)Ps.Convert(this["BackgroundColor"], typeof(ConsoleColor));
+        try { if (On("NoNewline")) Console.Out.Write(text); else Console.Out.WriteLine(text); }
+        finally { if (colors) Console.ResetColor(); }
+    }
+
+    private void Date(object? value)
+    {
+        var date = value is null ? DateTime.Now : (DateTime)Ps.Convert(value, typeof(DateTime));
+        if (Has("UFormat")) throw new RuntimeException("Get-Date -UFormat is not supported in a compiled script.");
+        Next.Write(!Has("Format") ? date : Ps.Str(this["Format"]) switch
+        {
+            "FileDate" => date.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
+            "FileDateTime" => date.ToString("yyyyMMddTHHmmssffff", CultureInfo.InvariantCulture),
+            var format => date.ToString(format, CultureInfo.CurrentCulture)
+        });
+    }
+
+    private void Join(object? value)
+    {
+        foreach (var root in Ps.Items(value))
+        {
+            var path = Ps.Str(root);
+            foreach (var child in Ps.Items(this["ChildPath"]).Concat(Has("AdditionalChildPath") ? Ps.Items(this["AdditionalChildPath"]) : Enumerable.Empty<object?>()))
+                path = Native(path).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar + Native(Ps.Str(child)).TrimStart(Path.DirectorySeparatorChar);
+            Next.Write(path);
+        }
+    }
+
+    private static string Native(string path) => path.Replace(Path.DirectorySeparatorChar == '\\' ? '/' : '\\', Path.DirectorySeparatorChar);
+
+    private void Split(string path)
+    {
+        if (On("Leaf")) Next.Write(Path.GetFileName(path.TrimEnd('/', '\\')) is { Length: > 0 } leaf ? leaf : path);
+        else if (On("LeafBase")) Next.Write(Path.GetFileNameWithoutExtension(path));
+        else if (On("Extension")) Next.Write(Path.GetExtension(path));
+        else
+        {
+            var native = Native(path).TrimEnd(Path.DirectorySeparatorChar);
+            var root = Path.GetPathRoot(native) ?? "";
+            var cut = native.LastIndexOf(Path.DirectorySeparatorChar);
+            Next.Write(cut < 0 ? "" : cut < root.Length ? native.Length > root.Length ? root : "" : native[..cut]);
+        }
+    }
+
+    private void Test(object? value)
+    {
+        foreach (var item in Ps.Items(value))
+        {
+            var path = Ps.Str(item);
+            if (path.Length == 0) { Fail("Cannot bind argument to parameter 'Path' because it is an empty string."); continue; }
+            if (path.StartsWith("env:", StringComparison.OrdinalIgnoreCase)) { Next.Write(Ps.Box(Environment.GetEnvironmentVariable(path[4..].TrimStart('\\', '/')) is not null)); continue; }
+            var kind = Has("PathType") ? Ps.Str(this["PathType"]) : "Any";
+            var found = Has("LiteralPath") || !IsPattern(path) ? new[] { Full(path) } : Find(path, false, false).Select(static match => match.FullName);
+            Next.Write(Ps.Box(found.Any(match => kind.Equals("Leaf", StringComparison.OrdinalIgnoreCase) ? File.Exists(match) : kind.Equals("Container", StringComparison.OrdinalIgnoreCase) ? Directory.Exists(match) : Path.Exists(match))));
+        }
+    }
+
+    private void Content(object? value)
+    {
+        var encoding = Files.Encoding(this["Encoding"]);
+        foreach (var (path, literal) in Paths(value))
+        {
+            var found = Find(path, literal, false);
+            if (found.Count == 0 && !literal && IsPattern(path)) Fail(string.Format(Filtered, path));
+            foreach (var item in found)
+            {
+                if (item is DirectoryInfo) { Fail($"Unable to get content because it is a directory: '{item.FullName}'. Please use 'Get-ChildItem' instead."); continue; }
+                Attempt(() =>
+                {
+                    if (On("Raw")) Next.Write(File.ReadAllText(item.FullName, encoding));
+                    else foreach (var line in File.ReadLines(item.FullName, encoding)) Next.Write(line);
+                });
+            }
+        }
+    }
+
+    private void Create()
+    {
+        // The compiler turns every other type name into a constructor call.
+        var result = new PSCustomObject();
+        if (this["Property"] is IDictionary table) foreach (DictionaryEntry entry in table) result[Ps.Str(entry.Key)] = entry.Value;
+        Next.Write(result);
+    }
+
+    private void Member(object? target)
+    {
+        var kind = Has("MemberType") ? Ps.Str(this["MemberType"]) : "NoteProperty";
+        var label = Ps.Str(this[Has("NotePropertyName") ? "NotePropertyName" : "Name"]);
+        if (kind.Equals("NoteProperty", StringComparison.OrdinalIgnoreCase) is false || target is not PSCustomObject custom) throw new RuntimeException("Add-Member supports note properties on custom objects in a compiled script.");
+        if (custom.Has(label) && !On("Force")) Fail($"Cannot add a member with the name \"{label}\" because a member with that name already exists. To overwrite the member anyway, add the Force parameter to your command.");
+        else custom[label] = this[Has("NotePropertyValue") ? "NotePropertyValue" : "Value"];
+        if (On("PassThru")) Next.Write(target);
+    }
+}

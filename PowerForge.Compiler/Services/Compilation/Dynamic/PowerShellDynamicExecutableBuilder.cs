@@ -1,0 +1,282 @@
+using System.Text;
+
+namespace PowerForge;
+
+/// <summary>How the prototype packages a dynamic script.</summary>
+internal sealed record PowerShellDynamicBuildOptions(string SourcePath, string OutputDirectory, bool NativeAot = false, bool SelfContained = false);
+
+/// <summary>Writes the generated project for a dynamic script and publishes it with the installed .NET SDK.</summary>
+internal static class PowerShellDynamicExecutableBuilder
+{
+    private const string ResourcePrefix = "PowerForge.PowerShell.Compilation.Dynamic.";
+
+    /// <summary>Types that built-in commands and language features return, whose members a script can read by name.</summary>
+    private static readonly Type[] AlwaysKept =
+    {
+        typeof(string), typeof(int), typeof(long), typeof(double), typeof(decimal), typeof(bool), typeof(char), typeof(DateTime), typeof(TimeSpan), typeof(Array),
+        typeof(System.Collections.Hashtable), typeof(System.Collections.Specialized.OrderedDictionary), typeof(System.Collections.DictionaryEntry), typeof(Exception), typeof(Type), typeof(FileInfo), typeof(DirectoryInfo), typeof(Version), typeof(System.Numerics.BigInteger),
+        typeof(System.Text.RegularExpressions.Match), typeof(System.Text.RegularExpressions.Group), typeof(System.Text.RegularExpressions.Capture)
+    };
+
+    internal static async Task<string> BuildAsync(PowerShellDynamicCompilation compilation, PowerShellDynamicBuildOptions options, string workspace, CancellationToken cancellationToken = default)
+    {
+        if (!compilation.Succeeded) throw new InvalidOperationException("The script has constructs that cannot be compiled.");
+        Directory.CreateDirectory(workspace);
+        var name = Path.GetFileNameWithoutExtension(options.SourcePath);
+        WriteProject(compilation, options, workspace, name);
+        return await PublishAsync(options, workspace, name, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Packages a script together with PowerShell and the modules it imports.</summary>
+    internal static async Task<string> BuildAsync(PowerShellHostedScript script, PowerShellDynamicBuildOptions options, string workspace, CancellationToken cancellationToken = default)
+    {
+        if (!script.Succeeded) throw new InvalidOperationException("The script cannot be packaged.");
+        if (options.NativeAot) throw new InvalidOperationException("A native executable cannot contain PowerShell.");
+        if (options.SelfContained && script.StartsJobs && !script.WindowsPowerShell) throw new InvalidOperationException("Start-Job runs PowerShell as a second program, which needs the installed .NET runtime. Build without --self-contained, or use Start-ThreadJob.");
+        Directory.CreateDirectory(workspace);
+        var name = Path.GetFileNameWithoutExtension(options.SourcePath);
+        if (script.WindowsPowerShell) WriteWindowsProject(script, options, workspace, name);
+        else WriteProject(script, options, workspace, name);
+        return await PublishAsync(options, workspace, name, cancellationToken, script.WindowsPowerShell).ConfigureAwait(false);
+    }
+
+    private static async Task<string> PublishAsync(PowerShellDynamicBuildOptions options, string workspace, string name, CancellationToken cancellationToken, bool anyProcessor = false)
+    {
+        var rid = PowerShellCompiler.GetDefaultExecutableRuntimeIdentifier();
+        // Publishing removes what an earlier build from the same workspace wrote, so the result is copied out of it.
+        var published = Path.Combine(Path.GetFullPath(workspace), "publish");
+        var arguments = new List<string> { "publish", name + ".csproj", "-c", "Release", "-o", published, "-nologo", "-v", "q" };
+        if (!anyProcessor) arguments.AddRange(new[] { "-r", rid });
+        var run = await new ProcessRunner().RunAsync(PowerShellCompilationSdkProcessEnvironment.CreateInheritedRequest(workspace, arguments, TimeSpan.FromMinutes(10)), cancellationToken).ConfigureAwait(false);
+        if (!run.Succeeded) throw new InvalidOperationException("The generated project did not build." + Environment.NewLine + run.StdOut + run.StdErr);
+        var program = name + (rid.StartsWith("win", StringComparison.Ordinal) ? ".exe" : string.Empty);
+        var result = Path.Combine(Directory.CreateDirectory(Path.GetFullPath(options.OutputDirectory)).FullName, program);
+        File.Copy(Path.Combine(published, program), result, overwrite: true);
+        return result;
+    }
+
+    private static void WriteProject(PowerShellDynamicCompilation compilation, PowerShellDynamicBuildOptions options, string workspace, string name)
+    {
+        var assembly = typeof(PowerShellDynamicExecutableBuilder).Assembly;
+        foreach (var resource in assembly.GetManifestResourceNames().Where(static item => item.StartsWith(ResourcePrefix, StringComparison.Ordinal)))
+        {
+            using var stream = assembly.GetManifestResourceStream(resource)!;
+            using var file = File.Create(Path.Combine(workspace, resource.Substring(ResourcePrefix.Length)));
+            stream.CopyTo(file);
+        }
+        File.WriteAllText(Path.Combine(workspace, "CompiledScript.cs"), compilation.Source);
+        var kept = Kept(compilation.NamedTypes);
+        File.WriteAllText(Path.Combine(workspace, "Roots.xml"), Roots(kept, name));
+        File.WriteAllText(Path.Combine(workspace, "KeptTypes.cs"), "namespace PowerForge.Generated.Dynamic;\n\ninternal static class KeptTypes\n{\n    internal static readonly HashSet<string> Names = new()\n    {\n" +
+            string.Concat(kept.Select(static type => "        " + PowerShellCSharpLiteral.QuoteString(type.FullName!) + ",\n")) + "    };\n}\n");
+        var native = options.NativeAot ? "true" : "false";
+        File.WriteAllText(Path.Combine(workspace, name + ".csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <TargetFramework>net10.0</TargetFramework>
+                <AssemblyName>{System.Security.SecurityElement.Escape(name)}</AssemblyName>
+                <RootNamespace>PowerForge.Compiled</RootNamespace>
+                <Nullable>enable</Nullable>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <LangVersion>latest</LangVersion>
+                <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+                <PublishAot>{native}</PublishAot>
+                <SelfContained>{(options.NativeAot || options.SelfContained ? "true" : "false")}</SelfContained>
+                <PublishSingleFile>{(options.NativeAot ? "false" : "true")}</PublishSingleFile>
+                <DebugType>none</DebugType>
+                <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+                <TieredPGO>true</TieredPGO>
+              </PropertyGroup>
+              <ItemGroup>
+                <Compile Include="*.cs" />
+                <TrimmerRootDescriptor Include="Roots.xml" />
+              </ItemGroup>
+            </Project>
+            """);
+        Isolate(workspace);
+    }
+
+    private static void WriteProject(PowerShellHostedScript script, PowerShellDynamicBuildOptions options, string workspace, string name)
+    {
+        WriteScripts(script, options, workspace, workspace, "PackagedPowerShell.cs");
+        var system = PowerShellCompiler.GetDefaultExecutableRuntimeIdentifier().StartsWith("win", StringComparison.Ordinal) ? "win" : "unix";
+        File.WriteAllText(Path.Combine(workspace, name + ".csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <TargetFramework>{(script.HasWindows ? "net10.0-windows" : "net10.0")}</TargetFramework>
+                <AssemblyName>{System.Security.SecurityElement.Escape(name)}</AssemblyName>
+                <RootNamespace>PowerForge.Compiled</RootNamespace>
+                <Nullable>enable</Nullable>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <EnableDefaultItems>false</EnableDefaultItems>
+                <PublishSingleFile>true</PublishSingleFile>
+                <SelfContained>{(options.SelfContained ? "true" : "false")}</SelfContained>
+                <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+                <!-- The PowerShell libraries on NuGet aren't precompiled, which more than doubles the start time. -->
+                <PublishReadyToRun>true</PublishReadyToRun>
+                <EnableCompressionInSingleFile>{(options.SelfContained ? "true" : "false")}</EnableCompressionInSingleFile>
+                <DebugType>none</DebugType>
+                <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Microsoft.PowerShell.SDK" Version="{PowerShellCompilationGeneratedPackageCatalog.GetVersion("Microsoft.PowerShell.SDK")}" />
+                <PackageReference Include="System.Security.Cryptography.Xml" Version="{PowerShellCompilationGeneratedPackageCatalog.GetVersion("System.Security.Cryptography.Xml")}" />
+                <FrameworkReference Include="Microsoft.WindowsDesktop.App" Condition="'{script.HasWindows}' == 'True'" />
+                <Compile Include="HostedScript.cs;PackagedPowerShell.cs" />
+                <EmbeddedResource Include="Files.txt" LogicalName="Files.txt" />
+                <Content Include="ScriptModules/**/*;ScriptFiles/**/*" CopyToPublishDirectory="Always" />
+              </ItemGroup>
+              <!-- Start-Job runs the pwsh program of the PowerShell it is in. This one starts the same library as the executable. -->
+              <Target Name="AddPowerShellForJobs" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="_GetAppHostPaths;_CreateAppHost" Condition="'{script.StartsJobs}' == 'True'">
+                <ItemGroup>
+                  <ResolvedFileToPublish Include="$(AppHostIntermediatePath)" RelativePath="pwsh$(_NativeExecutableExtension)" />
+                </ItemGroup>
+              </Target>
+              <!-- Precompiling takes most of the build time, so only what every start loads gets it. -->
+              <Target Name="PrecompilePowerShellOnly" BeforeTargets="PrepareReadyToRunFiles;_PrepareForReadyToRunCompilation">
+                <ItemGroup>
+                  <_LeftAsIs Include="@(ResolvedFileToPublish->'%(Filename)%(Extension)')" Condition="'%(Extension)' == '.dll' And '%(Filename)' != 'System.Management.Automation' And '%(Filename)' != 'Microsoft.PowerShell.ConsoleHost' And '%(Filename)' != 'Microsoft.PowerShell.Commands.Management' And '%(Filename)' != 'Microsoft.PowerShell.Commands.Utility' And '%(Filename)' != 'Microsoft.PowerShell.Security' And '%(Filename)' != 'Microsoft.PowerShell.CoreCLR.Eventing' And '%(Filename)' != 'Microsoft.Management.Infrastructure' And '%(Filename)' != 'Newtonsoft.Json'" />
+                  <PublishReadyToRunExclude Include="@(_LeftAsIs)" />
+                </ItemGroup>
+              </Target>
+              <!-- PowerShell looks for its own modules beside its libraries, while the package keeps them by platform. -->
+              <Target Name="PlacePowerShellModules" AfterTargets="ComputeResolvedFilesToPublishList">
+                <ItemGroup>
+                  <_PlatformModule Include="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('runtimes/')) And $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').Contains('/Modules/'))" />
+                  <ResolvedFileToPublish Remove="@(_PlatformModule)" />
+                  <_OwnModule Include="@(_PlatformModule)" Condition="$([System.String]::Copy('%(_PlatformModule.RelativePath)').Replace('\', '/').StartsWith('runtimes/{system}/lib/net10.0/'))" />
+                  <ResolvedFileToPublish Include="@(_OwnModule)" RelativePath="$([System.String]::Copy('%(_OwnModule.RelativePath)').Replace('\', '/').Replace('runtimes/{system}/lib/net10.0/', ''))" />
+                </ItemGroup>
+              </Target>
+            </Project>
+            """);
+        Isolate(workspace);
+    }
+
+    /// <summary>Writes the program's code, and the scripts and modules that are extracted when it starts.</summary>
+    private static void WriteScripts(PowerShellHostedScript script, PowerShellDynamicBuildOptions options, string workspace, string content, string starter)
+    {
+        foreach (var code in new[] { "HostedScript.cs", starter })
+        {
+            using var program = typeof(PowerShellDynamicExecutableBuilder).Assembly.GetManifestResourceStream("PowerForge.PowerShell.Compilation.DynamicHost." + code)!;
+            using var copy = File.Create(Path.Combine(workspace, code));
+            program.CopyTo(copy);
+        }
+        // Windows PowerShell reads a file without a mark in the machine's code page.
+        var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+        Directory.CreateDirectory(content);
+        // A chosen workspace can hold the files and modules of an earlier build.
+        var files = Path.Combine(content, "ScriptFiles");
+        if (Directory.Exists(files)) Directory.Delete(files, recursive: true);
+        var all = script.Files.Prepend(new PowerShellHostedFile(0, Path.GetFullPath(options.SourcePath), script.Source)).ToArray();
+        // Files.txt tells the program where each file was, seen from the script.
+        File.WriteAllText(Path.Combine(workspace, "Files.txt"), string.Join("\n", all.Select(file => Path.GetRelativePath(Path.GetDirectoryName(all[0].Path)!, file.Path).Replace('\\', '/'))));
+        foreach (var file in all) File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(files, $"{file.Number}")).FullName, Path.GetFileName(file.Path)), file.Source, encoding);
+        var modules = Path.Combine(content, "ScriptModules");
+        if (Directory.Exists(modules)) Directory.Delete(modules, recursive: true);
+        foreach (var module in script.Modules) CopyModule(module.Folder, Path.Combine(modules, module.Name), module.Folder, script.WindowsPowerShell);
+        foreach (var file in script.Files.Where(static item => item.IsModule)) File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(modules, Path.GetFileNameWithoutExtension(file.Path))).FullName, Path.GetFileName(file.Path)), file.Source, encoding);
+    }
+
+    private static void CopyModule(string from, string to, string root, bool windows)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in new DirectoryInfo(from).EnumerateFiles())
+            if (!file.Name.StartsWith(".", StringComparison.Ordinal) && (file.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) == 0) file.CopyTo(Path.Combine(to, file.Name));
+        foreach (var folder in new DirectoryInfo(from).EnumerateDirectories())
+        {
+            if (folder.Name.StartsWith(".", StringComparison.Ordinal) || (folder.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) != 0) continue;
+            // Libraries for the other PowerShell, which this one never loads.
+            if (folder.Name == (windows ? "Core" : "Default") && folder.Parent!.Name == "Lib" && folder.Parent.Parent!.FullName == new DirectoryInfo(root).FullName && Directory.Exists(Path.Combine(from, windows ? "Default" : "Core"))) continue;
+            CopyModule(folder.FullName, Path.Combine(to, folder.Name), root, windows);
+        }
+    }
+
+    /// <summary>Windows PowerShell is already there, so the program only needs the script, its modules and a few lines to start it.</summary>
+    private static void WriteWindowsProject(PowerShellHostedScript script, PowerShellDynamicBuildOptions options, string workspace, string name)
+    {
+        var payload = Path.Combine(workspace, "payload");
+        if (Directory.Exists(payload)) Directory.Delete(payload, recursive: true);
+        WriteScripts(script, options, workspace, payload, "WindowsPowerShell.cs");
+        var archive = Path.Combine(workspace, "Payload.zip");
+        File.Delete(archive);
+        System.IO.Compression.ZipFile.CreateFromDirectory(payload, archive);
+        using (var content = File.OpenRead(archive)) File.WriteAllText(Path.Combine(workspace, "Payload.id"), Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content)).Substring(0, 16).ToLowerInvariant());
+        File.WriteAllText(Path.Combine(workspace, name + ".csproj"), $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <TargetFramework>net472</TargetFramework>
+                <AssemblyName>{System.Security.SecurityElement.Escape(name)}</AssemblyName>
+                <RootNamespace>PowerForge.Compiled</RootNamespace>
+                <Nullable>enable</Nullable>
+                <LangVersion>latest</LangVersion>
+                <EnableDefaultItems>false</EnableDefaultItems>
+                <PlatformTarget>AnyCPU</PlatformTarget>
+                <Prefer32Bit>false</Prefer32Bit>
+                <DebugType>none</DebugType>
+                <!-- Without settings of its own, the program is one file. -->
+                <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+                <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="{PowerShellCompilationGeneratedPackageCatalog.GetVersion("Microsoft.NETFramework.ReferenceAssemblies")}" PrivateAssets="all" />
+                <PackageReference Include="Microsoft.PowerShell.5.ReferenceAssemblies" Version="{PowerShellCompilationGeneratedPackageCatalog.GetVersion("Microsoft.PowerShell.5.ReferenceAssemblies")}" ExcludeAssets="runtime" PrivateAssets="all" />
+                <Reference Include="System.IO.Compression;System.IO.Compression.FileSystem" />
+                <Compile Include="HostedScript.cs;WindowsPowerShell.cs" />
+                <EmbeddedResource Include="Files.txt;Payload.zip;Payload.id" LogicalName="%(Filename)%(Extension)" />
+              </ItemGroup>
+            </Project>
+            """);
+        Isolate(workspace);
+    }
+
+    /// <summary>Keeps settings from a parent folder out of the generated project.</summary>
+    private static void Isolate(string workspace)
+    {
+        File.WriteAllText(Path.Combine(workspace, "Directory.Build.props"), "<Project />");
+        File.WriteAllText(Path.Combine(workspace, "Directory.Build.targets"), "<Project />");
+        File.WriteAllText(Path.Combine(workspace, "Directory.Packages.props"), "<Project />");
+    }
+
+    /// <summary>The types a script names, and the types their public members return.</summary>
+    private static Type[] Kept(IEnumerable<Type> named)
+    {
+        var result = new HashSet<Type>(named.Concat(AlwaysKept).Select(static type => type.IsGenericType ? type.GetGenericTypeDefinition() : type));
+        foreach (var type in result.ToArray())
+            foreach (var member in type.GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static))
+            {
+                var returned = member switch
+                {
+                    System.Reflection.PropertyInfo property => property.PropertyType,
+                    System.Reflection.FieldInfo field => field.FieldType,
+                    System.Reflection.MethodInfo method => method.ReturnType,
+                    _ => null
+                };
+                while (returned is { HasElementType: true }) returned = returned.GetElementType();
+                if (returned is null || returned.IsGenericParameter || returned == typeof(void)) continue;
+                if (returned.IsGenericType) returned = returned.GetGenericTypeDefinition();
+                if (returned.IsPublic && !returned.IsInterface) result.Add(returned);
+            }
+        return result.Where(static type => type.FullName is not null).OrderBy(static type => type.FullName, StringComparer.Ordinal).ToArray();
+    }
+
+    private static string Roots(IEnumerable<Type> kept, string assemblyName)
+    {
+        var result = new StringBuilder("<linker>\n");
+        // Scripts also read the members of errors and object properties, which the runtime itself defines.
+        result.Append("  <assembly fullname=\"").Append(System.Security.SecurityElement.Escape(assemblyName)).Append("\">\n");
+        foreach (var type in new[] { "PsErrorRecord", "PsPathInfo", "PsCmdlet", "PsInvocation", "PsCommandInfo", "PsObjectView", "PsPropertyList", "PsProperty", "RuntimeException", "MethodInvocationException" })
+            result.Append("    <type fullname=\"PowerForge.Generated.Dynamic.").Append(type).Append("\" preserve=\"all\" />\n");
+        result.Append("  </assembly>\n");
+        foreach (var group in kept.GroupBy(static type => type.Assembly.GetName().Name))
+        {
+            result.Append("  <assembly fullname=\"").Append(group.Key).Append("\">\n");
+            foreach (var type in group) result.Append("    <type fullname=\"").Append(System.Security.SecurityElement.Escape(type.FullName!)).Append("\" preserve=\"all\" />\n");
+            result.Append("  </assembly>\n");
+        }
+        return result.Append("</linker>\n").ToString();
+    }
+}

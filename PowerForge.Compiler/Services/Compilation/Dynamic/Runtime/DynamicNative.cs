@@ -1,0 +1,156 @@
+#nullable enable
+using System.Collections;
+using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text;
+
+namespace PowerForge.Generated.Dynamic;
+
+/// <summary>What happens to the error output of a program.</summary>
+internal enum Errors { Show, Drop, Merge }
+
+/// <summary>The arguments of a program, split and converted as PowerShell does.</summary>
+internal sealed class NativeArguments
+{
+    internal List<string> Items { get; } = new();
+    internal NativeArguments Text(string text) { Items.Add(text); return this; }
+
+    /// <summary>Null disappears, and an array becomes one argument per item.</summary>
+    internal NativeArguments Value(object? value) { foreach (var item in Each(value)) Items.Add(Ps.Str(item)); return this; }
+
+    /// <summary>A parameter written with a colon, such as -p:Name.</summary>
+    internal NativeArguments Joined(string name, object? value) { foreach (var item in Each(value)) Items.Add(name + Ps.Str(item)); return this; }
+
+    /// <summary>Values written with commas and no spaces stay one argument.</summary>
+    internal NativeArguments List(object?[] items) { Items.Add(string.Join(",", items.Select(Ps.Str))); return this; }
+
+    internal NativeArguments Splat(object? value) => value is IDictionary ? throw new RuntimeException("Splatting a hashtable to a program is not supported in a compiled script.") : Value(value);
+
+    private static IEnumerable<object?> Each(object? value) => value is null or PsNothing ? Enumerable.Empty<object?>() : value is IDictionary ? new[] { value } : Ps.Items(value).Where(static item => item is not null);
+}
+
+/// <summary>Runs a program and sets $LASTEXITCODE.</summary>
+internal sealed class NativeStage(Scope scope, string name, NativeArguments arguments, Errors errors) : Stage
+{
+    private readonly BlockingCollection<object?> _lines = new();
+    private Process? _process;
+    private ConsoleSink? _input;
+    private bool _captured;
+    private bool _detached;
+
+    internal static string NotFound(string name) => $"The term '{name}' is not recognized as a name of a cmdlet, function, script file, or executable program.{Environment.NewLine}Check the spelling of the name, or if a path was included, verify that the path is correct and try again.";
+
+    internal override void Begin()
+    {
+        var file = Find(name) ?? throw new RuntimeException(NotFound(name));
+        // Output that nothing reads goes straight to the console, so programs keep their colors and progress.
+        _captured = Next is not ConsoleSink || errors == Errors.Merge;
+        var start = new ProcessStartInfo(file)
+        {
+            UseShellExecute = false, WorkingDirectory = Environment.CurrentDirectory,
+            RedirectStandardInput = HasInput, RedirectStandardOutput = _captured, RedirectStandardError = errors != Errors.Show
+        };
+        if (HasInput) start.StandardInputEncoding = new UTF8Encoding(false);
+        if (OperatingSystem.IsWindows() && Legacy(file)) start.Arguments = string.Join(" ", arguments.Items.Select(Quoted));
+        else foreach (var item in arguments.Items) start.ArgumentList.Add(item);
+        Console.Out.Flush();
+        try { _process = Process.Start(start)!; }
+        catch (Win32Exception error) { throw new RuntimeException($"Program '{Path.GetFileName(file)}' failed to run: {error.Message}", error); }
+        // PowerShell does not wait for a program with its own window.
+        _detached = !HasInput && !_captured && errors == Errors.Show && OperatingSystem.IsWindows() && Windowed(file);
+        if (_detached) return;
+        var open = (_captured ? 1 : 0) + (errors != Errors.Show ? 1 : 0);
+        void Received(string? line, bool error)
+        {
+            if (line is null) { if (Interlocked.Decrement(ref open) == 0) _lines.CompleteAdding(); }
+            else if (!error) _lines.Add(line);
+            else if (errors == Errors.Merge) _lines.Add(new PsErrorRecord(new Exception(line), line));
+        }
+        if (open == 0) _lines.CompleteAdding();
+        _process.OutputDataReceived += (_, line) => Received(line.Data, false);
+        _process.ErrorDataReceived += (_, line) => Received(line.Data, true);
+        if (_captured) _process.BeginOutputReadLine();
+        if (errors != Errors.Show) _process.BeginErrorReadLine();
+        if (HasInput) _input = new ConsoleSink(_process.StandardInput);
+    }
+
+    public override void Write(object? value)
+    {
+        try { _input!.Write(value); }
+        // The program may stop reading before the input ends.
+        catch (IOException) { }
+    }
+
+    internal override void End()
+    {
+        using var process = _process!;
+        if (_detached) return;
+        try { if (_input is not null) { _input.Flush(); process.StandardInput.Close(); } }
+        catch (IOException) { }
+        var finished = false;
+        try
+        {
+            foreach (var line in _lines.GetConsumingEnumerable()) Next.Write(line);
+            process.WaitForExit();
+            finished = true;
+        }
+        finally { if (!finished) Stop(process); }
+        scope.Script.Root.Cell("LASTEXITCODE").Set(process.ExitCode);
+        if (process.ExitCode != 0 && Ps.Truth(scope.Cell("PSNativeCommandUseErrorActionPreference").Peek()))
+            scope.Script.Fail(scope, null, $"Program \"{Path.GetFileName(process.StartInfo.FileName)}\" ended with non-zero exit code: {process.ExitCode} (0x{process.ExitCode:X8}).");
+    }
+
+    private static void Stop(Process process)
+    {
+        try { process.Kill(entireProcessTree: true); }
+        catch (Exception error) when (error is InvalidOperationException or Win32Exception or AggregateException) { }
+    }
+
+    /// <summary>Finds a program by path, or by name in the folders of PATH. The current folder is not searched, as in PowerShell.</summary>
+    internal static string? Find(string name)
+    {
+        if (name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"Running the script '{name}' is not supported in a compiled script.");
+        var windows = OperatingSystem.IsWindows();
+        var endings = windows ? new[] { "" }.Concat((Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").Split(';', StringSplitOptions.RemoveEmptyEntries)).ToArray() : new[] { "" };
+        var folders = name.IndexOfAny(new[] { '/', '\\' }) >= 0 ? new[] { Environment.CurrentDirectory } : (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var folder in folders)
+            foreach (var ending in endings)
+            {
+                var file = Path.Combine(folder.Trim('"'), name + ending);
+                if (!File.Exists(file)) continue;
+                if (!windows || Path.GetExtension(file).ToLowerInvariant() is ".exe" or ".com" or ".bat" or ".cmd") return new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(file))!).EnumerateFiles(Path.GetFileName(file)).FirstOrDefault()?.FullName ?? file;
+                if (folders.Length == 1 && ending.Length == 0) throw new RuntimeException($"Opening the file '{name}' as a command is not supported in a compiled script.");
+            }
+        return null;
+    }
+
+    // Batch files and the script hosts read the command line themselves, so PowerShell passes quotes to them unchanged.
+    private static bool Legacy(string file) => Path.GetExtension(file).ToLowerInvariant() is ".bat" or ".cmd" || Path.GetFileName(file).ToLowerInvariant() is "cmd.exe" or "cscript.exe" or "wscript.exe" or "find.exe" or "sqlcmd.exe";
+
+    private static string Quoted(string text)
+    {
+        var (quotes, escaped, needed) = (0, false, false);
+        foreach (var letter in text)
+        {
+            if (letter == '"' && !escaped) quotes++;
+            else if (char.IsWhiteSpace(letter) && quotes % 2 == 0) needed = true;
+            escaped = letter == '\\';
+        }
+        return needed ? '"' + text + (text.EndsWith('\\') ? "\\\"" : "\"") : text;
+    }
+
+    private static bool Windowed(string file)
+    {
+        if (!file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            using var reader = new BinaryReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            reader.BaseStream.Position = 0x3C;
+            // The subsystem field of the PE header. 2 means a graphical program.
+            reader.BaseStream.Position = reader.ReadInt32() + 0x5C;
+            return reader.ReadUInt16() == 2;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
+    }
+}

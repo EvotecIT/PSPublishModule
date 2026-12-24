@@ -1,0 +1,229 @@
+using System.Management.Automation.Language;
+using PowerForge.Generated.Dynamic;
+
+namespace PowerForge;
+
+internal sealed partial class PowerShellDynamicCompiler
+{
+    private static readonly Dictionary<string, TokenKind> Comparisons = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["eq"] = TokenKind.Ieq, ["ne"] = TokenKind.Ine, ["gt"] = TokenKind.Igt, ["ge"] = TokenKind.Ige, ["lt"] = TokenKind.Ilt, ["le"] = TokenKind.Ile,
+        ["like"] = TokenKind.Ilike, ["notlike"] = TokenKind.Inotlike, ["match"] = TokenKind.Imatch, ["notmatch"] = TokenKind.Inotmatch,
+        ["contains"] = TokenKind.Icontains, ["notcontains"] = TokenKind.Inotcontains, ["in"] = TokenKind.Iin, ["notin"] = TokenKind.Inotin,
+        ["ceq"] = TokenKind.Ceq, ["cne"] = TokenKind.Cne, ["clike"] = TokenKind.Clike, ["cmatch"] = TokenKind.Cmatch, ["is"] = TokenKind.Is
+    };
+
+    /// <summary>PowerShell's own aliases, which win over a function with the same name.</summary>
+    private static readonly HashSet<string> BuiltInAliases = new(("? % ac cat cd chdir clc clear clhy cli clp cls clv cnsn compare copy cp cpi cpp cvpa dbp del diff dir dnsn ebp echo epal epcsv erase etsn exsn fc fhx fl foreach ft fw gal gbp gc gci gcm gcs gdr gerr ghy gi gjb gl gm gmo gp gps gpv group gsn gsv gu gv h history icm iex ihy ii ipal ipcsv ipmo irm iwr kill ls man md measure mi mount move mp mv nal ndr ni nmo nsn nv ogv oh popd ps pushd pwd r rbp rcjb rcsn rd rdr ren ri rjb rm rmdir rmo rni rnp rp rsn rv rvpa sajb sal saps sasv sbp select set shcm si sl sleep sls sort sp spjb spps spsv start sv tee type where wjb write").Split(' '), StringComparer.OrdinalIgnoreCase);
+
+    private string Pipeline(PipelineAst pipeline, Frame frame, string output)
+    {
+        if (pipeline.Background) Block(pipeline, PowerShellDynamicBlockerKind.Syntax, "background job");
+        var discard = false;
+        foreach (var redirection in pipeline.PipelineElements.SelectMany(static element => element.Redirections))
+        {
+            if (redirection.Parent is CommandAst program && MayBeProgram(program))
+            {
+                if (ErrorTarget(program, out var silent) is null || silent && program != pipeline.PipelineElements[pipeline.PipelineElements.Count - 1]) Block(redirection, PowerShellDynamicBlockerKind.Syntax, "redirection");
+                discard |= silent;
+                continue;
+            }
+            // Discarding the results of the last command is the one redirection that needs no stream support.
+            if (redirection is FileRedirectionAst { FromStream: RedirectionStream.Output, Location: VariableExpressionAst { VariablePath.UserPath: var target } } && target.Equals("null", StringComparison.OrdinalIgnoreCase) &&
+                redirection.Parent == pipeline.PipelineElements[pipeline.PipelineElements.Count - 1]) discard = true;
+            else Block(redirection, PowerShellDynamicBlockerKind.Syntax, "redirection");
+        }
+        if (discard) output = "Discard.Output";
+        if (Pure(pipeline) is { } expression) return Emit(expression, frame, output);
+
+        var elements = pipeline.PipelineElements;
+        var source = "null";
+        var start = 0;
+        if (elements[0] is CommandExpressionAst first)
+        {
+            start = 1;
+            var sink = Name("p");
+            source = first.Expression is BinaryExpressionAst { Operator: TokenKind.DotDot } range && Whole(range.Left) && Whole(range.Right)
+                ? $"{sink} => {{ foreach (var i in Ps.Steps({range.Left.Extent.Text}, {range.Right.Extent.Text})) {sink}.Write(Ps.Box(i)); }}"
+                : $"{sink} => {sink}.WriteAll({Expression(first.Expression, frame, raw: true)})";
+            if (elements.Count == 1) return $"{output}.WriteAll({Expression(first.Expression, frame, raw: true)});";
+        }
+        var stages = elements.Skip(start).Select(element => element is CommandAst command ? Command(command, frame) : Block(element, PowerShellDynamicBlockerKind.Syntax, "expression inside a pipeline"));
+        return $"Pipe.Run({output}, {source}, {string.Join(", ", stages)});";
+    }
+
+    /// <summary>Writes the value of an expression statement. A bare ++ or -- writes nothing.</summary>
+    private string Emit(ExpressionAst expression, Frame frame, string output)
+    {
+        if (expression is UnaryExpressionAst { TokenKind: TokenKind.PlusPlus or TokenKind.MinusMinus or TokenKind.PostfixPlusPlus or TokenKind.PostfixMinusMinus } step)
+            return Store(step.Child, step.TokenKind is TokenKind.PlusPlus or TokenKind.PostfixPlusPlus ? TokenKind.PlusEquals : TokenKind.MinusEquals, Constant("Ps.Box(1)"), frame, step: true) + ";";
+        if (expression is ConvertExpressionAst { Type.TypeName: var name } discarded && name.FullName.Equals("void", StringComparison.OrdinalIgnoreCase))
+            return $"_ = {Expression(discarded.Child, frame, raw: true)};";
+        return $"{output}.WriteAll({Expression(expression, frame, raw: true)});";
+    }
+
+    private string Command(CommandAst command, Frame frame)
+    {
+        var elements = command.CommandElements;
+        if (command.InvocationOperator == TokenKind.Dot) return Block(command, PowerShellDynamicBlockerKind.Syntax, "dot-sourcing");
+        if (command.GetCommandName() is not { } name)
+        {
+            if (command.InvocationOperator != TokenKind.Ampersand || elements[0] is not ExpressionAst target) return Block(command, PowerShellDynamicBlockerKind.Syntax, "computed command name");
+            if (target is ScriptBlockExpressionAst) return $"((PsScriptBlock){Expression(target, frame)}).Call(s, {Arguments(elements.Skip(1), frame)})";
+            return Computed(command, target, frame);
+        }
+        if (Calls(name) && BuiltInAliases.Contains(name)) return Block(command, PowerShellDynamicBlockerKind.Command, name, $"'{name}' is also a PowerShell alias, which wins over the function. Rename the function.");
+        // PowerShell runs this too, but passes the values as one array. Strict mode makes it an error.
+        if (_strict && Calls(name) && elements.Count == 2 && elements[1] is ParenExpressionAst { Pipeline: PipelineAst inside } && elements[1].Extent.StartOffset == elements[0].Extent.EndOffset && Pure(inside) is ArrayLiteralAst)
+            return Block(command, PowerShellDynamicBlockerKind.Syntax, "function called like a method", $"'{name}(...)' is an error under Set-StrictMode. Separate the arguments with spaces.");
+        if (Calls(name)) Demand(name);
+        if (Calls(name)) return $"s.Function({Quote(name)}).Call(s, {Arguments(elements.Skip(1), frame)})";
+        var resolved = DynamicCommandTable.Aliases.TryGetValue(name, out var alias) ? alias : name;
+        if (resolved.StartsWith("Microsoft.PowerShell.", StringComparison.OrdinalIgnoreCase)) resolved = resolved.Substring(resolved.IndexOf('\\') + 1);
+        // Tab completion has no meaning in an executable.
+        if (name.Equals("Register-ArgumentCompleter", StringComparison.OrdinalIgnoreCase)) return "new CommandStage(\"Out-Null\", s, new Arguments())";
+        if (name.ToLowerInvariant() is "import-module" or "ipmo") return ImportsNothing(command) ? "new CommandStage(\"Out-Null\", s, new Arguments())" : Import(command);
+        if (IsProgram(name)) return $"new NativeStage(s, {Quote(name)}, {NativeArguments(elements.Skip(1), frame)}, {ErrorTarget(command, out _) ?? "Errors.Show"})";
+        if (!DynamicCommandTable.Commands.TryGetValue(resolved, out var declared)) return BlockCommand(command, name, frame);
+        resolved = DynamicCommandTable.Commands.Keys.First(key => key.Equals(resolved, StringComparison.OrdinalIgnoreCase));
+        if (resolved == "Where-Object" && Where(command, frame) is { } where) return where;
+        if (resolved == "ForEach-Object" && Each(command, frame) is { } each) return each;
+        if (resolved == "New-Object" && Create(command, frame) is { } create) return create;
+        CheckParameters(command, resolved, declared);
+        return $"new CommandStage({Quote(resolved)}, s, {Arguments(elements.Skip(1), frame)})";
+    }
+
+    /// <summary>Reports an unknown command, and keeps looking for other reasons inside its arguments.</summary>
+    private string BlockCommand(CommandAst command, string name, Frame frame)
+    {
+        Block(command, PowerShellDynamicBlockerKind.Command, name, $"The command '{name}' is not available without PowerShell.");
+        Arguments(command.CommandElements.Skip(1), frame);
+        return "null";
+    }
+
+    private void CheckParameters(CommandAst command, string name, string declared)
+    {
+        var known = declared.Split(' ').SelectMany(static part => part.TrimEnd('!', '|', '+', '*').Split('@')[0].Split('/')).Append("ErrorAction").ToArray();
+        foreach (var parameter in command.CommandElements.OfType<CommandParameterAst>())
+        {
+            if (known.Contains(parameter.ParameterName, StringComparer.OrdinalIgnoreCase) || parameter.ParameterName.Equals("ea", StringComparison.OrdinalIgnoreCase)) continue;
+            var matches = known.Count(item => item.StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase));
+            if (matches != 1) Block(parameter, PowerShellDynamicBlockerKind.Command, name + " -" + parameter.ParameterName);
+        }
+    }
+
+    private string Arguments(IEnumerable<CommandElementAst> elements, Frame frame)
+        => "new Arguments()" + string.Concat(elements.Select(element => element switch
+        {
+            CommandParameterAst { Argument: { } value } parameter => $".Pair({Quote(parameter.ParameterName)}, {Expression(value, frame)})",
+            CommandParameterAst parameter => $".Named({Quote(parameter.ParameterName)})",
+            VariableExpressionAst { Splatted: true } splat => $".Splat({Cell(splat.VariablePath.UserPath, frame)}.Get())",
+            ExpressionAst value => $".Value({Expression(value, frame)})",
+            _ => Block(element, PowerShellDynamicBlockerKind.Syntax, "command argument")
+        }));
+
+    private static bool IsPlainBlock(CommandElementAst element, out ScriptBlockAst block)
+    {
+        block = (element as ScriptBlockExpressionAst)?.ScriptBlock!;
+        return block is { ParamBlock: null, BeginBlock: null, ProcessBlock: null, DynamicParamBlock: null };
+    }
+
+    /// <summary>Compiles a filter into the calling method, so that it reads the caller's variables without a lookup.</summary>
+    private string? Where(CommandAst command, Frame frame)
+    {
+        var elements = command.CommandElements.Skip(1).ToList();
+        if (elements.Count > 0 && elements[0] is CommandParameterAst { Argument: null } named && "FilterScript".StartsWith(named.ParameterName, StringComparison.OrdinalIgnoreCase)) elements.RemoveAt(0);
+        if (elements.Count == 1 && IsPlainBlock(elements[0], out var block)) return $"new WhereStage({Cell("_", frame)}, () => {Test(block, frame)})";
+        if (elements.Count > 0 && elements[0] is CommandParameterAst { Argument: null } first && first.ParameterName.Equals("Property", StringComparison.OrdinalIgnoreCase)) elements.RemoveAt(0);
+        if (elements.Count == 0 || elements[0] is not StringConstantExpressionAst property) return null;
+        var value = $"Members.Get({Read("_", frame)}, {Quote(property.Value)})";
+        if (elements.Count == 1) return $"new WhereStage({Cell("_", frame)}, () => Ps.Truth({value}))";
+        if (elements[1] is not CommandParameterAst comparison || !Comparisons.TryGetValue(comparison.ParameterName, out var operation)) return null;
+        var other = comparison.Argument ?? (elements.Count == 3 ? elements[2] as ExpressionAst : null);
+        if (other is null || elements.Count > 3) return null;
+        return $"new WhereStage({Cell("_", frame)}, () => Ps.Truth({Operate(command, operation, value, Expression(other, frame), frame)}))";
+    }
+
+    private string Test(ScriptBlockAst block, Frame frame)
+    {
+        var statements = block.EndBlock.Statements;
+        if (statements.Count == 1 && Pure(statements[0]) is { } single) return Truth(single, frame);
+        return "Ps.Truth(Pipe.Capture(" + Inline(block, frame) + "))";
+    }
+
+    /// <summary>A block compiled as a C# lambda. Its return leaves only the block, as in PowerShell.</summary>
+    private string Inline(ScriptBlockAst block, Frame frame)
+    {
+        if (block.EndBlock.Traps?.Count > 0) Block(block, PowerShellDynamicBlockerKind.Syntax, "trap");
+        var output = Name("o");
+        var (loops, value) = (frame.Loops, frame.Value);
+        (frame.Loops, frame.Value) = (0, false);
+        try { return $"{output} => {{ {Statements(block.EndBlock.Statements, frame, output)} }}"; }
+        finally { (frame.Loops, frame.Value) = (loops, value); }
+    }
+
+    private string? Each(CommandAst command, Frame frame)
+    {
+        var blocks = new Dictionary<string, ScriptBlockAst>(StringComparer.OrdinalIgnoreCase);
+        var loose = new List<ScriptBlockAst>();
+        var elements = command.CommandElements.Skip(1).ToArray();
+        if (elements.Length == 1 && elements[0] is StringConstantExpressionAst member)
+        {
+            var target = Name("o");
+            return $"new ForEachStage({Cell("_", frame)}, null, {target} => {target}.WriteAll(Assign.GetOrCall({Read("_", frame)}, {Quote(member.Value)})), null)";
+        }
+        for (var index = 0; index < elements.Length; index++)
+        {
+            if (elements[index] is CommandParameterAst parameter)
+            {
+                var name = new[] { "Begin", "Process", "End" }.FirstOrDefault(item => item.StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase));
+                if (name is null || index + 1 >= elements.Length || !IsPlainBlock(parameter.Argument ?? elements[++index], out var given)) return null;
+                blocks[name] = given;
+            }
+            else if (IsPlainBlock(elements[index], out var block)) loose.Add(block);
+            else return null;
+        }
+        if (loose.Count > 3 || loose.Count > 1 && blocks.Count > 0) return null;
+        var names = loose.Count switch { 0 => System.Array.Empty<string>(), 1 => new[] { "Process" }, 2 => new[] { "Begin", "Process" }, _ => new[] { "Begin", "Process", "End" } };
+        for (var index = 0; index < loose.Count; index++) blocks[names[index]] = loose[index];
+        string Part(string name) => blocks.TryGetValue(name, out var block) ? Inline(block, frame) : "null";
+        if (!blocks.ContainsKey("Process")) return null;
+        return $"new ForEachStage({Cell("_", frame)}, {Part("Begin")}, {Part("Process")}, {Part("End")})";
+    }
+
+    private string? Create(CommandAst command, Frame frame)
+    {
+        var elements = command.CommandElements;
+        CommandElementAst? type = null, arguments = null, property = null;
+        for (var index = 1; index < elements.Count; index++)
+        {
+            if (elements[index] is CommandParameterAst parameter)
+            {
+                var value = parameter.Argument ?? (index + 1 < elements.Count ? elements[++index] : null);
+                if ("TypeName".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) type = value;
+                else if ("ArgumentList".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) arguments = value;
+                else if ("Property".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) property = value;
+                else return Block(parameter, PowerShellDynamicBlockerKind.Command, "New-Object -" + parameter.ParameterName);
+            }
+            else if (type is null) type = elements[index];
+            else if (arguments is null) arguments = elements[index];
+            else return Block(command, PowerShellDynamicBlockerKind.Command, "New-Object arguments");
+        }
+        if (type is not StringConstantExpressionAst name) return Block(command, PowerShellDynamicBlockerKind.Command, "New-Object with a computed type");
+        var parsed = Parser.ParseInput("[" + name.Value + "]", out _, out var errors);
+        if (errors.Length > 0 || parsed.Find(static node => node is TypeExpressionAst, true) is not TypeExpressionAst written) return BlockType(new TypeName(name.Extent, name.Value), name);
+        var target = TypeOf(written.TypeName, name);
+        if (target.EndsWith(".PSCustomObject)", StringComparison.Ordinal))
+            return arguments is null ? null : Block(command, PowerShellDynamicBlockerKind.Command, "New-Object PSObject -ArgumentList");
+        if (property is not null) return Block(command, PowerShellDynamicBlockerKind.Command, "New-Object -Property");
+        return $"new ValueStage(() => Members.New({target}, {(arguments is ExpressionAst list ? $"Ps.Array({Expression(list, frame)})" : "new object?[0]")}))";
+    }
+
+    private string ScriptBlock(ScriptBlockAst block)
+    {
+        if (block.BeginBlock is not null || block.ProcessBlock is not null || block.DynamicParamBlock is not null || block.CleanBlock is not null)
+            return Block(block, PowerShellDynamicBlockerKind.Syntax, "begin or process in a script block value");
+        var text = block.Extent.Text;
+        return $"new PsScriptBlock(s, {Parameters(block.ParamBlock, null)}, {Method(block.EndBlock)}, {Quote(text.Length >= 2 ? text.Substring(1, text.Length - 2) : text)})";
+    }
+}

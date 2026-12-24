@@ -1,0 +1,302 @@
+#nullable enable
+using System.Collections;
+using System.Globalization;
+
+namespace PowerForge.Generated.Dynamic;
+
+/// <summary>Output of a formatting command. Whatever shows it decides how wide it can be.</summary>
+internal sealed class PsFormatted(Action<ConsoleSink> write)
+{
+    internal Action<ConsoleSink> Write { get; } = write;
+    public override string ToString() => "Microsoft.PowerShell.Commands.Internal.Format.FormatStartData";
+}
+
+/// <summary>
+/// Writes results as PowerShell does. The first object with properties decides the layout, and later objects follow it.
+/// Only a table of custom objects is held back, because its column widths depend on every row.
+/// </summary>
+internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
+{
+    private enum Kind { Plain, Custom, Entries, Guid, Date, File, Path }
+
+    private readonly List<object> _held = new();
+    private readonly int _width = width > 0 ? width : Width() - 1;
+    private Kind _kind;
+    private bool _table;
+    private string? _folder;
+
+    public override void Write(object? value)
+    {
+        if (value is null or PsNothing or IDictionary { Count: 0 }) return;
+        if (value is PsFormatted ready) { Flush(); ready.Write(this); return; }
+        if (value is IList items) { foreach (var item in items) Write(item); return; }
+        var kind = KindOf(value);
+        if (_table) { _held.Add(value); return; }
+        if (kind == Kind.Plain) { writer.WriteLine(Line(value)); return; }
+        if (_kind == Kind.Plain) Start(kind, value);
+        else if (kind == Kind.Custom && _kind != Kind.Custom) { writer.WriteLine(); List(value); return; }
+        // PowerShell lists every property of a value that does not fit the layout of the first one.
+        else if (kind != _kind) throw Unsupported(value);
+        if (_table) _held.Add(value); else Row(value);
+    }
+
+    private void Start(Kind kind, object value)
+    {
+        _kind = kind;
+        if (kind == Kind.Custom && Members.Names(value).Count() <= 4) { _table = true; return; }
+        if (kind != Kind.File) writer.WriteLine();
+        var header = kind switch { Kind.Entries => "Name".PadRight(31) + "Value", Kind.Guid => "Guid", Kind.Path => "Path", _ => null };
+        if (header is null) return;
+        writer.WriteLine(header);
+        writer.WriteLine(System.Text.RegularExpressions.Regex.Replace(header, "[A-Za-z]", "-"));
+    }
+
+    private void Row(object value)
+    {
+        switch (value)
+        {
+            case PSCustomObject: List(value); break;
+            case IDictionary table:
+                foreach (DictionaryEntry entry in table) writer.WriteLine(Fit(FirstLine(Show(entry.Key)), 30).PadRight(31) + Fit(FirstLine(Show(entry.Value)), _width - 31));
+                break;
+            case FileSystemInfo file: File(file); break;
+            case PsPathInfo path: writer.WriteLine(Fit(path.Path, _width)); break;
+            default: writer.WriteLine(Line(value)); break;
+        }
+    }
+
+    private void File(FileSystemInfo item)
+    {
+        // PowerShell shows owners and permissions instead on other systems.
+        if (!OperatingSystem.IsWindows()) throw Unsupported(item);
+        var folder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(item.FullName)) ?? "";
+        if (folder != _folder)
+        {
+            writer.WriteLine();
+            writer.WriteLine("    Directory: " + folder);
+            writer.WriteLine();
+            writer.WriteLine("Mode                 LastWriteTime         Length Name");
+            writer.WriteLine("----                 -------------         ------ ----");
+            _folder = folder;
+        }
+        var time = item.LastWriteTime;
+        var date = string.Format(CultureInfo.CurrentCulture, "{0,10} {1,8}", time.ToString("d", CultureInfo.CurrentCulture), time.ToString("t", CultureInfo.CurrentCulture));
+        writer.WriteLine($"{Files.Mode(item),-7} {date,26} {(item is FileInfo file ? file.Length.ToString(CultureInfo.CurrentCulture) : ""),14} {item.Name}{(item.LinkTarget is { } target ? " -> " + target : "")}");
+    }
+
+    public void Flush()
+    {
+        if (_table) Table(_held, Members.Names(_held.First(static item => item is PSCustomObject)).Select(static name => new Column(name, item => Members.Get(item, name))).ToArray(), Array.Empty<string>());
+        else if (_kind is not (Kind.Plain or Kind.Custom)) writer.WriteLine();
+        _held.Clear();
+        (_kind, _table, _folder) = (Kind.Plain, false, null);
+        writer.Flush();
+    }
+
+    private static Kind KindOf(object value) => value switch
+    {
+        PSCustomObject { Count: 0 } => Kind.Plain,
+        PSCustomObject => Kind.Custom,
+        IDictionary => Kind.Entries,
+        Guid => Kind.Guid,
+        DateTime => Kind.Date,
+        FileSystemInfo => Kind.File,
+        PsPathInfo => Kind.Path,
+        string or bool or char or Enum or System.Numerics.BigInteger or PsErrorRecord or PsScriptBlock => Kind.Plain,
+        _ => Ps.IsNumber(value) ? Kind.Plain : throw Unsupported(value)
+    };
+
+    private static RuntimeException Unsupported(object value)
+        => new($"Displaying an object of type [{Ps.TypeName(value.GetType())}] here is not supported in a compiled script yet. Select the properties to show or convert it to text first.");
+
+    private static string Line(object value) => value switch
+    {
+        PSCustomObject { Count: 0 } => "",
+        DateTime date => date.ToString("F", CultureInfo.CurrentCulture),
+        IFormattable number => Ps.Text(number, CultureInfo.CurrentCulture),
+        _ => Ps.Str(value)
+    };
+
+    internal static string FirstLine(string text) => text.IndexOfAny(new[] { '\r', '\n' }) is >= 0 and var end ? text[..end] + "…" : text;
+    private static string Fit(string text, int size) => text.Length > size ? text[..Math.Max(0, size - 1)] + "…" : text;
+
+    private static string Show(object? value) => value switch
+    {
+        null => "",
+        PSCustomObject or string or bool => Ps.Str(value),
+        IDictionary table => "{" + string.Join(", ", table.Cast<DictionaryEntry>().Take(4).Select(static entry => $"[{Show(entry.Key)}, {Show(entry.Value)}]")) + (table.Count > 4 ? "…}" : "}"),
+        IEnumerable items => "{" + string.Join(", ", items.Cast<object?>().Take(4).Select(Show)) + (items.Cast<object?>().Skip(4).Any() ? "…}" : "}"),
+        IFormattable number => Ps.Text(number, CultureInfo.CurrentCulture),
+        _ => Ps.Str(value)
+    };
+
+    /// <summary>One column of a table, or one line of a list.</summary>
+    internal sealed record Column(string Name, Func<object, object?> Read, string? Format = null, bool? Right = null);
+
+    private static string Cell(Column column, object row, bool table)
+    {
+        var value = column.Read(row);
+        if (column.Format is { } format && value is not null)
+            return format.Contains("{0") ? string.Format(CultureInfo.CurrentCulture, format, value) : value is IFormattable custom ? custom.ToString(format, CultureInfo.CurrentCulture) : Show(value);
+        // Tables show fractions with two decimals.
+        return table && value is (double or float or decimal) ? ((IFormattable)value).ToString("F2", CultureInfo.CurrentCulture) : Show(value);
+    }
+
+    private void List(object row) => List(row, Members.Names(row).Select(name => new Column(name, item => Members.Get(item, name))).ToArray());
+
+    internal void Blank() => writer.WriteLine();
+
+    internal void List(object row, IReadOnlyList<Column> columns)
+    {
+        if (columns.Count == 0) return;
+        var label = columns.Max(static column => column.Name.Length);
+        foreach (var column in columns)
+        {
+            var lines = Wrap(Cell(column, row, false), _width - label - 3);
+            writer.WriteLine(column.Name.PadRight(label) + " : " + string.Join(Environment.NewLine + new string(' ', label + 3), lines));
+        }
+        writer.WriteLine();
+    }
+
+    private static List<string> Wrap(string text, int size)
+    {
+        var lines = new List<string>();
+        foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
+        {
+            var rest = line;
+            while (size > 0 && rest.Length > size) { lines.Add(rest[..size]); rest = rest[size..]; }
+            lines.Add(rest);
+        }
+        return lines;
+    }
+
+    /// <summary>Writes a table between blank lines. Rows that are plain values are written as they are.</summary>
+    internal void Table(IReadOnlyList<object> rows, IReadOnlyList<Column> columns, IReadOnlyList<string> heading, bool wrap = false, bool header = true, bool last = true)
+    {
+        if (columns.Count == 0) { writer.WriteLine(); return; }
+        // A dictionary fills one row per entry.
+        var lines = rows.SelectMany(static row => row is IDictionary table ? table.Cast<DictionaryEntry>().Select(static entry => PSCustomObject.FromEntry(entry)) : new[] { row }).ToArray();
+        var cells = lines.Select(row => KindOf(row) == Kind.Plain ? null : columns.Select(column => Cell(column, row, true)).ToArray()).ToArray();
+        if (!wrap) foreach (var row in cells) for (var index = 0; index < row?.Length; index++) row[index] = FirstLine(row[index]);
+        var first = lines.First(row => KindOf(row) != Kind.Plain);
+        var right = columns.Select(column => column.Right ?? (column.Read(first) is var value && (first is not PSCustomObject { Entry: true } && (value is bool or char or Enum || Ps.IsNumber(value))))).ToArray();
+        var widths = new List<int>();
+        var room = _width;
+        // A table that is too wide keeps its first columns whole, shortens the next one and drops the rest.
+        for (var column = 0; column < columns.Count && room > 0; column++)
+        {
+            var wanted = Math.Max(columns[column].Name.Length, cells.Where(static row => row is not null).Max(row => row![column].ReplaceLineEndings("\n").Split('\n').Max(static line => line.Length)));
+            widths.Add(Math.Min(wanted, room));
+            room -= wanted + 1;
+        }
+        string Place(string text, int column)
+        {
+            // A number keeps its last digits.
+            var fitted = right[column] && text.Length > widths[column] ? "…" + text[(text.Length - widths[column] + 1)..] : Fit(text, widths[column]);
+            return right[column] ? fitted.PadLeft(widths[column]) : column == columns.Count - 1 ? fitted : fitted.PadRight(widths[column]);
+        }
+        string Line(IEnumerable<string> texts) => string.Join(" ", texts.Take(widths.Count).Select(Place));
+        writer.WriteLine();
+        foreach (var line in heading) writer.WriteLine(line);
+        if (header)
+        {
+            // Unlike values, headers that are too long continue on the next line.
+            var names = widths.Select((size, column) => Wrap(columns[column].Name, size)).ToArray();
+            for (var line = 0; line < names.Max(static name => name.Count); line++) writer.WriteLine(Line(names.Select(name => line < name.Count ? name[line] : "")).TrimEnd());
+            writer.WriteLine(Line(widths.Select((size, column) => new string('-', Math.Min(size, columns[column].Name.Length)))));
+        }
+        for (var index = 0; index < lines.Length; index++)
+        {
+            if (cells[index] is not { } row) { writer.WriteLine(ConsoleSink.Line(lines[index])); continue; }
+            if (!wrap) { writer.WriteLine(Line(row)); continue; }
+            var parts = row.Take(widths.Count).Select((text, column) => Wrap(text, widths[column])).ToArray();
+            for (var line = 0; line < parts.Max(static part => part.Count); line++) writer.WriteLine(Line(parts.Select(part => line < part.Count ? part[line] : "")).TrimEnd());
+        }
+        if (last) writer.WriteLine();
+    }
+
+    private static int Width()
+    {
+        try { return Console.IsOutputRedirected || Console.WindowWidth <= 0 ? 120 : Console.WindowWidth; }
+        catch (IOException) { return 120; }
+    }
+
+    /// <summary>The text PowerShell would show for these results.</summary>
+    internal static string Render(IEnumerable<object?> items, int width = 0)
+    {
+        using var writer = new StringWriter();
+        var console = new ConsoleSink(writer, width > 0 ? width : Width());
+        foreach (var item in items) console.Write(item);
+        console.Flush();
+        return writer.ToString();
+    }
+}
+
+internal sealed partial class CommandStage
+{
+    /// <summary>Format-Table and Format-List.</summary>
+    private void Layout(bool table)
+    {
+        var rows = Inputs().Where(static item => item is not (null or PsNothing or IDictionary { Count: 0 })).Select(static item => item!).ToList();
+        if (rows.Count == 0) return;
+        if (!Has("Property") && rows[0] is not (PSCustomObject or IDictionary)) { Next.Write(new PsFormatted(console => { foreach (var row in rows) console.Write(row); console.Flush(); })); return; }
+        if (!table) rows = rows.SelectMany(static row => row is IDictionary entries ? entries.Cast<DictionaryEntry>().Select(static entry => PSCustomObject.FromEntry(entry)) : new[] { row }).ToList();
+        var (wrap, header) = (On("Wrap"), !On("HideTableHeaders"));
+        if (!table)
+        {
+            var lists = rows.Select(row => (row, Columns(row, int.MaxValue))).ToArray();
+            Next.Write(new PsFormatted(console => { console.Blank(); foreach (var (row, columns) in lists) console.List(row, columns); }));
+            return;
+        }
+        if (!Has("GroupBy"))
+        {
+            var columns = Columns(rows[0], 10);
+            Next.Write(new PsFormatted(console => console.Table(rows, columns, System.Array.Empty<string>(), wrap, header)));
+            return;
+        }
+        var groups = new List<(List<object> Rows, List<ConsoleSink.Column> Columns, string[] Heading)>();
+        for (var (start, index) = (0, 1); index <= rows.Count; index++)
+        {
+            var (label, value, _) = Property(rows[start], this["GroupBy"]);
+            if (index < rows.Count && Ps.Same(Property(rows[index], this["GroupBy"]).Value, value)) continue;
+            groups.Add((rows.GetRange(start, index - start), Columns(rows[start], 10), new[] { $"   {label}: {Ps.Str(value)}", "" }));
+            start = index;
+        }
+        Next.Write(new PsFormatted(console => { for (var index = 0; index < groups.Count; index++) console.Table(groups[index].Rows, groups[index].Columns, groups[index].Heading, wrap, header, last: index == groups.Count - 1); }));
+    }
+
+    private List<ConsoleSink.Column> Columns(object first, int limit)
+    {
+        var result = new List<ConsoleSink.Column>();
+        var names = first is FileSystemInfo ? System.Array.Empty<string>() : first is IDictionary ? new[] { "Name", "Value" } : Members.Names(first).ToArray();
+        if (!Has("Property")) return names.Take(limit).Select(static name => new ConsoleSink.Column(name, item => Members.Get(item, name))).ToList();
+        foreach (var wanted in Ps.Array(this["Property"]))
+        {
+            if (wanted is string text)
+            {
+                var found = text.IndexOfAny(new[] { '*', '?' }) >= 0 ? first is FileSystemInfo ? throw new RuntimeException("Name the file properties to show instead of using a wildcard.") : names.Where(name => Ps.Wildcard(text).IsMatch(name)).ToArray()
+                    : new[] { Label(first, text) };
+                result.AddRange(found.Select(static name => new ConsoleSink.Column(name, item => Read(item, name))));
+                continue;
+            }
+            object? Option(string key) => wanted is IDictionary table ? table.Keys.Cast<object>().FirstOrDefault(item => key.StartsWith(Ps.Str(item), StringComparison.OrdinalIgnoreCase)) is { } match ? table[match] : null : null;
+            if (Option("Width") is not null) throw new RuntimeException("A column width is not supported in a compiled script yet.");
+            var align = Option("Alignment") is { } side ? Ps.Str(side) : null;
+            if (align?.Equals("Center", StringComparison.OrdinalIgnoreCase) == true) throw new RuntimeException("Centered columns are not supported in a compiled script yet.");
+            result.Add(new(Property(first, wanted).Name, item => Property(item, wanted).Value, Option("FormatString") is { } format ? Ps.Str(format) : null, align is null ? null : align.Equals("Right", StringComparison.OrdinalIgnoreCase)));
+        }
+        return result;
+    }
+
+    /// <summary>A folder has no Length, although PowerShell answers 1 when a script asks for it directly.</summary>
+    private static object? Read(object? item, string name) => item is FileSystemInfo && !Members.Has(item, name) ? null : Members.Get(item, name);
+
+    /// <summary>The property's own spelling, which PowerShell shows whatever the script wrote.</summary>
+    private static string Label(object? item, string name) => (item switch
+    {
+        null => null,
+        FileSystemInfo => item.GetType().GetProperties().FirstOrDefault(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Name,
+        IDictionary => new[] { "Name", "Value" }.FirstOrDefault(known => known.Equals(name, StringComparison.OrdinalIgnoreCase)),
+        _ => Members.Names(item).FirstOrDefault(known => known.Equals(name, StringComparison.OrdinalIgnoreCase))
+    }) ?? name;
+}
