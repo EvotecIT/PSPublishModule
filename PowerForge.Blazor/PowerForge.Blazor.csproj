@@ -30,7 +30,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.16" />
-    <PackageReference Include="OfficeIMO.Markdown" Version="0.5.0" />
+    <PackageReference Include="OfficeIMO.Markdown" Version="4.0.1" />
   </ItemGroup>
 
 </Project>
