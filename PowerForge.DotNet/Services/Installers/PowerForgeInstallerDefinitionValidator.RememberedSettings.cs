@@ -68,6 +68,13 @@ internal static partial class PowerForgeInstallerDefinitionValidator
                     $"Input '{input.Id}' cannot use Remember: passwords, license keys, hidden inputs and checkboxes are not stored.");
             }
 
+            // Windows Installer needs a fixed starting value for a radio group, which would hide the remembered one.
+            if (input.Kind == PowerForgeInstallerInputKind.RadioGroup)
+            {
+                throw new InvalidOperationException(
+                    $"Input '{input.Id}' cannot use Remember because it is a radio group. Use Kind ComboBox to offer the same choices.");
+            }
+
             // A cleared optional value is saved as empty, which reads back the same as "nothing remembered", so the
             // default would return on the next upgrade.
             if (!input.Required && !string.IsNullOrWhiteSpace(input.DefaultValue))

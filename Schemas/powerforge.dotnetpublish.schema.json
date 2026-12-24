@@ -190,7 +190,8 @@
         "UpgradeCode": { "type": "string", "minLength": 1 },
         "Scope": { "$ref": "#/$defs/PowerForgeInstallerScope" },
         "MajorUpgradeSchedule": { "$ref": "#/$defs/PowerForgeInstallerMajorUpgradeSchedule" },
-        "DowngradeErrorMessage": { "type": "string" }
+        "DowngradeErrorMessage": { "type": "string" },
+        "IconPath": { "type": ["string", "null"], "pattern": "\\.[iI][cC][oO]$" }
       },
       "required": ["Name", "UpgradeCode"]
     },
@@ -487,7 +488,8 @@
         "Arguments": { "type": ["string", "null"], "minLength": 1 },
         "WorkingDirectoryId": { "type": "string", "minLength": 1 },
         "RegistryKey": { "type": "string", "minLength": 1 },
-        "RegistryValueName": { "type": "string", "minLength": 1 }
+        "RegistryValueName": { "type": "string", "minLength": 1 },
+        "Condition": { "type": ["string", "null"] }
       },
       "required": ["Type", "Id", "ShortcutId", "Name"],
       "anyOf": [
@@ -519,7 +521,8 @@
         "Value": { "type": ["string", "null"] },
         "ValueProperty": { "type": ["string", "null"], "minLength": 1 },
         "ValueType": { "type": "string", "minLength": 1 },
-        "KeyPath": { "type": "boolean" }
+        "KeyPath": { "type": "boolean" },
+        "Condition": { "type": ["string", "null"] }
       },
       "required": ["Type", "Id", "Key", "Name"],
       "anyOf": [

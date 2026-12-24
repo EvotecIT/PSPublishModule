@@ -48,6 +48,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
             new XElement(WixNamespace + "MediaTemplate", new XAttribute("EmbedCab", "yes")));
 
         EmitLaunchConditions(package, definition);
+        EmitProductIcon(package, definition.Product);
         EmitProperties(package, definition);
         package.Add(PowerForgeWixInstallerRememberedSettingsEmitter.EmitPackageElements(definition));
         package.Add(PowerForgeWixInstallerServiceConfigurationEmitter.EmitPackageElements(definition));
@@ -253,6 +254,24 @@ public sealed class PowerForgeWixInstallerSourceEmitter
         }
 
         return null;
+    }
+
+    private static void EmitProductIcon(XElement package, PowerForgeInstallerProduct product)
+    {
+        if (string.IsNullOrWhiteSpace(product.IconPath))
+            return;
+
+        // Windows Installer requires the icon id to end with the file extension.
+        const string iconId = "ProductIcon.ico";
+        package.Add(
+            new XElement(
+                WixNamespace + "Icon",
+                new XAttribute("Id", iconId),
+                new XAttribute("SourceFile", product.IconPath!)),
+            new XElement(
+                WixNamespace + "Property",
+                new XAttribute("Id", "ARPPRODUCTICON"),
+                new XAttribute("Value", iconId)));
     }
 
     private static void EmitLaunchConditions(XElement package, PowerForgeInstallerDefinition definition)
@@ -949,7 +968,9 @@ public sealed class PowerForgeWixInstallerSourceEmitter
         var fragment = new XElement(WixNamespace + "Fragment");
         foreach (var group in definition.Components.GroupBy(c => c.DirectoryRefId, StringComparer.OrdinalIgnoreCase))
         {
-            var directoryRef = new XElement(WixNamespace + "DirectoryRef", new XAttribute("Id", group.Key));
+            var directoryRef = new XElement(
+                WixNamespace + (IsShellFolder(group.Key) ? "StandardDirectory" : "DirectoryRef"),
+                new XAttribute("Id", group.Key));
             foreach (var component in group)
                 directoryRef.Add(EmitComponent(definition, component));
             fragment.Add(directoryRef);
@@ -1132,6 +1153,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
     private static XElement EmitRegistryValueComponent(PowerForgeInstallerRegistryValueComponent registryValue)
     {
         var component = CreateComponent(registryValue);
+        AddCondition(component, registryValue.Condition);
         var value = !string.IsNullOrWhiteSpace(registryValue.ValueProperty)
             ? "[" + registryValue.ValueProperty!.Trim() + "]"
             : registryValue.Value;
@@ -1151,6 +1173,7 @@ public sealed class PowerForgeWixInstallerSourceEmitter
     private static XElement EmitShortcutComponent(PowerForgeInstallerShortcutComponent shortcut)
     {
         var component = CreateComponent(shortcut);
+        AddCondition(component, shortcut.Condition);
         if (string.IsNullOrWhiteSpace(shortcut.Target) && string.IsNullOrWhiteSpace(shortcut.TargetFileId))
             throw new InvalidOperationException($"Shortcut component '{shortcut.Id}' requires TargetFileId or Target.");
 
@@ -1166,10 +1189,15 @@ public sealed class PowerForgeWixInstallerSourceEmitter
         if (!string.IsNullOrWhiteSpace(shortcut.Arguments))
             shortcutElement.Add(new XAttribute("Arguments", shortcut.Arguments!));
         component.Add(shortcutElement);
-        component.Add(new XElement(
-            WixNamespace + "RemoveFolder",
-            new XAttribute("Id", shortcut.Id + "RemoveFolder"),
-            new XAttribute("On", "uninstall")));
+        // Windows owns the shell folders; only a folder created for this product is removed with it.
+        if (!IsShellFolder(shortcut.DirectoryRefId))
+        {
+            component.Add(new XElement(
+                WixNamespace + "RemoveFolder",
+                new XAttribute("Id", shortcut.Id + "RemoveFolder"),
+                new XAttribute("On", "uninstall")));
+        }
+
         component.Add(new XElement(
             WixNamespace + "RegistryValue",
             new XAttribute("Root", "HKCU"),
@@ -1179,6 +1207,15 @@ public sealed class PowerForgeWixInstallerSourceEmitter
             new XAttribute("Value", "1"),
             new XAttribute("KeyPath", "yes")));
         return component;
+    }
+
+    private static bool IsShellFolder(string directoryId)
+        => directoryId is "ProgramMenuFolder" or "StartMenuFolder" or "StartupFolder" or "DesktopFolder";
+
+    private static void AddCondition(XElement component, string? condition)
+    {
+        if (!string.IsNullOrWhiteSpace(condition))
+            component.Add(new XAttribute("Condition", condition!.Trim()));
     }
 
     private static XElement CreateComponent(PowerForgeInstallerComponent component)
