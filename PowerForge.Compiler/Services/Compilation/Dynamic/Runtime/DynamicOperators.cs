@@ -351,11 +351,13 @@ internal static partial class Ps
             var places = (int)Convert(b, typeof(int));
             return a is ulong wide ? operation == '<' ? wide << places : wide >> places : operation == '<' ? (uint)a << places : (object)((uint)a >> places);
         }
-        if (operation is not ('<' or '>') && (a is ulong || b is ulong || a is uint && b is uint or int and >= 0 || b is uint && a is int and >= 0))
+        if (operation is not ('<' or '>') && (a is ulong || b is ulong || a is uint && b is uint or int || b is uint && a is int))
         {
-            var (x, y) = ((ulong)Convert(a, typeof(ulong)), (ulong)Convert(b, typeof(ulong)));
+            // A negative number takes part with its bits.
+            static ulong Pattern(object value) => value switch { ulong wide => wide, uint single => single, int number => unchecked((ulong)number), _ => unchecked((ulong)(long)value) };
+            var (x, y) = (Pattern(a), Pattern(b));
             var bits = operation switch { '&' => x & y, '|' => x | y, _ => x ^ y };
-            return a is ulong || b is ulong ? bits : (object)(uint)bits;
+            return a is ulong || b is ulong ? bits : (object)unchecked((uint)bits);
         }
         if (operation is '<' or '>')
             return a is int number ? Box(operation == '<' ? number << (int)Convert(b, typeof(int)) : number >> (int)Convert(b, typeof(int)))

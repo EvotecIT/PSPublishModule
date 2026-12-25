@@ -20,27 +20,6 @@ internal sealed partial class PowerShellDynamicCompiler
             new[] { ".exe", ".cmd", ".bat", ".com" }.Any(ending => name.EndsWith(ending, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>True when the command is a program, or can turn out to be one while the script runs.</summary>
-    private bool MayBeProgram(CommandAst command)
-        => command.GetCommandName() is { } name ? !Calls(name) && IsProgram(name) : command.InvocationOperator == TokenKind.Ampersand && command.CommandElements[0] is not ScriptBlockExpressionAst;
-
-    /// <summary>Reads 2&gt;$null and 2&gt;&amp;1 for a program. Returns null for a redirection that is not supported.</summary>
-    private static string? ErrorTarget(CommandAst command, out bool silent)
-    {
-        silent = false;
-        var result = "Errors.Show";
-        foreach (var redirection in command.Redirections)
-        {
-            var nowhere = redirection is FileRedirectionAst { Append: false, Location: VariableExpressionAst { VariablePath.UserPath: var target } } && target.Equals("null", StringComparison.OrdinalIgnoreCase);
-            if (redirection is MergingRedirectionAst { FromStream: RedirectionStream.Error, ToStream: RedirectionStream.Output }) result = "Errors.Merge";
-            else if (nowhere && redirection.FromStream == RedirectionStream.Error) result = "Errors.Drop";
-            else if (nowhere && redirection.FromStream == RedirectionStream.All) (result, silent) = ("Errors.Drop", true);
-            else if (nowhere && redirection.FromStream == RedirectionStream.Output) silent = true;
-            else return null;
-        }
-        return result;
-    }
-
     private string NativeArguments(IEnumerable<CommandElementAst> elements, Frame frame)
         => "new NativeArguments()" + string.Concat(elements.Select(element =>
         {
@@ -84,7 +63,7 @@ internal sealed partial class PowerShellDynamicCompiler
         var native = NativeArguments(elements, frame);
         // The same arguments compiled twice would report their blockers twice.
         for (var index = _blockers.Count - 1; index >= before; index--) if (_blockers.IndexOf(_blockers[index]) < before) _blockers.RemoveAt(index);
-        return $"Blocks.Invoke(s, {name}, () => {arguments}, () => {native}, {ErrorTarget(command, out _) ?? "Errors.Show"})";
+        return $"Blocks.Invoke(s, {name}, () => {arguments}, () => {native})";
     }
 
     /// <summary>True when the command is a script file, or a variable that the script fills with the path of one.</summary>

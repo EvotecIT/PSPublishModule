@@ -19,27 +19,18 @@ internal sealed partial class PowerShellDynamicCompiler
     private string Pipeline(PipelineAst pipeline, Frame frame, string output)
     {
         if (pipeline.Background) Block(pipeline, PowerShellDynamicBlockerKind.Syntax, "background job");
-        var discard = false;
-        foreach (var redirection in pipeline.PipelineElements.SelectMany(static element => element.Redirections))
-        {
-            if (redirection.Parent is CommandAst program && MayBeProgram(program))
-            {
-                if (ErrorTarget(program, out var silent) is null || silent && program != pipeline.PipelineElements[pipeline.PipelineElements.Count - 1]) Block(redirection, PowerShellDynamicBlockerKind.Syntax, "redirection");
-                discard |= silent;
-                continue;
-            }
-            // Discarding the results of the last command is the one redirection that needs no stream support.
-            if (redirection is FileRedirectionAst { FromStream: RedirectionStream.Output, Location: VariableExpressionAst { VariablePath.UserPath: var target } } && target.Equals("null", StringComparison.OrdinalIgnoreCase) &&
-                redirection.Parent == pipeline.PipelineElements[pipeline.PipelineElements.Count - 1]) discard = true;
-            else Block(redirection, PowerShellDynamicBlockerKind.Syntax, "redirection");
-        }
-        if (discard) output = "Discard.Output";
-        if (Pure(pipeline) is { } expression) return Emit(expression, frame, output);
+        return Pipeline(pipeline.PipelineElements, frame, output);
+    }
 
-        var elements = pipeline.PipelineElements;
+    private string Pipeline(IReadOnlyList<CommandBaseAst> elements, Frame frame, string output)
+    {
+        // Discarding only the results of the last command needs no stream of its own.
+        if (elements[elements.Count - 1].Redirections is { Count: 1 } last && last[0] is FileRedirectionAst { FromStream: RedirectionStream.Output } only && IsNull(only.Location)) output = "Discard.Output";
+        if (elements.Count == 1 && Pure(elements[0]) is { } expression) return Emit(expression, frame, output);
+
         var source = "null";
         var start = 0;
-        if (elements[0] is CommandExpressionAst first)
+        if (elements[0] is CommandExpressionAst first && Redirects(first, last: elements.Count == 1).Length == 0)
         {
             start = 1;
             var sink = Name("p");
@@ -48,8 +39,26 @@ internal sealed partial class PowerShellDynamicCompiler
                 : $"{sink} => {sink}.WriteAll({Expression(first.Expression, frame, raw: true)})";
             if (elements.Count == 1) return $"{output}.WriteAll({Expression(first.Expression, frame, raw: true)});";
         }
-        var stages = elements.Skip(start).Select(element => element is CommandAst command ? Command(command, frame) : Block(element, PowerShellDynamicBlockerKind.Syntax, "expression inside a pipeline"));
+        var stages = elements.Skip(start).Select(element =>
+        {
+            var stage = element is CommandAst command ? Command(command, frame) : element == elements[0] ? $"new SourceStage(p => p.WriteAll({Expression(((CommandExpressionAst)element).Expression, frame, raw: true)}))" : Block(element, PowerShellDynamicBlockerKind.Syntax, "expression inside a pipeline");
+            var redirections = Redirects(element, last: element == elements[elements.Count - 1]);
+            return redirections.Length == 0 ? stage : $"new RedirectStage(s, {stage}, {string.Join(", ", redirections.Select(item => Redirect(item, frame)))})";
+        });
         return $"Pipe.Run({output}, {source}, {string.Join(", ", stages)});";
+    }
+
+    private static bool IsNull(ExpressionAst location) => location is VariableExpressionAst { VariablePath.UserPath: var name } && name.Equals("null", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The redirections of a command, without one that the whole pipeline already takes care of.</summary>
+    private static RedirectionAst[] Redirects(CommandBaseAst element, bool last)
+        => last && element.Redirections is { Count: 1 } only && only[0] is FileRedirectionAst { FromStream: RedirectionStream.Output } file && IsNull(file.Location) ? System.Array.Empty<RedirectionAst>() : element.Redirections.ToArray();
+
+    private string Redirect(RedirectionAst redirection, Frame frame)
+    {
+        var from = redirection.FromStream == RedirectionStream.All ? 0 : (int)redirection.FromStream;
+        return redirection is FileRedirectionAst file ? $"new Redirection({from}, false, {Expression(file.Location, frame)}, {(file.Append ? "true" : "false")})"
+            : redirection is MergingRedirectionAst { ToStream: RedirectionStream.Output } ? $"new Redirection({from}, true)" : "new Redirection(0, true, " + Block(redirection, PowerShellDynamicBlockerKind.Syntax, "redirection") + ")";
     }
 
     /// <summary>Writes the value of an expression statement. A bare ++ or -- writes nothing.</summary>
@@ -65,7 +74,10 @@ internal sealed partial class PowerShellDynamicCompiler
     private string Command(CommandAst command, Frame frame)
     {
         var elements = command.CommandElements;
-        if (command.InvocationOperator == TokenKind.Dot) return Block(command, PowerShellDynamicBlockerKind.Syntax, "dot-sourcing");
+        if (_unit == _script && _runs.TryGetValue(command, out var file)) return RunFile(command, file, frame);
+        // Why the file cannot be compiled is already reported.
+        if (_unit == _script && RunsFile(command) is not null) return "null";
+        if (command.InvocationOperator == TokenKind.Dot) return Dot(command, frame);
         if (command.GetCommandName() is not { } name)
         {
             if (command.InvocationOperator != TokenKind.Ampersand || elements[0] is not ExpressionAst target) return Block(command, PowerShellDynamicBlockerKind.Syntax, "computed command name");
@@ -73,7 +85,12 @@ internal sealed partial class PowerShellDynamicCompiler
             return Computed(command, target, frame);
         }
         if (_unit == _script && IsAliasing(command) && Alias(command) is { } given)
-            return Calls(given.Target) || Resolves(given.Target) ? $"s.Aliased({Quote(given.Name)}, {Quote(given.Target)})" : BlockCommand(command, given.Target, frame);
+        {
+            if (!Calls(given.Target) && !Resolves(given.Target)) return BlockCommand(command, given.Target, frame);
+            if (Calls(given.Target)) Demand(given.Target);
+            var isNew = name.ToLowerInvariant() is "new-alias" or "nal" && !given.Force;
+            return $"s.Aliased({Quote(given.Name)}, {Quote(given.Target)}, {Quote(given.Scope)}, {(isNew ? "true" : "false")}, {(given.Action is null ? "null" : Quote(given.Action))})";
+        }
         if (Calls(name) && BuiltInAliases.Contains(name)) return Block(command, PowerShellDynamicBlockerKind.Command, name, $"'{name}' is also a PowerShell alias, which wins over the function. Rename the function.");
         // PowerShell runs this too, but passes the values as one array. Strict mode makes it an error.
         if (_strict && Calls(name) && elements.Count == 2 && elements[1] is ParenExpressionAst { Pipeline: PipelineAst inside } && elements[1].Extent.StartOffset == elements[0].Extent.EndOffset && Pure(inside) is ArrayLiteralAst)
@@ -81,11 +98,13 @@ internal sealed partial class PowerShellDynamicCompiler
         if (Calls(name)) Demand(name);
         if (Calls(name)) return $"s.Function({Quote(name)}).Call(s, {Arguments(elements.Skip(1), frame)})";
         var resolved = DynamicCommandTable.Aliases.TryGetValue(name, out var alias) ? alias : name;
+        // An alias of PowerShell reaches a function that replaces its command.
+        if (alias is not null && Calls(alias)) { Demand(alias); return $"Blocks.Call(s, {Quote(alias)}, s, {Arguments(elements.Skip(1), frame)})"; }
         if (resolved.StartsWith("Microsoft.PowerShell.", StringComparison.OrdinalIgnoreCase)) resolved = resolved.Substring(resolved.IndexOf('\\') + 1);
         // Tab completion has no meaning in an executable.
         if (name.Equals("Register-ArgumentCompleter", StringComparison.OrdinalIgnoreCase)) return "new CommandStage(\"Out-Null\", s, new Arguments())";
         if (name.ToLowerInvariant() is "import-module" or "ipmo") return ImportsNothing(command) ? "new CommandStage(\"Out-Null\", s, new Arguments())" : Import(command);
-        if (IsProgram(name)) return $"new NativeStage(s, {Quote(name)}, {NativeArguments(elements.Skip(1), frame)}, {ErrorTarget(command, out _) ?? "Errors.Show"})";
+        if (IsProgram(name)) return $"new NativeStage(s, {Quote(name)}, {NativeArguments(elements.Skip(1), frame)})";
         if (!DynamicCommandTable.Commands.TryGetValue(resolved, out var declared)) return BlockCommand(command, name, frame);
         resolved = DynamicCommandTable.Commands.Keys.First(key => key.Equals(resolved, StringComparison.OrdinalIgnoreCase));
         if (resolved == "Where-Object" && Where(command, frame) is { } where) return where;
@@ -172,9 +191,10 @@ internal sealed partial class PowerShellDynamicCompiler
         if (block.EndBlock.Traps?.Count > 0) Block(block, PowerShellDynamicBlockerKind.Syntax, "trap");
         var output = Name("o");
         var (loops, value) = (frame.Loops, frame.Value);
-        (frame.Loops, frame.Value) = (0, false);
+        var member = frame.Member;
+        (frame.Loops, frame.Value, frame.Member) = (0, false, false);
         try { return $"{output} => {{ {Statements(block.EndBlock.Statements, frame, output)} }}"; }
-        finally { (frame.Loops, frame.Value) = (loops, value); }
+        finally { (frame.Loops, frame.Value, frame.Member) = (loops, value, member); }
     }
 
     private string? Each(CommandAst command, Frame frame)
@@ -230,8 +250,8 @@ internal sealed partial class PowerShellDynamicCompiler
         var target = TypeOf(written.TypeName, name);
         if (target.EndsWith(".PSCustomObject)", StringComparison.Ordinal))
             return arguments is null ? null : Block(command, PowerShellDynamicBlockerKind.Command, "New-Object PSObject -ArgumentList");
-        if (property is not null) return Block(command, PowerShellDynamicBlockerKind.Command, "New-Object -Property");
-        return $"new ValueStage(() => Members.New({target}, {(arguments is ExpressionAst list ? $"Ps.Array({Expression(list, frame)})" : "new object?[0]")}))";
+        var created = $"Members.New({target}, {(arguments is ExpressionAst list ? $"Ps.Array({Expression(list, frame)})" : "new object?[0]")})";
+        return $"new ValueStage(() => {(property is ExpressionAst values ? $"UserTypes.Fill({created}, {Expression(values, frame)})" : created)})";
     }
 
     private string ScriptBlock(ScriptBlockAst block)

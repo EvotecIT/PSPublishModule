@@ -17,7 +17,7 @@ internal static class Program
     {
         // PowerShell also knows the older encodings, such as Windows-1250.
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
-        var output = new ConsoleSink(Console.Out);
+        var output = new ConsoleSink(Console.Out) { Shown = true };
         var script = new Script(output);
         try
         {
@@ -30,7 +30,7 @@ internal static class Program
         catch (Exception error)
         {
             output.Flush();
-            Script.ReportError(error.Message);
+            script.Report(error);
             return 1;
         }
     }
@@ -53,6 +53,8 @@ internal static class Program
                 continue;
             }
             var value = name[(split + 1)..];
+            // PowerShell reads true after a colon as a switch does. After an equals sign, text stays as it is.
+            if (name[split] == '=' && Parameter.Find(CompiledScript.Parameters, name[..split]) is { Length: 1 } given && !given[0].Switch && given[0].Type != typeof(bool)) { result.Pair(name[..split], value); continue; }
             result.Pair(name[..split], value.ToLowerInvariant() switch { "$true" or "true" => true, "$false" or "false" => false, _ => value });
         }
         return result;

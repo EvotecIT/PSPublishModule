@@ -25,6 +25,8 @@ internal sealed partial class PowerShellDynamicCompiler
         foreach (var node in syntax.FindAll(static node => node is ExpandableStringExpressionAst or BinaryExpressionAst or InvokeMemberExpressionAst or CommandAst, true))
         {
             var folder = FolderOf(node);
+            // These give an object that knows more than its path. The path in them is changed on its own.
+            if (node is CommandAst getter && getter.GetCommandName()?.ToLowerInvariant() is "get-item" or "gi" or "resolve-path" or "rvpa") continue;
             if (Text(node, folder) is { } path)
             {
                 // Scripts and modules are packaged with the paths in them settled.

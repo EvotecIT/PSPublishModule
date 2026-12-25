@@ -79,7 +79,7 @@ internal sealed partial class CommandStage
         if (literal) value = this["LiteralPath"];
         else if (_fromPipeline && parameter == "Path" && name != "New-Item" && value is PSCustomObject custom)
         {
-            var label = new[] { "LiteralPath", "PSPath", "Path" }.FirstOrDefault(custom.Has);
+            var label = new[] { "Path", "LiteralPath", "PSPath" }.FirstOrDefault(custom.Has);
             literal = label is not (null or "Path");
             value = label is null ? Ps.Str(custom) : custom[label];
         }
@@ -94,7 +94,7 @@ internal sealed partial class CommandStage
 
     private static bool IsPattern(string path) => path.IndexOfAny(new[] { '*', '?', '[' }) >= 0;
 
-    private static string Full(string path)
+    internal static string Full(string path)
     {
         if (path.StartsWith(Files.Provider, StringComparison.OrdinalIgnoreCase)) path = path[Files.Provider.Length..];
         else if (path.StartsWith("FileSystem::", StringComparison.OrdinalIgnoreCase)) path = path["FileSystem::".Length..];
@@ -372,8 +372,7 @@ internal sealed partial class CommandStage
         if (On("NoClobber") && !On("Append") && File.Exists(path)) throw new RuntimeException($"The file '{path}' already exists.");
         var width = Has("Width") ? Number("Width") : 0;
         var items = Inputs();
-        var text = ConsoleSink.Render(items, width);
-        if (On("NoNewline")) text = text.Replace(Environment.NewLine, "");
+        var text = ConsoleSink.Render(items, width, !On("NoNewline"));
         try { Save(path, text, Files.Encoding(this["Encoding"]), On("Append")); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new RuntimeException(error.Message, error); }
     }

@@ -21,3 +21,11 @@ filter Dbl { $_ * 2 }; 1,2 | Dbl; function InputF { $input.Count }; 1,2,3 | Inpu
 function Get-Nested { function Local { 'local' }; Local }; Get-Nested; try { Local } catch { 'not found' }
 function Arr { ,@(1,2,3) }; (Arr).Count; $g = Arr; $g.Count; function Emp { return @() }; $null -eq (Emp)
 function Named { param([string]$First, [string]$Second) "$First-$Second" }; Named -Second 2 1; Named -F a -S b
+
+'-- aliases and scopes'
+Set-Alias LoopA LoopB; Set-Alias LoopB LoopA; try { LoopA } catch { "caught $_" }
+function Reg { function global:Get-V { 42 }; function script:Get-S { 43 }; function local:Get-L { 44 }; Get-L }; Reg; Get-V; Get-S; try { Get-L } catch { 'no L' }
+function Install-Alias { Set-Alias MyEcho Write-Host -Scope Global; Set-Alias Mine Write-Host }
+Install-Alias; MyEcho 'ok'; try { Mine 'x' } catch { 'gone' }
+Set-Alias Once Write-Host; try { New-Alias Once Write-Warning -ErrorAction Stop } catch { "$_" }; Once 'kept'
+function Write-Output { param($x) "custom:$x" }; Set-Alias mine echo; mine hello; echo there

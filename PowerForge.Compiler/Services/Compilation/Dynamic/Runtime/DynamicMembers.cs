@@ -97,6 +97,7 @@ internal static class Members
         {
             case DictionaryEntry entry when Is("Name"): value = entry.Key; return true;
             case DateTime date when Is("DateTime"): value = date.ToLongDateString() + " " + date.ToLongTimeString(); return true;
+            case Type own when Is("Name", "FullName") && UserTypes.Name(own) is var known && Ps.TypeName(own) is var full && full != own.ToString(): value = Is("Name") ? known : full; return true;
             case Guid guid when Is("Guid"): value = guid.ToString(); return true;
             case System.Net.IPAddress address when Is("IPAddressToString"): value = address.ToString(); return true;
             case System.Diagnostics.Process when Is("Name", "SI", "Handles", "VM", "WS", "PM", "NPM", "Path", "CommandLine", "Parent", "Company", "CPU", "FileVersion", "ProductVersion", "Description", "Product"):
@@ -119,9 +120,10 @@ internal static class Members
         _ => Find(target.GetType(), name, false) is not null
     };
 
-    internal static IEnumerable<string> Names(object target) => target is PSCustomObject custom ? custom.Names
+    /// <summary>The properties to show. Hidden ones of a class are left out, except in JSON.</summary>
+    internal static IEnumerable<string> Names(object target, bool hidden = false) => target is PSCustomObject custom ? custom.Names
         : target is FileSystemInfo or PsPathInfo ? throw new RuntimeException("Listing every property of a file or path is not supported in a compiled script. Name the properties instead.")
-        : target.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(static property => property.GetIndexParameters().Length == 0).Select(static property => property.Name);
+        : target.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(static property => property.GetIndexParameters().Length == 0).Where(property => hidden || !property.IsDefined(typeof(HiddenAttribute), false)).Select(static property => property.Name);
 
     internal static void Set(object? target, string name, object? value)
     {
@@ -138,6 +140,7 @@ internal static class Members
             if (member is PropertyInfo { CanWrite: true } property) { property.SetValue(target, Ps.Convert(value, property.PropertyType)); return; }
             if (member is FieldInfo { IsInitOnly: false } field) { field.SetValue(target, Ps.Convert(value, field.FieldType)); return; }
         }
+        catch (RuntimeException error) { throw new RuntimeException($"Exception setting \"{member!.Name}\": \"{error.Message}\"", error); }
         catch (TargetInvocationException error) when (error.InnerException is not null)
         {
             throw new RuntimeException($"Exception setting \"{name}\": \"{error.InnerException.Message}\"", error.InnerException);
@@ -151,7 +154,9 @@ internal static class Members
     internal static void SetStatic(Type type, string name, object? value)
     {
         if (Find(type, name, true) is not PropertyInfo { CanWrite: true } property) throw new RuntimeException($"The property '{name}' cannot be found on this object. Verify that the property exists and can be set.");
-        property.SetValue(null, Ps.Convert(value, property.PropertyType));
+        try { property.SetValue(null, Ps.Convert(value, property.PropertyType)); }
+        catch (RuntimeException error) { throw new RuntimeException($"Exception setting \"{property.Name}\": \"{error.Message}\"", error); }
+        catch (TargetInvocationException error) when (error.InnerException is not null) { throw new RuntimeException($"Exception setting \"{property.Name}\": \"{error.InnerException.Message}\"", error.InnerException); }
     }
 
     private static object? Read(MemberInfo member, object? target)
@@ -189,7 +194,7 @@ internal static class Members
         if (target is PsScriptBlock script && name.StartsWith("Invoke", StringComparison.OrdinalIgnoreCase)) return script.Capture(arguments);
         var type = target.GetType();
         if (name.Equals("GetType", StringComparison.OrdinalIgnoreCase) && type.Namespace == "PowerForge.Generated.Dynamic")
-            return target is PSCustomObject or Exception ? type : throw new RuntimeException($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
+            return target is PSCustomObject or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw new RuntimeException($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
         if (target is PSCustomObject && name.Equals("ToString", StringComparison.OrdinalIgnoreCase)) return target.ToString();
         var methods = target is PSCustomObject ? System.Array.Empty<MethodInfo>() : Group(type, name, false);
         if (methods.Length == 0 && target is IList)
@@ -203,7 +208,9 @@ internal static class Members
 
     internal static object? CallStatic(Type type, string name, params object?[] arguments)
     {
-        if (name.Equals("new", StringComparison.OrdinalIgnoreCase)) return New(type, arguments);
+        if (name.Equals("new", StringComparison.OrdinalIgnoreCase))
+            return type.IsValueType || type == typeof(PSCustomObject) || Array.Exists(type.GetConstructors(), item => Cost(item, arguments) < int.MaxValue) ? New(type, arguments)
+                : throw new RuntimeException($"Cannot find an overload for \"new\" and the argument count: \"{arguments.Length}\".");
         var methods = Group(type, name, true);
         if (methods.Length == 0) throw new RuntimeException($"Method invocation failed because [{Ps.TypeName(type)}] does not contain a method named '{name}'.");
         return Invoke(methods, null, name, arguments);
@@ -229,7 +236,11 @@ internal static class Members
                 ? $"Cannot convert the \"{string.Join(" ", arguments.Select(Ps.Str))}\" value to type \"{Ps.TypeName(type)}\"."
                 : $"A constructor was not found. Cannot find an appropriate constructor for type {Ps.TypeName(type)}.");
         try { return ((ConstructorInfo)chosen).Invoke(converted); }
-        catch (TargetInvocationException error) when (error.InnerException is not null) { throw new MethodInvocationException(".ctor", arguments.Length, error.InnerException); }
+        catch (TargetInvocationException error) when (error.InnerException is not null)
+        {
+            if (UserTypes.Is(type)) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error.InnerException);
+            throw new MethodInvocationException(".ctor", arguments.Length, error.InnerException);
+        }
     }
 
     private static object? Invoke(MethodInfo[] methods, object? target, string name, object?[] arguments)
@@ -245,7 +256,7 @@ internal static class Members
         }
         catch (TargetInvocationException error) when (error.InnerException is not null)
         {
-            if (error.InnerException is PsExit or PsStopPipeline) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error.InnerException);
+            if (error.InnerException is PsExit or PsStopPipeline || UserTypes.Is(method.DeclaringType!)) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error.InnerException);
             throw new MethodInvocationException(name, arguments.Length, error.InnerException);
         }
     }
@@ -307,6 +318,9 @@ internal static class Members
         if (type.IsArray) return 80;
         return 90;
     }
+
+    /// <summary>A constructor takes the value as it is. A conversion does not convert twice.</summary>
+    internal static bool Accepts(Type type, object value) => Array.Exists(type.GetConstructors(), item => item.GetParameters() is { Length: 1 } only && Price(value, only[0].ParameterType) is < 5 or 60);
 
     private static object?[] Bind(ParameterInfo[] parameters, object?[] arguments)
     {
@@ -423,6 +437,7 @@ internal static class Assign
     }
 
     internal static object? Static(Type type, string name, object? value) { Members.SetStatic(type, name, value); return value; }
+    internal static object? Static(Type type, string name, Func<object?, object?> change) => Static(type, name, change(Members.GetStatic(type, name)));
 
     internal static object? Index(object? target, object? index, Func<object?, object?> change)
     {
@@ -460,5 +475,5 @@ internal static class Assign
 internal sealed class ValueStage(Func<object?> value) : Stage
 {
     public override void Write(object? item) { }
-    protected override void End() => Next.Write(value());
+    protected override void End() { if (value() is var result && result is not PsNothing) Next.Write(result); }
 }

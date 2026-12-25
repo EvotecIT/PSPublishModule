@@ -16,6 +16,8 @@ internal sealed partial class PowerShellDynamicCompiler
     private readonly HashSet<Ast> _followed = new();
     /// <summary>Commands that only the code of a module calls, with the name of that module.</summary>
     private readonly Dictionary<string, string> _inModules = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Commands that a module only calls after it has looked whether it can.</summary>
+    private readonly HashSet<string> _optional = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Adds the commands that the called functions of packaged modules use. False when that found nothing new.</summary>
     private bool FollowModules()
@@ -27,7 +29,8 @@ internal sealed partial class PowerShellDynamicCompiler
             foreach (var module in _hosted.Values.ToArray())
             {
                 if (!_moduleCode.TryGetValue(module.Folder, out var code)) _moduleCode[module.Folder] = code = ReadModuleCode(module);
-                foreach (var name in _called.Keys.Append("").Where(code.ContainsKey).ToArray())
+                // Tools\Get-Item only means the function of that module.
+                foreach (var name in _called.Keys.Append("").Select(name => name.StartsWith(module.Name + "\\", StringComparison.OrdinalIgnoreCase) ? name.Substring(module.Name.Length + 1) : name).Where(code.ContainsKey).Distinct(StringComparer.OrdinalIgnoreCase).ToArray())
                     foreach (var body in code[name])
                         if (_followed.Add(body)) { Follow(body, module, code); grown = found = true; }
             }
@@ -37,16 +40,43 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private void Follow(Ast body, PowerShellHostedModule module, Dictionary<string, List<Ast>> code)
     {
-        var isChecked = Checked.IsMatch(body.Extent.Text);
+        var looks = Checked.IsMatch(body.Extent.Text);
         foreach (var command in body.FindAll(static node => node is CommandAst, true).Cast<CommandAst>())
         {
             if (body is ScriptBlockAst && IsInFunction(command) || command.GetCommandName() is not { } name) continue;
             if (name.Equals("Import-Module", StringComparison.OrdinalIgnoreCase) || name.Equals("ipmo", StringComparison.OrdinalIgnoreCase)) { ImportFrom(command, module); continue; }
-            if (_called.ContainsKey(name) || isChecked && PowerShellPackagedCommands.OnlyInWindowsPowerShell.Contains(name)) continue;
+            if (_called.ContainsKey(name)) continue;
+            var guarded = looks && IsGuarded(command, body);
+            if (guarded && PowerShellPackagedCommands.OnlyInWindowsPowerShell.Contains(name)) continue;
+            if (guarded) _optional.Add(name);
             _called[name] = (command, _script);
             if (!code.ContainsKey(name)) _inModules[name] = module.Name;
             else _defined.Add(name);
         }
+    }
+
+    /// <summary>Whether a condition about where the code runs decides if a command is called.</summary>
+    private static bool IsGuarded(CommandAst command, Ast body)
+    {
+        static string Unscoped(string name) => name.Substring(name.IndexOf(':') + 1);
+        var answers = new HashSet<string>(body.FindAll(static node => node is AssignmentStatementAst { Left: VariableExpressionAst } known && Checked.IsMatch(known.Right.Extent.Text), true)
+            .Select(static node => Unscoped(((VariableExpressionAst)((AssignmentStatementAst)node).Left).VariablePath.UserPath)), StringComparer.OrdinalIgnoreCase);
+        bool Asks(Ast? node) => node is not null && (Checked.IsMatch(node.Extent.Text) || node.Find(item => item is VariableExpressionAst variable && answers.Contains(Unscoped(variable.VariablePath.UserPath)), true) is not null);
+        static bool Leaves(StatementBlockAst block) => block.Statements.LastOrDefault() is ReturnStatementAst or ThrowStatementAst or ExitStatementAst or ContinueStatementAst or BreakStatementAst;
+        for (Ast node = command; node != body && node.Parent is { } parent; node = parent)
+        {
+            switch (parent)
+            {
+                case IfStatementAst choice when choice.Clauses.All(clause => clause.Item1 != node) && choice.Clauses.Any(clause => Asks(clause.Item1)):
+                case SwitchStatementAst selection when selection.Condition != node && (Asks(selection.Condition) || selection.Clauses.Any(clause => clause.Item1 != node && Asks(clause.Item1))):
+                case TernaryExpressionAst either when either.Condition != node && Asks(either.Condition):
+                case BinaryExpressionAst { Operator: TokenKind.And or TokenKind.Or } both when both.Right == node && Asks(both.Left):
+                    return true;
+            }
+            var siblings = parent switch { StatementBlockAst block => block.Statements, NamedBlockAst block => block.Statements, _ => null };
+            if (siblings?.TakeWhile(item => item != node).OfType<IfStatementAst>().Any(earlier => earlier.Clauses.Any(clause => Asks(clause.Item1) && Leaves(clause.Item2))) == true) return true;
+        }
+        return false;
     }
 
     /// <summary>The module's own files are packaged with it, so only other modules matter.</summary>

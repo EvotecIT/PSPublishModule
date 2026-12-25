@@ -61,6 +61,8 @@ internal sealed class PsErrorRecord(Exception exception, object? target = null)
 {
     public Exception Exception { get; } = exception;
     public object? TargetObject { get; } = target;
+    /// <summary>A line that a program wrote to its error output.</summary>
+    internal bool Plain { get; init; }
     public string FullyQualifiedErrorId => Exception is RuntimeException { Thrown: string text } ? text : Exception.GetType().Name;
     public override string ToString() => Exception.Message;
 }
@@ -96,7 +98,7 @@ internal static partial class Ps
         null or PsNothing => string.Empty,
         string text => text,
         bool flag => flag ? "True" : "False",
-        PSCustomObject or PsErrorRecord or PsScriptBlock => value.ToString()!,
+        PSCustomObject or PsErrorRecord or PsScriptBlock or PsMessage => value.ToString()!,
         Type type => TypeName(type),
         DateTime date => date.ToString(CultureInfo.InvariantCulture),
         IFormattable number => Text(number, CultureInfo.InvariantCulture),
@@ -113,7 +115,7 @@ internal static partial class Ps
     internal static string Text(IFormattable value, CultureInfo culture) => value.ToString(value is double ? "G15" : value is float ? "G7" : null, culture);
 
     /// <summary>The runtime's own types carry the names of the PowerShell types they stand for.</summary>
-    internal static string TypeName(Type type) => type.Namespace == "PowerForge.Generated.Dynamic" ? "System.Management.Automation." + type.Name : type.ToString();
+    internal static string TypeName(Type type) => type.Namespace == "PowerForge.Generated.Dynamic" ? "System.Management.Automation." + UserTypes.Name(type) : type.ToString().Replace(UserTypes.Namespace + ".", "");
 
     internal static bool IsNumber(object? value) => value is int or long or double or decimal or float or byte or short or sbyte or ushort or uint or ulong;
 
@@ -161,6 +163,7 @@ internal static partial class Ps
         {
             return ConvertCore(value, target);
         }
+        catch (EnumNameException error) { throw new RuntimeException($"Cannot convert value \"{Str(value)}\" to type \"{TypeName(target)}\"{error.Message}", error); }
         catch (InvalidCastException error) when (error.Message.StartsWith("Cannot convert", StringComparison.Ordinal)) { throw new RuntimeException(error.Message, error); }
         catch (Exception error) when (error is FormatException or OverflowException or InvalidCastException or ArgumentException)
         {
@@ -177,7 +180,7 @@ internal static partial class Ps
         if (value is null) return target.IsValueType && IsNumeric(target) ? ToNumber(0, target) : target == typeof(char) ? '\0'
             : target.IsValueType ? throw new InvalidCastException($"Cannot convert null to type \"{TypeName(target)}\".") : null!;
         if (target.IsEnum && value is IList { Count: 1 } single) return Convert(single[0], target);
-        if (target.IsEnum) return value is string name ? Enum.Parse(target, name, ignoreCase: true) : Enum.ToObject(target, ToNumber(value, Enum.GetUnderlyingType(target)));
+        if (target.IsEnum) return ToEnum(value, target);
         if (IsNumeric(target)) return ToNumber(value, target);
         if (target == typeof(char) && value is not System.Array) return value is string { Length: 1 } text ? text[0] : (char)(ushort)ToNumber(value, typeof(ushort));
         var written = value as string ?? (value is IFormattable or char ? Str(value) : null);
@@ -207,8 +210,30 @@ internal static partial class Ps
             foreach (var item in Items(value)) list.Add(Convert(item, element));
             return list;
         }
+        if (target == typeof(Type) && value is string named && UserTypes.Find(named) is { } defined) return defined;
+        if (UserTypes.Is(target) && value is IDictionary or PSCustomObject) return UserTypes.Create(target, value);
+        if (UserTypes.Is(target) && !Members.Accepts(target, value)) throw Unlike(value, target);
         if (value is not IDictionary && !typeof(IDictionary).IsAssignableFrom(target) && !(value is IConvertible && typeof(IList).IsAssignableFrom(target)) && (value is not System.Array || System.Array.Exists(target.GetConstructors(), item => item.GetParameters() is { Length: 1 } only && only[0].ParameterType.IsInstanceOfType(value)))) return Members.New(target, value);
         throw Unlike(value, target);
+    }
+
+    /// <summary>The text after the type in the message about a name or number that an enumeration does not have.</summary>
+    private sealed class EnumNameException(string message) : Exception(message);
+
+    private static object ToEnum(object value, Type target)
+    {
+        var names = Enum.GetNames(target);
+        if (value is string text)
+        {
+            // The beginning of a name is enough when no other name starts the same.
+            var full = text.Split(',').Select(static part => part.Trim()).Select(part => names.FirstOrDefault(name => name.Equals(part, StringComparison.OrdinalIgnoreCase))
+                ?? (part.Length > 0 && names.Where(name => name.StartsWith(part, StringComparison.OrdinalIgnoreCase)).ToArray() is { Length: 1 } only ? only[0] : part));
+            try { value = Enum.Parse(target, string.Join(",", full), ignoreCase: true); }
+            catch (ArgumentException) { throw new EnumNameException($". Error: \"Unable to match the identifier name {text} to a valid enumerator name. Specify one of the following enumerator names and try again:{Environment.NewLine}{string.Join(", ", names)}\""); }
+        }
+        var result = value is Enum && value.GetType() == target ? value : Enum.ToObject(target, ToNumber(value, Enum.GetUnderlyingType(target)));
+        if (Enum.IsDefined(target, result) || target.IsDefined(typeof(FlagsAttribute), false) && !decimal.TryParse(result.ToString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)) return result;
+        throw new EnumNameException($" due to enumeration values that are not valid. Specify one of the following enumeration values and try again. The possible enumeration values are \"{string.Join(",", names)}\".");
     }
 
     /// <summary>A list is named by its type, not by what is in it.</summary>

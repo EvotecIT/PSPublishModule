@@ -60,12 +60,19 @@ internal static class PowerShellDynamicExecutableBuilder
         var published = Path.Combine(Path.GetFullPath(workspace), "publish");
         var arguments = new List<string> { "publish", name + ".csproj", "-c", "Release", "-o", published, "-nologo", "-v", "q" };
         if (!anyProcessor) arguments.AddRange(new[] { "-r", rid });
-        var run = await new ProcessRunner().RunAsync(PowerShellCompilationSdkProcessEnvironment.CreateInheritedRequest(workspace, arguments, TimeSpan.FromMinutes(10)), cancellationToken).ConfigureAwait(false);
+        var run = await new ProcessRunner().RunAsync(PowerShellCompilationSdkProcessEnvironment.CreateInheritedRequest(workspace, arguments, TimeSpan.FromMinutes(10), options.NativeAot ? LinkerPath() : null), cancellationToken).ConfigureAwait(false);
         if (!run.Succeeded) throw new InvalidOperationException("The generated project did not build." + Environment.NewLine + run.StdOut + run.StdErr);
         var program = name + (rid.StartsWith("win", StringComparison.Ordinal) ? ".exe" : string.Empty);
         var result = Path.Combine(Directory.CreateDirectory(Path.GetFullPath(options.OutputDirectory)).FullName, program);
         File.Copy(Path.Combine(published, program), result, overwrite: true);
         return result;
+    }
+
+    /// <summary>Finding the C++ linker needs a program of the Visual Studio installer that is usually not on PATH.</summary>
+    private static Dictionary<string, string?>? LinkerPath()
+    {
+        var installer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Visual Studio", "Installer");
+        return OperatingSystem.IsWindows() && Directory.Exists(installer) ? new() { ["PATH"] = Environment.GetEnvironmentVariable("PATH") + Path.PathSeparator + installer } : null;
     }
 
     private static void WriteProject(PowerShellDynamicCompilation compilation, PowerShellDynamicBuildOptions options, string workspace, string name)
@@ -104,6 +111,9 @@ internal static class PowerShellDynamicExecutableBuilder
                 <DebugType>none</DebugType>
                 <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
                 <TieredPGO>true</TieredPGO>
+                <!-- What the script can reach by name is kept by Roots.xml. -->
+                <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+                <EnableAotAnalyzer>false</EnableAotAnalyzer>
               </PropertyGroup>
               <ItemGroup>
                 <Compile Include="{string.Join(";", sources)}" />
@@ -142,7 +152,7 @@ internal static class PowerShellDynamicExecutableBuilder
                 <PackageReference Include="System.Security.Cryptography.Xml" Version="{PowerShellCompilationGeneratedPackageCatalog.GetVersion("System.Security.Cryptography.Xml")}" />
                 <FrameworkReference Include="Microsoft.WindowsDesktop.App" Condition="'{script.HasWindows}' == 'True'" />
                 <Compile Include="HostedScript.cs;Windowless.cs;PackagedPowerShell.cs" />
-                <EmbeddedResource Include="Files.txt;Data.txt" LogicalName="%(Filename)%(Extension)" />
+                <EmbeddedResource Include="Files.txt;Data.txt;Folders.txt" LogicalName="%(Filename)%(Extension)" />
                 <Content Include="ScriptModules/**/*;ScriptFiles/**/*;ScriptData/**/*" CopyToPublishDirectory="Always" />
               </ItemGroup>
               <!-- Start-Job runs the pwsh program of the PowerShell it is in. This one starts the same library as the executable. -->
@@ -186,11 +196,12 @@ internal static class PowerShellDynamicExecutableBuilder
         // Files.txt tells the program where each file was, seen from the script.
         File.WriteAllText(Path.Combine(workspace, "Files.txt"), string.Join("\n", all.Select(file => Path.GetRelativePath(Path.GetDirectoryName(all[0].Path)!, file.Path).Replace('\\', '/'))));
         foreach (var file in all) File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(files, $"{file.Number}")).FullName, Path.GetFileName(file.Path)), file.Source, encoding);
-        // Data.txt does the same for the files that the scripts read.
-        File.WriteAllText(Path.Combine(workspace, "Data.txt"), string.Join("\n", script.Included.Select(data => Path.GetRelativePath(Path.GetDirectoryName(all[0].Path)!, data.Path).Replace('\\', '/'))));
+        // Data.txt does the same for the files that the scripts read, after the name each has in the package.
+        File.WriteAllText(Path.Combine(workspace, "Data.txt"), string.Join("\n", script.Included.Select(data => Path.GetFileName(data.Path) + "/" + Path.GetRelativePath(Path.GetDirectoryName(all[0].Path)!, data.Path).Replace('\\', '/'))));
         var included = Path.Combine(content, "ScriptData");
         if (Directory.Exists(included)) Directory.Delete(included, recursive: true);
-        foreach (var data in script.Included) CopyData(data.Path, Path.Combine(included, $"{data.Number}", Path.GetFileName(data.Path)));
+        foreach (var data in script.Included) CopyData(data.Path, Path.Combine(included, $"{data.Number}", Path.GetFileName(data.Path)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(workspace)));
+        File.WriteAllText(Path.Combine(workspace, "Folders.txt"), !Directory.Exists(included) ? "" : string.Join("\n", Directory.EnumerateDirectories(included, "*", SearchOption.AllDirectories).Where(static folder => !Directory.EnumerateFileSystemEntries(folder).Any()).Select(folder => Path.GetRelativePath(included, folder).Replace('\\', '/'))));
         var modules = Path.Combine(content, "ScriptModules");
         if (Directory.Exists(modules)) Directory.Delete(modules, recursive: true);
         foreach (var module in script.Modules) CopyModule(module.Folder, Path.Combine(modules, module.Name), module.Folder, script.WindowsPowerShell);
@@ -204,12 +215,15 @@ internal static class PowerShellDynamicExecutableBuilder
         program.CopyTo(copy);
     }
 
-    private static void CopyData(string from, string to)
+    /// <summary>Copies an included file or folder, without the folder of the build, which can be inside it.</summary>
+    private static void CopyData(string from, string to, string workspace)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         if (File.Exists(from)) { File.Copy(from, to); return; }
+        if (Path.TrimEndingDirectorySeparator(from).Equals(workspace, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)) return;
+        Directory.CreateDirectory(to);
         foreach (var item in new DirectoryInfo(from).EnumerateFileSystemInfos())
-            if ((item.Attributes & FileAttributes.ReparsePoint) == 0) CopyData(item.FullName, Path.Combine(to, item.Name));
+            if ((item.Attributes & FileAttributes.ReparsePoint) == 0) CopyData(item.FullName, Path.Combine(to, item.Name), workspace);
     }
 
     private static void CopyModule(string from, string to, string root, bool windows)
@@ -260,7 +274,7 @@ internal static class PowerShellDynamicExecutableBuilder
                 <PackageReference Include="Microsoft.PowerShell.5.ReferenceAssemblies" Version="{PowerShellCompilationGeneratedPackageCatalog.GetVersion("Microsoft.PowerShell.5.ReferenceAssemblies")}" ExcludeAssets="runtime" PrivateAssets="all" />
                 <Reference Include="System.IO.Compression;System.IO.Compression.FileSystem" />
                 <Compile Include="HostedScript.cs;Windowless.cs;WindowsPowerShell.cs" />
-                <EmbeddedResource Include="Files.txt;Data.txt;Payload.zip;Payload.id" LogicalName="%(Filename)%(Extension)" />
+                <EmbeddedResource Include="Files.txt;Data.txt;Folders.txt;Payload.zip;Payload.id" LogicalName="%(Filename)%(Extension)" />
               </ItemGroup>
             </Project>
             """);
@@ -302,8 +316,9 @@ internal static class PowerShellDynamicExecutableBuilder
         var result = new StringBuilder("<linker>\n");
         // Scripts also read the members of errors and object properties, which the runtime itself defines.
         result.Append("  <assembly fullname=\"").Append(System.Security.SecurityElement.Escape(assemblyName)).Append("\">\n");
-        foreach (var type in new[] { "PsErrorRecord", "PsPathInfo", "PsCmdlet", "PsInvocation", "PsCommandInfo", "PsObjectView", "PsPropertyList", "PsProperty", "RuntimeException", "MethodInvocationException" })
+        foreach (var type in new[] { "PsErrorRecord", "PsWarningRecord", "PsVerboseRecord", "PsDebugRecord", "PsInformationRecord", "PsPathInfo", "PsCmdlet", "PsInvocation", "PsCommandInfo", "PsObjectView", "PsPropertyList", "PsProperty", "RuntimeException", "MethodInvocationException" })
             result.Append("    <type fullname=\"PowerForge.Generated.Dynamic.").Append(type).Append("\" preserve=\"all\" />\n");
+        result.Append("    <type fullname=\"PowerForge.Compiled.Types.*\" preserve=\"all\" />\n");
         result.Append("  </assembly>\n");
         foreach (var group in kept.GroupBy(static type => type.Assembly.GetName().Name))
         {

@@ -28,10 +28,13 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Pipelines")]
     [InlineData("Values")]
     [InlineData("Activation")]
+    [InlineData("Redirection")]
+    [InlineData("Classes")]
+    [InlineData("Scripts")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
-        if (name is "Files" or "Programs" && !OperatingSystem.IsWindows()) return;
+        if (name is "Files" or "Programs" or "Redirection" && !OperatingSystem.IsWindows()) return;
         var script = Path.Combine(AppContext.BaseDirectory, "Fixtures", "PowerShellCompilationDynamic", name + ".ps1");
 
         var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-File", script);
@@ -55,6 +58,8 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
 
         Assert.Equal((7, "-Ada 1 False."), Run(program, "-Name", "-Ada"));
         Assert.Equal((7, "Ada 1 True!\nAda 2 True!"), Run(program, "-Name", "Ada", "--Count=2", "-Loud"));
+        // Text stays as it was written, also when it reads like a switch.
+        Assert.Equal((7, "true 1 Falsefalse"), Run(program, "--Name=true", "--End=false", "--Loud=false"));
         Assert.Equal((1, ""), Run(program, "-Name", "Ada", "-Unknown", "1"));
     }
 
@@ -97,15 +102,15 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Invoke-SomethingUnknown", "Invoke-SomethingUnknown")]
     [InlineData("somecommand -a", "somecommand")]
     [InlineData("./other.ps1", "./other.ps1")]
-    [InlineData("$other = \"$PSScriptRoot/other.ps1\"; & $other", "running another script")]
-    [InlineData("dotnet build > log.txt", "redirection")]
+    [InlineData("param($Name)\n& \"$PSScriptRoot/$Name.ps1\"", "running another script")]
+    [InlineData("class Item { $Value }\nfunction Use { [Item]::new() }\n[Management.Automation.Runspaces.Runspace]", "[Management.Automation.Runspaces.Runspace]")]
     [InlineData("1 | Select-Object -Index 0", "Select-Object -Index")]
     [InlineData("function sort { 'mine' }; sort", "sort")]
     [InlineData("if ($?) { 'ok' }", "$?")]
     [InlineData("[xml]'<a/>'", "[xml]")]
     [InlineData("[System.Management.Automation.Runspaces.Runspace]", "[System.Management.Automation.Runspaces.Runspace]")]
     [InlineData(". ./other.ps1", "dot-sourcing")]
-    [InlineData("Write-Output 1 > file.txt", "redirection")]
+    [InlineData("foreach ($i in 1) { $foreach }", "$foreach")]
     [InlineData("$a = 1; git log $a,2", "list as a program's argument")]
     [InlineData("1 | Where-Object { trap { continue } $_ }", "trap")]
     [InlineData("#Requires -PSEdition Desktop\n1", "#Requires")]
@@ -125,6 +130,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("function Get-Thing { 1 }\n$shared = 1\nExport-ModuleMember -Function Get-Thing -Variable shared", "Get-Thing", "Import-Module")]
     [InlineData("function Get-Thing { 1 }\n. (Get-Something)", "Get-Thing", "dot-sourcing")]
     [InlineData("function Get-Thing { Get-Service }", "1", null)]
+    [InlineData("function Get-Thing { Get-Service }", "Set-Alias Mine Get-Thing; Mine", "Get-Service")]
     [InlineData("Set-Alias Get-Thing Get-Inner; Set-Alias Get-Inner Get-Date", "Get-Thing", null)]
     [InlineData("Set-Alias Get-Thing Get-Service", "Get-Thing", "Get-Thing")]
     [InlineData("function Get-Thing { 1 }\nif ($env:LOAD) { . $PSScriptRoot/script.ps1 }", "Get-Thing", "dot-sourcing")]
@@ -328,6 +334,24 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         Assert.Equal(("script", "Ada", "2.5.1-beta", "100% $free; really", "Shows files."), (details.FileDescription, details.CompanyName, details.ProductVersion, details.LegalCopyright, details.Comments));
     }
 
+    [Fact]
+    public async Task IncludedScriptFolderIsReadFromThePackage()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Directory.CreateDirectory(Path.Combine(_root, "data", "empty"));
+        File.WriteAllText(Path.Combine(_root, "data", "a.txt"), "12345");
+        var script = Write("'made' | Out-File -FilePath \"$env:TEMP/made.ps1\"; Test-Path \"$PSScriptRoot/data/empty\"\n(Get-Item \"$PSScriptRoot/data/a.txt\").Length");
+
+        // The folders of the build are inside the included one.
+        var hosted = PowerShellDynamicCompiler.Host(File.ReadAllText(script), script, windows: true, data: new[] { _root });
+        Assert.Empty(hosted.Blockers);
+        var program = await PowerShellDynamicExecutableBuilder.BuildAsync(hosted, new(script, Path.Combine(_root, "out")), Path.Combine(_root, "work"));
+        Directory.Delete(Path.Combine(_root, "data"), recursive: true);
+        _extract = Path.Combine(_root, "extracted");
+
+        Assert.Equal((0, "True\n5"), Run(program));
+    }
+
     [Theory]
     [InlineData("1", false, null, "asInvoker")]
     [InlineData("1", true, null, "requireAdministrator")]
@@ -350,6 +374,8 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Get-Content \"$PSScriptRoot/data/$name\"", "Get-Content \"${env:HostedData0}/$name\"")]
     [InlineData("Join-Path $PSScriptRoot data\\$name", "Join-Path ${env:HostedData0} \\$name")]
     [InlineData("& \"$PSScriptRoot/data/$name.ps1\"", "& \"${env:HostedData0}/$name.ps1\"")]
+    // These give an object that knows more than its path.
+    [InlineData("(Get-Item \"$PSScriptRoot/data/a.txt\").Length", "(Get-Item \"${env:HostedData0}/a.txt\").Length")]
     // Only names that start the same.
     [InlineData("Get-Content \"$PSScriptRoot/data$name\"", null)]
     [InlineData("Get-Content \"$PSScriptRoot/data2/$name\"", null)]
@@ -392,12 +418,17 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Get-New", false)]
     // This one looks at the version before it chooses a command.
     [InlineData("Get-Either", false)]
+    [InlineData("Get-Early", false)]
+    // Knowing the version alone does not help.
+    [InlineData("Get-Version", true)]
+    [InlineData("Tools\\Get-Old", true)]
     public void ModuleFunctionsThatAreCalledDecideWhichPowerShellIsUsed(string call, bool expected)
     {
         var folder = Directory.CreateDirectory(Path.Combine(_root, "Tools")).FullName;
         File.WriteAllText(Path.Combine(folder, "Tools.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Tools.psm1' }");
         File.WriteAllText(Path.Combine(folder, "Tools.psm1"), "function Get-Old { Get-WmiObject Win32_Bios }\nfunction Get-Indirect { Get-Old }\nfunction Get-New { Get-CimInstance Win32_Bios }\n" +
-            "function Get-Either { if ($PSVersionTable.PSVersion.Major -gt 5) { Get-CimInstance Win32_Bios } else { Get-WmiObject Win32_Bios } }");
+            "function Get-Either { if ($PSVersionTable.PSVersion.Major -gt 5) { Get-CimInstance Win32_Bios } else { Get-WmiObject Win32_Bios } }\n" +
+            "function Get-Early { $core = $PSEdition -eq 'Core'; if ($core) { return }; Get-WmiObject Win32_Bios }\nfunction Get-Version { $version = $PSVersionTable.PSVersion; Get-WmiObject Win32_Bios }");
 
         var hosted = PowerShellDynamicCompiler.Host("Import-Module $PSScriptRoot/Tools/Tools.psd1\n" + call, Path.Combine(_root, "script.ps1"));
 
@@ -417,6 +448,10 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         Assert.Empty(hosted.Blockers);
         Assert.Equal(new[] { "Microsoft.PowerShell.Archive", "Tools" }, hosted.Modules.Select(static item => item.Name));
         Assert.Empty(hosted.Missing);
+        Assert.Empty(hosted.Notes);
+
+        hosted = PowerShellDynamicCompiler.Host("Import-Module $PSScriptRoot/Tools/Tools.psd1\nSave-Other", Path.Combine(_root, "script.ps1"));
+        Assert.Contains("Tools calls Get-NoSuchThing", Assert.Single(hosted.Notes));
     }
 
     [Fact]

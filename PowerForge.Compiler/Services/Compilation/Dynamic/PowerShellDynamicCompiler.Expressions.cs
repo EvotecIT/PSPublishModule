@@ -8,10 +8,10 @@ internal sealed partial class PowerShellDynamicCompiler
     private static readonly HashSet<string> Unwritable = new(StringComparer.OrdinalIgnoreCase) { "true", "false", "null", "?", "$", "^", "Error", "OFS", "MyInvocation", "PSCmdlet", "PSCommandPath", "PSDefaultParameterValues", "PSStyle", "OutputEncoding" };
     private static readonly HashSet<string> Unsupported = new(StringComparer.OrdinalIgnoreCase)
     {
-        "?", "$", "^", "Error", "Host", "ExecutionContext", "PSVersionTable", "OFS", "StackTrace", "foreach", "switch", "PSHOME", "ShellId",
-        "PROFILE", "PSEdition", "PSDefaultParameterValues", "PSStyle", "EnabledExperimentalFeatures", "this", "PSDebugContext", "PSSenderInfo", "NestedPromptLevel", "OutputEncoding"
+        "?", "$", "^", "Error", "Host", "ExecutionContext", "PSVersionTable", "OFS", "StackTrace", "PSHOME", "ShellId",
+        "PROFILE", "PSDefaultParameterValues", "PSStyle", "EnabledExperimentalFeatures", "this", "PSDebugContext", "PSSenderInfo", "NestedPromptLevel", "OutputEncoding"
     };
-    private static readonly HashSet<string> Automatic = new(StringComparer.OrdinalIgnoreCase) { "IsWindows", "IsLinux", "IsMacOS", "IsCoreCLR", "PID", "PWD", "HOME", "PSCulture", "PSUICulture" };
+    private static readonly HashSet<string> Automatic = new(StringComparer.OrdinalIgnoreCase) { "IsWindows", "IsLinux", "IsMacOS", "IsCoreCLR", "PSEdition", "PID", "PWD", "HOME", "PSCulture", "PSUICulture" };
 
     // Variables
 
@@ -20,7 +20,7 @@ internal sealed partial class PowerShellDynamicCompiler
         var path = variable.VariablePath;
         if (variable.Splatted || path.IsDriveQualified) { Block(variable, PowerShellDynamicBlockerKind.Syntax, variable.Extent.Text); return Cell("_", frame); }
         var name = path.UserPath;
-        if (path.IsScript || path.IsGlobal) return (path.IsScript ? "s.Home.Cell(" : "h.Root.Cell(") + Quote(name.Substring(name.IndexOf(':') + 1)) + ")";
+        if (path.IsScript || path.IsGlobal) return (path.IsScript ? "s.Top.Cell(" : "h.Root.Cell(") + Quote(name.Substring(name.IndexOf(':') + 1)) + ")";
         if (path.IsPrivate) Block(variable, PowerShellDynamicBlockerKind.Syntax, "$private:");
         if (path.IsLocal && name.IndexOf(':') > 0) name = name.Substring(name.IndexOf(':') + 1);
         if (name.StartsWith("using:", StringComparison.OrdinalIgnoreCase)) Block(variable, PowerShellDynamicBlockerKind.Syntax, "$using:");
@@ -51,8 +51,13 @@ internal sealed partial class PowerShellDynamicCompiler
             case "null": return "null";
             case "psscriptroot" or "pscommandpath" when _unit != _script:
                 return Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + name + " in a module", "The files next to a module are not part of the executable, so its code cannot look for them.");
-            case "psscriptroot": return "s.Script.Folder";
-            case "pscommandpath": return "s.Script.File";
+            case "psscriptroot": return _file is { } here ? $"s.Script.Place({Quote(here.Folder)})" : "s.Script.Folder";
+            case "pscommandpath": return _file is { } itself ? $"s.Script.Place({Quote(itself.Place)})" : "s.Script.File";
+            // Elsewhere these are names like any other.
+            case "foreach" when IsIn<ForEachStatementAst>(variable):
+            case "switch" when IsIn<SwitchStatementAst>(variable):
+                return Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + name);
+            case "this" when _class is not null: return Read("this", frame);
             case "myinvocation":
                 Ast? owner = variable.Parent;
                 while (owner is not null and not ScriptBlockAst) owner = owner.Parent;
@@ -62,6 +67,12 @@ internal sealed partial class PowerShellDynamicCompiler
         if (Automatic.Contains(name)) return $"Script.Variable({Quote(name)})";
         if (Unsupported.Contains(name)) return Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + name);
         return Cell(variable, frame) + (raw ? ".Raw()" : ".Get()");
+    }
+
+    private static bool IsIn<T>(Ast node) where T : Ast
+    {
+        for (var parent = node.Parent; parent is not null and not ScriptBlockAst; parent = parent.Parent) if (parent is T) return true;
+        return false;
     }
 
     // Values
@@ -257,6 +268,7 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private string Invoke(InvokeMemberExpressionAst call, Frame frame)
     {
+        if (BaseMethod(call, frame) is { } above) return above;
         var arguments = string.Concat((call.Arguments ?? Enumerable.Empty<ExpressionAst>()).Select(item => ", " + Expression(item, frame)));
         // One array argument must not become the whole argument list.
         arguments = ", new object?[] { " + (arguments.Length > 0 ? arguments.Substring(2) : "") + " }";

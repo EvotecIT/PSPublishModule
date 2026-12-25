@@ -22,6 +22,11 @@ internal sealed class PowerShellDynamicTypeResolver
     private static readonly HashSet<string> CustomObjects = new(StringComparer.OrdinalIgnoreCase)
         { "pscustomobject", "psobject", "System.Management.Automation.PSObject", "System.Management.Automation.PSCustomObject" };
 
+    /// <summary>PowerShell's own types that the runtime has a version of.</summary>
+    private static readonly Dictionary<string, string> RuntimeTypes = new[]
+        { ("ErrorRecord", "PsErrorRecord"), ("WarningRecord", "PsWarningRecord"), ("VerboseRecord", "PsVerboseRecord"), ("DebugRecord", "PsDebugRecord"), ("InformationRecord", "PsInformationRecord"), ("RuntimeException", "RuntimeException") }
+        .ToDictionary(static item => "System.Management.Automation." + item.Item1, static item => item.Item2, StringComparer.OrdinalIgnoreCase);
+
     private static readonly string[] Assemblies =
     {
         "System.Private.CoreLib", "System.Runtime", "System.Collections", "System.Collections.Concurrent", "System.Collections.Specialized", "System.Collections.NonGeneric",
@@ -37,6 +42,8 @@ internal sealed class PowerShellDynamicTypeResolver
 
     /// <summary>The types a native build must keep, because the script reaches their members by name.</summary>
     internal HashSet<Type> Named { get; } = new();
+    /// <summary>Finds the types that the script defines, which win over those of .NET.</summary>
+    internal Func<string, string?>? Own { get; set; }
     internal void Import(string name) => _namespaces.Add(name);
 
     /// <summary>Returns the C# name of the type, or null when a compiled script cannot use it.</summary>
@@ -52,12 +59,23 @@ internal sealed class PowerShellDynamicTypeResolver
             Named.Add(definition);
             return PowerShellCSharpSymbolRenderer.TypeName(definition).Split('<')[0] + "<" + string.Join(", ", arguments) + ">";
         }
+        if (Own?.Invoke(name.FullName) is { } own) return own;
+        if (RuntimeTypes.TryGetValue(name.FullName, out var stand)) return Runtime + stand;
         if (CustomObjects.Contains(name.FullName)) return Runtime + "PSCustomObject";
         if (name.FullName.Equals("scriptblock", StringComparison.OrdinalIgnoreCase)) return Runtime + "PsScriptBlock";
         if (Find(name.FullName) is not { } type) return null;
         if (type.IsAbstract && type.IsSealed || type != typeof(void)) Named.Add(type);
         return PowerShellCSharpSymbolRenderer.TypeName(type);
     }
+
+    /// <summary>The .NET type itself, or null when the script defines it or a part of it.</summary>
+    internal Type? Find(ITypeName name) => name switch
+    {
+        ArrayTypeName array => array.Rank == 1 ? Find(array.ElementType)?.MakeArrayType() : null,
+        GenericTypeName generic => Find(generic.TypeName.FullName + "`" + generic.GenericArguments.Count) is { } definition && generic.GenericArguments.Select(Find).ToArray() is var arguments && arguments.All(static item => item is not null)
+            ? definition.MakeGenericType(arguments!) : null,
+        _ => RuntimeTypes.ContainsKey(name.FullName) ? null : Find(name.FullName)
+    };
 
     private Type? Find(string name)
     {

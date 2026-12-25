@@ -62,7 +62,9 @@ internal sealed partial class PowerShellDynamicCompiler
                 if (seen.Add(Path.GetFileName(folder)) && FindModule(Path.GetFileName(folder), ".") is { } file) Take(file, true);
             }
         // Other names are usually programs, which must be installed where the script runs in any case.
-        foreach (var name in open.Keys.Where(name => Regex.IsMatch(name, @"^[a-z]+-[a-z]\w*$", RegexOptions.IgnoreCase) && !_inModules.ContainsKey(name) && !_moduleCode.Values.Any(code => code.ContainsKey(name)))) _missing.Add(name);
+        foreach (var name in open.Keys.Where(name => Regex.IsMatch(name, @"^[a-z]+-[a-z]\w*$", RegexOptions.IgnoreCase) && !_moduleCode.Values.Any(code => code.ContainsKey(name))))
+            if (!_inModules.TryGetValue(name, out var caller)) _missing.Add(name);
+            else if (!_optional.Contains(name)) _notes.Add($"The module {caller} calls {name}, which was not found, so it isn't included. It must be available where the program runs.");
 
         void Take(string file, bool add)
         {
@@ -95,12 +97,16 @@ internal sealed partial class PowerShellDynamicCompiler
         var all = text.IndexOf('*') >= 0 || keys.Any(key => text.IndexOf(key, StringComparison.OrdinalIgnoreCase) < 0);
         var possible = names.Where(name => all || text.Contains(name, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (possible.Length == 0 || ReadManifest(file) is not { } table) return System.Array.Empty<string>();
-        var exports = keys.SelectMany(key => !table.ContainsKey(key) ? new[] { "*" } : table[key] is IEnumerable many and not string ? many.Cast<object?>().Select(static item => $"{item}") : new[] { $"{table[key]}" }).Where(static item => item.Length > 0).ToArray();
+        var exports = keys.SelectMany(key => (!table.ContainsKey(key) ? new[] { "*" } : table[key] is IEnumerable many and not string ? many.Cast<object?>().Select(static item => $"{item}") : new[] { $"{table[key]}" }).Select(item => (Key: key, Name: item))).Where(static item => item.Name.Length > 0).ToArray();
         var root = Path.Combine(Path.GetDirectoryName(file)!, $"{table["RootModule"] ?? table["ModuleToProcess"]}");
         string? code = null;
-        return possible.Where(name => exports.Any(export => export == "*" ? Declares(code ??= root.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) && File.Exists(root) ? File.ReadAllText(root) : "", name)
-            : export.Contains('*') ? new WildcardPattern(export, WildcardOptions.IgnoreCase).IsMatch(name) : export.Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
+        string Code() => code ??= root.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) && File.Exists(root) ? File.ReadAllText(root) : "";
+        // What a wildcard stands for shows in the code, for functions and aliases each on their own.
+        return possible.Where(name => exports.Any(export => export.Name == "*" ? export.Key == "FunctionsToExport" ? Declares(Code(), name) : export.Key == "AliasesToExport" && DeclaresAlias(Code(), name)
+            : export.Name.Contains('*') ? new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) : export.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
+
+    private static bool DeclaresAlias(string code, string name) => code.Contains(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(code, @"\b(Set|New)-Alias\s+(-Name\s+)?['""]?" + Regex.Escape(name) + @"(?![\w-])|\[Alias\([^)]*['""]" + Regex.Escape(name) + @"['""]", RegexOptions.IgnoreCase);
 
     private static bool Declares(string code, string name) => code.Contains(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(code, @"^\s*(function|filter)\s+(global:|script:)?" + Regex.Escape(name) + @"(?![\w-])", RegexOptions.IgnoreCase | RegexOptions.Multiline);
 }

@@ -109,7 +109,7 @@ internal static class Json
                     return;
                 case BigInteger or sbyte or byte or short or ushort or int or uint or long or ulong: _text.Append(((IFormattable)value).ToString(null, CultureInfo.InvariantCulture)); return;
             }
-            if (value is not (IDictionary or PSCustomObject or IEnumerable or TimeSpan or Version))
+            if (value is not (IDictionary or PSCustomObject or IEnumerable or TimeSpan or Version) && !UserTypes.Shows(value))
                 throw new RuntimeException($"Converting [{Ps.TypeName(value.GetType())}] to JSON is not supported in a compiled script. Select the properties to convert first.");
             if (level > depth) { Truncated = true; Quote(Ps.Str(value)); return; }
             switch (value)
@@ -120,7 +120,7 @@ internal static class Json
                     return;
                 case PSCustomObject custom: Block('{', '}', custom.Names, level, name => Pair(name, custom[name], level)); return;
                 case IEnumerable items: Block('[', ']', items.Cast<object?>(), level, item => Value(item, level + 1)); return;
-                default: Block('{', '}', Members.Names(value), level, name => Pair(name, Members.Get(value, name), level)); return;
+                default: Block('{', '}', Members.Names(value, hidden: true), level, name => Pair(name, Members.Get(value, name), level)); return;
             }
         }
 
@@ -200,6 +200,6 @@ internal sealed partial class CommandStage
         if (!_fromPipeline && On("AsArray")) value = new[] { value };
         var escape = Has("EscapeHandling") ? new[] { "Default", "EscapeNonAscii", "EscapeHtml" }.FirstOrDefault(known => known.Equals(Ps.Str(this["EscapeHandling"]), StringComparison.OrdinalIgnoreCase)) : "Default";
         if (escape is null) throw new RuntimeException($"Cannot convert value \"{Ps.Str(this["EscapeHandling"])}\" for parameter 'EscapeHandling'.");
-        Next.Write(Json.Write(value, Has("Depth") ? Number("Depth") : 2, On("Compress"), On("EnumsAsStrings"), escape, text => Stream("WarningPreference", "Continue", "WARNING: ", text)));
+        Next.Write(Json.Write(value, Has("Depth") ? Number("Depth") : 2, On("Compress"), On("EnumsAsStrings"), escape, text => Stream("WarningPreference", "Continue", RedirectStage.Warnings, text)));
     }
 }

@@ -35,7 +35,9 @@ internal static class Windowless
         var reading = Task.Run(() =>
         {
             var buffer = new byte[4096];
-            for (int count; (count = pipe.Read(buffer, 0, buffer.Length)) > 0;) lock (errors) errors.Write(buffer, 0, count);
+            for (int count; (count = pipe.Read(buffer, 0, buffer.Length)) > 0;)
+                // The message box shows the beginning only. The rest is read so that whoever writes it can go on.
+                lock (errors) if (errors.Length < 65536) errors.Write(buffer, 0, count);
         });
         var code = script();
         if (code == 0) return 0;

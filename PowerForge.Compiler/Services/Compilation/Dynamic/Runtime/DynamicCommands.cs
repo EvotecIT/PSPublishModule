@@ -16,10 +16,10 @@ internal sealed partial class CommandStage
                 if (On("NoEnumerate")) Next.Write(value); else Next.WriteAll(value);
                 return;
             case "Write-Host": Host(value); return;
-            case "Write-Warning": Stream("WarningPreference", "Continue", "WARNING: ", value); return;
-            case "Write-Verbose": Stream("VerbosePreference", "SilentlyContinue", "VERBOSE: ", value); return;
-            case "Write-Debug": Stream("DebugPreference", "SilentlyContinue", "DEBUG: ", value); return;
-            case "Write-Information": Stream("InformationPreference", "SilentlyContinue", "", value); return;
+            case "Write-Warning": Stream("WarningPreference", "Continue", RedirectStage.Warnings, value); return;
+            case "Write-Verbose": Stream("VerbosePreference", "SilentlyContinue", RedirectStage.Verbose, value); return;
+            case "Write-Debug": Stream("DebugPreference", "SilentlyContinue", RedirectStage.Debug, value); return;
+            case "Write-Information": Stream("InformationPreference", "SilentlyContinue", RedirectStage.Information, value); return;
             case "Write-Error": Fail(Ps.Str(value)); return;
             case "Get-Date": Date(value); return;
             case "Join-Path": Join(value); return;
@@ -65,7 +65,8 @@ internal sealed partial class CommandStage
         var text = value is null ? System.Array.Empty<string>() : Ps.Array(value).Select(Ps.Str).ToArray();
         var colors = Has("Color") ? Ps.Array(this["Color"]).Select(Color).ToArray() : new[] { ConsoleColor.White };
         var backgrounds = this["BackGroundColor"] is { } given ? Ps.Array(given).Select(Color).ToArray() : null;
-        if (!On("NoConsoleOutput"))
+        if (!On("NoConsoleOutput") && scope.Script.Streams[RedirectStage.Information] is { } elsewhere) foreach (var part in text) elsewhere.Write(new PsInformationRecord(part, part));
+        else if (!On("NoConsoleOutput"))
         {
             if (backgrounds is not null && backgrounds.Length != colors.Length) { Fail("Colors, BackGroundColors parameters count doesn't match. Terminated."); return; }
             string Repeat(string part, string parameter) => string.Concat(Enumerable.Repeat(part, Has(parameter) ? Math.Max(0, Number(parameter)) : 0));
@@ -91,7 +92,7 @@ internal sealed partial class CommandStage
             try { Save(Full(log), line, Files.Encoding(Has("Encoding") ? this["Encoding"] : "Unicode"), append: true); return; }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                Stream("WarningPreference", "Continue", "WARNING: ", $"Write-Color - Couldn't write to log file {error.Message}. {(attempt == tries ? "Tried" : "Retrying...")} ({attempt}/{tries}){(attempt == tries ? ")" : "")}");
+                Stream("WarningPreference", "Continue", RedirectStage.Warnings, $"Write-Color - Couldn't write to log file {error.Message}. {(attempt == tries ? "Tried" : "Retrying...")} ({attempt}/{tries}){(attempt == tries ? ")" : "")}");
                 if (attempt >= tries) return;
             }
         }
@@ -100,11 +101,15 @@ internal sealed partial class CommandStage
         string Stamp() => DateTime.Now.ToString(Has("DateTimeFormat") ? Ps.Str(this["DateTimeFormat"]) : "yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture);
     }
 
-    private void Stream(string preference, string fallback, string prefix, object? value)
+    private void Stream(string preference, string fallback, int stream, object? value)
     {
-        var setting = Ps.Str(scope.Cell(preference).Peek());
+        // The common parameter of the command wins over the variable.
+        var own = preference switch { "WarningPreference" => "WarningAction", "InformationPreference" => "InformationAction", "VerbosePreference" => "Verbose", _ => "Debug" };
+        var setting = Ps.Str(!name.StartsWith("Write-", StringComparison.Ordinal) || !Has(own) ? scope.Cell(preference).Peek() : own is "Verbose" or "Debug" ? On(own) ? "Continue" : "SilentlyContinue" : this[own]);
         if (setting.Length == 0) setting = fallback;
-        if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) Console.Out.WriteLine(prefix + Ps.Str(value));
+        if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, value);
+        // A redirection also receives information that is not shown.
+        else if (stream == RedirectStage.Information && scope.Script.Streams[stream] is not null && setting.Equals("SilentlyContinue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, value);
         else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"The running command stopped because the preference variable \"{preference}\" or common parameter is set to Stop: {Ps.Str(value)}") { Terminating = scope.Script.TryDepth == 0 };
     }
 
@@ -112,6 +117,7 @@ internal sealed partial class CommandStage
     {
         var separator = Has("Separator") ? Ps.Str(this["Separator"]) : " ";
         var text = value is IEnumerable and not string and not IDictionary ? string.Join(separator, Ps.Items(value).Select(Ps.Str)) : Ps.Str(value);
+        if (scope.Script.Streams[RedirectStage.Information] is { } elsewhere) { elsewhere.Write(new PsInformationRecord(text, value)); return; }
         var colors = !Console.IsOutputRedirected && (Has("ForegroundColor") || Has("BackgroundColor"));
         if (colors && Has("ForegroundColor")) Console.ForegroundColor = (ConsoleColor)Ps.Convert(this["ForegroundColor"], typeof(ConsoleColor));
         if (colors && Has("BackgroundColor")) Console.BackgroundColor = (ConsoleColor)Ps.Convert(this["BackgroundColor"], typeof(ConsoleColor));

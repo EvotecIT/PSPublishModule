@@ -10,7 +10,8 @@ internal static partial class Program
     {
         if (!TryValidatePowerShellArguments(args, new[] { "--out", "--workspace", "--module", "--include", "--icon", "--version", "--output" }, new[] { "--json", "--output-json", "--native", "--self-contained", "--with-powershell", "--windows-powershell", "--without-powershell", "--no-console", "--admin", "--check" }, out var path, out var problem))
             return WritePowerShellError(outputJson, 2, problem, logger, "powershell.dynamic");
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return WritePowerShellError(outputJson, 2, PowerShellDynamicUsage, logger, "powershell.dynamic");
+        if (!string.IsNullOrWhiteSpace(path) && !File.Exists(path)) return WritePowerShellError(outputJson, 2, $"'{path}' was not found.", logger, "powershell.dynamic");
+        if (string.IsNullOrWhiteSpace(path)) return WritePowerShellError(outputJson, 2, PowerShellDynamicUsage, logger, "powershell.dynamic");
 
         bool Has(string option) => args.Contains(option, StringComparer.OrdinalIgnoreCase);
         var native = Has("--native");

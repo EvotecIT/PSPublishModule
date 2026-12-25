@@ -41,10 +41,15 @@ public static partial class HostedScript
         var data = Resource("Data.txt").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
         for (var number = 0; number < data.Length; number++)
         {
-            var beside = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Program)!, data[number]));
-            var replaced = !data[number].StartsWith("../", StringComparison.Ordinal) && (File.Exists(beside) || Directory.Exists(beside));
-            Environment.SetEnvironmentVariable("HostedData" + number, replaced ? beside : Extracted($"ScriptData/{number}/{Path.GetFileName(data[number])}"));
+            // Each line has the name in the package and the place it had, seen from the script.
+            var (packed, place) = (data[number].Substring(0, data[number].IndexOf('/')), data[number].Substring(data[number].IndexOf('/') + 1));
+            var beside = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Program)!, place));
+            // The folder of the program itself, or one above it, is always there and says nothing about another version.
+            var replaced = place is not ("." or "..") && !place.StartsWith("../", StringComparison.Ordinal) && (File.Exists(beside) || Directory.Exists(beside));
+            Environment.SetEnvironmentVariable("HostedData" + number, replaced ? beside : Extracted($"ScriptData/{number}/{packed}"));
         }
+        // A package holds files only.
+        foreach (var folder in Resource("Folders.txt").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)) Directory.CreateDirectory(Extracted("ScriptData/" + folder));
         var start = new[] { "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", main }.Concat(args);
 #if WINDOWLESS
         // Nobody could answer a question in a console that isn't shown.

@@ -6,7 +6,7 @@ namespace PowerForge.Generated.Dynamic;
 /// <summary>Parameter validation attributes.</summary>
 internal static class Checks
 {
-    private static RuntimeException Failed(string name, string reason) => new($"Cannot validate argument on parameter '{name}'. {reason}");
+    private static RuntimeException Failed(string name, string reason) => new(name.Length == 0 ? reason : $"Cannot validate argument on parameter '{name}'. {reason}");
 
     private static string Show(object? value) => Ps.IsNumber(value) ? Ps.Text((IFormattable)value!, System.Globalization.CultureInfo.CurrentCulture) : Ps.Str(value);
 

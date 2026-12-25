@@ -15,11 +15,12 @@ internal sealed partial class PowerShellDynamicCompiler
     /// <summary>Wraps a statement so that an error in it is reported and the next statement still runs.</summary>
     private string Statement(StatementAst statement, Frame frame, string output)
     {
-        var body = Body(statement, frame, output);
+        if (statement is TypeDefinitionAst) return "";
+        var body = _loads.TryGetValue(statement, out var files) ? Load(files, output) : Body(statement, frame, output);
         if (statement is BreakStatementAst or ContinueStatementAst or FunctionDefinitionAst) return body;
         var depth = Name("d");
         var error = Name("e");
-        return $"int {depth} = h.TryDepth; try {{ {body} }} catch (System.Exception {error}) when (h.Resume({error}, s, {depth})) {{ h.TryDepth = {depth}; }}";
+        return $"int {depth} = h.TryDepth; try {{ {body} }} catch (System.Exception {error}) when (h.Resume({error}, s, {depth})) {{ h.TryDepth = {depth}; h.Report({error}, s); }}";
     }
 
     private string Body(StatementAst statement, Frame frame, string output)
@@ -27,6 +28,8 @@ internal sealed partial class PowerShellDynamicCompiler
         switch (statement)
         {
             case PipelineAst pipeline: return Pipeline(pipeline, frame, output);
+            // The right side of an assignment, when it has a redirection.
+            case CommandExpressionAst single: return Pipeline(new CommandBaseAst[] { single }, frame, output);
             case AssignmentStatementAst assignment: return Assignment(assignment, frame) + ";";
             case FunctionDefinitionAst function: return Function(function);
             case IfStatementAst choice: return If(choice, frame, output);
@@ -43,6 +46,8 @@ internal sealed partial class PowerShellDynamicCompiler
             case ThrowStatementAst thrown:
                 return "throw h.Throw(" + (thrown.IsRethrow ? Read("_", frame) : thrown.Pipeline is null ? "null" : Value(thrown.Pipeline, frame)) + ");";
             case ReturnStatementAst when frame.Value: return Block(statement, PowerShellDynamicBlockerKind.Syntax, "return inside a value", "'return' inside a statement used as a value is not supported.") + ";";
+            case ReturnStatementAst given when frame.Member:
+                return given.Pipeline is null ? "return null;" : $"return {Value(given.Pipeline, frame)};";
             case ReturnStatementAst result:
                 return result.Pipeline is null ? "return;" : "{ " + (result.Pipeline is PipelineAst returned ? Pipeline(returned, frame, output) : $"{output}.WriteAll({Value(result.Pipeline, frame)});") + " return; }";
             case ExitStatementAst exit:
@@ -50,7 +55,7 @@ internal sealed partial class PowerShellDynamicCompiler
             case BreakStatementAst { Label: null } when frame.Loops > 0: return "break;";
             case ContinueStatementAst { Label: null } when frame.Loops > 0: return "continue;";
             case BreakStatementAst or ContinueStatementAst: return Block(statement, PowerShellDynamicBlockerKind.Syntax, "break or continue outside a loop") + ";";
-            case BlockStatementAst or DataStatementAst or TypeDefinitionAst or LoopStatementAst:
+            case BlockStatementAst or DataStatementAst or LoopStatementAst:
             default:
                 Block(statement, PowerShellDynamicBlockerKind.Syntax, Describe(statement));
                 return ";";
@@ -59,7 +64,6 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private static string Describe(Ast node) => node switch
     {
-        TypeDefinitionAst => "class or enum",
         LabeledStatementAst { Label: not null } => "loop label",
         _ => node.GetType().Name.Replace("StatementAst", "").Replace("ExpressionAst", "").Replace("Ast", "")
     };
@@ -196,8 +200,9 @@ internal sealed partial class PowerShellDynamicCompiler
                 if (Unwritable.Contains(variable.VariablePath.UserPath)) return Block(target, PowerShellDynamicBlockerKind.Syntax, "$" + variable.VariablePath.UserPath);
                 var cell = Cell(variable, frame);
                 return $"{cell}.Set({(plain ? value : Combine(cell + (step ? ".Get()" : ".Peek()")))})";
-            case MemberExpressionAst { Static: true, Expression: TypeExpressionAst type } member when plain:
-                return $"Assign.Static({TypeOf(type.TypeName, type)}, {MemberName(member.Member, frame)}, {value})";
+            case MemberExpressionAst { Static: true, Expression: TypeExpressionAst type } member and not InvokeMemberExpressionAst:
+                var shared = Name("x");
+                return $"Assign.Static({TypeOf(type.TypeName, type)}, {MemberName(member.Member, frame)}, {(plain ? $"(object?){value}" : $"{shared} => {Combine(shared)}")})";
             case MemberExpressionAst { Static: false } member and not InvokeMemberExpressionAst:
                 var old = Name("x");
                 return plain ? $"Assign.SetMember({Expression(member.Expression, frame)}, {MemberName(member.Member, frame)}, {value})"

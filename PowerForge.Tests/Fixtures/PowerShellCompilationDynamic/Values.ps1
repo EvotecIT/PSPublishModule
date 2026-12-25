@@ -18,3 +18,7 @@ $i = 0; $a = @(10, 20); $a[$i++] = $i; "$a $i"
 $i = 0; $a = @(10, 20); $a[$i++] += $i; "$a $i"
 $i = 0; $a = @(10, 20); $a[$i++] = [int]'5'; "$a $i"
 $i = 0; $o = [pscustomobject]@{ v0 = 0; v1 = 0 }; $o."v$(($i++))" = $i; "$($o.v0) $($o.v1) $i"
+
+'-- digits and bits'
+foreach ($t in '0xffffffff','0xffffffffL','0xffff','0xffffffffffffffff','0b11111111111111111111111111111111','0b1111111111111111','0b11111111','0xff','0x1ffffffff','0b11111111111111111111111111111111L','0xffs','0xffffs','0xffy','0xffu','0xffffffffu','0b1111111111111111111111111111111111111111111111111111111111111111') { try { $r = [long]$t } catch { $r = 'ERR ' + $_ }; "$t = $r" ; try { $r = 0 + $t; $r = "$r $($r.GetType().Name)" } catch { $r = 'ERR ' + $_ }; "  0+ $r" }
+foreach ($e in { [ulong]1 -band -1 },{ [ulong]1 -bor -1 },{ [uint32]1 -bor -1 },{ [uint32]1 -band -1 },{ -1 -band [ulong]3 },{ -1 -bxor [uint32]3 },{ [long]-1 -bor [uint32]1 },{ [ulong]8 -bor -1L },{ [uint32]1 -band -1L }) { try { $r = & $e; "$e => $r $($r.GetType().Name)" } catch { "$e => ERR $_" } }

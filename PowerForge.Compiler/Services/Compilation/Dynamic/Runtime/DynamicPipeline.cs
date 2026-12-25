@@ -8,6 +8,10 @@ namespace PowerForge.Generated.Dynamic;
 internal abstract class Out
 {
     public abstract void Write(object? value);
+
+    /// <summary>Results go straight to the console, so a program may write there itself.</summary>
+    internal virtual bool IsConsole => false;
+
     internal void WriteAll(object? value)
     {
         if (value is null or string) { Write(value); return; }
@@ -399,10 +403,11 @@ internal sealed class Discard : Out
 internal static class Blocks
 {
     /// <summary>Calls a function or built-in command that one scope knows, for the code of another.</summary>
-    internal static Stage Call(Scope known, string name, Scope caller, Arguments arguments)
+    /// <param name="passed">The aliases that led here.</param>
+    internal static Stage Call(Scope known, string name, Scope caller, Arguments arguments, HashSet<string>? passed = null)
     {
         if (DynamicCommandTable.Aliases.TryGetValue(name, out var target)) name = target;
-        else if (known.Defines(name) || !DynamicCommandTable.Commands.ContainsKey(name)) return known.Function(name).Call(caller, arguments);
+        if (known.Defines(name) || !DynamicCommandTable.Commands.ContainsKey(name)) return known.Function(name).Call(caller, arguments, null, passed);
         return new CommandStage(DynamicCommandTable.Commands.Keys.First(key => key.Equals(name, StringComparison.OrdinalIgnoreCase)), caller, arguments);
     }
 
@@ -410,16 +415,17 @@ internal static class Blocks
     internal static Stage Given(object? value, Func<object?, Stage> stage) => stage(value);
 
     /// <summary>Runs what follows the call operator: a script block, or the name of a function, command or program.</summary>
-    internal static Stage Invoke(Scope scope, object? value, Func<Arguments> arguments, Func<NativeArguments> native, Errors errors)
+    internal static Stage Invoke(Scope scope, object? value, Func<Arguments> arguments, Func<NativeArguments> native)
     {
         var name = Ps.Str(value);
         if (value is PsScriptBlock || scope.Defines(name) || DynamicCommandTable.Aliases.ContainsKey(name) || DynamicCommandTable.Commands.ContainsKey(name))
-        {
-            if (errors != Errors.Show) throw new RuntimeException("Redirecting the errors of a command that is not a program is not supported in a compiled script.");
             return value is PsScriptBlock block ? block.Call(scope, arguments()) : Call(scope, name, scope, arguments());
-        }
         if (name.Length == 0) throw new RuntimeException("The expression after '&' in a pipeline element produced an object that was not valid. It must result in a command name, a script block, or a CommandInfo object.");
         if (scope.Script.Omitted.Contains(name)) throw new RuntimeException($"'{name}' was not compiled, because the script does not call it by name.");
-        return new NativeStage(scope, name, native(), errors);
+        return new NativeStage(scope, name, native());
     }
+
+    /// <summary>Runs what follows the dot operator in the current scope.</summary>
+    internal static Stage Dot(Scope scope, object? value, Arguments arguments) => value is PsScriptBlock block ? block.Call(scope, arguments, ".")
+        : scope.Defines(Ps.Str(value)) ? scope.Function(Ps.Str(value)).Call(scope, arguments, ".") : throw new RuntimeException($"Dot-sourcing '{Ps.Str(value)}' is not supported in a compiled script, because it was not known when the script was compiled.");
 }

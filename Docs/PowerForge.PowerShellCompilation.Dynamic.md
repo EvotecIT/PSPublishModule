@@ -21,7 +21,7 @@ PowerShell: `report.exe -Name Ada -Count 2`.
 powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --version 1.2.0 --no-console --include templates,settings.json
 ```
 
-- `--icon` takes an `.ico` file, or a square `.png` picture of up to 256 pixels.
+- `--icon` takes an `.ico` file, or a square `.png` picture of 16 to 256 pixels.
 - `--version` sets the version. Without it, the version comes from the script's `PSScriptInfo` comment, as do the company, author
   and copyright. The synopsis of the script's help becomes the description.
 - `--no-console` starts without a console window, for scripts that show their own windows or run in the background. Output can
@@ -38,6 +38,7 @@ powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --versio
 ## What works
 
 - Functions, parameters with validation and parameter sets, pipeline input, splatting, dynamic scopes and script blocks.
+- Classes and enums, with inheritance, interfaces, static members, hidden members, operators and validated properties.
 - Hashtables, `[pscustomobject]`, arrays, strings, .NET types and methods, and PowerShell's conversions and operators.
 - `try`/`catch`/`finally`, `$ErrorActionPreference`, and continuing with the next statement after an error.
 - `Where-Object`, `ForEach-Object`, `Select-Object`, `Sort-Object`, `Group-Object`, `Measure-Object`, the `Write-*` commands,
@@ -45,7 +46,9 @@ powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --versio
 - JSON: `ConvertFrom-Json` and `ConvertTo-Json`, with PowerShell's date, number and depth rules.
 - Files and folders: `Get-Content`, `Set-Content`, `Add-Content`, `Out-File`, `Get-ChildItem`, `Get-Item`, `New-Item`,
   `Copy-Item`, `Move-Item`, `Rename-Item`, `Remove-Item`, `Resolve-Path`, `Convert-Path`, `Get-Location`.
-- Programs such as `git` and `dotnet`, or any path to one, with `$LASTEXITCODE`, pipeline input, `2>$null` and `2>&1`.
+- Programs such as `git` and `dotnet`, or any path to one, with `$LASTEXITCODE`, and pipeline input.
+- Redirection of every stream to files, to `$null` and into the pipeline: `>`, `>>`, `2>`, `*>`, `3>&1`.
+- Other script files that the script runs or dot-sources, see below.
 - `[CmdletBinding()]`, `$PSCmdlet`, `$MyInvocation`, and `-WhatIf`, `-Confirm` and `-Verbose` on functions and the script.
 - `Set-StrictMode` from version 2, `Clear-Host`, and `Write-Color` from PSWriteColor.
 - Script modules, see below.
@@ -53,6 +56,12 @@ powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --versio
 
 `DynamicCommandTable.cs` lists the commands with their parameters. Custom objects, hashtables, files and paths are
 displayed as PowerShell displays them.
+
+## Script files
+
+Script files that the script runs with `&` or dot-sources are compiled into the executable. The compiler must know which files
+they are: a path built from `$PSScriptRoot`, a relative path, or a loop over `Get-ChildItem $PSScriptRoot/parts -Filter *.ps1`.
+They keep their own `$PSScriptRoot`, parameters and `exit`. A file that only exists where the program runs needs PowerShell.
 
 ## Modules
 
@@ -63,7 +72,8 @@ output lists each module with its version.
 
 - Only functions the script can reach are compiled. What the others need doesn't matter.
 - Modules keep their own `$script:` variables, private functions, exports and aliases. Loaders that dot-source the files
-  of `Public` and `Private` folders are followed.
+  of `Public` and `Private` folders are followed, and so are exports that are listed in a variable.
+- Classes and enums of a module are available after `using module`.
 - Tab completion declarations are ignored.
 - Binary modules, nested modules, type and format files and exported variables need PowerShell.
 - Module code that reads files through `$PSScriptRoot` stops the script.
@@ -122,8 +132,8 @@ What to know about the result:
 
 ## What stops a script
 
-Without PowerShell, the compiler rejects anything it can't reproduce, with a line number: other commands, other script files,
-dot-sourcing, redirection to files, classes, `trap`, `$?` and types that belong to PowerShell. A program that isn't in the
+Without PowerShell, the compiler rejects anything it can't reproduce, with a line number: other commands, script
+files it can't find, `trap`, `$?` and types that belong to PowerShell. A program that isn't in the
 compiler's list needs its extension or path, because an unknown name could be a module's command. A list with variables as a program's argument, such as `git log $a,$b`,
 must be in double quotes: PowerShell 7 passes the text `$a,$b` itself, which no script means.
 
@@ -141,7 +151,8 @@ name.
 
 - Error messages are one line, without the source excerpt PowerShell adds.
 - `$PSCommandPath` and the script's own `$MyInvocation.MyCommand` name the executable, not the `.ps1` file.
-- A table of custom objects appears when it is complete, because its column widths depend on every row.
+- A table of custom objects appears when it is complete, because its column widths depend on every row. PowerShell waits only
+  a moment, so messages written in between can appear in another order.
 - The text after "Conversion from JSON failed with error:" comes from the .NET parser and differs.
 - File errors, attributes and listings follow PowerShell on Windows. Other systems haven't been compared.
 

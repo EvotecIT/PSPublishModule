@@ -15,6 +15,10 @@ internal sealed partial class PowerShellDynamicCompiler
         internal string Path { get; } = path;
         internal string Version { get; set; } = "0.0";
         internal string Field { get; set; } = "";
+        /// <summary>The field that holds the scope its classes run in.</summary>
+        internal string Home => Field.Length == 0 ? "home" : Field + "Home";
+        /// <summary>The classes and enumerations it can name.</summary>
+        internal Dictionary<string, OwnedType> Types { get; } = new(StringComparer.OrdinalIgnoreCase);
         internal string Setup { get; set; } = "null";
         internal bool Strict { get; set; }
         /// <summary>Functions defined at the top of a module, which are compiled only when something calls them.</summary>
@@ -26,6 +30,8 @@ internal sealed partial class PowerShellDynamicCompiler
         internal List<StatementAst> Statements { get; } = new();
         internal List<Unit> Requires { get; } = new();
         internal HashSet<string> Exports { get; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Aliases that the module gives to everyone, whether it exports them or not.</summary>
+        internal HashSet<string> Shared { get; } = new(StringComparer.OrdinalIgnoreCase);
         internal Dictionary<string, string?> Needed { get; } = new(StringComparer.OrdinalIgnoreCase);
         internal bool Contains(string item) => Inner.Contains(item) || Functions.ContainsKey(item) || Aliases.ContainsKey(item) || Imported.ContainsKey(item);
     }
@@ -73,8 +79,14 @@ internal sealed partial class PowerShellDynamicCompiler
     private string Modules()
     {
         var strict = _strict;
-        while (_pending.Count > 0)
+        while (_pending.Count + _pendingTypes.Count > 0)
         {
+            if (_pendingTypes.Count > 0)
+            {
+                _strict = strict;
+                CompileType(_pendingTypes.Dequeue());
+                continue;
+            }
             var (unit, function) = _pending.Dequeue();
             _unit = unit;
             _strict = unit.Strict;
@@ -87,7 +99,7 @@ internal sealed partial class PowerShellDynamicCompiler
         }
         _unit = _script;
         _strict = strict;
-        return string.Concat(_modules.Values.Reverse().Select(unit => $"    private static readonly PsModule {unit.Field} = new({Quote(unit.Name)}, static s => {{ var h = s.Script; " +
+        return string.Concat(_modules.Values.Reverse().Select(unit => $"    private static readonly PsModule {unit.Field} = new({Quote(unit.Name)}, static s => {{ var h = s.Script; {unit.Home} = s; " +
             string.Concat(unit.Needed.Values.Where(static item => item is not null).Select(static item => item + " ")) +
             string.Concat(unit.Needed.Where(item => item.Value is null).Select(item => $"s.Alias({Quote(item.Key)}, {Quote(unit.Aliases[item.Key])}); ")) + $"}}, {unit.Setup}, " +
             $"{Names(unit.Exports.Where(unit.Needed.ContainsKey))}, {Names(unit.Exports.Where(item => !unit.Needed.ContainsKey(item)))}, () => new PsModule[] {{ {string.Join(", ", unit.Requires.Select(static item => item.Field))} }});\n"));
@@ -253,6 +265,7 @@ internal sealed partial class PowerShellDynamicCompiler
         var (functions, aliases) = (Allowed("FunctionsToExport"), Allowed("AliasesToExport"));
         foreach (var name in unit.Functions.Keys) if ((!exported.Given || Matches(exported.Functions, name)) && Matches(functions, name)) unit.Exports.Add(name);
         foreach (var name in unit.Aliases.Keys) if ((!exported.Given || Matches(exported.Aliases, name)) && Matches(aliases, name)) unit.Exports.Add(name);
+        unit.Exports.UnionWith(unit.Shared);
         if (exported.Variables.Count > 0 && Allowed("VariablesToExport").Length > 0) Block(source, PowerShellDynamicBlockerKind.Command, "Import-Module", $"The module '{unit.Name}' exports variables, which is not supported in a script compiled without PowerShell.");
 
         var before = _unit;
@@ -275,11 +288,12 @@ internal sealed partial class PowerShellDynamicCompiler
     private void Collect(Unit unit, string file, Exported exported)
     {
         var syntax = Parser.ParseFile(file, out _, out var errors);
+        errors = errors.Where(error => !IsUsing(error, syntax) && !IsLoaded(error, unit)).ToArray();
         foreach (var error in errors) _blockers.Add(new(PowerShellDynamicBlockerKind.Syntax, "ParseError", error.Message, error.Extent.StartLineNumber, Path.GetFileName(file)));
         if (errors.Length > 0) return;
         foreach (var use in syntax.UsingStatements)
             if (use.UsingStatementKind == UsingStatementKind.Namespace) _types.Import(use.Name.Value);
-            else Block(use, PowerShellDynamicBlockerKind.Syntax, "using " + use.UsingStatementKind.ToString().ToLowerInvariant());
+            else if (use.UsingStatementKind != UsingStatementKind.Module || !UseModule(unit, use)) Block(use, PowerShellDynamicBlockerKind.Syntax, "using " + use.UsingStatementKind.ToString().ToLowerInvariant());
         if (syntax.ParamBlock is { Parameters.Count: > 0 }) Block(syntax.ParamBlock, PowerShellDynamicBlockerKind.Syntax, "param in a module");
         if (MayBeStrict(syntax)) unit.Strict = true;
         var folder = Path.GetDirectoryName(file)!;
@@ -318,12 +332,15 @@ internal sealed partial class PowerShellDynamicCompiler
                 continue;
             }
             // Using one of these types is reported where it happens.
-            if (statement is TypeDefinitionAst) continue;
+            if (statement is TypeDefinitionAst) { DeclareTypes(unit, statement); continue; }
             var command = statement is PipelineAst { PipelineElements: { Count: 1 } elements } ? elements[0] as CommandAst : null;
             switch (command?.GetCommandName()?.ToLowerInvariant())
             {
                 case "add-type": continue;
-                case "set-alias" or "new-alias" when Alias(command!) is var (alias, target): unit.Aliases[alias] = target; continue;
+                case "set-alias" or "new-alias" when Alias(command!) is { } alias:
+                    unit.Aliases[alias.Name] = alias.Target;
+                    if (alias.Scope.Equals("global", StringComparison.OrdinalIgnoreCase)) unit.Shared.Add(alias.Name);
+                    continue;
                 case "export-modulemember": Export(command!, exported, folder); continue;
             }
             if (loading.Count > 0 && Variables(statement).Any(loading.Contains)) continue;
@@ -481,20 +498,24 @@ internal sealed partial class PowerShellDynamicCompiler
         }
     }
 
-    private static (string Name, string Target)? Alias(CommandAst command)
+    /// <summary>What Set-Alias or New-Alias says, or null when a part of it is only known at run time.</summary>
+    private static (string Name, string Target, string Scope, bool Force, string? Action)? Alias(CommandAst command)
     {
-        string? name = null, target = null;
+        string? name = null, target = null, scope = null, action = null;
+        var force = false;
         for (var index = 1; index < command.CommandElements.Count; index++)
         {
             if (command.CommandElements[index] is CommandParameterAst parameter)
             {
-                var value = parameter.Argument is null ? (command.CommandElements.ElementAtOrDefault(index + 1) as StringConstantExpressionAst)?.Value : null;
+                var value = parameter.Argument is null && command.CommandElements.ElementAtOrDefault(index + 1) is ConstantExpressionAst given ? $"{given.Value}" : null;
                 switch (parameter.ParameterName.ToLowerInvariant())
                 {
                     case "name" when value is not null: name = value; index++; break;
                     case "value" when value is not null: target = value; index++; break;
-                    case "force": break;
-                    case "scope" or "description" or "option" or "erroraction" when value is not null: index++; break;
+                    case "force": force = true; break;
+                    case "scope" when value is not null && (value.ToLowerInvariant() is "global" or "script" or "local" || int.TryParse(value, out var level) && level >= 0): scope = value; index++; break;
+                    case "erroraction" or "ea" when value is not null: action = value; index++; break;
+                    case "description" or "option" when value is not null: index++; break;
                     default: return null;
                 }
             }
@@ -502,7 +523,7 @@ internal sealed partial class PowerShellDynamicCompiler
             else if (name is null) name = constant.Value;
             else target = constant.Value;
         }
-        return name is null || target is null ? null : (name, target);
+        return name is null || target is null ? null : (name, target, scope ?? "local", force, action);
     }
 
     private void Export(CommandAst command, Exported exported, string folder)
@@ -531,6 +552,10 @@ internal sealed partial class PowerShellDynamicCompiler
                 case ArrayExpressionAst list: return All(list.SubExpression.Statements.Select(static item => item is PipelineAst { PipelineElements: { Count: 1 } elements } && elements[0] is CommandExpressionAst value ? (Ast)value.Expression : item));
                 case ArrayLiteralAst literal: return All(literal.Elements);
                 case BinaryExpressionAst { Operator: TokenKind.Plus } sum: return All(new[] { sum.Left, sum.Right });
+                case PipelineAst { PipelineElements: { Count: 1 } single } when single[0] is CommandExpressionAst value: return Items(value.Expression, folder);
+                case CommandExpressionAst value: return Items(value.Expression, folder);
+                // Built modules keep the names in a variable first.
+                case VariableExpressionAst { Splatted: false } variable when Assigned(variable) is { } value && !Variables(value).Contains(variable.VariablePath.UserPath, StringComparer.OrdinalIgnoreCase): return Items(value, folder);
                 default: return null;
             }
             List<string>? All(IEnumerable<Ast> parts)

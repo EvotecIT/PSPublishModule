@@ -25,19 +25,33 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     private bool _table;
     private string? _folder;
 
+    /// <summary>This is the program's own console, or what stands in for it.</summary>
+    internal bool Shown { get; init; }
+    internal override bool IsConsole => Shown;
+
     public override void Write(object? value)
     {
         if (value is null or PsNothing or IDictionary { Count: 0 }) return;
         if (value is PsFormatted ready) { Flush(); ready.Write(this); return; }
         if (value is IList items) { foreach (var item in items) Write(item); return; }
         var kind = KindOf(value);
-        if (_table) { _held.Add(value); return; }
-        if (kind == Kind.Plain) { writer.WriteLine(Line(value)); return; }
+        if (_table) { _held.Add(Snapshot(value)); return; }
+        if (kind == Kind.Plain) { writer.WriteLine((Shown && value is PsMessage message ? message.Prefix : "") + Line(value)); return; }
         if (_kind == Kind.Plain) Start(kind, value);
         else if (kind == Kind.Custom && _kind != Kind.Custom) { writer.WriteLine(); List(value); return; }
         // PowerShell lists every property of a value that does not fit the layout of the first one.
         else if (kind != _kind) throw Unsupported(value);
-        if (_table) _held.Add(value); else Row(value);
+        if (_table) _held.Add(Snapshot(value)); else Row(value);
+    }
+
+    /// <summary>A row shows what the object held when it was written, although the table appears later.</summary>
+    private static object Snapshot(object value)
+    {
+        if (value is PSCustomObject custom) return custom.Copy();
+        if (!IsCustom(value)) return value;
+        var copy = new PSCustomObject();
+        foreach (var name in Members.Names(value)) copy[name] = Members.Get(value, name);
+        return copy;
     }
 
     private void Start(Kind kind, object value)
@@ -55,13 +69,12 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     {
         switch (value)
         {
-            case PSCustomObject: List(value); break;
             case IDictionary table:
                 foreach (DictionaryEntry entry in table) writer.WriteLine(Fit(FirstLine(Show(entry.Key)), 30).PadRight(31) + Fit(FirstLine(Show(entry.Value)), _width - 31));
                 break;
             case FileSystemInfo file: File(file); break;
             case PsPathInfo path: writer.WriteLine(Fit(path.Path, _width)); break;
-            default: writer.WriteLine(Line(value)); break;
+            default: if (KindOf(value) == Kind.Custom) List(value); else writer.WriteLine(Line(value)); break;
         }
     }
 
@@ -86,7 +99,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
 
     public void Flush()
     {
-        if (_table) Table(Read(_held, Members.Names(_held.First(static item => item is PSCustomObject)).Select(static name => new Column(name, item => Members.Get(item, name))).ToArray(), false), Array.Empty<string>());
+        if (_table) Table(Read(_held, Members.Names(_held.First(static item => KindOf(item) == Kind.Custom)).Select(static name => new Column(name, item => Members.Get(item, name))).ToArray(), false), Array.Empty<string>());
         else if (_kind is not (Kind.Plain or Kind.Custom)) writer.WriteLine();
         _held.Clear();
         (_kind, _table, _folder) = (Kind.Plain, false, null);
@@ -102,7 +115,8 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         DateTime => Kind.Date,
         FileSystemInfo => Kind.File,
         PsPathInfo => Kind.Path,
-        string or bool or char or Enum or System.Numerics.BigInteger or PsErrorRecord or PsScriptBlock => Kind.Plain,
+        string or bool or char or Enum or System.Numerics.BigInteger or PsErrorRecord or PsScriptBlock or PsMessage => Kind.Plain,
+        _ when UserTypes.Shows(value) => Members.Names(value).Any() ? Kind.Custom : Kind.Plain,
         _ => Ps.IsNumber(value) ? Kind.Plain : throw Unsupported(value)
     };
 
@@ -110,11 +124,14 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         => new($"Displaying an object of type [{Ps.TypeName(value.GetType())}] here is not supported in a compiled script yet. Select the properties to show or convert it to text first.");
 
     internal static bool IsPlain(object value) => value is not PSCustomObject && KindOf(value) == Kind.Plain;
+    /// <summary>The value has properties to show, and no layout of its own.</summary>
+    internal static bool IsCustom(object value) => value is PSCustomObject || UserTypes.Shows(value) && KindOf(value) == Kind.Custom;
     internal void Plain(string text) => writer.WriteLine(text);
 
     internal static string Line(object value) => value switch
     {
         PSCustomObject { Count: 0 } => "",
+        PsErrorRecord { Plain: false } => "Error: " + value,
         DateTime date => date.ToString("F", CultureInfo.CurrentCulture),
         IFormattable number => Ps.Text(number, CultureInfo.CurrentCulture),
         _ => Ps.Str(value)
@@ -136,9 +153,8 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     /// <summary>One column of a table, or one line of a list.</summary>
     internal sealed record Column(string Name, Func<object, object?> Read, string? Format = null, bool? Right = null);
 
-    private static string Cell(Column column, object row, bool table)
+    private static string Cell(Column column, object? value, bool table)
     {
-        var value = column.Read(row);
         if (column.Format is { } format && value is not null)
             return format.Contains("{0") ? string.Format(CultureInfo.CurrentCulture, format, value) : value is IFormattable custom ? custom.ToString(format, CultureInfo.CurrentCulture) : Show(value);
         // Tables show fractions with two decimals.
@@ -150,7 +166,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     internal void Blank() => writer.WriteLine();
 
     /// <summary>The names and values to show, read when the script formats them.</summary>
-    internal static (string Name, string Text)[] Read(object row, IReadOnlyList<Column> columns) => columns.Select(column => (column.Name, Cell(column, row, false))).ToArray();
+    internal static (string Name, string Text)[] Read(object row, IReadOnlyList<Column> columns) => columns.Select(column => (column.Name, Cell(column, column.Read(row), false))).ToArray();
 
     internal void List((string Name, string Text)[] columns)
     {
@@ -183,10 +199,12 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     {
         // A dictionary fills one row per entry.
         var lines = rows.SelectMany(static row => row is IDictionary table ? table.Cast<DictionaryEntry>().Select(static entry => PSCustomObject.FromEntry(entry)) : new[] { row }).ToArray();
-        var first = lines.FirstOrDefault(static row => KindOf(row) != Kind.Plain);
+        // Reading a value can run code of the script, so that happens once.
+        var values = lines.Select(row => KindOf(row) == Kind.Plain ? null : columns.Select(column => column.Read(row)).ToArray()).ToArray();
+        var first = Array.FindIndex(values, static row => row is not null);
         return new(columns.Select(static column => column.Name).ToArray(),
-            columns.Select(column => column.Right ?? (first is not (null or PSCustomObject { Entry: true }) && column.Read(first) is var value && (value is bool or char or Enum || Ps.IsNumber(value)))).ToArray(),
-            lines.Select(row => KindOf(row) == Kind.Plain ? (Line(row), null) : ("", columns.Select(column => Cell(column, row, true) is var text && wrap ? text : FirstLine(text)).ToArray())).ToArray<(string, string[]?)>(), wrap);
+            columns.Select((column, index) => column.Right ?? (first >= 0 && lines[first] is not PSCustomObject { Entry: true } && values[first]![index] is var value && (value is bool or char or Enum || Ps.IsNumber(value)))).ToArray(),
+            lines.Select((row, index) => values[index] is not { } found ? (Line(row), null) : ("", columns.Select((column, place) => Cell(column, found[place], true) is var text && wrap ? text : FirstLine(text)).ToArray())).ToArray<(string, string[]?)>(), wrap);
     }
 
     /// <summary>Writes a table between blank lines.</summary>
@@ -236,20 +254,27 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         if (last) writer.WriteLine();
     }
 
-    private static int Width()
+    internal static int Width()
     {
         try { return Console.IsOutputRedirected || Console.WindowWidth <= 0 ? 120 : Console.WindowWidth; }
         catch (IOException) { return 120; }
     }
 
     /// <summary>The text PowerShell would show for these results.</summary>
-    internal static string Render(IEnumerable<object?> items, int width = 0)
+    /// <param name="broken">False leaves out the line ends between the items, but not those inside a text.</param>
+    internal static string Render(IEnumerable<object?> items, int width = 0, bool broken = true)
     {
-        using var writer = new StringWriter();
+        using var writer = broken ? new StringWriter() : new Unbroken();
         var console = new ConsoleSink(writer, width > 0 ? width : Width());
         foreach (var item in items) console.Write(item);
         console.Flush();
         return writer.ToString();
+    }
+
+    private sealed class Unbroken : StringWriter
+    {
+        public override void WriteLine() { }
+        public override void WriteLine(string? value) => Write(value);
     }
 }
 
@@ -260,7 +285,7 @@ internal sealed partial class CommandStage
     {
         var rows = Inputs().Where(static item => item is not (null or PsNothing or IDictionary { Count: 0 })).Select(static item => item!).ToList();
         if (rows.Count == 0) return;
-        if (!Has("Property") && rows[0] is not (PSCustomObject or IDictionary)) { Next.Write(new PsFormatted(console => { foreach (var row in rows) console.Write(row); console.Flush(); })); return; }
+        if (!Has("Property") && rows[0] is not IDictionary && !ConsoleSink.IsCustom(rows[0])) { Next.Write(new PsFormatted(console => { foreach (var row in rows) console.Write(row); console.Flush(); })); return; }
         if (!table) rows = rows.SelectMany(static row => row is IDictionary entries ? entries.Cast<DictionaryEntry>().Select(static entry => PSCustomObject.FromEntry(entry)) : new[] { row }).ToList();
         var (wrap, header) = (On("Wrap"), !On("HideTableHeaders"));
         if (!table)

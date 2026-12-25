@@ -41,3 +41,11 @@ $data = 1..3 | ForEach-Object { [pscustomobject]@{ Id = $_; Name = "n$_"; Pct = 
 $data | Format-List Id, Pct; Write-Output 'before'; $data | Format-Table Id; Write-Host 'host'; $data[0]
 'a', 'b' > $null; Set-Content "$r/e.txt" ''; (Get-Item "$r/e.txt").Length; Get-Content "$r/e.txt" | Measure-Object | ForEach-Object Count
 Remove-Item $r -Recurse -Force; Test-Path $r
+
+'-- line ends and which path'
+$place = Join-Path ([IO.Path]::GetTempPath()) "which-$PID"; $null = New-Item $place -ItemType Directory
+"a`r`nb" | Out-File $place/a.txt -NoNewline; (Get-Content $place/a.txt -Raw).Length
+'a', 'b' | Out-File $place/b.txt -NoNewline; Get-Content $place/b.txt -Raw
+[pscustomobject]@{ Path = "$place/a.txt"; LiteralPath = "$place/b.txt" } | Remove-Item; (Get-ChildItem $place).Name
+"$PWD" -eq $PWD.Path
+Remove-Item $place -Recurse

@@ -186,8 +186,11 @@ internal sealed class Arguments
 /// <summary>$MyInvocation: how the running function or script was called.</summary>
 internal sealed class PsInvocation(string name, string? path, string caller, Hashtable bound, object?[] rest)
 {
+    /// <summary>How a script file was called: its path as written, or a dot.</summary>
+    internal string? Called { get; init; }
+
     public PsCommandInfo MyCommand { get; } = new(name, path);
-    public string InvocationName => path ?? name;
+    public string InvocationName => Called ?? path ?? name;
     public Hashtable BoundParameters { get; } = bound;
     public object?[] UnboundArguments { get; } = rest;
     public string PSCommandPath => caller;
@@ -222,9 +225,9 @@ internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvoc
             case ("shouldprocess", 3): return Ps.Box(Should(text));
             case ("writeobject", 1): output.WriteAllOrOne(arguments[0], false); break;
             case ("writeobject", 2): output.WriteAllOrOne(arguments[0], Ps.Truth(arguments[1])); break;
-            case ("writeverbose", 1): Say("VerbosePreference", "VERBOSE: ", text); break;
-            case ("writewarning", 1): Say("WarningPreference", "WARNING: ", text); break;
-            case ("writedebug", 1): Say("DebugPreference", "DEBUG: ", text); break;
+            case ("writeverbose", 1): Say("VerbosePreference", RedirectStage.Verbose, text); break;
+            case ("writewarning", 1): Say("WarningPreference", RedirectStage.Warnings, text); break;
+            case ("writedebug", 1): Say("DebugPreference", RedirectStage.Debug, text); break;
             case ("writeerror", 1) when arguments[0] is PsErrorRecord record: scope.Script.Fail(scope, null, record.Exception.Message, record.Exception); break;
             case ("throwterminatingerror", 1) when arguments[0] is PsErrorRecord record: throw new RuntimeException(record.Exception.Message, record.Exception) { Thrown = record, Leaves = scope };
             default: throw new RuntimeException($"$PSCmdlet.{method} with {arguments.Length} argument(s) is not supported in a compiled script.");
@@ -234,10 +237,10 @@ internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvoc
 
     private static string Operation(string action, string target) => $"Performing the operation \"{action}\" on target \"{target}\".";
 
-    private void Say(string preference, string prefix, string text)
+    private void Say(string preference, int stream, string text)
     {
         var setting = Ps.Str(scope.Cell(preference).Peek());
-        if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) Console.Out.WriteLine(prefix + text);
+        if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, text);
         else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException(text) { Terminating = scope.Script.TryDepth == 0 };
     }
 
@@ -248,7 +251,7 @@ internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvoc
         if (!binding.ShouldProcess) return preview ? throw new RuntimeException($"{invocation.MyCommand.Name} needs [CmdletBinding(SupportsShouldProcess)] to work with -WhatIf in a compiled script.") : true;
         if (preview) { Console.Out.WriteLine("What if: " + text); return false; }
         if (Confirms(scope, binding.Impact)) throw new RuntimeException($"{text} A compiled script does not ask for confirmation. Use -Confirm:$false to go ahead.");
-        Say("VerbosePreference", "VERBOSE: ", text);
+        Say("VerbosePreference", RedirectStage.Verbose, text);
         return true;
     }
 

@@ -7,9 +7,6 @@ using System.Text;
 
 namespace PowerForge.Generated.Dynamic;
 
-/// <summary>What happens to the error output of a program.</summary>
-internal enum Errors { Show, Drop, Merge }
-
 /// <summary>The arguments of a program, split and converted as PowerShell does.</summary>
 internal sealed class NativeArguments
 {
@@ -28,12 +25,17 @@ internal sealed class NativeArguments
 }
 
 /// <summary>Runs a program and sets $LASTEXITCODE.</summary>
-internal sealed class NativeStage(Scope scope, string name, NativeArguments arguments, Errors errors) : Stage
+internal sealed class NativeStage(Scope scope, string name, NativeArguments arguments) : Stage
 {
+    /// <summary>The file that receives the output unchanged.</summary>
+    internal FileOut? Copy { get; set; }
+
     private readonly BlockingCollection<object?> _lines = new();
     private string _file = "";
     private Process? _process;
     private ConsoleSink? _input;
+    private Out? _errors;
+    private Task? _copying;
     private bool _captured;
     private bool _detached;
 
@@ -45,11 +47,12 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
     {
         var file = _file;
         // Output that nothing reads goes straight to the console, so programs keep their colors and progress.
-        _captured = Next is not ConsoleSink || errors == Errors.Merge;
+        _errors = scope.Script.Streams[RedirectStage.Errors];
+        _captured = !Next.IsConsole || _errors is not (null or Discard);
         var start = new ProcessStartInfo(file)
         {
             UseShellExecute = false, WorkingDirectory = Environment.CurrentDirectory,
-            RedirectStandardInput = HasInput, RedirectStandardOutput = _captured, RedirectStandardError = errors != Errors.Show
+            RedirectStandardInput = HasInput, RedirectStandardOutput = _captured, RedirectStandardError = _errors is not null
         };
         if (HasInput) start.StandardInputEncoding = new UTF8Encoding(false);
         var passing = Ps.Str(scope.Cell("PSNativeCommandArgumentPassing").Peek());
@@ -59,20 +62,21 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
         try { _process = Process.Start(start)!; }
         catch (Win32Exception error) { throw new RuntimeException($"Program '{Path.GetFileName(file)}' failed to run: {error.Message}", error); }
         // PowerShell does not wait for a program with its own window.
-        _detached = !HasInput && !_captured && errors == Errors.Show && OperatingSystem.IsWindows() && Windowed(file);
+        _detached = !HasInput && !_captured && _errors is null && OperatingSystem.IsWindows() && Windowed(file);
         if (_detached) return;
-        var open = (_captured ? 1 : 0) + (errors != Errors.Show ? 1 : 0);
+        var open = (_captured && Copy is null ? 1 : 0) + (_errors is not null ? 1 : 0);
         void Received(string? line, bool error)
         {
             if (line is null) { if (Interlocked.Decrement(ref open) == 0) _lines.CompleteAdding(); }
             else if (!error) _lines.Add(line);
-            else if (errors == Errors.Merge) _lines.Add(new PsErrorRecord(new Exception(line), line));
+            else if (_errors is not Discard) _lines.Add(new PsErrorRecord(new Exception(line), line) { Plain = true });
         }
         if (open == 0) _lines.CompleteAdding();
         _process.OutputDataReceived += (_, line) => Received(line.Data, false);
         _process.ErrorDataReceived += (_, line) => Received(line.Data, true);
-        if (_captured) _process.BeginOutputReadLine();
-        if (errors != Errors.Show) _process.BeginErrorReadLine();
+        if (Copy is not null) _copying = _process.StandardOutput.BaseStream.CopyToAsync(Copy.Bytes);
+        else if (_captured) _process.BeginOutputReadLine();
+        if (_errors is not null) _process.BeginErrorReadLine();
         if (HasInput) _input = new ConsoleSink(_process.StandardInput);
     }
 
@@ -82,8 +86,10 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
         // The program may stop reading before the input ends.
         catch (IOException) { }
         // What the program has written so far moves on, so that a later command can stop an endless input.
-        while (_lines.TryTake(out var line)) Next.Write(line);
+        while (_lines.TryTake(out var line)) Pass(line);
     }
+
+    private void Pass(object? line) { if (line is PsErrorRecord) _errors!.Write(line); else Next.Write(line); }
 
     /// <summary>The program would otherwise wait for the rest of its input.</summary>
     internal override void Abort()
@@ -102,7 +108,8 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
         var finished = false;
         try
         {
-            foreach (var line in _lines.GetConsumingEnumerable()) Next.Write(line);
+            foreach (var line in _lines.GetConsumingEnumerable()) Pass(line);
+            _copying?.GetAwaiter().GetResult();
             process.WaitForExit();
             finished = true;
         }

@@ -24,16 +24,24 @@ internal static partial class Ps
             return Suffixed(kind, negative ? -value : value);
         }
         BigInteger whole;
+        // Sixteen hexadecimal digits are a long, whatever they come to.
+        var wide = kind.Length == 0 && factor.IsOne && (match.Groups["hex"].Length == 16 || match.Groups["bits"].Length == 64);
         if (match.Groups["hex"].Success)
         {
             var digits = Part("hex");
-            // Eight or sixteen digits with the highest bit set are a negative number, unless the target has no sign.
-            whole = BigInteger.Parse((unsigned || digits.Length is not (8 or 16) || kind.StartsWith('u') ? "0" : "") + digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            // As many digits as the type has, with the highest bit set, are a negative number, unless the target has no sign.
+            var full = kind switch { "y" => digits.Length == 2, "s" => digits.Length == 4, "l" => digits.Length == 16, "n" => false, _ => digits.Length is 8 or 16 };
+            whole = BigInteger.Parse((unsigned || !full || kind.StartsWith('u') ? "0" : "") + digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         }
-        else if (match.Groups["bits"].Success) whole = Part("bits").Aggregate(BigInteger.Zero, static (value, bit) => value * 2 + (bit - '0'));
+        else if (match.Groups["bits"].Success)
+        {
+            var bits = Part("bits");
+            whole = bits.Aggregate(BigInteger.Zero, static (value, bit) => value * 2 + (bit - '0'));
+            if (!unsigned && !kind.StartsWith('u') && kind != "n" && bits.Length is 8 or 16 or 32 or 64 && bits[0] == '1') whole -= BigInteger.One << bits.Length;
+        }
         else whole = BigInteger.Parse(Part("whole").Replace(",", ""), CultureInfo.InvariantCulture);
         whole *= negative ? -factor : factor;
-        return Suffixed(kind, whole);
+        return Suffixed(wide && whole >= long.MinValue && whole <= long.MaxValue ? "l" : kind, whole);
     }
 
     private static object? Suffixed(string kind, object value)
