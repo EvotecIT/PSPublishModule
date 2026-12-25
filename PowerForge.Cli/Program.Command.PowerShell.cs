@@ -39,6 +39,8 @@ internal static partial class Program
                 return CommandPowerShellExplain(argv.Skip(1).ToArray(), outputJson, logger);
             if (argv[0].Equals("check", StringComparison.OrdinalIgnoreCase))
                 return CommandPowerShellCheck(argv.Skip(1).ToArray(), outputJson, logger);
+            if (argv[0].Equals("dynamic", StringComparison.OrdinalIgnoreCase))
+                return CommandPowerShellDynamic(argv.Skip(1).ToArray(), outputJson, logger);
             if (argv[0].Equals("doctor", StringComparison.OrdinalIgnoreCase))
                 return CommandPowerShellDoctor(argv.Skip(1).ToArray(), outputJson, logger);
             if (argv[0].Equals("diagnose", StringComparison.OrdinalIgnoreCase))

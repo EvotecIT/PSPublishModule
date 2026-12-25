@@ -96,6 +96,15 @@
     <EmbeddedResource Include="Templates\Compilation\CompilerPackages.json" LogicalName="PowerForge.PowerShell.Compilation.CompilerPackages.json" WithCulture="false" />
     <EmbeddedResource Include="Templates\Compilation\SemanticOracle.Observe.ps1" LogicalName="PowerForge.PowerShell.Compilation.SemanticOracle.Observe.ps1" WithCulture="false" />
   </ItemGroup>
+  <!-- The dynamic runtime is source for generated programs. The compiler embeds it and shares only the command table. -->
+  <ItemGroup>
+    <Compile Remove="Services\Compilation\Dynamic\Runtime\**;Services\Compilation\Dynamic\Host\**" />
+    <EmbeddedResource Include="Services\Compilation\Dynamic\Host\*.cs" LogicalName="PowerForge.PowerShell.Compilation.DynamicHost.%(Filename)%(Extension)" WithCulture="false" />
+    <EmbeddedResource Include="Services\Compilation\Dynamic\Runtime\*.cs;Services\Compilation\Dynamic\DynamicCommandTable.cs" LogicalName="PowerForge.PowerShell.Compilation.Dynamic.%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+  <ItemGroup Condition=" '$(TargetFramework)' == 'net472' ">
+    <Compile Remove="Services\Compilation\Dynamic\**" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../PowerForge/Scripts/Signing/Repair-Timestamp.ps1" LogicalName="PowerForge.Repair-Timestamp.ps1" />
   </ItemGroup>

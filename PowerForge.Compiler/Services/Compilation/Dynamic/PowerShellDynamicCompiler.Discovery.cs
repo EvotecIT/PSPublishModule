@@ -1,0 +1,114 @@
+using System.Collections;
+using System.Management.Automation;
+using System.Management.Automation.Language;
+using System.Text.RegularExpressions;
+
+namespace PowerForge;
+
+/// <summary>Finds the modules of commands that a script uses without importing them. PowerShell loads those by itself.</summary>
+internal sealed partial class PowerShellDynamicCompiler
+{
+    private readonly Dictionary<string, (CommandAst Command, Unit Unit)> _called = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _defined = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What replaces commands that PowerShell 7 no longer has.</summary>
+    private static readonly Dictionary<string, string> Removed = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Get-WmiObject"] = "Get-CimInstance", ["gwmi"] = "Get-CimInstance", ["Set-WmiInstance"] = "Set-CimInstance", ["swmi"] = "Set-CimInstance", ["Invoke-WmiMethod"] = "Invoke-CimMethod", ["iwmi"] = "Invoke-CimMethod",
+        ["Remove-WmiObject"] = "Remove-CimInstance", ["rwmi"] = "Remove-CimInstance", ["Register-WmiEvent"] = "Register-CimIndicationEvent", ["Get-EventLog"] = "Get-WinEvent"
+    };
+
+    /// <summary>Commands that open a window with a library that only an installed PowerShell has.</summary>
+    private static readonly HashSet<string> Graphical = new(StringComparer.OrdinalIgnoreCase) { "Out-GridView", "ogv", "Show-Command", "shcm" };
+
+    /// <summary>A module that is found can call commands of further modules.</summary>
+    private void FindCommands()
+    {
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        FollowModules();
+        do FindCommands(known); while (FollowModules());
+    }
+
+    private void FindCommands(HashSet<string> known)
+    {
+        var open = new Dictionary<string, (CommandAst Command, Unit Unit)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, use) in _called.ToArray())
+        {
+            if (!known.Add(name) || _defined.Contains(name)) continue;
+            // Short names such as sc and curl can also be programs.
+            var old = PowerShellPackagedCommands.OnlyInWindowsPowerShell.Contains(name) && (name.Contains('-') || Removed.ContainsKey(name));
+            if (!_windows && (old || Graphical.Contains(name)))
+            {
+                _legacy.Add(name);
+                _notes.Add(name + " " + (Graphical.Contains(name) ? "needs a library that only an installed PowerShell has" : "exists only in Windows PowerShell") + ", so it fails in the packaged PowerShell 7." + (Removed.TryGetValue(name, out var instead) ? $" Use {instead} instead." : ""));
+                continue;
+            }
+            if (_windows && PowerShellPackagedCommands.NotInWindowsPowerShell.Contains(name)) { _unavailable.Add(name); continue; }
+            if (old || PowerShellPackagedCommands.Names.Contains(name)) continue;
+            var parts = name.Split('\\');
+            if (parts.Length == 2 && Regex.IsMatch(name, @"^[\w.]+\\[\w-]+$")) { if (FindModule(parts[0], ".") is not null) Use(parts[0], use); }
+            else if (Regex.IsMatch(name, @"^\w[\w-]*$")) open[name] = use;
+        }
+        if (open.Count == 0) return;
+        foreach (var module in _hosted.Values.ToArray())
+            if (new[] { ".psd1", ".psm1" }.Select(ending => Path.Combine(module.Folder, module.Name + ending)).FirstOrDefault(File.Exists) is { } file) Take(file, false);
+
+        // Folders are searched in PowerShell's order, and the first module that has a command provides it.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var place in ModulePlaces().Where(Directory.Exists))
+            foreach (var folder in Directory.EnumerateDirectories(place).OrderBy(static item => item, StringComparer.OrdinalIgnoreCase))
+            {
+                if (open.Count == 0) return;
+                if (seen.Add(Path.GetFileName(folder)) && FindModule(Path.GetFileName(folder), ".") is { } file) Take(file, true);
+            }
+        // Other names are usually programs, which must be installed where the script runs in any case.
+        foreach (var name in open.Keys.Where(name => Regex.IsMatch(name, @"^[a-z]+-[a-z]\w*$", RegexOptions.IgnoreCase) && !_moduleCode.Values.Any(code => code.ContainsKey(name))))
+            if (!_inModules.TryGetValue(name, out var caller)) _missing.Add(name);
+            else if (!_optional.Contains(name)) _notes.Add($"The module {caller} calls {name}, which was not found, so it isn't included. It must be available where the program runs.");
+
+        void Take(string file, bool add)
+        {
+            foreach (var name in Provides(file, open.Keys))
+            {
+                if (add && _inModules.TryGetValue(name, out var caller)) Quietly(caller, () => Use(Path.GetFileNameWithoutExtension(file), open[name]));
+                else if (add) Use(Path.GetFileNameWithoutExtension(file), open[name]);
+                open.Remove(name);
+            }
+        }
+        void Use(string module, (CommandAst Command, Unit Unit) use)
+        {
+            _unit = use.Unit;
+            HostModule(module, ".", use.Command, static _ => true);
+            _unit = _script;
+        }
+    }
+
+    /// <summary>The commands among the names that a module exports.</summary>
+    private static string[] Provides(string file, IEnumerable<string> names)
+    {
+        string text;
+        try { text = File.ReadAllText(file); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return System.Array.Empty<string>(); }
+        var manifest = file.EndsWith(".psd1", StringComparison.OrdinalIgnoreCase);
+        if (!manifest) return file.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) ? names.Where(name => Declares(text, name)).ToArray() : System.Array.Empty<string>();
+        // Reading a manifest takes far longer than searching it.
+        var keys = new[] { "FunctionsToExport", "CmdletsToExport", "AliasesToExport" };
+        // A manifest without one of these lines exports everything of that kind.
+        var all = text.IndexOf('*') >= 0 || keys.Any(key => text.IndexOf(key, StringComparison.OrdinalIgnoreCase) < 0);
+        var possible = names.Where(name => all || text.Contains(name, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (possible.Length == 0 || ReadManifest(file) is not { } table) return System.Array.Empty<string>();
+        var exports = keys.SelectMany(key => (!table.ContainsKey(key) ? new[] { "*" } : table[key] is IEnumerable many and not string ? many.Cast<object?>().Select(static item => $"{item}") : new[] { $"{table[key]}" }).Select(item => (Key: key, Name: item))).Where(static item => item.Name.Length > 0).ToArray();
+        var root = Path.Combine(Path.GetDirectoryName(file)!, $"{table["RootModule"] ?? table["ModuleToProcess"]}");
+        string? code = null;
+        string Code() => code ??= root.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) && File.Exists(root) ? File.ReadAllText(root) : "";
+        // What a wildcard stands for shows in the code, for functions and aliases each on their own.
+        return possible.Where(name => exports.Any(export => export.Name == "*" ? export.Key == "FunctionsToExport" ? Declares(Code(), name) : export.Key == "AliasesToExport" && DeclaresAlias(Code(), name)
+            : export.Name.Contains('*') ? new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) : export.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
+    }
+
+    /// <summary>An alias is set by a command, or by an attribute of the function. The same attribute on a parameter comes after the word param.</summary>
+    private static bool DeclaresAlias(string code, string name) => code.Contains(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(code, @"\b(Set|New)-Alias\s+(-Name\s+)?['""]?" + Regex.Escape(name) +
+        @"(?![\w-])|^\s*(function|filter)\s+[^\s({]+\s*\{(?:(?!\bparam\s*\(|\bfunction\s).)*?\[Alias\([^)]*['""]" + Regex.Escape(name) + @"['""]", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Singleline);
+
+    private static bool Declares(string code, string name) => code.Contains(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(code, @"^\s*(function|filter)\s+(global:|script:)?" + Regex.Escape(name) + @"(?![\w-])", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+}
