@@ -139,7 +139,8 @@ internal sealed class PowerShellStrictAliasModule
         var method = new PowerShellCompiledMethod("<script>", "OnImport", typeof(void).FullName!,
             Array.Empty<PowerShellCompilationParameter>(), document.SyntaxRoot.Extent.StartLineNumber, document.Path)
         {
-            IsModuleInitializer = true
+            IsModuleInitializer = true,
+            GeneratedSource = source
         };
         return new PowerShellTypedCompilationResult(document.Path, ns, typeName, source, new[] { method },
             Array.Empty<PowerShellCompilationDiagnostic>());

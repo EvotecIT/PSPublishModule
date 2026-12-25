@@ -525,6 +525,7 @@ public sealed partial class PowerShellTypedCompilationTranspiler
             method.Lifecycle = PowerShellNativeLifecycleContract.Create(native, source.Unit.Parameters, emitted.CommandBinding);
             method.Lifecycle.SourceSha256 = PowerShellLifecycleSourceBinder.ComputeSha256(source.Function.Extent.Text);
         }
+        method.GeneratedSource = emitted.Source;
         method.DocumentId = emitted.SourceSpan.DocumentId;
         method.DeclaredOutputTypeIsSemanticContract = emitted.DeclaredOutputType is not null;
         method.OutputTypeDeclarations = emitted.OutputTypeDeclarations;

@@ -92,6 +92,8 @@ Code signing establishes publisher identity and artifact integrity; it does not 
 
 ### Reproducible project workflow
 
+For scripts whose types Strict cannot prove, there is a [dynamic prototype](PowerForge.PowerShellCompilation.Dynamic.md) that builds executables without PowerShell.
+
 For executable development, see the [source-first run/watch guide](PowerForge.PowerShellCompilation.Development.md), including arguments, cancellation, incremental rebuilds, and the boundary between development edits and reviewed distribution artifacts.
 
 For a repeatable artifact matrix, create one portable project manifest instead of repeating command switches in a repository-specific build script:

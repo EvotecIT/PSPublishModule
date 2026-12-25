@@ -70,6 +70,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 Assert.True(generated.GetProperty("startLine").GetInt32() >= method.GetProperty("generatedMethodLine").GetInt32());
                 Assert.True(generated.GetProperty("endLine").GetInt32() >= generated.GetProperty("startLine").GetInt32());
             });
+            PowerShellCompilationSourceMapAssert.PointsToEmittedCode(result.GeneratedSourcePath!, sourceMap);
         }
         Assert.Contains(result.Manifest.Files, file => file.Role == "GeneratedSource" && file.Path.EndsWith("CompiledPowerShell.cs", StringComparison.Ordinal));
         Assert.Contains(result.Manifest.Files, file => file.Role == "GeneratedProject" && file.Path.EndsWith("GeneratedProof.csproj", StringComparison.Ordinal));
@@ -263,6 +264,37 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             statement.GetProperty("sourceRange").GetProperty("startLine").GetInt32() == 7);
         Assert.Contains(entry.GetProperty("statements").EnumerateArray(), statement =>
             statement.GetProperty("sourceRange").GetProperty("startLine").GetInt32() == 8);
+    }
+
+    [Fact]
+    public void Build_StrictExecutableMapsComposedPipelineFunctionsToTheirBodies()
+    {
+        // Each composed stage also has a forwarding overload with the same name.
+        static string Stage(string name) =>
+            $"function {name} {{\n" +
+            "    [CmdletBinding()]\n" +
+            "    [OutputType([int])]\n" +
+            "    param([Parameter(ValueFromPipeline)][int] $Record)\n" +
+            "    begin { Write-Output 7 }\n" +
+            "    process { $Record }\n" +
+            "    end { 8 }\n" +
+            "}\n";
+        using var fixture = ArtifactFixture.Create(Stage("Get-First") + Stage("Get-Second") + "1,2 | Get-First | Get-Second");
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
+            fixture.ScriptPath, fixture.OutputPath, "GeneratedPipelineStage",
+            PowerShellCompilationArtifactKind.Executable, PowerShellCompilationMode.Strict,
+            allowUnreviewedDependencyResolution: true)
+        {
+            EmitSource = true,
+            TargetFramework = "net10.0"
+        });
+        Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
+        using var map = JsonDocument.Parse(File.ReadAllText(Path.Combine(result.GeneratedSourcePath!, "source-map.json")));
+        Assert.All(new[] { "Get-First", "Get-Second" }, name => Assert.Contains(
+            map.RootElement.GetProperty("methods").EnumerateArray(), method =>
+                method.GetProperty("powershellName").GetString() == name &&
+                method.GetProperty("statements").GetArrayLength() > 0));
+        PowerShellCompilationSourceMapAssert.PointsToEmittedCode(result.GeneratedSourcePath!, map);
     }
 
     [Fact]

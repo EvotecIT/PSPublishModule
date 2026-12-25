@@ -220,6 +220,13 @@ public sealed partial class PowerShellCompilationProviderPackageTests
         var generated = File.ReadAllText(Path.Combine(result.GeneratedSourcePath!, "CompiledPowerShellScript.cs"));
         Assert.Contains(used.ProviderId, generated, StringComparison.Ordinal);
         Assert.DoesNotContain(unused.ProviderId, generated, StringComparison.Ordinal);
+        using (var map = System.Text.Json.JsonDocument.Parse(
+                   File.ReadAllText(Path.Combine(result.GeneratedSourcePath!, "source-map.json"))))
+        {
+            var entry = Assert.Single(map.RootElement.GetProperty("methods").EnumerateArray());
+            Assert.NotEmpty(entry.GetProperty("statements").EnumerateArray());
+            PowerShellCompilationSourceMapAssert.PointsToEmittedCode(result.GeneratedSourcePath!, map);
+        }
         var markerPath = Path.Combine(providerFixture.RootPath, "unreachable-provider.marker");
         var direct = RunProviderProcess(
             result.ArtifactPath!,
