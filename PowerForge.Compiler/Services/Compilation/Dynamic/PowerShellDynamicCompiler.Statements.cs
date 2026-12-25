@@ -86,7 +86,7 @@ internal sealed partial class PowerShellDynamicCompiler
             case SwitchStatementAst choice: return Switch(choice, frame, output);
             case TryStatementAst attempted: return Try(attempted, frame, output);
             case ThrowStatementAst thrown:
-                return "throw h.Throw(" + (thrown.IsRethrow ? Read("_", frame) : thrown.Pipeline is null ? "null" : Value(thrown.Pipeline, frame)) + ");";
+                return "throw h.Throw(" + (thrown.IsRethrow ? "h.Handled" : thrown.Pipeline is null ? "null" : Value(thrown.Pipeline, frame)) + ");";
             case ReturnStatementAst when frame.Trap: return Block(statement, PowerShellDynamicBlockerKind.Syntax, "return inside trap") + ";";
             case ReturnStatementAst when frame.Value: return Block(statement, PowerShellDynamicBlockerKind.Syntax, "return inside a value", "'return' inside a statement used as a value is not supported.") + ";";
             case ReturnStatementAst given when frame.Member:
@@ -223,11 +223,11 @@ internal sealed partial class PowerShellDynamicCompiler
         var current = Cell("_", frame);
         foreach (var clause in attempted.CatchClauses)
         {
-            var (error, save, was) = (Name("e"), Name("v"), Name("v"));
+            var (error, save, was, outer) = (Name("e"), Name("v"), Name("v"), Name("v"));
             var types = string.Join(", ", clause.CatchTypes.Select(type => TypeOf(type.TypeName, type)));
             var (test, found) = clause.IsCatchAll ? ($"Script.CanCatch({error})", error) : ($"Script.Match({error}, {types}) is not null", $"Script.Match({error}, {types})!");
-            result.Append($" catch (System.Exception {error}) when ({test}) {{ h.TryDepth = {depth} + 1; var {save} = {current}.Peek(); var {was} = {current}.Assigned; {current}.Set(h.Caught({found}, {error})); ")
-                .Append($"try {{ {Nested(clause.Body, frame, output)} }} finally {{ {current}.Restore({save}, {was}); }} }}");
+            result.Append($" catch (System.Exception {error}) when ({test}) {{ h.TryDepth = {depth} + 1; var {save} = {current}.Peek(); var {was} = {current}.Assigned; var {outer} = h.Handled; {current}.Set(h.Handled = h.Caught({found}, {error})); ")
+                .Append($"try {{ {Nested(clause.Body, frame, output)} }} finally {{ h.Handled = {outer}; {current}.Restore({save}, {was}); }} }}");
         }
         result.Append($" finally {{ h.TryDepth = {depth}; ");
         if (attempted.Finally is { } last)

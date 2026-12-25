@@ -321,6 +321,9 @@ internal sealed class Script
         return record;
     }
 
+    /// <summary>The error that the innermost catch handles. A throw without a value throws it again, whatever $_ holds by then.</summary>
+    internal PsErrorRecord? Handled { get; set; }
+
     internal Exception Throw(object? value) => value switch
     {
         PsErrorRecord record => record.Exception is RuntimeException { Terminating: true } ? record.Exception : new RuntimeException(record.Exception.Message, record.Exception) { Terminating = true, Thrown = record },
