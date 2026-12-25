@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/actions/cache-nuget/**'
+      - '.github/scripts/Test-WebsiteSocialCardRequirement.ps1'
       - '.github/workflows/cache-policy-self-test.yml'
       - '.github/workflows/powerforge-website-run.yml'
       - 'Samples/PowerForge.Web.Sample/pipeline.cache-proof.json'
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - '.github/actions/cache-nuget/**'
+      - '.github/scripts/Test-WebsiteSocialCardRequirement.ps1'
       - '.github/workflows/cache-policy-self-test.yml'
       - '.github/workflows/powerforge-website-run.yml'
       - 'Samples/PowerForge.Web.Sample/pipeline.cache-proof.json'
@@ -29,8 +31,8 @@ jobs:
       engine_mode: source
       # Exercise a workflow upgrade while the engine remains independently pinned.
       powerforge_repository: EvotecIT/PSPublishModule
-      powerforge_ref: 75e74486ba6b74b6d6b320143f57b9d89c439782
+      powerforge_ref: 098b8674b6a6f0983bfe34b7cf0edff0d4e9db7e
       credential_mode: none
-      social-cards: ${{ 'false' }}
+      social-cards: auto
       use_playwright_cache: false
       report_artifact_name: cache-policy-sample-reports

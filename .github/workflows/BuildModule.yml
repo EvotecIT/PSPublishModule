@@ -93,6 +93,7 @@ jobs:
           ./.github/scripts/test-npm-publish.ps1
           ./.github/scripts/test-nuget-publish-cleanup.ps1
           ./.github/scripts/test-website-social-card-dependencies.ps1
+          ./.github/scripts/test-website-social-card-requirement.ps1
           ./.github/scripts/test-public-gallery-failure-diagnostic.ps1
 
       - name: Test pinned XcodeGen setup
