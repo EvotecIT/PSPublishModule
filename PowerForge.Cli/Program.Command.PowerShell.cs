@@ -270,7 +270,7 @@ internal static partial class Program
                 var fullWritePath = Path.GetFullPath(writeBaselinePath.Trim().Trim('"'));
                 var parent = Path.GetDirectoryName(fullWritePath);
                 if (!string.IsNullOrWhiteSpace(parent)) Directory.CreateDirectory(parent);
-                File.WriteAllText(fullWritePath, JsonSerializer.Serialize(result, CliJson.Context.PowerShellCompilationCensusResult));
+                File.WriteAllText(fullWritePath, SerializePortableCensusBaseline(result, parent!));
             }
 
             var exitCode = result.Passed ? 0 : 1;

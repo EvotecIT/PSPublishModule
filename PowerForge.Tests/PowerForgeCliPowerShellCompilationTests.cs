@@ -589,7 +589,14 @@ public sealed partial class PowerForgeCliPowerShellCompilationTests
                 repositoryRoot,
                 new[] { "powershell", "census", product, "--framework", "net10.0", "--write-baseline", baseline, "--output", "json" });
             Assert.True(capture.ExitCode == 0, FormatFailure("census capture", capture));
-            Assert.True(File.Exists(baseline));
+            using (var written = JsonDocument.Parse(File.ReadAllText(baseline)))
+            {
+                var writtenProduct = Assert.Single(written.RootElement.GetProperty("products").EnumerateArray());
+                Assert.Equal("SampleProduct", writtenProduct.GetProperty("path").GetString());
+                Assert.All(writtenProduct.GetProperty("regionCandidates").EnumerateArray(), static region =>
+                    Assert.Equal("SampleProduct/Functions.psm1", region.GetProperty("sourcePath").GetString()));
+                Assert.Equal(0, writtenProduct.GetProperty("analysisMilliseconds").GetDouble());
+            }
             using (var document = JsonDocument.Parse(capture.StdOut))
             {
                 var result = document.RootElement.GetProperty("result");
