@@ -172,7 +172,7 @@ internal sealed partial class PowerShellDynamicCompiler
             case InvokeMemberExpressionAst call: return raw ? Invoke(call, frame) : "Ps.N(" + Invoke(call, frame) + ")";
             case MemberExpressionAst member:
                 return member.Static
-                    ? member.Expression is TypeExpressionAst owner ? $"Members.{(_strict ? "StrictStatic(s, " : "GetStatic(")}{TypeOf(owner.TypeName, owner)}, {MemberName(member.Member, frame)})" : $"Members.GetStatic(Members.TypeIn({Expression(member.Expression, frame)}), {MemberName(member.Member, frame)})"
+                    ? member.Expression is TypeExpressionAst owner ? $"Members.{(_strict ? "StrictStatic(s, " : "GetStatic(")}{TypeOf(owner.TypeName, owner)}, {MemberName(member.Member, frame)})" : $"Members.{(_strict ? "StrictStatic(s, " : "GetStatic(")}Members.TypeIn({Expression(member.Expression, frame)}), {MemberName(member.Member, frame)})"
                     : member.NullConditional ? NullConditional(member, frame, target => _strict ? $"Members.Strict(s, {target}, {MemberName(member.Member, frame)}, true)" : $"Members.Get({target}, {MemberName(member.Member, frame)})")
                     : _strict ? $"Members.Strict(s, {Expression(member.Expression, frame)}, {MemberName(member.Member, frame)})"
                     : $"Members.Get({Expression(member.Expression, frame)}, {MemberName(member.Member, frame)})";

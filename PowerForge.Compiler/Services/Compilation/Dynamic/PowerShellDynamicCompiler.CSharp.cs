@@ -60,7 +60,14 @@ internal sealed partial class PowerShellDynamicCompiler
             }
             var name = parameter.ParameterName.ToLowerInvariant() switch { "ea" => "ErrorAction", "wa" => "WarningAction", "ns" => "Namespace", "ra" => "ReferencedAssemblies", "an" => "AssemblyName", _ => known.FirstOrDefault(item => item.Equals(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) ?? known.FirstOrDefault(item => item.StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) };
             if (name is null) return null;
-            given[name] = name is "PassThru" or "IgnoreWarnings" ? null : parameter.Argument ?? (index + 1 < elements.Count ? elements[++index] : null);
+            if (name is "PassThru" or "IgnoreWarnings")
+            {
+                // -PassThru:$false means the same as leaving it out. What a variable holds isn't known here.
+                if (parameter.Argument is null || parameter.Argument is VariableExpressionAst { VariablePath.UserPath: var on } && on.Equals("true", StringComparison.OrdinalIgnoreCase)) given[name] = null;
+                else if (parameter.Argument is not VariableExpressionAst { VariablePath.UserPath: var off } || !off.Equals("false", StringComparison.OrdinalIgnoreCase)) return null;
+                continue;
+            }
+            given[name] = parameter.Argument ?? (index + 1 < elements.Count ? elements[++index] : null);
         }
         if (given.Keys.Any(static name => name is "AssemblyName" or "Path" or "LiteralPath" or "OutputAssembly" or "OutputType" or "CompilerOptions")) return null;
         if (given.TryGetValue("Language", out var language) && Text(language)?.ToLowerInvariant() is not ("csharp" or "csharpversion7" or "csharpversion3" or "csharpversion2")) return null;
@@ -78,11 +85,58 @@ internal sealed partial class PowerShellDynamicCompiler
         }
         else source = given.TryGetValue("TypeDefinition", out var definition) ? Text(definition) : null;
         if (source is null || Foreign.IsMatch(prefix + source)) return null;
-        source = prefix + source;
+        source = Active(prefix + source);
         var types = PublicTypes(source).ToArray();
         return types.Length == 0 ? null : (source, types, given.ContainsKey("PassThru"));
 
         static IEnumerable<string?> Names(Ast? value) => value is ArrayLiteralAst list ? list.Elements.Select(Text) : value is ArrayExpressionAst { SubExpression.Statements: { Count: 1 } only } && Pure(only[0]) is { } inside ? Names(inside) : new[] { Text(value) };
+    }
+
+    /// <summary>
+    /// Empties the parts of C# code that #if leaves out. Add-Type defines no symbols, but the build of the program does, so the
+    /// directives are answered here.
+    /// </summary>
+    private static string Active(string source)
+    {
+        if (!Regex.IsMatch(source, @"(?m)^[ \t]*#[ \t]*if\b")) return source;
+        var symbols = new HashSet<string>(StringComparer.Ordinal) { "true" };
+        // For each open #if: whether its code counts now, and whether one of its branches has counted.
+        var open = new Stack<(bool Now, bool Done, bool Outer)>();
+        var lines = source.Split('\n');
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var now = open.Count == 0 || open.Peek().Now;
+            var found = Regex.Match(lines[index], @"^[ \t]*#[ \t]*(if|elif|else|endif|define|undef)\b(.*)$");
+            if (!found.Success) { if (!now) lines[index] = ""; continue; }
+            var rest = Regex.Replace(found.Groups[2].Value, "//.*", "").Trim();
+            lines[index] = "";
+            switch (found.Groups[1].Value)
+            {
+                case "if": var holds = now && Holds(rest); open.Push((holds, holds, now)); break;
+                case "elif" when open.Count > 0: var last = open.Pop(); var next = last.Outer && !last.Done && Holds(rest); open.Push((next, last.Done || next, last.Outer)); break;
+                case "else" when open.Count > 0: var before = open.Pop(); open.Push((before.Outer && !before.Done, true, before.Outer)); break;
+                case "endif" when open.Count > 0: open.Pop(); break;
+                case "define" when now: symbols.Add(rest); break;
+                case "undef" when now: symbols.Remove(rest); break;
+            }
+        }
+        return string.Join("\n", lines);
+
+        // Works from the inside out: a name becomes 1 or 0, and then !, ==, && and || in that order.
+        bool Holds(string condition)
+        {
+            var text = Regex.Replace(Regex.Replace(condition, @"\s", ""), @"\w+", item => symbols.Contains(item.Value) ? "1" : "0");
+            for (var changed = true; changed;)
+            {
+                var before = text;
+                text = Regex.Replace(text, @"\(([01])\)", "$1").Replace("!0", "1").Replace("!1", "0");
+                if (text == before) text = Regex.Replace(text, "([01])(==|!=)([01])", static item => (item.Groups[1].Value == item.Groups[3].Value) == (item.Groups[2].Value == "==") ? "1" : "0");
+                if (text == before) text = Regex.Replace(text, "([01])&&([01])", static item => item.Groups[1].Value == "1" && item.Groups[2].Value == "1" ? "1" : "0");
+                if (text == before) text = Regex.Replace(text, @"(?<!&&)([01])\|\|([01])(?!&&)", static item => item.Groups[1].Value == "1" || item.Groups[2].Value == "1" ? "1" : "0");
+                changed = text != before;
+            }
+            return text == "1";
+        }
     }
 
     /// <summary>The command itself has nothing left to do, other than to return the types.</summary>
@@ -91,7 +145,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (_unit != _script || ReadCode(command) is not { } code || !_readCode.Contains(code.Source)) return null;
         if (!code.PassThru) return "new CommandStage(\"Out-Null\", s, new Arguments())";
         var types = code.Types.Select(static type => $"typeof(global::{type})").ToArray();
-        return $"new ValueStage(() => {(types.Length == 1 ? types[0] : $"new object?[] {{ {string.Join(", ", types)} }}")})";
+        return $"new SourceStage(p => p.WriteAll(new object?[] {{ {string.Join(", ", types)} }}))";
     }
 
     /// <summary>The name that .NET itself uses, with a slash before a nested type.</summary>

@@ -16,6 +16,8 @@ try {
     Rename-ItemProperty $root B C; Remove-ItemProperty $root A
     $key = Get-Item $root; Set-ItemProperty $root L ([long]99999999999); $key.GetValueKind('L'); Set-ItemProperty $root D ([long]5); $key.GetValueKind('D'); Set-ItemProperty $root D 'zz'; $key.GetValueKind('D'); Set-ItemProperty $root H 2.5; $key.GetValue('H')
     (Get-Item $root).Property -join ','
+    Set-ItemProperty $root P 1; Set-ItemProperty $root Q 2; Rename-ItemProperty $root P Q; "$((Get-ItemProperty $root).P)|$((Get-ItemProperty $root).Q)"
+    Set-ItemProperty $root '(default)' 'd'; Rename-ItemProperty $root '(default)' Kept; (Get-ItemProperty $root).Kept; Rename-ItemProperty $root Kept '(default)'; (Get-ItemProperty $root).'(default)'
     $null = New-Item "$root\k1\k2" -Force; $null = New-Item $root -Name k3
     Get-ChildItem $root | ForEach-Object { "$($_.PSChildName) $($_.SubKeyCount) $($_.ValueCount)" }
     (Get-ChildItem $root -Recurse).Count

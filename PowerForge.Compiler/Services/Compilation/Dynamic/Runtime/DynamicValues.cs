@@ -275,7 +275,7 @@ internal static partial class Ps
         if (target == typeof(System.Xml.XmlDocument) && written is null && value is IEnumerable lines and not System.Xml.XmlNode) written = string.Join("\n", lines.Cast<object?>().Select(Str));
         if (written is not null)
         {
-            if (target == typeof(Type)) return Named(written) ?? throw new InvalidCastException($"Cannot convert the \"{written}\" value of type \"System.String\" to type \"System.Type\".");
+            if (target == typeof(Type)) return Named(written) ?? UserTypes.Find(written) ?? throw new InvalidCastException($"Cannot convert the \"{written}\" value of type \"System.String\" to type \"System.Type\".");
             if (target == typeof(System.Xml.XmlDocument)) return XmlNodes.Parse(written);
             if (target == typeof(DateTime)) return DateTime.Parse(written, CultureInfo.InvariantCulture);
             if (target == typeof(DateTimeOffset)) return DateTimeOffset.Parse(written, CultureInfo.InvariantCulture);

@@ -109,8 +109,8 @@ internal static class Members
             case Guid guid when Is("Guid"): value = guid.ToString(); return true;
             case System.Net.IPAddress address when Is("IPAddressToString"): value = address.ToString(); return true;
             case System.Diagnostics.Process process when Processes.Member(process, name, out value): return true;
-            case PsCommandInfo when Is("Module", "ModuleName", "Parameters", "ParameterSets", "ScriptBlock", "Options", "OutputType", "ResolvedCommand", "ResolvedCommandName", "ReferencedCommand", "Visibility", "HelpUri", "Verb", "Noun", "CmdletBinding", "DefaultParameterSet", "DisplayName", "FileVersionInfo", "Extension", "ImplementingType", "DLL"):
             case Microsoft.Win32.RegistryKey key when Keys.Member(key, name, out value): return true;
+            case PsCommandInfo when Is("Module", "ModuleName", "Parameters", "ParameterSets", "ScriptBlock", "Options", "OutputType", "ResolvedCommand", "ResolvedCommandName", "ReferencedCommand", "Visibility", "HelpUri", "Verb", "Noun", "CmdletBinding", "DefaultParameterSet", "DisplayName", "FileVersionInfo", "Extension", "ImplementingType", "DLL"):
             case PsVariable when Is("Options", "Description", "Visibility", "Module", "ModuleName", "Attributes"):
             case PsMatchInfo when Is("Context"):
             case System.Security.Cryptography.X509Certificates.X509Certificate2 when Is("EnhancedKeyUsageList", "DnsNameList", "SendAsTrustedIssuer"):

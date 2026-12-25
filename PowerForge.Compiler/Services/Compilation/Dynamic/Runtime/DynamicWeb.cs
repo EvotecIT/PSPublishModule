@@ -43,6 +43,8 @@ internal sealed class WebRequestSession
     public string? UserAgent { get; set; }
     public bool UseDefaultCredentials { get; set; }
     public int MaximumRedirection { get; set; } = -1;
+    /// <summary>The password or token in this session came with an encrypted connection and should stay on one.</summary>
+    internal bool Guarded { get; set; }
 }
 
 /// <summary>The server answered with an error.</summary>
@@ -75,11 +77,15 @@ internal sealed partial class CommandStage
         if (On("NoProxy")) handler.UseProxy = false;
         else if (Has("Proxy")) handler.Proxy = new WebProxy(Ps.Str(this["Proxy"])) { Credentials = On("ProxyUseDefaultCredentials") ? CredentialCache.DefaultCredentials : (this["ProxyCredential"] as PSCredential)?.GetNetworkCredential() };
         var (authorization, credentials) = Authorize(target);
+        if (session.Guarded && authorization is null && credentials is null && target.Scheme != "https" && !On("AllowUnencryptedAuthentication")) throw Unencrypted();
         if (On("UseDefaultCredentials") || session.UseDefaultCredentials) handler.Credentials = CredentialCache.DefaultCredentials;
         else handler.Credentials = credentials ?? session.Credentials;
         if (Has("SessionVariable"))
         {
             session.Credentials = credentials;
+            session.UseDefaultCredentials = On("UseDefaultCredentials");
+            session.Guarded = (authorization is not null || credentials is not null) && target.Scheme == "https" && !On("AllowUnencryptedAuthentication");
+            if (authorization is not null) session.Headers["Authorization"] = authorization;
             if (Has("UserAgent")) session.UserAgent = Ps.Str(this["UserAgent"]);
             if (this["Headers"] is IDictionary kept) foreach (DictionaryEntry item in kept) session.Headers[item.Key] = item.Value;
             scope.Cell(Ps.Str(this["SessionVariable"])).Set(session);
@@ -96,7 +102,8 @@ internal sealed partial class CommandStage
             if (authorization is not null) request.Headers.TryAddWithoutValidation("Authorization", authorization);
             if (On("DisableKeepAlive")) request.Headers.ConnectionClose = true;
             foreach (var headers in new[] { session.Headers, this["Headers"] as IDictionary })
-                if (headers is not null) foreach (DictionaryEntry item in headers) Head(request, Ps.Str(item.Key), Ps.Str(item.Value));
+                if (headers is not null) foreach (DictionaryEntry item in headers)
+                    if (!(Has("ContentType") && Ps.Str(item.Key).Equals("Content-Type", StringComparison.OrdinalIgnoreCase)) && !(headers == session.Headers && authorization is not null && Ps.Str(item.Key).Equals("Authorization", StringComparison.OrdinalIgnoreCase))) Head(request, Ps.Str(item.Key), Ps.Str(item.Value));
             try { response = client.Send(request, HttpCompletionOption.ResponseHeadersRead); }
             catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
             {
@@ -104,8 +111,10 @@ internal sealed partial class CommandStage
                 return;
             }
             if (retries-- <= 0 || (int)response.StatusCode is not (304 or >= 400 and <= 599)) break;
+            // A server that is busy says when to come back.
+            var wait = (int)response.StatusCode == 429 && response.Headers.RetryAfter is { } later ? later.Delta ?? later.Date - DateTimeOffset.UtcNow : null;
             response.Dispose();
-            System.Threading.Thread.Sleep((Has("RetryIntervalSec") ? Number("RetryIntervalSec") : 5) * 1000);
+            System.Threading.Thread.Sleep(wait is { } asked && asked > TimeSpan.Zero && asked.TotalMilliseconds < int.MaxValue ? asked : TimeSpan.FromSeconds(Has("RetryIntervalSec") ? Number("RetryIntervalSec") : 5));
         }
 
         try { Receive(response, rest); }
@@ -214,20 +223,22 @@ internal sealed partial class CommandStage
         headers.TryAddWithoutValidation(name, value);
     }
 
+    private static RuntimeException Unencrypted() => new("The cmdlet cannot protect plain text secrets sent over unencrypted connections. To suppress this warning and send plain text secrets over unencrypted networks, reissue the command specifying the AllowUnencryptedAuthentication parameter.");
+
     /// <summary>A password or token only goes over an encrypted connection, unless the script says otherwise.</summary>
     private (string? Header, ICredentials? Credentials) Authorize(Uri target)
     {
         var kind = Has("Authentication") ? Ps.Str(this["Authentication"]).ToLowerInvariant() : "none";
         var credential = this["Credential"] as PSCredential;
         if ((kind != "none" || credential is not null) && target.Scheme != "https" && !On("AllowUnencryptedAuthentication"))
-            throw new RuntimeException("The cmdlet cannot protect plain text secrets sent over unencrypted connections. To suppress this warning and send plain text secrets over unencrypted networks, reissue the command specifying the AllowUnencryptedAuthentication parameter.");
+            throw Unencrypted();
         switch (kind)
         {
             case "none": return (null, credential?.GetNetworkCredential());
             case "basic":
                 if (credential is null) throw new RuntimeException("The cmdlet cannot run because the following parameter is not specified: Credential. The supplied Authentication type requires a Credential. Specify Credential, then retry.");
                 var known = credential.GetNetworkCredential();
-                return ("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{credential.UserName}:{known.Password}")), null);
+                return ("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes($"{credential.UserName}:{known?.Password}")), null);
             case "bearer" or "oauth":
                 if (this["Token"] is not System.Security.SecureString token) throw new RuntimeException("The cmdlet cannot run because the following parameter is not specified: Token. The supplied Authentication type requires a Token. Specify Token, then retry.");
                 return ("Bearer " + Secrets.Reveal(token), null);

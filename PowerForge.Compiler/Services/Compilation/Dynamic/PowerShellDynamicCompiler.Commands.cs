@@ -114,6 +114,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (resolved == "New-Object" && Create(command, frame) is { } create) return create;
         CheckParameters(command, resolved, declared);
         if (resolved == "Get-Variable" && elements.Count == 1 && !piped) return Block(command, PowerShellDynamicBlockerKind.Command, "Get-Variable without a name");
+        if (resolved == "Get-PSDrive" && elements.Count == 1 && !piped) return Block(command, PowerShellDynamicBlockerKind.Command, "Get-PSDrive without a name");
         if (resolved == "Get-Command")
         {
             if (elements.Count == 1) return Block(command, PowerShellDynamicBlockerKind.Command, "Get-Command without a name");

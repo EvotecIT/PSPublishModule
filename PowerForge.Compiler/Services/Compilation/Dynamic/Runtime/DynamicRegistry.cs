@@ -208,13 +208,14 @@ internal sealed partial class CommandStage
     private void RenameProperty(object? value)
     {
         NoPreview();
-        var (from, to) = (Ps.Str(this["Name"]), Ps.Str(this["NewName"]));
+        static string Real(string name) => name.Equals("(default)", StringComparison.OrdinalIgnoreCase) ? "" : name;
+        var (from, to) = (Real(Ps.Str(this["Name"])), Real(Ps.Str(this["NewName"])));
         foreach (var (path, literal) in Paths(value))
             if (!OnKeys(path, literal, true, (key, _) =>
             {
                 var names = key.GetValueNames();
-                if (!names.Contains(from, StringComparer.OrdinalIgnoreCase)) { Fail($"Property {from} does not exist at path {key.Name}."); return; }
-                if (names.Contains(to, StringComparer.OrdinalIgnoreCase)) { Fail("The property already exists."); return; }
+                if (!names.Contains(from, StringComparer.OrdinalIgnoreCase)) { Fail($"Property {Ps.Str(this["Name"])} does not exist at path {key.Name}."); return; }
+                if (from.Equals(to, StringComparison.OrdinalIgnoreCase)) return;
                 key.SetValue(to, key.GetValue(from, null, RegistryValueOptions.DoNotExpandEnvironmentNames)!, key.GetValueKind(from));
                 key.DeleteValue(from);
             })) throw new RuntimeException("Rename-ItemProperty is only supported for the registry in a compiled script.");

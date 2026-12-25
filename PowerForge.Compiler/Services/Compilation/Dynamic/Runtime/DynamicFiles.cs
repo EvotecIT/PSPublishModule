@@ -384,7 +384,7 @@ internal sealed partial class CommandStage
     {
         NoPreview();
         foreach (var (path, literal) in Paths(value))
-            foreach (var item in Find(path, literal, On("Force")).OfType<FileInfo>()) Attempt(() => { using var file = new FileStream(item.FullName, FileMode.Truncate); });
+            foreach (var item in Find(path, literal, On("Force")).OfType<FileInfo>()) Attempt(() => Unlocked(item.FullName, () => { using var file = new FileStream(item.FullName, FileMode.Truncate); }));
     }
 
     /// <summary>Set-Content and Add-Content.</summary>
@@ -392,19 +392,14 @@ internal sealed partial class CommandStage
     {
         NoPreview();
         if (_fromPipeline && HasInput && _items.Count == 0) return;
-        if (On("AsByteStream"))
-        {
-            var bytes = (_fromPipeline && HasInput ? _items : Ps.Items(this["Value"])).SelectMany(static item => item is byte[] ready ? ready : (byte[])Ps.Convert(Ps.Array(item), typeof(byte[]))).ToArray();
-            foreach (var (path, _) in Paths(this["Path"]))
-                Attempt(() => { using var file = new FileStream(Full(path), append ? FileMode.Append : FileMode.Create); file.Write(bytes); });
-            return;
-        }
+        var bytes = !On("AsByteStream") ? null
+            : (_fromPipeline && HasInput ? _items : Ps.Items(this["Value"])).SelectMany(static item => item is byte[] ready ? ready : (byte[])Ps.Convert(Ps.Array(item), typeof(byte[]))).ToArray();
         var encoding = Files.Encoding(this["Encoding"]);
         var ending = On("NoNewline") ? "" : Environment.NewLine;
         // Each input is written on its own, and -PassThru repeats those that reached the file.
         var records = _fromPipeline && HasInput ? _items.Select(static item => Ps.Array(item)).ToList() : new List<object?[]> { Ps.Array(this["Value"]) };
         var written = 0;
-        var text = string.Concat(records.SelectMany(static item => item).SelectMany(static item => item is null ? Enumerable.Empty<object?>() : Ps.Items(item)).Select(item => (item is IFormattable number and not Enum ? Ps.Text(number, System.Globalization.CultureInfo.CurrentCulture) : Ps.Str(item)) + ending));
+        var text = bytes is not null ? "" : string.Concat(records.SelectMany(static item => item).SelectMany(static item => item is null ? Enumerable.Empty<object?>() : Ps.Items(item)).Select(item => (item is IFormattable number and not Enum ? Ps.Text(number, System.Globalization.CultureInfo.CurrentCulture) : Ps.Str(item)) + ending));
         foreach (var (path, literal) in Paths(this["Path"]))
         {
             var targets = !literal && IsPattern(path) ? Find(path, false, On("Force")).Select(static item => item.FullName).ToList() : new List<string> { Full(path) };
@@ -412,16 +407,27 @@ internal sealed partial class CommandStage
             foreach (var target in targets)
             {
                 if (Directory.Exists(target)) throw new RuntimeException($"Unable to clear content of '{target}' because it is a directory. Clear-Content is only supported on files.");
-                Attempt(() => { Save(target, text, append ? Files.Marked(target) ?? encoding : encoding, append); written++; });
+                Attempt(() =>
+                {
+                    if (bytes is null) Save(target, text, append ? Files.Marked(target) ?? encoding : encoding, append);
+                    else Unlocked(target, () => { using var file = new FileStream(target, append ? FileMode.Append : FileMode.Create); file.Write(bytes); });
+                    written++;
+                });
             }
         }
         if (On("PassThru")) foreach (var record in records) for (var index = 0; index < written; index++) Next.Write(record);
     }
 
     private void Save(string path, string text, Encoding encoding, bool append)
+        => Unlocked(path, () => { if (append) File.AppendAllText(path, text, encoding); else File.WriteAllText(path, text, encoding); });
+
+    /// <summary>With -Force a read-only file can be written. It is read-only again afterwards.</summary>
+    private void Unlocked(string path, Action write)
     {
-        if (On("Force") && File.Exists(path)) File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
-        if (append) File.AppendAllText(path, text, encoding); else File.WriteAllText(path, text, encoding);
+        var locked = On("Force") && File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;
+        if (locked) File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
+        try { write(); }
+        finally { if (locked) File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly); }
     }
 
     private void OutFile()

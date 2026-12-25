@@ -116,16 +116,17 @@ internal sealed partial class PowerShellDynamicCompiler
     private const string FlowStart = "\u0001", FlowEnd = "\u0002", FlowStop = "\u0003";
 
     /// <summary>The body of a loop. What follows the loop is where a labelled break goes.</summary>
-    private string Loop(StatementBlockAst body, Frame frame, string output, string? name, out string after)
+    private string Loop(StatementBlockAst body, Frame frame, string output, string? name, out string after, LoopLabel? shared = null)
     {
-        var label = new LoopLabel(name ?? "", Name("l"));
+        // The clauses of a switch leave and continue the same loop.
+        var label = shared ?? new LoopLabel(name ?? "", Name("l"));
         frame.Loops++;
         frame.Labels.Add(label);
         try
         {
             var code = Statements(body.Statements, frame, output, body.Traps);
-            after = label.Leaves ? $"{label.Id}b: ;" : "";
-            return FlowStart + (name ?? "") + FlowEnd + code + (label.Repeats ? $"{label.Id}c: ;" : "") + FlowStop + (name ?? "") + FlowEnd;
+            after = shared is null && label.Leaves ? $"{label.Id}b: ;" : "";
+            return FlowStart + (name ?? "") + FlowEnd + code + (shared is null && label.Repeats ? $"{label.Id}c: ;" : "") + FlowStop + (name ?? "") + FlowEnd;
         }
         finally { frame.Loops--; frame.Labels.Remove(label); }
     }
@@ -194,7 +195,8 @@ internal sealed partial class PowerShellDynamicCompiler
         var sensitive = (choice.Flags & SwitchFlags.CaseSensitive) != 0 ? "true" : "false";
         var (item, matched, save, was) = (Name("i"), Name("m"), Name("v"), Name("v"));
         var current = Cell("_", frame);
-        var (body, after) = (new StringBuilder(), "");
+        var body = new StringBuilder();
+        var label = new LoopLabel(choice.Label ?? "", Name("l"));
         foreach (var clause in choice.Clauses)
         {
             string test;
@@ -205,10 +207,11 @@ internal sealed partial class PowerShellDynamicCompiler
                 test = (choice.Flags & SwitchFlags.Regex) != 0 ? $"Ps.Truth(Ps.Match({item}, {wanted}, {sensitive}, false, {Cell("Matches", frame)}))"
                     : (choice.Flags & SwitchFlags.Wildcard) != 0 ? $"Ps.Truth(Ps.Like({item}, {wanted}, {sensitive}, false))" : $"Ps.Same({item}, {wanted}, {sensitive})";
             }
-            body.Append($"if ({test}) {{ {matched} = true; {Loop(clause.Item2, frame, output, choice.Label, out var gone)} }}\n");
-            after += gone;
+            body.Append($"if ({test}) {{ {matched} = true; {Loop(clause.Item2, frame, output, choice.Label, out _, label)} }}\n");
         }
-        if (choice.Default is { } otherwise) { body.Append($"if (!{matched}) {{ {Loop(otherwise, frame, output, choice.Label, out var gone)} }}\n"); after += gone; }
+        if (choice.Default is { } otherwise) body.Append($"if (!{matched}) {{ {Loop(otherwise, frame, output, choice.Label, out _, label)} }}\n");
+        if (label.Repeats) body.Append($"{label.Id}c: ;");
+        var after = label.Leaves ? $"{label.Id}b: ;" : "";
         // break leaves the switch and continue moves to the next value, as in PowerShell.
         return $"var {save} = {current}.Peek(); var {was} = {current}.Assigned; try {{ foreach (var {item} in Ps.Cases({Value(choice.Condition, frame, raw: true)})) {{ {current}.Set({item}); bool {matched} = false; {body} }} {after} }} finally {{ {current}.Restore({save}, {was}); }}";
     }
@@ -246,6 +249,24 @@ internal sealed partial class PowerShellDynamicCompiler
         return Store(assignment.Left, assignment.Operator, value, frame);
     }
 
+    private readonly Dictionary<Ast, bool> _inherits = new();
+
+    /// <summary>
+    /// Where a compound assignment reads the old value. PowerShell only looks at the scope of the code itself, except in a block that
+    /// runs in the scope around it, and in code that sets variables by name or dot-sources something.
+    /// </summary>
+    private string Start(VariableExpressionAst variable)
+    {
+        if (variable.VariablePath.UserPath is "_") return ".Peek()";
+        Ast block = variable;
+        while (block is not ScriptBlockAst && block.Parent is not null) block = block.Parent;
+        if (!_inherits.TryGetValue(block, out var inherits))
+            _inherits[block] = inherits = block.Parent is ScriptBlockExpressionAst { Parent: var user } && (user is InvokeMemberExpressionAst || user is CommandAst { InvocationOperator: TokenKind.Dot } ||
+                    user is CommandAst command && command.GetCommandName()?.ToLowerInvariant() is "foreach-object" or "%" or "foreach" or "where-object" or "?" or "where") ||
+                block.Find(static node => node is CommandAst inner && (inner.InvocationOperator == TokenKind.Dot || inner.GetCommandName()?.ToLowerInvariant() is "set-variable" or "sv" or "set" or "new-variable" or "nv" or "remove-variable" or "rv"), false) is not null;
+        return inherits ? ".Peek()" : ".Local()";
+    }
+
     private string Store(ExpressionAst target, TokenKind operation, string value, Frame frame, bool step = false)
     {
         string Combine(string current) => operation switch
@@ -264,7 +285,7 @@ internal sealed partial class PowerShellDynamicCompiler
                 return $"{Cell(variable, frame)}.Constrain({TypeOf(typed.Type.TypeName, typed)}, {value})";
             case ConvertExpressionAst { Child: VariableExpressionAst { VariablePath.IsDriveQualified: false } variable } typed:
                 var known = Cell(variable, frame);
-                return $"{known}.Constrain({TypeOf(typed.Type.TypeName, typed)}, {Combine(known + ".Peek()")})";
+                return $"{known}.Constrain({TypeOf(typed.Type.TypeName, typed)}, {Combine(known + Start(variable))})";
             case ConvertExpressionAst { Child: MemberExpressionAst or IndexExpressionAst } typed when plain:
                 return Store(typed.Child, operation, $"Ps.Convert({value}, {TypeOf(typed.Type.TypeName, typed)})", frame);
             case VariableExpressionAst { VariablePath: { IsDriveQualified: true } path }:
@@ -274,7 +295,7 @@ internal sealed partial class PowerShellDynamicCompiler
             case VariableExpressionAst variable:
                 if (Unwritable.Contains(variable.VariablePath.UserPath)) return Block(target, PowerShellDynamicBlockerKind.Syntax, "$" + variable.VariablePath.UserPath);
                 var cell = Cell(variable, frame);
-                return $"{cell}.Set({(plain ? value : Combine(cell + (IsOwn(variable.VariablePath) ? ".Own()" : step ? ".Get()" : ".Peek()")))})";
+                return $"{cell}.Set({(plain ? value : Combine(cell + (IsOwn(variable.VariablePath) ? ".Own()" : step ? ".Get()" : Start(variable))))})";
             // $x.Item('key') = 1, which COM objects need.
             case InvokeMemberExpressionAst { Static: false, Arguments: { Count: > 0 } places, Member: StringConstantExpressionAst { Value: var item } } call when plain && item.Equals("Item", StringComparison.OrdinalIgnoreCase):
                 return $"Assign.SetIndex({value}, {Expression(call.Expression, frame)}, {(places.Count == 1 ? Expression(places[0], frame) : $"new object?[] {{ {string.Join(", ", places.Select(place => Expression(place, frame)))} }}")})";

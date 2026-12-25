@@ -200,8 +200,10 @@ internal sealed partial class CommandStage
         if (Has("UFormat")) { Next.Write(UnixFormat(date, Ps.Str(this["UFormat"]))); return; }
         Next.Write(!Has("Format") ? date : Ps.Str(this["Format"]) switch
         {
-            "FileDate" => date.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
-            "FileDateTime" => date.ToString("yyyyMMddTHHmmssffff", CultureInfo.InvariantCulture),
+            var name when name.Equals("FileDateUniversal", StringComparison.OrdinalIgnoreCase) => date.ToUniversalTime().ToString("yyyyMMdd'Z'", CultureInfo.InvariantCulture),
+            var name when name.Equals("FileDateTimeUniversal", StringComparison.OrdinalIgnoreCase) => date.ToUniversalTime().ToString("yyyyMMdd'T'HHmmssffff'Z'", CultureInfo.InvariantCulture),
+            var name when name.Equals("FileDate", StringComparison.OrdinalIgnoreCase) => date.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
+            var name when name.Equals("FileDateTime", StringComparison.OrdinalIgnoreCase) => date.ToString("yyyyMMddTHHmmssffff", CultureInfo.InvariantCulture),
             var format => date.ToString(format, CultureInfo.CurrentCulture)
         });
     }
@@ -214,14 +216,15 @@ internal sealed partial class CommandStage
             if (format[index] != '%' || index + 1 == format.Length) { result.Append(format[index]); continue; }
             var pattern = format[++index] switch
             {
-                'Y' or 'G' => "yyyy", 'y' or 'g' => "yy", 'm' => "MM", 'd' => "dd", 'H' => "HH", 'I' => "hh", 'M' => "mm", 'S' => "ss", 'A' => "dddd", 'a' => "ddd", 'B' => "MMMM", 'b' or 'h' => "MMM", 'p' => "tt",
+                'Y' => "yyyy", 'y' => "yy", 'm' => "MM", 'd' => "dd", 'H' => "HH", 'I' => "hh", 'M' => "mm", 'S' => "ss", 'A' => "dddd", 'a' => "ddd", 'B' => "MMMM", 'b' or 'h' => "MMM", 'p' => "tt",
                 'T' or 'X' => "HH:mm:ss", 'R' => "HH:mm", 'r' => "hh:mm:ss tt", 'D' or 'x' => "MM/dd/yy", 'F' => "yyyy-MM-dd", 'c' => "ddd dd MMM yyyy HH:mm:ss", _ => null
             };
             result.Append(pattern is not null ? date.ToString(pattern, CultureInfo.CurrentCulture) : format[index] switch
             {
                 's' => new DateTimeOffset(date).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), 'j' => date.DayOfYear.ToString("000", CultureInfo.InvariantCulture),
                 'u' => (date.DayOfWeek == 0 ? 7 : (int)date.DayOfWeek).ToString(CultureInfo.InvariantCulture), 'w' => ((int)date.DayOfWeek).ToString(CultureInfo.InvariantCulture),
-                'n' => "\n", 't' => "\t", '%' => "%", var other => throw new RuntimeException($"Get-Date -UFormat %{other} is not supported in a compiled script.")
+                'G' => ISOWeek.GetYear(date).ToString("0000", CultureInfo.InvariantCulture), 'g' => (ISOWeek.GetYear(date) % 100).ToString("00", CultureInfo.InvariantCulture),
+                'V' => ISOWeek.GetWeekOfYear(date).ToString("00", CultureInfo.InvariantCulture), 'n' => "\n", 't' => "\t", '%' => "%", var other => throw new RuntimeException($"Get-Date -UFormat %{other} is not supported in a compiled script.")
             });
         }
         return result.ToString();
@@ -288,10 +291,11 @@ internal sealed partial class CommandStage
                 {
                     if (On("AsByteStream"))
                     {
-                        var bytes = File.ReadAllBytes(item.FullName);
-                        if (On("Raw")) { Next.Write(bytes); return; }
-                        var from = Has("Tail") ? Math.Max(0, bytes.Length - Number("Tail")) : 0;
-                        for (var index = from; index < bytes.Length && (!Has("TotalCount") || index < Number("TotalCount")); index++) Next.Write(bytes[index]);
+                        if (On("Raw")) { Next.Write(File.ReadAllBytes(item.FullName)); return; }
+                        // Only what is asked for is read, because files can be large.
+                        using var file = new FileStream(item.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                        if (Has("Tail") && Number("Tail") < file.Length) file.Seek(-Number("Tail"), SeekOrigin.End);
+                        for (var left = Has("TotalCount") ? Number("TotalCount") : long.MaxValue; left > 0 && file.ReadByte() is >= 0 and var part; left--) Next.Write((byte)part);
                         return;
                     }
                     if (On("Raw")) { Next.Write(File.ReadAllText(item.FullName, encoding)); return; }

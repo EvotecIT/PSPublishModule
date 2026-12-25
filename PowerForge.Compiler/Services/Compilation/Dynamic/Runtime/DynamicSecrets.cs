@@ -24,10 +24,11 @@ internal sealed class PSCredential : IRow
     public string? UserName { get; }
     public SecureString Password { get; }
 
-    public NetworkCredential GetNetworkCredential()
+    public NetworkCredential? GetNetworkCredential()
     {
-        var slash = UserName?.IndexOf('\\') ?? -1;
-        return slash < 0 ? new(UserName, Password) : new(UserName![(slash + 1)..], Password, UserName[..slash]);
+        if (UserName is null) return null;
+        var slash = UserName.IndexOf('\\');
+        return slash < 0 ? new(UserName, Password) : new(UserName[(slash + 1)..], Password, UserName[..slash]);
     }
 
     public override string ToString() => "System.Management.Automation.PSCredential";
@@ -161,10 +162,10 @@ internal sealed partial class CommandStage
 
     private void AskCredential()
     {
+        if (this["Credential"] is PSCredential ready) { Next.Write(ready); return; }
 #if WINDOWLESS
         throw new RuntimeException("This program has no console, so Get-Credential cannot ask anything.");
 #else
-        if (this["Credential"] is PSCredential ready) { Next.Write(ready); return; }
         var name = Ps.Str(this["UserName"] ?? this["Credential"]);
         Console.Out.WriteLine();
         Console.Out.WriteLine(Has("Title") ? Ps.Str(this["Title"]) : "PowerShell credential request");

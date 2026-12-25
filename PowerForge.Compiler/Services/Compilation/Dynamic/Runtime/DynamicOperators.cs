@@ -41,6 +41,7 @@ internal static partial class Ps
             var product = (long)a * b;
             return product is >= int.MinValue and <= int.MaxValue ? Box((int)product) : (double)product;
         }
+        if (left is null) return null;
         if (left is string text) return string.Concat(Enumerable.Repeat(text, (int)Convert(right, typeof(int))));
         if (left is IList list) return Enumerable.Repeat(Array(list), (int)Convert(right, typeof(int))).SelectMany(static items => items).ToArray();
         return Arithmetic('*', left, right);

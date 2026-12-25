@@ -9,9 +9,8 @@ internal sealed partial class CommandStage
 {
     private void ToHtml()
     {
-        var rows = Inputs().Where(static item => item is not (null or PsNothing)).Select(static item => item!).ToList();
+        if (Has("InputObject")) foreach (var item in Inputs()) AddRow(item);
         void Lines(string parameter) { if (Has(parameter)) foreach (var line in Ps.Items(this[parameter])) Next.Write(Ps.Str(line)); }
-        static string Safe(object? value) => WebUtility.HtmlEncode(value is null ? "" : value is IFormattable number and not Enum ? Ps.Text(number, System.Globalization.CultureInfo.CurrentCulture) : Ps.Str(value));
         if (!On("Fragment"))
         {
             Next.Write("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\"  \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">");
@@ -25,37 +24,43 @@ internal sealed partial class CommandStage
         }
         Lines("PreContent");
         Next.Write("<table>");
-        var list = Has("As") && Ps.Str(this["As"]).Equals("List", StringComparison.OrdinalIgnoreCase);
-        string[]? shown = null;
-        var first = true;
-        foreach (var row in rows)
+        for (var index = 0; index < _rows.Count; index++)
         {
-            if (row is System.Collections.Specialized.OrderedDictionary && !Has("Property")) throw new RuntimeException("ConvertTo-Html with an ordered dictionary is not supported in a compiled script. Convert it to [pscustomobject] first.");
-            var names = row is string ? new[] { "Length" } : row is IDictionary table ? table.Keys.Cast<object>().Select(Ps.Str).ToArray() : Ps.IsNumber(row) ? new[] { "*" } : Has("Property") ? System.Array.Empty<string>() : Members.Names(row).ToArray();
-            var cells = Has("Property")
-                ? Ps.Array(this["Property"]).SelectMany(wanted => wanted is string text && IsPattern(text) ? Members.Names(row).Where(name => Ps.Wildcard(text).IsMatch(name)).Select(name => (Name: name, Value: Members.Get(row, name))) : new[] { Property(row, wanted) is var found ? (Name: wanted is string ? Label(row, found.Name) : found.Name, found.Value) : default }).ToArray()
-                : names.Select(name => (Name: name, Value: name == "*" ? row : Members.Get(row, name))).ToArray();
-            if (list)
+            var row = _rows[index];
+            if (AsList)
             {
-                if (!first) Next.Write("<tr><td><hr></td></tr>");
-                foreach (var (name, value) in cells) Next.Write($"<tr><td>{Safe(name)}:</td><td>{Safe(value)}</td></tr>");
-                first = false;
+                if (index > 0) Next.Write("<tr><td><hr></td></tr>");
+                foreach (var (name, value) in row) Next.Write($"<tr><td>{name}:</td><td>{value}</td></tr>");
                 continue;
             }
-            // Objects with other properties get a table of their own.
-            var titles = cells.Select(static cell => cell.Name).ToArray();
-            if (shown is null || !Has("Property") && !shown.SequenceEqual(titles, StringComparer.OrdinalIgnoreCase))
+            if (index == 0)
             {
-                if (shown is not null) { Next.Write("</table>"); Next.Write("<table>"); }
-                shown = titles;
-                Next.Write($"<colgroup>{string.Concat(titles.Select(static _ => "<col/>"))}</colgroup>");
-                Next.Write($"<tr>{string.Concat(titles.Select(static title => $"<th>{Safe(title)}</th>"))}</tr>");
+                Next.Write($"<colgroup>{string.Concat(row.Select(static _ => "<col/>"))}</colgroup>");
+                Next.Write($"<tr>{string.Concat(row.Select(static cell => $"<th>{cell.Name}</th>"))}</tr>");
             }
-            Next.Write($"<tr>{string.Concat(cells.Select(static cell => $"<td>{Safe(cell.Value)}</td>"))}</tr>");
+            Next.Write($"<tr>{string.Concat(row.Select(static cell => $"<td>{cell.Value}</td>"))}</tr>");
         }
         Next.Write("</table>");
         Lines("PostContent");
         if (!On("Fragment")) Next.Write("</body></html>");
+    }
+
+    private readonly List<(string Name, string Value)[]> _rows = new();
+    private object?[]? _shown;
+    private bool AsList => Has("As") && Ps.Str(this["As"]).Equals("List", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Reads what a row of ConvertTo-Html shows when the object arrives, because it can change afterwards. The first object decides the columns.</summary>
+    private void AddRow(object? row)
+    {
+        if (row is null or PsNothing) return;
+        if (row is System.Collections.Specialized.OrderedDictionary && !Has("Property")) throw new RuntimeException("ConvertTo-Html with an ordered dictionary is not supported in a compiled script. Convert it to [pscustomobject] first.");
+        static string Safe(object? value) => WebUtility.HtmlEncode(value is null ? "" : value is IFormattable number and not Enum ? Ps.Text(number, System.Globalization.CultureInfo.CurrentCulture) : Ps.Str(value));
+        var columns = AsList ? null : _shown;
+        columns ??= Has("Property")
+            ? Ps.Array(this["Property"]).SelectMany(wanted => wanted is string text && IsPattern(text) ? Members.Names(row).Where(name => Ps.Wildcard(text).IsMatch(name)).Cast<object?>() : new object?[] { wanted is string plain ? Label(row, plain) : wanted }).ToArray()
+            : row is string ? new object?[] { "Length" } : row is IDictionary table ? table.Keys.Cast<object>().Select(Ps.Str).ToArray() : Ps.IsNumber(row) ? new object?[] { "*" } : Members.Names(row).ToArray();
+        _shown ??= columns;
+        _rows.Add(columns.Select(wanted => wanted is "*" ? ("*", Safe(row)) : Property(row, wanted) is var found ? (Safe(found.Name), Safe(found.Value)) : default).ToArray());
     }
 
     private void Tee()
@@ -69,6 +74,7 @@ internal sealed partial class CommandStage
 
     private void Unique()
     {
+        if (Has("InputObject")) { Next.Write(this["InputObject"]); return; }
         for (var index = 0; index < _items.Count; index++)
             if (index == 0 || !Ps.Same(_items[index - 1], _items[index], sensitive: !On("CaseInsensitive"))) Next.Write(_items[index]);
     }
@@ -83,6 +89,7 @@ internal sealed partial class CommandStage
         if (sources.Count == 0) return;
         if (File.Exists(target) && !On("Force") && !On("Update")) { Fail($"The archive file {target} already exists. Use the -Update parameter to update the existing archive file or use the -Force parameter to overwrite the existing archive file."); return; }
         var level = Has("CompressionLevel") ? (CompressionLevel)Ps.Convert(this["CompressionLevel"], typeof(CompressionLevel)) : CompressionLevel.Optimal;
+        var packed = false;
         Attempt(() =>
         {
             if (!On("Update")) File.Delete(target);
@@ -103,8 +110,9 @@ internal sealed partial class CommandStage
                 if (children.Length == 0 && archive.Mode == ZipArchiveMode.Create) archive.CreateEntry(name + "/");
                 foreach (var child in children) Add(child, name + "/");
             }
+            packed = true;
         });
-        if (On("PassThru")) Next.Write(new FileInfo(target));
+        if (packed && On("PassThru")) Next.Write(new FileInfo(target));
     }
 
     private void Unpack(object? value)
@@ -123,6 +131,9 @@ internal sealed partial class CommandStage
                 {
                     var file = Path.GetFullPath(Path.Combine(folder, entry.FullName));
                     if (!file.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new IOException($"The archive has a file that would be written outside '{folder}': {entry.FullName}");
+                    // A link inside the folder could lead anywhere.
+                    for (var place = file; place.Length > folder.Length; place = Path.GetDirectoryName(place)!)
+                        if (new FileInfo(place).LinkTarget is not null) throw new IOException($"The archive has a file that would be written through the link '{place}': {entry.FullName}");
                     if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\')) { Directory.CreateDirectory(file); continue; }
                     if (File.Exists(file) && !On("Force"))
                     {

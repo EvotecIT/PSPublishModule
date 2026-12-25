@@ -40,6 +40,8 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Windows")]
     [InlineData("Management")]
     [InlineData("Status")]
+    [InlineData("Assignments")]
+    [InlineData("Details")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -98,6 +100,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [Fact]
     public async Task WebRequestsReturnWhatPowerShellReturns()
     {
+        var busy = false;
         using var server = new System.Net.HttpListener();
         var port = FreePort();
         server.Prefixes.Add($"http://localhost:{port}/");
@@ -124,6 +127,9 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
             $there = New-Item (Join-Path $PSScriptRoot 'downloads') -ItemType Directory; (Invoke-RestMethod "$Address/json" -OutFile $there -PassThru).a; (Get-ChildItem $there).Name; Remove-Item $there -Recurse
             $null -eq (Invoke-RestMethod "$Address/null")
             Invoke-RestMethod "$Address/cookie" -SessionVariable s; Invoke-RestMethod "$Address/cookie" -WebSession $s
+            Invoke-RestMethod "$Address/echo" -Authentication Basic -Credential $c -AllowUnencryptedAuthentication -SessionVariable saved; Invoke-RestMethod "$Address/echo" -WebSession $saved
+            Invoke-RestMethod "$Address/echo" -Method Post -Body '{}' -ContentType 'application/json' -Headers @{ 'Content-Type' = 'text/plain' }
+            $watch = [Diagnostics.Stopwatch]::StartNew(); Invoke-RestMethod "$Address/busy" -MaximumRetryCount 1 -RetryIntervalSec 20; $watch.Elapsed.TotalSeconds -lt 15
             """);
 
         var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-Command", $"$ProgressPreference = 'SilentlyContinue'; & '{script.Replace("'", "''")}' http://localhost:{port}");
@@ -140,7 +146,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
             return ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
         }
 
-        static void Answer(System.Net.HttpListenerContext context)
+        void Answer(System.Net.HttpListenerContext context)
         {
             var (request, response) = (context.Request, context.Response);
             using var reader = new StreamReader(request.InputStream);
@@ -152,10 +158,12 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
                 "/xml" => (200, "application/xml", "<r><v>5</v></r>"),
                 "/echo" => (200, "text/plain", $"{request.HttpMethod} {request.Url.Query} {request.ContentType} {request.Headers["Authorization"]} {reader.ReadToEnd()}"),
                 "/cookie" => (200, "text/plain", $"cookie {request.Cookies["k"]?.Value}"),
+                "/busy" => ((busy = !busy) ? 429 : 200, "text/plain", "ready"),
                 _ => (404, "text/plain", "not here")
             };
             (response.StatusCode, response.ContentType) = (status, type);
             response.Headers["X-Test"] = "yes";
+            if (status == 429) response.Headers["Retry-After"] = "1";
             if (request.Url.AbsolutePath == "/cookie") response.Headers["Set-Cookie"] = "k=v";
             var bytes = System.Text.Encoding.UTF8.GetBytes(text);
             response.ContentLength64 = bytes.Length;
@@ -222,6 +230,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Add-Type 'public class A { public System.Windows.Forms.Form B; }'", "Add-Type")]
     [InlineData("$name = 'x'; foreach ($i in 1) { break $name }", "computed loop label")]
     [InlineData("Get-Command", "Get-Command without a name")]
+    [InlineData("Get-PSDrive", "Get-PSDrive without a name")]
     [InlineData("Compare-Object 1 2 -PassThru", "Compare-Object -PassThru")]
     [InlineData("function private:Get-It { 1 }; Get-It", "function private:")]
     [InlineData("class A { $B = 1 }\nclass C : A { $D = $this.B }\n[C]::new()", "initial value that uses $this")]
@@ -673,6 +682,37 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, "Checkout", ".git"));
 
         Assert.Contains(expected, Assert.Single(PowerShellDynamicCompiler.Host(text, Path.Combine(_root, "script.ps1")).Blockers).Message);
+    }
+
+    [Fact]
+    public async Task PasswordSavedOverAnEncryptedConnectionIsNotSentOverAnother()
+    {
+        // Nothing answers here. The password is refused before a connection is made.
+        var (_, output) = Run(await Build(Write("""
+            $c = [pscredential]::new('ann', (ConvertTo-SecureString 'pw' -AsPlainText -Force))
+            try { Invoke-RestMethod https://localhost:1/ -Authentication Basic -Credential $c -SessionVariable saved } catch { 'no server' }
+            try { Invoke-RestMethod http://localhost:1/ -WebSession $saved } catch { "$_" }
+            """)));
+
+        Assert.Contains("no server", output);
+        Assert.Contains("cannot protect plain text secrets", output);
+    }
+
+    [Fact]
+    public async Task ArchiveIsNotExtractedThroughALink()
+    {
+        var (target, elsewhere) = (Directory.CreateDirectory(Path.Combine(_root, "target")).FullName, Directory.CreateDirectory(Path.Combine(_root, "elsewhere")).FullName);
+        var link = Path.Combine(target, "link");
+        if (OperatingSystem.IsWindows()) Run("cmd", "/c", "mklink", "/J", link, elsewhere); else Directory.CreateSymbolicLink(link, elsewhere);
+        Assert.True(Directory.Exists(link));
+        using (var archive = System.IO.Compression.ZipFile.Open(Path.Combine(_root, "a.zip"), System.IO.Compression.ZipArchiveMode.Create))
+        using (var entry = new StreamWriter(archive.CreateEntry("link/payload.txt").Open())) entry.Write("x");
+
+        Run(await Build(Write("param($Archive, $Target)\nExpand-Archive $Archive $Target -Force")), Path.Combine(_root, "a.zip"), target);
+
+        Assert.Empty(Directory.GetFiles(elsewhere));
+        Assert.Contains("through the link", _errors);
+        Directory.Delete(link);
     }
 
     private string Write(string text)

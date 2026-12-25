@@ -54,6 +54,12 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     private static object Snapshot(object value)
     {
         if (value is PSCustomObject custom) return custom.Copy();
+        if (value is System.Xml.XmlNode or System.Data.DataRow)
+        {
+            var shown = new PSCustomObject();
+            foreach (var name in Listed(value)) shown[name] = Members.Get(value, name);
+            return shown;
+        }
         if (!IsCustom(value) || value is CimInstance) return value;
         var copy = new PSCustomObject();
         foreach (var name in Members.Names(value)) copy[name] = Members.Get(value, name);

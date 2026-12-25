@@ -57,11 +57,12 @@ powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --versio
 - Files and folders: `Get-Content`, `Set-Content`, `Add-Content`, `Out-File`, `Get-ChildItem`, `Get-Item`, `New-Item`,
   `Copy-Item`, `Move-Item`, `Rename-Item`, `Remove-Item`, `Resolve-Path`, `Convert-Path`, `Get-Location`,
   `Set-Location`, `Push-Location`, `Pop-Location`, `Get-FileHash`, `Select-String`, `Clear-Content`, `Invoke-Item`,
-  `Compress-Archive`, `Expand-Archive`, `Get-PSDrive` for drives with files.
+  `Compress-Archive`, `Expand-Archive`, `Get-PSDrive` with a name or `-PSProvider FileSystem`.
 - Web requests: `Invoke-WebRequest` and `Invoke-RestMethod`, with sessions, credentials, tokens and retries, and
   `Test-Connection -Quiet`.
 - Passwords: `Get-Credential`, which asks in the console, `[pscredential]`, `Read-Host -AsSecureString`,
-  `ConvertTo-SecureString` and `ConvertFrom-SecureString`. The encrypted text is the same as PowerShell's.
+  `ConvertTo-SecureString` and `ConvertFrom-SecureString`. The text is the same as PowerShell's: encrypted on
+  Windows or with `-Key`, but only encoded on other systems without one, so anyone who has it can read the secret.
 - The registry on Windows, through `HKCU:`, `HKLM:` and `Registry::` paths: `Get-ItemProperty`, `Get-ItemPropertyValue`,
   `Set-ItemProperty`, `New-ItemProperty`, `Remove-ItemProperty`, `Rename-ItemProperty`, and the commands for files that also
   work on keys.
@@ -192,6 +193,8 @@ name.
   mistake in it stops the build.
 - `[Credential()]` on a parameter doesn't turn a user name into a question for the password.
 - The headers and body of `Invoke-WebRequest` are the same, but its result has another type name.
+- A password or token that a web session saved over HTTPS isn't sent over HTTP without `-AllowUnencryptedAuthentication`. PowerShell sends it.
+- `Expand-Archive` doesn't write through a link in the target folder.
 - Error messages are one line, without the source excerpt PowerShell adds.
 - `$PSCommandPath` and the script's own `$MyInvocation.MyCommand` name the executable, not the `.ps1` file.
 - A table of custom objects appears when it is complete, because its column widths depend on every row. PowerShell waits only

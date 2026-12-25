@@ -223,14 +223,19 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             case "Select-Object" when !Whole: Select(value); break;
             case "Out-Null": break;
             case "Sort-Object" or "Group-Object" or "Measure-Object" or "Select-Object" or "Out-String" or "ConvertFrom-Json" or "ConvertTo-Json" or "Set-Content" or "Add-Content" or "Out-File" or "Format-Table" or "Format-List"
-                or "Compare-Object" or "Set-Variable" or "New-Variable" or "Get-Random" or "ConvertTo-Html" or "Tee-Object" or "Get-Unique" or "Compress-Archive": _items.Add(value); break;
+                or "Compare-Object" or "Set-Variable" or "New-Variable" or "Get-Random" or "Tee-Object" or "Get-Unique" or "Compress-Archive": _items.Add(value); break;
             case "ConvertTo-Csv" or "Export-Csv": _items.Add(Row(value)); break;
+            case "ConvertTo-Html": AddRow(value); break;
             default: Single(value); break;
         }
     }
 
     /// <summary>Select-Object has to see every item before it can write the first.</summary>
-    private bool Whole => Has("Last") || Has("SkipLast") || Has("Index") || On("Unique");
+    private bool Whole => Has("Last") || On("Unique");
+
+    /// <summary>What Select-Object -SkipLast holds back until something follows it.</summary>
+    private Queue<object?>? _late;
+    private HashSet<int>? _places;
 
     private void Select(object? value)
     {
@@ -238,6 +243,19 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
         var position = _seen++;
         var skip = Has("Skip") ? Number("Skip") : 0;
         if (position < skip) return;
+        if (Has("SkipLast"))
+        {
+            (_late ??= new()).Enqueue(value);
+            if (_late.Count <= Number("SkipLast")) return;
+            value = _late.Dequeue();
+        }
+        if (Has("Index"))
+        {
+            _places ??= ((int[])Ps.Convert(this["Index"], typeof(int[]))).ToHashSet();
+            if (_places.Contains(position)) Next.WriteAllOrOne(Project(value), Has("ExpandProperty"));
+            if (position >= _places.DefaultIfEmpty(-1).Max()) throw new PsStopPipeline(this);
+            return;
+        }
         Next.WriteAllOrOne(Project(value), Has("ExpandProperty"));
         if (Has("First") && position - skip + 1 >= Number("First")) throw new PsStopPipeline(this);
     }

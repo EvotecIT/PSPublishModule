@@ -67,7 +67,12 @@ internal sealed partial class CommandStage
         if (Has("Content")) foreach (var text in Ps.Items(this["Content"])) sources.Add((XmlNodes.Parse(Ps.Str(text)), "InputStream"));
         else if (Has("Path") || Has("LiteralPath"))
             foreach (var (path, literal) in Paths(this["Path"]))
-                foreach (var file in Find(path, literal, true)) sources.Add((XmlNodes.Parse(File.ReadAllText(file.FullName)), file.FullName));
+                foreach (var file in Find(path, literal, true))
+                {
+                    // A file that cannot be read does not keep the others from being searched.
+                    try { sources.Add((XmlNodes.Parse(File.ReadAllText(file.FullName)), file.FullName)); }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or XmlException) { Fail($"Cannot open file '{file.FullName}'. {error.Message}", error); }
+                }
         else foreach (var item in Ps.Items(value)) sources.Add((item as XmlNode ?? XmlNodes.Parse(Ps.Str(item)), "InputStream"));
         var pattern = Ps.Str(this["XPath"]);
         foreach (var (node, path) in sources)

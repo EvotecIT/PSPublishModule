@@ -21,6 +21,9 @@ internal sealed class Cell(Scope owner, string name)
     /// <summary>Reads without the strict mode check, for the runtime's own needs.</summary>
     internal object? Peek() => Ps.N(Assigned ? _value : owner.Inherited(name, out _));
 
+    /// <summary>What a compound assignment such as += starts from in code with a scope of its own: nothing, when only a caller has the variable.</summary>
+    internal object? Local() => Assigned ? Ps.N(_value) : null;
+
     /// <summary>What $local: and $script: read: this scope's own variable, never one of a caller.</summary>
     internal object? Own() => Ps.N(OwnRaw());
 

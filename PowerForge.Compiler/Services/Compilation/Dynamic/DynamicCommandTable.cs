@@ -25,7 +25,7 @@ internal static class DynamicCommandTable
         ["Write-Information"] = "MessageData@0| InformationAction/infa",
         ["Write-Error"] = "Message@0| Exception ErrorId Category TargetObject ErrorRecord",
         ["Get-Date"] = "Date/LastWriteTime@0| Format UFormat Year Month Day Hour Minute Second Millisecond AsUTC! UnixTimeSeconds/UnixTime",
-        ["Join-Path"] = "Path@0| ChildPath@1 AdditionalChildPath@2",
+        ["Join-Path"] = "Path@0| ChildPath@1 AdditionalChildPath@2*",
         ["Split-Path"] = "Path@0| Parent! Leaf! LeafBase! Extension!",
         ["Test-Path"] = "Path@0| LiteralPath PathType/Type",
         ["Get-Content"] = "Path@0| LiteralPath Raw! Encoding AsByteStream! TotalCount/First/Head Tail/Last",
