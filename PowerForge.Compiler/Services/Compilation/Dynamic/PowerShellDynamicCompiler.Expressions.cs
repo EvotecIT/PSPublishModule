@@ -22,7 +22,7 @@ internal sealed partial class PowerShellDynamicCompiler
     private string Cell(VariableExpressionAst variable, Frame frame)
     {
         var path = variable.VariablePath;
-        if (variable.Splatted || path.IsDriveQualified) { Block(variable, PowerShellDynamicBlockerKind.Syntax, variable.Extent.Text); return Cell("_", frame); }
+        if (path.IsDriveQualified) { Block(variable, PowerShellDynamicBlockerKind.Syntax, variable.Extent.Text); return Cell("_", frame); }
         var name = path.UserPath;
         if (path.IsScript || path.IsGlobal) return (path.IsScript ? "s.Top.Cell(" : "h.Root.Cell(") + Quote(name.Substring(name.IndexOf(':') + 1)) + ")";
         if (path.IsPrivate) Block(variable, PowerShellDynamicBlockerKind.Syntax, "$private:");

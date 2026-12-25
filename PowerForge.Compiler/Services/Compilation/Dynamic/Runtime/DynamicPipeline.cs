@@ -437,11 +437,67 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
 
     private void Measure()
     {
-        var property = Has("Property") ? Ps.Str(this["Property"]) : null;
-        var values = _items.Where(item => property is null ? item is not null : Members.Has(item, property)).Select(item => property is null ? item : Members.Get(item, property)).ToArray();
-        object? Real(bool wanted, Func<double[], double> compute) => wanted && values.Length > 0 ? compute(values.Select(static value => (double)Ps.Convert(value, typeof(double))).ToArray()) : null;
+        if (!Has("Property")) { var all = _items.Where(static item => item is not null).ToArray(); Measure(null, all, Numbers(all)); return; }
+        // Each property that at least one object has gets a result, in the order in which they were asked for.
+        var asked = Ps.Items(this["Property"]).ToArray();
+        var found = new List<(string Name, List<object?> Values, int Place)>();
+        foreach (var item in _items)
+        {
+            if (item is null) continue;
+            var read = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var place = 0; place < asked.Length; place++)
+            {
+                if (asked[place] is PsScriptBlock block) { Add(block.ToString(), block.WithItem(item), place); continue; }
+                var name = Ps.Str(asked[place]);
+                if (WildcardChars(name)) foreach (var member in Members.Names(item).Where(member => Ps.Wildcard(name).IsMatch(member)).ToArray()) Add(member, Members.Get(item, member), place);
+                else if (Members.Has(item, name)) Add(Written(item, name), Members.Get(item, name), place);
+            }
+
+            void Add(string name, object? value, int place)
+            {
+                if (!read.Add(name)) return;
+                var index = found.FindIndex(known => known.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (index < 0) { index = found.Count; found.Add((name, new(), place)); }
+                found[index].Values.Add(value);
+            }
+        }
+        var results = found.Select(entry => (entry.Name, entry.Place, Values: entry.Values.ToArray(), Numbers: Numbers(entry.Values))).ToArray();
+        // One value that is no number leaves the sums of all properties empty.
+        var numeric = Array.TrueForAll(results, static result => result.Numbers is not null);
+        for (var place = 0; place < asked.Length; place++)
+        {
+            foreach (var result in results.Where(result => result.Place == place)) Measure(result.Name, result.Values, numeric ? result.Numbers : null);
+            if (scope.Strict >= 2 && _items.Count > 0 && asked[place] is not PsScriptBlock && Ps.Str(asked[place]) is var name && !WildcardChars(name) && !found.Exists(entry => entry.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                Fail($"Cannot process argument because the value of argument \"{name}\" is not valid. Change the value of the \"{name}\" argument and run the operation again.");
+        }
+    }
+
+    private static bool WildcardChars(string name) => name.IndexOfAny(new[] { '*', '?', '[' }) >= 0;
+
+    /// <summary>The name of a property as its object writes it.</summary>
+    private static string Written(object item, string name) => (item switch
+    {
+        PSCustomObject custom => custom.Names,
+        IDictionary table => table.Keys.Cast<object>().Select(Ps.Str),
+        _ => item.GetType().GetProperties().Select(static member => member.Name)
+    }).FirstOrDefault(member => member.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? name;
+
+    /// <summary>The numbers to add up, or null when one of the values is no number.</summary>
+    private double[]? Numbers(IReadOnlyCollection<object?> values)
+    {
+        if (!On("Sum") && !On("Average")) return System.Array.Empty<double>();
+        var valid = new List<double>();
+        foreach (var value in values)
+            try { valid.Add((double)Ps.Convert(value, typeof(double))); }
+            catch (RuntimeException) { Fail($"Input object \"{Ps.Str(value)}\" is not numeric."); }
+        return valid.Count == values.Count ? valid.ToArray() : null;
+    }
+
+    private void Measure(string? property, object?[] values, double[]? numbers)
+    {
+        object? Real(bool wanted, Func<double[], double> compute) => wanted && numbers is { Length: > 0 } ? compute(numbers) : null;
         object? Edge(bool wanted, int direction) => wanted && values.Length > 0 ? values.Aggregate((best, value) => Order(value, best) * direction > 0 ? value : best) is var edge && Ps.IsNumber(edge) ? Ps.Convert(edge, typeof(double)) : edge : null;
-        Next.Write(Ps.Object("Count", Ps.Box(values.Length), "Average", Real(On("Average"), static all => all.Average()), "Sum", Real(On("Sum"), static all => all.Sum()) ?? (On("Sum") ? 0d : null),
+        Next.Write(Ps.Object("Count", Ps.Box(values.Length), "Average", Real(On("Average"), static all => all.Average()), "Sum", Real(On("Sum"), static all => all.Sum()) ?? (On("Sum") && values.Length == 0 ? 0d : null),
             "Maximum", Edge(On("Maximum"), 1), "Minimum", Edge(On("Minimum"), -1), "StandardDeviation", null, "Property", property));
     }
 }

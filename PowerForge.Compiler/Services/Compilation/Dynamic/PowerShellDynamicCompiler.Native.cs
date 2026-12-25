@@ -37,7 +37,7 @@ internal sealed partial class PowerShellDynamicCompiler
                         // A number keeps the way it is written.
                         : IsNumber(value) ? $".Text({Quote(text)})" : value is ArrayLiteralAst items ? List(items, text) : $".Joined({Quote(name)}, {Expression(value, frame)})";
                 case CommandParameterAst: return $".Text({Quote(text)})";
-                case VariableExpressionAst { Splatted: true } splat: return $".Splat({Cell(splat.VariablePath.UserPath, frame)}.Get())";
+                case VariableExpressionAst { Splatted: true } splat: return $".Splat({Cell(splat, frame)}.Get())";
                 case StringConstantExpressionAst { StringConstantType: StringConstantType.BareWord } word:
                     return word.Value.StartsWith("~", StringComparison.Ordinal) ? Block(element, PowerShellDynamicBlockerKind.Syntax, "~ in a program's argument") : $".Text({Quote(word.Value)})";
                 case ConstantExpressionAst and not StringConstantExpressionAst: return $".Text({Quote(text)})";

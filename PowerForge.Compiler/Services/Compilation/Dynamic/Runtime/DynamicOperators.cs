@@ -195,6 +195,11 @@ internal static partial class Ps
         number = 0;
         if (IsNumber(value)) { number = value!; return true; }
         if (value is bool or char or Enum) { number = Number(value, '+', value, value); return true; }
+        if (value is System.Numerics.BigInteger)
+        {
+            try { number = Convert(value, like.GetType()); return true; }
+            catch (RuntimeException) { return false; }
+        }
         if (value is not string text) return false;
         if (text.Trim().Length == 0) { number = 0; return true; }
         try { number = like is int or long ? Number(text, '+', text, text) : Convert(text, like.GetType()); return true; }

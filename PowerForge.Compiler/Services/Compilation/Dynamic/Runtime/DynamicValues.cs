@@ -150,8 +150,10 @@ internal static partial class Ps
         double number => number != 0,
         char letter => letter != 0,
         IList { Count: 0 } => false,
-        IList { Count: 1 } list => list[0] is IList nested ? nested.Count != 0 : Truth(list[0]),
+        // PowerShell only looks at the value of a big number when it is not in a list.
+        IList { Count: 1 } list => list[0] is IList nested ? nested.Count != 0 : list[0] is System.Numerics.BigInteger || Truth(list[0]),
         IList => true,
+        System.Numerics.BigInteger number => !number.IsZero,
         IConvertible number when IsNumber(number) => number.ToDouble(CultureInfo.InvariantCulture) != 0,
         _ => true
     };
@@ -280,6 +282,7 @@ internal static partial class Ps
         if (target.IsEnum && value is IList { Count: 1 } single) return Convert(single[0], target);
         if (target.IsEnum) return ToEnum(value, target);
         if (IsNumeric(target)) return ToNumber(value, target);
+        if (target == typeof(char) && value is System.Numerics.BigInteger) throw new InvalidCastException("Object must implement IConvertible.");
         if (target == typeof(char) && value is not System.Array) return value is string { Length: 1 } text ? text[0] : (char)(ushort)ToNumber(value, typeof(ushort));
         var written = value as string ?? (value is IFormattable or char ? Str(value) : null);
         if (target == typeof(DateTime) && value is int or long) return new DateTime(System.Convert.ToInt64(value, CultureInfo.InvariantCulture));
@@ -296,7 +299,13 @@ internal static partial class Ps
             if (target == typeof(Version)) return Version.Parse(written);
             if (target == typeof(Uri)) return new Uri(written, UriKind.RelativeOrAbsolute);
             if (target == typeof(System.Text.RegularExpressions.Regex)) return new System.Text.RegularExpressions.Regex(written);
-            if (target == typeof(System.Numerics.BigInteger)) return System.Numerics.BigInteger.Parse(written, CultureInfo.InvariantCulture);
+            if (target == typeof(System.Numerics.BigInteger))
+            {
+                if (value is double or float) return new System.Numerics.BigInteger(System.Convert.ToDouble(value, CultureInfo.InvariantCulture));
+                if (value is decimal exact) return new System.Numerics.BigInteger(exact);
+                return System.Numerics.BigInteger.TryParse(written, NumberStyles.Integer, CultureInfo.InvariantCulture, out var whole) || value is not string ? whole
+                    : Scan(written.Trim()) switch { double real => new System.Numerics.BigInteger(real), decimal part => new System.Numerics.BigInteger(part), _ => System.Numerics.BigInteger.Parse(written, CultureInfo.InvariantCulture) };
+            }
         }
         if (value is IDictionary source && typeof(IDictionary).IsAssignableFrom(target) && target == typeof(Hashtable))
         {
@@ -324,6 +333,7 @@ internal static partial class Ps
     private static object ToEnum(object value, Type target)
     {
         var names = Enum.GetNames(target);
+        if (value is System.Numerics.BigInteger) throw Unlike(value, target);
         if (value is string text)
         {
             // The beginning of a name is enough when no other name starts the same.
@@ -358,6 +368,13 @@ internal static partial class Ps
             else if (Scan(text, target == typeof(ulong) || target == typeof(uint)) is { } number) value = number is System.Numerics.BigInteger big ? (decimal)big : number;
             else throw new FormatException($"The input string '{text}' was not in a correct format.");
         }
+        // These can be larger than any other number, so each of these checks the range.
+        else if (value is System.Numerics.BigInteger large)
+            return Type.GetTypeCode(target) switch
+            {
+                TypeCode.Int32 => Box((int)large), TypeCode.Int64 => (long)large, TypeCode.Double => (double)large, TypeCode.Decimal => (decimal)large, TypeCode.Single => (float)large, TypeCode.Byte => (byte)large,
+                TypeCode.Int16 => (short)large, TypeCode.SByte => (sbyte)large, TypeCode.UInt16 => (ushort)large, TypeCode.UInt32 => (uint)large, TypeCode.UInt64 => (object)(ulong)large, _ => throw Unlike(value, target)
+            };
         else if (value is not IConvertible) throw Unlike(value!, target);
         return value is int same && target == typeof(int) ? Box(same) : System.Convert.ChangeType(value, target, CultureInfo.InvariantCulture)!;
     }

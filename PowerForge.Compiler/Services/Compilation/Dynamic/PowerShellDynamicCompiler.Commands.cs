@@ -170,7 +170,7 @@ internal sealed partial class PowerShellDynamicCompiler
         {
             CommandParameterAst { Argument: { } value } parameter => $".Pair({Quote(parameter.ParameterName)}, {Expression(value, frame)})",
             CommandParameterAst parameter => $".Named({Quote(parameter.ParameterName)})",
-            VariableExpressionAst { Splatted: true } splat => $".Splat({Cell(splat.VariablePath.UserPath, frame)}.Get())",
+            VariableExpressionAst { Splatted: true } splat => $".Splat({Cell(splat, frame)}.Get())",
             ExpressionAst value => $".Value({Expression(value, frame)})",
             _ => Block(element, PowerShellDynamicBlockerKind.Syntax, "command argument")
         }));

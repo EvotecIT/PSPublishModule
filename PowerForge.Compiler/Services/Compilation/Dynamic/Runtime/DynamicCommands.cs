@@ -245,9 +245,11 @@ internal sealed partial class CommandStage
 
     private void Split(string path)
     {
-        if (On("Leaf")) Next.Write(Path.GetFileName(path.TrimEnd('/', '\\')) is { Length: > 0 } leaf ? leaf : path);
-        else if (On("LeafBase")) Next.Write(Path.GetFileNameWithoutExtension(path));
-        else if (On("Extension")) Next.Write(Path.GetExtension(path));
+        // Both separators count on every system.
+        var leaf = Path.GetFileName(Native(path).TrimEnd(Path.DirectorySeparatorChar));
+        if (On("Leaf")) Next.Write(leaf.Length > 0 ? leaf : path);
+        else if (On("LeafBase")) Next.Write(Path.GetFileNameWithoutExtension(leaf));
+        else if (On("Extension")) Next.Write(Path.GetExtension(leaf));
         else
         {
             var native = Native(path).TrimEnd(Path.DirectorySeparatorChar);
