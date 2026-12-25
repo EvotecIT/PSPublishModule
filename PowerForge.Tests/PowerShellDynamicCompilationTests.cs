@@ -69,7 +69,9 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         var reported = Errors().Where(static item => !item.Contains("CursorPosition", StringComparison.Ordinal)).ToArray();
         var actual = Run(await Build(script));
 
-        Assert.Equal(expected, actual);
+        // Comparing the text by itself shows where it differs.
+        Assert.Equal(expected.Item2, actual.Item2);
+        Assert.Equal(expected.Item1, actual.Item1);
         // PowerShell shows the place as well, and breaks long messages into lines.
         Assert.Collection(Errors(), reported.Select(text => (Action<string>)(error => Assert.Contains(error, text))).ToArray());
 
@@ -681,8 +683,8 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     {
         var places = Environment.GetEnvironmentVariable("PSModulePath");
         var folder = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Everything")).FullName;
-        File.Copy(typeof(ProvidedCommand).Assembly.Location, Path.Combine(folder, "Everything.dll"));
-        File.WriteAllText(Path.Combine(folder, "Everything.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Everything.dll'; FunctionsToExport = '*-*'; CmdletsToExport = '*-*'; AliasesToExport = '*' }");
+        File.Copy(typeof(ProvidedCommand).Assembly.Location, Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "lib")).FullName, "Everything.dll"));
+        File.WriteAllText(Path.Combine(folder, "Everything.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'lib\\Everything.dll'; FunctionsToExport = '*-*'; CmdletsToExport = '*-*'; AliasesToExport = '*' }");
         try
         {
             Environment.SetEnvironmentVariable("PSModulePath", Path.Combine(_root, "Modules") + Path.PathSeparator + places);

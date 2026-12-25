@@ -104,15 +104,22 @@ internal sealed partial class PowerShellDynamicCompiler
         byte[][]? libraries = null;
         byte[][] Libraries() => libraries ??= ReadLibraries(file, table);
         // What a wildcard for everything stands for shows in the code, for each kind of command on its own.
-        return possible.Where(name => exports.Any(export => export.Name.All(static item => item is '*' or '-') ? export.Key == "FunctionsToExport" ? Declares(Code(), name) : export.Key == "AliasesToExport" ? DeclaresAlias(Code(), name) : Libraries().Any(library => DeclaresCmdlet(library, name))
+        return possible.Where(name => exports.Any(export => export.Name is "*" or "*-*" ? export.Key == "FunctionsToExport" ? Declares(Code(), name) : export.Key == "AliasesToExport" ? DeclaresAlias(Code(), name) : Libraries().Any(library => DeclaresCmdlet(library, name))
             : export.Name.Contains('*') ? new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) : export.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
 
     private static byte[][] ReadLibraries(string file, Hashtable manifest)
     {
         var nested = manifest["NestedModules"] is IEnumerable many and not string ? many.Cast<object?>() : new[] { manifest["NestedModules"] };
-        return nested.Prepend(manifest["RootModule"] ?? manifest["ModuleToProcess"]).Select(item => Path.Combine(Path.GetDirectoryName(file)!, $"{item}"))
-            .Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && File.Exists(path)).Select(File.ReadAllBytes).ToArray();
+        return nested.Prepend(manifest["RootModule"] ?? manifest["ModuleToProcess"]).Select(item => Path.Combine(Path.GetDirectoryName(file)!, $"{item}".Replace('\\', Path.DirectorySeparatorChar)))
+            .Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).Select(Read).ToArray();
+
+        // A library that can't be read must not stop the search in other modules.
+        static byte[] Read(string path)
+        {
+            try { return File.ReadAllBytes(path); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return System.Array.Empty<byte>(); }
+        }
     }
 
     /// <summary>A library holds the verb and the noun of a [Cmdlet] attribute one after the other, each after its length.</summary>
