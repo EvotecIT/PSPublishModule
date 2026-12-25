@@ -210,7 +210,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
                 if (((int[])Ps.Convert(this[limit], typeof(int[]))).Where(static item => item < 0).Take(1).ToArray() is [var low])
                     throw new RuntimeException($"Cannot validate argument on parameter '{limit}'. The {low} argument is less than the minimum allowed range of 0. Supply an argument that is greater than or equal to 0 and then try the command again.");
         if (name == "Select-Object" && (Has("Index") && (Has("First") || Has("Last") || Has("Skip") || Has("SkipLast")) || Has("SkipLast") && (Has("First") || Has("Last")))) throw new RuntimeException("Parameter set cannot be resolved using the specified named parameters. One or more parameters issued cannot be used together or an insufficient number of parameters were provided.");
-        if (name == "Select-Object" && Has("First") && Number("First") == 0) _seen = -1;
+        if (name == "Select-Object" && Has("First") && Number("First") == 0 && !Has("Last")) _seen = -1;
     }
 
     public override void Write(object? value)
@@ -237,7 +237,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     }
 
     /// <summary>Select-Object has to see every item before it can write the first.</summary>
-    private bool Whole => Has("Last") || On("Unique");
+    private bool Whole => Has("Last") && !Has("First") || On("Unique");
 
     /// <summary>What Select-Object -SkipLast holds back until something follows it.</summary>
     private Queue<object?>? _late;
@@ -249,6 +249,19 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
         var position = _seen++;
         var skip = Has("Skip") ? Number("Skip") : 0;
         if (position < skip) return;
+        if (Has("Last"))
+        {
+            // With both, the first ones go on at once and the last ones when there is nothing left.
+            if (position - skip >= Number("First"))
+            {
+                (_late ??= new()).Enqueue(value);
+                if (_late.Count > Number("Last")) _late.Dequeue();
+                return;
+            }
+            Next.WriteAllOrOne(Project(value), Has("ExpandProperty"));
+            if (Number("Last") == 0 && position - skip + 1 >= Number("First")) throw new PsStopPipeline(this);
+            return;
+        }
         if (Has("SkipLast"))
         {
             (_late ??= new()).Enqueue(value);
@@ -298,13 +311,17 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             case "Out-Host" or "Out-Default": if (Has("InputObject")) ToHost(this["InputObject"]); _host?.Flush(); return;
             case "Where-Object" or "Out-Null": return;
             case "Select-Object":
-                if (!Whole) return;
+                if (!Whole)
+                {
+                    while (Has("Last") && _late is { Count: > 0 }) Next.WriteAllOrOne(Project(_late.Dequeue()), Has("ExpandProperty"));
+                    return;
+                }
                 var chosen = _items.AsEnumerable();
-                if (Has("Skip")) chosen = Has("Last") ? chosen.SkipLast(Number("Skip")) : chosen.Skip(Number("Skip"));
+                if (Has("Skip")) chosen = Has("Last") && !Has("First") ? chosen.SkipLast(Number("Skip")) : chosen.Skip(Number("Skip"));
                 if (Has("SkipLast")) chosen = chosen.SkipLast(Number("SkipLast"));
                 if (Has("Index")) { var places = ((int[])Ps.Convert(this["Index"], typeof(int[]))).ToHashSet(); chosen = chosen.Where((_, place) => places.Contains(place)); }
-                if (Has("Last")) chosen = chosen.TakeLast(Number("Last"));
-                if (Has("First")) chosen = chosen.Take(Number("First"));
+                if (Has("First")) chosen = chosen.Take(Number("First")).Concat(Has("Last") ? chosen.Skip(Number("First")).TakeLast(Number("Last")) : Enumerable.Empty<object?>());
+                else if (Has("Last")) chosen = chosen.TakeLast(Number("Last"));
                 var results = chosen.Select(Project).ToList();
                 if (On("Unique")) results = Distinct(results.Where(static item => item is not null), sensitive: true);
                 foreach (var item in results) Next.WriteAllOrOne(item, Has("ExpandProperty"));

@@ -160,7 +160,7 @@ internal static class Members
         {
             case null or PsNothing: throw new RuntimeException($"The property '{name}' cannot be found on this object. Verify that the property exists and can be set.");
             case PSCustomObject custom when custom.Has(name): custom[name] = value; return;
-            case IDictionary table: table[name] = value; return;
+            case IDictionary table: Store(table, name, value); return;
             case System.Xml.XmlNode node: if (XmlNodes.Set(node, name, value)) return; break;
             case System.Data.DataRow row when row.Table.Columns.Contains(name): row[name] = value ?? DBNull.Value; return;
             case CimInstance: throw new RuntimeException("Changing an object of WMI is not supported in a compiled script.");
@@ -412,7 +412,7 @@ internal static class Members
         {
             if (index is IList keys) return Ps.Array(keys).Select(key => Index(table, key)).ToArray();
             if (index is null) return null;
-            return target is System.Collections.Specialized.OrderedDictionary ordered && index is int position ? position < ordered.Count && position >= 0 ? ordered[position] : null : table[index];
+            return target is System.Collections.Specialized.OrderedDictionary ordered && index is int position ? position < ordered.Count && position >= 0 ? ordered[position] : null : table[Entry(table)?.Key is { } known ? Ps.Convert(index, known) : index];
         }
         if (target is Array { Rank: > 1 } grid)
         {
@@ -432,6 +432,19 @@ internal static class Members
         var item = Group(target.GetType(), "get_Item", false);
         if (item.Length > 0) return Invoke(item, target, "get_Item", new[] { index });
         return index is int zero && zero is 0 or -1 ? target : throw new RuntimeException($"Unable to index into an object of type \"{Ps.TypeName(target.GetType())}\".");
+    }
+
+    /// <summary>The types of the keys and values of a generic dictionary. Other tables take anything.</summary>
+    private static (Type Key, Type Value)? Entry(IDictionary table)
+        => table is Hashtable or System.Collections.Specialized.OrderedDictionary ? null : Entries.GetOrAdd(table.GetType(), static type =>
+            type.GetInterfaces().FirstOrDefault(static item => item.IsGenericType && item.GetGenericTypeDefinition() == typeof(IDictionary<,>))?.GetGenericArguments() is { } types ? (types[0], types[1]) : null);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (Type Key, Type Value)?> Entries = new();
+
+    private static void Store(IDictionary table, object key, object? value)
+    {
+        if (Entry(table) is { } types) table[Ps.Convert(key, types.Key)] = Ps.Convert(value, types.Value);
+        else table[key] = value;
     }
 
     /// <summary>One place in an array with several dimensions. Negative numbers count from the end, as in other arrays.</summary>
@@ -458,7 +471,7 @@ internal static class Members
         value = Ps.N(value);
         if (target is null or PsNothing) throw new RuntimeException("Cannot index into a null array.");
         if (target is System.Collections.Specialized.OrderedDictionary ordered && index is int position) { ordered[position] = value; return; }
-        if (target is IDictionary table) { table[index ?? throw new RuntimeException("Index operation failed; the array index evaluated to null.")] = value; return; }
+        if (target is IDictionary table) { Store(table, index ?? throw new RuntimeException("Index operation failed; the array index evaluated to null."), value); return; }
         if (target is Array { Rank: > 1 } grid)
         {
             var spot = Spot(grid, index);

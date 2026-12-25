@@ -237,7 +237,8 @@ internal static partial class Ps
     internal static object Like(object? left, object? right, bool sensitive, bool negate)
     {
         var pattern = Wildcard(Str(right), sensitive);
-        return Filter(left, item => pattern.IsMatch(Str(item)) != negate);
+        // A list gives back the text of the items that were compared, not the items.
+        return IsList(left) ? Items(left).Select(Str).Where(text => pattern.IsMatch(text) != negate).ToArray<object?>() : Box(pattern.IsMatch(Str(left)) != negate);
     }
 
     internal static Regex Wildcard(string pattern, bool sensitive = false)
@@ -340,11 +341,15 @@ internal static partial class Ps
         catch (FormatException error) { throw new RuntimeException("Error formatting a string: " + error.Message, error); }
     }
 
-    internal static bool Is(object? value, object? type) => type is Type target ? target.IsInstanceOfType(N(value)) : throw new RuntimeException("The right operand of '-is' must be a type.");
+    internal static bool Is(object? value, object? type) => TypeNamed(type, "-is").IsInstanceOfType(N(value));
+
+    /// <summary>The right side of -is and -as can also be the name of a type.</summary>
+    private static Type TypeNamed(object? type, string sign) => type as Type ?? (N(type) is { } name ? (Type)Convert(name, typeof(Type)) : throw new RuntimeException($"The right operand of '{sign}' must be a type."));
 
     internal static object? As(object? value, object? type)
     {
-        try { return value is null ? null : Convert(value, (Type)type!); }
+        var target = TypeNamed(type, "-as");
+        try { return value is null ? null : Convert(value, target); }
         catch (RuntimeException) { return null; }
     }
 

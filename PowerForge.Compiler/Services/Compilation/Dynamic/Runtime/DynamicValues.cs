@@ -249,6 +249,10 @@ internal static partial class Ps
     /// <summary>Finds a type by its name while the program runs. A native program only has the types it was built with.</summary>
     private static Type? Named(string name)
     {
+        if (name.EndsWith("[]", StringComparison.Ordinal)) return Named(name.Substring(0, name.Length - 2))?.MakeArrayType();
+        if (name.IndexOf('[') > 0) throw new RuntimeException($"Finding the type '{name}' by name is not supported in a compiled script.");
+        if (name.Equals("object", StringComparison.OrdinalIgnoreCase)) return typeof(object);
+        if (Names.FirstOrDefault(item => item.Value.Equals(name, StringComparison.OrdinalIgnoreCase)).Key is { } brief) return brief;
         foreach (var candidate in new[] { name, "System." + name })
         {
             if (Type.GetType(candidate, false, true) is { } found) return found;
