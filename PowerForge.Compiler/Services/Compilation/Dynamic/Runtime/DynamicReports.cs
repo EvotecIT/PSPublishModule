@@ -123,13 +123,13 @@ internal sealed partial class CommandStage
         static bool Hidden(FileSystemInfo item) => (item.Attributes & FileAttributes.Hidden) != 0;
         // PowerShell reports a hidden file that is named, and still adds it.
         foreach (var source in sources) if (source is FileInfo && Hidden(source)) Fail($"Could not find item {source.FullName}.");
-        // Hidden files and folders inside a folder are left out. An empty folder is only kept inside another one.
+        // Hidden files and folders inside a folder are left out, and so are linked folders, which could lead back here. An empty folder is only kept inside another one.
         var found = new List<(string Name, string? File)>();
         void Add(FileSystemInfo item, string folder, bool inside)
         {
             var name = folder + item.Name;
             if (item is FileInfo) { if (!item.FullName.Equals(target, StringComparison.OrdinalIgnoreCase)) found.Add((name, item.FullName)); return; }
-            var children = Files.Children(item.FullName).OrderBy(static child => child is DirectoryInfo).ToArray();
+            var children = Files.Children(item.FullName).Where(static child => child is not DirectoryInfo { LinkTarget: not null }).OrderBy(static child => child is DirectoryInfo).ToArray();
             if (children.Length == 0 && inside) found.Add((name + "/", null));
             foreach (var child in children) if (!Hidden(child)) Add(child, name + "/", true);
         }

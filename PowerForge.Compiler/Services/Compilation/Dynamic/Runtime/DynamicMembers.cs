@@ -90,7 +90,13 @@ internal static class Members
     /// <summary>Reads an item under the caller's strict mode, where a position outside the list is an error from version 3.</summary>
     internal static object? StrictIndex(Scope scope, object? target, object? index)
     {
-        if (scope.Strict >= 3 && target is (string or IList))
+        if (scope.Strict >= 3 && target is Array { Rank: > 1 } grid)
+        {
+            // Each number belongs to a dimension of its own, and a list of lists names several places.
+            var places = index is IList { Count: > 0 } lists && Ps.Array(lists).All(static item => item is IList) ? Ps.Array(lists) : new[] { index };
+            foreach (var place in places) if (!Inside(grid, Spot(grid, place))) throw new RuntimeException("Index was outside the bounds of the array.");
+        }
+        else if (scope.Strict >= 3 && target is (string or IList))
             foreach (var item in index is IList many ? Ps.Array(many) : new[] { index })
                 if (!InRange(target, item)) throw new RuntimeException(target is string or Array ? "Index was outside the bounds of the array." : "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')");
         return Index(target, index);
@@ -452,7 +458,7 @@ internal static class Members
     {
         var places = index is IList several ? Ps.Array(several) : new[] { index };
         if (places.Length != grid.Rank) throw new RuntimeException($"You cannot index into a {grid.Rank} dimensional array with index [{string.Join(",", places.Select(Ps.Str))}].");
-        return places.Select((item, dimension) => (int)Ps.Convert(item, typeof(int)) is var place && place < 0 ? place + grid.GetLength(dimension) : place).ToArray();
+        return places.Select((item, dimension) => (int)Ps.Convert(item, typeof(int)) is var place && place < 0 && grid.GetLowerBound(dimension) >= 0 ? place + grid.GetUpperBound(dimension) + 1 : place).ToArray();
     }
 
     private static bool Inside(Array grid, int[] spot) => spot.Select((place, dimension) => place >= grid.GetLowerBound(dimension) && place <= grid.GetUpperBound(dimension)).All(static item => item);
