@@ -37,6 +37,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     {
         if (value is null or PsNothing or IDictionary { Count: 0 }) return;
         if (value is PsFormatted ready) { Flush(); ready.Write(this); return; }
+        if (value is IDictionary pairs and not (Hashtable or System.Collections.Specialized.OrderedDictionary)) { foreach (var pair in PSCustomObject.Entries(pairs)) Write(pair); return; }
         if (value is IList items) { foreach (var item in items) Write(item); return; }
         var kind = KindOf(value);
         if (_table && _view is not null && !(kind == Kind.View && ((CimInstance)value).Schema.Table == _view)) Settle();
@@ -179,6 +180,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         PsWebResponse => Kind.Custom,
         CimInstance managed => managed.Schema.Is("Win32_PingStatus") ? throw Unsupported(value) : managed.Schema.Table is null ? Kind.Custom : Kind.View,
         System.Security.SecureString or string or bool or char or Enum or System.Numerics.BigInteger or PsErrorRecord or PsScriptBlock or PsMessage => Kind.Plain,
+        _ when IsPair(value) => Kind.Custom,
         _ when UserTypes.Shows(value) => Members.Names(value).Any() ? Kind.Custom : Kind.Plain,
         _ => Ps.IsNumber(value) ? Kind.Plain : throw Unsupported(value)
     };
@@ -189,9 +191,12 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     /// <summary>The properties to show. Of an XML element, only what it contains.</summary>
     internal static IEnumerable<string> Listed(object value) => value is System.Xml.XmlNode node ? XmlNodes.Names(node) : value is CimInstance managed ? managed.Listed : (value as IRow)?.Listed ?? Members.Names(value);
 
+    /// <summary>One entry of a generic dictionary.</summary>
+    private static bool IsPair(object value) => value.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>);
+
     internal static bool IsPlain(object value) => value is not PSCustomObject && KindOf(value) == Kind.Plain;
     /// <summary>The value has properties to show, and no layout of its own.</summary>
-    internal static bool IsCustom(object value) => value is PSCustomObject or CimInstance || UserTypes.Shows(value) && KindOf(value) == Kind.Custom;
+    internal static bool IsCustom(object value) => value is PSCustomObject or CimInstance || IsPair(value) || UserTypes.Shows(value) && KindOf(value) == Kind.Custom;
     internal int Room => _width;
     internal void Plain(string text) => writer.WriteLine(text);
 
@@ -212,7 +217,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         null => "",
         PSCustomObject or string or bool => Ps.Str(value),
         ServiceController service => service.ServiceName,
-        IDictionary table => "{" + string.Join(", ", table.Cast<DictionaryEntry>().Take(4).Select(static entry => $"[{Show(entry.Key)}, {Show(entry.Value)}]")) + (table.Count > 4 ? "…}" : "}"),
+        IDictionary table => "{" + string.Join(", ", Ps.Pairs(table).Take(4).Select(static entry => $"[{Show(entry.Key)}, {Show(entry.Value)}]")) + (table.Count > 4 ? "…}" : "}"),
         IEnumerable items => "{" + string.Join(", ", items.Cast<object?>().Take(4).Select(Show)) + (items.Cast<object?>().Skip(4).Any() ? "…}" : "}"),
         IFormattable number => Ps.Text(number, CultureInfo.CurrentCulture),
         _ => Ps.Str(value)
@@ -271,7 +276,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     internal static Grid Read(IEnumerable<object> rows, IReadOnlyList<Column> columns, bool wrap)
     {
         // A dictionary fills one row per entry.
-        var lines = rows.SelectMany(static row => row is IDictionary table ? table.Cast<DictionaryEntry>().Select(static entry => PSCustomObject.FromEntry(entry)) : new[] { row }).ToArray();
+        var lines = rows.SelectMany(static row => row is IDictionary table ? PSCustomObject.Entries(table) : new[] { row }).ToArray();
         // Reading a value can run code of the script, so that happens once.
         var values = lines.Select(row => KindOf(row) == Kind.Plain ? null : columns.Select(column => column.Read(row)).ToArray()).ToArray();
         var first = Array.FindIndex(values, static row => row is not null);
@@ -368,7 +373,7 @@ internal sealed partial class CommandStage
         // Without fixed widths, services are a table like any other.
         var services = table && On("AutoSize") && !Has("Property") && rows[0] is ServiceController;
         if (!services && !Has("Property") && rows[0] is not IDictionary && !ConsoleSink.IsCustom(rows[0]) && (table || rows[0] is not IRow)) { Next.Write(new PsFormatted(console => { foreach (var row in rows) console.Write(row); console.Flush(); })); return; }
-        if (!table) rows = rows.SelectMany(static row => row is IDictionary entries ? entries.Cast<DictionaryEntry>().Select(static entry => PSCustomObject.FromEntry(entry)) : new[] { row }).ToList();
+        if (!table || rows[0] is not (Hashtable or System.Collections.Specialized.OrderedDictionary)) rows = rows.SelectMany(static row => row is IDictionary entries ? PSCustomObject.Entries(entries) : new[] { row }).ToList();
         var (wrap, header) = (On("Wrap"), !On("HideTableHeaders"));
         if (!table)
         {

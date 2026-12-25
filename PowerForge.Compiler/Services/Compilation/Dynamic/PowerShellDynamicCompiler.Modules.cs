@@ -45,7 +45,7 @@ internal sealed partial class PowerShellDynamicCompiler
         internal List<string> Variables { get; } = new();
     }
 
-    private readonly Dictionary<string, Unit> _modules = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Unit> _modules = new(StringComparer.Ordinal);
     private readonly Dictionary<CommandAst, List<Unit>> _imports = new();
     private readonly Queue<(Unit Unit, string? Function)> _pending = new();
     private Unit _script = null!;
@@ -214,7 +214,7 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private Unit? LoadModule(string file, Ast source)
     {
-        if (_modules.TryGetValue(file, out var known)) return known;
+        if (_modules.TryGetValue(Actual(file), out var known)) return known;
         Unit? Refuse(string reason)
         {
             Block(source, PowerShellDynamicBlockerKind.Command, "Import-Module", $"The module '{Path.GetFileNameWithoutExtension(file)}' {reason}");
@@ -244,7 +244,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (!File.Exists(root)) return Refuse("has no root module file.");
 
         var unit = new Unit(Path.GetFileNameWithoutExtension(file), file) { Version = $"{manifest["ModuleVersion"] ?? "0.0"}", Field = "module" + _modules.Count };
-        _modules[file] = unit;
+        _modules[Actual(file)] = unit;
         // Commands of a required module that is missing or binary are reported where they are called.
         foreach (var item in manifest["RequiredModules"] is IEnumerable required and not string and not IDictionary ? required.Cast<object?>() : new[] { manifest["RequiredModules"] })
         {

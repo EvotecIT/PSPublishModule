@@ -194,7 +194,7 @@ internal sealed partial class CommandStage
         return result;
     }
 
-    private static string Form(IDictionary values) => string.Join("&", values.Cast<DictionaryEntry>().Select(static item => $"{WebUtility.UrlEncode(Ps.Str(item.Key))}={WebUtility.UrlEncode(Ps.Str(item.Value))}"));
+    private static string Form(IDictionary values) => string.Join("&", Ps.Pairs(values).Select(static item => $"{WebUtility.UrlEncode(Ps.Str(item.Key))}={WebUtility.UrlEncode(Ps.Str(item.Value))}"));
 
     private HttpContent? Load(object? body, string method)
     {

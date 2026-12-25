@@ -16,7 +16,7 @@ internal sealed record PowerShellHostedFile(int Number, string Path, string Sour
 /// <summary>Script files that a packaged script uses. They stay files, so scopes, return and exit work as they do in PowerShell.</summary>
 internal sealed partial class PowerShellDynamicCompiler
 {
-    private readonly Dictionary<string, int> _fileNumbers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _fileNumbers = new(StringComparer.Ordinal);
     private readonly List<PowerShellHostedFile> _files = new();
 
     /// <summary>Settles everything in one file that would otherwise depend on where it is. The script itself has number 0.</summary>
@@ -161,6 +161,30 @@ internal sealed partial class PowerShellDynamicCompiler
         return File.ReadAllText(path);
     }
 
+    /// <summary>The path with the upper and lower case that the disk has. Only some systems tell files apart by case, so this is what tells whether two paths are the same file.</summary>
+    internal static string Actual(string path)
+    {
+        path = Path.GetFullPath(path);
+        var result = Path.GetPathRoot(path)!;
+        foreach (var part in path.Substring(result.Length).Split(new[] { Path.DirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string? found = null;
+            try
+            {
+                foreach (var item in Directory.EnumerateFileSystemEntries(result).Select(Path.GetFileName))
+                {
+                    if (item == part) { found = part; break; }
+                    if (part.Equals(item, StringComparison.OrdinalIgnoreCase)) found = item;
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            result = Path.Combine(result, found ?? part);
+        }
+        return result.Length > 1 && result[1] == ':' ? char.ToUpperInvariant(result[0]) + result.Substring(1) : result;
+    }
+
+    private static bool SameFile(string left, string right) => left == right || left.Equals(right, StringComparison.OrdinalIgnoreCase) && Actual(left) == Actual(right);
+
     private static bool IsScript(string path) => path.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsBlockType(Ast node) => node is TypeExpressionAst { TypeName.Name: var type } && type.EndsWith("scriptblock", StringComparison.OrdinalIgnoreCase) || node is TypeConstraintAst { TypeName.Name: var constraint } && constraint.EndsWith("scriptblock", StringComparison.OrdinalIgnoreCase);
@@ -200,9 +224,9 @@ internal sealed partial class PowerShellDynamicCompiler
         var path = Path.GetFullPath(Path.Combine(FolderOf(source), name.Replace('\\', Path.DirectorySeparatorChar)));
         if (!File.Exists(path)) { Block(source, PowerShellDynamicBlockerKind.Command, name, $"The script file '{name}' was not found, so it cannot be packaged."); return null; }
         if (Path.IsPathRooted(Path.GetRelativePath(Path.GetDirectoryName(_script.Path)!, path))) { Block(source, PowerShellDynamicBlockerKind.Command, name, $"The script file '{path}' is on another drive than the script."); return null; }
-        if (!_fileNumbers.TryGetValue(path, out var number))
+        if (!_fileNumbers.TryGetValue(Actual(path), out var number))
         {
-            _fileNumbers[path] = number = _fileNumbers.Count + 1;
+            _fileNumbers[Actual(path)] = number = _fileNumbers.Count + 1;
             var text = ReadScript(path);
             var syntax = Parser.ParseInput(text, path, out _, out var errors);
             var outer = _unit;

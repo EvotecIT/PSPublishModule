@@ -72,7 +72,7 @@ internal static class UserTypes
     {
         if (type.GetConstructor(Type.EmptyTypes) is null) throw new RuntimeException($"Cannot convert the \"{Ps.Str(values)}\" value of type \"{Ps.TypeName(values.GetType())}\" to type \"{Ps.TypeName(type)}\".");
         var result = Members.New(type);
-        var pairs = values is IDictionary table ? table.Cast<DictionaryEntry>().Select(static entry => (Name: Ps.Str(entry.Key), entry.Value))
+        var pairs = values is IDictionary table ? Ps.Pairs(table).Select(static entry => (Name: Ps.Str(entry.Key), entry.Value))
             : ((PSCustomObject)values).Names.Select(name => (Name: name, Value: ((PSCustomObject)values)[name]));
         foreach (var (name, value) in pairs)
         {

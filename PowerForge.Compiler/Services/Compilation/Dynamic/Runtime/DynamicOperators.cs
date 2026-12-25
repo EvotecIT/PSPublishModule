@@ -139,6 +139,9 @@ internal static partial class Ps
         throw new RuntimeException($"Method invocation failed because [{TypeName((left ?? right)!.GetType())}] does not contain a method named '{OperatorName(operation)}'.");
     }
 
+    /// <summary>The entries of any dictionary. A cast doesn't do, because generic ones enumerate pairs of their own.</summary>
+    internal static IEnumerable<DictionaryEntry> Pairs(IDictionary table) { foreach (DictionaryEntry entry in table) yield return entry; }
+
     internal static object? Negate(object? value) => value is double real ? -real : Subtract(Box(0), value);
     internal static object? Plus(object? value) => Add(Box(0), value);
 

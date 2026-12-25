@@ -223,7 +223,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (Directory.Exists(Path.Combine(place, ".git")) || File.Exists(Path.Combine(place, ".git"))) return Installed(file, leaf, folder, source, accepts) ?? Loose(file, source) ?? Refuse($"is a source checkout ({place}), and no installed module has its name and GUID. Install the module, or import the built one.");
         var named = Path.GetFileName(place).Equals(leaf, StringComparison.OrdinalIgnoreCase) || Path.GetFileName(Path.GetDirectoryName(place) ?? "").Equals(leaf, StringComparison.OrdinalIgnoreCase);
         if (!named) return Loose(file, source) ?? Installed(file, leaf, folder, source, accepts) ?? Refuse($"must be in a folder with its own name, because the whole folder is packaged ({place}).");
-        if (_hosted.TryGetValue(leaf, out var known)) return known.Folder.Equals(place, StringComparison.OrdinalIgnoreCase) ? leaf : Refuse($"is imported from two places: {known.Folder} and {place}.");
+        if (_hosted.TryGetValue(leaf, out var known)) return SameFile(known.Folder, place) ? leaf : Refuse($"is imported from two places: {known.Folder} and {place}.");
 
         var manifest = ReadManifest(file);
         if (manifest is null) return Refuse("has a manifest that cannot be read.");
@@ -247,7 +247,7 @@ internal sealed partial class PowerShellDynamicCompiler
     /// <summary>Takes the installed copy of a module whose own folder can't be packaged, and says so.</summary>
     private string? Installed(string file, string leaf, string folder, Ast source, Func<Version?, bool> accepts)
     {
-        if (FindModule(leaf, folder, accepts) is not { } installed || installed.Equals(file, StringComparison.OrdinalIgnoreCase) || File.Exists(Path.Combine(Path.GetDirectoryName(installed)!, ".git")) || Directory.Exists(Path.Combine(Path.GetDirectoryName(installed)!, ".git"))) return null;
+        if (FindModule(leaf, folder, accepts) is not { } installed || SameFile(installed, file) || File.Exists(Path.Combine(Path.GetDirectoryName(installed)!, ".git")) || Directory.Exists(Path.Combine(Path.GetDirectoryName(installed)!, ".git"))) return null;
         var found = ReadManifest(installed);
         if (!File.Exists(file))
         {

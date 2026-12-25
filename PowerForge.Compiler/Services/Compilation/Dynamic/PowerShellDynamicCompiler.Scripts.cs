@@ -13,7 +13,7 @@ internal sealed partial class PowerShellDynamicCompiler
         internal string Folder => Path.GetDirectoryName(Place)!.Replace('\\', '/');
     }
 
-    private readonly Dictionary<string, ScriptFile> _scripts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ScriptFile> _scripts = new(StringComparer.Ordinal);
     /// <summary>The file that each command runs.</summary>
     private readonly Dictionary<CommandAst, ScriptFile> _runs = new();
     /// <summary>Statements that only load files: the files take their place. Statements that prepare such a list have none.</summary>
@@ -84,8 +84,8 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private ScriptFile? LoadScript(string path, Ast source)
     {
-        if (_scripts.TryGetValue(path, out var known)) return known;
-        if (path.Equals(Path.GetFullPath(_script.Path), StringComparison.OrdinalIgnoreCase)) { Block(source, PowerShellDynamicBlockerKind.Syntax, "script that runs itself"); return null; }
+        if (_scripts.TryGetValue(Actual(path), out var known)) return known;
+        if (SameFile(path, Path.GetFullPath(_script.Path))) { Block(source, PowerShellDynamicBlockerKind.Syntax, "script that runs itself"); return null; }
         var place = Path.GetRelativePath(Path.GetDirectoryName(Path.GetFullPath(_script.Path))!, path).Replace('\\', '/');
         if (Path.IsPathRooted(place)) { Block(source, PowerShellDynamicBlockerKind.Syntax, Path.GetFileName(path), $"The script file '{path}' is on another drive than the script."); return null; }
         var syntax = Parser.ParseInput(ReadScript(path), path, out _, out var errors);
@@ -93,7 +93,7 @@ internal sealed partial class PowerShellDynamicCompiler
         foreach (var error in errors) _blockers.Add(new(PowerShellDynamicBlockerKind.Syntax, "ParseError", error.Message, error.Extent.StartLineNumber, Path.GetFileName(path)));
         if (errors.Length > 0) return null;
         // Files can use each other, so this one is known before what it uses is read.
-        var file = _scripts[path] = new(place, "file" + _scripts.Count, syntax);
+        var file = _scripts[Actual(path)] = new(place, "file" + _scripts.Count, syntax);
         Declare(syntax);
         return file;
     }

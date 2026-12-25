@@ -120,7 +120,7 @@ internal sealed partial class PowerShellDynamicCompiler
     /// <summary>Records why the script cannot compile, and returns a placeholder so that every reason is found in one pass.</summary>
     private string Block(Ast node, PowerShellDynamicBlockerKind kind, string name, string? message = null)
     {
-        _blockers.Add(new(kind, name, message ?? $"'{name}' is not supported in a script compiled without PowerShell.", node.Extent.StartLineNumber, node.Extent.File is { } file && !file.Equals(_script.Path, StringComparison.OrdinalIgnoreCase) ? Path.GetFileName(file) : null));
+        _blockers.Add(new(kind, name, message ?? $"'{name}' is not supported in a script compiled without PowerShell.", node.Extent.StartLineNumber, node.Extent.File is { } file && !SameFile(file, _script.Path) ? Path.GetFileName(file) : null));
         return "null";
     }
 

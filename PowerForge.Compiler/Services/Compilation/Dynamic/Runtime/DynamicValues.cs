@@ -12,13 +12,21 @@ internal sealed class PSCustomObject
     private readonly OrderedDictionary _values = new(StringComparer.OrdinalIgnoreCase);
     internal IEnumerable<string> Names => _values.Keys.Cast<string>();
     internal int Count => _values.Count;
-    internal bool Has(string name) => _values.Contains(name);
-    internal object? this[string name] { get => _values[name]; set => _values[name] = value; }
+    internal bool Has(string name) => _values.Contains(Known(name));
+    internal object? this[string name] { get => _values[Known(name)]; set => _values[name] = value; }
+    /// <summary>The name of an entry is also its key.</summary>
+    private string Known(string name) => Entry && name.Equals("Key", StringComparison.OrdinalIgnoreCase) ? "Name" : name;
     internal void Remove(string name) => _values.Remove(name);
 
     /// <summary>This object stands for one entry of a dictionary being displayed.</summary>
     internal bool Entry { get; private init; }
-    internal static object FromEntry(DictionaryEntry entry) => new PSCustomObject { Entry = true, ["Name"] = entry.Key, ["Value"] = entry.Value };
+    /// <summary>A dictionary as it is displayed. Generic ones have pairs with a key instead of entries with a name.</summary>
+    internal static IEnumerable<object> Entries(IDictionary table)
+    {
+        var plain = table is Hashtable or OrderedDictionary;
+        foreach (DictionaryEntry entry in table)
+            yield return plain ? new PSCustomObject { Entry = true, ["Name"] = entry.Key, ["Value"] = entry.Value } : new PSCustomObject { ["Key"] = entry.Key, ["Value"] = entry.Value };
+    }
 
     internal PSCustomObject Copy()
     {

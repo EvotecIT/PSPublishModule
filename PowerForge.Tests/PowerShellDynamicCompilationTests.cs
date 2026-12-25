@@ -45,6 +45,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Rules")]
     [InlineData("Selections")]
     [InlineData("Operands")]
+    [InlineData("Dictionaries")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -308,6 +309,32 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         _extract = Path.Combine(_root, "extracted");
 
         Assert.Equal(expected, calls.Select(call => Run(program, call)).ToArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ScriptFilesThatDifferOnlyInCaseStayApartWhereTheDiskKeepsThemApart(bool packaged)
+    {
+        var script = Write("& $PSScriptRoot/part.ps1; & $PSScriptRoot/PART.ps1; & $PSScriptRoot/part.ps1");
+        var folder = Path.GetDirectoryName(script)!;
+        File.WriteAllText(Path.Combine(folder, "part.ps1"), "'lower'");
+        var apart = !File.Exists(Path.Combine(folder, "PART.ps1"));
+        if (apart) File.WriteAllText(Path.Combine(folder, "PART.ps1"), "'upper'");
+        var expected = apart ? new[] { "lower", "upper", "lower" } : new[] { "lower", "lower", "lower" };
+
+        PowerShellDynamicBuildOptions options = new(script, Path.Combine(_root, "out"));
+        string program;
+        if (packaged)
+        {
+            var hosted = PowerShellDynamicCompiler.Host(File.ReadAllText(script), script);
+            Assert.Equal(apart ? 2 : 1, hosted.Files.Count);
+            program = await PowerShellDynamicExecutableBuilder.BuildAsync(hosted, options, Path.Combine(_root, "work"));
+        }
+        else program = await PowerShellDynamicExecutableBuilder.BuildAsync(PowerShellDynamicCompiler.Compile(File.ReadAllText(script), script), options, Path.Combine(_root, "work"));
+        _extract = Path.Combine(_root, "extracted");
+
+        Assert.Equal(expected, Run(program).Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
     [Fact]
