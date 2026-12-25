@@ -36,7 +36,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath]));
         }
@@ -62,7 +62,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 """);
             File.WriteAllText(responsePath, "-define:CONTROLLED");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, responsePath]));
         }
@@ -87,7 +87,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 """);
             File.WriteAllText(responsePath, "@nested.rsp");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, responsePath]));
         }
@@ -115,7 +115,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
         }
         finally
         {
@@ -137,7 +137,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
         }
         finally
         {

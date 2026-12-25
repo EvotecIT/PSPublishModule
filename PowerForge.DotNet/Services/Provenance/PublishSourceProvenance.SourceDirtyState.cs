@@ -1,4 +1,5 @@
 using static PowerForge.DotNetPublishPipelineRunner;
+using static PowerForge.ControlledBuildProvenance;
 
 namespace PowerForge;
 

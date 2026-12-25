@@ -31,7 +31,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, $"<Project>{propertyGroup}<Target Name=\"Build\" Condition=\"{condition}\"><WriteLinesToFile File=\"output.txt\" Lines=\"present\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -53,7 +53,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             if (path.Equals("contained.flag", StringComparison.Ordinal))
                 File.WriteAllText(Path.Combine(root, path), "controlled");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -73,7 +73,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, $"<Project><PropertyGroup><{propertyName}>DOTNET_STARTUP_HOOKS=tools/hook.dll</{propertyName}></PropertyGroup></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -95,7 +95,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, $"<Project><Target Name=\"Build\"><{taskName} /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {

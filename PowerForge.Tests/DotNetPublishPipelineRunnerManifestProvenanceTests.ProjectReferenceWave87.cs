@@ -19,8 +19,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string sdkAssembly = Path.Combine(sdkDirectory, "MSBuild.dll");
             File.WriteAllText(executablePath, "trusted-host");
             File.WriteAllText(sdkAssembly, "trusted-sdk");
-            using DotNetPublishPipelineRunner.TrustedDotNetInstallationSnapshot snapshot =
-                DotNetPublishPipelineRunner.TrustedDotNetInstallationSnapshot.Create(executablePath);
+            using ControlledBuildProvenance.TrustedDotNetInstallationSnapshot snapshot =
+                ControlledBuildProvenance.TrustedDotNetInstallationSnapshot.Create(executablePath);
 
             File.WriteAllText(sdkAssembly, "replaced-sdk");
 
@@ -50,8 +50,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(
                 Path.Combine(root, "global.json"),
                 "{\"sdk\":{\"version\":\"10.0.100\",\"rollForward\":\"disable\"}}");
-            using DotNetPublishPipelineRunner.TrustedDotNetInstallationSnapshot snapshot =
-                DotNetPublishPipelineRunner.TrustedDotNetInstallationSnapshot.Create(executablePath, root);
+            using ControlledBuildProvenance.TrustedDotNetInstallationSnapshot snapshot =
+                ControlledBuildProvenance.TrustedDotNetInstallationSnapshot.Create(executablePath, root);
 
             Assert.True(snapshot.AffectsCapturedClosureForTest(selectedAssembly));
             Assert.False(snapshot.AffectsCapturedClosureForTest(unrelatedAssembly));
@@ -86,8 +86,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(
                 Path.Combine(secondWorkingDirectory, "global.json"),
                 "{\"sdk\":{\"version\":\"10.0.200\",\"rollForward\":\"disable\"}}");
-            using DotNetPublishPipelineRunner.TrustedDotNetInstallationSnapshot snapshot =
-                DotNetPublishPipelineRunner.TrustedDotNetInstallationSnapshot.Create(
+            using ControlledBuildProvenance.TrustedDotNetInstallationSnapshot snapshot =
+                ControlledBuildProvenance.TrustedDotNetInstallationSnapshot.Create(
                     executablePath,
                     firstWorkingDirectory);
 
@@ -110,8 +110,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string missingParent = Path.Combine(root, "missing", "nested");
             string absentControlPath = Path.Combine(missingParent, "Directory.Build.targets");
             File.WriteAllText(guardedPath, "<Project />");
-            using DotNetPublishPipelineRunner.PublishProvenanceLease lease =
-                DotNetPublishPipelineRunner.PublishProvenanceLease.Create([guardedPath, absentControlPath]);
+            using ControlledBuildProvenance.PublishProvenanceLease lease =
+                ControlledBuildProvenance.PublishProvenanceLease.Create([guardedPath, absentControlPath]);
 
             Assert.True(lease.AffectsGuardedPathForTest(guardedPath));
             Assert.True(lease.AffectsGuardedPathForTest(missingParent));
@@ -133,7 +133,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string sourcePath = Path.Combine(root, "Library.dll");
             byte[] bytes = "controlled-library"u8.ToArray();
             File.WriteAllBytes(sourcePath, bytes);
-            var input = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var input = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "Library.dll",
@@ -143,8 +143,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 },
                 Convert.ToHexString(SHA256.HashData(bytes)));
 
-            using DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot snapshot =
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create([input], null);
+            using ControlledBuildProvenance.NoBuildPublishInputSnapshot snapshot =
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create([input], null);
             XDocument targets = XDocument.Load(snapshot.TargetsPath);
             string snapshotPath = Assert.Single(Directory.GetFiles(
                 Path.Combine(Path.GetDirectoryName(snapshot.TargetsPath)!, "inputs"),
@@ -186,7 +186,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             XDocument project = XDocument.Parse(
                 "<Project><Target Name=\"Inject\" AfterTargets=\"CoreCompile\"><Exec Command=\"payload\" /></Target></Project>");
 
-            Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+            Assert.True(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
                 project,
                 [project],
                 new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -215,7 +215,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             XDocument project = XDocument.Parse(
                 "<Project><Target Name=\"Inject\" BeforeTargets=\"PrepareForBuild\"><Exec Command=\"payload\" /></Target></Project>");
 
-            Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+            Assert.True(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
                 project,
                 [project],
                 new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -237,8 +237,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         try
         {
             string absentPath = Path.Combine(root, "Directory.Build.targets");
-            using DotNetPublishPipelineRunner.PublishProvenanceLease lease =
-                DotNetPublishPipelineRunner.PublishProvenanceLease.Create([absentPath]);
+            using ControlledBuildProvenance.PublishProvenanceLease lease =
+                ControlledBuildProvenance.PublishProvenanceLease.Create([absentPath]);
 
             File.WriteAllText(absentPath, "<Project />");
 
@@ -258,8 +258,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         {
             string missingDirectory = Path.Combine(root, "not-yet-created");
             string absentPath = Path.Combine(missingDirectory, "nested", "Directory.Build.targets");
-            using DotNetPublishPipelineRunner.PublishProvenanceLease lease =
-                DotNetPublishPipelineRunner.PublishProvenanceLease.Create([absentPath]);
+            using ControlledBuildProvenance.PublishProvenanceLease lease =
+                ControlledBuildProvenance.PublishProvenanceLease.Create([absentPath]);
 
             Directory.CreateDirectory(missingDirectory);
 
@@ -282,7 +282,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(projectDirectory, "App.csproj");
             string outerTargets = Path.Combine(root, "Directory.Build.targets");
 
-            string[] candidates = DotNetPublishPipelineRunner
+            string[] candidates = ControlledBuildProvenance
                 .EnumerateAncestorBuildControlCandidatePaths(projectPath)
                 .ToArray();
 
@@ -306,7 +306,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectDirectory = Directory.CreateDirectory(Path.Combine(repository, "src", "App")).FullName;
             string projectPath = Path.Combine(projectDirectory, "App.csproj");
 
-            string[] candidates = DotNetPublishPipelineRunner
+            string[] candidates = ControlledBuildProvenance
                 .EnumerateAncestorBuildControlCandidatePaths(projectPath)
                 .ToArray();
             StringComparer comparer = OperatingSystem.IsWindows()
@@ -353,7 +353,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 }
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.TryMapControlledResolutionItemsForTest(
+            Assert.True(ControlledBuildProvenance.TryMapControlledResolutionItemsForTest(
                 items.RootElement,
                 controlledOutput,
                 controlledSource,

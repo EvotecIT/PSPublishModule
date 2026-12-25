@@ -30,7 +30,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(projectPath, "<Project><Import Project=\"build.targets\" /></Project>");
             File.WriteAllText(targetsPath, "<Project><Target Name=\"Build\"><Copy SourceFiles=\"payload.bin\" DestinationFiles=\"$(MSBuildProjectFullPath).out\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, targetsPath, sourcePath],
                 [projectPath, targetsPath],
@@ -58,7 +58,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(projectPath, "<Project><Import Project=\"build.proj\" /></Project>");
             File.WriteAllText(importedPath, "<Project><Target Name=\"Build\"><Copy SourceFiles=\"payload.bin\" DestinationFiles=\"$(MSBuildProjectFullPath).out\" /></Target></Project>");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, importedPath, sourcePath],
                 [projectPath, importedPath],
@@ -95,7 +95,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             }
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><XslTransformation XmlInputPaths=\"payload.xml\" XslInputPath=\"transform.xsl\" OutputPaths=\"payload-link.xml\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -137,7 +137,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             }
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><Csc ResponseFiles=\"compiler.rsp\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, responsePath]));
         }
@@ -177,7 +177,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             }
             File.WriteAllText(projectPath, $"<Project><Target Name=\"Build\"><{taskName} {attributeName}=\"payload-link\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -195,7 +195,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><CallTarget Targets=\"Run\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -212,7 +212,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><CallTarget Targets=\"ControlledTarget\" /></Target><Target Name=\"ControlledTarget\"><Message Text=\"controlled\" /></Target></Project>");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {

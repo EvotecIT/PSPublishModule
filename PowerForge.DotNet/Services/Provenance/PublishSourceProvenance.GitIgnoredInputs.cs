@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using static PowerForge.DotNetPublishPipelineRunner;
+using static PowerForge.ControlledBuildProvenance;
 
 namespace PowerForge;
 

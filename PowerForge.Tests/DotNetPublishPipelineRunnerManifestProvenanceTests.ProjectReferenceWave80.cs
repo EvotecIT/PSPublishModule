@@ -41,7 +41,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, safePath],
                 [projectPath]));
@@ -74,7 +74,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, safePath],
                 [projectPath]));
@@ -169,15 +169,15 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string sourcePath = Path.Combine(expressionDirectory, "Library.dll");
             byte[] bytes = "controlled-library"u8.ToArray();
             File.WriteAllBytes(sourcePath, bytes);
-            var input = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var input = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "Library.dll",
                 new Dictionary<string, string>(),
                 Convert.ToHexString(SHA256.HashData(bytes)));
 
-            using DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot snapshot =
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create([input], existingCustomAfterTargets: null);
+            using ControlledBuildProvenance.NoBuildPublishInputSnapshot snapshot =
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create([input], existingCustomAfterTargets: null);
             string targets = File.ReadAllText(snapshot.TargetsPath);
             string escapedPath = sourcePath
                 .Replace("%", "%25")

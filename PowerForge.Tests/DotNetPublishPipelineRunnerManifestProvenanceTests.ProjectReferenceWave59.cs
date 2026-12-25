@@ -38,7 +38,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, $"<Project><Target Name=\"Build\"><Copy SourceFiles=\"payload.bin\" DestinationFiles=\"{destination}\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, Path.Combine(root, "payload.bin")]));
         }
@@ -58,7 +58,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><CreateAppHost AppHostSourcePath=\"payload.bin\" AppHostDestinationPath=\"output.bin\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -77,7 +77,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(signingTarget, "controlled");
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><SignFile SigningTarget=\"payload.bin\" CertificateThumbprint=\"001122\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, signingTarget]));
         }
@@ -115,7 +115,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, $"<Project><Target Name=\"Build\"><{taskName} {attributeName}=\"payload-link,Payload\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -133,7 +133,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><Csc References=\"global=payload.dll\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -157,7 +157,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -181,7 +181,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -198,7 +198,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string infoDirectory = Directory.CreateDirectory(Path.Combine(root, "info")).FullName;
             File.WriteAllText(Path.Combine(infoDirectory, "attributes"), "*.txt text eol=crlf");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledGitAttributeSources(root));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledGitAttributeSources(root));
         }
         finally
         {

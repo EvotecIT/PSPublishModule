@@ -34,7 +34,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath]));
         }
@@ -62,7 +62,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath]));
         }
@@ -95,7 +95,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath]));
         }
@@ -120,7 +120,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath]));
         }
@@ -140,7 +140,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 Path.Combine(root, "Directory.Build.targets"),
                 "<Project TreatAsLocalProperty=\"AlToolPath\" />");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
         }
         finally
         {
@@ -153,7 +153,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         var arguments = new List<string>();
 
-        DotNetPublishPipelineRunner.AppendControlledProofSafeguards(
+        ControlledBuildProvenance.AppendControlledProofSafeguards(
             arguments,
             "isolated.config",
             "isolated-source");

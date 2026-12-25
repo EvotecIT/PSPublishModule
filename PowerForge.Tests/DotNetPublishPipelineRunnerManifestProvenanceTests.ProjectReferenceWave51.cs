@@ -34,7 +34,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath]));
         }
@@ -52,7 +52,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string controlledRoot = Directory.CreateDirectory(Path.Combine(root, "controlled")).FullName;
         try
         {
-            Assert.False(DotNetPublishPipelineRunner.TryCreateControlledBuildEnvironment(
+            Assert.False(ControlledBuildProvenance.TryCreateControlledBuildEnvironment(
                 new Dictionary<string, string?>
                 {
                     ["MSBUILDENABLEALLPROPERTYFUNCTIONS"] = "1"

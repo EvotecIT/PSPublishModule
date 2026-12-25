@@ -14,7 +14,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string shimRoot = Directory.CreateDirectory(Path.Combine(root, "shim")).FullName;
         try
         {
-            Assert.True(DotNetPublishPipelineRunner.TryCreateControlledBuildEnvironment(
+            Assert.True(ControlledBuildProvenance.TryCreateControlledBuildEnvironment(
                 new Dictionary<string, string?>
                 {
                     ["PATH"] = shimRoot,
@@ -23,7 +23,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 root,
                 controlledRoot,
                 out IReadOnlyDictionary<string, string?> environment));
-            Assert.True(DotNetPublishPipelineRunner.TryResolveTrustedBuildTool(
+            Assert.True(ControlledBuildProvenance.TryResolveTrustedBuildTool(
                 "dotnet",
                 out string dotNetPath));
 
@@ -55,7 +55,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(Path.Combine(shimRoot, shimName), "not a trusted toolchain");
 
             (int exitCode, string stdout, _, bool timedOut) =
-                DotNetPublishPipelineRunner.RunBuildInputEvaluationProcess(
+                ControlledBuildProvenance.RunBuildInputEvaluationProcess(
                     "dotnet",
                     root,
                     ["--version"],
@@ -84,7 +84,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             RunGit(repository, "init");
 
             (int exitCode, string stdout, _, bool timedOut) =
-                DotNetPublishPipelineRunner.RunBuildInputEvaluationProcess(
+                ControlledBuildProvenance.RunBuildInputEvaluationProcess(
                     "git",
                     repository,
                     ["rev-parse", "--show-toplevel"],

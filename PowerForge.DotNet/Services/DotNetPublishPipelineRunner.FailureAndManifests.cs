@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using static PowerForge.ControlledBuildProvenance;
 
 namespace PowerForge;
 
@@ -235,7 +236,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 : $"/p:{kv.Key}={EscapeMsBuildPropertyValue(kv.Value)}");
     }
 
-    private static string EscapeMsBuildPropertyValue(string? value)
+    internal static string EscapeMsBuildPropertyValue(string? value)
         => (value ?? string.Empty)
             .Replace("%", "%25")
             .Replace(";", "%3B")

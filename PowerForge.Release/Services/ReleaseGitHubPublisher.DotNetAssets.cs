@@ -316,7 +316,7 @@ internal sealed partial class ReleaseGitHubPublisher
         DotNetPublishPlan plan,
         string stagingDirectory)
     {
-        DotNetPublishPipelineRunner.ValidateGeneratedConfigurationInputs(plan);
+        ControlledBuildProvenance.ValidateGeneratedConfigurationInputs(plan);
         string[] generatedInputs = ResolveExistingConfigurationInputs(plan.GeneratedConfigurationInputPaths);
         if (generatedInputs.Length > 0)
             return generatedInputs;

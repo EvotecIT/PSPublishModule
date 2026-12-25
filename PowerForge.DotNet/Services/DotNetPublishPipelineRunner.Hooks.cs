@@ -207,7 +207,7 @@ public sealed partial class DotNetPublishPipelineRunner
         }
     }
 
-    private static string ResolveHookCommandPath(string projectRoot, string command)
+    internal static string ResolveHookCommandPath(string projectRoot, string command)
     {
         var raw = TrimMatchingQuotes((command ?? string.Empty).Trim());
         if (string.IsNullOrWhiteSpace(raw))
@@ -219,7 +219,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return raw;
     }
 
-    private static string TrimMatchingQuotes(string value)
+    internal static string TrimMatchingQuotes(string value)
     {
         if (value.Length >= 2 && value[0] == '"' && value[value.Length - 1] == '"')
             return value.Substring(1, value.Length - 2);

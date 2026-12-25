@@ -92,7 +92,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, Path.Combine(root, "a.txt"), Path.Combine(root, "b.txt")],
                 [projectPath]));
@@ -118,7 +118,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 Path.Combine(root, "Resources.resx"),
                 $"<root>{resourceEntry}</root>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
         }
         finally
         {

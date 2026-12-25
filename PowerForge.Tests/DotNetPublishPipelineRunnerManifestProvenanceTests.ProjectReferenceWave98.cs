@@ -580,13 +580,13 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         string directory = Path.Combine(Path.GetTempPath(), "powerforge-context-identity");
         string context = "Flavor=Direct";
-        string first = DotNetPublishPipelineRunner.ComputeControlledRestoreContextDirectoryName(
+        string first = ControlledBuildProvenance.ComputeControlledRestoreContextDirectoryName(
             Path.Combine(directory, "First.csproj"), context);
-        string second = DotNetPublishPipelineRunner.ComputeControlledRestoreContextDirectoryName(
+        string second = ControlledBuildProvenance.ComputeControlledRestoreContextDirectoryName(
             Path.Combine(directory, "Second.csproj"), context);
 
         Assert.NotEqual(first, second);
-        Assert.Equal(first, DotNetPublishPipelineRunner.ComputeControlledRestoreContextDirectoryName(
+        Assert.Equal(first, ControlledBuildProvenance.ComputeControlledRestoreContextDirectoryName(
             Path.Combine(directory, "First.csproj"), context));
     }
 
@@ -608,7 +608,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         if (declaredTargetFrameworks is not null)
             evaluatedProperties["TargetFrameworks"] = declaredTargetFrameworks;
 
-        string[] frameworks = DotNetPublishPipelineRunner.SelectControlledMultiFrameworkRestoreFrameworks(
+        string[] frameworks = ControlledBuildProvenance.SelectControlledMultiFrameworkRestoreFrameworks(
             evaluatedProperties,
             selectedTargetFrameworks.Split(';'));
 

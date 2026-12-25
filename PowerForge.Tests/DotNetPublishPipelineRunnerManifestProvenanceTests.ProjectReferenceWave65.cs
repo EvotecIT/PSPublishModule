@@ -52,7 +52,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 "<Project><Target Name=\"Build\"><AL ResponseFiles=\"linker.rsp\" OutputAssembly=\"output.dll\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, responsePath],
                 [projectPath]));
@@ -91,7 +91,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 $"<Project><Target Name=\"Build\">{taskXml}</Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath]));

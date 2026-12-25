@@ -18,7 +18,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(inputPath, "<payload />");
             File.WriteAllText(transformPath, "compiled transform fixture");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, inputPath, transformPath],
                 [projectPath]));
@@ -48,7 +48,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework><{propertyName}>{value}</{propertyName}></PropertyGroup></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -67,7 +67,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework><AssemblyTitle>$([System.String]::Copy('controlled'))</AssemblyTitle></PropertyGroup></Project>");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -97,7 +97,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(sourcePath, "controlled");
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><Move SourceFiles=\"payload.txt\" DestinationFolder=\"payload-link\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, sourcePath],
                 [projectPath]));
@@ -138,7 +138,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -166,7 +166,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, inputPath],
                 [projectPath]));
@@ -184,7 +184,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [InlineData("C:\\payload.bin")]
     public void ControlledPublishRelativePath_RejectsEscapingDestination(string relativePath)
     {
-        Assert.False(DotNetPublishPipelineRunner.IsControlledPublishRelativePath(relativePath));
+        Assert.False(ControlledBuildProvenance.IsControlledPublishRelativePath(relativePath));
     }
 
     [Fact]

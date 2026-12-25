@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using static PowerForge.DotNetPublishPipelineRunner;
+using static PowerForge.ControlledBuildProvenance;
 
 namespace PowerForge;
 

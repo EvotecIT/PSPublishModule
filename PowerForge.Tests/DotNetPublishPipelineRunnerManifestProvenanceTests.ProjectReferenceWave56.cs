@@ -11,7 +11,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [InlineData("$(PROCESSOR_ARCHITEW6432)")]
     public void ControlledBuildInputs_RejectAmbientPlatformEnvironmentReferences(string value)
     {
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledEnvironmentReference(value));
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledEnvironmentReference(value));
     }
 
     [Theory]
@@ -32,7 +32,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
         }
         finally
         {
@@ -54,7 +54,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
         }
         finally
         {
@@ -74,7 +74,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string controlledRoot = Directory.CreateDirectory(Path.Combine(root, "controlled")).FullName;
         try
         {
-            Assert.False(DotNetPublishPipelineRunner.TryCreateControlledBuildEnvironment(
+            Assert.False(ControlledBuildProvenance.TryCreateControlledBuildEnvironment(
                 new Dictionary<string, string?> { [variableName] = "payload" },
                 root,
                 controlledRoot,
@@ -100,7 +100,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(projectPath, $"<Project><Target Name=\"Compile\"><{taskName} Analyzers=\"analyzer.dll\" /></Target></Project>");
             File.WriteAllText(analyzerPath, "contained analyzer");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, analyzerPath]));
         }
@@ -123,7 +123,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(projectPath, "<Project><Target Name=\"Compile\"><Csc ResponseFiles=\"compiler.rsp\" /></Target></Project>");
             File.WriteAllText(responsePath, responseLine);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, responsePath]));
         }
@@ -161,7 +161,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(projectPath, "<Project><Target Name=\"Compile\"><Csc ResponseFiles=\"compiler.rsp\" /></Target></Project>");
             File.WriteAllText(responsePath, responseLine);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, responsePath, linkPath]));
         }
@@ -183,7 +183,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(projectPath, "<Project />");
             File.WriteAllText(responsePath, "/analyzer:missing.dll");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, responsePath],
                 [projectPath]));
@@ -207,7 +207,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(responsePath, "/resource:payload.resources,Fixture.Resource");
             File.WriteAllText(resourcePath, "contained resource");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, responsePath, resourcePath]));
         }
@@ -224,19 +224,19 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string? previous = Environment.GetEnvironmentVariable("POWERFORGE_GIT_PATH");
         try
         {
-            Assert.True(DotNetPublishPipelineRunner.TryResolveTrustedBuildTool("git", out string sourcePath));
+            Assert.True(ControlledBuildProvenance.TryResolveTrustedBuildTool("git", out string sourcePath));
             string configuredPath = Path.Combine(root, OperatingSystem.IsWindows() ? "configured-git.exe" : "configured-git");
             File.Copy(sourcePath, configuredPath);
             Environment.SetEnvironmentVariable("POWERFORGE_GIT_PATH", configuredPath);
 
             if (OperatingSystem.IsWindows())
             {
-                Assert.True(DotNetPublishPipelineRunner.TryResolveTrustedBuildTool("git", out string resolvedPath));
+                Assert.True(ControlledBuildProvenance.TryResolveTrustedBuildTool("git", out string resolvedPath));
                 Assert.Equal(Path.GetFullPath(configuredPath), resolvedPath, StringComparer.OrdinalIgnoreCase);
             }
             else
             {
-                Assert.False(DotNetPublishPipelineRunner.TryResolveTrustedBuildTool("git", out _));
+                Assert.False(ControlledBuildProvenance.TryResolveTrustedBuildTool("git", out _));
             }
         }
         finally
@@ -252,7 +252,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         if (!OperatingSystem.IsMacOS())
             return;
 
-        Assert.True(DotNetPublishPipelineRunner.TryResolveTrustedBuildTool("git", out string resolvedPath));
+        Assert.True(ControlledBuildProvenance.TryResolveTrustedBuildTool("git", out string resolvedPath));
         Assert.Equal("/usr/bin/git", resolvedPath, StringComparer.Ordinal);
     }
 

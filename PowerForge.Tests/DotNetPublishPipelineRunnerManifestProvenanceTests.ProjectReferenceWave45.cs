@@ -27,10 +27,10 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 """);
             File.WriteAllText(inputPath, Path.Combine(externalRoot, "payload.dll"));
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
 
             File.WriteAllText(inputPath, "artifacts/payload.dll");
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
         }
         finally
         {
@@ -46,7 +46,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string controlledRoot = Directory.CreateDirectory(Path.Combine(root, "controlled")).FullName;
         try
         {
-            Assert.True(DotNetPublishPipelineRunner.TryCreateControlledBuildEnvironment(
+            Assert.True(ControlledBuildProvenance.TryCreateControlledBuildEnvironment(
                 new Dictionary<string, string?>
                 {
                     ["Payload"] = Path.Combine("..", "..", "outside", "payload.dll")
@@ -56,7 +56,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 out IReadOnlyDictionary<string, string?> escapingEnvironment));
             Assert.False(escapingEnvironment.ContainsKey("Payload"));
 
-            Assert.True(DotNetPublishPipelineRunner.TryCreateControlledBuildEnvironment(
+            Assert.True(ControlledBuildProvenance.TryCreateControlledBuildEnvironment(
                 new Dictionary<string, string?>
                 {
                     ["Payload"] = Path.Combine("artifacts", "payload.dll")
@@ -84,7 +84,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 Path.Combine(root, "Directory.Build.targets"),
                 $"<Project><Target Name=\"ReadPayload\" BeforeTargets=\"Build\"><{taskName} /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
         }
         finally
         {

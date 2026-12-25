@@ -20,7 +20,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string controlledRoot = Directory.CreateDirectory(Path.Combine(root, "controlled")).FullName;
         try
         {
-            Assert.False(DotNetPublishPipelineRunner.TryCreateControlledBuildEnvironment(
+            Assert.False(ControlledBuildProvenance.TryCreateControlledBuildEnvironment(
                 new Dictionary<string, string?> { [variableName] = "payload" },
                 root,
                 controlledRoot,
@@ -51,7 +51,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(sourcePath, "internal static class Program { }");
             File.WriteAllText(analyzerPath, "contained analyzer");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, sourcePath, analyzerPath],
                 [projectPath]));

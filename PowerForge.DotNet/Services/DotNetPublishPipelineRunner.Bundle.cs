@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using static PowerForge.DotNetPublishPlanner;
+using static PowerForge.ControlledBuildProvenance;
 
 namespace PowerForge;
 

@@ -1,3 +1,5 @@
+using static PowerForge.ControlledBuildProvenance;
+
 namespace PowerForge;
 
 public sealed partial class DotNetPublishPipelineRunner

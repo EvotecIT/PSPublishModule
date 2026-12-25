@@ -180,7 +180,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 PublishSourceProvenance.ReadSourceProvenance(root, buildPlan: plan);
 
             Assert.False(provenance.Dirty, string.Join(Environment.NewLine, provenance.DirtyReasons));
-            string publishEvaluationKey = DotNetPublishPipelineRunner.BuildPublishEvaluationRequestKey(
+            string publishEvaluationKey = ControlledBuildProvenance.BuildPublishEvaluationRequestKey(
                 plan,
                 plan.Targets[0],
                 "net10.0",

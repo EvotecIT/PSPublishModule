@@ -7,7 +7,7 @@ using PowerForge;
 // discovery. Those operations are not the reader's worker-pool contract.
 var script = "sleep 0.2; " + (args[0] == "inherited" ? "sleep 10 & printf '%s\\n' \"$!\"; " : "")
     + "printf 'parent-output😀'; printf 'parent-error漢字' >&2";
-var run = typeof(DotNetPublishPipelineRunner).GetMethod("RunBuildInputEvaluationProcess", BindingFlags.NonPublic | BindingFlags.Static)!;
+var run = typeof(DotNetPublishPipelineRunner).Assembly.GetType("PowerForge.ControlledBuildProvenance", throwOnError: true)!.GetMethod("RunBuildInputEvaluationProcess", BindingFlags.NonPublic | BindingFlags.Static)!;
 
 // Starve only this isolated fixture's pool, never the xUnit host or other tests.
 ThreadPool.GetMinThreads(out _, out var minimumIo);

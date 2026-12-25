@@ -35,7 +35,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, $"<Project><Target Name=\"Build\"><ItemGroup><{itemName} Include=\"payload-link\" /></ItemGroup></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath]));
@@ -70,7 +70,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><ItemGroup><Reference Include=\"Payload\"><HintPath>payload-link.dll</HintPath></Reference></ItemGroup></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath]));
@@ -93,7 +93,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(referencePath, "controlled");
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><ItemGroup><Reference Include=\"Payload\" HintPath=\"Payload.dll\" /></ItemGroup></Target></Project>");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, referencePath],
                 [projectPath]));
@@ -113,7 +113,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><ItemGroup><Reference Include=\"Ambient.Assembly\" /></ItemGroup></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath]));
@@ -138,7 +138,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(referencePath, "controlled");
             File.WriteAllText(projectPath, $"<Project><Target Name=\"Build\"><ItemGroup><{itemName} Include=\"reference.bin\" /></ItemGroup></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, referencePath],
                 [projectPath]));
@@ -175,7 +175,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><ItemGroup><EmbeddedResource Include=\"Resources/Data.resx\"><DependentUpon>payload-link.cs</DependentUpon></EmbeddedResource></ItemGroup></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, resourcePath],
                 [projectPath]));
@@ -201,7 +201,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(dependentPath, "internal static class Data { }");
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><ItemGroup><EmbeddedResource Include=\"Resources/Data.resx\" DependentUpon=\"Data.cs\" /></ItemGroup></Target></Project>");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, resourcePath, dependentPath],
                 [projectPath]));
@@ -249,7 +249,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, resourcePath, harmlessPath],
                 [projectPath]));
@@ -272,7 +272,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(sourcePath, "Name=Value");
             File.WriteAllText(projectPath, "<Project><Target Name=\"Build\"><GenerateResource Sources=\"Resources.txt\" UseSourcePath=\"false\" OutputResources=\"obj/Resources.resources\" /></Target></Project>");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, sourcePath],
                 [projectPath]));
@@ -294,7 +294,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, $"<Project>{projectBody}</Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath]));
@@ -318,7 +318,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 "<Project><Target Name=\"Build\"><Csc ResponseFiles=\"compiler.rsp\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, responsePath],
                 [projectPath]));
@@ -334,7 +334,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         var arguments = new List<string>();
 
-        DotNetPublishPipelineRunner.AppendControlledProofSafeguards(
+        ControlledBuildProvenance.AppendControlledProofSafeguards(
             arguments,
             "isolated.config",
             "isolated-source");
@@ -368,7 +368,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             using (var packageReader = new PackageArchiveReader(packageStream, leaveStreamOpen: false))
                 contentHash = packageReader.GetContentHash(CancellationToken.None);
 
-            Type archiveType = typeof(DotNetPublishPipelineRunner).GetNestedType(
+            Type archiveType = typeof(ControlledBuildProvenance).GetNestedType(
                 "VerifiedPackageArchive",
                 BindingFlags.NonPublic)!;
             MethodInfo tryOpen = archiveType.GetMethod(

@@ -96,7 +96,7 @@ internal sealed partial class PowerForgeReleaseService
             plan.GeneratedConfigurationInputSha256[stagedConfigurationPath] = stagedMatch.Groups["sha256"].Value;
         }
         plan.GeneratedProvenancePaths = request.GeneratedProvenancePaths.ToArray();
-        DotNetPublishPipelineRunner.ValidateGeneratedConfigurationInputs(plan);
+        ControlledBuildProvenance.ValidateGeneratedConfigurationInputs(plan);
     }
 
     private static bool IsTrustedStagedConfiguration(string path)

@@ -21,7 +21,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         {
             Environment.SetEnvironmentVariable(variableName, "ambient-loader-payload");
             Dictionary<string, string?> environment =
-                DotNetPublishPipelineRunner.CreateTrustedGitEnvironment(
+                ControlledBuildProvenance.CreateTrustedGitEnvironment(
                     new Dictionary<string, string?>
                     {
                         [variableName] = "requested-loader-payload"
@@ -73,7 +73,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 "<Project><Target Name=\"Build\"><Vbc ResponseFiles=\"compiler.rsp\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, responsePath],
                 [projectPath]));
@@ -110,7 +110,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             if (File.Exists(operandPath))
                 controlledInputs.Add(operandPath);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 controlledInputs,
                 [projectPath]));

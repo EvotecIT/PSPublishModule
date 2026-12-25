@@ -20,7 +20,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(inputPath, "<payload />");
             File.WriteAllText(transformPath, "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" />");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, inputPath, transformPath],
                 [projectPath]));
@@ -46,7 +46,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(inputPath, "<payload />");
             File.WriteAllText(transformPath, "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\" />");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, inputPath, transformPath],
                 [projectPath]));
@@ -74,7 +74,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 $"<Project><Target Name=\"Build\"><GenerateResource Sources=\"Resources.txt\" OutputResources=\"obj/Resources.resources\" {attributeName}=\"{attributeValue}\" /></Target></Project>");
             File.WriteAllText(sourcePath, "Name=Value");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, sourcePath],
                 [projectPath]));
@@ -111,7 +111,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 $"<Project><PropertyGroup><{propertyName}>{propertyValue}</{propertyName}></PropertyGroup></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath]));
@@ -137,7 +137,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 $"<Project><PropertyGroup><{propertyName}>false</{propertyName}></PropertyGroup></Project>");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath]));
@@ -155,7 +155,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string controlledRoot = Directory.CreateDirectory(Path.Combine(root, "controlled")).FullName;
         try
         {
-            Assert.True(DotNetPublishPipelineRunner.TryCreateControlledBuildEnvironment(
+            Assert.True(ControlledBuildProvenance.TryCreateControlledBuildEnvironment(
                 new Dictionary<string, string?> { ["BUILD_STAMP"] = "ambient-value" },
                 root,
                 controlledRoot,

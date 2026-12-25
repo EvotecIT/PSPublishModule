@@ -29,7 +29,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 "-p:PowerForgeLongProperty=" + new string('x', 40000)
             };
 
-            var result = DotNetPublishPipelineRunner.RunControlledMsBuildEvaluationProcess(
+            var result = ControlledBuildProvenance.RunControlledMsBuildEvaluationProcess(
                 root,
                 arguments,
                 new Dictionary<string, string?>(),
@@ -64,7 +64,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             using (var packageReader = new PackageArchiveReader(packageStream, leaveStreamOpen: false))
                 contentHash = packageReader.GetContentHash(CancellationToken.None);
 
-            Type archiveType = typeof(DotNetPublishPipelineRunner).GetNestedType(
+            Type archiveType = typeof(ControlledBuildProvenance).GetNestedType(
                 "VerifiedPackageArchive",
                 BindingFlags.NonPublic)!;
             using IDisposable archive = (IDisposable)archiveType.GetMethod(
@@ -126,7 +126,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             using (var packageReader = new PackageArchiveReader(packageStream, leaveStreamOpen: false))
                 contentHash = packageReader.GetContentHash(CancellationToken.None);
 
-            Type archiveType = typeof(DotNetPublishPipelineRunner).GetNestedType(
+            Type archiveType = typeof(ControlledBuildProvenance).GetNestedType(
                 "VerifiedPackageArchive", BindingFlags.NonPublic)!;
             using IDisposable archive = (IDisposable)archiveType.GetMethod(
                     "TryOpen", BindingFlags.Static | BindingFlags.NonPublic)!

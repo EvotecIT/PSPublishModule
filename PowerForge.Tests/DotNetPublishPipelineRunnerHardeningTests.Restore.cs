@@ -13,7 +13,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
             return;
 
         Dictionary<string, string?> environment =
-            DotNetPublishPipelineRunner.CreateTrustedGitEnvironment();
+            ControlledBuildProvenance.CreateTrustedGitEnvironment();
         int count = int.Parse(
             environment["GIT_CONFIG_COUNT"]!,
             System.Globalization.CultureInfo.InvariantCulture);
@@ -78,7 +78,7 @@ public sealed partial class DotNetPublishPipelineRunnerHardeningTests
         using JsonDocument properties = JsonDocument.Parse("{}");
         var arguments = new List<string>();
 
-        DotNetPublishPipelineRunner.AppendSdkEvidenceProperties(
+        ControlledBuildProvenance.AppendSdkEvidenceProperties(
             arguments,
             properties.RootElement,
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

@@ -10,17 +10,17 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Trait("Category", "DotNetPublishPrGate")]
     public void IsFinalPublishInputRetained_KeepsNestedFilesThatCleanupDoesNotRemove()
     {
-        Assert.False(DotNetPublishPipelineRunner.IsFinalPublishInputRetained(
+        Assert.False(ControlledBuildProvenance.IsFinalPublishInputRetained(
             "App.pdb",
             "App.pdb",
             keepSymbols: false,
             keepDocs: false));
-        Assert.True(DotNetPublishPipelineRunner.IsFinalPublishInputRetained(
+        Assert.True(ControlledBuildProvenance.IsFinalPublishInputRetained(
             "plugin/App.pdb",
             "plugin/App.pdb",
             keepSymbols: false,
             keepDocs: false));
-        Assert.True(DotNetPublishPipelineRunner.IsFinalPublishInputRetained(
+        Assert.True(ControlledBuildProvenance.IsFinalPublishInputRetained(
             "docs/App.xml",
             "docs\\App.xml",
             keepSymbols: false,
@@ -180,7 +180,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Trait("Category", "DotNetPublishPrGate")]
     public void ProjectEvaluationRequest_RequiresSdkPackageEvidenceForReferencedProject()
     {
-        Type runnerType = typeof(DotNetPublishPipelineRunner);
+        Type runnerType = typeof(ControlledBuildProvenance);
         Type requestType = runnerType.GetNestedType("ProjectEvaluationRequest", BindingFlags.NonPublic)!;
         Type referenceType = runnerType.GetNestedType("EvaluatedProjectReference", BindingFlags.NonPublic)!;
         ConstructorInfo requestConstructor = Assert.Single(
@@ -294,14 +294,14 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ]
             };
             PublishSourceProvenance.SourceProvenance checkpoint =
-                DotNetPublishPipelineRunner.ReadPortableInventorySourceProvenance(plan);
+                ControlledBuildProvenance.ReadPortableInventorySourceProvenance(plan);
 
             string ignoredDirectory = Directory.CreateDirectory(Path.Combine(root, "ignored")).FullName;
             File.WriteAllText(Path.Combine(ignoredDirectory, "rules.json"), "{}");
             checkpoint.ValidateCurrentSource();
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
-                DotNetPublishPipelineRunner.ReadPortableInventorySourceProvenance(plan));
+                ControlledBuildProvenance.ReadPortableInventorySourceProvenance(plan));
             Assert.Contains("untrusted evaluated build input", exception.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally

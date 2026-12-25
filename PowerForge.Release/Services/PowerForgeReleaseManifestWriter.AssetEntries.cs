@@ -194,7 +194,7 @@ internal static partial class PowerForgeReleaseManifestWriter
         DotNetPublishPlan? plan,
         string? checksumsPath)
     {
-        DotNetPublishPipelineRunner.ValidateGeneratedConfigurationInputs(plan);
+        ControlledBuildProvenance.ValidateGeneratedConfigurationInputs(plan);
         if (plan is null)
             yield break;
 

@@ -31,10 +31,10 @@ public sealed class DotNetPublishPipelineRunnerControlledContextInspectionTests
                 """);
             // Exercise the production root-restore entry point, including its argument construction.
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-            Type requestType = typeof(DotNetPublishPipelineRunner).GetNestedType("ProjectEvaluationRequest", System.Reflection.BindingFlags.NonPublic)!;
+            Type requestType = typeof(ControlledBuildProvenance).GetNestedType("ProjectEvaluationRequest", System.Reflection.BindingFlags.NonPublic)!;
             object request = requestType.GetConstructors(flags).Single().Invoke(
                 [project, null, "Release", null, null, null, null, true, null, true, null]);
-            var method = typeof(DotNetPublishPipelineRunner).GetMethod("TryRestoreControlledPublishRoot",
+            var method = typeof(ControlledBuildProvenance).GetMethod("TryRestoreControlledPublishRoot",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
             bool accepted = (bool)method.Invoke(null,
                 [request, root, root, project, new Dictionary<string, string?>(), "", "", root, wrapper])!;
@@ -75,7 +75,7 @@ public sealed class DotNetPublishPipelineRunnerControlledContextInspectionTests
                   <Import Project="Context.targets" Condition="$(BaseIntermediateOutputPath.Contains('powerforge-context'))" />
                 </Project>
                 """);
-            var result = DotNetPublishPipelineRunner.RunControlledMsBuildEvaluationProcess(root,
+            var result = ControlledBuildProvenance.RunControlledMsBuildEvaluationProcess(root,
                 ["msbuild", project, "-nologo", "-verbosity:quiet", "-target:Build", "-p:DirectoryBuildPropsPath=" + wrapper],
                 new Dictionary<string, string?>(), TimeSpan.FromMinutes(1), root);
             Assert.NotEqual(0, result.ExitCode);
@@ -118,7 +118,7 @@ public sealed class DotNetPublishPipelineRunnerControlledContextInspectionTests
                 """);
             var arguments = new List<string> { "msbuild", project, "-nologo", "-verbosity:quiet", "-target:Build", "-p:DirectoryBuildPropsPath=" + wrapper };
             if (supplied) arguments.Add("-p:ContextMode=");
-            var result = DotNetPublishPipelineRunner.RunControlledMsBuildEvaluationProcess(root, arguments,
+            var result = ControlledBuildProvenance.RunControlledMsBuildEvaluationProcess(root, arguments,
                 new Dictionary<string, string?>(), TimeSpan.FromMinutes(1), root);
             Assert.True(accepted == (result.ExitCode == 0), $"Expected accepted={accepted}; exit={result.ExitCode}; error={result.StdErr}");
             Assert.Equal(accepted, File.Exists(Path.Combine(root, "execution.txt")));
@@ -191,7 +191,7 @@ public sealed class DotNetPublishPipelineRunnerControlledContextInspectionTests
             arguments[4] = "-target:" + (scenario is "rebuild-exec" or "clean-exec" ? "Rebuild;ComputeFilesToPublish"
                 : scenario == "publish-selected" ? "Publish" : scenario == "pack-selected" ? "Pack" : "Build");
             if (scenario == "restore-activates-exec") arguments.Add("-restore");
-            var result = DotNetPublishPipelineRunner.RunControlledMsBuildEvaluationProcess(source,
+            var result = ControlledBuildProvenance.RunControlledMsBuildEvaluationProcess(source,
                 arguments,
                 new Dictionary<string, string?>(), TimeSpan.FromMinutes(1), root);
             Assert.Equal(accepted, result.ExitCode == 0);
@@ -244,7 +244,7 @@ public sealed class DotNetPublishPipelineRunnerControlledContextInspectionTests
                   <Target Name="Build"><WriteLinesToFile File="execution.txt" Lines="completed" /></Target>
                 </Project>
                 """);
-            var result = DotNetPublishPipelineRunner.RunControlledMsBuildEvaluationProcess(source,
+            var result = ControlledBuildProvenance.RunControlledMsBuildEvaluationProcess(source,
                 ["msbuild", project, "-nologo", "-verbosity:quiet", "-target:Build", "-p:DirectoryBuildPropsPath=" + wrapper],
                 new Dictionary<string, string?> { ["NUGET_PACKAGES"] = packages }, TimeSpan.FromMinutes(1), root);
             bool accepted = trusted && !tampered;

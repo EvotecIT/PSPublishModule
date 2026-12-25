@@ -18,7 +18,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string sourcePath = Path.Combine(root, "App.runtimeconfig.json");
             byte[] bytes = "{\"runtimeOptions\":{}}"u8.ToArray();
             File.WriteAllBytes(sourcePath, bytes);
-            var input = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var input = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "App.runtimeconfig.json",
@@ -28,8 +28,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 },
                 Convert.ToHexString(SHA256.HashData(bytes)));
 
-            using DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot snapshot =
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create([input], null);
+            using ControlledBuildProvenance.NoBuildPublishInputSnapshot snapshot =
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create([input], null);
             string snapshotPath = Assert.Single(Directory.GetFiles(
                 Path.Combine(Path.GetDirectoryName(snapshot.TargetsPath)!, "inputs"),
                 "*",
@@ -58,15 +58,15 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string sourcePath = Path.Combine(root, "App.runtimeconfig.json");
             byte[] bytes = "{\"runtimeOptions\":{}}"u8.ToArray();
             File.WriteAllBytes(sourcePath, bytes);
-            var input = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var input = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "App.runtimeconfig.json",
                 new Dictionary<string, string>(),
                 Convert.ToHexString(SHA256.HashData(bytes)));
 
-            using DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot snapshot =
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create([input], null);
+            using ControlledBuildProvenance.NoBuildPublishInputSnapshot snapshot =
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create([input], null);
             string snapshotPath = Assert.Single(Directory.GetFiles(
                 Path.Combine(Path.GetDirectoryName(snapshot.TargetsPath)!, "inputs"),
                 "*",

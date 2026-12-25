@@ -22,7 +22,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 $"<Project><PropertyGroup><{propertyName}>{propertyValue}</{propertyName}></PropertyGroup></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath]));
@@ -49,7 +49,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 $"<Project TreatAsLocalProperty=\"{propertyName}\" />");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath]));
@@ -154,7 +154,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             using (var packageReader = new PackageArchiveReader(packageStream, leaveStreamOpen: false))
                 contentHash = packageReader.GetContentHash(CancellationToken.None);
 
-            Type runnerType = typeof(DotNetPublishPipelineRunner);
+            Type runnerType = typeof(ControlledBuildProvenance);
             Type catalogType = runnerType.GetNestedType(
                 "VerifiedPackageInputCatalog",
                 BindingFlags.NonPublic)!;

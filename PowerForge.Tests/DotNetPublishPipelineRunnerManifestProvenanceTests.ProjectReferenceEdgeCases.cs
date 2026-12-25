@@ -420,17 +420,17 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             "source",
             "Microsoft.NET.ConflictResolution.targets");
 
-        Assert.True(DotNetPublishPipelineRunner.IsTrustedMsBuildProjectReferenceTargetPath(
+        Assert.True(ControlledBuildProvenance.IsTrustedMsBuildProjectReferenceTargetPath(
             evaluatedAnalyzerTarget,
             "Analyzer",
             toolsPath,
             sdksPath));
-        Assert.False(DotNetPublishPipelineRunner.IsTrustedMsBuildProjectReferenceTargetPath(
+        Assert.False(ControlledBuildProvenance.IsTrustedMsBuildProjectReferenceTargetPath(
             spoofedAnalyzerTarget,
             "Analyzer",
             toolsPath,
             sdksPath));
-        Assert.False(DotNetPublishPipelineRunner.IsTrustedMsBuildProjectReferenceTargetPath(
+        Assert.False(ControlledBuildProvenance.IsTrustedMsBuildProjectReferenceTargetPath(
             evaluatedAnalyzerTarget,
             "EmbeddedResource",
             toolsPath,

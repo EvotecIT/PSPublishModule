@@ -90,7 +90,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 "<Project><Target Name=\"Deploy\"><Exec Command=\"unreachable\" /></Target></Project>");
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -109,7 +109,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 "<Project><Target Name=\"Deploy\" BeforeTargets=\"Build\"><Exec Command=\"reachable\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -128,7 +128,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 "<Project><Target Name=\"Build\" DependsOnTargets=\"Deploy\" /><Target Name=\"Deploy\"><Exec Command=\"reachable\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -163,7 +163,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 }
                 """);
             using JsonDocument propertiesDocument = JsonDocument.Parse("{}");
-            Type runnerType = typeof(DotNetPublishPipelineRunner);
+            Type runnerType = typeof(ControlledBuildProvenance);
             Type catalogType = runnerType.GetNestedType("VerifiedPackageInputCatalog", BindingFlags.NonPublic)!;
             Type cacheType = runnerType.GetNestedType("VerifiedPackageArchiveCache", BindingFlags.NonPublic)!;
             object cache = Activator.CreateInstance(cacheType, nonPublic: true)!;
@@ -219,7 +219,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 }
                 """);
             using JsonDocument propertiesDocument = JsonDocument.Parse("{}");
-            Type runnerType = typeof(DotNetPublishPipelineRunner);
+            Type runnerType = typeof(ControlledBuildProvenance);
             Type catalogType = runnerType.GetNestedType("VerifiedPackageInputCatalog", BindingFlags.NonPublic)!;
             Type cacheType = runnerType.GetNestedType("VerifiedPackageArchiveCache", BindingFlags.NonPublic)!;
             object cache = Activator.CreateInstance(cacheType, nonPublic: true)!;
@@ -295,7 +295,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 }
                 """);
             using JsonDocument propertiesDocument = JsonDocument.Parse("{}");
-            Type runnerType = typeof(DotNetPublishPipelineRunner);
+            Type runnerType = typeof(ControlledBuildProvenance);
             Type catalogType = runnerType.GetNestedType(
                 "VerifiedPackageInputCatalog",
                 BindingFlags.NonPublic)!;

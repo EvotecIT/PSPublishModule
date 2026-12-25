@@ -52,7 +52,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
 
             File.WriteAllText(
                 Path.Combine(root, "Directory.Build.targets"),
@@ -64,7 +64,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
         }
         finally
         {
@@ -84,10 +84,10 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string responsePath = Path.Combine(root, "Directory.Build.rsp");
             File.WriteAllText(responsePath, value);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
 
             File.WriteAllText(responsePath, "-p:Configuration=Release");
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
         }
         finally
         {
@@ -109,7 +109,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string controlledRoot = Directory.CreateDirectory(Path.Combine(root, "controlled")).FullName;
         try
         {
-            Assert.False(DotNetPublishPipelineRunner.TryCreateControlledBuildEnvironment(
+            Assert.False(ControlledBuildProvenance.TryCreateControlledBuildEnvironment(
                 new Dictionary<string, string?>
                 {
                     [variableName] = Path.Combine(root, "tools", "injection.dll")
@@ -130,7 +130,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         var arguments = new List<string>();
 
-        DotNetPublishPipelineRunner.AppendControlledProofSafeguards(
+        ControlledBuildProvenance.AppendControlledProofSafeguards(
             arguments,
             "isolated.config",
             "isolated-source");

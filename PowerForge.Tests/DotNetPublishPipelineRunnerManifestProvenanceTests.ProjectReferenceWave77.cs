@@ -90,7 +90,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         string project = Path.GetFullPath(Path.Combine("src", "Library.csproj"));
 
-        Assert.True(DotNetPublishPipelineRunner.TrySelectSingleResolvedGeneratedProjectReferenceEvaluationKey(
+        Assert.True(ControlledBuildProvenance.TrySelectSingleResolvedGeneratedProjectReferenceEvaluationKey(
             project,
             [
                 new KeyValuePair<string, string>(project, "resolved-key"),
@@ -105,7 +105,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         string project = Path.GetFullPath(Path.Combine("src", "Library.csproj"));
 
-        Assert.False(DotNetPublishPipelineRunner.TrySelectSingleResolvedGeneratedProjectReferenceEvaluationKey(
+        Assert.False(ControlledBuildProvenance.TrySelectSingleResolvedGeneratedProjectReferenceEvaluationKey(
             project,
             [
                 new KeyValuePair<string, string>(project, "first-key"),

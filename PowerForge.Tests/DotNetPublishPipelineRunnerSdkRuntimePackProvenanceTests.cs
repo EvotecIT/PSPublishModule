@@ -137,13 +137,13 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             ["TargetLatestRuntimePatch"] = "false",
             ["RestoreSources"] = "https://untrusted.example.invalid/v3/index.json"
         };
-        MethodInfo append = typeof(DotNetPublishPipelineRunner).GetMethod(
+        MethodInfo append = typeof(ControlledBuildProvenance).GetMethod(
             "AppendSdkEvidenceProperties",
             BindingFlags.Static | BindingFlags.NonPublic)!;
-        MethodInfo appendOwned = typeof(DotNetPublishPipelineRunner).GetMethod(
+        MethodInfo appendOwned = typeof(ControlledBuildProvenance).GetMethod(
             "AppendSdkEvidenceOwnedProperties",
             BindingFlags.Static | BindingFlags.NonPublic)!;
-        MethodInfo appendSyntheticIsolation = typeof(DotNetPublishPipelineRunner).GetMethod(
+        MethodInfo appendSyntheticIsolation = typeof(ControlledBuildProvenance).GetMethod(
             "AppendSyntheticSdkEvidenceProjectIsolationProperties",
             BindingFlags.Static | BindingFlags.NonPublic)!;
 
@@ -176,7 +176,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string packageId,
         bool expected)
     {
-        MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+        MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
             "IsTrustedSdkAutoReferencedPackageId",
             BindingFlags.Static | BindingFlags.NonPublic)!;
 
@@ -195,7 +195,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(
                 Path.Combine(packageRoot, "netstandard.library.ref", "2.1.0", "netstandard.library.ref.2.1.0.nupkg"),
                 "shadow package");
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "TryPrimeSdkEvidencePackages",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
 
@@ -225,7 +225,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Trait("Category", "DotNetPublishPrGate")]
     public void SdkEvidence_RejectsCommittedShadowPackageHash()
     {
-        MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+        MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
             "HaveNoConflictingSdkPackageHashes",
             BindingFlags.Static | BindingFlags.NonPublic)!;
         var committed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -260,7 +260,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             using (var reader = new PackageArchiveReader(stream, leaveStreamOpen: false))
                 contentHash = reader.GetContentHash(CancellationToken.None);
 
-            Type cacheType = typeof(DotNetPublishPipelineRunner).GetNestedType(
+            Type cacheType = typeof(ControlledBuildProvenance).GetNestedType(
                 "VerifiedPackageArchiveCache",
                 BindingFlags.NonPublic)!;
             object cache = Activator.CreateInstance(cacheType, nonPublic: true)!;
@@ -349,7 +349,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             using (var reader = new PackageArchiveReader(stream, leaveStreamOpen: false))
                 contentHash = reader.GetContentHash(CancellationToken.None);
 
-            MethodInfo verify = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo verify = typeof(ControlledBuildProvenance).GetMethod(
                 "TryVerifyCurrentSdkPackageArchives",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

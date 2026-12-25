@@ -11,17 +11,17 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     public void SignedInventory_LabelsPrebuiltOutputWithoutClaimingSourceDerivation()
     {
         var plan = new DotNetPublishPlan { NoBuildInPublish = true };
-        Assert.Equal("working-tree", DotNetPublishPipelineRunner.DescribeBuildInputMode(plan));
+        Assert.Equal("working-tree", ControlledBuildProvenance.DescribeBuildInputMode(plan));
 
         plan.SkipBuildRequested = true;
-        Assert.Equal("prebuilt-unverified", DotNetPublishPipelineRunner.DescribeBuildInputMode(plan));
+        Assert.Equal("prebuilt-unverified", ControlledBuildProvenance.DescribeBuildInputMode(plan));
 
         plan.SkipBuildRequested = false;
         plan.SeparateBuildRequested = true;
-        Assert.Equal("separate-build-unverified", DotNetPublishPipelineRunner.DescribeBuildInputMode(plan));
+        Assert.Equal("separate-build-unverified", ControlledBuildProvenance.DescribeBuildInputMode(plan));
 
         plan.UseControlledSourceProvenance = true;
-        Assert.Equal("controlled-source", DotNetPublishPipelineRunner.DescribeBuildInputMode(plan));
+        Assert.Equal("controlled-source", ControlledBuildProvenance.DescribeBuildInputMode(plan));
 
         var inventory = new PowerForgePortablePayloadInventory { BuildInputMode = "prebuilt-unverified" };
         string explicitMode = Encoding.UTF8.GetString(PowerForgePortablePayloadInventoryCms.Serialize(inventory));
@@ -199,11 +199,11 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             };
 
             PublishSourceProvenance.SourceProvenance clean =
-                DotNetPublishPipelineRunner.ReadPortableInventorySourceProvenance(plan);
+                ControlledBuildProvenance.ReadPortableInventorySourceProvenance(plan);
             Assert.False(clean.Dirty);
 
             File.AppendAllText(sourcePath, "// changed");
-            var dirty = DotNetPublishPipelineRunner.ReadPortableInventorySourceProvenance(plan);
+            var dirty = ControlledBuildProvenance.ReadPortableInventorySourceProvenance(plan);
             Assert.True(dirty.Dirty);
             Assert.Contains("App/Program.cs", dirty.DirtyPaths);
             dirty.ValidateCurrentSource();
@@ -217,7 +217,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string siblingDirectory = Directory.CreateDirectory(Path.Combine(root, "Library")).FullName;
             string siblingPath = Path.Combine(siblingDirectory, "Library.cs");
             File.WriteAllText(siblingPath, "class Library { }");
-            var siblingDirty = DotNetPublishPipelineRunner.ReadPortableInventorySourceProvenance(plan);
+            var siblingDirty = ControlledBuildProvenance.ReadPortableInventorySourceProvenance(plan);
             Assert.True(siblingDirty.Dirty);
             Assert.Contains("Library/Library.cs", siblingDirty.DirtyPaths);
             siblingDirty.ValidateCurrentSource();

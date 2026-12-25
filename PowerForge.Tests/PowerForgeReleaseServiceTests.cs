@@ -4315,7 +4315,7 @@ public sealed partial class PowerForgeReleaseServiceTests : IDisposable
             Assert.Equal(!buildDuringPublish, publishArgs.Contains("--no-build"));
             Assert.Equal(
                 buildDuringPublish ? "working-tree" : "separate-build-unverified",
-                DotNetPublishPipelineRunner.DescribeBuildInputMode(plan));
+                ControlledBuildProvenance.DescribeBuildInputMode(plan));
         }
         finally
         {

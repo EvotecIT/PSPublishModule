@@ -151,7 +151,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 "<Project><Target Name=\"Build\"><Error Text=\"fail\" /><OnError ExecuteTargets=\"Recovery\" /></Target><Target Name=\"Recovery\"><Exec Command=\"reachable\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -170,7 +170,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 projectPath,
                 "<Project><Target Name=\"Build\"><OnError ExecuteTargets=\"$(UnresolvedRecovery)\" /></Target></Project>");
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root, [projectPath]));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root, [projectPath]));
         }
         finally
         {
@@ -188,7 +188,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             byte[] provenBytes = "controlled-library"u8.ToArray();
             File.WriteAllBytes(sourcePath, provenBytes);
             string sha256 = Convert.ToHexString(SHA256.HashData(provenBytes));
-            var input = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var input = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "Library.dll",
@@ -199,8 +199,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 },
                 sha256);
 
-            using DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot snapshot =
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create([input], existingCustomAfterTargets: null);
+            using ControlledBuildProvenance.NoBuildPublishInputSnapshot snapshot =
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create([input], existingCustomAfterTargets: null);
             File.WriteAllText(sourcePath, "replacement-library");
             snapshot.ValidateUnchanged();
             string targets = File.ReadAllText(snapshot.TargetsPath);
@@ -233,7 +233,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string sourcePath = Path.Combine(root, "Library.dll");
             File.WriteAllText(sourcePath, "replacement-library");
             string provenSha256 = Convert.ToHexString(SHA256.HashData("controlled-library"u8.ToArray()));
-            var input = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var input = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "Library.dll",
@@ -241,7 +241,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 provenSha256);
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create(
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create(
                     [input],
                     existingCustomAfterTargets: null));
 

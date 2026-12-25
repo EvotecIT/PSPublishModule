@@ -48,7 +48,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             byte[] bytes = "controlled-library"u8.ToArray();
             File.WriteAllBytes(sourcePath, bytes);
             File.WriteAllText(customTargetsPath, "<Project />");
-            var input = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var input = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "Library.dll",
@@ -56,8 +56,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 Convert.ToHexString(SHA256.HashData(bytes)),
                 customTargetsPath);
 
-            using DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot snapshot =
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create(
+            using ControlledBuildProvenance.NoBuildPublishInputSnapshot snapshot =
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create(
                     [input],
                     input.CustomAfterMicrosoftCommonTargets);
             XDocument targets = XDocument.Load(snapshot.TargetsPath);
@@ -81,17 +81,17 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string sourcePath = Path.Combine(root, "Library.dll");
             byte[] bytes = "controlled-library"u8.ToArray();
             File.WriteAllBytes(sourcePath, bytes);
-            var input = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var input = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "Library.dll",
                 new Dictionary<string, string>(),
                 Convert.ToHexString(SHA256.HashData(bytes)));
 
-            using DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot first =
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create([input], null);
-            using DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot second =
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create([input], null);
+            using ControlledBuildProvenance.NoBuildPublishInputSnapshot first =
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create([input], null);
+            using ControlledBuildProvenance.NoBuildPublishInputSnapshot second =
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create([input], null);
             string firstName = XDocument.Load(first.TargetsPath).Descendants("Target")
                 .Select(target => target.Attribute("Name")!.Value)
                 .Single(name => name.StartsWith(
@@ -123,21 +123,21 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             byte[] bytes = "controlled-library"u8.ToArray();
             File.WriteAllBytes(sourcePath, bytes);
             string sha256 = Convert.ToHexString(SHA256.HashData(bytes));
-            var first = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var first = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "first/Library.dll",
                 new Dictionary<string, string>(),
                 sha256);
-            var second = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var second = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "second/Library.dll",
                 new Dictionary<string, string>(),
                 sha256);
 
-            using DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot snapshot =
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create([first, second], null);
+            using ControlledBuildProvenance.NoBuildPublishInputSnapshot snapshot =
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create([first, second], null);
             string[] snapshotFiles = Directory.GetFiles(
                 Path.Combine(Path.GetDirectoryName(snapshot.TargetsPath)!, "inputs"),
                 "*",

@@ -25,7 +25,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 return;
             }
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
         }
         finally
         {
@@ -49,7 +49,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 Path.Combine(root, fileName),
                 string.Format(content, Path.Combine(externalRoot, "payload.dll")));
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(root));
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(root));
         }
         finally
         {
@@ -67,7 +67,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         Environment.SetEnvironmentVariable(key, Path.Combine(root, "payload.dll"));
         try
         {
-            Assert.True(DotNetPublishPipelineRunner.TryCreateControlledBuildEnvironment(
+            Assert.True(ControlledBuildProvenance.TryCreateControlledBuildEnvironment(
                 new Dictionary<string, string?>(),
                 root,
                 controlledRoot,
@@ -93,7 +93,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string controlledRoot = Directory.CreateDirectory(Path.Combine(root, "controlled")).FullName;
         try
         {
-            Assert.True(DotNetPublishPipelineRunner.TryCreateControlledBuildEnvironment(
+            Assert.True(ControlledBuildProvenance.TryCreateControlledBuildEnvironment(
                 new Dictionary<string, string?>
                 {
                     ["DETERMINISTIC_BUILD_VALUE"] = "2026-08-29T20:00:00Z",

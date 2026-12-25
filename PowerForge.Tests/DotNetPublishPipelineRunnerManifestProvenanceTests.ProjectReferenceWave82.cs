@@ -43,7 +43,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, controlledReference],
                 [projectPath]));
@@ -91,7 +91,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, resourcePath],
                 [projectPath]));
@@ -129,7 +129,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, referencePath, explicitHintPath],
                 [projectPath]));
@@ -160,15 +160,15 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 UnixFileMode.OtherRead |
                 UnixFileMode.OtherExecute;
             File.SetUnixFileMode(sourcePath, expectedMode);
-            var input = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var input = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "apphost",
                 new Dictionary<string, string>(),
                 Convert.ToHexString(SHA256.HashData(bytes)));
 
-            using DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot snapshot =
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create([input], null);
+            using ControlledBuildProvenance.NoBuildPublishInputSnapshot snapshot =
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create([input], null);
             string snapshotPath = Assert.Single(Directory.GetFiles(
                 Path.Combine(Path.GetDirectoryName(snapshot.TargetsPath)!, "inputs"),
                 "*",

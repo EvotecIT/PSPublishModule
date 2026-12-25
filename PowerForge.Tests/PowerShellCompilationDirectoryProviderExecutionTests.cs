@@ -32,7 +32,7 @@ public sealed class PowerShellCompilationDirectoryProviderExecutionTests
                 repoRoot,
                 "PowerForge.PowerShell.Provider.Directory.Runtime",
                 "PowerForge.PowerShell.Provider.Directory.Runtime.csproj");
-            Assert.True(DotNetPublishPipelineRunner.TryResolveTrustedBuildTool("dotnet", out var dotNetPath));
+            Assert.True(ControlledBuildProvenance.TryResolveTrustedBuildTool("dotnet", out var dotNetPath));
             var pack = await new ProcessRunner(ownProcessTree: true).RunAsync(new ProcessRunRequest(
                 dotNetPath,
                 repoRoot,

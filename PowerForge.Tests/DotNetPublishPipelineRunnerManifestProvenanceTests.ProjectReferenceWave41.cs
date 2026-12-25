@@ -59,7 +59,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             Assert.Equal(
                 Path.GetFullPath(customRoot),
-                DotNetPublishPipelineRunner.TryGetDotNetRootFromRuntimeDirectory(runtimeDirectory));
+                ControlledBuildProvenance.TryGetDotNetRootFromRuntimeDirectory(runtimeDirectory));
         }
         finally
         {

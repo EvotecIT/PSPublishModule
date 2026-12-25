@@ -8,11 +8,11 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ControlledBuildInputScanner_RejectsFileSystemPropertyFunctions()
     {
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledFileSystemPropertyFunction(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledFileSystemPropertyFunction(
             "$([System.IO.Path]::GetPathRoot('$(MSBuildProjectDirectory)'))tmp/payload.dll"));
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledFileSystemPropertyFunction(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledFileSystemPropertyFunction(
             "$([MSBuild]::NormalizePath('..', 'payload.dll'))"));
-        Assert.False(DotNetPublishPipelineRunner.ContainsUncontrolledFileSystemPropertyFunction(
+        Assert.False(ControlledBuildProvenance.ContainsUncontrolledFileSystemPropertyFunction(
             "artifacts/payload.dll"));
     }
 

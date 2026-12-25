@@ -10,7 +10,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Trait("Category", "DotNetPublishPrGate")]
     public async Task TrustedGitEnvironment_DisablesAmbientGlobalConfiguration()
     {
-        Assert.True(DotNetPublishPipelineRunner.TryResolveTrustedBuildTool("git", out string gitPath),
+        Assert.True(ControlledBuildProvenance.TryResolveTrustedBuildTool("git", out string gitPath),
             "This integration contract requires the build's trusted Git executable.");
         string root = Directory.CreateTempSubdirectory("powerforge-git-global-").FullName;
         try
@@ -18,7 +18,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string globalConfig = Path.Combine(root, ".gitconfig");
             File.WriteAllText(globalConfig, "[invalid global configuration");
             Dictionary<string, string?> environment =
-                DotNetPublishPipelineRunner.CreateTrustedGitEnvironment(
+                ControlledBuildProvenance.CreateTrustedGitEnvironment(
                     new Dictionary<string, string?>
                     {
                         ["HOME"] = root,

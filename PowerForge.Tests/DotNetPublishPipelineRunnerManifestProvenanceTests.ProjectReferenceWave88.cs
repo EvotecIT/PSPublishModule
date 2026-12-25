@@ -37,7 +37,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 }
             ]
         };
-        MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+        MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
             "BuildProjectEvaluationRequests",
             BindingFlags.Static | BindingFlags.NonPublic)!;
 
@@ -239,11 +239,11 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                     return path;
                 })
                 .ToArray();
-            using DotNetPublishPipelineRunner.PublishProvenanceLease lease =
-                DotNetPublishPipelineRunner.PublishProvenanceLease.Create(guardedPaths);
-            FieldInfo linuxWatcherField = typeof(DotNetPublishPipelineRunner.PublishProvenanceLease)
+            using ControlledBuildProvenance.PublishProvenanceLease lease =
+                ControlledBuildProvenance.PublishProvenanceLease.Create(guardedPaths);
+            FieldInfo linuxWatcherField = typeof(ControlledBuildProvenance.PublishProvenanceLease)
                 .GetField("_linuxWatcher", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            FieldInfo watchersField = typeof(DotNetPublishPipelineRunner.PublishProvenanceLease)
+            FieldInfo watchersField = typeof(ControlledBuildProvenance.PublishProvenanceLease)
                 .GetField("_watchers", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
             Assert.NotNull(linuxWatcherField.GetValue(lease));
@@ -259,7 +259,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Trait("Category", "DotNetPublishPrGate")]
     public void VerifiedPackageCatalog_AcceptsIsolatedSdkArchiveWithCommittedHash()
     {
-        Type catalogType = typeof(DotNetPublishPipelineRunner).GetNestedType(
+        Type catalogType = typeof(ControlledBuildProvenance).GetNestedType(
             "VerifiedPackageInputCatalog",
             BindingFlags.NonPublic)!;
         MethodInfo method = catalogType.GetMethod(
@@ -349,7 +349,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                   }
                 }
                 """);
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetNestedType(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetNestedType(
                     "VerifiedPackageInputCatalog",
                     BindingFlags.NonPublic)!
                 .GetMethod("TryReadLockedPackageHashes", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -398,7 +398,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string sharedArchive = Path.Combine(packageRoot, "shared.nupkg");
             string sharedAliasArchive = Path.Combine(packageRoot, "shared-alias.nupkg");
             string sdkArchive = Path.Combine(packageRoot, "sdk.nupkg");
-            Type runnerType = typeof(DotNetPublishPipelineRunner);
+            Type runnerType = typeof(ControlledBuildProvenance);
             Type catalogType = runnerType.GetNestedType(
                 "VerifiedPackageInputCatalog",
                 BindingFlags.NonPublic)!;
@@ -480,7 +480,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         {
             string appProject = Path.Combine(root, "App", "App.csproj");
             string libraryProject = Path.Combine(root, "Library", "Library.csproj");
-            Type requestType = typeof(DotNetPublishPipelineRunner).GetNestedType(
+            Type requestType = typeof(ControlledBuildProvenance).GetNestedType(
                 "ProjectEvaluationRequest",
                 BindingFlags.NonPublic)!;
             ConstructorInfo constructor = Assert.Single(
@@ -641,8 +641,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(executablePath, "trusted-host");
             File.WriteAllText(Path.Combine(sdkDirectory, "MSBuild.dll"), "trusted-sdk");
 
-            using DotNetPublishPipelineRunner.TrustedDotNetInstallationSnapshot snapshot =
-                DotNetPublishPipelineRunner.TrustedDotNetInstallationSnapshot.Create(executablePath, root);
+            using ControlledBuildProvenance.TrustedDotNetInstallationSnapshot snapshot =
+                ControlledBuildProvenance.TrustedDotNetInstallationSnapshot.Create(executablePath, root);
 
             Assert.True(snapshot.AffectsCapturedClosureForTest(packFile));
             Assert.True(snapshot.AffectsCapturedClosureForTest(manifestFile));
@@ -666,8 +666,8 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string sdkAssembly = Path.Combine(sdkDirectory, "MSBuild.dll");
             File.WriteAllText(executablePath, "trusted-host");
             File.WriteAllText(sdkAssembly, "trusted-sdk");
-            using DotNetPublishPipelineRunner.TrustedDotNetInstallationSnapshot snapshot =
-                DotNetPublishPipelineRunner.TrustedDotNetInstallationSnapshot.Create(executablePath, root);
+            using ControlledBuildProvenance.TrustedDotNetInstallationSnapshot snapshot =
+                ControlledBuildProvenance.TrustedDotNetInstallationSnapshot.Create(executablePath, root);
 
             File.AppendAllText(sdkAssembly, "-replaced");
 
@@ -876,7 +876,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         string root = Path.GetPathRoot(Path.GetFullPath(Path.GetTempPath()))!;
 
-        string normalized = DotNetPublishPipelineRunner.NormalizeBuildInputPathRoot(root);
+        string normalized = ControlledBuildProvenance.NormalizeBuildInputPathRoot(root);
 
         Assert.Equal(root, normalized);
     }
@@ -891,7 +891,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             return;
         }
 
-        string normalized = DotNetPublishPipelineRunner.NormalizeBuildInputPathRoot(
+        string normalized = ControlledBuildProvenance.NormalizeBuildInputPathRoot(
             "/var/folders/powerforge");
 
         Assert.Equal("/private/var/folders/powerforge", normalized);

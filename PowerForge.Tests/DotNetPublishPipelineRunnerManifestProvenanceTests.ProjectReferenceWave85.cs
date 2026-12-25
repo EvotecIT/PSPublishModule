@@ -47,9 +47,9 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(projectDirectory, "App.csproj");
             File.WriteAllText(projectPath, "<Project />");
 
-            using DotNetPublishPipelineRunner.PublishProvenanceLease lease =
-                DotNetPublishPipelineRunner.PublishProvenanceLease.Create([projectPath]);
-            FieldInfo watchersField = typeof(DotNetPublishPipelineRunner.PublishProvenanceLease)
+            using ControlledBuildProvenance.PublishProvenanceLease lease =
+                ControlledBuildProvenance.PublishProvenanceLease.Create([projectPath]);
+            FieldInfo watchersField = typeof(ControlledBuildProvenance.PublishProvenanceLease)
                 .GetField("_watchers", BindingFlags.Instance | BindingFlags.NonPublic)!;
             var watchers = Assert.IsType<List<FileSystemWatcher>>(watchersField.GetValue(lease));
 
@@ -77,14 +77,14 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
             File.WriteAllText(projectPath, "<Project />");
             File.WriteAllText(outputPath, "controlled-library");
-            var output = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var output = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 outputPath,
                 "Library.dll",
                 new Dictionary<string, string>(),
                 Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(outputPath))));
 
-            string[] guardedPaths = DotNetPublishPipelineRunner.PublishProvenanceLease.BuildGuardedPaths(
+            string[] guardedPaths = ControlledBuildProvenance.PublishProvenanceLease.BuildGuardedPaths(
                 [projectPath, outputPath],
                 [output],
                 noBuildInPublish: true);
@@ -95,10 +95,10 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             Assert.Contains(projectPath, guardedPaths, comparer);
             Assert.DoesNotContain(outputPath, guardedPaths, comparer);
 
-            using DotNetPublishPipelineRunner.PublishProvenanceLease lease =
-                DotNetPublishPipelineRunner.PublishProvenanceLease.Create(guardedPaths);
-            using DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot snapshot =
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create([output], null);
+            using ControlledBuildProvenance.PublishProvenanceLease lease =
+                ControlledBuildProvenance.PublishProvenanceLease.Create(guardedPaths);
+            using ControlledBuildProvenance.NoBuildPublishInputSnapshot snapshot =
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create([output], null);
 
             File.WriteAllText(outputPath, "regenerated-by-publish");
 
@@ -117,13 +117,13 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string projectPath = Path.GetFullPath("App.csproj");
         string generatedOutputPath = Path.GetFullPath("generated.dll");
         string packageOutputPath = Path.GetFullPath("package.dll");
-        var generatedOutput = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+        var generatedOutput = new ControlledBuildProvenance.NoBuildPublishInput(
             "evaluation",
             generatedOutputPath,
             "generated.dll",
             new Dictionary<string, string>(),
             "AA");
-        var packageOutput = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+        var packageOutput = new ControlledBuildProvenance.NoBuildPublishInput(
             "evaluation",
             packageOutputPath,
             "package.dll",
@@ -131,7 +131,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             "BB",
             isPackageBacked: true);
 
-        string[] guardedPaths = DotNetPublishPipelineRunner.PublishProvenanceLease.BuildGuardedPaths(
+        string[] guardedPaths = ControlledBuildProvenance.PublishProvenanceLease.BuildGuardedPaths(
             [projectPath],
             [generatedOutput, packageOutput],
             noBuildInPublish: false);
@@ -149,7 +149,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         string projectPath = Path.GetFullPath("App.csproj");
         string packageInputPath = Path.GetFullPath("package.dll");
-        var packageOutput = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+        var packageOutput = new ControlledBuildProvenance.NoBuildPublishInput(
             "evaluation",
             packageInputPath,
             "package.dll",
@@ -157,7 +157,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             "BB",
             isPackageBacked: true);
 
-        string[] guardedPaths = DotNetPublishPipelineRunner.PublishProvenanceLease.BuildGuardedPaths(
+        string[] guardedPaths = ControlledBuildProvenance.PublishProvenanceLease.BuildGuardedPaths(
             [projectPath, packageInputPath],
             [packageOutput],
             noBuildInPublish: false);
@@ -179,15 +179,15 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             byte[] bytes = "controlled-library"u8.ToArray();
             File.WriteAllBytes(sourcePath, bytes);
             string sha256 = Convert.ToHexString(SHA256.HashData(bytes));
-            var input = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var input = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "Library.dll",
                 new Dictionary<string, string>(),
                 sha256);
 
-            using DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot snapshot =
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create([input], null);
+            using ControlledBuildProvenance.NoBuildPublishInputSnapshot snapshot =
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create([input], null);
             string snapshotFile = Assert.Single(Directory.GetFiles(
                 Path.Combine(Path.GetDirectoryName(snapshot.TargetsPath)!, "inputs"),
                 "*",

@@ -19,7 +19,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             }
             """);
 
-        Assert.True(DotNetPublishPipelineRunner.TryReadPowerForgeRestorePackageHashes(
+        Assert.True(ControlledBuildProvenance.TryReadPowerForgeRestorePackageHashes(
             document.RootElement,
             out Dictionary<string, string> hashes));
         Assert.Equal("trusted-content-hash", hashes["System.Runtime|4.3.1"]);
@@ -37,7 +37,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             }
             """);
 
-        Assert.False(DotNetPublishPipelineRunner.TryReadPowerForgeRestorePackageHashes(
+        Assert.False(ControlledBuildProvenance.TryReadPowerForgeRestorePackageHashes(
             document.RootElement,
             out Dictionary<string, string> hashes));
         Assert.Empty(hashes);
@@ -48,7 +48,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         using JsonDocument document = JsonDocument.Parse("{\"version\": 1}");
 
-        Assert.True(DotNetPublishPipelineRunner.TryReadPowerForgeRestorePackageHashes(
+        Assert.True(ControlledBuildProvenance.TryReadPowerForgeRestorePackageHashes(
             document.RootElement,
             out Dictionary<string, string> hashes));
         Assert.Empty(hashes);
@@ -83,23 +83,23 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             Style = DotNetPublishStyle.FrameworkDependent
         };
 
-        Assert.True(DotNetPublishPipelineRunner.IsPublishProvenanceCombinationInScope(
+        Assert.True(ControlledBuildProvenance.IsPublishProvenanceCombinationInScope(
             "App",
             selected,
             step));
-        Assert.False(DotNetPublishPipelineRunner.IsPublishProvenanceCombinationInScope(
+        Assert.False(ControlledBuildProvenance.IsPublishProvenanceCombinationInScope(
             "Other",
             selected,
             step));
-        Assert.False(DotNetPublishPipelineRunner.IsPublishProvenanceCombinationInScope(
+        Assert.False(ControlledBuildProvenance.IsPublishProvenanceCombinationInScope(
             "App",
             otherRuntime,
             step));
-        Assert.False(DotNetPublishPipelineRunner.IsPublishProvenanceCombinationInScope(
+        Assert.False(ControlledBuildProvenance.IsPublishProvenanceCombinationInScope(
             "App",
             otherStyle,
             step));
-        Assert.True(DotNetPublishPipelineRunner.IsPublishProvenanceCombinationInScope(
+        Assert.True(ControlledBuildProvenance.IsPublishProvenanceCombinationInScope(
             "App",
             otherStyle,
             buildStep: null));
@@ -266,7 +266,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         Assert.Equal(
             expected,
-            DotNetPublishPipelineRunner.IsFinalPublishInputRetained(path, keepSymbols, keepDocs));
+            ControlledBuildProvenance.IsFinalPublishInputRetained(path, keepSymbols, keepDocs));
     }
 
     [Fact]
@@ -276,7 +276,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string controlledRoot = Directory.CreateDirectory(Path.Combine(root, "controlled")).FullName;
         try
         {
-            Assert.True(DotNetPublishPipelineRunner.TryCreateControlledBuildEnvironment(
+            Assert.True(ControlledBuildProvenance.TryCreateControlledBuildEnvironment(
                 new Dictionary<string, string?>
                 {
                     ["NuGetPackageSourceCredentials_PrivateFeed"] = "Username=user;Password=secret"
@@ -295,10 +295,10 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void ShouldRefreshLockedRestoreOutputs_HonorsNoRestorePlan()
     {
-        Assert.True(DotNetPublishPipelineRunner.ShouldRefreshLockedRestoreOutputs(null));
-        Assert.True(DotNetPublishPipelineRunner.ShouldRefreshLockedRestoreOutputs(
+        Assert.True(ControlledBuildProvenance.ShouldRefreshLockedRestoreOutputs(null));
+        Assert.True(ControlledBuildProvenance.ShouldRefreshLockedRestoreOutputs(
             new DotNetPublishPlan { NoRestoreInPublish = false }));
-        Assert.False(DotNetPublishPipelineRunner.ShouldRefreshLockedRestoreOutputs(
+        Assert.False(ControlledBuildProvenance.ShouldRefreshLockedRestoreOutputs(
             new DotNetPublishPlan { NoRestoreInPublish = true }));
     }
 
@@ -309,7 +309,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string originalRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "original-source"));
         string value = Path.Combine(controlledRoot, "src", "App") + ";unchanged";
 
-        string mapped = DotNetPublishPipelineRunner.RemapControlledPublishSourceValue(
+        string mapped = ControlledBuildProvenance.RemapControlledPublishSourceValue(
             value,
             controlledRoot,
             originalRoot);
@@ -320,13 +320,13 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [Fact]
     public void SelectPublishInputSnapshotCandidates_IncludesPackageInputForBuildPublish()
     {
-        var generatedInput = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+        var generatedInput = new ControlledBuildProvenance.NoBuildPublishInput(
             "evaluation",
             Path.GetFullPath("generated.dll"),
             "generated.dll",
             new Dictionary<string, string>(),
             "AA");
-        var packageInput = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+        var packageInput = new ControlledBuildProvenance.NoBuildPublishInput(
             "evaluation",
             Path.GetFullPath("package.dll"),
             "package.dll",
@@ -334,15 +334,15 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             "BB",
             isPackageBacked: true);
 
-        DotNetPublishPipelineRunner.NoBuildPublishInput selected = Assert.Single(
-            DotNetPublishPipelineRunner.SelectPublishInputSnapshotCandidates(
+        ControlledBuildProvenance.NoBuildPublishInput selected = Assert.Single(
+            ControlledBuildProvenance.SelectPublishInputSnapshotCandidates(
                 noBuildInPublish: false,
                 [generatedInput, packageInput]));
 
         Assert.Same(packageInput, selected);
         Assert.Equal(
             2,
-            DotNetPublishPipelineRunner.SelectPublishInputSnapshotCandidates(
+            ControlledBuildProvenance.SelectPublishInputSnapshotCandidates(
                 noBuildInPublish: true,
                 [generatedInput, packageInput]).Length);
     }
@@ -362,7 +362,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             UnixFileMode actualMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
             File.SetUnixFileMode(sourcePath, actualMode);
             int provenMode = (int)(actualMode | UnixFileMode.UserExecute);
-            var input = new DotNetPublishPipelineRunner.NoBuildPublishInput(
+            var input = new ControlledBuildProvenance.NoBuildPublishInput(
                 "evaluation",
                 sourcePath,
                 "apphost",
@@ -371,7 +371,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 unixFileMode: provenMode);
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
-                DotNetPublishPipelineRunner.NoBuildPublishInputSnapshot.Create([input], null));
+                ControlledBuildProvenance.NoBuildPublishInputSnapshot.Create([input], null));
 
             Assert.Contains("Unix mode changed", exception.Message, StringComparison.Ordinal);
         }
@@ -400,7 +400,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.SetUnixFileMode(
                 controlledPath,
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "AreControlledGeneratedOutputsEquivalent",
                 BindingFlags.NonPublic | BindingFlags.Static)!;
 

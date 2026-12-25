@@ -84,7 +84,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             };
 
             PublishSourceProvenance.SourceProvenance checkpoint =
-                DotNetPublishPipelineRunner.ReadPortableInventorySourceProvenance(plan);
+                ControlledBuildProvenance.ReadPortableInventorySourceProvenance(plan);
             string output = Path.Combine(root, "Generated", "later.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             File.WriteAllText(output, "generated later");

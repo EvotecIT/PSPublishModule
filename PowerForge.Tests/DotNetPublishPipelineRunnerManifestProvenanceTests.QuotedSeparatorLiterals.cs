@@ -11,15 +11,15 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         const string value = "private-build-credential";
 
-        string first = DotNetPublishPipelineRunner.HashProjectEvaluationIdentityValue(value);
-        string second = DotNetPublishPipelineRunner.HashProjectEvaluationIdentityValue(value);
+        string first = ControlledBuildProvenance.HashProjectEvaluationIdentityValue(value);
+        string second = ControlledBuildProvenance.HashProjectEvaluationIdentityValue(value);
 
         Assert.Equal(first, second);
         Assert.Equal(64, first.Length);
         Assert.DoesNotContain(value, first, StringComparison.Ordinal);
         Assert.NotEqual(
             first,
-            DotNetPublishPipelineRunner.HashProjectEvaluationIdentityValue(value + "-different"));
+            ControlledBuildProvenance.HashProjectEvaluationIdentityValue(value + "-different"));
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 }
                 """);
 
-            Type catalogType = typeof(DotNetPublishPipelineRunner).GetNestedType(
+            Type catalogType = typeof(ControlledBuildProvenance).GetNestedType(
                 "VerifiedPackageInputCatalog",
                 BindingFlags.NonPublic)!;
             MethodInfo read = catalogType.GetMethod(
@@ -90,7 +90,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 }
                 """);
 
-            Type catalogType = typeof(DotNetPublishPipelineRunner).GetNestedType(
+            Type catalogType = typeof(ControlledBuildProvenance).GetNestedType(
                 "VerifiedPackageInputCatalog",
                 BindingFlags.NonPublic)!;
             MethodInfo read = catalogType.GetMethod(
@@ -111,7 +111,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     [InlineData("$([System.String]::Copy('$(MSBuildProjectDirectory)').Replace('/','\\'))")]
     public void ControlledBuildInputScanner_AllowsQuotedDirectorySeparatorLiterals(string value)
     {
-        Assert.False(DotNetPublishPipelineRunner.ContainsRootedBuildValue(value, gitRoot: null));
+        Assert.False(ControlledBuildProvenance.ContainsRootedBuildValue(value, gitRoot: null));
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string value =
             "$([System.String]::Copy('$(MSBuildProjectDirectory)').Replace('\\','" + rooted + "'))";
 
-        Assert.True(DotNetPublishPipelineRunner.ContainsRootedBuildValue(value, gitRoot: null));
+        Assert.True(ControlledBuildProvenance.ContainsRootedBuildValue(value, gitRoot: null));
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             .Select(index => "ConditionProperty" + index.ToString("D3") + new string('X', 12))
             .ToArray();
 
-        string[][] batches = DotNetPublishPipelineRunner.BuildEvaluatedPropertyQueryBatches(
+        string[][] batches = ControlledBuildProvenance.BuildEvaluatedPropertyQueryBatches(
             commonArguments,
             propertyNames,
             maximumCommandLength: 180);
@@ -170,7 +170,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath]));
@@ -208,12 +208,12 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                     ]
                 };
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
                 evaluatedProjectContexts: contexts));
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -252,7 +252,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -293,7 +293,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                             new System.Xml.Linq.XAttribute("DestinationFolder", "output")))));
             project.Save(projectPath);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -354,7 +354,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -387,7 +387,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -416,7 +416,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -448,7 +448,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -483,7 +483,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -530,7 +530,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                     ["EnableNativeCopy"] = enabled
                 };
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -571,7 +571,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                     ["UseLocalDependency"] = "false"
                 };
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [propsPath, projectPath],
                 [propsPath, projectPath],
@@ -592,7 +592,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                     }
                 ]
             };
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [propsPath, projectPath],
                 [propsPath, projectPath],
@@ -623,7 +623,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                     ["UseLocalDependency"] = useLocalDependency
                 };
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],

@@ -14,16 +14,16 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             ? "%43%3A%5Coutside%5Cpayload.dll"
             : "%2Foutside%2Fpayload.dll";
 
-        Assert.True(DotNetPublishPipelineRunner.ContainsRootedBuildValue(rooted, gitRoot: null));
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledEnvironmentReference(
+        Assert.True(ControlledBuildProvenance.ContainsRootedBuildValue(rooted, gitRoot: null));
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledEnvironmentReference(
             "$(WINDIR)\\Temp\\payload.dll"));
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledEnvironmentReference(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledEnvironmentReference(
             "$(ProgramFiles)\\tool\\payload.dll"));
-        Assert.True(DotNetPublishPipelineRunner.ContainsEscapingRelativeBuildValue(
+        Assert.True(ControlledBuildProvenance.ContainsEscapingRelativeBuildValue(
             "../../../../outside/payload.dll",
             Path.Combine(Path.GetTempPath(), "controlled", "src", "App"),
             Path.Combine(Path.GetTempPath(), "controlled")));
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledEnvironmentReference(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledEnvironmentReference(
             "$([System.Environment]::GetEnvironmentVariable('WINDIR'))\\Temp\\payload.dll"));
     }
 
@@ -36,7 +36,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             "-p:RestoreSources=https://example.invalid/feed"
         };
 
-        DotNetPublishPipelineRunner.AppendControlledProofSafeguards(
+        ControlledBuildProvenance.AppendControlledProofSafeguards(
             arguments,
             "isolated.config",
             "isolated-source");
@@ -62,11 +62,11 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             "-p:RestoreRecursive=false"
         };
 
-        DotNetPublishPipelineRunner.AppendControlledProofSafeguards(
+        ControlledBuildProvenance.AppendControlledProofSafeguards(
             arguments,
             "isolated.config",
             "isolated-source");
-        DotNetPublishPipelineRunner.AppendControlledRootGraphRestoreOverrides(
+        ControlledBuildProvenance.AppendControlledRootGraphRestoreOverrides(
             arguments,
             "unused-packages.lock.json");
 
@@ -92,7 +92,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string root = Directory.CreateTempSubdirectory().FullName;
         try
         {
-            Assert.True(DotNetPublishPipelineRunner.TrySeedControlledProjectMetadataPackages(
+            Assert.True(ControlledBuildProvenance.TrySeedControlledProjectMetadataPackages(
                 new[]
                 {
                     new KeyValuePair<string?, string?>("Example.Core", "3.3.0"),
@@ -130,7 +130,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string root = Directory.CreateTempSubdirectory().FullName;
         try
         {
-            Assert.False(DotNetPublishPipelineRunner.TrySeedControlledProjectMetadataPackages(
+            Assert.False(ControlledBuildProvenance.TrySeedControlledProjectMetadataPackages(
                 new[] { new KeyValuePair<string?, string?>(packageId, packageVersion) },
                 root,
                 out string failureReason));
@@ -148,15 +148,15 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         Assert.Equal(
             new[] { "win-x64" },
-            DotNetPublishPipelineRunner.SelectControlledRuntimeIdentifiers(
+            ControlledBuildProvenance.SelectControlledRuntimeIdentifiers(
                 "linux-x64;win-x64;osx-arm64",
                 "win-x64"));
-        Assert.Empty(DotNetPublishPipelineRunner.SelectControlledRuntimeIdentifiers(
+        Assert.Empty(ControlledBuildProvenance.SelectControlledRuntimeIdentifiers(
             "linux-x64;win-x64;osx-arm64",
             selectedRuntimeIdentifier: null));
         Assert.Equal(
             new[] { "win-arm64" },
-            DotNetPublishPipelineRunner.SelectControlledRuntimeIdentifiers(
+            ControlledBuildProvenance.SelectControlledRuntimeIdentifiers(
                 "linux-x64;win-x64",
                 "win-arm64"));
     }
@@ -186,15 +186,15 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ]
             };
 
-            Assert.False(DotNetPublishPipelineRunner.ShouldRetainConfiguredPublishInput(
+            Assert.False(ControlledBuildProvenance.ShouldRetainConfiguredPublishInput(
                 plan,
                 projectPath,
                 "Studio.pdb"));
-            Assert.False(DotNetPublishPipelineRunner.ShouldRetainConfiguredPublishInput(
+            Assert.False(ControlledBuildProvenance.ShouldRetainConfiguredPublishInput(
                 plan,
                 projectPath,
                 "Studio.xml"));
-            Assert.True(DotNetPublishPipelineRunner.ShouldRetainConfiguredPublishInput(
+            Assert.True(ControlledBuildProvenance.ShouldRetainConfiguredPublishInput(
                 plan,
                 projectPath,
                 "Studio.dll"));
@@ -207,7 +207,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                     Publish = new DotNetPublishPublishOptions { KeepSymbols = true }
                 }
             ]).ToArray();
-            Assert.True(DotNetPublishPipelineRunner.ShouldRetainConfiguredPublishInput(
+            Assert.True(ControlledBuildProvenance.ShouldRetainConfiguredPublishInput(
                 plan,
                 projectPath,
                 "Studio.pdb"));
@@ -232,7 +232,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             Directory.CreateDirectory(Path.Combine(root, "sdk"));
             Environment.SetEnvironmentVariable("DOTNET_ROOT", root);
 
-            Assert.True(DotNetPublishPipelineRunner.TryResolveTrustedBuildTool("dotnet", out string resolved));
+            Assert.True(ControlledBuildProvenance.TryResolveTrustedBuildTool("dotnet", out string resolved));
             Assert.NotEqual(Path.GetFullPath(executable), Path.GetFullPath(resolved));
         }
         finally

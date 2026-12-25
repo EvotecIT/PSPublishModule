@@ -54,7 +54,7 @@ public sealed class DotNetPublishPackageCacheAliasTests
                 nestedLink = package;
             }
 
-            Type runner = typeof(DotNetPublishPipelineRunner);
+            Type runner = typeof(ControlledBuildProvenance);
             Type catalogType = runner.GetNestedType("VerifiedPackageInputCatalog", BindingFlags.NonPublic)!;
             Type cacheType = runner.GetNestedType("VerifiedPackageArchiveCache", BindingFlags.NonPublic)!;
             using var archives = (IDisposable)Activator.CreateInstance(cacheType, nonPublic: true)!;

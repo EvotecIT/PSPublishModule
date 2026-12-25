@@ -219,7 +219,7 @@ public sealed partial class DotNetPublishPipelineRunner
         return true;
     }
 
-    private static bool IsPortableStyle(DotNetPublishStyle style)
+    internal static bool IsPortableStyle(DotNetPublishStyle style)
     {
         return style == DotNetPublishStyle.Portable
             || style == DotNetPublishStyle.PortableCompat

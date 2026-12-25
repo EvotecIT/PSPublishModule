@@ -12,7 +12,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         string? previous = Environment.GetEnvironmentVariable("POWERFORGE_DOTNET_PATH");
         try
         {
-            Assert.True(DotNetPublishPipelineRunner.TryResolveTrustedBuildTool(
+            Assert.True(ControlledBuildProvenance.TryResolveTrustedBuildTool(
                 "dotnet",
                 out string installedDotNet));
             string configuredPath = Path.Combine(
@@ -46,7 +46,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
             if (OperatingSystem.IsWindows())
             {
-                Assert.True(DotNetPublishPipelineRunner.TryResolveTrustedBuildTool(
+                Assert.True(ControlledBuildProvenance.TryResolveTrustedBuildTool(
                     "dotnet",
                     out string resolvedPath));
                 Assert.Equal(
@@ -175,7 +175,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, Path.Combine(root, "safe.txt")],
                 [projectPath]));
@@ -223,7 +223,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, safePath],
                 [projectPath]));
@@ -256,7 +256,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, safePath],
                 [projectPath]));
@@ -309,7 +309,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath, safePath],
                 [projectPath]));

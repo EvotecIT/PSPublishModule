@@ -17,9 +17,9 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             ["Flavor"] = "Plain"
         };
 
-        Assert.False(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.False(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document, [document], inactive, inactive));
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document, [document], new Dictionary<string, string> { ["Flavor"] = "Signed" },
             new Dictionary<string, string> { ["Flavor"] = "Signed" }));
     }
@@ -34,9 +34,9 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             ["Flavor"] = "Plain"
         };
 
-        Assert.False(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.False(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document, [document], inactive, inactive));
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document, [document], new Dictionary<string, string> { ["Flavor"] = "Signed" },
             new Dictionary<string, string> { ["Flavor"] = "Signed" }));
     }
@@ -51,11 +51,11 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             ["Flavor"] = "Plain"
         };
 
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document,
             [document],
             properties));
-        Assert.False(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.False(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document,
             [document],
             properties,
@@ -64,7 +64,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         {
             ["Flavor"] = "Signed"
         };
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document,
             [document],
             activeProperties,
@@ -90,7 +90,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             $"<Project><Target Name='Danger' BeforeTargets='Build' Condition=\"{condition}\"><Exec Command='unsafe' /></Target></Project>");
         var properties = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document, [document], properties, properties));
     }
 
@@ -104,7 +104,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             ["TargetFrameworkVersion"] = "8.0"
         };
 
-        Assert.False(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.False(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document, [document], immutable, immutable));
     }
 
@@ -132,7 +132,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             ["Flavor"] = "Plain"
         };
 
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             activeDefinition,
             inactiveLast
                 ? [activeDefinition, inactiveDefinition]
@@ -159,7 +159,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             ["Flavor"] = "Plain"
         };
 
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             activeDefinition,
             [activeDefinition, inactiveDefinition],
             immutable,
@@ -185,9 +185,9 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             ["Flavor"] = "Signed"
         };
 
-        Assert.False(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.False(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document, [document], inactive, inactive));
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document, [document], active, active));
     }
 
@@ -201,7 +201,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             ["Flavor"] = "Plain"
         };
 
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document, [document], inactive, inactive));
     }
 
@@ -213,7 +213,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
     {
         XDocument document = XDocument.Parse(
             $"<Project><Target Name='Inject' BeforeTargets='{destination}'><Exec Command='unsafe' /></Target></Project>");
-        Assert.True(DotNetPublishPipelineRunner.ContainsUncontrolledControlledBuildTask(
+        Assert.True(ControlledBuildProvenance.ContainsUncontrolledControlledBuildTask(
             document,
             [document],
             conservativeSdkHooks: true));
@@ -229,7 +229,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(projectPath,
                 "<Project><Target Name='Build' Condition=\"'$(Flavor)' == 'Signed'\"><PropertyGroup><ApplicationIcon>../outside.ico</ApplicationIcon></PropertyGroup></Target></Project>");
 
-            bool IsControlled(string flavor) => DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            bool IsControlled(string flavor) => ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -257,7 +257,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(projectPath,
                 "<Project><Target Name='Build' Condition=\"'$(Flavor)' == 'Signed'\"><CallTarget Targets='Missing$(Unknown)' /></Target></Project>");
 
-            bool IsControlled(string flavor) => DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            bool IsControlled(string flavor) => ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -332,7 +332,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         try
         {
             File.WriteAllText(path, xml);
-            Assert.Equal(expected, DotNetPublishPipelineRunner.IsGuardInertGeneratedImportWrapper(path));
+            Assert.Equal(expected, ControlledBuildProvenance.IsGuardInertGeneratedImportWrapper(path));
         }
         finally
         {
@@ -775,7 +775,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -814,7 +814,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string controlledPath = Path.Combine(sourceRoot, "App.proj");
             File.WriteAllText(originalPath, project);
             File.WriteAllText(controlledPath, project);
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "TryCreateControlledPublishInputPlaceholders",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             bool Evaluate(string flavor) => (bool)method.Invoke(
@@ -847,7 +847,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string controlledPath = Path.Combine(sourceRoot, "App.proj");
             File.WriteAllText(originalPath, project);
             File.WriteAllText(controlledPath, project);
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "TryCreateControlledPublishInputPlaceholders",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             bool Evaluate(string flavor) => (bool)method.Invoke(
@@ -898,13 +898,13 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             {
                 ["Flavor"] = "Signed"
             };
-            var contexts = new DotNetPublishPipelineRunner.TargetGuardEvaluationContext[]
+            var contexts = new ControlledBuildProvenance.TargetGuardEvaluationContext[]
             {
                 new(appPath, appGlobals, appGlobals, [appPath]),
                 new(childPath, childGlobals, childGlobals, [childPath])
             };
 
-            Assert.True(DotNetPublishPipelineRunner.TryCreateControlledPublishInputPlaceholdersForContexts(
+            Assert.True(ControlledBuildProvenance.TryCreateControlledPublishInputPlaceholdersForContexts(
                 root, sourceRoot, controlledAppPath, [appPath, childPath], appGlobals,
                 hasControlledFrameworkMatrix: false, targetGuardContexts: contexts));
             Assert.True(File.Exists(Path.Combine(sourceRoot, "App", "root.txt")));
@@ -947,7 +947,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string controlledPath = Path.Combine(sourceRoot, "App.proj");
             File.WriteAllText(originalPath, project);
             File.WriteAllText(controlledPath, project);
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "TryCreateControlledPublishInputPlaceholders",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             bool Evaluate(string selected, bool hasMatrix) => (bool)method.Invoke(
@@ -991,7 +991,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string controlledPath = Path.Combine(sourceRoot, "App.proj");
             File.WriteAllText(originalPath, project);
             File.WriteAllText(controlledPath, project);
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "TryCreateControlledPublishInputPlaceholders",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             bool Evaluate(bool hasMatrix) => (bool)method.Invoke(
@@ -1035,7 +1035,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.True(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.True(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -1088,7 +1088,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 </Project>
                 """);
 
-            Assert.False(DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            Assert.False(ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -1115,7 +1115,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         {
             string importPath = Path.Combine(root, "Imported.targets");
             File.WriteAllText(importPath, importedProject);
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "ReadImmutableTargetGuardProperties",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             var globals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -1146,7 +1146,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(
                 importPath,
                 "<Project><Target Name='Change'><Message Text='done'><Output TaskParameter='Text' PropertyName='$(AssignedProperty)' /></Message></Target></Project>");
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "ReadImmutableTargetGuardProperties",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             var globals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -1176,7 +1176,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         {
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath, "<Project><Target Name='Nested'>" + task + "</Target></Project>");
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "ReadImmutableTargetGuardProperties",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             var globals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -1210,7 +1210,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 mutation +
                 "</Target><Target Name='Danger' BeforeTargets='Build' Condition=\"'$(Flavor)' == 'Signed'\"><Exec Command='unsafe' /></Target></Project>");
 
-            bool IsControlled(string enableMutator) => DotNetPublishPipelineRunner.HasOnlyControlledBuildFileInputs(
+            bool IsControlled(string enableMutator) => ControlledBuildProvenance.HasOnlyControlledBuildFileInputs(
                 root,
                 [projectPath],
                 [projectPath],
@@ -1244,7 +1244,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             File.WriteAllText(projectPath,
                 "<Project>" + activator +
                 "<Target Name='Mutate' Condition=\"'$(EnableMutator)' == 'true'\"><PropertyGroup><Flavor>Signed</Flavor></PropertyGroup></Target></Project>");
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "ReadImmutableTargetGuardProperties",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             var globals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -1275,7 +1275,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath,
                 "<Project><Target Name='Output' Condition=\"'$(EnableMutator)' == 'true'\"><Message Text='x'><Output TaskParameter='Text' PropertyName='$(UnknownName)' /></Message></Target></Project>");
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "ReadImmutableTargetGuardProperties",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             var globals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -1314,7 +1314,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string projectPath = Path.Combine(root, "App.proj");
             File.WriteAllText(projectPath,
                 projectStart + "<Target Name='Mutate' Condition=\"'$(" + guardName + ")' == 'true'\"><PropertyGroup><Flavor>Signed</Flavor></PropertyGroup></Target></Project>");
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "ReadImmutableTargetGuardProperties",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             var globals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -1352,7 +1352,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 "<Project>" + activator +
                 "<Target Name='ChangeLeft' Condition=\"'$(Right)' == 'true'\"><PropertyGroup><Left>true</Left></PropertyGroup></Target>" +
                 "<Target Name='ChangeRight' Condition=\"'$(Left)' == 'true'\"><PropertyGroup><Right>true</Right></PropertyGroup></Target></Project>");
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "ReadImmutableTargetGuardProperties",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             var globals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -1387,7 +1387,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             string controlledPath = Path.Combine(sourceRoot, "App.proj");
             File.WriteAllText(originalPath, project);
             File.WriteAllText(controlledPath, project);
-            MethodInfo method = typeof(DotNetPublishPipelineRunner).GetMethod(
+            MethodInfo method = typeof(ControlledBuildProvenance).GetMethod(
                 "TryCreateControlledPublishInputPlaceholders",
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             var globals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

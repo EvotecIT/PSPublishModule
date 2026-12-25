@@ -57,7 +57,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ]
             };
 
-            string[] inputs = DotNetPublishPipelineRunner.EnumerateBundleSourceInputs(plan);
+            string[] inputs = ControlledBuildProvenance.EnumerateBundleSourceInputs(plan);
 
             Assert.Contains(inputPath, inputs, StringComparer.OrdinalIgnoreCase);
         }
@@ -98,7 +98,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
                 ]
             };
 
-            string[] inputs = DotNetPublishPipelineRunner.EnumerateCommandHookSourceInputs(plan);
+            string[] inputs = ControlledBuildProvenance.EnumerateCommandHookSourceInputs(plan);
 
             Assert.Contains(inputPath, inputs, StringComparer.OrdinalIgnoreCase);
         }
@@ -1163,7 +1163,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             };
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
-                DotNetPublishPipelineRunner.ReadPortableInventorySourceProvenance(plan, outputDirectory));
+                ControlledBuildProvenance.ReadPortableInventorySourceProvenance(plan, outputDirectory));
 
             Assert.Contains("changed after planning", exception.Message, StringComparison.OrdinalIgnoreCase);
         }
@@ -1874,7 +1874,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             };
 
             InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
-                DotNetPublishPipelineRunner.ReadPortableInventorySourceProvenance(plan, outputDirectory));
+                ControlledBuildProvenance.ReadPortableInventorySourceProvenance(plan, outputDirectory));
 
             Assert.Contains("portable signing is blocked", exception.Message, StringComparison.OrdinalIgnoreCase);
         }
@@ -2204,7 +2204,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             timeoutArguments = new[] { "-c", "sleep 5" };
         }
 
-        var flood = DotNetPublishPipelineRunner.RunBuildInputEvaluationProcess(
+        var flood = ControlledBuildProvenance.RunBuildInputEvaluationProcess(
             fileName,
             Path.GetTempPath(),
             floodArguments,
@@ -2215,7 +2215,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
         Assert.Contains("complete", flood.StdOut, StringComparison.Ordinal);
         Assert.True(flood.StdErr.Length > 65_536);
 
-        var timeout = DotNetPublishPipelineRunner.RunBuildInputEvaluationProcess(
+        var timeout = ControlledBuildProvenance.RunBuildInputEvaluationProcess(
             fileName,
             Path.GetTempPath(),
             timeoutArguments,

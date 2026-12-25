@@ -139,19 +139,19 @@ public sealed class PathComparisonTests
         var caseSensitiveComparer = new FileSystemAwarePathComparer(
             _ => StringComparison.Ordinal);
 
-        Assert.True(DotNetPublishPipelineRunner.IsSameOrBelowBuildInputPath(
+        Assert.True(ControlledBuildProvenance.IsSameOrBelowBuildInputPath(
             Path.Combine(aliasRoot, "input.dll"),
             root,
             comparer));
-        Assert.True(DotNetPublishPipelineRunner.ContainsPathWithFileSystemSemantics(
+        Assert.True(ControlledBuildProvenance.ContainsPathWithFileSystemSemantics(
             "reference:" + Path.Combine(aliasRoot, "input.dll"),
             root,
             comparer));
-        Assert.False(DotNetPublishPipelineRunner.IsSameOrBelowBuildInputPath(
+        Assert.False(ControlledBuildProvenance.IsSameOrBelowBuildInputPath(
             Path.Combine(aliasRoot, "input.dll"),
             root,
             caseSensitiveComparer));
-        Assert.False(DotNetPublishPipelineRunner.ContainsPathWithFileSystemSemantics(
+        Assert.False(ControlledBuildProvenance.ContainsPathWithFileSystemSemantics(
             "reference:" + Path.Combine(aliasRoot, "input.dll"),
             root,
             caseSensitiveComparer));
@@ -176,13 +176,13 @@ public sealed class PathComparisonTests
                 referencedPath,
                 aliasPath);
 
-            Assert.True(DotNetPublishPipelineRunner.TryMatchProjectReferenceGlob(
+            Assert.True(ControlledBuildProvenance.TryMatchProjectReferenceGlob(
                 root,
                 "Projects/*.csproj",
                 referencedPath));
             Assert.Equal(
                 expectedAliasMatch,
-                DotNetPublishPipelineRunner.TryMatchProjectReferenceGlob(
+                ControlledBuildProvenance.TryMatchProjectReferenceGlob(
                     root,
                     "Projects/referenced.*",
                     referencedPath));

@@ -131,18 +131,18 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             NoBuildInPublish = false
         };
 
-        Assert.False(DotNetPublishPipelineRunner.PublishConsumesPrebuiltProjectReferenceOutputs(
+        Assert.False(ControlledBuildProvenance.PublishConsumesPrebuiltProjectReferenceOutputs(
             plan,
             target,
             combination));
-        Assert.False(DotNetPublishPipelineRunner.RequiresPrebuiltProjectReferenceOutputProof(
+        Assert.False(ControlledBuildProvenance.RequiresPrebuiltProjectReferenceOutputProof(
             plan,
             target,
             combination));
 
         plan.MsBuildProperties["BuildProjectReferences"] = "false";
 
-        Assert.True(DotNetPublishPipelineRunner.PublishConsumesPrebuiltProjectReferenceOutputs(
+        Assert.True(ControlledBuildProvenance.PublishConsumesPrebuiltProjectReferenceOutputs(
             plan,
             target,
             combination));
@@ -153,7 +153,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             ["BuildProjectReferences"] = "false"
         };
 
-        Assert.True(DotNetPublishPipelineRunner.PublishConsumesPrebuiltProjectReferenceOutputs(
+        Assert.True(ControlledBuildProvenance.PublishConsumesPrebuiltProjectReferenceOutputs(
             plan,
             target,
             combination));
@@ -171,7 +171,7 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
             }
         };
 
-        Assert.True(DotNetPublishPipelineRunner.PublishConsumesPrebuiltProjectReferenceOutputs(
+        Assert.True(ControlledBuildProvenance.PublishConsumesPrebuiltProjectReferenceOutputs(
             plan,
             target,
             combination));
@@ -181,11 +181,11 @@ public sealed partial class DotNetPublishPipelineRunnerManifestProvenanceTests
 
         plan.NoBuildInPublish = true;
 
-        Assert.True(DotNetPublishPipelineRunner.PublishConsumesPrebuiltProjectReferenceOutputs(
+        Assert.True(ControlledBuildProvenance.PublishConsumesPrebuiltProjectReferenceOutputs(
             plan,
             target,
             combination));
-        Assert.True(DotNetPublishPipelineRunner.RequiresPrebuiltProjectReferenceOutputProof(
+        Assert.True(ControlledBuildProvenance.RequiresPrebuiltProjectReferenceOutputProof(
             plan,
             target,
             combination));

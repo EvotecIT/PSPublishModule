@@ -47,7 +47,7 @@ internal sealed partial class PowerForgeReleaseService
 
     internal static void ValidatePostBuildSourceState(PowerForgeReleaseRequest request)
     {
-        DotNetPublishPipelineRunner.ValidateGeneratedConfigurationInputs(request.DotNetPublishPlan);
+        ControlledBuildProvenance.ValidateGeneratedConfigurationInputs(request.DotNetPublishPlan);
         if (!HasPostBuildSourceStateGuard(request))
             return;
         if (string.IsNullOrWhiteSpace(request.SourceRepositoryRoot))

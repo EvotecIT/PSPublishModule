@@ -141,7 +141,7 @@ public sealed class DotNetPublishPipelineRunnerEnvironmentTests
     public void ControlledEvaluationProperties_OmitEnvironmentValuesNotAdmittedToControlledBuild()
     {
         IReadOnlyDictionary<string, string> properties =
-            DotNetPublishPipelineRunner.CreateControlledEvaluationProperties(
+            ControlledBuildProvenance.CreateControlledEvaluationProperties(
                 new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["Configuration"] = "Release",
