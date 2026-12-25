@@ -26,9 +26,7 @@ internal sealed partial class PowerShellTypedLowerer
         // records to the next stage and omit both collector setup and finalization.
         var collectorStatements = lifecycle.Collector is null ? 0 : 1;
         var end = clauses.Skip(processIndex + 1).Take(clauses.Length - processIndex - 1 - collectorStatements)
-            .Select(static statement => statement is PowerShellLoweredReturnStatement { EmitsValue: true, Expression: { } record }
-                ? new PowerShellLoweredExpressionStatement(statement.Span, record, discardValue: false, attachedLifecycleRecord: record)
-                : statement)
+            .Select(AttachRecord)
             .ToArray();
         return new PowerShellLoweredStrictLifecycle(lifecycle.Attachment, lifecycle.Limit,
             statements.Take(sharedLocalCount).ToArray(), direct,
@@ -37,4 +35,15 @@ internal sealed partial class PowerShellTypedLowerer
             end,
             cleanup);
     }
+
+    private static PowerShellLoweredStatement AttachRecord(PowerShellLoweredStatement statement)
+        => statement switch
+        {
+            PowerShellLoweredReturnStatement { EmitsValue: true, Expression: { } record } =>
+                new PowerShellLoweredExpressionStatement(statement.Span, record, discardValue: false, attachedLifecycleRecord: record),
+            PowerShellLoweredStatementErrorBoundary { RuntimeFree: true } boundary => new PowerShellLoweredStatementErrorBoundary(
+                boundary.Span, boundary.Statements.Select(AttachRecord).ToArray(), boundary.SourcePath, boundary.SourceText,
+                boundary.ExceptionTemporary, boundary.NativeSuccessStatus, boundary.NativeSequencePoint, runtimeFree: true, boundary.Resumption),
+            _ => statement
+        };
 }

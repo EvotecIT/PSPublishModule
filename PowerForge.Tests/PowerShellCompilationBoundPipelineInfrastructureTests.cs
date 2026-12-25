@@ -113,11 +113,11 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
 
         Assert.Empty(result.Emitted.Diagnostics.Select(static diagnostic => diagnostic.Code + ": " + diagnostic.Message));
         var synopsis = Assert.Single(result.Analyzed.Functions, static function => function.Symbol.Name == "Get-Synopsis");
-        Assert.Equal(PowerShellDictionaryValueKind.HelpMetadata, Assert.Single(synopsis.Locals).Type.DictionaryValueKind);
-        var assignment = Assert.IsType<PowerShellBoundAssignmentStatement>(synopsis.Body.Statements[0]);
+        Assert.Equal(PowerShellDictionaryValueKind.HelpMetadata, Assert.Single(StrictStatementBoundary.AuthoredLocals(synopsis)).Type.DictionaryValueKind);
+        var assignment = Assert.IsType<PowerShellBoundAssignmentStatement>(StrictStatementBoundary.Authored(synopsis.Body.Statements[0]));
         Assert.Equal(PowerShellDictionaryValueKind.HelpMetadata, assignment.Value.Type.DictionaryValueKind);
         var member = Assert.IsType<PowerShellBoundClrMemberExpression>(
-            Assert.IsType<PowerShellBoundReturnStatement>(synopsis.Body.Statements[1]).Expression);
+            Assert.IsType<PowerShellBoundReturnStatement>(StrictStatementBoundary.Authored(synopsis.Body.Statements[1])).Expression);
         Assert.Equal(typeof(string), member.Type.ClrType);
         Assert.Equal(PowerShellClrReceiverBehavior.DictionaryKeyLookup, member.ReceiverBehavior);
         var generated = Assert.Single(result.Emitted.Methods, static method => method.GeneratedName == "Get_Synopsis").Source;

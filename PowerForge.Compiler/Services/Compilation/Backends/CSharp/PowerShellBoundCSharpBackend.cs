@@ -214,6 +214,9 @@ internal sealed partial class PowerShellBoundCSharpBackend
                     .Append(", ").Append(thrown.Span.EndLine).Append(", ").Append(thrown.Span.EndColumn)
                     .Append(", ").Append(PowerShellCSharpLiteral.QuoteString(thrown.SourceText)).AppendLine(");");
                 return;
+            case PowerShellLoweredThrowStatement thrown when _targetCapabilities == PowerShellCompilationCapabilities.TypedExecutable:
+                EmitRuntimeFreeThrow(builder, thrown, prefix);
+                return;
             case PowerShellLoweredThrowStatement { Expression: null }:
                 builder.Append(prefix).AppendLine("throw;");
                 return;
@@ -235,9 +238,12 @@ internal sealed partial class PowerShellBoundCSharpBackend
                 return;
             case PowerShellLoweredTryStatement tryStatement:
                 var runtimeFreeExecutable = _targetCapabilities == PowerShellCompilationCapabilities.TypedExecutable;
+                var tracksHandler = runtimeFreeExecutable && !IsLifecycleCleanup(tryStatement);
                 builder.Append(prefix).AppendLine("try");
+                if (tracksHandler) EnterHandler(builder, prefix);
                 EmitBlock(builder, tryStatement.Statements, indent, getTemporaryIdentifier, discardHelper, sourceMap,
                     successOutputSink: successOutputSink);
+                if (tracksHandler) LeaveHandler(builder, prefix);
                 foreach (var clause in tryStatement.Catches)
                 {
                     if (clause.ExceptionTypes.Length == 0 && !clause.ExcludePowerShellControlFlow && !runtimeFreeExecutable)
@@ -271,15 +277,19 @@ internal sealed partial class PowerShellBoundCSharpBackend
                         .Append(clause.ExceptionTemporary).Append(") when (").Append(filter).AppendLine(")");
                     var enclosingCatch = _strictCaughtException;
                     if (runtimeFreeExecutable) _strictCaughtException = clause.ExceptionTemporary;
+                    if (tracksHandler) EnterHandler(builder, prefix);
                     EmitBlock(builder, clause.Statements, indent, getTemporaryIdentifier, discardHelper, sourceMap,
                         successOutputSink: successOutputSink);
+                    if (tracksHandler) LeaveHandler(builder, prefix);
                     _strictCaughtException = enclosingCatch;
                 }
-                if (tryStatement.FinallyStatements is not null)
+                if (tryStatement.FinallyStatements is not null || tracksHandler)
                 {
                     builder.Append(prefix).AppendLine("finally");
-                    EmitBlock(builder, tryStatement.FinallyStatements, indent, getTemporaryIdentifier, discardHelper, sourceMap,
+                    if (tracksHandler) builder.Append(prefix).Append("{ ").Append(HandlerDepth(_handlerDepth)).AppendLine(";");
+                    EmitBlock(builder, tryStatement.FinallyStatements ?? Enumerable.Empty<PowerShellLoweredStatement>(), indent, getTemporaryIdentifier, discardHelper, sourceMap,
                         successOutputSink: successOutputSink);
+                    if (tracksHandler) builder.Append(prefix).AppendLine("}");
                 }
                 return;
             case PowerShellLoweredExitStatement strictExit when _targetCapabilities == PowerShellCompilationCapabilities.TypedExecutable:

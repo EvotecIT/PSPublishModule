@@ -101,6 +101,7 @@ internal sealed partial class PowerShellBoundCSharpBackend
 
         if (function.NativeFunctionBinding is not null && function.RequiresPowerShellStatementErrors)
             EmitNativeEntrySequencePoint(builder, function);
+        BeginRuntimeFreeStatementErrors(builder, function, new string(' ', bodyIndent * 4), GetTemporaryIdentifier);
         if (transfersCapturedReturn)
             builder.Append(new string(' ', bodyIndent * 4)).AppendLine("try")
                 .Append(new string(' ', bodyIndent * 4)).AppendLine("{");
@@ -114,6 +115,7 @@ internal sealed partial class PowerShellBoundCSharpBackend
         {
             _strictPipelineParameterBinding = null;
         }
+        EndRuntimeFreeStatementErrors(builder, function, new string(' ', bodyIndent * 4));
         if (transfersCapturedReturn)
             builder.Append(new string(' ', bodyIndent * 4)).AppendLine("}")
                 .Append(new string(' ', bodyIndent * 4)).AppendLine("catch (global::PowerForge.Generated.Runtime.PowerShellCapturedReturnSignal) { return; }");
@@ -195,7 +197,8 @@ internal sealed partial class PowerShellBoundCSharpBackend
                 .Any(static expression => expression is PowerShellLoweredClrInvocationExpression call &&
                     call.DeclaringType == typeof(Generated.Runtime.PowerShellStrictTruth)),
             NativeSourceDocuments = _nativeSourceDocuments.Documents,
-            UsesMessageWriters = _usesMessageWriters
+            UsesMessageWriters = _usesMessageWriters,
+            UsesRuntimeFreeStatementErrors = _usesRuntimeFreeStatementErrors
         };
     }
 

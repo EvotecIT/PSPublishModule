@@ -218,6 +218,8 @@ internal static class PowerShellTypedExecutableCompiler
             expressions.OfType<PowerShellLoweredRuntimeStateExpression>().Any(static expression =>
                 expression.Kind == PowerShellRuntimeStateIntrinsicKind.CaughtCommandErrorLine))
             runtimeSources = runtimeSources.Append(nameof(Generated.Runtime.PowerShellScriptCommandError)).ToArray();
+        if (semantic.Emitted.Methods.Any(static method => method.UsesRuntimeFreeStatementErrors))
+            runtimeSources = runtimeSources.Append(nameof(Generated.Runtime.PowerShellStrictStatementErrors)).ToArray();
         return new PowerShellTypedExecutableCompilation(
             new PowerShellTypedExecutableContract(entryDescription, entry.Function.Parameters
                 .Select(static parameter => new PowerShellTypedExecutableParameter(parameter.ClrType, parameter.Contract))

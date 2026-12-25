@@ -34,7 +34,7 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
         Assert.Contains("int Total = 0;", lifecycleSource, StringComparison.Ordinal);
         Assert.Contains("int Value = __foreachItem_", lifecycleSource, StringComparison.Ordinal);
         Assert.Equal(PowerShellIntegralMutationSemantics.CheckedConversion,
-            Assert.IsType<PowerShellBoundAssignmentStatement>(Assert.Single(loop.Body.Statements)).IntegralSemantics);
+            Assert.IsType<PowerShellBoundAssignmentStatement>(StrictStatementBoundary.Authored(Assert.Single(loop.Body.Statements))).IntegralSemantics);
         Assert.Contains("return Total;", lifecycleSource, StringComparison.Ordinal);
         var callerSource = Assert.Single(result.Emitted.Methods, static method => method.GeneratedName == "Invoke_Measure").Source;
         Assert.Contains("return Measure_Total(new int[] { 40, 2 });", callerSource, StringComparison.Ordinal);
@@ -56,7 +56,7 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
         Assert.Empty(result.Emitted.Diagnostics.Select(static diagnostic => diagnostic.Code + ": " + diagnostic.Message));
         var caller = Assert.Single(result.Analyzed.Functions, static function => function.Symbol.Name == "Invoke-Measure");
         var invocation = Assert.IsType<PowerShellBoundInvocationExpression>(
-            Assert.IsType<PowerShellBoundReturnStatement>(Assert.Single(caller.Body.Statements)).Expression);
+            Assert.IsType<PowerShellBoundReturnStatement>(StrictStatementBoundary.Authored(Assert.Single(caller.Body.Statements))).Expression);
         var input = Assert.IsType<PowerShellBoundVariableExpression>(Assert.Single(invocation.Arguments));
         Assert.Equal(typeof(int[]), input.Type.ClrType);
         var callerSource = Assert.Single(result.Emitted.Methods, static method => method.GeneratedName == "Invoke_Measure").Source;
@@ -152,7 +152,7 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
         Assert.Equal(typeof(int), lifecycle.DeclaredOutputType);
         var caller = Assert.Single(result.Analyzed.Functions, static function => function.Symbol.Name == "Invoke-Select");
         var invocation = Assert.IsType<PowerShellBoundInvocationExpression>(
-            Assert.IsType<PowerShellBoundReturnStatement>(Assert.Single(caller.Body.Statements)).Expression);
+            Assert.IsType<PowerShellBoundReturnStatement>(StrictStatementBoundary.Authored(Assert.Single(caller.Body.Statements))).Expression);
         Assert.Equal(typeof(int[]), invocation.Type.ClrType);
 
         var lifecycleSource = Assert.Single(result.Emitted.Methods, static method => method.GeneratedName == "Select_Value").Source;
@@ -184,7 +184,7 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
         Assert.Equal(typeof(int[]), lifecycle.ReturnType.ClrType);
         var caller = Assert.Single(result.Analyzed.Functions, static function => function.Symbol.Name == "Invoke-Select");
         var invocation = Assert.IsType<PowerShellBoundInvocationExpression>(
-            Assert.IsType<PowerShellBoundReturnStatement>(Assert.Single(caller.Body.Statements)).Expression);
+            Assert.IsType<PowerShellBoundReturnStatement>(StrictStatementBoundary.Authored(Assert.Single(caller.Body.Statements))).Expression);
         Assert.Equal(typeof(int[]), invocation.Type.ClrType);
     }
 

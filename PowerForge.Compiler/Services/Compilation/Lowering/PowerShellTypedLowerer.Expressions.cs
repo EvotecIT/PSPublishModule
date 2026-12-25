@@ -132,7 +132,9 @@ internal sealed partial class PowerShellTypedLowerer
                 interpolated.Parts.Select(part => new PowerShellLoweredInterpolatedStringPart(
                     part.Text,
                     part.Expression is null ? null : LowerExpression(part.Expression, functions, names, targetCapabilities),
-                    part.IsInt32OrDouble ? names.Allocate("pf_interpolation_number") : string.Empty)).ToArray(), interpolated.UsesNativeInvocation),
+                    part.IsInt32OrDouble ? names.Allocate("pf_interpolation_number") : string.Empty,
+                    targetCapabilities == PowerShellCompilationCapabilities.TypedExecutable && part.Expression is not null &&
+                        PowerShellRuntimeFreeStatementErrorPass.CanFail(part.Expression))).ToArray(), interpolated.UsesNativeInvocation),
             PowerShellBoundMutationExpression mutation => new PowerShellLoweredMutationExpression(
                 mutation.Span,
                 mutation.Type.ClrType,

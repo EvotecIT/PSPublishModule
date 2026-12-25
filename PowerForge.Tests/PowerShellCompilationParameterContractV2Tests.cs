@@ -407,7 +407,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Empty(result.Emitted.Diagnostics.Select(static diagnostic => diagnostic.Code + ": " + diagnostic.Message));
         var caller = Assert.Single(result.Analyzed.Functions, static function => function.Symbol.Name == "Get-Position");
         var invocation = Assert.IsType<PowerShellBoundInvocationExpression>(
-            Assert.IsType<PowerShellBoundReturnStatement>(Assert.Single(caller.Body.Statements)).Expression);
+            Assert.IsType<PowerShellBoundReturnStatement>(StrictStatementBoundary.Authored(Assert.Single(caller.Body.Statements))).Expression);
         Assert.Equal(new[] { 1, 2, 0 }, invocation.AuthoredEvaluationOrder);
         Assert.Equal(new[] { "Five", "NamedOnly", "Two" }, invocation.BoundParameterNames);
     }

@@ -27,7 +27,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         var process = RunProcess(result.ArtifactPath!, "--Message=boom");
         Assert.Equal((0, "42", string.Empty), (process.ExitCode, process.StandardOutput.Trim(), process.StandardError.Trim()));
         var generated = File.ReadAllText(Path.Combine(result.GeneratedSourcePath!, "CompiledPowerShellScript.cs"));
-        Assert.Contains("throw new global::System.InvalidOperationException", generated, StringComparison.Ordinal);
+        Assert.Contains("new global::System.InvalidOperationException", generated, StringComparison.Ordinal);
         Assert.Contains("throw;", generated, StringComparison.Ordinal);
     }
 

@@ -661,6 +661,10 @@ internal sealed class PowerShellBoundFunction
         PowerShellExecutionDisposition? disposition = null)
         => new(Symbol, Parameters.ToArray(), Locals.ToArray(), Scope, Help, Aliases.ToArray(), CommandBinding, DeclaredOutputType, DeclaredOutputTypeName, Body, returnType ?? ReturnType, outputCardinality ?? OutputCardinality, effects ?? Effects, capabilities ?? Capabilities, disposition ?? Disposition, NativeFunctionBinding, OutputTypeDeclarations, StrictLifecycle);
 
+    /// <summary>Replaces the body after analysis, keeping the propagated effects and capabilities.</summary>
+    internal PowerShellBoundFunction WithAnalyzedBody(PowerShellBoundBlock body, PowerShellBoundLocal[] locals)
+        => new(Symbol, Parameters.ToArray(), locals, Scope, Help, Aliases.ToArray(), CommandBinding, DeclaredOutputType, DeclaredOutputTypeName, body, ReturnType, OutputCardinality, Effects, Capabilities, Disposition, NativeFunctionBinding, OutputTypeDeclarations, StrictLifecycle);
+
     internal PowerShellBoundFunction WithBody(PowerShellBoundBlock body)
         => new(Symbol, Parameters.ToArray(), Locals.ToArray(), Scope, Help, Aliases.ToArray(), CommandBinding, DeclaredOutputType, DeclaredOutputTypeName, body, ReturnType, OutputCardinality, body.Effects, body.Capabilities, Disposition, NativeFunctionBinding, OutputTypeDeclarations, StrictLifecycle);
 }

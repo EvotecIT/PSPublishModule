@@ -11,7 +11,7 @@ internal static class PowerShellBoundStatementRewriter
                 capture.Kind, capture.CapturedElementType, capture.ShareEmptyArray, capture.TransfersEnclosingLoop),
             PowerShellBoundStatementErrorBoundary boundary => new PowerShellBoundStatementErrorBoundary(
                 rewriteBlock(boundary.Body), boundary.SourcePath, boundary.SourceText, boundary.NativeSuccessStatus,
-                boundary.NativeSequencePoint, boundary.RuntimeFree),
+                boundary.NativeSequencePoint, boundary.RuntimeFree, boundary.Resumption),
             PowerShellBoundIfStatement conditional => new PowerShellBoundIfStatement(
                 conditional.Span,
                 conditional.Clauses.Select(clause => new PowerShellBoundConditionalClause(clause.Condition, rewriteBlock(clause.Body))).ToArray(),
