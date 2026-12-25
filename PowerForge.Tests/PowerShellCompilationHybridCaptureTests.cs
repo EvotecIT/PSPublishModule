@@ -19,7 +19,8 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             "function Get-CapturedArrayLength { [CmdletBinding()] param([string[]] $Values) [string[]] $captured = Write-Output $Values; return $captured.Length }; " +
             "function Get-CapturedNullLength { [CmdletBinding()] param(); [string] $captured = Write-Output -InputObject $null; return $captured.Length }; " +
             "function Get-CapturedHelper { [CmdletBinding()] param([string] $InputText) [string] $captured = Write-Output $InputText; return $captured }; " +
-            "function Get-CapturedOuter { [CmdletBinding()] param([string] $InputText) return Get-CapturedHelper -InputText $InputText }",
+            "function Get-CapturedOuter { [CmdletBinding()] param([string] $InputText) return Get-CapturedHelper -InputText $InputText }; " +
+            "function Get-CapturedTwice { [CmdletBinding()] param([string] $InputText) Get-CapturedHelper -InputText $InputText; Get-CapturedHelper -InputText 'last' }",
             ".psm1");
         var typed = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(
             new[] { fixture.ScriptPath },
@@ -27,7 +28,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             "CompiledPowerShell",
             targetFramework);
         Assert.True(typed.Diagnostics.Length == 0, string.Join(Environment.NewLine, typed.Diagnostics.Select(static diagnostic => diagnostic.Message)));
-        Assert.Equal(5, typed.Methods.Length);
+        Assert.Equal(6, typed.Methods.Length);
         var prepared = PowerShellBinaryCmdletSourceGenerator.PrepareForBinaryModule(typed, exportedFunctions: null, targetFramework);
         Assert.True(prepared.Diagnostics.Length == 0, string.Join(Environment.NewLine, prepared.Diagnostics.Select(static diagnostic => diagnostic.Message)));
         var plan = new PowerShellCompilationAnalyzer().Analyze(new PowerShellCompilationSpec(
@@ -52,8 +53,8 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             result.Succeeded,
             result.Error + Environment.NewLine + result.BuildOutput + Environment.NewLine +
             string.Join(Environment.NewLine, result.Manifest?.Diagnostics.Select(static diagnostic => diagnostic.Message) ?? Array.Empty<string>()));
-        Assert.Equal(5, result.Manifest!.CompiledMethods);
-        const string calls = "Get-CapturedScalar -Value 'Ada'; Get-CapturedArrayLength -Values @('a','b','c'); Get-CapturedNullLength; Get-CapturedOuter -InputText 'Grace'";
+        Assert.Equal(6, result.Manifest!.CompiledMethods);
+        const string calls = "Get-CapturedScalar -Value 'Ada'; Get-CapturedArrayLength -Values @('a','b','c'); Get-CapturedNullLength; Get-CapturedOuter -InputText 'Grace'; Get-CapturedTwice -InputText 'first'";
         var original = Run(host, "-NoProfile", "-NonInteractive", "-Command",
             $"Import-Module -Name '{fixture.ScriptPath.Replace("'", "''", StringComparison.Ordinal)}' -Force; {calls}");
         var compiled = Run(host, "-NoProfile", "-NonInteractive", "-Command",

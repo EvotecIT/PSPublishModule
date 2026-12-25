@@ -518,8 +518,9 @@ internal static class PowerShellLocalCallSemanticBinder
             command.Parent is PipelineAst { PipelineElements.Count: 1 } pipeline &&
             pipeline.Parent is not (StatementBlockAst or NamedBlockAst or ReturnStatementAst);
         if (returnType.Provenance == PowerShellTypeFactProvenance.CapturedCommandOutput && !capturesSuccessOutput)
-            returnType = new PowerShellTypeFact(typeof(void), PowerShellTypeFactProvenance.CommandContract,
-                "An unconsumed local command writes directly to its caller's success stream.");
+            returnType = new PowerShellTypeFact(returnType.UncapturedReturnType ?? typeof(void),
+                PowerShellTypeFactProvenance.CommandContract,
+                "An unconsumed local command writes to its caller's success stream and passes on its CLR return value.");
         return new PowerShellBoundInvocationExpression(
             span,
             signature.Symbol,
