@@ -41,7 +41,7 @@ internal sealed partial class PowerShellDynamicCompiler
         }
         var stages = elements.Skip(start).Select(element =>
         {
-            var stage = element is CommandAst command ? Command(command, frame) : element == elements[0] ? $"new SourceStage(p => p.WriteAll({Expression(((CommandExpressionAst)element).Expression, frame, raw: true)}))" : Block(element, PowerShellDynamicBlockerKind.Syntax, "expression inside a pipeline");
+            var stage = element is CommandAst command ? Command(command, frame, piped: element != elements[0]) : element == elements[0] ? $"new SourceStage(p => p.WriteAll({Expression(((CommandExpressionAst)element).Expression, frame, raw: true)}))" : Block(element, PowerShellDynamicBlockerKind.Syntax, "expression inside a pipeline");
             var redirections = Redirects(element, last: element == elements[elements.Count - 1]);
             return redirections.Length == 0 ? stage : $"new RedirectStage(s, {stage}, {string.Join(", ", redirections.Select(item => Redirect(item, frame)))})";
         });
@@ -71,7 +71,7 @@ internal sealed partial class PowerShellDynamicCompiler
         return $"{output}.WriteAll({Expression(expression, frame, raw: true)});";
     }
 
-    private string Command(CommandAst command, Frame frame)
+    private string Command(CommandAst command, Frame frame, bool piped)
     {
         var elements = command.CommandElements;
         if (_unit == _script && _runs.TryGetValue(command, out var file)) return RunFile(command, file, frame);
@@ -112,7 +112,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (resolved == "ForEach-Object" && Each(command, frame) is { } each) return each;
         if (resolved == "New-Object" && Create(command, frame) is { } create) return create;
         CheckParameters(command, resolved, declared);
-        if (resolved == "Get-Variable" && elements.Count == 1) return Block(command, PowerShellDynamicBlockerKind.Command, "Get-Variable without a name");
+        if (resolved == "Get-Variable" && elements.Count == 1 && !piped) return Block(command, PowerShellDynamicBlockerKind.Command, "Get-Variable without a name");
         if (resolved == "Get-Command")
         {
             if (elements.Count == 1) return Block(command, PowerShellDynamicBlockerKind.Command, "Get-Command without a name");
@@ -153,11 +153,12 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private void CheckParameters(CommandAst command, string name, string declared)
     {
-        var known = declared.Split(' ').SelectMany(static part => part.TrimEnd('!', '|', '+', '*').Split('@')[0].Split('/')).Append("ErrorAction").Append("WarningAction").Distinct().ToArray();
+        // Each parameter with its aliases, so that a beginning that fits several names of one parameter is not ambiguous.
+        var known = declared.Split(' ').Select(static part => part.TrimEnd('!', '|', '+', '*').Split('@')[0].Split('/')).Append(new[] { "ErrorAction", "ea" }).Append(new[] { "WarningAction", "wa" }).ToArray();
         foreach (var parameter in command.CommandElements.OfType<CommandParameterAst>())
         {
-            if (known.Contains(parameter.ParameterName, StringComparer.OrdinalIgnoreCase) || parameter.ParameterName.ToLowerInvariant() is "ea" or "wa") continue;
-            var matches = known.Count(item => item.StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase));
+            if (known.Any(names => names.Contains(parameter.ParameterName, StringComparer.OrdinalIgnoreCase))) continue;
+            var matches = known.Where(names => names.Any(item => item.StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase))).Select(static names => names[0]).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             if (matches != 1) Block(parameter, PowerShellDynamicBlockerKind.Command, name + " -" + parameter.ParameterName);
         }
     }

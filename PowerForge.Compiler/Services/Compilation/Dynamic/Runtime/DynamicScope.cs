@@ -22,7 +22,9 @@ internal sealed class Cell(Scope owner, string name)
     internal object? Peek() => Ps.N(Assigned ? _value : owner.Inherited(name, out _));
 
     /// <summary>What $local: and $script: read: this scope's own variable, never one of a caller.</summary>
-    internal object? Own() => Assigned ? Ps.N(_value) : owner.Strict >= 1 ? throw new RuntimeException($"The variable '${name}' cannot be retrieved because it has not been set.") : null;
+    internal object? Own() => Ps.N(OwnRaw());
+
+    internal object? OwnRaw() => Assigned ? _value : owner.Strict >= 1 ? throw new RuntimeException($"The variable '${name}' cannot be retrieved because it has not been set.") : null;
 
     internal object? Set(object? value)
     {
@@ -152,9 +154,11 @@ internal sealed class Scope(Scope? parent, Script script, string? module = null,
     /// <summary>The scope that a -Scope parameter names: global, script, local, or how many scopes further out.</summary>
     internal Scope At(string scope)
     {
-        var into = scope.ToLowerInvariant() switch { "global" => Script.Root, "script" => Top, _ => this };
-        if (int.TryParse(scope, out var levels)) while (levels-- > 0) into = into.Parent ?? throw new RuntimeException($"The scope number '{scope}' exceeds the number of active scopes.");
-        else if (into == this && !scope.Equals("local", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"The scope '{scope}' is not valid. Use Global, Script, Local or a number.");
+        var into = scope.ToLowerInvariant() switch { "global" => Script.Root, "script" => Top, "local" => this, _ => null };
+        if (into is not null) return into;
+        if (!int.TryParse(scope, out var levels) || levels < 0) throw new RuntimeException($"The scope '{scope}' is not valid. Use Global, Script, Local or a number.");
+        into = this;
+        while (levels-- > 0) into = into.Parent ?? throw new RuntimeException($"The scope number '{scope}' exceeds the number of active scopes.");
         return into;
     }
 

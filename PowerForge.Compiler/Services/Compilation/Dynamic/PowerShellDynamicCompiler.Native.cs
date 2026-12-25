@@ -10,13 +10,16 @@ internal sealed partial class PowerShellDynamicCompiler
         "cmd pwsh powershell wsl bash winget choco scoop robocopy xcopy icacls takeown attrib reg regsvr32 schtasks sc net netsh nltest netdom dcdiag repadmin gpupdate gpresult ipconfig ping nslookup tracert whoami hostname systeminfo tasklist taskkill shutdown wevtutil certutil certreq dism sfc bcdedit diskpart msiexec " +
         "signtool makeappx makecert openssl ssh scp sftp ssh-keygen curl tar zip unzip 7z ffmpeg magick code explorer notepad rundll32 cscript wscript findstr").Split(' '), StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Names that are aliases in PowerShell on Windows, and programs everywhere else.</summary>
+    private static readonly HashSet<string> UnixPrograms = new("cat clear cp diff kill ls mv ps rm rmdir sleep sort tee write".Split(' '), StringComparer.Ordinal);
+
     private static readonly HashSet<string> SilentModules = new(StringComparer.OrdinalIgnoreCase)
         { "PSWriteColor", "Microsoft.PowerShell.Management", "Microsoft.PowerShell.Utility", "Microsoft.PowerShell.Core" };
 
     private static bool IsProgram(string name)
     {
         if (name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase)) return false;
-        return Programs.Contains(name) || name.IndexOf('/') >= 0 || name.StartsWith(".\\", StringComparison.Ordinal) || name.StartsWith("..\\", StringComparison.Ordinal) || Path.IsPathRooted(name) ||
+        return Programs.Contains(name) || Path.DirectorySeparatorChar != '\\' && UnixPrograms.Contains(name) || name.IndexOf('/') >= 0 || name.StartsWith(".\\", StringComparison.Ordinal) || name.StartsWith("..\\", StringComparison.Ordinal) || Path.IsPathRooted(name) ||
             new[] { ".exe", ".cmd", ".bat", ".com" }.Any(ending => name.EndsWith(ending, StringComparison.OrdinalIgnoreCase));
     }
 

@@ -144,10 +144,12 @@ internal sealed partial class CommandStage
 
     private void Chance()
     {
-        if (HasInput || Has("InputObject"))
+        // A list in the first position is what to choose from. Anything else there is the upper limit.
+        var list = Has("InputObject") ? this["InputObject"] : this["Maximum"] is System.Collections.IList several ? several : null;
+        if (HasInput || list is not null || Has("InputObject"))
         {
-            var items = Has("InputObject") ? Ps.Array(this["InputObject"]) : _items.ToArray();
-            if (Has("Minimum") || Has("Maximum")) throw new RuntimeException("Get-Random takes either a list or limits, not both.");
+            var items = list is not null || Has("InputObject") ? (object?[])Ps.Array(list).Clone() : _items.ToArray();
+            if (Has("Minimum") || Has("Maximum") && list != this["Maximum"]) throw new RuntimeException("Get-Random takes either a list or limits, not both.");
             Random.Shared.Shuffle(items);
             foreach (var item in items.Take(On("Shuffle") ? items.Length : Has("Count") ? Number("Count") : 1)) Next.Write(item);
             return;

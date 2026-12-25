@@ -47,5 +47,6 @@ $place = Join-Path ([IO.Path]::GetTempPath()) "which-$PID"; $null = New-Item $pl
 "a`r`nb" | Out-File $place/a.txt -NoNewline; (Get-Content $place/a.txt -Raw).Length
 'a', 'b' | Out-File $place/b.txt -NoNewline; Get-Content $place/b.txt -Raw
 [pscustomobject]@{ Path = "$place/a.txt"; LiteralPath = "$place/b.txt" } | Remove-Item; (Get-ChildItem $place).Name
+Push-Location $place; (Get-ChildItem).Name; (gci -Recurse).Name; Pop-Location
 "$PWD" -eq $PWD.Path
 Remove-Item $place -Recurse

@@ -524,6 +524,11 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     // This one looks at the version before it chooses a command.
     [InlineData("Get-Either", false)]
     [InlineData("Get-Early", false)]
+    // A later change, a value made from itself, the case of the text and the smaller version numbers all matter.
+    [InlineData("Get-Late", true)]
+    [InlineData("Get-Cycle", true)]
+    [InlineData("Get-Case", true)]
+    [InlineData("Get-Patch", true)]
     // Knowing the version alone does not help.
     [InlineData("Get-Version", true)]
     [InlineData("Tools\\Get-Old", true)]
@@ -533,12 +538,23 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         File.WriteAllText(Path.Combine(folder, "Tools.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Tools.psm1' }");
         File.WriteAllText(Path.Combine(folder, "Tools.psm1"), "function Get-Old { Get-WmiObject Win32_Bios }\nfunction Get-Indirect { Get-Old }\nfunction Get-New { Get-CimInstance Win32_Bios }\n" +
             "function Get-Either { if ($PSVersionTable.PSVersion.Major -gt 5) { Get-CimInstance Win32_Bios } else { Get-WmiObject Win32_Bios } }\n" +
-            "function Get-Early { $core = $PSEdition -eq 'Core'; if ($core) { return }; Get-WmiObject Win32_Bios }\nfunction Get-Version { $version = $PSVersionTable.PSVersion; Get-WmiObject Win32_Bios }");
+            "function Get-Early { $core = $PSEdition -eq 'Core'; if ($core) { return }; Get-WmiObject Win32_Bios }\nfunction Get-Version { $version = $PSVersionTable.PSVersion; Get-WmiObject Win32_Bios }\n" +
+            "function Get-Late { if ($global:old) { Get-WmiObject Win32_Bios }; $global:old = $PSEdition -eq 'Desktop' }\nfunction Get-Cycle { $old = $old -or ($PSEdition -eq 'Desktop'); if ($old) { Get-WmiObject Win32_Bios } }\n" +
+            "function Get-Case { if ($PSEdition -ceq 'core') { return }; Get-WmiObject Win32_Bios }\nfunction Get-Patch { if ($PSVersionTable.PSVersion -ge [version]'7.6.1') { Get-WmiObject Win32_Bios } }");
 
         var hosted = PowerShellDynamicCompiler.Host("Import-Module $PSScriptRoot/Tools/Tools.psd1\n" + call, Path.Combine(_root, "script.ps1"));
 
         Assert.Empty(hosted.Blockers);
         Assert.Equal(expected ? new[] { "Get-WmiObject" } : Array.Empty<string>(), hosted.Legacy);
+    }
+
+    [Fact]
+    public void NamesOfSystemProgramsAreAliasesOnlyOnWindows()
+    {
+        // Get-ChildItem has no parameter -la, but the program of other systems does.
+        var compiled = PowerShellDynamicCompiler.Compile("ls -la", Path.Combine(_root, "script.ps1"));
+
+        Assert.Equal(!OperatingSystem.IsWindows(), compiled.Succeeded);
     }
 
     [Fact]

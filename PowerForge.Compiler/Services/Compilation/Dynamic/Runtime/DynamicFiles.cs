@@ -197,7 +197,7 @@ internal sealed partial class CommandStage
 
     private void GetChildren(object? value)
     {
-        if (!_fromPipeline && !Has("LiteralPath") && (value is null || value is "")) value = ".";
+        if (!(HasInput && _fromPipeline) && !Has("LiteralPath") && (value is null || value is "")) value = ".";
         Func<string, bool>? Patterns(string name) => Has(name) ? Ps.Items(this[name]).Select(static text => Ps.Wildcard(Ps.Str(text))).ToArray() is var all ? text => all.Any(pattern => pattern.IsMatch(text)) : null : null;
         var (include, exclude) = (Patterns("Include"), Patterns("Exclude"));
         var depth = Has("Depth") ? Number("Depth") : On("Recurse") ? int.MaxValue : 0;

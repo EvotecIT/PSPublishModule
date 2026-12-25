@@ -132,10 +132,26 @@ internal sealed partial class PowerShellDynamicCompiler
             case VariableExpressionAst variable:
                 var name = variable.VariablePath.UserPath;
                 if (name.Equals("IsCoreCLR", StringComparison.OrdinalIgnoreCase)) return true;
-                var values = body.FindAll(item => item is AssignmentStatementAst { Left: VariableExpressionAst known } && known.VariablePath.UserPath.Equals(name, StringComparison.OrdinalIgnoreCase), true).ToArray();
-                return values.Length == 1 && values[0] is AssignmentStatementAst { Operator: TokenKind.Equals } value ? InPowerShell7(value.Right, body) : null;
+                bool Same(Ast? item) => item is VariableExpressionAst other && other.VariablePath.UserPath.Equals(name, StringComparison.OrdinalIgnoreCase);
+                var values = body.FindAll(item => item switch
+                {
+                    AssignmentStatementAst change => change.Left.Find(Same, true) is not null,
+                    UnaryExpressionAst { TokenKind: TokenKind.PlusPlus or TokenKind.MinusMinus or TokenKind.PostfixPlusPlus or TokenKind.PostfixMinusMinus } step => Same(step.Child),
+                    ForEachStatementAst loop => Same(loop.Variable),
+                    _ => false
+                }, true).ToArray();
+                return values.Length == 1 && values[0] is AssignmentStatementAst { Operator: TokenKind.Equals, Left: VariableExpressionAst } value && RunsBefore(value, variable) ? InPowerShell7(value.Right, body) : null;
             default: return null;
         }
+    }
+
+    /// <summary>Whether a statement always runs before a later place: it is in a block around that place, or in the begin block.</summary>
+    private static bool RunsBefore(StatementAst statement, Ast place)
+    {
+        if (statement.Extent.EndOffset > place.Extent.StartOffset) return false;
+        for (var around = place.Parent; around is not null; around = around.Parent)
+            if (around == statement.Parent || around is ScriptBlockAst { BeginBlock: { } begin } && begin == statement.Parent) return true;
+        return false;
     }
 
     private static bool? Compares(BinaryExpressionAst comparison)
@@ -145,8 +161,8 @@ internal sealed partial class PowerShellDynamicCompiler
         switch (comparison.Left.Extent.Text.Replace("global:", "").ToLowerInvariant())
         {
             case "$psversiontable.psversion.major" when int.TryParse(text, out var major): order = 7.CompareTo(major); break;
-            case "$psversiontable.psversion" when Version.TryParse(text.IndexOf('.') < 0 ? text + ".0" : text, out var version): order = new Version(7, 6).CompareTo(version); break;
-            case "$psversiontable.psedition" or "$psedition": order = text.Equals("Core", StringComparison.OrdinalIgnoreCase) ? 0 : 1; break;
+            case "$psversiontable.psversion" when Version.TryParse(text.IndexOf('.') < 0 ? text + ".0" : text, out var version): order = Version.Parse(PowerShellCompilationGeneratedPackageCatalog.GetVersion("Microsoft.PowerShell.SDK")).CompareTo(version); break;
+            case "$psversiontable.psedition" or "$psedition": order = text.Equals("Core", comparison.Operator is TokenKind.Ceq or TokenKind.Cne ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase) ? 0 : 1; break;
             default: return null;
         }
         return comparison.Operator switch

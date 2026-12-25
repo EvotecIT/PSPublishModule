@@ -46,7 +46,7 @@ internal sealed class Parameter(string name)
 
     /// <summary>The parameters a name can mean: itself, or the beginning of longer ones.</summary>
     internal static Parameter[] Find(IEnumerable<Parameter> parameters, string text)
-        => parameters.Where(item => item.Matches(text)).ToArray() is { Length: > 0 } exact ? exact : parameters.Where(item => item.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase)).ToArray();
+        => parameters.Where(item => item.Matches(text)).ToArray() is { Length: > 0 } exact ? exact : parameters.Where(item => item.Aliases.Prepend(item.Name).Any(name => name.StartsWith(text, StringComparison.OrdinalIgnoreCase))).ToArray();
 
     internal ParameterSet? Of(string set) => Sets?.FirstOrDefault(item => item.Name.Equals(set, StringComparison.OrdinalIgnoreCase)) ?? Sets?.FirstOrDefault(static item => item.Name == ParameterSet.All);
 

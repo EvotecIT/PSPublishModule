@@ -73,7 +73,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (name.Equals("PSVersionTable", StringComparison.OrdinalIgnoreCase)) return $"PsHost.Versions({Quote(PowerShellVersion)})";
         if (Automatic.Contains(name)) return $"Script.Variable({Quote(name)})";
         if (Unsupported.Contains(name)) return Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + name);
-        if (IsOwn(path)) return Cell(variable, frame) + ".Own()";
+        if (IsOwn(path)) return Cell(variable, frame) + (raw ? ".OwnRaw()" : ".Own()");
         return Cell(variable, frame) + (raw ? ".Raw()" : ".Get()");
     }
 
@@ -290,7 +290,8 @@ internal sealed partial class PowerShellDynamicCompiler
         if (call.GenericTypeArguments?.Count > 0) return Block(call, PowerShellDynamicBlockerKind.Syntax, "generic method call");
         if (call.Static)
             return call.Expression is TypeExpressionAst type ? $"Members.CallStatic({TypeOf(type.TypeName, type)}, {name}{arguments})" : $"Members.CallStatic(Members.TypeIn({Expression(call.Expression, frame)}), {name}{arguments})";
-        if (call.Member is StringConstantExpressionAst { Value: var member } && call.Arguments?.Count > 0 && (member.Equals("ForEach", StringComparison.OrdinalIgnoreCase) || member.Equals("Where", StringComparison.OrdinalIgnoreCase)))
+        // The name in a variable can be one of the two as well.
+        if (call.Arguments?.Count > 0 && (call.Member is not StringConstantExpressionAst { Value: var member } || member.Equals("ForEach", StringComparison.OrdinalIgnoreCase) || member.Equals("Where", StringComparison.OrdinalIgnoreCase)))
             return call.NullConditional ? NullConditional(call, frame, target => $"Members.Each(s, {target}, {name}{arguments})") : $"Members.Each(s, {Expression(call.Expression, frame)}, {name}{arguments})";
         return call.NullConditional ? NullConditional(call, frame, target => $"Members.Call({target}, {name}{arguments})") : $"Members.Call({Expression(call.Expression, frame)}, {name}{arguments})";
     }

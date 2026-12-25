@@ -124,7 +124,7 @@ internal static class DynamicCommandTable
     private static System.Collections.Generic.Dictionary<string, string> Known()
     {
         var result = Everywhere;
-        if (System.IO.Path.DirectorySeparatorChar != '\\') foreach (var name in new[] { "compare", "diff", "ps", "start", "tee", "sc", "ac" }) result.Remove(name);
+        if (System.IO.Path.DirectorySeparatorChar != '\\') foreach (var name in "ac cat clear compare cp diff kill ls mv ps rm rmdir sc sleep sort start tee write".Split(' ')) result.Remove(name);
         return result;
     }
 

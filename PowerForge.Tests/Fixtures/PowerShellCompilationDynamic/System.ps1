@@ -114,9 +114,9 @@ try { Get-Process -Id 999999999 -ErrorAction Stop } catch { Fail $_ }
 @(Get-Process 'no-such-*').Count
 try { Stop-Process -Name no-such-process -ErrorAction Stop } catch { Fail $_ }
 $shell, $code, $wait = if ($IsWindows) { 'cmd', '/c exit 3', '/c ping -n 10 127.0.0.1 >nul' } else { 'sh', '-c "exit 3"', '-c "sleep 10"' }
-(Start-Process $shell $code -PassThru -Wait -NoNewWindow).ExitCode
+(Start-Process $shell -Arg $code -PassThru -Wait -NoNewWindow).ExitCode
 $long = Start-Process $shell $wait -PassThru -NoNewWindow -WorkingDirectory ([IO.Path]::GetTempPath())
-Wait-Process -Id $long.Id -Timeout 1 -ErrorAction SilentlyContinue
+Wait-Process -Id $long.Id -Time 1 -ErrorAction SilentlyContinue
 $long.HasExited
 $long | Stop-Process
 Wait-Process -Id $long.Id -ErrorAction SilentlyContinue

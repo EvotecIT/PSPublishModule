@@ -201,7 +201,9 @@ internal static class Members
     /// <summary>The ForEach and Where methods run their block in the scope of the code that calls them, so that it can set the variables there.</summary>
     internal static object? Each(Scope caller, object? target, string name, params object?[] arguments)
     {
-        if (target is null or PsNothing || arguments.Length == 0 || arguments[0] is not PsScriptBlock block) return Call(target, name, arguments);
+        if (arguments.Length == 0 || arguments[0] is not PsScriptBlock block || !(name.Equals("ForEach", StringComparison.OrdinalIgnoreCase) || name.Equals("Where", StringComparison.OrdinalIgnoreCase))) return Call(target, name, arguments);
+        // PowerShell allows this on null, as on an empty list.
+        if (target is null or PsNothing) return System.Array.Empty<object?>();
         if (name.Equals("ForEach", StringComparison.OrdinalIgnoreCase)) return Ps.Items(target).SelectMany(item => Ps.Items(block.Here(caller, item))).ToArray();
         return arguments.Length == 1 ? Ps.Items(target).Where(item => Ps.Truth(Ps.N(block.Here(caller, item)))).ToArray() : Call(target, name, arguments);
     }

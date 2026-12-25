@@ -35,3 +35,9 @@ $x = [pscustomobject]@{ N = 1 }; $shown = $x | Format-Table N; $list = $x | Form
 ConvertTo-Json -InputObject @(1, 2) -AsArray -Compress
 ConvertTo-Json -InputObject 1 -AsArray -Compress
 ConvertTo-Json -InputObject @(1, 2) -Compress
+
+# Names that are only known at run time, and lists in the place of a limit
+$each = 'ForEach'; (1, 2).$each({ $_ * 2 }); $where = 'Where'; (1, 2, 3).$where({ $_ -gt 1 }); @($null.ForEach({ 1 })).Count
+$add = 'Add'; $list = [System.Collections.ArrayList]::new(); $null = $list.$add(3); $list.Count
+(Get-Random @('a', 'b')) -in 'a', 'b'; $many = 1..50; $null = Get-Random -InputObject $many -Count 50; "$many" -eq "$(1..50)"
+$found = 5; ('found' | Get-Variable).Value
