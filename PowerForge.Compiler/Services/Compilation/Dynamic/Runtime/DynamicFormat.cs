@@ -87,8 +87,8 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         _table = false;
     }
 
-    /// <summary>The columns of a WMI class.</summary>
-    internal static Column[] Columns(string view) => view.TrimStart('*').Split(',').Select(static item => item.Split(':')[0].Split('=')).Select(static item => new Column(item[0], row => Members.Get(row, item[^1]), Right: false)).ToArray();
+    /// <summary>The columns of a layout: a name, a property when that differs, and a width. An arrow aligns the column to the right.</summary>
+    internal static Column[] Columns(string view) => view.TrimStart('*').Split(',').Select(static item => item.Split(':')[0].Split('=')).Select(static item => new Column(item[0].TrimStart('>'), row => Members.Get(row, item[^1].TrimStart('>')), Right: item[0][0] == '>')).ToArray();
 
     /// <summary>Columns without a width of their own share the room that is left. Null when they are as wide as their content.</summary>
     internal static int[]? Sizes(string view, int width)
@@ -158,6 +158,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     public void Flush()
     {
         if (_table && _view is not null) Table(Read(_held, Columns(_view), false), Array.Empty<string>(), sizes: _sizes);
+        else if (_table && _held.First(static item => KindOf(item) == Kind.Custom) is PSCustomObject { Table: { } layout }) Table(Read(_held, Columns(layout), false), Array.Empty<string>(), sizes: Sizes(layout, _width));
         else if (_table) Table(Read(_held, Listed(_held.First(static item => KindOf(item) == Kind.Custom)).Select(static name => new Column(name, item => Members.Has(item, name) ? Members.Get(item, name) : null)).ToArray(), false), Array.Empty<string>());
         else if (_kind is not (Kind.Plain or Kind.Custom)) writer.WriteLine();
         _held.Clear();
@@ -393,7 +394,7 @@ internal sealed partial class CommandStage
             }));
             return;
         }
-        if (!Has("Property") && !Has("GroupBy") && rows[0] is CimInstance { Schema.Table: { } view })
+        if (!Has("Property") && !Has("GroupBy") && (rows[0] is CimInstance managed ? managed.Schema.Table : (rows[0] as PSCustomObject)?.Table) is { } view)
         {
             var known = ConsoleSink.Read(rows, ConsoleSink.Columns(view), wrap);
             Next.Write(new PsFormatted(console => console.Table(known, System.Array.Empty<string>(), header, sizes: On("AutoSize") ? null : ConsoleSink.Sizes(view, console.Room))));

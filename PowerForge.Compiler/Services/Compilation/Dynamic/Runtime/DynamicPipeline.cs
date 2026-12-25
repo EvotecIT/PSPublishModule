@@ -476,6 +476,19 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             if (!On("Unique") || index == 0 || Compare(sorted[index - 1].Keys, sorted[index].Keys) != 0) Next.Write(sorted[index].Item);
     }
 
+    /// <summary>PowerShell compares lists and tables by the text of their type, so two of the same type are always alike.</summary>
+    private static bool Alike(object? left, object? right)
+        => left is IEnumerable and not string && right is IEnumerable and not string ? left.GetType() == right.GetType() : Ps.Same(left, right);
+
+    /// <summary>A key as the name of its group shows it.</summary>
+    private static string GroupName(object? key) => key switch
+    {
+        IDictionary => Ps.Str(key),
+        IList list => "{" + string.Join(", ", list.Cast<object?>().Select(GroupName)) + "}",
+        IFormattable value => Ps.Text(value, CultureInfo.CurrentCulture),
+        _ => Ps.Str(key)
+    };
+
     private void Group()
     {
         var wanted = Has("Property") ? Ps.Array(this["Property"]) : null;
@@ -483,7 +496,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
         foreach (var item in _items.Where(static item => item is not null))
         {
             var key = wanted is null ? new[] { item } : wanted.Select(property => Property(item, property).Value).ToArray();
-            var found = groups.FirstOrDefault(group => group.Key.Zip(key).All(static pair => Ps.Same(pair.First, pair.Second)));
+            var found = groups.FirstOrDefault(group => group.Key.Zip(key).All(static pair => Alike(pair.First, pair.Second)));
             if (found.Items is null) groups.Add((key, new List<object?> { item })); else found.Items.Add(item);
         }
         groups = groups.OrderBy(static group => group.Key, Comparer<object?[]>.Create(static (a, b) => a.Zip(b).Select(static pair => Order(pair.First, pair.Second)).FirstOrDefault(static order => order != 0))).ToList();
@@ -497,8 +510,13 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
         }
         foreach (var (key, items) in groups)
         {
-            var text = string.Join(", ", key.Select(Ps.Str));
-            Next.Write(On("NoElement") ? Ps.Object("Count", Ps.Box(items.Count), "Name", text) : Ps.Object("Count", Ps.Box(items.Count), "Name", text, "Group", items.ToArray()));
+            var text = wanted is null && key[0] is IList ? Ps.Str(key[0]) : string.Join(", ", key.Select(GroupName));
+            var bare = On("NoElement");
+            Next.Write(new PSCustomObject
+            {
+                Table = bare ? ">Count:5,Name:25" : ">Count:5,Name:25,Group",
+                ["Values"] = new ArrayList(key), ["Count"] = Ps.Box(items.Count), ["Group"] = bare ? System.Array.Empty<object?>() : items.ToArray(), ["Name"] = text
+            });
         }
     }
 

@@ -97,7 +97,7 @@ internal sealed partial class CommandStage
         HttpResponseMessage response;
         while (true)
         {
-            using var request = new HttpRequestMessage(new HttpMethod(method), target) { Content = Load(body, method) };
+            using var request = new HttpRequestMessage(new HttpMethod(method), target) { Content = Load(body, method, session) };
             request.Headers.TryAddWithoutValidation("User-Agent", Has("UserAgent") ? Ps.Str(this["UserAgent"]) : session.UserAgent ?? $"Mozilla/5.0 ({System.Runtime.InteropServices.RuntimeInformation.OSDescription}; {System.Globalization.CultureInfo.CurrentCulture.Name}) PowerShell/7.6");
             if (authorization is not null) request.Headers.TryAddWithoutValidation("Authorization", authorization);
             if (On("DisableKeepAlive")) request.Headers.ConnectionClose = true;
@@ -196,10 +196,11 @@ internal sealed partial class CommandStage
 
     private static string Form(IDictionary values) => string.Join("&", Ps.Pairs(values).Select(static item => $"{WebUtility.UrlEncode(Ps.Str(item.Key))}={WebUtility.UrlEncode(Ps.Str(item.Value))}"));
 
-    private HttpContent? Load(object? body, string method)
+    private HttpContent? Load(object? body, string method, WebRequestSession session)
     {
-        var type = Has("ContentType") ? Ps.Str(this["ContentType"]) : (this["Headers"] as IDictionary)?.Keys.Cast<object>().Any(static key => Ps.Str(key).Equals("Content-Type", StringComparison.OrdinalIgnoreCase)) == true ? null
-            : method == "POST" ? "application/x-www-form-urlencoded" : null;
+        // The headers of the request win over those the session keeps.
+        var given = new[] { this["Headers"] as IDictionary, session.Headers }.Where(static headers => headers is not null).SelectMany(static headers => Ps.Pairs(headers!)).Where(static item => Ps.Str(item.Key).Equals("Content-Type", StringComparison.OrdinalIgnoreCase)).Select(static item => Ps.Str(item.Value)).ToArray();
+        var type = Has("ContentType") ? Ps.Str(this["ContentType"]) : given.Length > 0 ? given[0] : method == "POST" ? "application/x-www-form-urlencoded" : null;
         byte[] bytes;
         if (Has("InFile")) bytes = File.ReadAllBytes(Full(Ps.Str(this["InFile"])));
         else if (body is null) { if (method is not ("POST" or "PUT" or "PATCH")) return null; bytes = System.Array.Empty<byte>(); }

@@ -53,6 +53,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Safeguards")]
     [InlineData("Encodings")]
     [InlineData("Masks")]
+    [InlineData("Groups")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -140,6 +141,12 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
             Invoke-RestMethod "$Address/cookie" -SessionVariable s; Invoke-RestMethod "$Address/cookie" -WebSession $s
             Invoke-RestMethod "$Address/echo" -Authentication Basic -Credential $c -AllowUnencryptedAuthentication -SessionVariable saved; Invoke-RestMethod "$Address/echo" -WebSession $saved
             Invoke-RestMethod "$Address/echo" -Method Post -Body '{}' -ContentType 'application/json' -Headers @{ 'Content-Type' = 'text/plain' }
+            $latin = @{ 'content-type' = 'text/plain; charset=iso-8859-1' }; $word = "caf$([char]0xE9)"
+            Invoke-RestMethod "$Address/bytes" -Method Post -Body $word -Headers $latin; Invoke-RestMethod "$Address/bytes" -Method Put -Body $word -Headers $latin
+            (Invoke-WebRequest "$Address/bytes" -Method Post -Body @{ a = $word } -Headers $latin).Content; Invoke-RestMethod "$Address/bytes" -Method Post -Body $word
+            Invoke-RestMethod "$Address/bytes" -Method Post -Body $word -Headers $latin -ContentType 'text/plain; charset=utf-8'
+            Invoke-RestMethod "$Address/bytes" -Headers $latin -SessionVariable kept; Invoke-RestMethod "$Address/bytes" -Method Post -Body $word -WebSession $kept
+            Invoke-RestMethod "$Address/bytes" -Method Post -Body $word -WebSession $kept -Headers @{ 'Content-Type' = 'text/plain; charset=utf-16' }
             $watch = [Diagnostics.Stopwatch]::StartNew(); Invoke-RestMethod "$Address/busy" -MaximumRetryCount 1 -RetryIntervalSec 20; $watch.Elapsed.TotalSeconds -lt 15
             """);
 
@@ -149,6 +156,13 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         await serving;
 
         Assert.Equal(expected, actual);
+
+        static byte[] Bytes(Stream input)
+        {
+            using var copy = new MemoryStream();
+            input.CopyTo(copy);
+            return copy.ToArray();
+        }
 
         static int FreePort()
         {
@@ -168,6 +182,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
                 "/null" => (200, "application/json", "null"),
                 "/xml" => (200, "application/xml", "<r><v>5</v></r>"),
                 "/echo" => (200, "text/plain", $"{request.HttpMethod} {request.Url.Query} {request.ContentType} {request.Headers["Authorization"]} {reader.ReadToEnd()}"),
+                "/bytes" => (200, "text/plain", request.ContentType + " " + string.Join(' ', Bytes(request.InputStream))),
                 "/cookie" => (200, "text/plain", $"cookie {request.Cookies["k"]?.Value}"),
                 "/busy" => ((busy = !busy) ? 429 : 200, "text/plain", "ready"),
                 _ => (404, "text/plain", "not here")

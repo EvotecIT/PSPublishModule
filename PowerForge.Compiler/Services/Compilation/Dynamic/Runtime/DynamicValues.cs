@@ -28,9 +28,12 @@ internal sealed class PSCustomObject
             yield return plain ? new PSCustomObject { Entry = true, ["Name"] = entry.Key, ["Value"] = entry.Value } : new PSCustomObject { ["Key"] = entry.Key, ["Value"] = entry.Value };
     }
 
+    /// <summary>The table layout, when it does not show every property. Columns are written as in <see cref="ConsoleSink.Columns(string)"/>.</summary>
+    internal string? Table { get; init; }
+
     internal PSCustomObject Copy()
     {
-        var copy = new PSCustomObject();
+        var copy = new PSCustomObject { Table = Table };
         foreach (DictionaryEntry entry in _values) copy._values[entry.Key] = entry.Value;
         return copy;
     }
