@@ -414,6 +414,13 @@ internal static class Members
             if (index is null) return null;
             return target is System.Collections.Specialized.OrderedDictionary ordered && index is int position ? position < ordered.Count && position >= 0 ? ordered[position] : null : table[index];
         }
+        if (target is Array { Rank: > 1 } grid)
+        {
+            // A list of lists names several places.
+            if (index is IList places && places.Count > 0 && Ps.Array(places).All(static item => item is IList)) return Ps.Array(places).Select(item => Index(target, item)).ToArray();
+            var spot = Spot(grid, index);
+            return Inside(grid, spot) ? grid.GetValue(spot) : null;
+        }
         if (index is IList many) return Ps.Array(many).Where(item => InRange(target, item)).Select(item => Index(target, item)).ToArray();
         if (target is string or IList)
         {
@@ -426,6 +433,16 @@ internal static class Members
         if (item.Length > 0) return Invoke(item, target, "get_Item", new[] { index });
         return index is int zero && zero is 0 or -1 ? target : throw new RuntimeException($"Unable to index into an object of type \"{Ps.TypeName(target.GetType())}\".");
     }
+
+    /// <summary>One place in an array with several dimensions. Negative numbers count from the end, as in other arrays.</summary>
+    private static int[] Spot(Array grid, object? index)
+    {
+        var places = index is IList several ? Ps.Array(several) : new[] { index };
+        if (places.Length != grid.Rank) throw new RuntimeException($"You cannot index into a {grid.Rank} dimensional array with index [{string.Join(",", places.Select(Ps.Str))}].");
+        return places.Select((item, dimension) => (int)Ps.Convert(item, typeof(int)) is var place && place < 0 ? place + grid.GetLength(dimension) : place).ToArray();
+    }
+
+    private static bool Inside(Array grid, int[] spot) => spot.Select((place, dimension) => place >= grid.GetLowerBound(dimension) && place <= grid.GetUpperBound(dimension)).All(static item => item);
 
     private static bool InRange(object target, object? index)
     {
@@ -442,6 +459,13 @@ internal static class Members
         if (target is null or PsNothing) throw new RuntimeException("Cannot index into a null array.");
         if (target is System.Collections.Specialized.OrderedDictionary ordered && index is int position) { ordered[position] = value; return; }
         if (target is IDictionary table) { table[index ?? throw new RuntimeException("Index operation failed; the array index evaluated to null.")] = value; return; }
+        if (target is Array { Rank: > 1 } grid)
+        {
+            var spot = Spot(grid, index);
+            if (!Inside(grid, spot)) throw new RuntimeException("Index was outside the bounds of the array.", new IndexOutOfRangeException());
+            grid.SetValue(Ps.Convert(value, grid.GetType().GetElementType()!), spot);
+            return;
+        }
         if (target is IList list)
         {
             var place = (int)Ps.Convert(index, typeof(int));

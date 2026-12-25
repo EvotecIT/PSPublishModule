@@ -475,9 +475,19 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
         foreach (var parameter in parameters) scope.Cell(parameter.Name).Free();
         foreach (var parameter in parameters)
             if (bound.TryGetValue(parameter.Name, out var value)) Assign(scope, advanced, parameter, value);
+        Fill(scope, parameters.Where(item => !bound.ContainsKey(item.Name)));
+        foreach (var parameter in parameters)
+            if (parameter.Validate is { } check) scope.Cell(parameter.Name).Guard(value => check(scope, parameter.Name, value));
+        var table = new Hashtable(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in bound.Keys) table[name] = scope.Cell(name).Peek();
+        scope.Cell("PSBoundParameters").Set(table);
+    }
+
+    /// <summary>Gives parameters without an argument their default value, or what their type starts with.</summary>
+    internal static void Fill(Scope scope, IEnumerable<Parameter> parameters)
+    {
         foreach (var parameter in parameters)
         {
-            if (bound.ContainsKey(parameter.Name)) continue;
             var fallback = parameter.Default is { } factory ? factory(scope) : parameter.Switch ? Ps.False : null;
             var cell = scope.Cell(parameter.Name);
             if (parameter.Type is null) cell.Set(fallback);
@@ -485,11 +495,6 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
             else if (parameter.Type == typeof(string)) cell.Constrain(typeof(string), "");
             else cell.Declare(parameter.Type);
         }
-        foreach (var parameter in parameters)
-            if (parameter.Validate is { } check) scope.Cell(parameter.Name).Guard(value => check(scope, parameter.Name, value));
-        var table = new Hashtable(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in bound.Keys) table[name] = scope.Cell(name).Peek();
-        scope.Cell("PSBoundParameters").Set(table);
     }
 
     private sealed class FunctionStage(PsFunction function, Scope caller, Arguments arguments, string? called) : Stage
@@ -636,6 +641,7 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Body bod
     {
         var scope = new Scope(home, home.Script);
         scope.Cell("_").Set(item);
+        PsFunction.Fill(scope, parameters);
         var collector = new Collector();
         body(scope, collector);
         return collector.Result();
@@ -654,10 +660,20 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Body bod
         var scope = Scope.Current(home.Home, caller);
         var current = scope.Cell("_");
         var (assigned, before) = (current.Assigned, current.Assigned ? current.Peek() : null);
-        foreach (var parameter in parameters) scope.Cell(parameter.Name).Set(null);
+        // A variable of this scope with the name of a parameter keeps what the block leaves in it, without the type. A new one is gone afterwards.
+        var own = parameters.Length == 0 ? System.Array.Empty<(Cell Cell, bool Kept)>() : parameters.Select(item => (Cell: scope.Cell(item.Name), Kept: scope.Cell(item.Name).Assigned)).ToArray();
         current.Set(item);
-        try { body(scope, output); }
-        finally { current.Restore(before, assigned); }
+        try
+        {
+            foreach (var (cell, _) in own) cell.Free();
+            PsFunction.Fill(scope, parameters);
+            body(scope, output);
+        }
+        finally
+        {
+            foreach (var (cell, kept) in own) { cell.Free(); if (!kept) cell.Restore(null, false); }
+            current.Restore(before, assigned);
+        }
     }
 
     public override string ToString() => text;

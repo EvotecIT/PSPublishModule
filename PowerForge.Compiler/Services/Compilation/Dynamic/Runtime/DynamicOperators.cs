@@ -156,6 +156,15 @@ internal static partial class Ps
 
     // Comparisons
 
+    /// <summary>Whether a value belongs to a clause of a switch statement. PowerShell compares the text of both, except when the clause is null.</summary>
+    internal static bool Case(object? value, object? clause, bool sensitive)
+    {
+        if (value is int a && clause is int b) return a == b;
+        value = N(value); clause = N(clause);
+        if (clause is null) return value is null;
+        return string.Equals(Worded(value), Worded(clause), sensitive ? StringComparison.InvariantCulture : StringComparison.InvariantCultureIgnoreCase);
+    }
+
     internal static bool Same(object? left, object? right, bool sensitive = false)
     {
         if (left is int a && right is int b) return a == b;

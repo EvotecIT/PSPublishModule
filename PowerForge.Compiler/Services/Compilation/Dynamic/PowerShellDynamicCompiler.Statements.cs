@@ -205,7 +205,7 @@ internal sealed partial class PowerShellDynamicCompiler
             {
                 var wanted = Expression(clause.Item1, frame);
                 test = (choice.Flags & SwitchFlags.Regex) != 0 ? $"Ps.Truth(Ps.Match({item}, {wanted}, {sensitive}, false, {Cell("Matches", frame)}))"
-                    : (choice.Flags & SwitchFlags.Wildcard) != 0 ? $"Ps.Truth(Ps.Like({item}, {wanted}, {sensitive}, false))" : $"Ps.Same({item}, {wanted}, {sensitive})";
+                    : (choice.Flags & SwitchFlags.Wildcard) != 0 ? $"Ps.Truth(Ps.Like({item}, {wanted}, {sensitive}, false))" : $"Ps.Case({item}, {wanted}, {sensitive})";
             }
             body.Append($"if ({test}) {{ {matched} = true; {Loop(clause.Item2, frame, output, choice.Label, out _, label)} }}\n");
         }
