@@ -49,6 +49,15 @@ internal class RuntimeException(string message, Exception? inner = null) : Excep
     internal virtual string ErrorId => "RuntimeException";
 }
 
+/// <summary>A path that leads nowhere.</summary>
+internal sealed class ItemNotFoundException(string message) : RuntimeException(message);
+
+/// <summary>A command that is neither in the program nor on the computer.</summary>
+internal sealed class CommandNotFoundException(string message) : RuntimeException(message);
+
+/// <summary>A process that isn't there.</summary>
+internal sealed class ProcessCommandException(string message) : SystemException(message);
+
 internal sealed class MethodInvocationException(string method, int count, Exception inner)
     : RuntimeException($"Exception calling \"{method}\" with \"{count}\" argument(s): \"{inner.Message}\"", inner);
 
@@ -58,6 +67,7 @@ internal sealed class PsExit(int code) : Exception { internal int Code { get; } 
 internal sealed class PsFlow(string? label, bool repeats) : Exception
 {
     internal bool Repeats { get; } = repeats;
+    internal bool HasLabel => label is not null;
     internal bool Reaches(string loop) => label is null || label.Equals(loop, StringComparison.OrdinalIgnoreCase);
 }
 
@@ -66,14 +76,45 @@ internal sealed class PsStopPipeline(object owner) : Exception { internal object
 /// <summary>What a catch block sees as $_.</summary>
 internal sealed class PsErrorRecord(Exception exception, object? target = null)
 {
+    private readonly string? _id;
+
+    /// <summary>The one that scripts create.</summary>
+    public PsErrorRecord(Exception exception, string errorId, ErrorCategory errorCategory, object? targetObject) : this(exception, targetObject)
+        => (_id, CategoryInfo) = (errorId, new(errorCategory, exception, targetObject, ""));
+
+    /// <summary>The same error, reported by a command.</summary>
+    internal PsErrorRecord By(string command, string? caller = null) => _id is null || CategoryInfo.Activity.Length > 0 ? this
+        : new(Exception, _id + "," + (caller ?? command), CategoryInfo.Category, TargetObject) { ErrorDetails = ErrorDetails, CategoryInfo = new(CategoryInfo.Category, Exception, TargetObject, command) };
+
+    public PsErrorCategoryInfo CategoryInfo { get; private init; } = new(Kind(exception, target), exception, target, "");
+
+    /// <summary>The kind of an error that comes without one, as far as its exception tells.</summary>
+    private static ErrorCategory Kind(Exception exception, object? target) => exception switch
+    {
+        FileNotFoundException or DirectoryNotFoundException or ItemNotFoundException or CommandNotFoundException or ProcessCommandException => ErrorCategory.ObjectNotFound,
+        UnauthorizedAccessException => ErrorCategory.PermissionDenied,
+        _ => target is null ? ErrorCategory.NotSpecified : ErrorCategory.OperationStopped
+    };
+
     public Exception Exception { get; } = exception;
     public object? TargetObject { get; } = target;
     /// <summary>A line that a program wrote to its error output.</summary>
     internal bool Plain { get; init; }
     /// <summary>What to show instead of the message of the exception.</summary>
-    public PsErrorDetails? ErrorDetails { get; init; }
-    public string FullyQualifiedErrorId => Exception is RuntimeException { Thrown: string text } ? text : Exception.GetType().Name;
+    public PsErrorDetails? ErrorDetails { get; set; }
+    public string FullyQualifiedErrorId => _id ?? (Exception is RuntimeException { Thrown: string text } ? text : Exception.GetType().Name);
     public override string ToString() => ErrorDetails?.Message ?? Exception.Message;
+}
+
+internal sealed class PsErrorCategoryInfo(ErrorCategory category, Exception exception, object? target, string activity)
+{
+    public ErrorCategory Category { get; } = category;
+    public string Activity { get; set; } = activity;
+    public string Reason { get; set; } = exception.GetType().Name;
+    public string TargetName { get; set; } = target is null ? "" : Ps.Str(target);
+    public string TargetType { get; set; } = target is null ? "" : target.GetType().Name;
+    public string GetMessage() => $"{Category}: ({TargetName}:{TargetType}) [{Activity}], {Reason}";
+    public override string ToString() => GetMessage();
 }
 
 internal sealed class PsErrorDetails(string message)
@@ -124,6 +165,23 @@ internal static partial class Ps
         _ => value.ToString() ?? string.Empty
     };
 
+    /// <summary>Text as in a string or after a conversion, where PowerShell gives a type its short name.</summary>
+    internal static string Worded(object? value) => value is Type type ? Short(type) : Str(value);
+
+    private static readonly Dictionary<Type, string> Names = new()
+    {
+        [typeof(int)] = "int", [typeof(string)] = "string", [typeof(long)] = "long", [typeof(short)] = "short", [typeof(uint)] = "uint", [typeof(ulong)] = "ulong", [typeof(ushort)] = "ushort", [typeof(byte)] = "byte", [typeof(sbyte)] = "sbyte",
+        [typeof(bool)] = "bool", [typeof(char)] = "char", [typeof(double)] = "double", [typeof(float)] = "float", [typeof(decimal)] = "decimal", [typeof(Guid)] = "guid", [typeof(DateTime)] = "datetime", [typeof(TimeSpan)] = "timespan", [typeof(Uri)] = "uri",
+        [typeof(Version)] = "version", [typeof(System.Text.RegularExpressions.Regex)] = "regex", [typeof(Hashtable)] = "hashtable", [typeof(System.Collections.Specialized.OrderedDictionary)] = "ordered", [typeof(Array)] = "array", [typeof(System.Xml.XmlDocument)] = "xml",
+        [typeof(Type)] = "type", [typeof(System.Net.IPAddress)] = "ipaddress", [typeof(CultureInfo)] = "cultureinfo", [typeof(System.Numerics.BigInteger)] = "bigint", [typeof(System.Net.Mail.MailAddress)] = "mailaddress", [typeof(System.Security.SecureString)] = "securestring",
+        [typeof(void)] = "void", [typeof(PsScriptBlock)] = "scriptblock", [typeof(PSCustomObject)] = "psobject", [typeof(PSCredential)] = "pscredential", [typeof(CimInstance)] = "ciminstance"
+    };
+
+    private static string Short(Type type) => Names.TryGetValue(type, out var name) ? name
+        : type.IsSZArray ? Short(type.GetElementType()!) + "[]"
+        : type is { IsGenericType: true, IsGenericTypeDefinition: false, IsNested: false } ? $"{type.Namespace}.{type.Name.Split('`')[0]}[{string.Join(",", type.GetGenericArguments().Select(Short))}]"
+        : TypeName(type);
+
     /// <summary>One item of a list written as text. A list inside a list shows only its type.</summary>
     internal static string Element(object? value) => value is System.Xml.XmlNode node ? node.LocalName : value is IEnumerable and not (string or IDictionary or FileSystemInfo or Uri) ? value.GetType().ToString() : Str(value);
 
@@ -131,7 +189,7 @@ internal static partial class Ps
     internal static string Text(IFormattable value, CultureInfo culture) => value.ToString(value is double ? "G15" : value is float ? "G7" : null, culture);
 
     /// <summary>The runtime's own types carry the names of the PowerShell types they stand for.</summary>
-    internal static string TypeName(Type type) => type.Namespace == "PowerForge.Generated.Dynamic" ? "System.Management.Automation." + UserTypes.Name(type) : type.ToString().Replace(UserTypes.Namespace + ".", "");
+    internal static string TypeName(Type type) => type.Namespace == "PowerForge.Generated.Dynamic" ? UserTypes.Space(type) + UserTypes.Name(type) : type.ToString().Replace(UserTypes.Namespace + ".", "");
 
     internal static bool IsNumber(object? value) => value is int or long or double or decimal or float or byte or short or sbyte or ushort or uint or ulong;
 
@@ -172,7 +230,7 @@ internal static partial class Ps
         if (target == typeof(object)) return value!;
         if (value is not null && target.IsInstanceOfType(value)) return value;
         if (value is PsScriptBlock block && target == typeof(System.Text.RegularExpressions.MatchEvaluator)) return (System.Text.RegularExpressions.MatchEvaluator)(match => Str(block.Capture(match)));
-        if (target == typeof(string)) return value is char[] letters ? string.Join(" ", letters) : Str(value);
+        if (target == typeof(string)) return value is char[] letters ? string.Join(" ", letters) : Worded(value);
         if (target == typeof(bool)) return value is IDictionary or PSCustomObject ? True : Box(Truth(value));
         var nullable = Nullable.GetUnderlyingType(target);
         if (nullable is not null) return value is null ? null! : Convert(value, nullable);

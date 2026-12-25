@@ -22,11 +22,17 @@ internal sealed class PowerShellDynamicTypeResolver
     private static readonly HashSet<string> CustomObjects = new(StringComparer.OrdinalIgnoreCase)
         { "pscustomobject", "psobject", "System.Management.Automation.PSObject", "System.Management.Automation.PSCustomObject" };
 
+    /// <summary>The types of WMI and of services, which other systems don't have.</summary>
+    private static (string, string)[] Windows => Path.DirectorySeparatorChar != '\\' ? Array.Empty<(string, string)>() : new[] { ("ciminstance", "CimInstance"), ("Microsoft.Management.Infrastructure.CimInstance", "CimInstance"), ("Microsoft.Management.Infrastructure.CimException", "CimException"), ("Microsoft.PowerShell.Commands.ServiceCommandException", "ServiceCommandException"), ("Microsoft.PowerShell.Commands.ServiceStartupType", "ServiceStartupType") }
+        .Concat(new[] { "ServiceController", "ServiceControllerStatus", "ServiceStartMode", "ServiceType" }.SelectMany(static name => new[] { ("System.ServiceProcess." + name, name), ("ServiceProcess." + name, name) }))
+        .Concat(new[] { ("System.ServiceProcess.TimeoutException", "ServiceTimeoutException"), ("ServiceProcess.TimeoutException", "ServiceTimeoutException") }).ToArray();
+
     /// <summary>PowerShell's own types that the runtime has a version of.</summary>
     private static readonly Dictionary<string, string> RuntimeTypes = new[]
-        { ("ErrorRecord", "PsErrorRecord"), ("WarningRecord", "PsWarningRecord"), ("VerboseRecord", "PsVerboseRecord"), ("DebugRecord", "PsDebugRecord"), ("InformationRecord", "PsInformationRecord"), ("RuntimeException", "RuntimeException"), ("PSCredential", "PSCredential"), ("ErrorCategory", "ErrorCategory") }
+        { ("ErrorRecord", "PsErrorRecord"), ("WarningRecord", "PsWarningRecord"), ("VerboseRecord", "PsVerboseRecord"), ("DebugRecord", "PsDebugRecord"), ("InformationRecord", "PsInformationRecord"), ("RuntimeException", "RuntimeException"), ("PSCredential", "PSCredential"), ("ErrorCategory", "ErrorCategory"), ("ErrorDetails", "PsErrorDetails"), ("ItemNotFoundException", "ItemNotFoundException"), ("CommandNotFoundException", "CommandNotFoundException"), ("ErrorCategoryInfo", "PsErrorCategoryInfo") }
         .Select(static item => ("System.Management.Automation." + item.Item1, item.Item2))
-        .Concat(new[] { ("pscredential", "PSCredential"), ("Microsoft.PowerShell.Commands.WebRequestSession", "WebRequestSession"), ("Microsoft.PowerShell.Commands.WebRequestMethod", "WebRequestMethod"), ("Microsoft.PowerShell.Commands.HttpResponseException", "HttpResponseException"), ("System.Management.Automation.Host.Size", "PsSize"), ("System.Management.Automation.Host.Coordinates", "PsPoint") })
+        .Concat(new[] { ("pscredential", "PSCredential"), ("Microsoft.PowerShell.Commands.WebRequestSession", "WebRequestSession"), ("Microsoft.PowerShell.Commands.WebRequestMethod", "WebRequestMethod"), ("Microsoft.PowerShell.Commands.ProcessCommandException", "ProcessCommandException"), ("Microsoft.PowerShell.Commands.WriteErrorException", "WriteErrorException"), ("Microsoft.PowerShell.Commands.HttpResponseException", "HttpResponseException"), ("System.Management.Automation.Host.Size", "PsSize"), ("System.Management.Automation.Host.Coordinates", "PsPoint") })
+        .Concat(Windows)
         .ToDictionary(static item => item.Item1, static item => item.Item2, StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] Assemblies =

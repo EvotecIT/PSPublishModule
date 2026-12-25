@@ -28,7 +28,7 @@ internal static class Keys
         if (!provided && rest.IndexOf(':') is > 0 and var colon) (root, end) = (rest[..colon], colon);
         foreach (var hive in Hives)
             if (root.Equals(hive.Drive, StringComparison.OrdinalIgnoreCase) || root.Equals(hive.Name, StringComparison.OrdinalIgnoreCase)) return (hive.Key, end < 0 ? "" : rest[(end + 1)..].Trim('\\'), provided ? null : hive.Drive);
-        throw new RuntimeException($"Cannot find path '{path}' because it does not exist.");
+        throw new ItemNotFoundException($"Cannot find path '{path}' because it does not exist.");
     }
 
     /// <summary>Opens the keys that a path names. Wildcards can stand for any part of it.</summary>
@@ -113,7 +113,7 @@ internal sealed partial class CommandStage
         {
             var found = false;
             foreach (var key in Keys.Open(path, literal, write)) using (key) { found = true; action(key, Keys.Locate(path).Drive); }
-            if (!found && (literal || !IsPattern(path))) Fail(string.Format(Missing, path));
+            if (!found && (literal || !IsPattern(path))) Fail(new ItemNotFoundException(string.Format(Missing, path)));
         });
         return true;
     }
@@ -229,7 +229,7 @@ internal sealed partial class CommandStage
         {
             var found = false;
             foreach (var key in Keys.Open(path, literal)) { found = true; Next.Write(key); }
-            if (!found && (literal || !IsPattern(path))) Fail(string.Format(Missing, path));
+            if (!found && (literal || !IsPattern(path))) Fail(new ItemNotFoundException(string.Format(Missing, path)));
         });
         return true;
     }
@@ -243,7 +243,7 @@ internal sealed partial class CommandStage
         {
             var found = false;
             foreach (var key in Keys.Open(path, literal)) { found = true; if (open) { Next.Write(key); if (depth > 0) Walk(key, depth - 1); } else Walk(key, depth); }
-            if (!found && !open) Fail(string.Format(Missing, path));
+            if (!found && !open) Fail(new ItemNotFoundException(string.Format(Missing, path)));
         });
         return true;
 
@@ -285,7 +285,7 @@ internal sealed partial class CommandStage
         Guarded(() =>
         {
             var names = Keys.Open(path, literal).Select(static key => { using (key) return (key.Name, key.SubKeyCount); }).ToArray();
-            if (names.Length == 0 && (literal || !IsPattern(path))) Fail(string.Format(Missing, path));
+            if (names.Length == 0 && (literal || !IsPattern(path))) Fail(new ItemNotFoundException(string.Format(Missing, path)));
             foreach (var (name, children) in names)
             {
                 var (hive, key, _) = Keys.Locate("Registry::" + name);

@@ -146,7 +146,7 @@ internal sealed partial class CommandStage
         var full = Full(path);
         // A link whose target is gone is still an item.
         if (Path.Exists(full) || new FileInfo(full).LinkTarget is not null) return new() { Files.Info(full) };
-        Fail(string.Format(missing, full));
+        Fail(new ItemNotFoundException(string.Format(missing, full)));
         return new();
     }
 

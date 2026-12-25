@@ -191,6 +191,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     private bool Has(string parameter) => _bound.ContainsKey(parameter);
     private bool On(string parameter) => Ps.Truth(this[parameter]);
     private int Number(string parameter) => (int)Ps.Convert(this[parameter], typeof(int));
+    private void Fail(Exception error) => Fail(error.Message, error);
     private void Fail(string message, Exception? inner = null) => scope.Script.Fail(scope, Has("ErrorAction") ? Ps.Str(this["ErrorAction"]) : null, message, inner);
 
     internal override void Prepare()

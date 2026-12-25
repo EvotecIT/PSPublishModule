@@ -17,7 +17,7 @@ internal sealed class PsFormatted(Action<ConsoleSink> write)
 /// </summary>
 internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
 {
-    private enum Kind { Plain, Custom, Entries, Guid, Date, File, Path, Row }
+    private enum Kind { Plain, Custom, Entries, Guid, Date, File, Path, Row, View }
 
     private readonly List<object> _held = new();
     private readonly int _width = width > 0 ? width : Width() - 1;
@@ -25,6 +25,9 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     private bool _table;
     private string? _folder;
     private Type? _row;
+    /// <summary>The table of the WMI class that was shown first, and the width of its columns once they are known.</summary>
+    private string? _view;
+    private int[]? _sizes;
 
     /// <summary>This is the program's own console, or what stands in for it.</summary>
     internal bool Shown { get; init; }
@@ -36,9 +39,11 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         if (value is PsFormatted ready) { Flush(); ready.Write(this); return; }
         if (value is IList items) { foreach (var item in items) Write(item); return; }
         var kind = KindOf(value);
+        if (_table && _view is not null && !(kind == Kind.View && ((CimInstance)value).Schema.Table == _view)) Settle();
         if (_table) { _held.Add(Snapshot(value)); return; }
         if (kind == Kind.Plain) { writer.WriteLine((Shown && value is PsMessage message ? message.Prefix : "") + Line(value)); return; }
         if (_kind == Kind.Plain) Start(kind, value);
+        else if (kind == Kind.View && (_kind != Kind.View || ((CimInstance)value).Schema.Table != _view)) { if (_kind != Kind.Custom) writer.WriteLine(); List(value); return; }
         else if (kind == Kind.Custom && (_kind != Kind.Custom || value is TimeSpan != (_row == typeof(TimeSpan))) || value is PsFileHash && value.GetType() != _row) { writer.WriteLine(); List(value); return; }
         // PowerShell lists every property of a value that does not fit the layout of the first one.
         else if (kind != _kind || kind == Kind.Row && value.GetType() != _row) throw Unsupported(value);
@@ -49,7 +54,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     private static object Snapshot(object value)
     {
         if (value is PSCustomObject custom) return custom.Copy();
-        if (!IsCustom(value)) return value;
+        if (!IsCustom(value) || value is CimInstance) return value;
         var copy = new PSCustomObject();
         foreach (var name in Members.Names(value)) copy[name] = Members.Get(value, name);
         return copy;
@@ -58,12 +63,34 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     private void Start(Kind kind, object value)
     {
         (_kind, _row) = (kind, value.GetType());
+        if (value is CimInstance { Schema.Table: { } view }) { (_view, _sizes, _table) = (view, Sizes(view, _width), true); return; }
         if (kind == Kind.Custom && Listed(value).Count() <= 4) { _table = true; return; }
         if (kind != Kind.File) writer.WriteLine();
         var header = kind switch { Kind.Entries => "Name".PadRight(31) + "Value", Kind.Guid => "Guid", Kind.Path => "Path", Kind.Row => value is IRow row ? row.Header : Processes.Header, _ => null };
         if (header is null) return;
         writer.WriteLine(header);
         writer.WriteLine(System.Text.RegularExpressions.Regex.Replace(header, "[^ ]", "-"));
+    }
+
+    /// <summary>Writes the rows so far. Later ones keep the width of the columns.</summary>
+    private void Settle()
+    {
+        _sizes = Table(Read(_held, Columns(_view!), false), Array.Empty<string>(), last: false, sizes: _sizes);
+        _held.Clear();
+        _table = false;
+    }
+
+    /// <summary>The columns of a WMI class.</summary>
+    internal static Column[] Columns(string view) => view.TrimStart('*').Split(',').Select(static item => item.Split(':')[0].Split('=')).Select(static item => new Column(item[0], row => Members.Get(row, item[^1]), Right: false)).ToArray();
+
+    /// <summary>Columns without a width of their own share the room that is left. Null when they are as wide as their content.</summary>
+    internal static int[]? Sizes(string view, int width)
+    {
+        if (view[0] == '*') return null;
+        var sizes = view.Split(',').Select(static item => item.Split(':') is { Length: 2 } parts ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 0).ToArray();
+        var (open, left) = (sizes.Count(static size => size == 0), width - sizes.Sum() - sizes.Length + 1);
+        for (var (index, seen) = (0, 0); index < sizes.Length; index++) if (sizes[index] == 0) sizes[index] = Math.Max(1, left / open + (seen++ < left % open ? 1 : 0));
+        return sizes;
     }
 
     private void Row(object value)
@@ -75,6 +102,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
                 break;
             case FileSystemInfo file: File(file); break;
             case Microsoft.Win32.RegistryKey key: Key(key); break;
+            case CimInstance when _kind == Kind.View: writer.WriteLine(Line(Columns(_view!).Select(column => FirstLine(Cell(column, column.Read(value), true))).ToArray(), _sizes!, new bool[_sizes!.Length])); break;
             case IRow row: writer.WriteLine(Fit(row.Row(), _width)); break;
             case System.Diagnostics.Process process: writer.WriteLine(Fit(Processes.Row(process), _width)); break;
             case PsPathInfo path: writer.WriteLine(Fit(path.Path, _width)); break;
@@ -122,10 +150,11 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
 
     public void Flush()
     {
-        if (_table) Table(Read(_held, Listed(_held.First(static item => KindOf(item) == Kind.Custom)).Select(static name => new Column(name, item => Members.Has(item, name) ? Members.Get(item, name) : null)).ToArray(), false), Array.Empty<string>());
+        if (_table && _view is not null) Table(Read(_held, Columns(_view), false), Array.Empty<string>(), sizes: _sizes);
+        else if (_table) Table(Read(_held, Listed(_held.First(static item => KindOf(item) == Kind.Custom)).Select(static name => new Column(name, item => Members.Has(item, name) ? Members.Get(item, name) : null)).ToArray(), false), Array.Empty<string>());
         else if (_kind is not (Kind.Plain or Kind.Custom)) writer.WriteLine();
         _held.Clear();
-        (_kind, _table, _folder) = (Kind.Plain, false, null);
+        (_kind, _table, _folder, _view, _sizes) = (Kind.Plain, false, null, null, null);
         writer.Flush();
     }
 
@@ -142,6 +171,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         TimeSpan or System.Data.DataRow => Kind.Custom,
         System.Xml.XmlNode node => XmlNodes.Names(node).Any() ? Kind.Custom : throw Unsupported(value),
         PsWebResponse => Kind.Custom,
+        CimInstance managed => managed.Schema.Is("Win32_PingStatus") ? throw Unsupported(value) : managed.Schema.Table is null ? Kind.Custom : Kind.View,
         System.Security.SecureString or string or bool or char or Enum or System.Numerics.BigInteger or PsErrorRecord or PsScriptBlock or PsMessage => Kind.Plain,
         _ when UserTypes.Shows(value) => Members.Names(value).Any() ? Kind.Custom : Kind.Plain,
         _ => Ps.IsNumber(value) ? Kind.Plain : throw Unsupported(value)
@@ -151,11 +181,12 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         => new($"Displaying an object of type [{Ps.TypeName(value.GetType())}] here is not supported in a compiled script yet. Select the properties to show or convert it to text first.");
 
     /// <summary>The properties to show. Of an XML element, only what it contains.</summary>
-    private static IEnumerable<string> Listed(object value) => value is System.Xml.XmlNode node ? XmlNodes.Names(node) : Members.Names(value);
+    internal static IEnumerable<string> Listed(object value) => value is System.Xml.XmlNode node ? XmlNodes.Names(node) : value is CimInstance managed ? managed.Listed : (value as IRow)?.Listed ?? Members.Names(value);
 
     internal static bool IsPlain(object value) => value is not PSCustomObject && KindOf(value) == Kind.Plain;
     /// <summary>The value has properties to show, and no layout of its own.</summary>
-    internal static bool IsCustom(object value) => value is PSCustomObject || UserTypes.Shows(value) && KindOf(value) == Kind.Custom;
+    internal static bool IsCustom(object value) => value is PSCustomObject or CimInstance || UserTypes.Shows(value) && KindOf(value) == Kind.Custom;
+    internal int Room => _width;
     internal void Plain(string text) => writer.WriteLine(text);
 
     internal static string Line(object value) => value switch
@@ -174,6 +205,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     {
         null => "",
         PSCustomObject or string or bool => Ps.Str(value),
+        ServiceController service => service.ServiceName,
         IDictionary table => "{" + string.Join(", ", table.Cast<DictionaryEntry>().Take(4).Select(static entry => $"[{Show(entry.Key)}, {Show(entry.Value)}]")) + (table.Count > 4 ? "…}" : "}"),
         IEnumerable items => "{" + string.Join(", ", items.Cast<object?>().Take(4).Select(Show)) + (items.Cast<object?>().Skip(4).Any() ? "…}" : "}"),
         IFormattable number => Ps.Text(number, CultureInfo.CurrentCulture),
@@ -243,16 +275,17 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     }
 
     /// <summary>Writes a table between blank lines.</summary>
-    internal void Table(Grid grid, IReadOnlyList<string> heading, bool header = true, bool last = true)
+    /// <param name="sizes">The width of the columns, when it does not follow from their content.</param>
+    internal int[]? Table(Grid grid, IReadOnlyList<string> heading, bool header = true, bool last = true, int[]? sizes = null)
     {
         // Plain values before the first row with columns come before the table.
         var lines = grid.Rows;
         var start = 0;
         while (start < lines.Length && lines[start].Cells is null) writer.WriteLine(lines[start++].Text);
-        if (start == lines.Length) return;
+        if (start == lines.Length) return sizes;
         lines = lines[start..];
         var (columns, right, wrap) = (grid.Names, grid.Right, grid.Wrap);
-        if (columns.Length == 0) { writer.WriteLine(); return; }
+        if (columns.Length == 0) { writer.WriteLine(); return sizes; }
         var cells = lines.Select(static line => line.Cells).ToArray();
         var widths = new List<int>();
         var room = _width;
@@ -260,16 +293,11 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         for (var column = 0; column < columns.Length && room > 0; column++)
         {
             var wanted = Math.Max(columns[column].Length, cells.Where(static row => row is not null).Max(row => row![column].ReplaceLineEndings("\n").Split('\n').Max(static line => line.Length)));
+            if (sizes is not null) wanted = sizes[column];
             widths.Add(Math.Min(wanted, room));
             room -= wanted + 1;
         }
-        string Place(string text, int column)
-        {
-            // A number keeps its last digits.
-            var fitted = right[column] && text.Length > widths[column] ? "…" + text[(text.Length - widths[column] + 1)..] : Fit(text, widths[column]);
-            return right[column] ? fitted.PadLeft(widths[column]) : column == columns.Length - 1 ? fitted : fitted.PadRight(widths[column]);
-        }
-        string Line(IEnumerable<string> texts) => string.Join(" ", texts.Take(widths.Count).Select(Place));
+        string Line(IEnumerable<string> texts) => ConsoleSink.Line(texts, widths, right);
         writer.WriteLine();
         foreach (var line in heading) writer.WriteLine(line);
         if (header)
@@ -287,7 +315,16 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
             for (var line = 0; line < parts.Max(static part => part.Count); line++) writer.WriteLine(Line(parts.Select(part => line < part.Count ? part[line] : "")).TrimEnd());
         }
         if (last) writer.WriteLine();
+        return widths.ToArray();
     }
+
+    /// <summary>One line of a table.</summary>
+    private static string Line(IEnumerable<string> texts, IReadOnlyList<int> widths, bool[] right) => string.Join(" ", texts.Take(widths.Count).Select((text, column) =>
+    {
+        // A number keeps its last digits.
+        var fitted = right[column] && text.Length > widths[column] ? "…" + text[(text.Length - widths[column] + 1)..] : Fit(text, widths[column]);
+        return right[column] ? fitted.PadLeft(widths[column]) : column == right.Length - 1 ? fitted : fitted.PadRight(widths[column]);
+    }));
 
     internal static int Width()
     {
@@ -320,9 +357,11 @@ internal sealed partial class CommandStage
     {
         var rows = Inputs().Where(static item => item is not (null or PsNothing or IDictionary { Count: 0 })).Select(static item => item!).ToList();
         if (rows.Count == 0) return;
-        if (!Has("Property") && (table ? rows[0] is TimeSpan : rows[0] is FileSystemInfo or IRow or PsPathInfo or System.Diagnostics.Process))
+        if (!Has("Property") && (table ? rows[0] is TimeSpan : rows[0] is FileSystemInfo or IRow { Listed: null } or PsPathInfo or System.Diagnostics.Process))
             throw new RuntimeException($"{name} without the properties to show is not supported for [{Ps.TypeName(rows[0].GetType())}] in a compiled script. Name the properties with -Property.");
-        if (!Has("Property") && rows[0] is not IDictionary && !ConsoleSink.IsCustom(rows[0])) { Next.Write(new PsFormatted(console => { foreach (var row in rows) console.Write(row); console.Flush(); })); return; }
+        // Without fixed widths, services are a table like any other.
+        var services = table && On("AutoSize") && !Has("Property") && rows[0] is ServiceController;
+        if (!services && !Has("Property") && rows[0] is not IDictionary && !ConsoleSink.IsCustom(rows[0]) && (table || rows[0] is not IRow)) { Next.Write(new PsFormatted(console => { foreach (var row in rows) console.Write(row); console.Flush(); })); return; }
         if (!table) rows = rows.SelectMany(static row => row is IDictionary entries ? entries.Cast<DictionaryEntry>().Select(static entry => PSCustomObject.FromEntry(entry)) : new[] { row }).ToList();
         var (wrap, header) = (On("Wrap"), !On("HideTableHeaders"));
         if (!table)
@@ -343,9 +382,15 @@ internal sealed partial class CommandStage
             }));
             return;
         }
+        if (!Has("Property") && !Has("GroupBy") && rows[0] is CimInstance { Schema.Table: { } view })
+        {
+            var known = ConsoleSink.Read(rows, ConsoleSink.Columns(view), wrap);
+            Next.Write(new PsFormatted(console => console.Table(known, System.Array.Empty<string>(), header, sizes: On("AutoSize") ? null : ConsoleSink.Sizes(view, console.Room))));
+            return;
+        }
         if (!Has("GroupBy"))
         {
-            var grid = ConsoleSink.Read(rows, Columns(rows.FirstOrDefault(static row => !ConsoleSink.IsPlain(row)) ?? rows[0], 10), wrap);
+            var grid = ConsoleSink.Read(rows, services ? ConsoleSink.Columns("Status,Name,DisplayName") : Columns(rows.FirstOrDefault(static row => !ConsoleSink.IsPlain(row)) ?? rows[0], 10), wrap);
             Next.Write(new PsFormatted(console => console.Table(grid, System.Array.Empty<string>(), header)));
             return;
         }
@@ -365,7 +410,7 @@ internal sealed partial class CommandStage
         var result = new List<ConsoleSink.Column>();
         var hidden = first is FileSystemInfo or System.Diagnostics.Process;
         var names = hidden ? System.Array.Empty<string>() : first is IDictionary ? new[] { "Name", "Value" } : Members.Names(first).ToArray();
-        if (!Has("Property")) return names.Take(limit).Select(static name => new ConsoleSink.Column(name, item => Members.Get(item, name))).ToList();
+        if (!Has("Property")) return (first is IDictionary ? names : ConsoleSink.Listed(first)).Take(limit).Select(static name => new ConsoleSink.Column(name, item => Members.Get(item, name))).ToList();
         foreach (var wanted in Ps.Array(this["Property"]))
         {
             if (wanted is string text)

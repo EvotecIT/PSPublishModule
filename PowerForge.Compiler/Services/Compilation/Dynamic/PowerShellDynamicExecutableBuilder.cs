@@ -45,6 +45,7 @@ internal static class PowerShellDynamicExecutableBuilder
     internal static async Task<string> BuildAsync(PowerShellDynamicCompilation compilation, PowerShellDynamicBuildOptions options, string workspace, CancellationToken cancellationToken = default)
     {
         if (!compilation.Succeeded) throw new InvalidOperationException("The script has constructs that cannot be compiled.");
+        if (options.NativeAot && new[] { "Get-CimInstance", "Get-CimAssociatedInstance", "Invoke-CimMethod" }.FirstOrDefault(command => compilation.Source.Contains($"new CommandStage(\"{command}\"", StringComparison.Ordinal)) is { } managed) throw new InvalidOperationException($"{managed} is not available in a native build. Build the script without the native option.");
         if (options.NativeAot && compilation.Source.Contains("Com.New(", StringComparison.Ordinal)) throw new InvalidOperationException("New-Object -ComObject is not available in a native build. Build the script without the native option.");
         Directory.CreateDirectory(workspace);
         var name = Path.GetFileNameWithoutExtension(options.SourcePath);
@@ -340,7 +341,7 @@ internal static class PowerShellDynamicExecutableBuilder
         var result = new StringBuilder("<linker>\n");
         // Scripts also read the members of errors and object properties, which the runtime itself defines.
         result.Append("  <assembly fullname=\"").Append(System.Security.SecurityElement.Escape(assemblyName)).Append("\">\n");
-        foreach (var type in new[] { "PsErrorRecord", "PsWarningRecord", "PsVerboseRecord", "PsDebugRecord", "PsInformationRecord", "PsPathInfo", "PsFileHash", "PsVariable", "PsMatchInfo", "PsCmdlet", "PsInvocation", "PsCommandInfo", "PsObjectView", "PsPropertyList", "PsProperty", "RuntimeException", "MethodInvocationException", "PsErrorDetails", "PSCredential", "PsWebResponse", "WebRequestSession", "HttpResponseException", "PsDrive", "PsHost", "PsHostUI", "PsHostRawUI", "PsSize", "PsPoint", "PsKey" })
+        foreach (var type in new[] { "PsErrorRecord", "PsWarningRecord", "PsVerboseRecord", "PsDebugRecord", "PsInformationRecord", "PsPathInfo", "PsFileHash", "PsVariable", "PsMatchInfo", "PsCmdlet", "PsInvocation", "PsCommandInfo", "PsObjectView", "PsPropertyList", "PsProperty", "RuntimeException", "MethodInvocationException", "PsErrorDetails", "PsErrorCategoryInfo", "ErrorCategory", "PSCredential", "PsWebResponse", "WebRequestSession", "HttpResponseException", "PsDrive", "PsHost", "PsHostUI", "PsHostRawUI", "PsSize", "PsPoint", "PsKey", "CimInstance", "CimClass", "CimSystemProperties", "CimProperties", "CimProperty", "CimException", "ServiceController", "ServiceControllerStatus", "ServiceStartMode", "ServiceStartupType", "ServiceType", "ServiceCommandException", "ServiceTimeoutException" })
             result.Append("    <type fullname=\"PowerForge.Generated.Dynamic.").Append(type).Append("\" preserve=\"all\" />\n");
         result.Append("    <type fullname=\"PowerForge.Compiled.Types.*\" preserve=\"all\" />\n");
         foreach (var type in own) result.Append("    <type fullname=\"").Append(type).Append("\" preserve=\"all\" />\n");

@@ -41,7 +41,7 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
 
     internal static string NotFound(string name) => $"The term '{name}' is not recognized as a name of a cmdlet, function, script file, or executable program.{Environment.NewLine}Check the spelling of the name, or if a path was included, verify that the path is correct and try again.";
 
-    internal override void Prepare() => _file = Find(name) ?? throw new RuntimeException(NotFound(name));
+    internal override void Prepare() => _file = Find(name) ?? throw new CommandNotFoundException(NotFound(name));
 
     protected override void Begin()
     {
@@ -115,6 +115,7 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
         }
         finally { if (!finished) Stop(process); }
         scope.Script.Root.Cell("LASTEXITCODE").Set(process.ExitCode);
+        if (process.ExitCode != 0) scope.Script.Failed = true;
         if (process.ExitCode != 0 && Ps.Truth(scope.Cell("PSNativeCommandUseErrorActionPreference").Peek()))
             scope.Script.Fail(scope, null, $"Program \"{Path.GetFileName(process.StartInfo.FileName)}\" ended with non-zero exit code: {process.ExitCode} (0x{process.ExitCode:X8}).");
     }

@@ -232,8 +232,8 @@ internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvoc
             case ("writeverbose", 1): Say("VerbosePreference", RedirectStage.Verbose, text); break;
             case ("writewarning", 1): Say("WarningPreference", RedirectStage.Warnings, text); break;
             case ("writedebug", 1): Say("DebugPreference", RedirectStage.Debug, text); break;
-            case ("writeerror", 1) when arguments[0] is PsErrorRecord record: scope.Script.Fail(scope, null, record.Exception.Message, record.Exception); break;
-            case ("throwterminatingerror", 1) when arguments[0] is PsErrorRecord record: throw new RuntimeException(record.Exception.Message, record.Exception) { Thrown = record, Leaves = scope };
+            case ("writeerror", 1) when arguments[0] is PsErrorRecord record: scope.Script.Fail(scope, null, record.Exception.Message, record.Exception, record.By(invocation.MyCommand.Name)); break;
+            case ("throwterminatingerror", 1) when arguments[0] is PsErrorRecord record: throw new RuntimeException(record.Exception.Message, record.Exception) { Thrown = record.By(invocation.MyCommand.Name), Leaves = scope };
             default: throw new RuntimeException($"$PSCmdlet.{method} with {arguments.Length} argument(s) is not supported in a compiled script.");
         }
         return PsNothing.Value;

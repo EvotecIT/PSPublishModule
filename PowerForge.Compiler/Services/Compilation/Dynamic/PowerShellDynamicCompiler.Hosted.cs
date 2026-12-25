@@ -121,7 +121,7 @@ internal sealed partial class PowerShellDynamicCompiler
             Data = _data.ToArray(),
             Included = _included,
             Missing = _missing.ToArray(),
-            StartsJobs = _called.ContainsKey("Start-Job") || _called.ContainsKey("sajb"),
+            StartsJobs = _called.Keys.Any(static name => Unqualified(name)?.ToLowerInvariant() is "start-job" or "sajb"),
             HasWindows = OperatingSystem.IsWindows() && _files.Select(static item => item.Source).Append(text).Any(static item => Desktop.IsMatch(item)),
             WindowsPowerShell = _windows,
             Legacy = _legacy.ToArray(),
@@ -139,7 +139,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (needs.RequiredPSVersion > version || needs.RequiredPSEditions.Count > 0 && !needs.RequiredPSEditions.Contains(_windows ? "Desktop" : "Core", StringComparer.OrdinalIgnoreCase))
             Block(syntax, PowerShellDynamicBlockerKind.Syntax, "#Requires", $"The script requires a different PowerShell than {version}.");
         foreach (var module in needs.RequiredModules)
-            _ = HostModule(module.Name, ".", syntax, item => Fits(item, module.Version, module.MaximumVersion is { } most ? Version.Parse(most.Replace("*", "65535")) : null, module.RequiredVersion));
+            _ = HostModule(module.Name, ".", syntax, item => Fits(item, module.Version, module.MaximumVersion is { } most ? Version.Parse(most.Replace("*", "65535")) : null, module.RequiredVersion), module.Guid);
     }
 
     private static bool Fits(Version? found, Version? minimum, Version? maximum, Version? exact)
@@ -202,7 +202,7 @@ internal sealed partial class PowerShellDynamicCompiler
     }
 
     /// <summary>Adds a module and the modules it requires, and returns the name to import it by.</summary>
-    private string? HostModule(string name, string folder, Ast source, Func<Version?, bool> accepts)
+    private string? HostModule(string name, string folder, Ast source, Func<Version?, bool> accepts, Guid? guid = null)
     {
         if (PackagedModules.Contains(name) || _windows && WindowsModules.Contains(name)) return name;
         string? Refuse(string reason) { Block(source, PowerShellDynamicBlockerKind.Command, "Import-Module", $"The module '{name}' {reason}"); return null; }
@@ -220,13 +220,15 @@ internal sealed partial class PowerShellDynamicCompiler
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         if (windows.Length > 0 && file.StartsWith(windows + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) { _external.Add(leaf); return leaf; }
         // A checkout holds far more than the module, and possibly things that shouldn't be shipped.
-        if (Directory.Exists(Path.Combine(place, ".git")) || File.Exists(Path.Combine(place, ".git"))) return Installed(file, leaf, folder, source, accepts) ?? Loose(file, source) ?? Refuse($"is a source checkout ({place}), and it isn't installed. Install the module, or import the built one.");
+        if (Directory.Exists(Path.Combine(place, ".git")) || File.Exists(Path.Combine(place, ".git"))) return Installed(file, leaf, folder, source, accepts) ?? Loose(file, source) ?? Refuse($"is a source checkout ({place}), and no installed module has its name and GUID. Install the module, or import the built one.");
         var named = Path.GetFileName(place).Equals(leaf, StringComparison.OrdinalIgnoreCase) || Path.GetFileName(Path.GetDirectoryName(place) ?? "").Equals(leaf, StringComparison.OrdinalIgnoreCase);
         if (!named) return Loose(file, source) ?? Installed(file, leaf, folder, source, accepts) ?? Refuse($"must be in a folder with its own name, because the whole folder is packaged ({place}).");
         if (_hosted.TryGetValue(leaf, out var known)) return known.Folder.Equals(place, StringComparison.OrdinalIgnoreCase) ? leaf : Refuse($"is imported from two places: {known.Folder} and {place}.");
 
         var manifest = ReadManifest(file);
         if (manifest is null) return Refuse("has a manifest that cannot be read.");
+        // PowerShell checks this when the program starts, so another module with the same name is of no use.
+        if (guid is not null && !(Guid.TryParse($"{manifest["GUID"]}", out var own) && own == guid)) return Refuse($"that this machine has is another one than the required {guid} ({place}).");
         if (_windows && (Version.TryParse($"{manifest["PowerShellVersion"]}", out var needs) && needs > new Version(5, 1) || manifest["CompatiblePSEditions"] is { } editions && !(editions is IEnumerable several and not string ? several.Cast<object?>() : new[] { editions }).Any(static item => "Desktop".Equals($"{item}", StringComparison.OrdinalIgnoreCase))))
             return Refuse("doesn't work in Windows PowerShell 5.1.");
         _hosted[leaf] = new(leaf, $"{manifest["ModuleVersion"] ?? "0.0"}", place) { NeedsPowerShell = !file.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) && (Manifest(file) != true || manifest["CmdletsToExport"] is not (null or "" or "*" or object[] { Length: 0 })) };
@@ -234,7 +236,7 @@ internal sealed partial class PowerShellDynamicCompiler
         {
             Version? Limit(string key) => item is IDictionary table && Version.TryParse($"{table[key]}".Replace("*", "65535"), out var version) ? version : null;
             var needed = item is IDictionary entry ? $"{entry["ModuleName"]}" : $"{item}";
-            if (needed.Length > 0) HostModule(needed, place, source, version => Fits(version, Limit("ModuleVersion"), Limit("MaximumVersion"), Limit("RequiredVersion")));
+            if (needed.Length > 0) HostModule(needed, place, source, version => Fits(version, Limit("ModuleVersion"), Limit("MaximumVersion"), Limit("RequiredVersion")), item is IDictionary other && Guid.TryParse($"{other["GUID"]}", out var id) ? id : null);
         }
         return leaf;
     }
@@ -255,7 +257,7 @@ internal sealed partial class PowerShellDynamicCompiler
         }
         var wanted = ReadManifest(file);
         // The same name can belong to another module.
-        if (wanted is null || found is null || wanted["GUID"] is { } id && found["GUID"] is { } other && !$"{id}".Equals($"{other}", StringComparison.OrdinalIgnoreCase)) return null;
+        if (wanted?["GUID"] is not { } id || found is null || !$"{id}".Equals($"{found["GUID"]}", StringComparison.OrdinalIgnoreCase)) return null;
         if (HostModule(leaf, folder, source, accepts) is not { } name) return leaf;
         _notes.Add($"The script imports {leaf} {wanted["ModuleVersion"]} from {Path.GetDirectoryName(file)}, which isn't a built module. The installed version {found["ModuleVersion"]} is included instead.");
         return name;

@@ -51,6 +51,8 @@ internal sealed partial class PowerShellDynamicCompiler
         internal bool Value { get; set; }
         /// <summary>The method belongs to a class, so that return gives back one value.</summary>
         internal bool Member { get; set; }
+        /// <summary>The method is the body of a trap, where break and continue say what happens after the error.</summary>
+        internal bool Trap { get; set; }
     }
 
     private sealed class LoopLabel(string name, string id)
@@ -98,7 +100,7 @@ internal sealed partial class PowerShellDynamicCompiler
         source.Append(files).Append(modules);
         foreach (var unit in _modules.Values.Prepend(_script)) source.Append("    internal static Scope ").Append(unit.Home).Append(" = null!;\n");
         source.Append(_methods).Append("}\n}\n").Append(Types());
-        return new(Flow(source.ToString()), _blockers, _types.Named, _modules.Values.Select(static item => $"{item.Name} {item.Version} from {item.Path}").ToArray()) { Code = _code, CodeTypes = _codeTypes.Keys.Select(MetadataName).ToArray() };
+        return new(Status(Flow(source.ToString())), _blockers, _types.Named, _modules.Values.Select(static item => $"{item.Name} {item.Version} from {item.Path}").ToArray()) { Code = _code, CodeTypes = _codeTypes.Keys.Select(MetadataName).ToArray() };
     }
 
     /// <summary>Set-StrictMode can also be called by its full name or through a variable, so mentioning it is enough. Checks that are not needed only cost time.</summary>
@@ -144,8 +146,7 @@ internal sealed partial class PowerShellDynamicCompiler
     private string Method(NamedBlockAst? block)
     {
         if (block is null) return "null";
-        foreach (var trap in block.Traps ?? Enumerable.Empty<TrapStatementAst>()) Block(trap, PowerShellDynamicBlockerKind.Syntax, "trap");
-        return Method(frame => Statements(block.Statements, frame, "o"));
+        return Method(frame => Statements(block.Statements, frame, "o", block.Traps));
     }
 
     private string Method(Func<Frame, string> write)

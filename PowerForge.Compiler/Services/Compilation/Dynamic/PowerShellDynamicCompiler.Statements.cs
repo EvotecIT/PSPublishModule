@@ -5,22 +5,63 @@ namespace PowerForge;
 
 internal sealed partial class PowerShellDynamicCompiler
 {
-    private string Statements(IEnumerable<StatementAst> statements, Frame frame, string output)
+    private string Statements(IEnumerable<StatementAst> statements, Frame frame, string output, IReadOnlyList<TrapStatementAst>? traps = null)
     {
         var result = new StringBuilder();
-        foreach (var statement in statements) result.Append(Statement(statement, frame, output)).Append('\n');
+        var handlers = traps is { Count: > 0 } ? Traps(traps) : null;
+        foreach (var statement in statements) result.Append(Statement(statement, frame, output, handlers)).Append('\n');
         return result.ToString();
     }
 
+    /// <summary>The traps of a block, each compiled to a method of its own. One for a type wins over one for every error.</summary>
+    private string Traps(IReadOnlyList<TrapStatementAst> traps)
+        => "new Trap[] { " + string.Join(", ", traps.OrderBy(static item => item.TrapType is null).Select(item =>
+            $"new({(item.TrapType is null ? "null" : TypeOf(item.TrapType.TypeName, item))}, {Method(frame => { frame.Trap = true; return Nested(item.Body, frame, "o"); })})")) + " }";
+
     /// <summary>Wraps a statement so that an error in it is reported and the next statement still runs.</summary>
-    private string Statement(StatementAst statement, Frame frame, string output)
+    private string Statement(StatementAst statement, Frame frame, string output, string? traps = null)
     {
         if (statement is TypeDefinitionAst) return "";
         var body = _loads.TryGetValue(statement, out var load) ? Load(load.Files, load.Item, output) : Body(statement, frame, output);
         if (statement is BreakStatementAst or ContinueStatementAst or FunctionDefinitionAst) return body;
         var depth = Name("d");
         var error = Name("e");
+        if (Succeeds(statement)) body += OnlyStatus("s.Script.Ok = true;");
+        // Inside a block with traps an error leaves the whole statement, also one of a function it calls.
+        if (traps is not null)
+            return $"int {depth} = h.TryDepth; try {{ h.TryDepth = {depth} + 1; {body} }} catch (System.Exception {error}) when (Script.CanCatch({error})) {{ h.TryDepth = {depth}; if (!h.Trapped({error}, s, {output}, {traps})) throw; }} finally {{ h.TryDepth = {depth}; }}";
         return $"int {depth} = h.TryDepth; try {{ {body} }} catch (System.Exception {error}) when (h.Resume({error}, s, {depth})) {{ h.TryDepth = {depth}; h.Report({error}, s); }}";
+    }
+
+    /// <summary>True for a statement without a command of its own, after which $? is true. A command says itself how it went.</summary>
+    private static bool Succeeds(StatementAst statement) => statement switch
+    {
+        AssignmentStatementAst assignment => Succeeds(assignment.Right),
+        _ => Pure(statement) is { } expression && Succeeds(expression)
+    };
+
+    private static bool Succeeds(ExpressionAst expression) => expression switch
+    {
+        ParenExpressionAst paren => paren.Pipeline is StatementAst inner && Succeeds(inner),
+        SubExpressionAst { SubExpression.Statements: { Count: > 0 } inside } => Succeeds(inside[inside.Count - 1]),
+        ArrayExpressionAst { SubExpression.Statements: { Count: > 0 } inside } => Succeeds(inside[inside.Count - 1]),
+        _ => true
+    };
+
+    /// <summary>The program asks how the last statement went, with $? or with a chain such as a || b.</summary>
+    private bool _status;
+    private const string StatusStart = "\u0004", StatusEnd = "\u0005";
+    private static string OnlyStatus(string code) => StatusStart + code + StatusEnd;
+
+    /// <summary>Keeps the code that follows how statements went only in a program that asks.</summary>
+    private string Status(string source) => new System.Text.RegularExpressions.Regex(StatusStart + "([^" + StatusEnd + "]*)" + StatusEnd).Replace(source, _status ? "$1" : "");
+
+    /// <summary>a &amp;&amp; b and a || b run the right side depending on how the left side went.</summary>
+    private string Chain(PipelineChainAst chain, Frame frame, string output)
+    {
+        if (chain.Background) Block(chain, PowerShellDynamicBlockerKind.Syntax, "background job");
+        _status = true;
+        return $"{Statement(chain.LhsPipelineChain, frame, output)} if ({(chain.Operator == TokenKind.OrOr ? "!" : "")}s.Script.Ok) {{ {Statement(chain.RhsPipeline, frame, output)} }}";
     }
 
     private string Body(StatementAst statement, Frame frame, string output)
@@ -28,6 +69,7 @@ internal sealed partial class PowerShellDynamicCompiler
         switch (statement)
         {
             case PipelineAst pipeline: return Pipeline(pipeline, frame, output);
+            case PipelineChainAst chain: return Chain(chain, frame, output);
             // The right side of an assignment, when it has a redirection.
             case CommandExpressionAst single: return Pipeline(new CommandBaseAst[] { single }, frame, output);
             case AssignmentStatementAst assignment: return Assignment(assignment, frame) + ";";
@@ -45,6 +87,7 @@ internal sealed partial class PowerShellDynamicCompiler
             case TryStatementAst attempted: return Try(attempted, frame, output);
             case ThrowStatementAst thrown:
                 return "throw h.Throw(" + (thrown.IsRethrow ? Read("_", frame) : thrown.Pipeline is null ? "null" : Value(thrown.Pipeline, frame)) + ");";
+            case ReturnStatementAst when frame.Trap: return Block(statement, PowerShellDynamicBlockerKind.Syntax, "return inside trap") + ";";
             case ReturnStatementAst when frame.Value: return Block(statement, PowerShellDynamicBlockerKind.Syntax, "return inside a value", "'return' inside a statement used as a value is not supported.") + ";";
             case ReturnStatementAst given when frame.Member:
                 return given.Pipeline is null ? "return null;" : $"return {Value(given.Pipeline, frame)};";
@@ -75,13 +118,12 @@ internal sealed partial class PowerShellDynamicCompiler
     /// <summary>The body of a loop. What follows the loop is where a labelled break goes.</summary>
     private string Loop(StatementBlockAst body, Frame frame, string output, string? name, out string after)
     {
-        foreach (var trap in body.Traps ?? Enumerable.Empty<TrapStatementAst>()) Block(trap, PowerShellDynamicBlockerKind.Syntax, "trap");
         var label = new LoopLabel(name ?? "", Name("l"));
         frame.Loops++;
         frame.Labels.Add(label);
         try
         {
-            var code = Statements(body.Statements, frame, output);
+            var code = Statements(body.Statements, frame, output, body.Traps);
             after = label.Leaves ? $"{label.Id}b: ;" : "";
             return FlowStart + (name ?? "") + FlowEnd + code + (label.Repeats ? $"{label.Id}c: ;" : "") + FlowStop + (name ?? "") + FlowEnd;
         }
@@ -98,6 +140,8 @@ internal sealed partial class PowerShellDynamicCompiler
             if (repeats) target.Repeats = true; else target.Leaves = true;
             return $"goto {target.Id}{(repeats ? "c" : "b")};";
         }
+        // In a trap these say what happens after the error.
+        if (frame.Trap && name is null) return $"throw new PsFlow(null, {(repeats ? "true" : "false")});";
         _flow = true;
         return $"throw new PsFlow({(name is null ? "null" : Quote(name))}, {(repeats ? "true" : "false")});";
     }
@@ -110,11 +154,7 @@ internal sealed partial class PowerShellDynamicCompiler
             : $" }} catch (PsFlow __flow) when (__flow.Reaches({Quote(found.Groups[2].Value)})) {{ if (__flow.Repeats) continue; break; }}");
     }
 
-    private string Nested(StatementBlockAst body, Frame frame, string output)
-    {
-        foreach (var trap in body.Traps ?? Enumerable.Empty<TrapStatementAst>()) Block(trap, PowerShellDynamicBlockerKind.Syntax, "trap");
-        return Statements(body.Statements, frame, output);
-    }
+    private string Nested(StatementBlockAst body, Frame frame, string output) => Statements(body.Statements, frame, output, body.Traps);
 
     private string If(IfStatementAst choice, Frame frame, string output)
     {
@@ -183,7 +223,7 @@ internal sealed partial class PowerShellDynamicCompiler
             var (error, save, was) = (Name("e"), Name("v"), Name("v"));
             var types = string.Join(", ", clause.CatchTypes.Select(type => TypeOf(type.TypeName, type)));
             var (test, found) = clause.IsCatchAll ? ($"Script.CanCatch({error})", error) : ($"Script.Match({error}, {types}) is not null", $"Script.Match({error}, {types})!");
-            result.Append($" catch (System.Exception {error}) when ({test}) {{ h.TryDepth = {depth} + 1; var {save} = {current}.Peek(); var {was} = {current}.Assigned; {current}.Set(h.Caught({found})); ")
+            result.Append($" catch (System.Exception {error}) when ({test}) {{ h.TryDepth = {depth} + 1; var {save} = {current}.Peek(); var {was} = {current}.Assigned; {current}.Set(h.Caught({found}, {error})); ")
                 .Append($"try {{ {Nested(clause.Body, frame, output)} }} finally {{ {current}.Restore({save}, {was}); }} }}");
         }
         result.Append($" finally {{ h.TryDepth = {depth}; ");

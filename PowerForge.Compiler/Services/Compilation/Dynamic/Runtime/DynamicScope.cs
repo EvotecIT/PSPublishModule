@@ -183,7 +183,7 @@ internal sealed class Scope(Scope? parent, Script script, string? module = null,
     {
         for (var scope = this; scope is not null; scope = scope.Parent)
             if (scope._functions?.TryGetValue(name, out var function) == true) return function;
-        throw new RuntimeException(NativeStage.NotFound(name));
+        throw new CommandNotFoundException(NativeStage.NotFound(name));
     }
 }
 
@@ -220,6 +220,41 @@ internal sealed class Script
     /// <summary>Counts the try and catch bodies being run, across functions. An error inside one goes to its handler.</summary>
     internal int TryDepth { get; set; }
 
+    /// <summary>$?: whether the last statement went well.</summary>
+    internal bool Ok { get; set; } = true;
+
+    /// <summary>A command of the pipeline that is running reported an error.</summary>
+    internal bool Failed { get; set; }
+
+    /// <summary>Starts a pipeline and returns what the one around it has to say so far.</summary>
+    internal bool Begin() { var before = Failed; Failed = false; return before; }
+
+    /// <summary>A condition that ran a command has a value, which is all that counts.</summary>
+    internal bool Fine(bool value) { Ok = true; return value; }
+
+    /// <summary>Gives an error to the trap that fits. Returns false when the error goes on to whoever called this code.</summary>
+    internal bool Trapped(Exception error, Scope scope, Out output, Trap[] traps)
+    {
+        Exception? found = null;
+        var trap = traps.FirstOrDefault(item => (found = item.Type is null ? error : Match(error, item.Type)) is not null);
+        // An error that no trap is for ends this code, and the script unless something further out handles it.
+        if (trap is null) throw Throw(Record(error));
+        var inner = new Scope(scope, this);
+        inner.Cell("_").Set(Caught(found!, error));
+        try { trap.Body(inner, output); }
+        catch (PsFlow flow) when (!flow.HasLabel)
+        {
+            Ok = false;
+            if (flow.Repeats) return true;
+            throw Throw(Record(error));
+        }
+        Ok = false;
+        var preference = Ps.Str(scope.Cell("ErrorActionPreference").Peek()).ToLowerInvariant();
+        if (preference == "stop") throw Throw(Record(error));
+        if (preference is not ("silentlycontinue" or "ignore")) Report(error);
+        return true;
+    }
+
     /// <summary>Says whether the script continues after a failed statement. False lets the error propagate.</summary>
     internal bool Resume(Exception error, Scope scope, int depth)
     {
@@ -231,6 +266,7 @@ internal sealed class Script
     /// <summary>Reports a failed statement, after the redirections inside it have ended.</summary>
     internal void Report(Exception error, Scope scope)
     {
+        Ok = false;
         var preference = Ps.Str(scope.Cell("ErrorActionPreference").Peek()).ToLowerInvariant();
         if (preference != "ignore") Remember(Record(error));
         if (preference is not ("silentlycontinue" or "ignore")) Report(error);
@@ -250,12 +286,15 @@ internal sealed class Script
     }
 
     /// <summary>A command's own error: reported by default, thrown when the caller asked for Stop.</summary>
-    internal void Fail(Scope scope, string? action, string message, Exception? inner = null)
+    internal void Fail(Scope scope, string? action, string message, Exception? inner = null, PsErrorRecord? record = null)
     {
+        // An error that is an exception of its own keeps its type.
+        var thrown = record ?? (object?)(inner?.Message == message ? inner : null);
         var preference = action ?? Ps.Str(scope.Cell("ErrorActionPreference").Peek());
-        if (preference.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException(message, inner) { Terminating = TryDepth == 0 };
+        if (preference.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException(message, inner) { Terminating = TryDepth == 0, Thrown = thrown };
+        Failed = true;
         if (preference.Equals("Ignore", StringComparison.OrdinalIgnoreCase)) return;
-        var error = new RuntimeException(message, inner);
+        var error = new RuntimeException(message, inner) { Thrown = thrown };
         Remember(Record(error));
         if (!preference.Equals("SilentlyContinue", StringComparison.OrdinalIgnoreCase)) Report(error);
     }
@@ -270,9 +309,11 @@ internal sealed class Script
     }
 
     /// <summary>What a catch block gets as $_.</summary>
-    internal PsErrorRecord Caught(Exception error)
+    internal PsErrorRecord Caught(Exception error, Exception? whole = null)
     {
-        var record = Record(error);
+        Ok = false;
+        // A typed catch finds the exception inside the error, whose record says more.
+        var record = whole is not null && Record(whole) is var outer && outer.Exception == error ? outer : Record(error);
         Remember(record);
         return record;
     }
@@ -324,6 +365,13 @@ internal sealed class Script
 
 internal delegate void Body(Scope scope, Out output);
 
+/// <summary>A trap statement: the errors it is for, or null for all, and what it does.</summary>
+internal sealed class Trap(Type? type, Body body)
+{
+    internal Type? Type { get; } = type;
+    internal Body Body { get; } = body;
+}
+
 /// <summary>A function written in the script.</summary>
 internal sealed class PsFunction(string name, Parameter[] parameters, Binding binding, Body? begin, Body? process, Body? end)
 {
@@ -344,7 +392,7 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
     {
         if (_target is null) return new FunctionStage(this, caller, arguments, called);
         passed ??= new(StringComparer.OrdinalIgnoreCase);
-        return passed.Add(Name) ? Blocks.Call(Home ?? caller, _target, caller, arguments, passed) : throw new RuntimeException(NativeStage.NotFound(passed.First()));
+        return passed.Add(Name) ? Blocks.Call(Home ?? caller, _target, caller, arguments, passed) : throw new CommandNotFoundException(NativeStage.NotFound(passed.First()));
     }
 
     internal bool IsAlias => _target is not null;

@@ -7,7 +7,7 @@ namespace PowerForge.Generated.Dynamic;
 /// </summary>
 internal static class DynamicCommandTable
 {
-    internal static readonly System.Collections.Generic.Dictionary<string, string> Commands = new(System.StringComparer.OrdinalIgnoreCase)
+    internal static readonly System.Collections.Generic.Dictionary<string, string> Commands = Here(new(System.StringComparer.OrdinalIgnoreCase)
     {
         ["Where-Object"] = "FilterScript@0 InputObject|",
         ["ForEach-Object"] = "Process@0 Begin End InputObject|",
@@ -23,7 +23,7 @@ internal static class DynamicCommandTable
         ["Write-Verbose"] = "Message@0| Verbose/vb!",
         ["Write-Debug"] = "Message@0| Debug/db!",
         ["Write-Information"] = "MessageData@0| InformationAction/infa",
-        ["Write-Error"] = "Message@0|",
+        ["Write-Error"] = "Message@0| Exception ErrorId Category TargetObject ErrorRecord",
         ["Get-Date"] = "Date/LastWriteTime@0| Format UFormat Year Month Day Hour Minute Second Millisecond AsUTC! UnixTimeSeconds/UnixTime",
         ["Join-Path"] = "Path@0| ChildPath@1 AdditionalChildPath@2",
         ["Split-Path"] = "Path@0| Parent! Leaf! LeafBase! Extension!",
@@ -106,7 +106,26 @@ internal static class DynamicCommandTable
         ["Get-UICulture"] = "",
         ["Get-Host"] = "",
         ["Add-Member"] = "MemberType/Type NotePropertyName@0 NotePropertyValue@1 Name Value PassThru! Force! InputObject|",
-    };
+        ["Get-CimInstance"] = "ClassName@0 InputObject/CimInstance| Namespace Filter Property/SelectProperties Query",
+        ["Get-CimAssociatedInstance"] = "InputObject/CimInstance@0| Association@1 ResultClassName Namespace",
+        ["Invoke-CimMethod"] = "ClassName/Class@0 Arguments@1 MethodName/Name@2 InputObject/CimInstance| Namespace Query WhatIf! Confirm!",
+        ["Get-Service"] = "Name/ServiceName@0| DisplayName InputObject DependentServices/DS! RequiredServices/SDO/ServicesDependedOn! Include Exclude",
+        ["Start-Service"] = "Name/ServiceName@0| DisplayName InputObject PassThru! Include Exclude WhatIf! Confirm!",
+        ["Stop-Service"] = "Name/ServiceName@0| DisplayName InputObject Force! NoWait! PassThru! Include Exclude WhatIf! Confirm!",
+        ["Restart-Service"] = "Name/ServiceName@0| DisplayName InputObject Force! PassThru! Include Exclude WhatIf! Confirm!",
+        ["Suspend-Service"] = "Name/ServiceName@0| DisplayName InputObject PassThru! Include Exclude WhatIf! Confirm!",
+        ["Resume-Service"] = "Name/ServiceName@0| DisplayName InputObject PassThru! Include Exclude WhatIf! Confirm!",
+        ["Set-Service"] = "Name/ServiceName/SN@0| InputObject DisplayName/DN Description StartupType/StartMode/SM/ST/StartType Status Force! PassThru! WhatIf! Confirm!",
+        ["New-Service"] = "Name/ServiceName@0 BinaryPathName/Path@1 DisplayName Description StartupType DependsOn WhatIf! Confirm!",
+        ["Remove-Service"] = "Name/ServiceName/SN@0| InputObject WhatIf! Confirm!",
+    });
+
+    /// <summary>PowerShell has these commands only on Windows.</summary>
+    private static System.Collections.Generic.Dictionary<string, string> Here(System.Collections.Generic.Dictionary<string, string> all)
+    {
+        if (System.IO.Path.DirectorySeparatorChar != '\\') foreach (var name in new System.Collections.Generic.List<string>(all.Keys)) if (name.EndsWith("-Service") || name.Contains("-Cim")) all.Remove(name);
+        return all;
+    }
 
     /// <summary>The module of PowerShell that a command comes from.</summary>
     internal static string ModuleOf(string name) => name switch
@@ -114,7 +133,8 @@ internal static class DynamicCommandTable
         "Where-Object" or "ForEach-Object" or "Out-Null" or "Out-Host" or "Out-Default" or "Get-Command" or "Invoke-Command" or "Set-StrictMode" => "Microsoft.PowerShell.Core",
         "Compress-Archive" or "Expand-Archive" => "Microsoft.PowerShell.Archive",
         "ConvertTo-SecureString" or "ConvertFrom-SecureString" or "Get-Credential" => "Microsoft.PowerShell.Security",
-        _ when name.EndsWith("-Item") || name.EndsWith("-ItemProperty") || name.EndsWith("-ItemPropertyValue") || name.EndsWith("-Location") || name.EndsWith("-Process") || name.EndsWith("-Path") || name is "Get-ChildItem" or "Clear-Content" or "Test-Connection" or "Get-PSDrive" or "Get-Content" or "Set-Content" or "Add-Content" => "Microsoft.PowerShell.Management",
+        _ when name.Contains("-Cim") => "CimCmdlets",
+        _ when name.EndsWith("-Service") || name.EndsWith("-Item") || name.EndsWith("-ItemProperty") || name.EndsWith("-ItemPropertyValue") || name.EndsWith("-Location") || name.EndsWith("-Process") || name.EndsWith("-Path") || name is "Get-ChildItem" or "Clear-Content" or "Test-Connection" or "Get-PSDrive" or "Get-Content" or "Set-Content" or "Add-Content" => "Microsoft.PowerShell.Management",
         _ => "Microsoft.PowerShell.Utility"
     };
 
@@ -124,7 +144,7 @@ internal static class DynamicCommandTable
     private static System.Collections.Generic.Dictionary<string, string> Known()
     {
         var result = Everywhere;
-        if (System.IO.Path.DirectorySeparatorChar != '\\') foreach (var name in "ac cat clear compare cp diff kill ls mv ps rm rmdir sc sleep sort start tee write".Split(' ')) result.Remove(name);
+        if (System.IO.Path.DirectorySeparatorChar != '\\') foreach (var name in "ac cat clear compare cp diff kill ls mv ps rm rmdir sc sleep sort start tee write gsv sasv spsv gcim icim gcai".Split(' ')) result.Remove(name);
         return result;
     }
 
@@ -140,6 +160,7 @@ internal static class DynamicCommandTable
         ["ft"] = "Format-Table", ["fl"] = "Format-List", ["rvpa"] = "Resolve-Path", ["pwd"] = "Get-Location", ["gl"] = "Get-Location",
         ["cd"] = "Set-Location", ["chdir"] = "Set-Location", ["sl"] = "Set-Location", ["pushd"] = "Push-Location", ["popd"] = "Pop-Location", ["sls"] = "Select-String",
         ["compare"] = "Compare-Object", ["diff"] = "Compare-Object", ["epcsv"] = "Export-Csv", ["ipcsv"] = "Import-Csv", ["gcm"] = "Get-Command", ["icm"] = "Invoke-Command", ["oh"] = "Out-Host",
+        ["gsv"] = "Get-Service", ["sasv"] = "Start-Service", ["spsv"] = "Stop-Service", ["gcim"] = "Get-CimInstance", ["icim"] = "Invoke-CimMethod", ["gcai"] = "Get-CimAssociatedInstance",
         ["gps"] = "Get-Process", ["ps"] = "Get-Process", ["saps"] = "Start-Process", ["start"] = "Start-Process", ["kill"] = "Stop-Process", ["spps"] = "Stop-Process",
         ["gv"] = "Get-Variable", ["set"] = "Set-Variable", ["sv"] = "Set-Variable", ["nv"] = "New-Variable", ["clv"] = "Clear-Variable", ["rv"] = "Remove-Variable",
         ["del"] = "Remove-Item", ["erase"] = "Remove-Item", ["rd"] = "Remove-Item", ["ri"] = "Remove-Item", ["rm"] = "Remove-Item", ["rmdir"] = "Remove-Item",

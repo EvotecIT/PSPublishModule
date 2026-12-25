@@ -210,7 +210,7 @@ internal sealed partial class CommandStage
         IDictionary table => table.Keys.Cast<object>().Select(Ps.Str).ToArray(),
         string => new[] { "Length" },
         DateTime => throw new RuntimeException("Writing the properties of a date as CSV is not supported in a compiled script. Select the properties to write first."),
-        _ => Ps.IsNumber(row) || row is bool or char or Enum ? System.Array.Empty<string>() : Members.Names(row).ToArray()
+        _ => Ps.IsNumber(row) || row is bool or char or Enum ? System.Array.Empty<string>() : row is CimInstance ? Members.Names(row).Where(static name => !name.StartsWith("Cim", StringComparison.Ordinal)).ToArray() : Members.Names(row).ToArray()
     };
 
     /// <summary>Numbers and dates are written as this computer's settings say, which is what PowerShell does here.</summary>

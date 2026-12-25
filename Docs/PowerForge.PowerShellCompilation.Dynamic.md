@@ -30,8 +30,8 @@ powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --versio
   always gets this. Windows then opens a new console window unless the program is started from an elevated one.
 - `--include` packages files and folders that the script reads, or programs it runs. The scripts must name them through a path
   that starts at `$PSScriptRoot`, such as `"$PSScriptRoot/templates/$name.html"`. A file with the same name beside the program is
-  used instead of the packaged one, so settings can be changed later. Changes to the packaged copy don't last. The program
-  runs in PowerShell, as with `--with-powershell`.
+  used instead of the packaged one, so settings can be changed later. Changes to the packaged copy may or may not last, so save
+  data somewhere else. The program runs in PowerShell, as with `--with-powershell`.
 
 `--icon`, `--no-console` and `--admin` are only for Windows.
 
@@ -40,7 +40,9 @@ powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --versio
 - Functions, parameters with validation and parameter sets, pipeline input, splatting, dynamic scopes and script blocks.
 - Classes and enums, with inheritance, interfaces, static members, hidden members, operators and validated properties.
 - Hashtables, `[pscustomobject]`, arrays, strings, .NET types and methods, and PowerShell's conversions and operators.
-- `try`/`catch`/`finally`, `$ErrorActionPreference`, `$Error`, and continuing with the next statement after an error.
+- `try`/`catch`/`finally`, `$ErrorActionPreference`, `$Error`, `trap`, and continuing with the next statement after an error.
+- `$?`, and chains such as `a && b || c`.
+- Error records with an ID, a category and a target, also from `$PSCmdlet.WriteError()` and `Write-Error`.
 - Loop labels, and `break` or `continue` that reach the loop of whoever called the code.
 - `$PSVersionTable`, which names the PowerShell the program behaves like, and `$Host` with `UI.RawUI`.
 - `Where-Object`, `ForEach-Object`, `Select-Object`, `Sort-Object`, `Group-Object`, `Measure-Object`, the `Write-*` commands,
@@ -63,6 +65,10 @@ powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --versio
 - The registry on Windows, through `HKCU:`, `HKLM:` and `Registry::` paths: `Get-ItemProperty`, `Get-ItemPropertyValue`,
   `Set-ItemProperty`, `New-ItemProperty`, `Remove-ItemProperty`, `Rename-ItemProperty`, and the commands for files that also
   work on keys.
+- WMI on Windows: `Get-CimInstance`, `Get-CimAssociatedInstance` and `Invoke-CimMethod`, with queries, filters and namespaces, on this
+  computer and not with `--native`. The usual classes are displayed as in PowerShell.
+- Services on Windows: `Get-Service`, `Start-Service`, `Stop-Service`, `Restart-Service`, `Suspend-Service`, `Resume-Service`,
+  `Set-Service`, `New-Service` and `Remove-Service`.
 - `Add-Type` with C# code that is part of the script, which becomes part of the program, and `Add-Type -AssemblyName` for the
   libraries that are part of .NET.
 - `New-Object -ComObject` on Windows, but not with `--native`.
@@ -101,7 +107,7 @@ output lists each module with its version.
 
 ## Scripts that need PowerShell
 
-When a script can't be compiled, for example because it imports a binary module or uses `Get-Service`, the executable
+When a script can't be compiled, for example because it imports a binary module or uses Windows Forms, the executable
 runs the script in PowerShell instead. The output says so and gives the reasons. There are two kinds:
 
 - **PowerShell 7** is packaged with the script. Nothing but .NET 10 needs to be installed, and with `--self-contained` not even that.
@@ -130,7 +136,8 @@ What the script uses is found and included:
 - **Script files** that the script runs or dot-sources through a name or a path built from `$PSScriptRoot`, and the files
   those use. Loops over `Get-ChildItem $PSScriptRoot/Private/*.ps1` are followed.
 - **A module from a source checkout** is replaced by the installed module with the same name and GUID, because a checkout
-  holds much more than the module. The output names both versions. Without an installed one, the script is refused.
+  holds much more than the module. The output names both versions. Without an installed one, or when one of them has no GUID, the
+  script is refused.
 - **A module whose name is only known at run time** must be named: `--module PSWriteHTML,PSWriteOffice`. The script must then
   import it by name, not by path.
 
@@ -140,7 +147,12 @@ What to know about the result:
   desktop runtime. The first start extracts the file to the user's temporary folder, or to `DOTNET_BUNDLE_EXTRACT_BASE_DIR`.
   Later starts take about as long as `pwsh -NoProfile -File`.
 - With Windows PowerShell, scripts and modules are extracted to the same place, in a folder that only the user, administrators
+  and the system can change. A program that runs as administrator uses a folder under `%SystemRoot%\Temp` that only administrators
   and the system can change.
+- With PowerShell 7, .NET itself extracts the files. For a program that runs as administrator, set `DOTNET_BUNDLE_EXTRACT_BASE_DIR` to a
+  folder that other users and programs without those rights can't change.
+- The program starts PowerShell with the execution policy `Bypass`, unless a group policy sets another one. A script that has to be changed
+  to find its files loses its signature, which matters where the policy is `AllSigned`.
 - The scripts are stored as text, so anyone with the file can read them.
 - Error messages name the extracted script. `$PSScriptRoot` is the folder of the executable, and in another
   script file the folder it had relative to the script. Data files are only included with `--include`. The output lists the
@@ -153,14 +165,15 @@ What to know about the result:
 ## What stops a script
 
 Without PowerShell, the compiler rejects anything it can't reproduce, with a line number: other commands, script
-files it can't find, Windows Forms and WPF, `trap`, `$?` and types that belong to PowerShell. A program that isn't in the
+files it can't find, Windows Forms and WPF, WMI and services of other computers, changes to WMI objects with
+`Set-CimInstance`, `return` inside a `trap`, and types that belong to PowerShell. A program that isn't in the
 compiler's list needs its extension or path, because an unknown name could be a module's command. A list with variables as a program's argument, such as `git log $a,$b`,
 must be in double quotes: PowerShell 7 passes the text `$a,$b` itself, which no script means.
 
 `$PSCmdlet.ShouldProcess()` prints its preview under `-WhatIf`. A change that would ask for confirmation stops the script,
 because a compiled script doesn't ask; `-Confirm:$false` lets it go ahead.
 
-The file commands have no preview of their own. `-WhatIf` and `-Confirm`, also from a calling function, and removing a
+The commands for files and services have no preview of their own. `-WhatIf` and `-Confirm`, also from a calling function, and removing a
 folder with content without `-Recurse` stop the script before that command changes anything. Removing a folder also removes the links in it, but never what they point to.
 
 Some cases only show up while the script runs, and raise an error: converting other .NET objects to JSON, displaying
@@ -184,6 +197,8 @@ name.
 - A table of custom objects appears when it is complete, because its column widths depend on every row. PowerShell waits only
   a moment, so messages written in between can appear in another order.
 - The text after "Conversion from JSON failed with error:" comes from the .NET parser and differs.
+- The category and ID of an error that a command reports are approximate: the kind of a missing file, command or access is right, others can be
+  `NotSpecified`.
 - File errors, attributes and listings follow PowerShell on Windows. Other systems haven't been compared.
 
 ## How it fits together

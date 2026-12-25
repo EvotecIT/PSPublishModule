@@ -38,9 +38,13 @@ public static partial class HostedScript
     private static string Extract()
     {
         var assembly = typeof(HostedScript).Assembly;
+        using var user = WindowsIdentity.GetCurrent();
+        var elevated = new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator);
+        // A program with administrator rights must not run files that the same user's other programs can change.
         var chosen = Environment.GetEnvironmentVariable("DOTNET_BUNDLE_EXTRACT_BASE_DIR");
-        var root = Path.Combine(Directory.CreateDirectory(string.IsNullOrEmpty(chosen) ? Path.GetTempPath() : chosen).FullName, Name + "-" + Resource("Payload.id"));
-        Protect(root);
+        if (string.IsNullOrEmpty(chosen)) chosen = elevated ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp") : Path.GetTempPath();
+        var root = Path.Combine(Directory.CreateDirectory(chosen).FullName, Name + "-" + Resource("Payload.id") + (elevated ? "-admin" : ""));
+        Protect(root, user.User!, elevated);
         using var archive = new ZipArchive(assembly.GetManifestResourceStream("Payload.zip")!, ZipArchiveMode.Read);
         foreach (var entry in archive.Entries)
         {
@@ -50,7 +54,7 @@ public static partial class HostedScript
             // Another copy of the program can be extracting too.
             var part = file.FullName + "." + Guid.NewGuid().ToString("N");
             entry.ExtractToFile(part);
-            try { if (file.Exists) file.Delete(); File.Move(part, file.FullName); }
+            try { if (file.Exists) File.Replace(part, file.FullName, null); else File.Move(part, file.FullName); }
             catch (IOException) when (File.Exists(file.FullName)) { File.Delete(part); }
         }
         return root;
@@ -60,15 +64,16 @@ public static partial class HostedScript
     /// Creates the folder so that nobody else can put files in it. Services and elevated programs can share a temporary folder
     /// with other users, and what is extracted here gets run.
     /// </summary>
-    private static void Protect(string folder)
+    private static void Protect(string folder, SecurityIdentifier user, bool elevated)
     {
-        using var user = WindowsIdentity.GetCurrent();
-        var trusted = new[] { user.User!, new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null) };
+        var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var trusted = new[] { elevated ? administrators : user, administrators, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null) };
         if (!Directory.Exists(folder))
         {
             var access = new DirectorySecurity();
             access.SetAccessRuleProtection(true, false);
             foreach (var who in trusted) access.AddAccessRule(new FileSystemAccessRule(who, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            if (elevated) access.SetOwner(administrators);
             Directory.CreateDirectory(folder, access);
         }
         // This also covers a folder that someone created first.

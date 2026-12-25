@@ -49,6 +49,15 @@ internal static class UserTypes
     /// <summary>The runtime's own types start with letters that PowerShell's don't have.</summary>
     internal static string Name(Type type) => type.Namespace == "PowerForge.Generated.Dynamic" && type.Name.StartsWith("Ps", StringComparison.Ordinal) ? type.Name[2..] : type.Name;
 
+    /// <summary>Where the type is in PowerShell or .NET.</summary>
+    internal static string Space(Type type) => type.Name switch
+    {
+        nameof(CimInstance) or nameof(CimException) or nameof(CimClass) or nameof(CimProperty) or nameof(CimSystemProperties) => "Microsoft.Management.Infrastructure.",
+        nameof(ServiceController) or nameof(ServiceControllerStatus) or nameof(ServiceStartMode) or nameof(ServiceType) => "System.ServiceProcess.",
+        nameof(WriteErrorException) or nameof(ProcessCommandException) or nameof(ServiceStartupType) or nameof(ServiceCommandException) => "Microsoft.PowerShell.Commands.",
+        _ => "System.Management.Automation."
+    };
+
     /// <summary>New-Object -Property.</summary>
     internal static object Fill(object target, object? values)
     {

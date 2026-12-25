@@ -45,7 +45,8 @@ internal sealed partial class PowerShellDynamicCompiler
             var redirections = Redirects(element, last: element == elements[elements.Count - 1]);
             return redirections.Length == 0 ? stage : $"new RedirectStage(s, {stage}, {string.Join(", ", redirections.Select(item => Redirect(item, frame)))})";
         });
-        return $"Pipe.Run({output}, {source}, {string.Join(", ", stages)});";
+        var before = Name("q");
+        return OnlyStatus($"bool {before} = s.Script.Begin(); try {{") + $" Pipe.Run({output}, {source}, {string.Join(", ", stages)}); " + OnlyStatus($"s.Script.Ok = !s.Script.Failed; }} finally {{ s.Script.Failed = {before}; }}");
     }
 
     private static bool IsNull(ExpressionAst location) => location is VariableExpressionAst { VariablePath.UserPath: var name } && name.Equals("null", StringComparison.OrdinalIgnoreCase);
@@ -100,7 +101,7 @@ internal sealed partial class PowerShellDynamicCompiler
         var resolved = DynamicCommandTable.Aliases.TryGetValue(name, out var alias) ? alias : name;
         // An alias of PowerShell reaches a function that replaces its command.
         if (alias is not null && Calls(alias)) { Demand(alias); return $"Blocks.Call(s, {Quote(alias)}, s, {Arguments(elements.Skip(1), frame)})"; }
-        if (resolved.StartsWith("Microsoft.PowerShell.", StringComparison.OrdinalIgnoreCase)) resolved = resolved.Substring(resolved.IndexOf('\\') + 1);
+        if (resolved.StartsWith("Microsoft.PowerShell.", StringComparison.OrdinalIgnoreCase) || resolved.StartsWith("CimCmdlets\\", StringComparison.OrdinalIgnoreCase)) resolved = resolved.Substring(resolved.IndexOf('\\') + 1);
         // Tab completion has no meaning in an executable.
         if (name.Equals("Register-ArgumentCompleter", StringComparison.OrdinalIgnoreCase)) return "new CommandStage(\"Out-Null\", s, new Arguments())";
         if (name.ToLowerInvariant() is "import-module" or "ipmo") return ImportsNothing(command) ? "new CommandStage(\"Out-Null\", s, new Arguments())" : Import(command);

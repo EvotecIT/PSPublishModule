@@ -16,7 +16,7 @@ internal static partial class Ps
             return sum is >= int.MinValue and <= int.MaxValue ? Box((int)sum) : (double)sum;
         }
         if (left is double x && right is double y) return x + y;
-        if (left is string text) return text + Str(right);
+        if (left is string text) return text + Worded(right);
         if (left is null or PsNothing) return N(right);
         if (left is char letter) return right is string or char ? letter + Str(right) : Arithmetic('+', left, right);
         if (left is IDictionary first)
@@ -160,7 +160,7 @@ internal static partial class Ps
         if (left is int a && right is int b) return a == b;
         left = N(left); right = N(right);
         if (left is null || right is null) return left is null && right is null;
-        if (left is string text) return string.Equals(text, Str(right), sensitive ? StringComparison.InvariantCulture : StringComparison.InvariantCultureIgnoreCase);
+        if (left is string text) return string.Equals(text, Worded(right), sensitive ? StringComparison.InvariantCulture : StringComparison.InvariantCultureIgnoreCase);
         if (left is char letter && right is string or char) return string.Equals(letter.ToString(), Str(right), sensitive ? StringComparison.InvariantCulture : StringComparison.InvariantCultureIgnoreCase);
         if (left is bool flag) return flag == Truth(right);
         if (IsNumber(left)) return TryOther(right, left, out var number) && Order(left, number) == 0;
@@ -283,7 +283,7 @@ internal static partial class Ps
     {
         var pattern = Pattern(right, sensitive);
         if (IsList(left)) return Filter(left, item => pattern.IsMatch(Str(item)) != negate);
-        var match = pattern.Match(Str(left));
+        var match = pattern.Match(Worded(left));
         if (match.Success)
         {
             var groups = new Hashtable(StringComparer.OrdinalIgnoreCase);
@@ -319,7 +319,7 @@ internal static partial class Ps
     internal static object SplitWords(object? value)
         => Items(value).SelectMany(static item => Str(item).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Cast<object?>().ToArray();
 
-    internal static object Join(object? left, object? right) => left is null ? "" : string.Join(Str(right), Items(left).Select(static item => item is IFormattable number and not Enum ? Text(number, CultureInfo.CurrentCulture) : Element(item)));
+    internal static object Join(object? left, object? right) => left is null ? "" : string.Join(Str(right), Items(left).Select(static item => item is Type type ? Worded(type) : item is IFormattable number and not Enum ? Text(number, CultureInfo.CurrentCulture) : Element(item)));
     /// <summary>-in works out its left side first, although the list is on the right.</summary>
     internal static bool In(object? left, object? right, bool sensitive = false) => Contains(right, left, sensitive);
     internal static bool Contains(object? left, object? right, bool sensitive = false) => (left is null ? new object?[] { null } : Items(left)).Any(item => Same(item, right, sensitive));

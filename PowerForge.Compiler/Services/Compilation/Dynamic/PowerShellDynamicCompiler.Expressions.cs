@@ -8,7 +8,7 @@ internal sealed partial class PowerShellDynamicCompiler
     private static readonly HashSet<string> Unwritable = new(StringComparer.OrdinalIgnoreCase) { "true", "false", "null", "?", "$", "^", "Error", "OFS", "MyInvocation", "PSCmdlet", "PSCommandPath", "PSDefaultParameterValues", "PSStyle", "OutputEncoding" };
     private static readonly HashSet<string> Unsupported = new(StringComparer.OrdinalIgnoreCase)
     {
-        "?", "$", "^", "ExecutionContext", "OFS", "StackTrace", "PSHOME", "ShellId",
+        "$", "^", "ExecutionContext", "OFS", "StackTrace", "PSHOME", "ShellId",
         "PROFILE", "PSDefaultParameterValues", "PSStyle", "EnabledExperimentalFeatures", "this", "PSDebugContext", "PSSenderInfo", "NestedPromptLevel", "OutputEncoding"
     };
     private static readonly HashSet<string> Automatic = new(StringComparer.OrdinalIgnoreCase) { "IsWindows", "IsLinux", "IsMacOS", "IsCoreCLR", "PSEdition", "PID", "PWD", "HOME", "PSCulture", "PSUICulture" };
@@ -53,6 +53,7 @@ internal sealed partial class PowerShellDynamicCompiler
             case "true": return "Ps.True";
             case "false": return "Ps.False";
             case "null": return "null";
+            case "?": _status = true; return "Ps.Box(s.Script.Ok)";
             case "psscriptroot" or "pscommandpath" when _unit != _script:
                 return Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + name + " in a module", "The files next to a module are not part of the executable, so its code cannot look for them.");
             case "psscriptroot": return _file is { } here ? $"s.Script.Place({Quote(here.Folder)})" : "s.Script.Folder";
@@ -122,7 +123,7 @@ internal sealed partial class PowerShellDynamicCompiler
         finally { (frame.Loops, frame.Value, frame.Labels) = (loops, value, labels); }
     }
 
-    private string Condition(PipelineBaseAst statement, Frame frame) => Pure(statement) is { } expression ? Truth(expression, frame) : $"Ps.Truth({Value(statement, frame)})";
+    private string Condition(PipelineBaseAst statement, Frame frame) => Pure(statement) is { } expression ? Truth(expression, frame) : $"{OnlyStatus("s.Script.Fine(")}Ps.Truth({Value(statement, frame)}){OnlyStatus(")")}";
 
     /// <summary>A C# condition. Comparisons skip the object that a PowerShell boolean would need.</summary>
     private string Truth(ExpressionAst expression, Frame frame)
@@ -202,7 +203,7 @@ internal sealed partial class PowerShellDynamicCompiler
     private string Expand(ExpandableStringExpressionAst text, Frame frame)
     {
         if (!PowerShellExpandableStringSyntax.TryRead(text, out var parts)) return Block(text, PowerShellDynamicBlockerKind.Syntax, "expandable string");
-        return "string.Concat(new string?[] { " + string.Join(", ", parts.Select(part => part.ExpressionIndex is { } index ? $"Ps.Str({Expression(text.NestedExpressions[index], frame)})" : Quote(part.Text!))) + " })";
+        return "string.Concat(new string?[] { " + string.Join(", ", parts.Select(part => part.ExpressionIndex is { } index ? $"Ps.Worded({Expression(text.NestedExpressions[index], frame)})" : Quote(part.Text!))) + " })";
     }
 
     private string Sub(StatementBlockAst block, Frame frame, bool raw)

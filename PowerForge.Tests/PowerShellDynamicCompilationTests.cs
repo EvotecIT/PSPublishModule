@@ -38,10 +38,12 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Flow")]
     [InlineData("Documents")]
     [InlineData("Windows")]
+    [InlineData("Management")]
+    [InlineData("Status")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
-        if (name is "Files" or "Programs" or "Redirection" or "Windows" && !OperatingSystem.IsWindows()) return;
+        if (name is "Files" or "Programs" or "Redirection" or "Windows" or "Management" && !OperatingSystem.IsWindows()) return;
         var script = Path.Combine(AppContext.BaseDirectory, "Fixtures", "PowerShellCompilationDynamic", name + ".ps1");
 
         var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-File", script);
@@ -199,7 +201,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [Theory]
     [InlineData("Import-Module No.Such.Module", "Import-Module")]
     [InlineData("param($Module)\nImport-Module $Module", "Import-Module")]
-    [InlineData("'a' | Where-Object { Get-Service }", "Get-Service")]
+    [InlineData("'a' | Where-Object { Get-HotFix }", "Get-HotFix")]
     [InlineData("Invoke-SomethingUnknown", "Invoke-SomethingUnknown")]
     [InlineData("somecommand -a", "somecommand")]
     [InlineData("./other.ps1", "./other.ps1")]
@@ -207,7 +209,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("class Item { $Value }\nfunction Use { [Item]::new() }\n[Management.Automation.Runspaces.Runspace]", "[Management.Automation.Runspaces.Runspace]")]
     [InlineData("1 | Select-Object -Wait", "Select-Object -Wait")]
     [InlineData("function sort { 'mine' }; sort", "sort")]
-    [InlineData("if ($?) { 'ok' }", "$?")]
+    [InlineData("function Get-It { trap { return 1 } 2 }; Get-It", "return inside trap")]
     [InlineData("[adsi]''", "[adsi]")]
     [InlineData("[System.Management.Automation.Runspaces.Runspace]", "[System.Management.Automation.Runspaces.Runspace]")]
     [InlineData(". ./other.ps1", "dot-sourcing")]
@@ -231,16 +233,16 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("function Get-Thing { Get-Service }", "Get-Thing", "Get-Service")]
-    [InlineData("function Get-Thing { Get-Inner }\nfunction Get-Inner { Get-Service }", "Get-Thing", "Get-Service")]
+    [InlineData("function Get-Thing { Get-HotFix }", "Get-Thing", "Get-HotFix")]
+    [InlineData("function Get-Thing { Get-Inner }\nfunction Get-Inner { Get-HotFix }", "Get-Thing", "Get-HotFix")]
     [InlineData("function Get-Thing { Get-Content $PSScriptRoot/data.txt }", "Get-Thing", "$PSScriptRoot in a module")]
     [InlineData("function Get-Thing { 1 }\nfunction Get-Other { 2 }\nExport-ModuleMember -Function Get-Other", "Get-Thing", "Get-Thing")]
     [InlineData("function Get-Thing { 1 }\n$shared = 1\nExport-ModuleMember -Function Get-Thing -Variable shared", "Get-Thing", "Import-Module")]
     [InlineData("function Get-Thing { 1 }\n. (Get-Something)", "Get-Thing", "dot-sourcing")]
-    [InlineData("function Get-Thing { Get-Service }", "1", null)]
-    [InlineData("function Get-Thing { Get-Service }", "Set-Alias Mine Get-Thing; Mine", "Get-Service")]
+    [InlineData("function Get-Thing { Get-HotFix }", "1", null)]
+    [InlineData("function Get-Thing { Get-HotFix }", "Set-Alias Mine Get-Thing; Mine", "Get-HotFix")]
     [InlineData("Set-Alias Get-Thing Get-Inner; Set-Alias Get-Inner Get-Date", "Get-Thing", null)]
-    [InlineData("Set-Alias Get-Thing Get-Service", "Get-Thing", "Get-Thing")]
+    [InlineData("Set-Alias Get-Thing Get-HotFix", "Get-Thing", "Get-Thing")]
     [InlineData("function Get-Thing { 1 }\nif ($env:LOAD) { . $PSScriptRoot/script.ps1 }", "Get-Thing", "dot-sourcing")]
     public void OnlyReachableModuleCodeStopsCompilation(string module, string call, string? expected)
     {
@@ -639,6 +641,17 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         Assert.Single(same.Notes);
         // Another module can have the same name.
         Assert.Contains("source checkout", Assert.Single(Host("@{ ModuleVersion = '1.0'; GUID = '" + Guid.NewGuid() + "' }").Blockers).Message);
+        // Without a GUID nothing says that it is the same one.
+        Assert.Contains("source checkout", Assert.Single(Host("@{ ModuleVersion = '1.0' }").Blockers).Message);
+    }
+
+    [Fact]
+    public void ModuleWithAnotherGuidThanTheRequiredOneIsNotPackaged()
+    {
+        PowerShellHostedScript Host(string guid) => PowerShellDynamicCompiler.Host("#Requires -Modules @{ ModuleName = 'Microsoft.PowerShell.Archive'; ModuleVersion = '1.0'; GUID = '" + guid + "' }\n1", Path.Combine(_root, "script.ps1"));
+
+        Assert.Empty(Host("eb74e8da-9ae2-482a-a648-e96550fb8733").Blockers);
+        Assert.Contains("another one than the required", Assert.Single(Host(Guid.NewGuid().ToString()).Blockers).Message);
     }
 
     [Theory]

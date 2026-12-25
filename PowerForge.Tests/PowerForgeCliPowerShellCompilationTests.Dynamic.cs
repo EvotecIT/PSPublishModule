@@ -6,8 +6,8 @@ public sealed partial class PowerForgeCliPowerShellCompilationTests
 {
     [Theory]
     [InlineData("'a' | Sort-Object", "--without-powershell", 0, "none", null)]
-    [InlineData("Get-Service", "--check", 0, "packaged", null)]
-    [InlineData("Get-Service", "--without-powershell", 1, "none", "Line 1: The command 'Get-Service' is not available without PowerShell.")]
+    [InlineData("Get-HotFix", "--check", 0, "packaged", null)]
+    [InlineData("Get-HotFix", "--without-powershell", 1, "none", "Line 1: The command 'Get-HotFix' is not available without PowerShell.")]
     public async Task Dynamic_WritesOnlyItsResultAsJson(string text, string option, int exitCode, string powerShell, string? problem)
     {
         var folder = Directory.CreateTempSubdirectory("powerforge-dynamic-cli-").FullName;

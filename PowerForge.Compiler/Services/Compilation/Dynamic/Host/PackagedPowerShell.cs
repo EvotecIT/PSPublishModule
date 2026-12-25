@@ -23,8 +23,14 @@ public static partial class HostedScript
             return Microsoft.PowerShell.UnmanagedPSEntry.Start(args, args.Length);
         // The pwsh beside the libraries, which only a script with background jobs has, needs to know which runtime to use.
         var settings = Extracted(Name + ".runtimeconfig.json");
-        if (File.Exists(Extracted(OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh")) && !File.Exists(settings))
-            File.WriteAllText(settings, "{\"runtimeOptions\":{\"tfm\":\"net10.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.0\"}}}");
+        const string runtime = "{\"runtimeOptions\":{\"tfm\":\"net10.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.0\"}}}";
+        if (File.Exists(Extracted(OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh")) && !(File.Exists(settings) && File.ReadAllText(settings) == runtime))
+        {
+            // A start that was interrupted must not leave half a file behind.
+            var part = settings + "." + Guid.NewGuid().ToString("N");
+            File.WriteAllText(part, runtime);
+            File.Move(part, settings, overwrite: true);
+        }
         var installed = OperatingSystem.IsWindows()
             ? new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PowerShell", "Modules"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PowerShell", "Modules") }
             : new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "powershell", "Modules"), "/usr/local/share/powershell/Modules" };

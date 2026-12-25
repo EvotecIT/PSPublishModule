@@ -12,6 +12,8 @@ internal interface IRow
     /// <summary>The line above the rows, or null for rows without one.</summary>
     string? Header { get; }
     string Row();
+    /// <summary>The properties that Format-List shows, when they are known.</summary>
+    string[]? Listed => null;
 }
 
 /// <summary>What Get-FileHash returns.</summary>
@@ -58,7 +60,7 @@ internal sealed partial class CommandStage
     private void PopLocation()
     {
         if (!scope.Script.Locations.TryPop(out var folder)) return;
-        if (Directory.Exists(folder)) Environment.CurrentDirectory = folder; else { Fail(string.Format(Missing, folder)); return; }
+        if (Directory.Exists(folder)) Environment.CurrentDirectory = folder; else { Fail(new ItemNotFoundException(string.Format(Missing, folder))); return; }
         if (On("PassThru")) Next.Write(new PsPathInfo(folder));
     }
 
@@ -70,7 +72,7 @@ internal sealed partial class CommandStage
             var found = Find(path, literal, true);
             if (found.Count > 1 && found.OfType<DirectoryInfo>().Count() > 1) Fail($"Cannot set the location because path '{path}' resolved to multiple containers. You can only set the location to a single container at a time.");
             else if (found.OfType<DirectoryInfo>().FirstOrDefault() is { } folder) { Environment.CurrentDirectory = folder.FullName; return true; }
-            else if (found.Count > 0 || !literal && IsPattern(path)) Fail(string.Format(Missing, path));
+            else if (found.Count > 0 || !literal && IsPattern(path)) Fail(new ItemNotFoundException(string.Format(Missing, path)));
             return false;
         }
         return false;
@@ -222,7 +224,7 @@ internal sealed partial class CommandStage
             if (found is not null) { Next.Write(found); continue; }
             var programs = Wanted("Application") ? NativeStage.All(text).Take(kinds is null ? 1 : int.MaxValue).ToArray() : System.Array.Empty<string>();
             foreach (var program in programs) Next.Write(new PsCommandInfo(Path.GetFileName(program), program, "Application") { Source = program, Version = NativeStage.VersionOf(program) });
-            if (programs.Length == 0) Fail(NativeStage.NotFound(text));
+            if (programs.Length == 0) Fail(new CommandNotFoundException(NativeStage.NotFound(text)));
         }
     }
 

@@ -83,7 +83,7 @@ internal sealed partial class CommandStage
             {
                 var number = (int)Ps.Convert(id, typeof(int));
                 try { found.Add(Process.GetProcessById(number)); }
-                catch (ArgumentException) { Fail($"Cannot find a process with the process identifier {number}."); }
+                catch (ArgumentException) { Fail(new ProcessCommandException($"Cannot find a process with the process identifier {number}.")); }
             }
         if (Has("Name"))
             foreach (var item in Ps.Items(this["Name"]))
@@ -91,7 +91,7 @@ internal sealed partial class CommandStage
                 var text = Ps.Str(item);
                 var pattern = Ps.Wildcard(text);
                 var matches = Process.GetProcesses().Where(process => pattern.IsMatch(process.ProcessName)).ToList();
-                if (matches.Count == 0 && !IsPattern(text)) Fail($"Cannot find a process with the name \"{text}\". Verify the process name and call the cmdlet again.");
+                if (matches.Count == 0 && !IsPattern(text)) Fail(new ProcessCommandException($"Cannot find a process with the name \"{text}\". Verify the process name and call the cmdlet again."));
                 found.AddRange(matches);
             }
         return found.DistinctBy(static process => process.Id).OrderBy(static process => process.ProcessName, StringComparer.CurrentCultureIgnoreCase).ThenBy(static process => process.Id).ToList();

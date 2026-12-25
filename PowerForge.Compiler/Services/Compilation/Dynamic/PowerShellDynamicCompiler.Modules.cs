@@ -295,6 +295,7 @@ internal sealed partial class PowerShellDynamicCompiler
             if (use.UsingStatementKind == UsingStatementKind.Namespace) _types.Import(use.Name.Value);
             else if (use.UsingStatementKind != UsingStatementKind.Module || !UseModule(unit, use)) Block(use, PowerShellDynamicBlockerKind.Syntax, "using " + use.UsingStatementKind.ToString().ToLowerInvariant());
         if (syntax.ParamBlock is { Parameters.Count: > 0 }) Block(syntax.ParamBlock, PowerShellDynamicBlockerKind.Syntax, "param in a module");
+        foreach (var trap in syntax.EndBlock?.Traps ?? Enumerable.Empty<TrapStatementAst>()) Block(trap, PowerShellDynamicBlockerKind.Syntax, "trap in a module");
         if (MayBeStrict(syntax)) unit.Strict = true;
         var folder = Path.GetDirectoryName(file)!;
         var statements = (syntax.EndBlock?.Statements ?? Enumerable.Empty<StatementAst>()).ToList();

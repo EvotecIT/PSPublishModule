@@ -20,7 +20,7 @@ internal sealed partial class CommandStage
             case "Write-Verbose": Stream("VerbosePreference", "SilentlyContinue", RedirectStage.Verbose, value); return;
             case "Write-Debug": Stream("DebugPreference", "SilentlyContinue", RedirectStage.Debug, value); return;
             case "Write-Information": Stream("InformationPreference", "SilentlyContinue", RedirectStage.Information, value); return;
-            case "Write-Error": Fail(Ps.Str(value)); return;
+            case "Write-Error": WriteError(value); return;
             case "Get-Date": Date(value); return;
             case "Join-Path": Join(value); return;
             case "Split-Path": foreach (var item in Ps.Items(value)) Split(Ps.Str(item)); return;
@@ -82,6 +82,14 @@ internal sealed partial class CommandStage
             case "Get-UICulture": Next.Write(CultureInfo.CurrentUICulture); return;
             case "Get-Host": Next.Write(PsHost.Current); return;
             case "Add-Member": Member(value); return;
+            case "Get-CimInstance": GetInstances(value); return;
+            case "Get-CimAssociatedInstance": GetAssociated(value); return;
+            case "Invoke-CimMethod": InvokeMethod(value); return;
+            case "Get-Service": GetServices(value); return;
+            case "Start-Service" or "Stop-Service" or "Restart-Service" or "Suspend-Service" or "Resume-Service": ControlServices(value); return;
+            case "Set-Service": SetServices(value); return;
+            case "New-Service": NewService(); return;
+            case "Remove-Service": RemoveServices(value); return;
             default: throw new RuntimeException($"The command '{name}' is not supported.");
         }
     }
@@ -313,4 +321,24 @@ internal sealed partial class CommandStage
         else custom[label] = this[Has("NotePropertyValue") ? "NotePropertyValue" : "Value"];
         if (On("PassThru")) Next.Write(target);
     }
+
+    /// <summary>The function or script that runs this command.</summary>
+    private string Caller()
+    {
+        for (var around = scope; around is not null; around = around.Parent) if (around.Invocation is { } invocation) return invocation.MyCommand.Name;
+        return "";
+    }
+
+    private void WriteError(object? message)
+    {
+        var given = this["ErrorRecord"] as PsErrorRecord;
+        var text = Ps.Str(message);
+        var error = given?.Exception ?? this["Exception"] as Exception ?? new WriteErrorException(text);
+        var category = Has("Category") ? (ErrorCategory)Ps.Convert(this["Category"], typeof(ErrorCategory))! : ErrorCategory.NotSpecified;
+        var record = given ?? new PsErrorRecord(error, Has("ErrorId") ? Ps.Str(this["ErrorId"]) : Ps.TypeName(error.GetType()), category, this["TargetObject"]) { ErrorDetails = Has("Exception") && text.Length > 0 ? new(text) : null }.By("Write-Error", Caller());
+        scope.Script.Fail(scope, Has("ErrorAction") ? Ps.Str(this["ErrorAction"]) : null, record.ToString(), error, record);
+    }
 }
+
+/// <summary>What Write-Error reports when it only gets a message.</summary>
+internal sealed class WriteErrorException(string message) : SystemException(message);

@@ -32,6 +32,7 @@ internal static class Members
             case System.Xml.XmlNode node when XmlNodes.Get(node, name, out var part): return part;
             case PsWebResponse response when name.Equals("BaseResponse", StringComparison.OrdinalIgnoreCase): return response.GetBaseResponse();
             case System.Data.DataRow row when row.Table.Columns.Contains(name): return row[name];
+            case CimInstance managed: return managed.Has(name) || !IsCount(name) ? managed.Get(name) : Ps.Box(1);
             case { } when Com.Is(target): return Com.Get(target, name);
             case FileSystemInfo item when Files.Member(item, name, out var added): return added;
             case not (PSCustomObject or IDictionary or string) when Added(target, name, out var extra): return extra;
@@ -79,7 +80,7 @@ internal static class Members
     {
         if (target is null or PsNothing) return false;
         if (name.Equals("PSObject", StringComparison.OrdinalIgnoreCase) || target is bool && name.Equals("IsPresent", StringComparison.OrdinalIgnoreCase) || target is ICollection && name.Equals("Count", StringComparison.OrdinalIgnoreCase) || Has(target, name)) return true;
-        if (target is not (PSCustomObject or Exception) && target.GetType().Namespace == "PowerForge.Generated.Dynamic") return true;
+        if (target is not (PSCustomObject or CimInstance or Exception) && target.GetType().Namespace == "PowerForge.Generated.Dynamic") return true;
         return target is IEnumerable items and not (string or IDictionary) && items.Cast<object?>().ToArray() is { Length: > 0 } all && all.All(item => Found(item, name));
     }
 
@@ -129,6 +130,7 @@ internal static class Members
         FileSystemInfo item when Files.Member(item, name, out _) => true,
         System.Xml.XmlNode node when XmlNodes.Get(node, name, out _) => true,
         System.Data.DataRow row when row.Table.Columns.Contains(name) => true,
+        CimInstance managed => managed.Has(name),
         { } when Com.Is(target) => Com.Has(target, name),
         not (IDictionary or string) when Added(target, name, out _) => true,
         _ => Find(target.GetType(), name, false) is not null
@@ -137,6 +139,7 @@ internal static class Members
     /// <summary>The properties to show. Hidden ones of a class are left out, except in JSON.</summary>
     internal static IEnumerable<string> Names(object target, bool hidden = false) => target is PSCustomObject custom ? custom.Names
         : target is System.Xml.XmlNode node ? XmlNodes.Names(node).Concat(node.GetType().GetProperties().Where(static property => property.GetIndexParameters().Length == 0).Select(static property => property.Name)).Distinct(StringComparer.OrdinalIgnoreCase)
+        : target is CimInstance managed ? managed.Names
         : target is System.Data.DataRow row ? row.Table.Columns.Cast<System.Data.DataColumn>().Select(static column => column.ColumnName)
         : Com.Is(target) || target is Microsoft.Win32.RegistryKey ? throw new RuntimeException($"Listing every property of [{Ps.TypeName(target.GetType())}] is not supported in a compiled script. Name the properties instead.")
         : target is FileSystemInfo or PsPathInfo or System.Diagnostics.Process ? throw new RuntimeException("Listing every property of a file, path or process is not supported in a compiled script. Name the properties instead.")
@@ -152,6 +155,7 @@ internal static class Members
             case IDictionary table: table[name] = value; return;
             case System.Xml.XmlNode node: if (XmlNodes.Set(node, name, value)) return; break;
             case System.Data.DataRow row when row.Table.Columns.Contains(name): row[name] = value ?? DBNull.Value; return;
+            case CimInstance: throw new RuntimeException("Changing an object of WMI is not supported in a compiled script.");
             case { } when Com.Is(target): Com.Set(target, name, value); return;
         }
         var member = target is PSCustomObject ? null : Find(target.GetType(), name, false);
@@ -226,7 +230,7 @@ internal static class Members
         if (target is PsScriptBlock script && name.StartsWith("Invoke", StringComparison.OrdinalIgnoreCase)) return script.Capture(arguments);
         var type = target.GetType();
         if (name.Equals("GetType", StringComparison.OrdinalIgnoreCase) && type.Namespace == "PowerForge.Generated.Dynamic")
-            return target is PSCustomObject or PSCredential or WebRequestSession or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw new RuntimeException($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
+            return target is PSCustomObject or CimInstance or ServiceController or Enum or PSCredential or WebRequestSession or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw new RuntimeException($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
         if (target is PSCustomObject && name.Equals("ToString", StringComparison.OrdinalIgnoreCase)) return target.ToString();
         var methods = target is PSCustomObject ? System.Array.Empty<MethodInfo>() : Group(type, name, false);
         if (methods.Length == 0 && target is IList)
