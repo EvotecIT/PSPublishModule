@@ -189,6 +189,9 @@ public sealed class PowerShellCompiledMethod
     /// <summary>Exact CLR declaring type selected by the source emitter, independent of authored name or line.</summary>
     internal string? GeneratedDeclaringTypeName { get; set; }
 
+    /// <summary>Exact emitted C# of this method. Generated positions in <see cref="SourceMap"/> are relative to its first line.</summary>
+    internal string GeneratedSource { get; set; } = string.Empty;
+
     /// <summary>Private compiled child bodies with their exact authored identities; these do not add public or authored methods.</summary>
     internal PowerShellCompiledBodyIdentity[] NestedBodies { get; set; } = Array.Empty<PowerShellCompiledBodyIdentity>();
 
