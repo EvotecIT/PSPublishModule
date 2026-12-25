@@ -53,6 +53,8 @@ internal sealed partial class PowerShellDynamicCompiler
         internal bool Member { get; set; }
         /// <summary>The method is the body of a trap, where break and continue say what happens after the error.</summary>
         internal bool Trap { get; set; }
+        /// <summary>Inside a block of ForEach-Object or Where-Object, which has no arguments of its own.</summary>
+        internal bool Piped { get; set; }
     }
 
     private sealed class LoopLabel(string name, string id)

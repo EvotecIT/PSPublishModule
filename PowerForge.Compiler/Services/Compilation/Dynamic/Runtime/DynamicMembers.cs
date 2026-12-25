@@ -12,7 +12,7 @@ namespace PowerForge.Generated.Dynamic;
 [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The build roots the reachable types.")]
 [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "The build roots the reachable types.")]
 [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The build roots the reachable types.")]
-internal static class Members
+internal static partial class Members
 {
     private const BindingFlags Instance = BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase | BindingFlags.FlattenHierarchy;
     private const BindingFlags Static = BindingFlags.Public | BindingFlags.Static | BindingFlags.IgnoreCase | BindingFlags.FlattenHierarchy;
@@ -226,16 +226,6 @@ internal static class Members
     private static bool Trimmed(Type type)
         => !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported && !type.IsArray && !typeof(IEnumerable).IsAssignableFrom(type) && !typeof(IEnumerator).IsAssignableFrom(type)
             && type.Namespace?.StartsWith("PowerForge.", StringComparison.Ordinal) != true && !KeptTypes.Names.Contains((type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? "");
-
-    /// <summary>The ForEach and Where methods run their block in the scope of the code that calls them, so that it can set the variables there.</summary>
-    internal static object? Each(Scope caller, object? target, string name, params object?[] arguments)
-    {
-        if (arguments.Length == 0 || arguments[0] is not PsScriptBlock block || !(name.Equals("ForEach", StringComparison.OrdinalIgnoreCase) || name.Equals("Where", StringComparison.OrdinalIgnoreCase))) return Call(target, name, arguments);
-        // PowerShell allows this on null, as on an empty list.
-        if (target is null or PsNothing) return System.Array.Empty<object?>();
-        if (name.Equals("ForEach", StringComparison.OrdinalIgnoreCase)) return Ps.Items(target).SelectMany(item => Ps.Items(block.Here(caller, item))).ToArray();
-        return arguments.Length == 1 ? Ps.Items(target).Where(item => Ps.Truth(Ps.N(block.Here(caller, item)))).ToArray() : Call(target, name, arguments);
-    }
 
     internal static object? Call(object? target, string name, params object?[] arguments)
     {

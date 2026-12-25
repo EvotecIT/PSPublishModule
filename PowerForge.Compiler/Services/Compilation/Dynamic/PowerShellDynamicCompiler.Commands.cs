@@ -170,7 +170,7 @@ internal sealed partial class PowerShellDynamicCompiler
         {
             CommandParameterAst { Argument: { } value } parameter => $".Pair({Quote(parameter.ParameterName)}, {Expression(value, frame)})",
             CommandParameterAst parameter => $".Named({Quote(parameter.ParameterName)})",
-            VariableExpressionAst { Splatted: true } splat => $".Splat({Cell(splat, frame)}.Get())",
+            VariableExpressionAst { Splatted: true } splat => Splat(splat, frame),
             ExpressionAst value => $".Value({Expression(value, frame)})",
             _ => Block(element, PowerShellDynamicBlockerKind.Syntax, "command argument")
         }));
@@ -208,11 +208,24 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private string Test(ScriptBlockAst block, Frame frame)
     {
+        var piped = frame.Piped;
+        frame.Piped = true;
+        try { return Condition(block, frame); }
+        finally { frame.Piped = piped; }
+    }
+
+    private string Condition(ScriptBlockAst block, Frame frame)
+    {
         if (!IsPlain(block)) return "Ps.Truth(" + Block(block, PowerShellDynamicBlockerKind.Syntax, "begin or process in a condition") + ")";
         var statements = block.EndBlock.Statements;
         if (block.EndBlock.Traps is not { Count: > 0 } && statements.Count == 1 && Pure(statements[0]) is { } single) return Truth(single, frame);
         return "Ps.Truth(Pipe.Capture(" + Inline(block, frame) + "))";
     }
+
+    private const string NoArguments = "System.Array.Empty<object?>()";
+
+    private string Splat(VariableExpressionAst splat, Frame frame)
+        => $".Splat({(frame.Piped && splat.VariablePath.UserPath.Equals("args", StringComparison.OrdinalIgnoreCase) ? NoArguments : Cell(splat, frame) + ".Get()")})";
 
     /// <summary>A block compiled as a C# lambda. Its return leaves only the block, as in PowerShell.</summary>
     private string Inline(ScriptBlockAst block, Frame frame)
@@ -220,10 +233,10 @@ internal sealed partial class PowerShellDynamicCompiler
         if (block.EndBlock.Traps?.Count > 0) Block(block, PowerShellDynamicBlockerKind.Syntax, "trap");
         var output = Name("o");
         var (loops, value, labels) = (frame.Loops, frame.Value, frame.Labels);
-        var member = frame.Member;
-        (frame.Loops, frame.Value, frame.Member, frame.Labels) = (0, false, false, new());
+        var (member, piped) = (frame.Member, frame.Piped);
+        (frame.Loops, frame.Value, frame.Member, frame.Piped, frame.Labels) = (0, false, false, true, new());
         try { return $"{output} => {{ {Statements(block.EndBlock.Statements, frame, output)} }}"; }
-        finally { (frame.Loops, frame.Value, frame.Member, frame.Labels) = (loops, value, member, labels); }
+        finally { (frame.Loops, frame.Value, frame.Member, frame.Piped, frame.Labels) = (loops, value, member, piped, labels); }
     }
 
     /// <summary>The short forms of ForEach-Object and Where-Object read one member, which wildcards don't name.</summary>

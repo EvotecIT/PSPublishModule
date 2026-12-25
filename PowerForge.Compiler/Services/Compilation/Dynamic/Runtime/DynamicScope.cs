@@ -431,15 +431,28 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
 
     private static object? Converted(bool advanced, Parameter parameter, object? value)
     {
-        try
-        {
-            // A parameter takes less than a cast does: no lists as text in an advanced function, and only numbers as a Boolean.
-            if (parameter.Type == typeof(string) && advanced && value is Array) throw new RuntimeException("Cannot convert value to type System.String.");
-            if (parameter.Type == typeof(bool) && value is not (bool or Enum) && !Ps.IsNumber(value))
-                throw new RuntimeException($"Cannot convert value \"{(value is null ? "" : value.GetType())}\" to type \"System.Boolean\". Boolean parameters accept only Boolean values and numbers, such as $True, $False, 1 or 0.");
-            return Ps.Convert(value, parameter.Type!);
-        }
+        try { return Fitting(advanced, parameter, value); }
         catch (RuntimeException error) { throw new RuntimeException($"Cannot process argument transformation on parameter '{parameter.Name}'. {error.Message}", error.InnerException); }
+    }
+
+    private static object? Fitting(bool advanced, Parameter parameter, object? value)
+    {
+        // A parameter takes less than a cast does: no lists as text in an advanced function, and only numbers as a Boolean.
+        if (parameter.Type == typeof(string) && advanced && value is Array) throw new RuntimeException("Cannot convert value to type System.String.");
+        if (parameter.Type == typeof(bool) && value is not (bool or Enum) && !Ps.IsNumber(value))
+            throw new RuntimeException($"Cannot convert value \"{(value is null ? "" : value.GetType())}\" to type \"System.Boolean\". Boolean parameters accept only Boolean values and numbers, such as $True, $False, 1 or 0.");
+        return Ps.Convert(value, parameter.Type!);
+    }
+
+    /// <summary>Gives a parameter of a block a value as the ForEach method does, where PowerShell treats it like a variable.</summary>
+    internal static void Give(Scope scope, Parameter parameter, object? value)
+    {
+        value = Ps.N(value);
+        if (parameter.Switch && value is not bool) throw new RuntimeException($"Cannot convert the \"{Ps.Str(value)}\" value of type \"{(value is null ? "null" : Ps.TypeName(value.GetType()))}\" to type \"System.Management.Automation.SwitchParameter\".");
+        if (parameter.Type is not null) value = Fitting(false, parameter, value);
+        try { parameter.Validate?.Invoke(scope, parameter.Name, value); }
+        catch (RuntimeException error) { throw new RuntimeException($"The attribute cannot be added because variable {parameter.Name} with value {Ps.Str(value)} would no longer be valid.", error); }
+        scope.Cell(parameter.Name).Accept(parameter.Type, value);
     }
 
     /// <summary>Binds the arguments of a function or script and fills in its scope. Returns the parameters as the chosen set describes them.</summary>
@@ -658,23 +671,31 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding 
         return collector.Result();
     }
 
-    internal void Here(Scope caller, object? item, Out output)
+    /// <summary>The ForEach method also gives the block arguments, in the order of its parameters. $args has the rest.</summary>
+    internal void Here(Scope caller, object? item, Out output, object?[]? arguments = null)
     {
         var scope = Scope.Current(home.Home, caller);
         var current = scope.Cell("_");
         var (assigned, before) = (current.Assigned, current.Assigned ? current.Peek() : null);
         // A variable of this scope with the name of a parameter keeps what the block leaves in it, without the type. A new one is gone afterwards.
         var own = parameters.Length == 0 ? System.Array.Empty<(Cell Cell, bool Kept)>() : parameters.Select(item => (Cell: scope.Cell(item.Name), Kept: scope.Cell(item.Name).Assigned)).ToArray();
+        var rest = scope.Cell("args");
+        var (had, others) = (rest.Assigned, rest.Assigned ? rest.Peek() : null);
         current.Set(item);
         try
         {
             foreach (var (cell, _) in own) cell.Free();
-            PsFunction.Fill(scope, parameters);
+            arguments ??= System.Array.Empty<object?>();
+            rest.Set(arguments.Skip(parameters.Length).ToArray());
+            var given = Math.Min(parameters.Length, arguments.Length);
+            for (var index = 0; index < given; index++) PsFunction.Give(scope, parameters[index], arguments[index]);
+            PsFunction.Fill(scope, parameters.Skip(given));
             body(scope, output);
         }
         finally
         {
             foreach (var (cell, kept) in own) { cell.Free(); if (!kept) cell.Restore(null, false); }
+            rest.Restore(others, had);
             current.Restore(before, assigned);
         }
     }

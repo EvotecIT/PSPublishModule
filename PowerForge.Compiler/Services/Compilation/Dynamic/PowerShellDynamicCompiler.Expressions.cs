@@ -66,6 +66,7 @@ internal sealed partial class PowerShellDynamicCompiler
             case "true": return "Ps.True";
             case "false": return "Ps.False";
             case "null": return "null";
+            case "args" when frame.Piped: return NoArguments;
             case "?": _status = true; return "Ps.Box(s.Script.Ok)";
             case "psscriptroot" or "pscommandpath" when _unit != _script:
                 return Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + name + " in a module", "The files next to a module are not part of the executable, so its code cannot look for them.");
