@@ -322,7 +322,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
                 if (Has("Index")) { var places = ((int[])Ps.Convert(this["Index"], typeof(int[]))).ToHashSet(); chosen = chosen.Where((_, place) => places.Contains(place)); }
                 if (Has("First")) chosen = chosen.Take(Number("First")).Concat(Has("Last") ? chosen.Skip(Number("First")).TakeLast(Number("Last")) : Enumerable.Empty<object?>());
                 else if (Has("Last")) chosen = chosen.TakeLast(Number("Last"));
-                var results = chosen.Select(Project).ToList();
+                var results = chosen.Select(Project).SelectMany(item => Has("ExpandProperty") && item is not PsNothing ? Ps.Items(item) : new[] { item }).ToList();
                 if (On("Unique")) results = Distinct(results.Where(static item => item is not null), sensitive: true);
                 foreach (var item in results) Next.WriteAllOrOne(item, Has("ExpandProperty"));
                 return;
@@ -352,7 +352,11 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             var value = expression is PsScriptBlock code ? code.WithItem(item) : Read(item, Ps.Str(expression));
             return (Ps.Str(Key("Name", "n", "Label", "l") ?? expression), value, table.Contains("Descending") ? Ps.Truth(table["Descending"]) : table.Contains("Ascending") ? !Ps.Truth(table["Ascending"]) : null);
         }
-        return (Ps.Str(wanted), Read(item, Ps.Str(wanted)), null);
+        var name = Ps.Str(wanted);
+        if (item is null || !WildcardChars(name)) return (name, Read(item, name), null);
+        var matches = Matching(item, name);
+        if (matches.Length > 1) throw new RuntimeException($"'{name}' names several properties here, which is not supported in a compiled script. Name the properties instead.");
+        return matches.Length == 0 ? (name, null, null) : (matches[0], Read(item, matches[0]), null);
     }
 
     private object? Project(object? item)
@@ -360,16 +364,50 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
         if (Has("ExpandProperty"))
         {
             var property = Ps.Str(this["ExpandProperty"]);
-            if (Members.Has(item, property)) return Members.Get(item, property);
+            if (item is not null && WildcardChars(property) && Matching(item, property) is { Length: > 0 } matches)
+            {
+                if (matches.Length > 1) { Fail("Multiple properties cannot be expanded."); return PsNothing.Value; }
+                property = matches[0];
+            }
+            if (Members.Has(item, property))
+            {
+                var expanded = Members.Get(item, property);
+                // Nothing is written for null.
+                if (expanded is null) return PsNothing.Value;
+                if (expanded is IList list && list.Contains(null)) expanded = list.Cast<object?>().Where(static value => value is not null).ToArray();
+                if (Has("Property") || Has("ExcludeProperty")) Attach(expanded, (PSCustomObject)Shape(item)!);
+                return expanded;
+            }
             Fail($"Property \"{property}\" cannot be found.");
             return PsNothing.Value;
         }
+        return Shape(item);
+    }
+
+    /// <summary>Adds the other selected properties to what was expanded. PowerShell adds them to the object itself, not to a copy.</summary>
+    private void Attach(object? expanded, PSCustomObject others)
+    {
+        foreach (var target in Ps.Items(expanded))
+        {
+            if (target is null) continue;
+            // Excluding alone adds what is left, which nobody asked for by name.
+            if (target is not PSCustomObject && !Has("Property")) continue;
+            if (target is not PSCustomObject custom) throw new RuntimeException($"Select-Object -Property with -ExpandProperty is not supported for a value of type [{Ps.TypeName(target.GetType())}] in a compiled script. Select a computed property instead.");
+            foreach (var added in others.Names.ToArray())
+                if (custom.Has(added)) Fail($"The property cannot be processed because the property \"{added}\" already exists."); else custom[added] = others[added];
+        }
+    }
+
+    private static string[] Matching(object item, string pattern) => Ps.Wildcard(pattern) is var wildcard ? Members.Names(item).Where(name => wildcard.IsMatch(name)).ToArray() : System.Array.Empty<string>();
+
+    private object? Shape(object? item)
+    {
         var excluded = Has("ExcludeProperty") ? Ps.Array(this["ExcludeProperty"]).Select(static text => Ps.Wildcard(Ps.Str(text))).ToArray() : null;
         if (!Has("Property") && excluded is null) return item;
         var result = new PSCustomObject();
         foreach (var wanted in Has("Property") ? Ps.Array(this["Property"]) : new object?[] { "*" })
         {
-            if (wanted is string text && text.IndexOfAny(new[] { '*', '?' }) >= 0)
+            if (wanted is string text && WildcardChars(text))
             {
                 var pattern = Ps.Wildcard(text);
                 if (item is null) continue;
@@ -472,7 +510,13 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
         }
     }
 
-    private static bool WildcardChars(string name) => name.IndexOfAny(new[] { '*', '?', '[' }) >= 0;
+    /// <summary>Whether a name has wildcards. A character after a backtick is only itself.</summary>
+    private static bool WildcardChars(string name)
+    {
+        for (var index = 0; index < name.Length; index++)
+            if (name[index] == '`') index++; else if (name[index] is '*' or '?' or '[') return true;
+        return false;
+    }
 
     /// <summary>The name of a property as its object writes it.</summary>
     private static string Written(object item, string name) => (item switch

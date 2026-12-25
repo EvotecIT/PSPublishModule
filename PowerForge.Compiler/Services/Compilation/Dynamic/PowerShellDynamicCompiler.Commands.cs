@@ -194,6 +194,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (elements.Count == 1 && IsPlainBlock(elements[0], out var block)) return $"new WhereStage({Cell("_", frame)}, () => {Test(block, frame)})";
         if (elements.Count > 0 && elements[0] is CommandParameterAst { Argument: null } first && first.ParameterName.Equals("Property", StringComparison.OrdinalIgnoreCase)) elements.RemoveAt(0);
         if (elements.Count == 0 || elements[0] is not StringConstantExpressionAst property) return null;
+        Plainly(property);
         var value = $"Members.Get({Read("_", frame)}, {Quote(property.Value)})";
         var known = _strict ? $"Members.Known(s, {Read("_", frame)}, {Quote(property.Value)}, \"property\") && " : "";
         if (elements.Count == 1) return $"new WhereStage({Cell("_", frame)}, () => {known}Ps.Truth({value}))";
@@ -225,6 +226,12 @@ internal sealed partial class PowerShellDynamicCompiler
         finally { (frame.Loops, frame.Value, frame.Member, frame.Labels) = (loops, value, member, labels); }
     }
 
+    /// <summary>The short forms of ForEach-Object and Where-Object read one member, which wildcards don't name.</summary>
+    private void Plainly(StringConstantExpressionAst member)
+    {
+        if (member.Value.IndexOfAny(new[] { '*', '?', '[' }) >= 0) Block(member, PowerShellDynamicBlockerKind.Syntax, member.Value, $"The wildcard '{member.Value}' for a member is not supported in a script compiled without PowerShell. Name the member instead.");
+    }
+
     private string? Each(CommandAst command, Frame frame)
     {
         var blocks = new Dictionary<string, ScriptBlockAst>(StringComparer.OrdinalIgnoreCase);
@@ -232,6 +239,7 @@ internal sealed partial class PowerShellDynamicCompiler
         var elements = command.CommandElements.Skip(1).ToArray();
         if (elements.Length == 1 && elements[0] is StringConstantExpressionAst member)
         {
+            Plainly(member);
             var target = Name("o");
             return $"new ForEachStage({Cell("_", frame)}, null, {target} => {{ {(_strict ? $"if (Members.Known(s, {Read("_", frame)}, {Quote(member.Value)}, \"member\")) " : "")}{target}.WriteAll(Assign.GetOrCall({Read("_", frame)}, {Quote(member.Value)})); }}, null)";
         }

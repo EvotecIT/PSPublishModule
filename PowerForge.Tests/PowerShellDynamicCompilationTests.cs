@@ -48,6 +48,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Dictionaries")]
     [InlineData("Arguments")]
     [InlineData("Bounds")]
+    [InlineData("Projections")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -221,6 +222,8 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("./other.ps1", "./other.ps1")]
     [InlineData("param($Name)\n& \"$PSScriptRoot/$Name.ps1\"", "running another script")]
     [InlineData("class Item { $Value }\nfunction Use { [Item]::new() }\n[Management.Automation.Runspaces.Runspace]", "[Management.Automation.Runspaces.Runspace]")]
+    [InlineData("Get-Date | ForEach-Object 'Y*'", "Y*")]
+    [InlineData("Get-Date | Where-Object '[Y]ear' -gt 1", "[Y]ear")]
     [InlineData("1 | Select-Object -Wait", "Select-Object -Wait")]
     [InlineData("function sort { 'mine' }; sort", "sort")]
     [InlineData("function Get-It { trap { return 1 } 2 }; Get-It", "return inside trap")]
