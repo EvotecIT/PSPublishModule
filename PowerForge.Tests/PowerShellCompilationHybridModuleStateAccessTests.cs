@@ -273,22 +273,29 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Fact]
-    public void Analyze_HostedLifecyclePipelineCannotConsumeModuleStateDerivedInput()
+    public void Build_HybridModulePipesModuleStateIntoHostedLifecycleFunction()
     {
         using var fixture = ArtifactFixture.Create(
+            "[int[]]$script:State = 1, 2, 3; " +
             "function Measure-Total { [CmdletBinding()] param([Parameter(ValueFromPipeline)][int]$Value) " +
             "begin { $Total = 0 } process { $Total += $Value } end { return $Total } }; " +
-            "function Get-StateTotal { [CmdletBinding()] param() [int[]]$Values = [int[]]$script:State; return $Values | Measure-Total }",
+            "function Get-StateTotal { [CmdletBinding()] param() [int[]]$Values = [int[]]$script:State; return $Values | Measure-Total }; " +
+            "Export-ModuleMember -Function Get-StateTotal",
             ".psm1");
-        var plan = new PowerShellCompilationAnalyzer().Analyze(new PowerShellCompilationSpec(
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
             fixture.ScriptPath,
-            PowerShellCompilationMode.Analyze,
-            targetFramework: "net10.0",
-            capabilities: PowerShellCompilationCapabilities.HybridModule));
+            fixture.OutputPath,
+            "PowerForge.HybridModuleStatePipeline",
+            PowerShellCompilationArtifactKind.BinaryModule,
+            PowerShellCompilationMode.Hybrid,
+            allowUnreviewedDependencyResolution: true));
 
-        var function = FindFunction(plan, "Get-StateTotal");
-        Assert.False(function.IsCompilable);
-        Assert.NotEmpty(function.Diagnostics);
+        Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
+        var function = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, static unit => unit.Name == "Get-StateTotal");
+        Assert.True(function.UsesNativeFunctionBinding);
+        Assert.False(function.RetainedHostedSource);
+        Assert.Equal("6", RunModuleProof(fixture.ScriptPath, "Get-StateTotal", "pwsh"));
+        Assert.Equal("6", RunModuleProof(result.ArtifactPath!, "Get-StateTotal", "pwsh"));
     }
 
     [Fact]
