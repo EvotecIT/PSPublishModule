@@ -60,13 +60,21 @@ internal sealed class RedirectStage(Scope scope, Stage inner, params Redirection
     {
         // A later command that has enough input ends this one here.
         try { Within(inner.Finish); }
-        finally { foreach (var file in _files) file.Close(); }
+        finally { Close(); }
     }
 
     internal override void Abort()
     {
-        if (!inner.Finished) inner.Abort();
-        foreach (var file in _files) file.Close();
+        try { if (!inner.Finished) inner.Abort(); }
+        finally { Close(); }
+    }
+
+    /// <summary>Closes every file, also when one of them cannot take its last output.</summary>
+    private void Close()
+    {
+        Exception? failed = null;
+        foreach (var file in _files) try { file.Close(); } catch (Exception error) { failed ??= error; }
+        if (failed is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failed).Throw();
     }
 
     private void Within(Action run)
@@ -121,8 +129,8 @@ internal sealed class FileOut : Out
     {
         if (_closed) return;
         _closed = true;
-        _sink.Flush();
-        _writer.Dispose();
+        try { _sink.Flush(); }
+        finally { _writer.Dispose(); }
     }
 }
 

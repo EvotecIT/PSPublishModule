@@ -42,10 +42,17 @@ powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --versio
 - Hashtables, `[pscustomobject]`, arrays, strings, .NET types and methods, and PowerShell's conversions and operators.
 - `try`/`catch`/`finally`, `$ErrorActionPreference`, and continuing with the next statement after an error.
 - `Where-Object`, `ForEach-Object`, `Select-Object`, `Sort-Object`, `Group-Object`, `Measure-Object`, the `Write-*` commands,
-  `Test-Path`, `Join-Path`, `Split-Path`, `Get-Date`, `New-Object`, `Add-Member`, `Start-Sleep`.
+  `Test-Path`, `Join-Path`, `Split-Path`, `Get-Date`, `New-Object`, `Add-Member`, `Start-Sleep`, `New-TimeSpan`, `New-Guid`,
+  `Get-Random`, `Compare-Object`, `Read-Host`, `Out-Host`, `Write-Progress`, which shows nothing.
+- `Get-Command` with a name, `Invoke-Command` on this computer, `Measure-Command`, and `Get-Variable`, `Set-Variable`,
+  `New-Variable`, `Clear-Variable` and `Remove-Variable`.
+- Processes: `Get-Process`, `Start-Process`, `Stop-Process`, `Wait-Process`.
+- CSV: `ConvertFrom-Csv`, `ConvertTo-Csv`, `Import-Csv`, `Export-Csv`.
 - JSON: `ConvertFrom-Json` and `ConvertTo-Json`, with PowerShell's date, number and depth rules.
 - Files and folders: `Get-Content`, `Set-Content`, `Add-Content`, `Out-File`, `Get-ChildItem`, `Get-Item`, `New-Item`,
-  `Copy-Item`, `Move-Item`, `Rename-Item`, `Remove-Item`, `Resolve-Path`, `Convert-Path`, `Get-Location`.
+  `Copy-Item`, `Move-Item`, `Rename-Item`, `Remove-Item`, `Resolve-Path`, `Convert-Path`, `Get-Location`,
+  `Set-Location`, `Push-Location`, `Pop-Location`, `Get-FileHash`, `Select-String`.
+- `Add-Type -AssemblyName` for the libraries that are part of .NET.
 - Programs such as `git` and `dotnet`, or any path to one, with `$LASTEXITCODE`, and pipeline input.
 - Redirection of every stream to files, to `$null` and into the pipeline: `>`, `>>`, `2>`, `*>`, `3>&1`.
 - Other script files that the script runs or dot-sources, see below.
@@ -149,6 +156,12 @@ name.
 
 ## Known differences
 
+- `Set-Location` also changes the folder that .NET methods use for relative paths. In PowerShell they keep the first one.
+- `Get-Command` only knows the functions of the script, the commands in the compiler's list and programs. Their parameters and
+  their text are not available.
+- Different kinds of objects that follow each other without a `Format-Table` or `Format-List`, such as a process after a
+  file hash, can raise an error instead of the long list that PowerShell shows.
+- `Start-Process` without `-NoNewWindow` opens documents and addresses as PowerShell does, but cannot redirect the output.
 - Error messages are one line, without the source excerpt PowerShell adds.
 - `$PSCommandPath` and the script's own `$MyInvocation.MyCommand` name the executable, not the `.ps1` file.
 - A table of custom objects appears when it is complete, because its column widths depend on every row. PowerShell waits only

@@ -21,6 +21,8 @@ internal static class Program
         var script = new Script(output);
         try
         {
+            // The default value of a parameter can already use the classes of the script.
+            CompiledScript.Open(script.Root);
             PsFunction.Enter(script.Root, Path.GetFileName(script.File), script.File, CompiledScript.Parameters, CompiledScript.Options, Read(args), false, CompiledScript.Options.Advanced, output);
             CompiledScript.Run(script.Root, output);
             output.Flush();

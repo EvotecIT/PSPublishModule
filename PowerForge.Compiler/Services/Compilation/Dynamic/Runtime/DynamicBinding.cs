@@ -199,12 +199,16 @@ internal sealed class PsInvocation(string name, string? path, string caller, Has
 }
 
 /// <summary>$MyInvocation.MyCommand.</summary>
-internal sealed class PsCommandInfo(string name, string? path)
+internal sealed class PsCommandInfo(string name, string? path, string? kind = null) : IRow
 {
     public string Name { get; } = name;
     public string? Path { get; } = path;
     public string Definition => Path ?? throw new RuntimeException("The text of a function is not available in a compiled script.");
-    public string CommandType => Path is null ? "Function" : "ExternalScript";
+    public string CommandType => kind ?? (Path is null ? "Function" : "ExternalScript");
+    public string Source { get; init; } = kind == "Alias" ? "" : path ?? "";
+    public Version? Version { get; init; }
+    string? IRow.Header => $"{"CommandType",-15} {"Name",-50} {"Version",-10} Source";
+    string IRow.Row() => $"{CommandType,-15} {(CommandType == "Alias" ? $"{Name} -> {Definition}" : Name),-50} {Version,-10} {Source}";
     public override string ToString() => Name;
 }
 

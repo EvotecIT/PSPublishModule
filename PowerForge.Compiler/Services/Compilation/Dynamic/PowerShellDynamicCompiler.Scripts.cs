@@ -17,7 +17,7 @@ internal sealed partial class PowerShellDynamicCompiler
     /// <summary>The file that each command runs.</summary>
     private readonly Dictionary<CommandAst, ScriptFile> _runs = new();
     /// <summary>Statements that only load files: the files take their place. Statements that prepare such a list have none.</summary>
-    private readonly Dictionary<StatementAst, List<ScriptFile>> _loads = new();
+    private readonly Dictionary<StatementAst, (List<ScriptFile> Files, string Item)> _loads = new();
     /// <summary>The file whose code is being compiled, or null for the script itself.</summary>
     private ScriptFile? _file;
 
@@ -75,8 +75,9 @@ internal sealed partial class PowerShellDynamicCompiler
         }
         var files = new List<ScriptFile>();
         foreach (var path in paths) if (LoadScript(path, dot) is { } file) files.Add(file);
-        _loads[statement] = files;
-        foreach (var item in prepared) _loads[item] = new();
+        // The variable that stands for each file. The files can read it, and so can the code after a foreach loop.
+        _loads[statement] = (files, ((VariableExpressionAst)dot.CommandElements[0].Find(static node => node is VariableExpressionAst, true)).VariablePath.UserPath);
+        foreach (var item in prepared) _loads[item] = (new(), "");
     }
 
     private static bool Contains(Ast outer, Ast inner) => inner.Extent.StartOffset >= outer.Extent.StartOffset && inner.Extent.EndOffset <= outer.Extent.EndOffset;
@@ -111,8 +112,8 @@ internal sealed partial class PowerShellDynamicCompiler
         return result.ToString();
     }
 
-    private string Load(IEnumerable<ScriptFile> files, string output)
-        => ";" + string.Concat(files.Select(file => $" Pipe.Run({output}, null, {file.Field}.Call(s, new Arguments(), \".\"));"));
+    private string Load(IEnumerable<ScriptFile> files, string item, string output)
+        => ";" + string.Concat(files.Select(file => $" Blocks.Load(s, {output}, {file.Field}, {Quote(item)});"));
 
     private string RunFile(CommandAst command, ScriptFile file, Frame frame)
         => $"{file.Field}.Call(s, {Arguments(command.CommandElements.Skip(1), frame)}, {(command.InvocationOperator switch { TokenKind.Dot => "\".\"", TokenKind.Ampersand => "\"&\"", _ => Quote(command.GetCommandName()) })})";

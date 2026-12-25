@@ -47,7 +47,7 @@ internal sealed partial class PowerShellDynamicCompiler
             if (name.Equals("Import-Module", StringComparison.OrdinalIgnoreCase) || name.Equals("ipmo", StringComparison.OrdinalIgnoreCase)) { ImportFrom(command, module); continue; }
             if (_called.ContainsKey(name)) continue;
             var guarded = looks && IsGuarded(command, body);
-            if (guarded && PowerShellPackagedCommands.OnlyInWindowsPowerShell.Contains(name)) continue;
+            if (guarded && PowerShellPackagedCommands.OnlyInWindowsPowerShell.Contains(name) && IsLeftOut(command, body)) continue;
             if (guarded) _optional.Add(name);
             _called[name] = (command, _script);
             if (!code.ContainsKey(name)) _inModules[name] = module.Name;
@@ -77,6 +77,82 @@ internal sealed partial class PowerShellDynamicCompiler
             if (siblings?.TakeWhile(item => item != node).OfType<IfStatementAst>().Any(earlier => earlier.Clauses.Any(clause => Asks(clause.Item1) && Leaves(clause.Item2))) == true) return true;
         }
         return false;
+    }
+
+    /// <summary>Whether a condition about the edition or version keeps PowerShell 7 away from a command.</summary>
+    private static bool IsLeftOut(CommandAst command, Ast body)
+    {
+        static bool Leaves(StatementBlockAst block) => block.Statements.LastOrDefault() is ReturnStatementAst or ThrowStatementAst or ExitStatementAst or ContinueStatementAst or BreakStatementAst;
+        // Only a clause that certainly runs, after others that certainly do not, says anything about what follows.
+        bool Ends(IfStatementAst choice)
+        {
+            foreach (var clause in choice.Clauses)
+                switch (InPowerShell7(clause.Item1, body)) { case true: return Leaves(clause.Item2); case null: return false; }
+            return choice.ElseClause is { } last && Leaves(last);
+        }
+        for (Ast node = command; node != body && node.Parent is { } parent; node = parent)
+        {
+            switch (parent)
+            {
+                case IfStatementAst choice:
+                    var place = choice.Clauses.TakeWhile(clause => clause.Item1 != node && clause.Item2 != node).Count();
+                    if (choice.Clauses.Take(place).Any(clause => InPowerShell7(clause.Item1, body) == true)) return true;
+                    if (place < choice.Clauses.Count && choice.Clauses[place].Item2 == node && InPowerShell7(choice.Clauses[place].Item1, body) == false) return true;
+                    break;
+                case TernaryExpressionAst either when either.IfTrue == node && InPowerShell7(either.Condition, body) == false || either.IfFalse == node && InPowerShell7(either.Condition, body) == true:
+                case BinaryExpressionAst { Operator: TokenKind.And } both when both.Right == node && InPowerShell7(both.Left, body) == false:
+                case BinaryExpressionAst { Operator: TokenKind.Or } any when any.Right == node && InPowerShell7(any.Left, body) == true:
+                    return true;
+            }
+            var siblings = parent switch { StatementBlockAst block => block.Statements, NamedBlockAst block => block.Statements, _ => null };
+            if (siblings?.TakeWhile(item => item != node).OfType<IfStatementAst>().Any(Ends) == true) return true;
+        }
+        return false;
+    }
+
+    /// <summary>What a condition is in PowerShell 7, or null when that does not show.</summary>
+    private static bool? InPowerShell7(Ast? node, Ast body)
+    {
+        switch (node)
+        {
+            case ParenExpressionAst paren: return InPowerShell7(paren.Pipeline, body);
+            case PipelineAst { PipelineElements: { Count: 1 } elements }: return InPowerShell7(elements[0], body);
+            case CommandExpressionAst expression: return InPowerShell7(expression.Expression, body);
+            case UnaryExpressionAst { TokenKind: TokenKind.Not or TokenKind.Exclaim } not: return !InPowerShell7(not.Child, body);
+            case BinaryExpressionAst { Operator: TokenKind.And } both:
+                var (first, second) = (InPowerShell7(both.Left, body), InPowerShell7(both.Right, body));
+                return first == false || second == false ? false : first == true && second == true ? true : null;
+            case BinaryExpressionAst { Operator: TokenKind.Or } any:
+                var (left, right) = (InPowerShell7(any.Left, body), InPowerShell7(any.Right, body));
+                return left == true || right == true ? true : left == false && right == false ? false : null;
+            case BinaryExpressionAst comparison when comparison.Right is ConstantExpressionAst or ConvertExpressionAst { Child: ConstantExpressionAst }: return Compares(comparison);
+            case CommandAst command when "Get-Command".Equals(command.GetCommandName(), StringComparison.OrdinalIgnoreCase):
+                var names = command.CommandElements.Skip(1).OfType<StringConstantExpressionAst>().Select(static item => item.Value).ToArray();
+                return names.Any(PowerShellPackagedCommands.OnlyInWindowsPowerShell.Contains) ? false : null;
+            case VariableExpressionAst variable:
+                var name = variable.VariablePath.UserPath;
+                if (name.Equals("IsCoreCLR", StringComparison.OrdinalIgnoreCase)) return true;
+                var values = body.FindAll(item => item is AssignmentStatementAst { Left: VariableExpressionAst known } && known.VariablePath.UserPath.Equals(name, StringComparison.OrdinalIgnoreCase), true).ToArray();
+                return values.Length == 1 && values[0] is AssignmentStatementAst { Operator: TokenKind.Equals } value ? InPowerShell7(value.Right, body) : null;
+            default: return null;
+        }
+    }
+
+    private static bool? Compares(BinaryExpressionAst comparison)
+    {
+        var text = ((comparison.Right as ConvertExpressionAst)?.Child ?? comparison.Right) is ConstantExpressionAst constant ? string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0}", constant.Value) : "";
+        int order;
+        switch (comparison.Left.Extent.Text.Replace("global:", "").ToLowerInvariant())
+        {
+            case "$psversiontable.psversion.major" when int.TryParse(text, out var major): order = 7.CompareTo(major); break;
+            case "$psversiontable.psversion" when Version.TryParse(text.IndexOf('.') < 0 ? text + ".0" : text, out var version): order = new Version(7, 6).CompareTo(version); break;
+            case "$psversiontable.psedition" or "$psedition": order = text.Equals("Core", StringComparison.OrdinalIgnoreCase) ? 0 : 1; break;
+            default: return null;
+        }
+        return comparison.Operator switch
+        {
+            TokenKind.Ieq or TokenKind.Ceq => order == 0, TokenKind.Ine or TokenKind.Cne => order != 0, TokenKind.Igt => order > 0, TokenKind.Ige => order >= 0, TokenKind.Ilt => order < 0, TokenKind.Ile => order <= 0, _ => null
+        };
     }
 
     /// <summary>The module's own files are packaged with it, so only other modules matter.</summary>

@@ -66,12 +66,17 @@ internal sealed partial class PowerShellDynamicCompiler
         }
         if (Automatic.Contains(name)) return $"Script.Variable({Quote(name)})";
         if (Unsupported.Contains(name)) return Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + name);
+        if (IsOwn(path)) return Cell(variable, frame) + ".Own()";
         return Cell(variable, frame) + (raw ? ".Raw()" : ".Get()");
     }
 
+    /// <summary>$local:x and $script:x name one scope and do not look further.</summary>
+    private static bool IsOwn(System.Management.Automation.VariablePath path) => path.IsScript || path.IsLocal && path.UserPath.IndexOf(':') > 0;
+
+    /// <summary>A block inside the loop sees the enumerator of the loop as well.</summary>
     private static bool IsIn<T>(Ast node) where T : Ast
     {
-        for (var parent = node.Parent; parent is not null and not ScriptBlockAst; parent = parent.Parent) if (parent is T) return true;
+        for (var parent = node.Parent; parent is not null; parent = parent.Parent) if (parent is T) return true;
         return false;
     }
 
@@ -276,6 +281,8 @@ internal sealed partial class PowerShellDynamicCompiler
         if (call.GenericTypeArguments?.Count > 0) return Block(call, PowerShellDynamicBlockerKind.Syntax, "generic method call");
         if (call.Static)
             return call.Expression is TypeExpressionAst type ? $"Members.CallStatic({TypeOf(type.TypeName, type)}, {name}{arguments})" : Block(call, PowerShellDynamicBlockerKind.Syntax, "static method of a computed type");
+        if (call.Member is StringConstantExpressionAst { Value: var member } && call.Arguments?.Count > 0 && (member.Equals("ForEach", StringComparison.OrdinalIgnoreCase) || member.Equals("Where", StringComparison.OrdinalIgnoreCase)))
+            return call.NullConditional ? NullConditional(call, frame, target => $"Members.Each(s, {target}, {name}{arguments})") : $"Members.Each(s, {Expression(call.Expression, frame)}, {name}{arguments})";
         return call.NullConditional ? NullConditional(call, frame, target => $"Members.Call({target}, {name}{arguments})") : $"Members.Call({Expression(call.Expression, frame)}, {name}{arguments})";
     }
 
@@ -330,8 +337,8 @@ internal sealed partial class PowerShellDynamicCompiler
         TokenKind.Join => $"Ps.Join({left}, {right})",
         TokenKind.Icontains => $"Ps.Box(Ps.Contains({left}, {right}))", TokenKind.Ccontains => $"Ps.Box(Ps.Contains({left}, {right}, true))",
         TokenKind.Inotcontains => $"Ps.Box(!Ps.Contains({left}, {right}))", TokenKind.Cnotcontains => $"Ps.Box(!Ps.Contains({left}, {right}, true))",
-        TokenKind.Iin => $"Ps.Box(Ps.Contains({right}, {left}))", TokenKind.Cin => $"Ps.Box(Ps.Contains({right}, {left}, true))",
-        TokenKind.Inotin => $"Ps.Box(!Ps.Contains({right}, {left}))", TokenKind.Cnotin => $"Ps.Box(!Ps.Contains({right}, {left}, true))",
+        TokenKind.Iin => $"Ps.Box(Ps.In({left}, {right}))", TokenKind.Cin => $"Ps.Box(Ps.In({left}, {right}, true))",
+        TokenKind.Inotin => $"Ps.Box(!Ps.In({left}, {right}))", TokenKind.Cnotin => $"Ps.Box(!Ps.In({left}, {right}, true))",
         TokenKind.Is => $"Ps.Box(Ps.Is({left}, {right}))", TokenKind.IsNot => $"Ps.Box(!Ps.Is({left}, {right}))",
         TokenKind.As => $"Ps.As({left}, {right})",
         TokenKind.Band => $"Ps.Bits('&', {left}, {right})", TokenKind.Bor => $"Ps.Bits('|', {left}, {right})", TokenKind.Bxor => $"Ps.Bits('^', {left}, {right})",

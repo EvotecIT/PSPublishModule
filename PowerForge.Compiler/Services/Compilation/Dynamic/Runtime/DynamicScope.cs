@@ -21,6 +21,9 @@ internal sealed class Cell(Scope owner, string name)
     /// <summary>Reads without the strict mode check, for the runtime's own needs.</summary>
     internal object? Peek() => Ps.N(Assigned ? _value : owner.Inherited(name, out _));
 
+    /// <summary>What $local: and $script: read: this scope's own variable, never one of a caller.</summary>
+    internal object? Own() => Assigned ? Ps.N(_value) : owner.Strict >= 1 ? throw new RuntimeException($"The variable '${name}' cannot be retrieved because it has not been set.") : null;
+
     internal object? Set(object? value)
     {
         if (_type is not null) value = Ps.Convert(value, _type);
@@ -42,6 +45,9 @@ internal sealed class Cell(Scope owner, string name)
 
     /// <summary>The validation attributes of a parameter also apply to what the function assigns to it.</summary>
     internal void Guard(Action<object?> check) => _check = check;
+
+    /// <summary>Forgets the type and the checks that a parameter with this name had before, as when code is dot-sourced again.</summary>
+    internal void Free() => (_type, _check) = (null, null);
 
     internal object? Constrain(Type type, object? value)
     {
@@ -84,6 +90,8 @@ internal sealed class Scope(Scope? parent, Script script, string? module = null,
     private Dictionary<string, PsFunction>? _functions;
     internal Script Script { get; } = script;
     internal Scope? Parent { get; } = parent;
+    /// <summary>The module whose own scope this is.</summary>
+    internal string? Module { get; } = module;
 
     internal Cell Cell(string name)
     {
@@ -136,12 +144,27 @@ internal sealed class Scope(Scope? parent, Script script, string? module = null,
         if (create && (DynamicCommandTable.Aliases.ContainsKey(name) || Defines(name) && Function(name).IsAlias)) Script.Fail(this, action, $"The alias is not allowed, because an alias with the name '{name}' already exists.");
         else
         {
-            var into = scope.ToLowerInvariant() switch { "global" => Script.Root, "script" => Top, _ => this };
-            if (int.TryParse(scope, out var levels)) while (levels-- > 0) into = into.Parent ?? throw new RuntimeException($"The scope number '{scope}' exceeds the number of active scopes.");
-            into.Define(name, new PsFunction(name, target) { Home = Home });
+            At(scope).Define(name, new PsFunction(name, target) { Home = Home });
         }
         return PsNothing.Value;
     });
+
+    /// <summary>The scope that a -Scope parameter names: global, script, local, or how many scopes further out.</summary>
+    internal Scope At(string scope)
+    {
+        var into = scope.ToLowerInvariant() switch { "global" => Script.Root, "script" => Top, _ => this };
+        if (int.TryParse(scope, out var levels)) while (levels-- > 0) into = into.Parent ?? throw new RuntimeException($"The scope number '{scope}' exceeds the number of active scopes.");
+        else if (into == this && !scope.Equals("local", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"The scope '{scope}' is not valid. Use Global, Script, Local or a number.");
+        return into;
+    }
+
+    /// <summary>The variable that a name reads here, or null when there is none.</summary>
+    internal Cell? Holder(string name)
+    {
+        for (var scope = this; scope is not null; scope = scope.Parent)
+            if (scope._cells.TryGetValue(name, out var cell) && cell.Assigned) return cell;
+        return null;
+    }
 
     internal void Alias(string name, string target) => Define(name, new PsFunction(name, target));
 
@@ -250,6 +273,18 @@ internal sealed class Script
         => error is RuntimeException { Thrown: PsErrorRecord record } ? record
             : new PsErrorRecord(error is RuntimeException { Thrown: Exception thrown } ? thrown : error, (error as RuntimeException)?.Thrown);
 
+    /// <summary>The folders that Push-Location left.</summary>
+    internal Stack<string> Locations { get; } = new();
+
+    private static readonly HashSet<string> Automatic = new(StringComparer.OrdinalIgnoreCase) { "true", "false", "null", "IsWindows", "IsLinux", "IsMacOS", "IsCoreCLR", "PSEdition", "PID", "PWD", "HOME", "PSCulture", "PSUICulture" };
+    private static readonly HashSet<string> Unavailable = new(StringComparer.OrdinalIgnoreCase)
+        { "?", "$", "^", "Error", "Host", "ExecutionContext", "PSVersionTable", "OFS", "StackTrace", "PSHOME", "ShellId", "PROFILE", "PSDefaultParameterValues", "PSStyle", "EnabledExperimentalFeatures", "MyInvocation", "PSScriptRoot", "PSCommandPath", "OutputEncoding" };
+
+    /// <summary>A variable that PowerShell sets and a script cannot change.</summary>
+    internal static bool IsAutomatic(string name) => Automatic.Contains(name);
+    /// <summary>A variable of PowerShell that a compiled script does not have.</summary>
+    internal static bool IsMissing(string name) => Unavailable.Contains(name);
+
     internal static object? Variable(string name) => name.ToLowerInvariant() switch
     {
         "true" => Ps.True, "false" => Ps.False, "null" => null,
@@ -287,6 +322,7 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
     }
 
     internal bool IsAlias => _target is not null;
+    internal string? Target => _target;
 
     internal static void Assign(Scope scope, bool advanced, Parameter parameter, object? value)
     {
@@ -359,6 +395,7 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
     private static void Prepare(Scope scope, bool advanced, Parameter[] parameters, Dictionary<string, object?> bound, List<object?> rest)
     {
         scope.Cell("args").Set(rest.ToArray());
+        foreach (var parameter in parameters) scope.Cell(parameter.Name).Free();
         foreach (var parameter in parameters)
             if (bound.TryGetValue(parameter.Name, out var value)) Assign(scope, advanced, parameter, value);
         foreach (var parameter in parameters)
@@ -477,10 +514,14 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
 
         protected override void End()
         {
-            if (!HasInput && !_received) Leave(function.Process);
-            _scope.Cell("input").Set(_input.ToArray().GetEnumerator());
-            Leave(function.End);
-            Restore();
+            // An error or exit also gives the caller its own values back.
+            try
+            {
+                if (!HasInput && !_received) Leave(function.Process);
+                _scope.Cell("input").Set(_input.ToArray().GetEnumerator());
+                Leave(function.End);
+            }
+            finally { Restore(); }
         }
     }
 

@@ -42,6 +42,35 @@ internal static class DynamicCommandTable
         ["Resolve-Path"] = "Path@0| LiteralPath Relative!",
         ["Convert-Path"] = "Path@0| LiteralPath",
         ["Get-Location"] = "",
+        ["Set-Location"] = "Path@0| LiteralPath PassThru!",
+        ["Push-Location"] = "Path@0| LiteralPath PassThru!",
+        ["Pop-Location"] = "PassThru!",
+        ["Get-FileHash"] = "Path@0| Algorithm@1 LiteralPath InputStream",
+        ["Select-String"] = "Pattern@0 Path@1 InputObject| LiteralPath SimpleMatch! CaseSensitive! AllMatches! NotMatch! List! Quiet! Raw! Encoding",
+        ["Compare-Object"] = "ReferenceObject@0 DifferenceObject@1| Property IncludeEqual! ExcludeDifferent! CaseSensitive! SyncWindow",
+        ["ConvertTo-Csv"] = "InputObject@0| Delimiter@1 NoTypeInformation/NTI! UseCulture! UseQuotes/UQ NoHeader!",
+        ["ConvertFrom-Csv"] = "InputObject@0| Delimiter@1 Header UseCulture!",
+        ["Export-Csv"] = "InputObject| Path@0 Delimiter@1 LiteralPath NoTypeInformation/NTI! Append! Force! NoClobber! Encoding UseCulture! UseQuotes/UQ NoHeader! WhatIf! Confirm!",
+        ["Import-Csv"] = "Path@0| Delimiter@1 LiteralPath Header Encoding UseCulture!",
+        ["Get-Command"] = "Name@0| CommandType/Type",
+        ["Invoke-Command"] = "ScriptBlock@0 ArgumentList/Args",
+        ["Measure-Command"] = "Expression@0",
+        ["Get-Process"] = "Name/ProcessName@0 Id/PID",
+        ["Start-Process"] = "FilePath/PSPath/Path@0 ArgumentList/Args@1 WorkingDirectory NoNewWindow/nnw! PassThru! Wait! WindowStyle Verb WhatIf! Confirm!",
+        ["Stop-Process"] = "Id@0 Name/ProcessName InputObject| Force! PassThru! WhatIf! Confirm!",
+        ["Wait-Process"] = "Name/ProcessName@0 Id/PID InputObject| Timeout/TimeoutSec@1",
+        ["Get-Variable"] = "Name@0| ValueOnly! Scope",
+        ["Set-Variable"] = "Name@0 Value@1| Scope Force! PassThru!",
+        ["New-Variable"] = "Name@0 Value@1| Scope Force! PassThru!",
+        ["Clear-Variable"] = "Name@0 Scope Force! PassThru!",
+        ["Remove-Variable"] = "Name@0| Scope Force!",
+        ["New-TimeSpan"] = "Start/LastWriteTime@0 End@1 Days Hours Minutes Seconds Milliseconds",
+        ["Get-Random"] = "Maximum@0 Minimum Count InputObject| Shuffle!",
+        ["New-Guid"] = "Empty!",
+        ["Read-Host"] = "Prompt@0",
+        ["Out-Host"] = "InputObject| Paging!",
+        ["Out-Default"] = "InputObject|",
+        ["Write-Progress"] = "Activity@0 Status@1 Id@2 PercentComplete SecondsRemaining CurrentOperation ParentId Completed! SourceId",
         ["ConvertFrom-Json"] = "InputObject@0| AsHashtable! Depth NoEnumerate!",
         ["ConvertTo-Json"] = "InputObject@0| Depth Compress! EnumsAsStrings! AsArray! EscapeHandling",
         ["Format-Table"] = "Property@0 InputObject| AutoSize! Wrap! HideTableHeaders! GroupBy",
@@ -55,7 +84,25 @@ internal static class DynamicCommandTable
         ["Add-Member"] = "MemberType NotePropertyName@0 NotePropertyValue@1 Name Value PassThru! Force! InputObject|",
     };
 
-    internal static readonly System.Collections.Generic.Dictionary<string, string> Aliases = new(System.StringComparer.OrdinalIgnoreCase)
+    /// <summary>The module of PowerShell that a command comes from.</summary>
+    internal static string ModuleOf(string name) => name switch
+    {
+        "Where-Object" or "ForEach-Object" or "Out-Null" or "Out-Host" or "Out-Default" or "Get-Command" or "Invoke-Command" or "Set-StrictMode" => "Microsoft.PowerShell.Core",
+        _ when name.EndsWith("-Item") || name.EndsWith("-Location") || name.EndsWith("-Process") || name.EndsWith("-Path") || name is "Get-ChildItem" or "Get-Content" or "Set-Content" or "Add-Content" => "Microsoft.PowerShell.Management",
+        _ => "Microsoft.PowerShell.Utility"
+    };
+
+    internal static readonly System.Collections.Generic.Dictionary<string, string> Aliases = Known();
+
+    /// <summary>On other systems than Windows, PowerShell leaves these names to the system's own programs.</summary>
+    private static System.Collections.Generic.Dictionary<string, string> Known()
+    {
+        var result = Everywhere;
+        if (System.IO.Path.DirectorySeparatorChar != '\\') foreach (var name in new[] { "compare", "diff", "ps", "start" }) result.Remove(name);
+        return result;
+    }
+
+    private static System.Collections.Generic.Dictionary<string, string> Everywhere => new(System.StringComparer.OrdinalIgnoreCase)
     {
         ["?"] = "Where-Object", ["where"] = "Where-Object", ["%"] = "ForEach-Object", ["foreach"] = "ForEach-Object",
         ["select"] = "Select-Object", ["sort"] = "Sort-Object", ["group"] = "Group-Object", ["measure"] = "Measure-Object",
@@ -63,6 +110,10 @@ internal static class DynamicCommandTable
         ["cls"] = "Clear-Host", ["clear"] = "Clear-Host", ["Write-Colour"] = "Write-Color",
         ["ls"] = "Get-ChildItem", ["dir"] = "Get-ChildItem", ["gci"] = "Get-ChildItem", ["gi"] = "Get-Item", ["ni"] = "New-Item",
         ["ft"] = "Format-Table", ["fl"] = "Format-List", ["rvpa"] = "Resolve-Path", ["pwd"] = "Get-Location", ["gl"] = "Get-Location",
+        ["cd"] = "Set-Location", ["chdir"] = "Set-Location", ["sl"] = "Set-Location", ["pushd"] = "Push-Location", ["popd"] = "Pop-Location", ["sls"] = "Select-String",
+        ["compare"] = "Compare-Object", ["diff"] = "Compare-Object", ["epcsv"] = "Export-Csv", ["ipcsv"] = "Import-Csv", ["gcm"] = "Get-Command", ["icm"] = "Invoke-Command", ["oh"] = "Out-Host",
+        ["gps"] = "Get-Process", ["ps"] = "Get-Process", ["saps"] = "Start-Process", ["start"] = "Start-Process", ["kill"] = "Stop-Process", ["spps"] = "Stop-Process",
+        ["gv"] = "Get-Variable", ["set"] = "Set-Variable", ["sv"] = "Set-Variable", ["nv"] = "New-Variable", ["clv"] = "Clear-Variable", ["rv"] = "Remove-Variable",
         ["del"] = "Remove-Item", ["erase"] = "Remove-Item", ["rd"] = "Remove-Item", ["ri"] = "Remove-Item", ["rm"] = "Remove-Item", ["rmdir"] = "Remove-Item",
         ["copy"] = "Copy-Item", ["cp"] = "Copy-Item", ["cpi"] = "Copy-Item", ["move"] = "Move-Item", ["mv"] = "Move-Item", ["mi"] = "Move-Item", ["ren"] = "Rename-Item", ["rni"] = "Rename-Item",
     };

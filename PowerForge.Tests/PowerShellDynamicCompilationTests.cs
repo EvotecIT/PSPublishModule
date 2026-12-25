@@ -8,6 +8,7 @@ namespace PowerForge.Tests;
 public sealed class PowerShellDynamicCompilationTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("powerforge-dynamic-").FullName;
+    private string? _input;
     private string? _extract;
     private string _errors = "";
 
@@ -31,6 +32,9 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Redirection")]
     [InlineData("Classes")]
     [InlineData("Scripts")]
+    [InlineData("System")]
+    [InlineData("Tables")]
+    [InlineData("Scopes")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -61,6 +65,15 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         // Text stays as it was written, also when it reads like a switch.
         Assert.Equal((7, "true 1 Falsefalse"), Run(program, "--Name=true", "--End=false", "--Loud=false"));
         Assert.Equal((1, ""), Run(program, "-Name", "Ada", "-Unknown", "1"));
+    }
+
+    [Fact]
+    public async Task ReadHostReadsTheInputOfTheProgram()
+    {
+        var program = await Build(Write("$name = Read-Host 'Name'; \"Hello $name\"; $null -eq (Read-Host)"));
+        _input = "Ada\n";
+
+        Assert.Equal((0, "Ada\nHello Ada\nTrue"), Run(program));
     }
 
     [Theory]
@@ -115,6 +128,11 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("1 | Where-Object { trap { continue } $_ }", "trap")]
     [InlineData("#Requires -PSEdition Desktop\n1", "#Requires")]
     [InlineData("#Requires -Version 99.0\n1", "#Requires")]
+    [InlineData("Add-Type -TypeDefinition 'class A { }'", "Add-Type")]
+    [InlineData("Get-Command", "Get-Command without a name")]
+    [InlineData("Compare-Object 1 2 -PassThru", "Compare-Object -PassThru")]
+    [InlineData("function private:Get-It { 1 }; Get-It", "function private:")]
+    [InlineData("class A { $B = 1 }\nclass C : A { $D = $this.B }\n[C]::new()", "initial value that uses $this")]
     public void UnsupportedConstructStopsCompilation(string script, string expected)
     {
         var compilation = PowerShellDynamicCompiler.Compile(script, "script.ps1");
@@ -340,7 +358,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         if (!OperatingSystem.IsWindows()) return;
         Directory.CreateDirectory(Path.Combine(_root, "data", "empty"));
         File.WriteAllText(Path.Combine(_root, "data", "a.txt"), "12345");
-        var script = Write("'made' | Out-File -FilePath \"$env:TEMP/made.ps1\"; Test-Path \"$PSScriptRoot/data/empty\"\n(Get-Item \"$PSScriptRoot/data/a.txt\").Length");
+        var script = Write($"'made' | Out-File -FilePath '{Path.Combine(_root, "made.ps1")}'; Test-Path \"$PSScriptRoot/data/empty\"\n(Get-Item \"$PSScriptRoot/data/a.txt\").Length");
 
         // The folders of the build are inside the included one.
         var hosted = PowerShellDynamicCompiler.Host(File.ReadAllText(script), script, windows: true, data: new[] { _root });
@@ -554,11 +572,12 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
 
     private (int ExitCode, string Output) Run(string file, params string[] arguments)
     {
-        var start = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true };
+        var start = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = _input is not null };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         start.Environment["NO_COLOR"] = "1";
         if (_extract is not null) start.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = _extract;
         using var process = Process.Start(start)!;
+        if (_input is not null) { process.StandardInput.Write(_input); process.StandardInput.Close(); }
         var errors = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();

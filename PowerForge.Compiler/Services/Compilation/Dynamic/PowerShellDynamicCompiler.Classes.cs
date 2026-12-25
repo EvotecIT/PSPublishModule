@@ -81,9 +81,11 @@ internal sealed partial class PowerShellDynamicCompiler
     private void CompileType(OwnedType type)
     {
         (_unit, _strict, _class) = (type.Unit, type.Unit == _script ? _strict : type.Unit.Strict, type);
+        // Its code can stand in another script file, which $PSScriptRoot has to name.
+        _file = type.Unit == _script && type.Syntax.Extent.File is { Length: > 0 } from && _scripts.TryGetValue(Path.GetFullPath(from), out var file) ? file : null;
         foreach (var attribute in type.Syntax.Attributes.Where(static item => item.TypeName.Name.ToLowerInvariant() is not ("flags" or "norunspaceaffinity"))) Block(attribute, PowerShellDynamicBlockerKind.Syntax, "[" + attribute.TypeName.Name + "] on a type");
         type.Members = type.Syntax.IsEnum ? EnumMembers(type) : ClassMembers(type);
-        _class = null;
+        (_class, _file) = (null, null);
     }
 
     /// <summary>The C# declarations of all types that are in use.</summary>
@@ -141,7 +143,7 @@ internal sealed partial class PowerShellDynamicCompiler
         var home = Code + type.Unit.Home;
         // PowerShell sets the initial values before the constructor of the base class runs, which C# only allows for values that do not use the object.
         var (late, shared) = (new StringBuilder(), new StringBuilder());
-        foreach (var property in properties) result.Append(Property(property, home, late, shared));
+        foreach (var property in properties) result.Append(Property(property, home, late, shared, type.Base is not null || type.BaseType is not null && type.BaseType != typeof(object)));
         if (late.Length > 0) result.Append("        private void __Start() { ").Append(late).Append(" }\n");
         var constructors = methods.Where(static item => item.IsConstructor && !item.IsStatic).ToArray();
         foreach (var item in constructors) result.Append(Constructor(type, item, home, late.Length > 0));
@@ -158,7 +160,7 @@ internal sealed partial class PowerShellDynamicCompiler
         return result.ToString();
     }
 
-    private string Property(PropertyMemberAst property, string home, StringBuilder late, StringBuilder shared)
+    private string Property(PropertyMemberAst property, string home, StringBuilder late, StringBuilder shared, bool derived)
     {
         var type = property.PropertyType is { } given ? Written(given.TypeName, given) : "object";
         var checks = new List<string>();
@@ -172,12 +174,13 @@ internal sealed partial class PowerShellDynamicCompiler
             var uses = !property.IsStatic && value.Find(static node => node is VariableExpressionAst { VariablePath.UserPath: var name } && name.Equals("this", StringComparison.OrdinalIgnoreCase), true) is not null;
             initial = $"{Helper}Classes.Get<{type}>({home}, {(uses ? "this" : "null")}, {Code}{body})";
             if (property.IsStatic) { shared.Append($" @{property.Name} = {initial};"); initial = null; }
+            else if (uses && derived) { Block(value, PowerShellDynamicBlockerKind.Syntax, "initial value that uses $this", "PowerShell works out this value before the base class is set up, which C# does not allow. Set the property in a constructor instead."); initial = null; }
             else if (uses) { late.Append($"@{property.Name} = {initial}; "); initial = null; }
         }
         if (checks.Count == 0) return $"        {hidden}public {level}{type} @{property.Name} {{ get; set; }}{(initial is null ? "" : " = " + initial + ";")}\n";
         var test = Name("V");
         _methods.Append($"\n    internal static void {test}(Scope s, string n, object? v) {{ {string.Join(" ", checks)} }}\n");
-        return $"        private {level}{type} __{property.Name}{(initial is null ? "" : " = " + initial)};\n        {hidden}public {level}{type} @{property.Name} {{ get => __{property.Name}; set {{ {Code}{test}({home}, \"\", value); __{property.Name} = value; }} }}\n";
+        return $"        private {level}{type} __{property.Name}{(initial is null ? "" : $" = {Helper}Classes.Checked({initial}, v => {Code}{test}({home}, \"\", v))")};\n        {hidden}public {level}{type} @{property.Name} {{ get => __{property.Name}; set {{ {Code}{test}({home}, \"\", value); __{property.Name} = value; }} }}\n";
     }
 
     private string Written(ITypeName name, Ast node) { var type = TypeOf(name, node); return type.Substring(7, type.Length - 8); }

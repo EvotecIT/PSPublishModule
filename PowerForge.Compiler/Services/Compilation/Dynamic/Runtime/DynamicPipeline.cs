@@ -183,6 +183,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
                 Position = at < 0 ? int.MaxValue : int.Parse(text[(at + 1)..], CultureInfo.InvariantCulture)
             });
         }
+        if (!result.Any(static item => item.Matches("WarningAction"))) result.Add(new("WarningAction") { Aliases = new[] { "wa" } });
         return Parsed[name] = result.ToArray();
     }
 
@@ -219,7 +220,8 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             case "ForEach-Object": Next.WriteAll(((PsScriptBlock)this["Process"]!).Here(scope, value)); break;
             case "Select-Object" when !Has("Last") && !On("Unique"): Select(value); break;
             case "Out-Null": break;
-            case "Sort-Object" or "Group-Object" or "Measure-Object" or "Select-Object" or "Out-String" or "ConvertFrom-Json" or "ConvertTo-Json" or "Set-Content" or "Add-Content" or "Out-File" or "Format-Table" or "Format-List": _items.Add(value); break;
+            case "Sort-Object" or "Group-Object" or "Measure-Object" or "Select-Object" or "Out-String" or "ConvertFrom-Json" or "ConvertTo-Json" or "Set-Content" or "Add-Content" or "Out-File" or "Format-Table" or "Format-List"
+                or "Compare-Object" or "ConvertTo-Csv" or "Export-Csv" or "Set-Variable" or "New-Variable" or "Get-Random": _items.Add(value); break;
             default: Single(value); break;
         }
     }
@@ -254,6 +256,11 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             case "Set-Content" or "Add-Content": WriteContent(name == "Add-Content"); return;
             case "Out-File": OutFile(); return;
             case "Format-Table" or "Format-List": Layout(name == "Format-Table"); return;
+            case "Compare-Object": Compare(); return;
+            case "ConvertTo-Csv" or "Export-Csv": ToCsv(name == "Export-Csv"); return;
+            case "Set-Variable" or "New-Variable": SetVariables(name == "New-Variable"); return;
+            case "Get-Random": Chance(); return;
+            case "Out-Host" or "Out-Default": if (Has("InputObject")) ToHost(this["InputObject"]); _host?.Flush(); return;
             case "Where-Object" or "Out-Null": return;
             case "Select-Object":
                 if (!Has("Last") && !On("Unique")) return;
@@ -411,13 +418,23 @@ internal static class Blocks
         return new CommandStage(DynamicCommandTable.Commands.Keys.First(key => key.Equals(name, StringComparison.OrdinalIgnoreCase)), caller, arguments);
     }
 
+    /// <summary>Dot-sources one of the files that a loop lists, with the variable of the loop set to that file.</summary>
+    internal static void Load(Scope scope, Out output, PsFunction file, string item)
+    {
+        var cell = scope.Cell(item);
+        var (before, assigned) = (cell.Assigned ? cell.Peek() : null, cell.Assigned);
+        cell.Set(Files.Info(scope.Script.Place(file.File!)));
+        try { Pipe.Run(output, null, file.Call(scope, new Arguments(), ".")); }
+        finally { if (item == "_") cell.Restore(before, assigned); }
+    }
+
     /// <summary>Works out an argument once, before the command that uses it for every input.</summary>
     internal static Stage Given(object? value, Func<object?, Stage> stage) => stage(value);
 
     /// <summary>Runs what follows the call operator: a script block, or the name of a function, command or program.</summary>
     internal static Stage Invoke(Scope scope, object? value, Func<Arguments> arguments, Func<NativeArguments> native)
     {
-        var name = Ps.Str(value);
+        var name = value is PsCommandInfo { CommandType: "Application" } found ? found.Path! : Ps.Str(value);
         if (value is PsScriptBlock || scope.Defines(name) || DynamicCommandTable.Aliases.ContainsKey(name) || DynamicCommandTable.Commands.ContainsKey(name))
             return value is PsScriptBlock block ? block.Call(scope, arguments()) : Call(scope, name, scope, arguments());
         if (name.Length == 0) throw new RuntimeException("The expression after '&' in a pipeline element produced an object that was not valid. It must result in a command name, a script block, or a CommandInfo object.");

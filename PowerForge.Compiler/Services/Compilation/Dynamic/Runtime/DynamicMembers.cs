@@ -100,7 +100,10 @@ internal static class Members
             case Type own when Is("Name", "FullName") && UserTypes.Name(own) is var known && Ps.TypeName(own) is var full && full != own.ToString(): value = Is("Name") ? known : full; return true;
             case Guid guid when Is("Guid"): value = guid.ToString(); return true;
             case System.Net.IPAddress address when Is("IPAddressToString"): value = address.ToString(); return true;
-            case System.Diagnostics.Process when Is("Name", "SI", "Handles", "VM", "WS", "PM", "NPM", "Path", "CommandLine", "Parent", "Company", "CPU", "FileVersion", "ProductVersion", "Description", "Product"):
+            case System.Diagnostics.Process process when Processes.Member(process, name, out value): return true;
+            case PsCommandInfo when Is("Module", "ModuleName", "Parameters", "ParameterSets", "ScriptBlock", "Options", "OutputType", "ResolvedCommand", "ResolvedCommandName", "ReferencedCommand", "Visibility", "HelpUri", "Verb", "Noun", "CmdletBinding", "DefaultParameterSet", "DisplayName", "FileVersionInfo", "Extension", "ImplementingType", "DLL"):
+            case PsVariable when Is("Options", "Description", "Visibility", "Module", "ModuleName", "Attributes"):
+            case PsMatchInfo when Is("Context"):
             case System.Security.Cryptography.X509Certificates.X509Certificate2 when Is("EnhancedKeyUsageList", "DnsNameList", "SendAsTrustedIssuer"):
             case System.Diagnostics.FileVersionInfo when Is("FileVersionRaw", "ProductVersionRaw"):
                 throw new RuntimeException($"The property '{name}' that PowerShell adds to [{Ps.TypeName(target.GetType())}] is not supported in a compiled script.");
@@ -122,7 +125,7 @@ internal static class Members
 
     /// <summary>The properties to show. Hidden ones of a class are left out, except in JSON.</summary>
     internal static IEnumerable<string> Names(object target, bool hidden = false) => target is PSCustomObject custom ? custom.Names
-        : target is FileSystemInfo or PsPathInfo ? throw new RuntimeException("Listing every property of a file or path is not supported in a compiled script. Name the properties instead.")
+        : target is FileSystemInfo or PsPathInfo or System.Diagnostics.Process ? throw new RuntimeException("Listing every property of a file, path or process is not supported in a compiled script. Name the properties instead.")
         : target.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(static property => property.GetIndexParameters().Length == 0).Where(property => hidden || !property.IsDefined(typeof(HiddenAttribute), false)).Select(static property => property.Name);
 
     internal static void Set(object? target, string name, object? value)
@@ -182,15 +185,18 @@ internal static class Members
         => !System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported && !type.IsArray && !typeof(IEnumerable).IsAssignableFrom(type) && !typeof(IEnumerator).IsAssignableFrom(type)
             && type.Namespace?.StartsWith("PowerForge.", StringComparison.Ordinal) != true && !KeptTypes.Names.Contains((type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? "");
 
+    /// <summary>The ForEach and Where methods run their block in the scope of the code that calls them, so that it can set the variables there.</summary>
+    internal static object? Each(Scope caller, object? target, string name, params object?[] arguments)
+    {
+        if (target is null or PsNothing || arguments.Length == 0 || arguments[0] is not PsScriptBlock block) return Call(target, name, arguments);
+        if (name.Equals("ForEach", StringComparison.OrdinalIgnoreCase)) return Ps.Items(target).SelectMany(item => Ps.Items(block.Here(caller, item))).ToArray();
+        return arguments.Length == 1 ? Ps.Items(target).Where(item => Ps.Truth(Ps.N(block.Here(caller, item)))).ToArray() : Call(target, name, arguments);
+    }
+
     internal static object? Call(object? target, string name, params object?[] arguments)
     {
         if (target is null or PsNothing) throw new RuntimeException("You cannot call a method on a null-valued expression.");
         if (target is PsCmdlet cmdlet) return cmdlet.Call(name, arguments);
-        if (arguments.Length > 0 && arguments[0] is PsScriptBlock block)
-        {
-            if (name.Equals("ForEach", StringComparison.OrdinalIgnoreCase)) return Ps.Items(target).SelectMany(item => Ps.Items(block.WithItemRaw(item))).ToArray();
-            if (name.Equals("Where", StringComparison.OrdinalIgnoreCase) && arguments.Length == 1) return Ps.Items(target).Where(item => Ps.Truth(block.WithItem(item))).ToArray();
-        }
         if (target is PsScriptBlock script && name.StartsWith("Invoke", StringComparison.OrdinalIgnoreCase)) return script.Capture(arguments);
         var type = target.GetType();
         if (name.Equals("GetType", StringComparison.OrdinalIgnoreCase) && type.Namespace == "PowerForge.Generated.Dynamic")
@@ -410,7 +416,7 @@ internal sealed class PsObjectView(object target)
 
 internal sealed class PsPropertyList(object target) : IEnumerable
 {
-    public PsProperty? this[string name] => Members.Has(target, name) ? new PsProperty(target, Members.Names(target).First(item => item.Equals(name, StringComparison.OrdinalIgnoreCase))) : null;
+    public PsProperty? this[string name] => Members.Has(target, name) ? new PsProperty(target, Members.Names(target, hidden: true).First(item => item.Equals(name, StringComparison.OrdinalIgnoreCase))) : null;
     public IEnumerator GetEnumerator() => Members.Names(target).Select(name => new PsProperty(target, name)).ToArray().GetEnumerator();
     public void Remove(string name) => ((PSCustomObject)target).Remove(name);
 }

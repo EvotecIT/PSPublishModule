@@ -31,6 +31,9 @@ internal static class Classes
 
     internal static T Get<T>(Scope home, object? self, MethodBody body, params Argument[] arguments) => To<T>(Run(home, self, body, arguments));
 
+    /// <summary>An initial value has to pass the validation attributes of its property as well.</summary>
+    internal static T Checked<T>(T value, Action<object?> check) { check(value); return value; }
+
     internal static T To<T>(object? value) => Ps.Convert(value, typeof(T)) is T converted ? converted : default!;
 }
 

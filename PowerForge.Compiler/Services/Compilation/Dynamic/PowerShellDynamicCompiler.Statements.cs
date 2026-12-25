@@ -16,7 +16,7 @@ internal sealed partial class PowerShellDynamicCompiler
     private string Statement(StatementAst statement, Frame frame, string output)
     {
         if (statement is TypeDefinitionAst) return "";
-        var body = _loads.TryGetValue(statement, out var files) ? Load(files, output) : Body(statement, frame, output);
+        var body = _loads.TryGetValue(statement, out var load) ? Load(load.Files, load.Item, output) : Body(statement, frame, output);
         if (statement is BreakStatementAst or ContinueStatementAst or FunctionDefinitionAst) return body;
         var depth = Name("d");
         var error = Name("e");
@@ -199,7 +199,7 @@ internal sealed partial class PowerShellDynamicCompiler
             case VariableExpressionAst variable:
                 if (Unwritable.Contains(variable.VariablePath.UserPath)) return Block(target, PowerShellDynamicBlockerKind.Syntax, "$" + variable.VariablePath.UserPath);
                 var cell = Cell(variable, frame);
-                return $"{cell}.Set({(plain ? value : Combine(cell + (step ? ".Get()" : ".Peek()")))})";
+                return $"{cell}.Set({(plain ? value : Combine(cell + (IsOwn(variable.VariablePath) ? ".Own()" : step ? ".Get()" : ".Peek()")))})";
             case MemberExpressionAst { Static: true, Expression: TypeExpressionAst type } member and not InvokeMemberExpressionAst:
                 var shared = Name("x");
                 return $"Assign.Static({TypeOf(type.TypeName, type)}, {MemberName(member.Member, frame)}, {(plain ? $"(object?){value}" : $"{shared} => {Combine(shared)}")})";

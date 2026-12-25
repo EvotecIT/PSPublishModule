@@ -62,11 +62,15 @@ internal sealed partial class PowerShellDynamicCompiler
         return source.Append(text, end, text.Length - end).ToString();
     }
 
+    /// <summary>Microsoft.PowerShell.Core\Start-Job is Start-Job.</summary>
+    private static string? Unqualified(string? name)
+        => name is not null && (name.StartsWith("Microsoft.PowerShell.", StringComparison.OrdinalIgnoreCase) || name.StartsWith("ThreadJob\\", StringComparison.OrdinalIgnoreCase)) ? name.Substring(name.LastIndexOf('\\') + 1) : name;
+
     /// <summary>Packages the script files a command runs, and points the command at them.</summary>
     private IEnumerable<(IScriptExtent, string)> HostFiles(CommandAst command, bool included)
     {
         // Invoke-Command and the job commands can take a script file.
-        for (var index = 1; index < command.CommandElements.Count && command.GetCommandName()?.ToLowerInvariant() is "invoke-command" or "icm" or "start-job" or "sajb" or "start-threadjob"; index++)
+        for (var index = 1; index < command.CommandElements.Count && Unqualified(command.GetCommandName())?.ToLowerInvariant() is "invoke-command" or "icm" or "start-job" or "sajb" or "start-threadjob"; index++)
             if (command.CommandElements[index] is CommandParameterAst parameter && parameter.ParameterName.Equals("FilePath", StringComparison.OrdinalIgnoreCase) && (parameter.Argument ?? command.CommandElements.ElementAtOrDefault(index + 1)) is { } given &&
                 Text(given, FolderOf(command)) is { } file && IsScript(file) && HostFile(file, command) is { } passed) yield return (given.Extent, passed);
 

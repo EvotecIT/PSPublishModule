@@ -36,6 +36,28 @@ internal sealed partial class CommandStage
             case "Resolve-Path": ResolvePaths(value, text: false); return;
             case "Convert-Path": ResolvePaths(value, text: true); return;
             case "Get-Location": Next.Write(new PsPathInfo(Environment.CurrentDirectory)); return;
+            case "Set-Location": SetLocation(value); return;
+            case "Push-Location": PushLocation(value); return;
+            case "Pop-Location": PopLocation(); return;
+            case "Get-FileHash": HashFiles(value); return;
+            case "Select-String": Search(value); return;
+            case "ConvertFrom-Csv": FromCsv(value); return;
+            case "Import-Csv": ImportCsv(value); return;
+            case "Get-Command": FindCommands(value); return;
+            case "Invoke-Command": InvokeCommand(); return;
+            case "Measure-Command": Measured(); return;
+            case "Get-Process": GetProcesses(); return;
+            case "Start-Process": StartProcess(); return;
+            case "Stop-Process": StopProcesses(value); return;
+            case "Wait-Process": WaitProcesses(value); return;
+            case "Get-Variable": GetVariables(value); return;
+            case "Clear-Variable" or "Remove-Variable": RemoveVariables(value, name == "Clear-Variable"); return;
+            case "New-TimeSpan": Span(); return;
+            case "New-Guid": Next.Write(On("Empty") ? Guid.Empty : Guid.NewGuid()); return;
+            case "Read-Host": ReadHost(); return;
+            case "Out-Host" or "Out-Default": ToHost(value); return;
+            // Progress only matters while someone looks at PowerShell's own window.
+            case "Write-Progress": return;
             case "Start-Sleep": System.Threading.Thread.Sleep(Has("Milliseconds") ? Number("Milliseconds") : (int)((double)Ps.Convert(this["Seconds"], typeof(double)) * 1000)); return;
             case "New-Object": Create(); return;
             case "Clear-Host": if (!Console.IsOutputRedirected) Console.Clear(); return;
@@ -105,7 +127,7 @@ internal sealed partial class CommandStage
     {
         // The common parameter of the command wins over the variable.
         var own = preference switch { "WarningPreference" => "WarningAction", "InformationPreference" => "InformationAction", "VerbosePreference" => "Verbose", _ => "Debug" };
-        var setting = Ps.Str(!name.StartsWith("Write-", StringComparison.Ordinal) || !Has(own) ? scope.Cell(preference).Peek() : own is "Verbose" or "Debug" ? On(own) ? "Continue" : "SilentlyContinue" : this[own]);
+        var setting = Ps.Str(!Has(own) ? scope.Cell(preference).Peek() : own is "Verbose" or "Debug" ? On(own) ? "Continue" : "SilentlyContinue" : this[own]);
         if (setting.Length == 0) setting = fallback;
         if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, value);
         // A redirection also receives information that is not shown.
@@ -114,6 +136,14 @@ internal sealed partial class CommandStage
     }
 
     private void Host(object? value)
+    {
+        var preference = Ps.Str(scope.Cell("InformationPreference").Peek());
+        if (preference.Equals("Ignore", StringComparison.OrdinalIgnoreCase)) return;
+        Show(value);
+        if (preference.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"The running command stopped because the preference variable \"InformationPreference\" or common parameter is set to Stop: {Ps.Str(value)}") { Terminating = scope.Script.TryDepth == 0 };
+    }
+
+    private void Show(object? value)
     {
         var separator = Has("Separator") ? Ps.Str(this["Separator"]) : " ";
         var text = value is IEnumerable and not string and not IDictionary ? string.Join(separator, Ps.Items(value).Select(Ps.Str)) : Ps.Str(value);

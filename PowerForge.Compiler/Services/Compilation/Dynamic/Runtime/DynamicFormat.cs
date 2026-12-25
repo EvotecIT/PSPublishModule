@@ -17,13 +17,14 @@ internal sealed class PsFormatted(Action<ConsoleSink> write)
 /// </summary>
 internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
 {
-    private enum Kind { Plain, Custom, Entries, Guid, Date, File, Path }
+    private enum Kind { Plain, Custom, Entries, Guid, Date, File, Path, Row }
 
     private readonly List<object> _held = new();
     private readonly int _width = width > 0 ? width : Width() - 1;
     private Kind _kind;
     private bool _table;
     private string? _folder;
+    private Type? _row;
 
     /// <summary>This is the program's own console, or what stands in for it.</summary>
     internal bool Shown { get; init; }
@@ -38,9 +39,9 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         if (_table) { _held.Add(Snapshot(value)); return; }
         if (kind == Kind.Plain) { writer.WriteLine((Shown && value is PsMessage message ? message.Prefix : "") + Line(value)); return; }
         if (_kind == Kind.Plain) Start(kind, value);
-        else if (kind == Kind.Custom && _kind != Kind.Custom) { writer.WriteLine(); List(value); return; }
+        else if (kind == Kind.Custom && (_kind != Kind.Custom || value is TimeSpan != (_row == typeof(TimeSpan))) || value is PsFileHash && value.GetType() != _row) { writer.WriteLine(); List(value); return; }
         // PowerShell lists every property of a value that does not fit the layout of the first one.
-        else if (kind != _kind) throw Unsupported(value);
+        else if (kind != _kind || kind == Kind.Row && value.GetType() != _row) throw Unsupported(value);
         if (_table) _held.Add(Snapshot(value)); else Row(value);
     }
 
@@ -56,13 +57,13 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
 
     private void Start(Kind kind, object value)
     {
-        _kind = kind;
+        (_kind, _row) = (kind, value.GetType());
         if (kind == Kind.Custom && Members.Names(value).Count() <= 4) { _table = true; return; }
         if (kind != Kind.File) writer.WriteLine();
-        var header = kind switch { Kind.Entries => "Name".PadRight(31) + "Value", Kind.Guid => "Guid", Kind.Path => "Path", _ => null };
+        var header = kind switch { Kind.Entries => "Name".PadRight(31) + "Value", Kind.Guid => "Guid", Kind.Path => "Path", Kind.Row => value is IRow row ? row.Header : Processes.Header, _ => null };
         if (header is null) return;
         writer.WriteLine(header);
-        writer.WriteLine(System.Text.RegularExpressions.Regex.Replace(header, "[A-Za-z]", "-"));
+        writer.WriteLine(System.Text.RegularExpressions.Regex.Replace(header, "[^ ]", "-"));
     }
 
     private void Row(object value)
@@ -73,6 +74,8 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
                 foreach (DictionaryEntry entry in table) writer.WriteLine(Fit(FirstLine(Show(entry.Key)), 30).PadRight(31) + Fit(FirstLine(Show(entry.Value)), _width - 31));
                 break;
             case FileSystemInfo file: File(file); break;
+            case IRow row: writer.WriteLine(Fit(row.Row(), _width)); break;
+            case System.Diagnostics.Process process: writer.WriteLine(Fit(Processes.Row(process), _width)); break;
             case PsPathInfo path: writer.WriteLine(Fit(path.Path, _width)); break;
             default: if (KindOf(value) == Kind.Custom) List(value); else writer.WriteLine(Line(value)); break;
         }
@@ -99,7 +102,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
 
     public void Flush()
     {
-        if (_table) Table(Read(_held, Members.Names(_held.First(static item => KindOf(item) == Kind.Custom)).Select(static name => new Column(name, item => Members.Get(item, name))).ToArray(), false), Array.Empty<string>());
+        if (_table) Table(Read(_held, Members.Names(_held.First(static item => KindOf(item) == Kind.Custom)).Select(static name => new Column(name, item => Members.Has(item, name) ? Members.Get(item, name) : null)).ToArray(), false), Array.Empty<string>());
         else if (_kind is not (Kind.Plain or Kind.Custom)) writer.WriteLine();
         _held.Clear();
         (_kind, _table, _folder) = (Kind.Plain, false, null);
@@ -115,6 +118,8 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         DateTime => Kind.Date,
         FileSystemInfo => Kind.File,
         PsPathInfo => Kind.Path,
+        IRow or System.Diagnostics.Process => Kind.Row,
+        TimeSpan => Kind.Custom,
         string or bool or char or Enum or System.Numerics.BigInteger or PsErrorRecord or PsScriptBlock or PsMessage => Kind.Plain,
         _ when UserTypes.Shows(value) => Members.Names(value).Any() ? Kind.Custom : Kind.Plain,
         _ => Ps.IsNumber(value) ? Kind.Plain : throw Unsupported(value)
@@ -140,7 +145,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     internal static string FirstLine(string text) => text.IndexOfAny(new[] { '\r', '\n' }) is >= 0 and var end ? text[..end] + "…" : text;
     private static string Fit(string text, int size) => text.Length > size ? text[..Math.Max(0, size - 1)] + "…" : text;
 
-    private static string Show(object? value) => value switch
+    internal static string Show(object? value) => value switch
     {
         null => "",
         PSCustomObject or string or bool => Ps.Str(value),
@@ -161,7 +166,12 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         return table && value is (double or float or decimal) ? ((IFormattable)value).ToString("F2", CultureInfo.CurrentCulture) : Show(value);
     }
 
-    private void List(object row) => List(Read(row, Members.Names(row).Select(name => new Column(name, item => Members.Get(item, name))).ToArray()));
+    /// <summary>The properties PowerShell lists by default.</summary>
+    private static readonly string[] Spans = { "Days", "Hours", "Minutes", "Seconds", "Milliseconds", "Ticks", "TotalDays", "TotalHours", "TotalMinutes", "TotalSeconds", "TotalMilliseconds" };
+    /// <summary>All of them, for a time span that follows something else.</summary>
+    private static readonly string[] Everything = { "Ticks", "Days", "Hours", "Milliseconds", "Microseconds", "Nanoseconds", "Minutes", "Seconds", "TotalDays", "TotalHours", "TotalMilliseconds", "TotalMicroseconds", "TotalNanoseconds", "TotalMinutes", "TotalSeconds" };
+
+    private void List(object row) => List(Read(row, (row is TimeSpan ? _row == typeof(TimeSpan) ? Spans : Everything : Members.Names(row)).Select(name => new Column(name, item => Members.Get(item, name))).ToArray()));
 
     internal void Blank() => writer.WriteLine();
 
@@ -285,6 +295,8 @@ internal sealed partial class CommandStage
     {
         var rows = Inputs().Where(static item => item is not (null or PsNothing or IDictionary { Count: 0 })).Select(static item => item!).ToList();
         if (rows.Count == 0) return;
+        if (!Has("Property") && (table ? rows[0] is TimeSpan : rows[0] is FileSystemInfo or IRow or PsPathInfo or System.Diagnostics.Process))
+            throw new RuntimeException($"{name} without the properties to show is not supported for [{Ps.TypeName(rows[0].GetType())}] in a compiled script. Name the properties with -Property.");
         if (!Has("Property") && rows[0] is not IDictionary && !ConsoleSink.IsCustom(rows[0])) { Next.Write(new PsFormatted(console => { foreach (var row in rows) console.Write(row); console.Flush(); })); return; }
         if (!table) rows = rows.SelectMany(static row => row is IDictionary entries ? entries.Cast<DictionaryEntry>().Select(static entry => PSCustomObject.FromEntry(entry)) : new[] { row }).ToList();
         var (wrap, header) = (On("Wrap"), !On("HideTableHeaders"));
@@ -326,13 +338,14 @@ internal sealed partial class CommandStage
     private List<ConsoleSink.Column> Columns(object first, int limit)
     {
         var result = new List<ConsoleSink.Column>();
-        var names = first is FileSystemInfo ? System.Array.Empty<string>() : first is IDictionary ? new[] { "Name", "Value" } : Members.Names(first).ToArray();
+        var hidden = first is FileSystemInfo or System.Diagnostics.Process;
+        var names = hidden ? System.Array.Empty<string>() : first is IDictionary ? new[] { "Name", "Value" } : Members.Names(first).ToArray();
         if (!Has("Property")) return names.Take(limit).Select(static name => new ConsoleSink.Column(name, item => Members.Get(item, name))).ToList();
         foreach (var wanted in Ps.Array(this["Property"]))
         {
             if (wanted is string text)
             {
-                var found = text.IndexOfAny(new[] { '*', '?' }) >= 0 ? first is FileSystemInfo ? throw new RuntimeException("Name the file properties to show instead of using a wildcard.") : names.Where(name => Ps.Wildcard(text).IsMatch(name)).ToArray()
+                var found = text.IndexOfAny(new[] { '*', '?' }) >= 0 ? hidden ? throw new RuntimeException("Name the properties to show instead of using a wildcard.") : names.Where(name => Ps.Wildcard(text).IsMatch(name)).ToArray()
                     : new[] { Label(first, text) };
                 result.AddRange(found.Select(static name => new ConsoleSink.Column(name, item => Read(item, name))));
                 continue;
@@ -354,6 +367,7 @@ internal sealed partial class CommandStage
     {
         null => null,
         FileSystemInfo => item.GetType().GetProperties().FirstOrDefault(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Name,
+        System.Diagnostics.Process => Processes.Names.Concat(item.GetType().GetProperties().Select(static property => property.Name)).FirstOrDefault(known => known.Equals(name, StringComparison.OrdinalIgnoreCase)),
         IDictionary => new[] { "Name", "Value" }.FirstOrDefault(known => known.Equals(name, StringComparison.OrdinalIgnoreCase)),
         _ => Members.Names(item).FirstOrDefault(known => known.Equals(name, StringComparison.OrdinalIgnoreCase))
     }) ?? name;

@@ -105,12 +105,20 @@ internal sealed partial class PowerShellDynamicCompiler
         if (name.Equals("Register-ArgumentCompleter", StringComparison.OrdinalIgnoreCase)) return "new CommandStage(\"Out-Null\", s, new Arguments())";
         if (name.ToLowerInvariant() is "import-module" or "ipmo") return ImportsNothing(command) ? "new CommandStage(\"Out-Null\", s, new Arguments())" : Import(command);
         if (IsProgram(name)) return $"new NativeStage(s, {Quote(name)}, {NativeArguments(elements.Skip(1), frame)})";
+        if (resolved.Equals("Add-Type", StringComparison.OrdinalIgnoreCase)) return AddType(command);
         if (!DynamicCommandTable.Commands.TryGetValue(resolved, out var declared)) return BlockCommand(command, name, frame);
         resolved = DynamicCommandTable.Commands.Keys.First(key => key.Equals(resolved, StringComparison.OrdinalIgnoreCase));
         if (resolved == "Where-Object" && Where(command, frame) is { } where) return where;
         if (resolved == "ForEach-Object" && Each(command, frame) is { } each) return each;
         if (resolved == "New-Object" && Create(command, frame) is { } create) return create;
         CheckParameters(command, resolved, declared);
+        if (resolved == "Get-Variable" && elements.Count == 1) return Block(command, PowerShellDynamicBlockerKind.Command, "Get-Variable without a name");
+        if (resolved == "Get-Command")
+        {
+            if (elements.Count == 1) return Block(command, PowerShellDynamicBlockerKind.Command, "Get-Command without a name");
+            // A function that the script only asks about still has to be there.
+            foreach (var asked in elements.Skip(1).SelectMany(static item => item is ArrayLiteralAst list ? list.Elements : Enumerable.Repeat(item, 1).OfType<ExpressionAst>()).OfType<StringConstantExpressionAst>()) if (Calls(asked.Value)) Demand(asked.Value);
+        }
         return $"new CommandStage({Quote(resolved)}, s, {Arguments(elements.Skip(1), frame)})";
     }
 
@@ -126,12 +134,27 @@ internal sealed partial class PowerShellDynamicCompiler
         return "null";
     }
 
+    /// <summary>Libraries that are part of .NET need no loading. Whether a type is available shows where the script uses it.</summary>
+    private string AddType(CommandAst command)
+    {
+        var elements = command.CommandElements;
+        var names = elements.Count > 1 && elements[1] is CommandParameterAst { ParameterName: var parameter } first && ("AssemblyName".StartsWith(parameter, StringComparison.OrdinalIgnoreCase) && parameter.Length > 1 || parameter.Equals("AN", StringComparison.OrdinalIgnoreCase))
+            ? first.Argument is { } joined ? elements.Skip(2).Prepend(joined) : elements.Skip(2) : null;
+        var all = names?.SelectMany(static item => item is ArrayLiteralAst list ? list.Elements.ToArray<Ast>() : new Ast[] { item }).ToArray();
+        if (all is not { Length: > 0 } || !all.All(static item => item is StringConstantExpressionAst { Value: var name } && Libraries.Contains(name.Split(',')[0])))
+            return Block(command, PowerShellDynamicBlockerKind.Command, "Add-Type", "Add-Type is only supported for the libraries that are part of .NET itself, named with -AssemblyName.");
+        return "new CommandStage(\"Out-Null\", s, new Arguments())";
+    }
+
+    private static readonly HashSet<string> Libraries = new(("System System.Core System.Data System.IO.Compression System.IO.Compression.FileSystem System.IO.Compression.ZipFile System.Net System.Net.Http System.Net.Mail System.Numerics System.Runtime " +
+        "System.Security System.Security.Cryptography System.Text.Encoding System.Text.Json System.Text.RegularExpressions System.Web System.Xml System.Xml.Linq Microsoft.Win32.Registry").Split(' '), StringComparer.OrdinalIgnoreCase);
+
     private void CheckParameters(CommandAst command, string name, string declared)
     {
-        var known = declared.Split(' ').SelectMany(static part => part.TrimEnd('!', '|', '+', '*').Split('@')[0].Split('/')).Append("ErrorAction").ToArray();
+        var known = declared.Split(' ').SelectMany(static part => part.TrimEnd('!', '|', '+', '*').Split('@')[0].Split('/')).Append("ErrorAction").Append("WarningAction").Distinct().ToArray();
         foreach (var parameter in command.CommandElements.OfType<CommandParameterAst>())
         {
-            if (known.Contains(parameter.ParameterName, StringComparer.OrdinalIgnoreCase) || parameter.ParameterName.Equals("ea", StringComparison.OrdinalIgnoreCase)) continue;
+            if (known.Contains(parameter.ParameterName, StringComparer.OrdinalIgnoreCase) || parameter.ParameterName.ToLowerInvariant() is "ea" or "wa") continue;
             var matches = known.Count(item => item.StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase));
             if (matches != 1) Block(parameter, PowerShellDynamicBlockerKind.Command, name + " -" + parameter.ParameterName);
         }

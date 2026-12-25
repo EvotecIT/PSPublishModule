@@ -106,7 +106,9 @@ internal sealed partial class PowerShellDynamicCompiler
             : export.Name.Contains('*') ? new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) : export.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
 
-    private static bool DeclaresAlias(string code, string name) => code.Contains(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(code, @"\b(Set|New)-Alias\s+(-Name\s+)?['""]?" + Regex.Escape(name) + @"(?![\w-])|\[Alias\([^)]*['""]" + Regex.Escape(name) + @"['""]", RegexOptions.IgnoreCase);
+    /// <summary>An alias is set by a command, or by an attribute of the function. The same attribute on a parameter comes after the word param.</summary>
+    private static bool DeclaresAlias(string code, string name) => code.Contains(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(code, @"\b(Set|New)-Alias\s+(-Name\s+)?['""]?" + Regex.Escape(name) +
+        @"(?![\w-])|^\s*(function|filter)\s+[^\s({]+\s*\{(?:(?!\bparam\s*\(|\bfunction\s).)*?\[Alias\([^)]*['""]" + Regex.Escape(name) + @"['""]", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Singleline);
 
     private static bool Declares(string code, string name) => code.Contains(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(code, @"^\s*(function|filter)\s+(global:|script:)?" + Regex.Escape(name) + @"(?![\w-])", RegexOptions.IgnoreCase | RegexOptions.Multiline);
 }

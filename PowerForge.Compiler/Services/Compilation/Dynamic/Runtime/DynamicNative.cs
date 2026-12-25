@@ -48,7 +48,7 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
         var file = _file;
         // Output that nothing reads goes straight to the console, so programs keep their colors and progress.
         _errors = scope.Script.Streams[RedirectStage.Errors];
-        _captured = !Next.IsConsole || _errors is not (null or Discard);
+        _captured = !Next.IsConsole || _errors is not (null or Discard or FileOut);
         var start = new ProcessStartInfo(file)
         {
             UseShellExecute = false, WorkingDirectory = Environment.CurrentDirectory,
@@ -141,6 +141,27 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
                 if (folders.Length == 1 && ending.Length == 0) throw new RuntimeException($"Opening the file '{name}' as a command is not supported in a compiled script.");
             }
         return null;
+    }
+
+    /// <summary>Every program with a name, in the order in which they are found. Unlike a call, this ignores files that are not programs.</summary>
+    internal static IEnumerable<string> All(string name)
+    {
+        var windows = OperatingSystem.IsWindows();
+        var endings = windows ? new[] { "", ".com", ".exe", ".bat", ".cmd" } : new[] { "" };
+        var folders = name.IndexOfAny(new[] { '/', '\\' }) >= 0 ? new[] { Environment.CurrentDirectory } : (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var folder in folders)
+            foreach (var ending in endings)
+            {
+                var file = Path.Combine(folder.Trim('"'), name + ending);
+                if (!File.Exists(file) || windows && Path.GetExtension(file).ToLowerInvariant() is not (".exe" or ".com" or ".bat" or ".cmd")) continue;
+                yield return new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(file))!).EnumerateFiles(Path.GetFileName(file)).FirstOrDefault()?.FullName ?? file;
+            }
+    }
+
+    internal static Version VersionOf(string file)
+    {
+        var details = FileVersionInfo.GetVersionInfo(file);
+        return new Version(details.FileMajorPart, details.FileMinorPart, details.FileBuildPart, details.FilePrivatePart);
     }
 
     // Batch files and the script hosts read the command line themselves, so PowerShell passes quotes to them unchanged.

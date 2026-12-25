@@ -320,6 +320,8 @@ internal static partial class Ps
         => Items(value).SelectMany(static item => Str(item).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Cast<object?>().ToArray();
 
     internal static object Join(object? left, object? right) => left is null ? "" : string.Join(Str(right), Items(left).Select(static item => item is IFormattable number and not Enum ? Text(number, CultureInfo.CurrentCulture) : Element(item)));
+    /// <summary>-in works out its left side first, although the list is on the right.</summary>
+    internal static bool In(object? left, object? right, bool sensitive = false) => Contains(right, left, sensitive);
     internal static bool Contains(object? left, object? right, bool sensitive = false) => (left is null ? new object?[] { null } : Items(left)).Any(item => Same(item, right, sensitive));
 
     internal static object Format(object? left, object? right)

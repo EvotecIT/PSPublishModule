@@ -450,13 +450,18 @@ internal sealed partial class PowerShellDynamicCompiler
         {
             case StringConstantExpressionAst constant: return constant.Value;
             case ExpandableStringExpressionAst text:
-                var result = text.Value;
-                foreach (var nested in text.NestedExpressions)
+                // An escaped dollar sign looks like the start of a variable once it is read.
+                if (text.Extent.Text.IndexOf("`$", StringComparison.Ordinal) >= 0) return null;
+                var result = new System.Text.StringBuilder();
+                var done = 0;
+                foreach (var nested in text.NestedExpressions.OrderBy(static item => item.Extent.StartOffset))
                 {
-                    if (Text(nested, folder) is not { } part) return null;
-                    result = result.Replace(nested.Extent.Text, part);
+                    var at = text.Value.IndexOf(nested.Extent.Text, done, StringComparison.Ordinal);
+                    if (at < 0 || Text(nested, folder) is not { } part) return null;
+                    result.Append(text.Value, done, at - done).Append(part);
+                    done = at + nested.Extent.Text.Length;
                 }
-                return result;
+                return result.Append(text.Value, done, text.Value.Length - done).ToString();
             case VariableExpressionAst { Splatted: false } variable:
                 return variable.VariablePath.UserPath.ToLowerInvariant() switch { "psscriptroot" => folder, "pscommandpath" => variable.Extent.File, _ => Assigned(variable) is { } value ? Text(value, folder) : null };
             // $x = if ($PSScriptRoot) { $PSScriptRoot } else { ... } is a common way to support very old versions.

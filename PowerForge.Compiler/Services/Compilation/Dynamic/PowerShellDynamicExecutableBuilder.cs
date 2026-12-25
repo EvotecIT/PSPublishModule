@@ -89,7 +89,8 @@ internal static class PowerShellDynamicExecutableBuilder
         }
         File.WriteAllText(Path.Combine(workspace, "CompiledScript.cs"), compilation.Source);
         WriteCode(workspace, "Windowless.cs");
-        var kept = Kept(compilation.NamedTypes);
+        // These commands return processes, although the script does not name their type.
+        var kept = Kept(new[] { "Get-Process", "Start-Process", "Stop-Process" }.Any(name => compilation.Source.Contains($"\"{name}\"", StringComparison.Ordinal)) ? compilation.NamedTypes.Append(typeof(System.Diagnostics.Process)) : compilation.NamedTypes);
         File.WriteAllText(Path.Combine(workspace, "Roots.xml"), Roots(kept, name));
         File.WriteAllText(Path.Combine(workspace, "KeptTypes.cs"), "namespace PowerForge.Generated.Dynamic;\n\ninternal static class KeptTypes\n{\n    internal static readonly HashSet<string> Names = new()\n    {\n" +
             string.Concat(kept.Select(static type => "        " + PowerShellCSharpLiteral.QuoteString(type.FullName!) + ",\n")) + "    };\n}\n");
@@ -200,7 +201,11 @@ internal static class PowerShellDynamicExecutableBuilder
         File.WriteAllText(Path.Combine(workspace, "Data.txt"), string.Join("\n", script.Included.Select(data => Path.GetFileName(data.Path) + "/" + Path.GetRelativePath(Path.GetDirectoryName(all[0].Path)!, data.Path).Replace('\\', '/'))));
         var included = Path.Combine(content, "ScriptData");
         if (Directory.Exists(included)) Directory.Delete(included, recursive: true);
-        foreach (var data in script.Included) CopyData(data.Path, Path.Combine(included, $"{data.Number}", Path.GetFileName(data.Path)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(workspace)));
+        // An included folder can hold the folder of the build. A file with a name of its own tells which one that is, however its path is written.
+        var mark = Path.Combine(workspace, Guid.NewGuid().ToString("N"));
+        File.WriteAllText(mark, "");
+        try { foreach (var data in script.Included) CopyData(data.Path, Path.Combine(included, $"{data.Number}", Path.GetFileName(data.Path)), Path.GetFileName(mark)); }
+        finally { File.Delete(mark); }
         File.WriteAllText(Path.Combine(workspace, "Folders.txt"), !Directory.Exists(included) ? "" : string.Join("\n", Directory.EnumerateDirectories(included, "*", SearchOption.AllDirectories).Where(static folder => !Directory.EnumerateFileSystemEntries(folder).Any()).Select(folder => Path.GetRelativePath(included, folder).Replace('\\', '/'))));
         var modules = Path.Combine(content, "ScriptModules");
         if (Directory.Exists(modules)) Directory.Delete(modules, recursive: true);
@@ -216,14 +221,14 @@ internal static class PowerShellDynamicExecutableBuilder
     }
 
     /// <summary>Copies an included file or folder, without the folder of the build, which can be inside it.</summary>
-    private static void CopyData(string from, string to, string workspace)
+    private static void CopyData(string from, string to, string mark)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         if (File.Exists(from)) { File.Copy(from, to); return; }
-        if (Path.TrimEndingDirectorySeparator(from).Equals(workspace, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)) return;
+        if (File.Exists(Path.Combine(from, mark))) return;
         Directory.CreateDirectory(to);
         foreach (var item in new DirectoryInfo(from).EnumerateFileSystemInfos())
-            if ((item.Attributes & FileAttributes.ReparsePoint) == 0) CopyData(item.FullName, Path.Combine(to, item.Name), workspace);
+            if ((item.Attributes & FileAttributes.ReparsePoint) == 0) CopyData(item.FullName, Path.Combine(to, item.Name), mark);
     }
 
     private static void CopyModule(string from, string to, string root, bool windows)
@@ -316,7 +321,7 @@ internal static class PowerShellDynamicExecutableBuilder
         var result = new StringBuilder("<linker>\n");
         // Scripts also read the members of errors and object properties, which the runtime itself defines.
         result.Append("  <assembly fullname=\"").Append(System.Security.SecurityElement.Escape(assemblyName)).Append("\">\n");
-        foreach (var type in new[] { "PsErrorRecord", "PsWarningRecord", "PsVerboseRecord", "PsDebugRecord", "PsInformationRecord", "PsPathInfo", "PsCmdlet", "PsInvocation", "PsCommandInfo", "PsObjectView", "PsPropertyList", "PsProperty", "RuntimeException", "MethodInvocationException" })
+        foreach (var type in new[] { "PsErrorRecord", "PsWarningRecord", "PsVerboseRecord", "PsDebugRecord", "PsInformationRecord", "PsPathInfo", "PsFileHash", "PsVariable", "PsMatchInfo", "PsCmdlet", "PsInvocation", "PsCommandInfo", "PsObjectView", "PsPropertyList", "PsProperty", "RuntimeException", "MethodInvocationException" })
             result.Append("    <type fullname=\"PowerForge.Generated.Dynamic.").Append(type).Append("\" preserve=\"all\" />\n");
         result.Append("    <type fullname=\"PowerForge.Compiled.Types.*\" preserve=\"all\" />\n");
         result.Append("  </assembly>\n");
