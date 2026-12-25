@@ -116,30 +116,34 @@ internal sealed partial class CommandStage
         var target = Full(Ps.Str(this["DestinationPath"]));
         if (!Path.HasExtension(target)) target += ".zip";
         var sources = (HasInput && _fromPipeline ? _items : Ps.Items(Has("LiteralPath") ? this["LiteralPath"] : this["Path"]))
-            .SelectMany(item => item is FileSystemInfo known ? new[] { known } : Find(Ps.Str(item), Has("LiteralPath"), true).ToArray()).ToList();
+            .SelectMany(item => item is FileSystemInfo known ? new[] { known } : Find(Ps.Str(item), Has("LiteralPath"), true).Where(entry => Has("LiteralPath") || !IsPattern(Ps.Str(item)) || !Hidden(entry)).ToArray()).ToList();
         if (sources.Count == 0) return;
         if (File.Exists(target) && !On("Force") && !On("Update")) { Fail($"The archive file {target} already exists. Use the -Update parameter to update the existing archive file or use the -Force parameter to overwrite the existing archive file."); return; }
         var level = Has("CompressionLevel") ? (CompressionLevel)Ps.Convert(this["CompressionLevel"], typeof(CompressionLevel)) : CompressionLevel.Optimal;
+        static bool Hidden(FileSystemInfo item) => (item.Attributes & FileAttributes.Hidden) != 0;
+        // PowerShell reports a hidden file that is named, and still adds it.
+        foreach (var source in sources) if (source is FileInfo && Hidden(source)) Fail($"Could not find item {source.FullName}.");
+        // Hidden files and folders inside a folder are left out. An empty folder is only kept inside another one.
+        var found = new List<(string Name, string? File)>();
+        void Add(FileSystemInfo item, string folder, bool inside)
+        {
+            var name = folder + item.Name;
+            if (item is FileInfo) { if (!item.FullName.Equals(target, StringComparison.OrdinalIgnoreCase)) found.Add((name, item.FullName)); return; }
+            var children = Files.Children(item.FullName).OrderBy(static child => child is DirectoryInfo).ToArray();
+            if (children.Length == 0 && inside) found.Add((name + "/", null));
+            foreach (var child in children) if (!Hidden(child)) Add(child, name + "/", true);
+        }
         var packed = false;
         Attempt(() =>
         {
+            foreach (var source in sources) Add(source, "", false);
             if (!On("Update")) File.Delete(target);
+            if (found.Count == 0) return;
             using var archive = ZipFile.Open(target, On("Update") ? ZipArchiveMode.Update : ZipArchiveMode.Create);
-            foreach (var source in sources) Add(source, "");
-
-            void Add(FileSystemInfo item, string folder)
+            foreach (var (name, file) in found)
             {
-                var name = folder + item.Name;
-                if (item is FileInfo)
-                {
-                    if (item.FullName.Equals(target, StringComparison.OrdinalIgnoreCase)) return;
-                    if (On("Update")) archive.GetEntry(name)?.Delete();
-                    archive.CreateEntryFromFile(item.FullName, name, level);
-                    return;
-                }
-                var children = Files.Children(item.FullName).OrderBy(static child => child is DirectoryInfo).ToArray();
-                if (children.Length == 0 && archive.Mode == ZipArchiveMode.Create) archive.CreateEntry(name + "/");
-                foreach (var child in children) Add(child, name + "/");
+                if (On("Update")) archive.GetEntry(name)?.Delete();
+                if (file is null) archive.CreateEntry(name); else archive.CreateEntryFromFile(file, name, level);
             }
             packed = true;
         });

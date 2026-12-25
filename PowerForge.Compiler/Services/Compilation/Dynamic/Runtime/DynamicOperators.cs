@@ -144,9 +144,16 @@ internal static partial class Ps
 
     internal static object Range(object? left, object? right)
     {
-        if (left is string { Length: 1 } a && right is string { Length: 1 } b && !char.IsDigit(a[0]) && !char.IsDigit(b[0]))
-            return Steps(a[0], b[0]).Select(static value => (object?)(char)value).ToArray();
-        return Steps((int)Convert(left, typeof(int)), (int)Convert(right, typeof(int))).Select(static value => (object?)Box(value)).ToArray();
+        // A digit as text is a number, a digit as [char] is a letter.
+        static char? Letter(object? value) => value is char letter ? letter : value is string { Length: 1 } text && !char.IsDigit(text[0]) ? text[0] : null;
+        if (Letter(left) is { } from && Letter(right) is { } to)
+            return Steps(from, to).Select(static value => (object?)(char)value).ToArray();
+        static int End(object? value)
+        {
+            try { return (int)Convert(value, typeof(int)); }
+            catch (RuntimeException error) when (value is string text) { throw new RuntimeException($"The input string '{text}' was not in a correct format.", error); }
+        }
+        return Steps(End(left), End(right)).Select(static value => (object?)Box(value)).ToArray();
     }
 
     internal static IEnumerable<int> Steps(int from, int to)
@@ -195,6 +202,15 @@ internal static partial class Ps
         => a is double or float || b is double or float ? ToReal(a).CompareTo(ToReal(b))
             : System.Convert.ToDecimal(a, CultureInfo.InvariantCulture).CompareTo(System.Convert.ToDecimal(b, CultureInfo.InvariantCulture));
 
+    /// <summary>NaN is not equal to anything, and neither smaller nor larger. Commands such as Sort-Object still give it a place.</summary>
+    private static bool Unordered(object? left, object? right, bool numeric = true)
+        => left is not int && (left is double.NaN or float.NaN || numeric && left is double or float && right is string text && text.Trim().Equals("NaN", StringComparison.OrdinalIgnoreCase)) || right is double.NaN or float.NaN && IsNumber(N(left));
+
+    private static bool Equal(object? left, object? right, bool sensitive) => Same(left, right, sensitive) && !Unordered(left, right);
+
+    /// <summary>Compares for an operator: -1, 0 or 1, or null when no order exists.</summary>
+    private static int? Place(object? left, object? right, bool sensitive) => Compare(left, right, sensitive) is var order && right is not null && Unordered(left, right) ? null : order;
+
     internal static int Compare(object? left, object? right, bool sensitive = false)
     {
         if (left is int a && right is int b) return a.CompareTo(b);
@@ -220,19 +236,19 @@ internal static partial class Ps
     private static object Filter(object? left, Func<object?, bool> test)
         => IsList(left) ? Items(left).Where(test).ToArray() : Box(test(left));
 
-    internal static bool EqTrue(object? left, object? right, bool sensitive = false) => IsList(left) ? Truth(Eq(left, right, sensitive)) : Same(left, right, sensitive);
-    internal static bool NeTrue(object? left, object? right, bool sensitive = false) => IsList(left) ? Truth(Ne(left, right, sensitive)) : !Same(left, right, sensitive);
-    internal static bool LtTrue(object? left, object? right, bool sensitive = false) => IsList(left) ? Truth(Lt(left, right, sensitive)) : Compare(left, right, sensitive) < 0;
-    internal static bool LeTrue(object? left, object? right, bool sensitive = false) => IsList(left) ? Truth(Le(left, right, sensitive)) : Compare(left, right, sensitive) <= 0;
-    internal static bool GtTrue(object? left, object? right, bool sensitive = false) => IsList(left) ? Truth(Gt(left, right, sensitive)) : Compare(left, right, sensitive) > 0;
-    internal static bool GeTrue(object? left, object? right, bool sensitive = false) => IsList(left) ? Truth(Ge(left, right, sensitive)) : Compare(left, right, sensitive) >= 0;
+    internal static bool EqTrue(object? left, object? right, bool sensitive = false) => IsList(left) ? Truth(Eq(left, right, sensitive)) : Equal(left, right, sensitive);
+    internal static bool NeTrue(object? left, object? right, bool sensitive = false) => IsList(left) ? Truth(Ne(left, right, sensitive)) : !Equal(left, right, sensitive);
+    internal static bool LtTrue(object? left, object? right, bool sensitive = false) => IsList(left) ? Truth(Lt(left, right, sensitive)) : Place(left, right, sensitive) < 0;
+    internal static bool LeTrue(object? left, object? right, bool sensitive = false) => IsList(left) ? Truth(Le(left, right, sensitive)) : Place(left, right, sensitive) <= 0;
+    internal static bool GtTrue(object? left, object? right, bool sensitive = false) => IsList(left) ? Truth(Gt(left, right, sensitive)) : Place(left, right, sensitive) > 0;
+    internal static bool GeTrue(object? left, object? right, bool sensitive = false) => IsList(left) ? Truth(Ge(left, right, sensitive)) : Place(left, right, sensitive) >= 0;
 
-    internal static object Eq(object? left, object? right, bool sensitive = false) => Filter(left, item => Same(item, right, sensitive));
-    internal static object Ne(object? left, object? right, bool sensitive = false) => Filter(left, item => !Same(item, right, sensitive));
-    internal static object Lt(object? left, object? right, bool sensitive = false) => Filter(left, item => Compare(item, right, sensitive) < 0);
-    internal static object Le(object? left, object? right, bool sensitive = false) => Filter(left, item => Compare(item, right, sensitive) <= 0);
-    internal static object Gt(object? left, object? right, bool sensitive = false) => Filter(left, item => Compare(item, right, sensitive) > 0);
-    internal static object Ge(object? left, object? right, bool sensitive = false) => Filter(left, item => Compare(item, right, sensitive) >= 0);
+    internal static object Eq(object? left, object? right, bool sensitive = false) => Filter(left, item => Equal(item, right, sensitive));
+    internal static object Ne(object? left, object? right, bool sensitive = false) => Filter(left, item => !Equal(item, right, sensitive));
+    internal static object Lt(object? left, object? right, bool sensitive = false) => Filter(left, item => Place(item, right, sensitive) < 0);
+    internal static object Le(object? left, object? right, bool sensitive = false) => Filter(left, item => Place(item, right, sensitive) <= 0);
+    internal static object Gt(object? left, object? right, bool sensitive = false) => Filter(left, item => Place(item, right, sensitive) > 0);
+    internal static object Ge(object? left, object? right, bool sensitive = false) => Filter(left, item => Place(item, right, sensitive) >= 0);
 
     internal static object Like(object? left, object? right, bool sensitive, bool negate)
     {
@@ -333,7 +349,7 @@ internal static partial class Ps
     internal static object Join(object? left, object? right) => left is null ? "" : string.Join(Str(right), Items(left).Select(static item => item is Type type ? Worded(type) : item is IFormattable number and not Enum ? Text(number, CultureInfo.CurrentCulture) : Element(item)));
     /// <summary>-in works out its left side first, although the list is on the right.</summary>
     internal static bool In(object? left, object? right, bool sensitive = false) => Contains(right, left, sensitive);
-    internal static bool Contains(object? left, object? right, bool sensitive = false) => (left is null ? new object?[] { null } : Items(left)).Any(item => Same(item, right, sensitive));
+    internal static bool Contains(object? left, object? right, bool sensitive = false) => (left is null ? new object?[] { null } : Items(left)).Any(item => Equal(item, right, sensitive));
 
     internal static object Format(object? left, object? right)
     {
@@ -349,7 +365,7 @@ internal static partial class Ps
     internal static object? As(object? value, object? type)
     {
         var target = TypeNamed(type, "-as");
-        try { return value is null ? null : Convert(value, target); }
+        try { return Convert(value, target); }
         catch (RuntimeException) { return null; }
     }
 
