@@ -101,9 +101,28 @@ internal sealed partial class PowerShellDynamicCompiler
         var root = Path.Combine(Path.GetDirectoryName(file)!, $"{table["RootModule"] ?? table["ModuleToProcess"]}");
         string? code = null;
         string Code() => code ??= root.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) && File.Exists(root) ? File.ReadAllText(root) : "";
-        // What a wildcard stands for shows in the code, for functions and aliases each on their own.
-        return possible.Where(name => exports.Any(export => export.Name == "*" ? export.Key == "FunctionsToExport" ? Declares(Code(), name) : export.Key == "AliasesToExport" && DeclaresAlias(Code(), name)
+        byte[][]? libraries = null;
+        byte[][] Libraries() => libraries ??= ReadLibraries(file, table);
+        // What a wildcard for everything stands for shows in the code, for each kind of command on its own.
+        return possible.Where(name => exports.Any(export => export.Name.All(static item => item is '*' or '-') ? export.Key == "FunctionsToExport" ? Declares(Code(), name) : export.Key == "AliasesToExport" ? DeclaresAlias(Code(), name) : Libraries().Any(library => DeclaresCmdlet(library, name))
             : export.Name.Contains('*') ? new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) : export.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
+    }
+
+    private static byte[][] ReadLibraries(string file, Hashtable manifest)
+    {
+        var nested = manifest["NestedModules"] is IEnumerable many and not string ? many.Cast<object?>() : new[] { manifest["NestedModules"] };
+        return nested.Prepend(manifest["RootModule"] ?? manifest["ModuleToProcess"]).Select(item => Path.Combine(Path.GetDirectoryName(file)!, $"{item}"))
+            .Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && File.Exists(path)).Select(File.ReadAllBytes).ToArray();
+    }
+
+    /// <summary>A library holds the verb and the noun of a [Cmdlet] attribute one after the other, each after its length.</summary>
+    private static bool DeclaresCmdlet(byte[] library, string name)
+    {
+        var parts = name.Split(new[] { '-' }, 2);
+        if (parts.Length < 2 || parts.Any(static part => part.Length is 0 or > 127)) return false;
+        // The case of a name in a script can differ.
+        var text = (char)parts[0].Length + parts[0] + (char)parts[1].Length + parts[1];
+        return System.Text.Encoding.Latin1.GetString(library).Contains(text, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>An alias is set by a command, or by an attribute of the function. The same attribute on a parameter comes after the word param.</summary>

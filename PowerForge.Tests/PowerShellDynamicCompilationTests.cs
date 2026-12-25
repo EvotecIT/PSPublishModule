@@ -673,6 +673,31 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         Assert.Equal(new[] { "Get-NoSuchThing" }, hosted.Missing);
     }
 
+    [System.Management.Automation.Cmdlet("Get", "ProvidedByALibrary")]
+    public sealed class ProvidedCommand : System.Management.Automation.PSCmdlet { }
+
+    [Fact]
+    public void ModuleThatExportsEverythingProvidesOnlyTheCmdletsItHas()
+    {
+        var places = Environment.GetEnvironmentVariable("PSModulePath");
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Everything")).FullName;
+        File.Copy(typeof(ProvidedCommand).Assembly.Location, Path.Combine(folder, "Everything.dll"));
+        File.WriteAllText(Path.Combine(folder, "Everything.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Everything.dll'; FunctionsToExport = '*-*'; CmdletsToExport = '*-*'; AliasesToExport = '*' }");
+        try
+        {
+            Environment.SetEnvironmentVariable("PSModulePath", Path.Combine(_root, "Modules") + Path.PathSeparator + places);
+
+            var hosted = PowerShellDynamicCompiler.Host("Get-NoSuchThing", Path.Combine(_root, "script.ps1"));
+            Assert.Empty(hosted.Modules);
+            Assert.Equal(new[] { "Get-NoSuchThing" }, hosted.Missing);
+
+            hosted = PowerShellDynamicCompiler.Host("get-providedbyalibrary", Path.Combine(_root, "script.ps1"));
+            Assert.Empty(hosted.Missing);
+            Assert.Equal("Everything", Assert.Single(hosted.Modules).Name);
+        }
+        finally { Environment.SetEnvironmentVariable("PSModulePath", places); }
+    }
+
     [Theory]
     [InlineData("param($Module)\nImport-Module $Module", "imports $Module")]
     [InlineData("Import-Module No.Such.Module", "installed where the program runs: No.Such.Module")]
