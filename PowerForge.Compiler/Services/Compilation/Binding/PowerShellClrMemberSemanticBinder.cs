@@ -258,8 +258,9 @@ internal static partial class PowerShellClrMemberSemanticBinder
     }
 
     /// <summary>
-    /// The live PSVersion is Object only because its CLR type differs between hosts. It is never wrapped or null,
-    /// so its parameterless ToString has one virtual target on every host.
+    /// The live PSVersion is Object only because its CLR type differs between hosts. PowerShell
+    /// supplies it unwrapped and not null, so its parameterless ToString has one virtual target on every host.
+    /// A script that replaces the PSVersion entry with its own extended object is outside this contract.
     /// </summary>
     private static bool IsPowerShellVersionText(PowerShellBoundExpression receiver, string name, InvokeMemberExpressionAst syntax)
         => receiver is PowerShellBoundRuntimeStateExpression { Kind: PowerShellRuntimeStateIntrinsicKind.PSVersion } &&
