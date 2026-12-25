@@ -1,0 +1,161 @@
+name: Nightly compiler tests
+
+# Pull requests run a focused selection in BuildModule.yml. This runs every compiler test.
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+  # A change to the nightly run itself is tried out before it is merged.
+  pull_request:
+    paths:
+      - .github/workflows/compiler-nightly.yml
+      - Build/Invoke-PowerShellCompilerTests.ps1
+      - Build/Update-PowerShellCompilerTestIssue.ps1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compiler-nightly-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+
+jobs:
+  Windows:
+    name: Windows ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      DbaClientXRoot: ${{ github.workspace }}\_dependencies\DbaClientX
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check out the shared DbaClientX source
+        uses: actions/checkout@v7
+        with:
+          repository: EvotecIT/DbaClientX
+          path: _dependencies/DbaClientX
+
+      - uses: ./.github/actions/setup-dotnet
+      - uses: ./.github/actions/cache-nuget
+
+      - name: Build core product graph
+        shell: pwsh
+        run: dotnet build .\PSPublishModule.Core.slnf -c Release --nologo
+
+      - name: Prepare pinned PowerShell compiler host
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./Benchmarks/PowerShellCompilation/Corpus/Corpus.Runner.Common.ps1
+          $root = Join-Path $env:RUNNER_TEMP 'compiler-host'
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          $pins = Get-Content ./PowerForge.Compiler.Contracts/Resources/PowerShellCompilation/SemanticOracle/host-artifact-pins.json -Raw | ConvertFrom-Json
+          $pin = @($pins.pins | Where-Object profileId -eq 'PowerForge.Oracle.PowerShell/7.6')
+          if ($pin.Count -ne 1) { throw 'The compiler tests require one pinned PowerShell 7.6 host.' }
+          $payload = Get-VerifiedCorpusPayload -Uri $pin[0].releaseAssetUri -Sha256 $pin[0].releaseAssetSha256 -CacheRoot (Join-Path $root 'payloads') -CacheExtension '.zip' -Label 'compiler host'
+          $hostRoot = Join-Path $root 'host'
+          Expand-VerifiedCorpusArchive -PayloadPath $payload -Target $hostRoot -ContainmentRoot $root -Label 'compiler host'
+          "POWERFORGE_PWSH76_PATH=$(Join-Path $hostRoot 'pwsh.exe')" >> $env:GITHUB_ENV
+          'POWERFORGE_REQUIRE_PINNED_SEMANTIC_HOSTS=true' >> $env:GITHUB_ENV
+          $hostRoot >> $env:GITHUB_PATH
+
+      - name: Run compiler tests
+        shell: pwsh
+        run: >-
+          ./Build/Invoke-PowerShellCompilerTests.ps1 -Name windows-${{ matrix.part }}
+          -Part ${{ matrix.part }} -PartCount ${{ strategy.job-total }}
+          -ResultsPath (Join-Path $env:RUNNER_TEMP 'compiler-tests')
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiler-tests-windows-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/compiler-tests/*.json
+            ${{ runner.temp }}/compiler-tests/*.trx
+          if-no-files-found: ignore
+          retention-days: 14
+
+  Linux:
+    name: Linux script compiler
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DbaClientXRoot: ${{ github.workspace }}/_dependencies/DbaClientX
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check out the shared DbaClientX source
+        uses: actions/checkout@v7
+        with:
+          repository: EvotecIT/DbaClientX
+          path: _dependencies/DbaClientX
+
+      - uses: ./.github/actions/setup-dotnet
+      - uses: ./.github/actions/cache-nuget
+
+      - name: Build compiler tests
+        shell: pwsh
+        run: dotnet build ./PowerForge.Tests/PowerForge.Tests.csproj -c Release --nologo
+
+      - name: Run compiler tests
+        shell: pwsh
+        run: >-
+          ./Build/Invoke-PowerShellCompilerTests.ps1 -Name linux
+          -Filter 'FullyQualifiedName~PowerShellDynamicCompilation'
+          -ResultsPath (Join-Path $env:RUNNER_TEMP 'compiler-tests')
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiler-tests-linux
+          path: |
+            ${{ runner.temp }}/compiler-tests/*.json
+            ${{ runner.temp }}/compiler-tests/*.trx
+          if-no-files-found: ignore
+          retention-days: 14
+
+  Report:
+    name: Report failures
+    needs: [Windows, Linux]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: compiler-tests-*
+          path: ${{ runner.temp }}/compiler-tests
+          merge-multiple: true
+
+      - name: Update the issue about failing compiler tests
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./Build/Update-PowerShellCompilerTestIssue.ps1 `
+            -ResultsPath (Join-Path $env:RUNNER_TEMP 'compiler-tests') `
+            -Name (@(1..8 | ForEach-Object { "windows-$_" }) + 'linux') `
+            -Repository $env:GITHUB_REPOSITORY -Commit $env:GITHUB_SHA -Assignee PrzemyslawKlys `
+            -RunUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
