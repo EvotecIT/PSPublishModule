@@ -47,10 +47,10 @@ internal static class XmlNodes
         return true;
     }
 
-    /// <summary>[xml] of text. References to files and addresses in it are not followed.</summary>
+    /// <summary>[xml] of text. It can use short entities of its own. References to files and addresses in it are not followed.</summary>
     internal static XmlDocument Parse(string text)
     {
-        var settings = new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Ignore, CheckCharacters = false, XmlResolver = null, MaxCharactersFromEntities = 1024 };
+        var settings = new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Parse, CheckCharacters = false, XmlResolver = null, MaxCharactersFromEntities = 1024 };
         using var reader = XmlReader.Create(new StringReader(text), settings);
         var result = new XmlDocument();
         try { result.Load(reader); }
@@ -65,16 +65,25 @@ internal sealed partial class CommandStage
     {
         var sources = new List<(XmlNode Node, string Path)>();
         if (Has("Content")) foreach (var text in Ps.Items(this["Content"])) sources.Add((XmlNodes.Parse(Ps.Str(text)), "InputStream"));
-        else if (Has("Path") || Has("LiteralPath"))
-            foreach (var (path, literal) in Paths(this["Path"]))
-                foreach (var file in Find(path, literal, true))
-                {
-                    // A file that cannot be read does not keep the others from being searched.
-                    try { sources.Add((XmlNodes.Parse(File.ReadAllText(file.FullName)), file.FullName)); }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or XmlException) { Fail($"Cannot open file '{file.FullName}'. {error.Message}", error); }
-                }
-        else foreach (var item in Ps.Items(value)) sources.Add((item as XmlNode ?? XmlNodes.Parse(Ps.Str(item)), "InputStream"));
+        else if (Has("Path") || Has("LiteralPath")) foreach (var (path, literal) in Paths(this["Path"])) Read(path, literal);
+        else foreach (var item in Ps.Items(value))
+        {
+            var label = item is PSCustomObject custom ? new[] { "Path", "LiteralPath", "PSPath" }.FirstOrDefault(custom.Has) : null;
+            if (item is FileSystemInfo known) Read(known.FullName, true);
+            else if (label is not null) foreach (var path in Ps.Items(((PSCustomObject)item!)[label])) Read(Ps.Str(path), label != "Path");
+            else sources.Add((item as XmlNode ?? (XmlNode)Ps.Convert(item, typeof(XmlDocument)), "InputStream"));
+        }
         var pattern = Ps.Str(this["XPath"]);
+        void Read(string path, bool literal)
+        {
+            foreach (var file in Find(path, literal, true))
+            {
+                // Select-Xml reads a file as text, so what the file says about its encoding does not count.
+                // A file that cannot be read does not keep the others from being searched.
+                try { sources.Add((XmlNodes.Parse(File.ReadAllText(file.FullName)), file.FullName)); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or XmlException) { Fail($"The file '{file.FullName}' cannot be read: {error.Message}", error); }
+            }
+        }
         foreach (var (node, path) in sources)
         {
             var names = new XmlNamespaceManager((node as XmlDocument ?? node.OwnerDocument!).NameTable);
@@ -148,6 +157,9 @@ internal static class Com
 internal sealed class PsHost
 {
     internal static readonly PsHost Current = new();
+
+    /// <summary>The size that PowerShell assumes when the output does not go to a window.</summary>
+    internal static readonly PsSize Unseen = OperatingSystem.IsWindows() ? new(120, 30) : new(80, 24);
     private static Hashtable? _versions;
     public string Name => "ConsoleHost";
     public Version Version { get; private set; } = new(7, 6);
@@ -199,8 +211,8 @@ internal sealed class PsHostRawUI
     public ConsoleColor ForegroundColor { get => Console.ForegroundColor; set { if (!Console.IsOutputRedirected) Console.ForegroundColor = value; } }
     public ConsoleColor BackgroundColor { get => Console.BackgroundColor; set { if (!Console.IsOutputRedirected) Console.BackgroundColor = value; } }
     public bool KeyAvailable => !Console.IsInputRedirected && Console.KeyAvailable;
-    public PsSize WindowSize => Console.IsOutputRedirected ? new(120, 30) : new(Console.WindowWidth, Console.WindowHeight);
-    public PsSize BufferSize => Console.IsOutputRedirected ? new(120, 30) : new(Console.BufferWidth, Console.BufferHeight);
+    public PsSize WindowSize => Console.IsOutputRedirected ? PsHost.Unseen : new(Console.WindowWidth, Console.WindowHeight);
+    public PsSize BufferSize => Console.IsOutputRedirected ? PsHost.Unseen : new(Console.BufferWidth, Console.BufferHeight);
     public PsPoint CursorPosition => Console.IsOutputRedirected ? new(0, 0) : new(Console.CursorLeft, Console.CursorTop);
     public void FlushInputBuffer() { while (KeyAvailable) Console.ReadKey(true); }
     public PsKey ReadKey() => ReadKey("IncludeKeyDown");

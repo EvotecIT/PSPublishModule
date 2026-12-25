@@ -128,7 +128,7 @@ internal sealed partial class CommandStage
         void Add(FileSystemInfo item, string folder, bool inside)
         {
             var name = folder + item.Name;
-            if (item is FileInfo) { if (!item.FullName.Equals(target, StringComparison.OrdinalIgnoreCase)) found.Add((name, item.FullName)); return; }
+            if (item is FileInfo) { if (!item.FullName.Equals(target, Files.Comparison)) found.Add((name, item.FullName)); return; }
             var children = Files.Children(item.FullName).Where(static child => child is not DirectoryInfo { LinkTarget: not null }).OrderBy(static child => child is DirectoryInfo).ToArray();
             if (children.Length == 0 && inside) found.Add((name + "/", null));
             foreach (var child in children) if (!Hidden(child)) Add(child, name + "/", true);

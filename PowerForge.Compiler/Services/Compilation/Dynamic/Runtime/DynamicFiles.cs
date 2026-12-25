@@ -30,6 +30,9 @@ internal sealed class PsDrive(DriveInfo drive) : IRow
 internal static class Files
 {
     internal const string Provider = "Microsoft.PowerShell.Core\\FileSystem::";
+
+    /// <summary>On Linux, names that differ only in case are different files.</summary>
+    internal static readonly StringComparison Comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
     private static readonly EnumerationOptions Everything = new() { AttributesToSkip = 0, IgnoreInaccessible = false };
 
     internal static string Mode(FileSystemInfo item)
@@ -317,7 +320,7 @@ internal sealed partial class CommandStage
     {
         if (item is FileInfo file)
         {
-            if (Path.GetFullPath(target).Equals(file.FullName, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)) { Fail($"Cannot overwrite the item {file.FullName} with itself."); return false; }
+            if (Path.GetFullPath(target).Equals(file.FullName, Files.Comparison)) { Fail($"Cannot overwrite the item {file.FullName} with itself."); return false; }
             if (Directory.Exists(target)) { Fail($"Cannot overwrite the folder {target} with a file."); return false; }
             if (On("Force") && File.Exists(target)) File.SetAttributes(target, File.GetAttributes(target) & ~(FileAttributes.ReadOnly | FileAttributes.Hidden));
             file.CopyTo(target, overwrite: true);
@@ -325,7 +328,7 @@ internal sealed partial class CommandStage
         }
         if (File.Exists(target)) { Fail("Container cannot be copied onto existing leaf item."); return false; }
         var source = Path.TrimEndingDirectorySeparator(item.FullName) + Path.DirectorySeparatorChar;
-        if ((target + Path.DirectorySeparatorChar).StartsWith(source, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)) { Fail($"Cannot copy the folder {item.FullName} into itself."); return false; }
+        if ((target + Path.DirectorySeparatorChar).StartsWith(source, Files.Comparison)) { Fail($"Cannot copy the folder {item.FullName} into itself."); return false; }
         if (On("Recurse") && item.LinkTarget is not null) throw new RuntimeException($"Copying the linked folder {item.FullName} is not supported in a compiled script.");
         Directory.CreateDirectory(target);
         if (On("Recurse")) foreach (var child in Files.Children(item.FullName).ToList()) Attempt(() => Copy(child, Path.Combine(target, child.Name)));
@@ -334,7 +337,7 @@ internal sealed partial class CommandStage
 
     private void Move(FileSystemInfo item, string target)
     {
-        var same = target.Equals(item.FullName, StringComparison.OrdinalIgnoreCase);
+        var same = target.Equals(item.FullName, Files.Comparison);
         if (Path.Exists(target) && !same && !(On("Force") && item is FileInfo && File.Exists(target))) throw new IOException("Cannot create a file when that file already exists.");
         if (!Directory.Exists(Path.GetDirectoryName(target))) throw new DirectoryNotFoundException("Could not find a part of the path.");
         if (item is FileInfo) File.Move(item.FullName, target, On("Force")); else Directory.Move(item.FullName, target);
@@ -347,7 +350,7 @@ internal sealed partial class CommandStage
         foreach (var (path, literal) in Paths(value))
             foreach (var item in Find(path, true, true))
             {
-                if (Path.GetDirectoryName(Native(label)) is { Length: > 0 } folder && !Full(folder).Equals(Path.GetDirectoryName(item.FullName), StringComparison.OrdinalIgnoreCase) || label.Length == 0)
+                if (Path.GetDirectoryName(Native(label)) is { Length: > 0 } folder && !Full(folder).Equals(Path.GetDirectoryName(item.FullName), Files.Comparison) || label.Length == 0)
                     throw new RuntimeException("Cannot rename the specified target, because it represents a path or device name.");
                 var target = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(item.FullName))!, Path.GetFileName(Native(label)));
                 Attempt(() => { Move(item, target); if (On("PassThru")) Next.Write(Files.Info(target)); });

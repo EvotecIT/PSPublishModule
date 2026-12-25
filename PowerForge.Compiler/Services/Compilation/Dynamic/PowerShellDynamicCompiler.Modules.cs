@@ -418,6 +418,8 @@ internal sealed partial class PowerShellDynamicCompiler
                 }
             }
             if (path is null) return null;
+            // PowerShell takes both separators on every system.
+            path = path.Replace('\\', Path.DirectorySeparatorChar);
             if (filter is null && Path.GetFileName(path).IndexOf('*') >= 0) (path, filter) = (Path.GetDirectoryName(path)!, Path.GetFileName(path));
             if (filter is null || path.IndexOf('*') >= 0 || !filter.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) return null;
             var before = result.Count;
@@ -498,7 +500,7 @@ internal sealed partial class PowerShellDynamicCompiler
                 // -ChildPath before -Path would change the order.
                 if (values.Count == 0 || command.CommandElements[1] is CommandParameterAst first && first.ParameterName.Equals("ChildPath", StringComparison.OrdinalIgnoreCase)) return null;
                 if (name == "join-path") return values.Count > 1 ? values.Aggregate(static (left, right) => left.TrimEnd('/', '\\') + Path.DirectorySeparatorChar + right.TrimStart('/', '\\')) : null;
-                return values.Count > 1 ? null : name == "split-path" ? Path.GetDirectoryName(values[0]) : values[0];
+                return values.Count > 1 ? null : name == "split-path" ? Path.GetDirectoryName(values[0].Replace('\\', Path.DirectorySeparatorChar)) : values[0];
             default: return null;
         }
     }

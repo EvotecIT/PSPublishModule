@@ -182,7 +182,7 @@ internal sealed partial class CommandStage
             catch (Exception error) when (error is Win32Exception or InvalidOperationException or FileNotFoundException)
             {
                 var reason = error is Win32Exception { NativeErrorCode: var code } && OperatingSystem.IsWindows() && On("NoNewWindow") ? new Win32Exception(code).Message : error.Message;
-                throw new RuntimeException($"This command cannot be run due to the error: {reason}", error);
+                throw new RuntimeException(OperatingSystem.IsWindows() ? $"This command cannot be run due to the error: {reason}" : reason, error);
             }
         }
         if (On("Wait") && program is not null) Processes.WaitForAll(process, Start);

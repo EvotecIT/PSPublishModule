@@ -339,8 +339,8 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
 
     internal static int Width()
     {
-        try { return Console.IsOutputRedirected || Console.WindowWidth <= 0 ? 120 : Console.WindowWidth; }
-        catch (IOException) { return 120; }
+        try { return Console.IsOutputRedirected || Console.WindowWidth <= 0 ? PsHost.Unseen.Width : Console.WindowWidth; }
+        catch (IOException) { return PsHost.Unseen.Width; }
     }
 
     /// <summary>The text PowerShell would show for these results.</summary>

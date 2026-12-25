@@ -51,6 +51,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Projections")]
     [InlineData("Inputs")]
     [InlineData("Safeguards")]
+    [InlineData("Encodings")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -374,6 +375,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
             Get-Place
             Get-Data
             (Get-Command Compress-Archive).Source
+            if ($false) { Compress-Archive }
             Start-Job { 1 + 1 } | Receive-Job -Wait
             """);
         var script = Path.Combine(_root, "source", "script.ps1");
@@ -435,7 +437,9 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     {
         var hosted = PowerShellDynamicCompiler.Host(text, Path.Combine(_root, "script.ps1"));
 
-        Assert.Empty(hosted.Blockers);
+        // Elsewhere there is no other PowerShell to meet the requirement.
+        if (text.Contains("Desktop") && !OperatingSystem.IsWindows()) Assert.Equal("#Requires", Assert.Single(hosted.Blockers).Name);
+        else Assert.Empty(hosted.Blockers);
         Assert.Equal(expected && OperatingSystem.IsWindows(), hosted.WindowsPowerShell);
         if (text.Contains("Wmi") && !hosted.WindowsPowerShell) Assert.Contains("Use Get-CimInstance instead", Assert.Single(hosted.Notes));
     }
@@ -758,7 +762,28 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
 
         var (code, output) = Run(await Build(Write("param($First, $Second)\n$env:PATH = \"${First}:${Second}:$env:PATH\"\ngit\n(Get-Command git).Source")), first, second);
 
-        Assert.Equal((0, $"found\n{second}/git\n"), (code, output.Replace("\r", "")));
+        Assert.Equal((0, $"found\n{second}/git"), (code, output));
+    }
+
+    [Fact]
+    public async Task NamesThatDifferOnlyInCaseAreDifferentFilesOnLinux()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "case")).FullName;
+        foreach (var name in new[] { "data.zip", "a.txt", "A.txt" }) File.WriteAllText(Path.Combine(folder, name), name);
+
+        Run(await Build(Write("""
+            param($Folder)
+            Set-Location $Folder
+            Compress-Archive ./data.zip ./DATA.zip
+            Expand-Archive ./DATA.zip ./out
+            try { Rename-Item ./a.txt A.txt -ErrorAction Stop } catch { }
+            Rename-Item ./data.zip Data.zip
+            """)), folder);
+
+        Assert.Equal("data.zip", File.ReadAllText(Path.Combine(folder, "out", "data.zip")));
+        Assert.Equal(("a.txt", "A.txt"), (File.ReadAllText(Path.Combine(folder, "a.txt")), File.ReadAllText(Path.Combine(folder, "A.txt"))));
+        Assert.Equal("data.zip", File.ReadAllText(Path.Combine(folder, "Data.zip")));
     }
 
     [Fact]

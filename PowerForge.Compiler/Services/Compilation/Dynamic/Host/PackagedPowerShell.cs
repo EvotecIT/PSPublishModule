@@ -23,6 +23,9 @@ public static partial class HostedScript
             return Microsoft.PowerShell.UnmanagedPSEntry.Start(args, args.Length);
         // The pwsh beside the libraries, which only a script with background jobs has, needs to know which runtime to use.
         var settings = Extracted(Name + ".runtimeconfig.json");
+        // What the program carries is unpacked without the right to run it.
+        if (!OperatingSystem.IsWindows() && File.Exists(Extracted("pwsh")) && (File.GetUnixFileMode(Extracted("pwsh")) & UnixFileMode.UserExecute) == 0)
+            File.SetUnixFileMode(Extracted("pwsh"), File.GetUnixFileMode(Extracted("pwsh")) | UnixFileMode.UserExecute);
         const string runtime = "{\"runtimeOptions\":{\"tfm\":\"net10.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.0\"}}}";
         if (File.Exists(Extracted(OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh")) && !(File.Exists(settings) && File.ReadAllText(settings) == runtime))
         {
