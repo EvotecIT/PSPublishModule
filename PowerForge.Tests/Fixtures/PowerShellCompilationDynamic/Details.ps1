@@ -1,4 +1,6 @@
 # Smaller rules, one or two lines each
+foreach ($select in { 1..5 | Select-Object -First 2 -SkipLast 1 }, { 1..5 | Select-Object -Last 2 -SkipLast 1 }, { 1..5 | Select-Object -Skip 1 -SkipLast 1 }, { 1..5 | Select-Object -Index 1, -2 },
+    { 1..5 | Select-Object -First -1 }, { 1..5 | Select-Object -SkipLast -1 }, { 1..5 | Select-Object -Index 9 }) { try { "$(& $select)" } catch { "$_" } }
 $o = @{ X = 0 }; function Get-Target { $o.X = 1; $o }; (Get-Target).X = $o.X; "a $($o.X)"
 "A,B`nx," | ConvertFrom-Csv | ForEach-Object { "b [$($_.B)] $($null -eq $_.B)" }
 "A,B`n," | ConvertFrom-Csv | ForEach-Object { "b2 [$($_.A)] [$($_.B)] $($null -eq $_.A) $($null -eq $_.B)" }

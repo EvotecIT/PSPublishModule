@@ -32,8 +32,8 @@ internal sealed partial class PowerShellDynamicCompiler
         {
             var name = command.GetCommandName();
             if (name is not null && !_called.ContainsKey(name)) _called[name] = (command, _unit);
-            if (name?.ToLowerInvariant() is "import-module" or "ipmo") changes.AddRange(HostImport(command));
-            else if (name?.ToLowerInvariant() is "set-alias" or "new-alias" or "sal" or "nal") { if (Alias(command) is { } alias) _defined.Add(alias.Name); }
+            if (Unqualified(name)?.ToLowerInvariant() is "import-module" or "ipmo") changes.AddRange(HostImport(command));
+            else if (Unqualified(name)?.ToLowerInvariant() is "set-alias" or "new-alias" or "sal" or "nal") { if (Alias(command) is { } alias) _defined.Add(alias.Name); }
             else changes.AddRange(HostFiles(command, data.Exists(item => item.Start >= command.CommandElements[0].Extent.StartOffset && item.End <= command.CommandElements[0].Extent.EndOffset)));
         }
         foreach (var variable in syntax.FindAll(static node => node is VariableExpressionAst, true).Cast<VariableExpressionAst>())

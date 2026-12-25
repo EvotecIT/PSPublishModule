@@ -127,6 +127,10 @@ powerforge powershell dynamic .\report.ps1 --out .\dist --without-powershell  # 
 The script runs as a file in PowerShell's own console host, so output, errors, parameters, `#Requires` and exit codes are
 PowerShell's. The modules don't need to be installed where it runs.
 
+`powershell dynamic` doesn't use the dependency lock of `powershell build`. It packages the modules that it finds on the machine that
+builds, and lists each one with its version. Compare that list, also available with `--output json`, with what you expect before
+you release a program.
+
 What the script uses is found and included:
 
 - **Modules** named in `Import-Module`, `using module` or `#Requires -Modules`, the modules they require, and the modules of commands that

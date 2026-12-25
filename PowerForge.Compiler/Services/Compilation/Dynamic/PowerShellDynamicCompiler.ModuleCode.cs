@@ -44,7 +44,7 @@ internal sealed partial class PowerShellDynamicCompiler
         foreach (var command in body.FindAll(static node => node is CommandAst, true).Cast<CommandAst>())
         {
             if (body is ScriptBlockAst && IsInFunction(command) || command.GetCommandName() is not { } name) continue;
-            if (name.Equals("Import-Module", StringComparison.OrdinalIgnoreCase) || name.Equals("ipmo", StringComparison.OrdinalIgnoreCase)) { ImportFrom(command, module); continue; }
+            if (Unqualified(name)?.ToLowerInvariant() is "import-module" or "ipmo") { ImportFrom(command, module); continue; }
             if (_called.ContainsKey(name)) continue;
             var guarded = looks && IsGuarded(command, body);
             if (guarded && PowerShellPackagedCommands.OnlyInWindowsPowerShell.Contains(name) && IsLeftOut(command, body)) continue;

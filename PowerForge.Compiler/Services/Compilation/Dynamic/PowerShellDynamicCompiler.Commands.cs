@@ -104,7 +104,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (resolved.StartsWith("Microsoft.PowerShell.", StringComparison.OrdinalIgnoreCase) || resolved.StartsWith("CimCmdlets\\", StringComparison.OrdinalIgnoreCase)) resolved = resolved.Substring(resolved.IndexOf('\\') + 1);
         // Tab completion has no meaning in an executable.
         if (name.Equals("Register-ArgumentCompleter", StringComparison.OrdinalIgnoreCase)) return "new CommandStage(\"Out-Null\", s, new Arguments())";
-        if (name.ToLowerInvariant() is "import-module" or "ipmo") return ImportsNothing(command) ? "new CommandStage(\"Out-Null\", s, new Arguments())" : Import(command);
+        if (Unqualified(name)?.ToLowerInvariant() is "import-module" or "ipmo") return ImportsNothing(command) ? "new CommandStage(\"Out-Null\", s, new Arguments())" : Import(command);
         if (IsProgram(name)) return $"new NativeStage(s, {Quote(name)}, {NativeArguments(elements.Skip(1), frame)})";
         if (resolved.Equals("Add-Type", StringComparison.OrdinalIgnoreCase)) return AddType(command);
         if (!DynamicCommandTable.Commands.TryGetValue(resolved, out var declared)) return BlockCommand(command, name, frame);

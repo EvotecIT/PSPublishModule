@@ -110,8 +110,7 @@ internal sealed partial class PowerShellDynamicCompiler
     /// <summary>Loads the modules that the code imports, so that calls to their functions are known before it is compiled.</summary>
     private void Imports(Ast code)
     {
-        foreach (var command in code.FindAll(static node => node is CommandAst command && command.GetCommandName() is { } name &&
-            (name.Equals("Import-Module", StringComparison.OrdinalIgnoreCase) || name.Equals("ipmo", StringComparison.OrdinalIgnoreCase)), true).Cast<CommandAst>())
+        foreach (var command in code.FindAll(static node => node is CommandAst command && Unqualified(command.GetCommandName())?.ToLowerInvariant() is "import-module" or "ipmo", true).Cast<CommandAst>())
         {
             if (_imports.ContainsKey(command) || ImportsNothing(command) || ModuleNames(command) is not { } names) continue;
             var units = new List<Unit>();

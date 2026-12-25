@@ -205,7 +205,11 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     protected override void Begin()
     {
         if (name == "ForEach-Object" && this["Begin"] is PsScriptBlock begin) Next.WriteAll(begin.Here(scope, null));
-        if (name == "Select-Object" && Has("Index") && (Has("First") || Has("Last") || Has("Skip") || Has("SkipLast"))) throw new RuntimeException("Parameter set cannot be resolved using the specified named parameters. One or more parameters issued cannot be used together or an insufficient number of parameters were provided.");
+        if (name == "Select-Object")
+            foreach (var limit in new[] { "First", "Last", "Skip", "SkipLast", "Index" }.Where(Has))
+                if (((int[])Ps.Convert(this[limit], typeof(int[]))).Where(static item => item < 0).Take(1).ToArray() is [var low])
+                    throw new RuntimeException($"Cannot validate argument on parameter '{limit}'. The {low} argument is less than the minimum allowed range of 0. Supply an argument that is greater than or equal to 0 and then try the command again.");
+        if (name == "Select-Object" && (Has("Index") && (Has("First") || Has("Last") || Has("Skip") || Has("SkipLast")) || Has("SkipLast") && (Has("First") || Has("Last")))) throw new RuntimeException("Parameter set cannot be resolved using the specified named parameters. One or more parameters issued cannot be used together or an insufficient number of parameters were provided.");
         if (name == "Select-Object" && Has("First") && Number("First") == 0) _seen = -1;
     }
 

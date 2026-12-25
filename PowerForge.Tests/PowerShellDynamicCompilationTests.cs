@@ -563,6 +563,18 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     }
 
     [Fact]
+    public void ModuleIsFoundWhenImportModuleIsQualified()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "Tools")).FullName;
+        File.WriteAllText(Path.Combine(folder, "Tools.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Tools.psm1' }");
+        File.WriteAllText(Path.Combine(folder, "Tools.psm1"), "function Get-Tool { 1 }");
+        const string Text = "Microsoft.PowerShell.Core\\Import-Module $PSScriptRoot/Tools/Tools.psd1\nGet-Tool";
+
+        Assert.Equal("Tools", Assert.Single(PowerShellDynamicCompiler.Host(Text, Path.Combine(_root, "script.ps1")).Modules).Name);
+        Assert.Empty(PowerShellDynamicCompiler.Compile(Text, Path.Combine(_root, "script.ps1")).Blockers);
+    }
+
+    [Fact]
     public void NamesOfSystemProgramsAreAliasesOnlyOnWindows()
     {
         // Get-ChildItem has no parameter -la, but the program of other systems does.

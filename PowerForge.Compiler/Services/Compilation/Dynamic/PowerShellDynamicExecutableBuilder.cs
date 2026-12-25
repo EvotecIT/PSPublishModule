@@ -77,7 +77,14 @@ internal static class PowerShellDynamicExecutableBuilder
         if (!run.Succeeded) throw new InvalidOperationException("The generated project did not build." + Environment.NewLine + run.StdOut + run.StdErr);
         var program = name + (rid.StartsWith("win", StringComparison.Ordinal) ? ".exe" : string.Empty);
         var result = Path.Combine(Directory.CreateDirectory(Path.GetFullPath(options.OutputDirectory)).FullName, program);
-        File.Copy(Path.Combine(published, program), result, overwrite: true);
+        // An interrupted copy must not damage the program of an earlier build.
+        var part = result + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.Copy(Path.Combine(published, program), part);
+            File.Move(part, result, overwrite: true);
+        }
+        finally { File.Delete(part); }
         return result;
     }
 

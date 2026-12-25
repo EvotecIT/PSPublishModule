@@ -1,3 +1,4 @@
+# Uses parameters that only PowerShell 7 has
 $folder = New-Item (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid())) -ItemType Directory
 Set-Location $folder
 
