@@ -149,6 +149,7 @@ internal static partial class Ps
     internal static bool Truth(object? value) => value switch
     {
         null or PsNothing => false,
+        Enum named => Truth(System.Convert.ChangeType(named, Enum.GetUnderlyingType(named.GetType()), CultureInfo.InvariantCulture)),
         bool flag => flag,
         string text => text.Length != 0,
         int number => number != 0,

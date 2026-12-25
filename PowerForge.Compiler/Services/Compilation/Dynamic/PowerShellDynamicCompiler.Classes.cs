@@ -175,7 +175,8 @@ internal sealed partial class PowerShellDynamicCompiler
             initial = $"{Helper}Classes.Get<{type}>({home}, {(uses ? "this" : "null")}, {Code}{body})";
             if (property.IsStatic) { shared.Append($" @{property.Name} = {initial};"); initial = null; }
             else if (uses && derived) { Block(value, PowerShellDynamicBlockerKind.Syntax, "initial value that uses $this", "PowerShell works out this value before the base class is set up, which C# does not allow. Set the property in a constructor instead."); initial = null; }
-            else if (uses) { late.Append($"@{property.Name} = {initial}; "); initial = null; }
+            // The properties after one that uses the object wait with it, as PowerShell sets them in the order of the class.
+            else if (uses || late.Length > 0) { late.Append($"@{property.Name} = {initial}; "); initial = null; }
         }
         if (checks.Count == 0) return $"        {hidden}public {level}{type} @{property.Name} {{ get; set; }}{(initial is null ? "" : " = " + initial + ";")}\n";
         var test = Name("V");

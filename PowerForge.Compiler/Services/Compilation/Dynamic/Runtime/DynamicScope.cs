@@ -435,7 +435,7 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
         {
             // A parameter takes less than a cast does: no lists as text in an advanced function, and only numbers as a Boolean.
             if (parameter.Type == typeof(string) && advanced && value is Array) throw new RuntimeException("Cannot convert value to type System.String.");
-            if (parameter.Type == typeof(bool) && value is not bool && !Ps.IsNumber(value))
+            if (parameter.Type == typeof(bool) && value is not (bool or Enum) && !Ps.IsNumber(value))
                 throw new RuntimeException($"Cannot convert value \"{(value is null ? "" : value.GetType())}\" to type \"System.Boolean\". Boolean parameters accept only Boolean values and numbers, such as $True, $False, 1 or 0.");
             return Ps.Convert(value, parameter.Type!);
         }
