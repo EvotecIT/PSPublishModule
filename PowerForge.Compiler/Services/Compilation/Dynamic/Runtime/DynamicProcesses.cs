@@ -74,8 +74,10 @@ internal sealed partial class CommandStage
     /// <summary>The processes that a command names, by identifier, by name or as objects.</summary>
     private List<Process> Chosen(object? value)
     {
+        OneSelection();
         var found = new List<Process>();
-        if (value is not null) foreach (var item in Ps.Items(value)) found.Add(item as Process ?? throw new RuntimeException("The input object cannot be bound to any parameters for the command either because the command does not take pipeline input or the input and its properties do not match any of the parameters that take pipeline input."));
+        if (HasInput && value is not null && (Has("Id") || Has("Name"))) { Fail(Unbound); return found; }
+        if (value is not null) foreach (var item in Ps.Items(value)) found.Add(item as Process ?? throw new RuntimeException(Unbound));
         if (Has("Id"))
             foreach (var id in Ps.Items(this["Id"]))
             {
@@ -93,6 +95,14 @@ internal sealed partial class CommandStage
                 found.AddRange(matches);
             }
         return found.DistinctBy(static process => process.Id).OrderBy(static process => process.ProcessName, StringComparer.CurrentCultureIgnoreCase).ThenBy(static process => process.Id).ToList();
+    }
+
+    private const string Unbound = "The input object cannot be bound to any parameters for the command either because the command does not take pipeline input or the input and its properties do not match any of the parameters that take pipeline input.";
+
+    /// <summary>PowerShell refuses two ways of naming processes in one call, before it touches any of them.</summary>
+    private void OneSelection()
+    {
+        if (new[] { "Id", "Name", "InputObject" }.Count(Has) > 1) throw new RuntimeException("Parameter set cannot be resolved using the specified named parameters. One or more parameters issued cannot be used together or an insufficient number of parameters were provided.");
     }
 
     private void GetProcesses()
@@ -115,11 +125,14 @@ internal sealed partial class CommandStage
         }
     }
 
-    private void WaitProcesses(object? value)
+    /// <summary>All processes together have one time-out, so the waiting starts when the last one is known.</summary>
+    private void WaitProcesses()
     {
+        if (!(HasInput && _fromPipeline)) _items.AddRange(Chosen(this["InputObject"]));
         var limit = Has("Timeout") ? Stopwatch.StartNew() : null;
-        foreach (var process in Chosen(value))
+        foreach (var process in _items.OfType<Process>().DistinctBy(static process => process.Id))
         {
+            if (process.Id == Environment.ProcessId) { Fail("This command stopped operation because it cannot wait on itself. Specify another process and Run your command again."); continue; }
             if (limit is null) { process.WaitForExit(); continue; }
             var left = Number("Timeout") * 1000L - limit.ElapsedMilliseconds;
             if (!process.WaitForExit((int)Math.Clamp(left, 0, int.MaxValue))) Fail($"This command stopped operation because process \"{process.ProcessName} ({process.Id})\" is not stopped in the specified time-out.");

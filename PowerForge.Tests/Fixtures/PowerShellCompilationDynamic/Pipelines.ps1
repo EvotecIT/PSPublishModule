@@ -41,3 +41,6 @@ $each = 'ForEach'; (1, 2).$each({ $_ * 2 }); $where = 'Where'; (1, 2, 3).$where(
 $add = 'Add'; $list = [System.Collections.ArrayList]::new(); $null = $list.$add(3); $list.Count
 (Get-Random @('a', 'b')) -in 'a', 'b'; $many = 1..50; $null = Get-Random -InputObject $many -Count 50; "$many" -eq "$(1..50)"
 $found = 5; ('found' | Get-Variable).Value
+
+Compare-Object 'a', 'b' 'B', 'A' -IncludeEqual | ForEach-Object { "$($_.InputObject)$($_.SideIndicator)" }
+$gone = 3; $cleared = Clear-Variable gone -PassThru; $cleared.Name; $null -eq $cleared.Value

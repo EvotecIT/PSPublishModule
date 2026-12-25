@@ -119,10 +119,12 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
             try { Invoke-RestMethod "$Address/echo" -Authentication Basic -Credential $c } catch { "$_" }
             Invoke-RestMethod "$Address/echo" -Authentication Basic -Credential $c -AllowUnencryptedAuthentication
             $file = Join-Path $PSScriptRoot 'got.txt'; Invoke-WebRequest "$Address/json" -OutFile $file; Get-Content $file; Remove-Item $file
+            $there = New-Item (Join-Path $PSScriptRoot 'downloads') -ItemType Directory; (Invoke-RestMethod "$Address/json" -OutFile $there -PassThru).a; (Get-ChildItem $there).Name; Remove-Item $there -Recurse
+            $null -eq (Invoke-RestMethod "$Address/null")
             Invoke-RestMethod "$Address/cookie" -SessionVariable s; Invoke-RestMethod "$Address/cookie" -WebSession $s
             """);
 
-        var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-Command", $"$ProgressPreference = 'SilentlyContinue'; & '{script}' http://localhost:{port}");
+        var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-Command", $"$ProgressPreference = 'SilentlyContinue'; & '{script.Replace("'", "''")}' http://localhost:{port}");
         var actual = Run(await Build(script), $"http://localhost:{port}");
         server.Stop();
         await serving;
@@ -144,6 +146,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
             {
                 "/html" => (200, "text/html; charset=utf-8", "<html><a href=\"next\">N</a></html>"),
                 "/json" => (200, "application/json", "{\"a\":1,\"b\":[\"x\",\"y\"]}"),
+                "/null" => (200, "application/json", "null"),
                 "/xml" => (200, "application/xml", "<r><v>5</v></r>"),
                 "/echo" => (200, "text/plain", $"{request.HttpMethod} {request.Url.Query} {request.ContentType} {request.Headers["Authorization"]} {reader.ReadToEnd()}"),
                 "/cookie" => (200, "text/plain", $"cookie {request.Cookies["k"]?.Value}"),
@@ -265,7 +268,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         var pwsh = Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh";
         var module = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Sample")).FullName;
         const string code = "using System.Management.Automation; [Cmdlet(\"Get\", \"Sample\")] public class GetSample : PSCmdlet { [Parameter(ValueFromPipeline = true)] public int Value { get; set; } protected override void ProcessRecord() { WriteObject(Value * 2); } }";
-        Assert.Equal(0, Run(pwsh, "-NoProfile", "-Command", $"Add-Type -TypeDefinition '{code}' -OutputAssembly '{Path.Combine(module, "Sample.dll")}'").ExitCode);
+        Assert.Equal(0, Run(pwsh, "-NoProfile", "-Command", $"Add-Type -TypeDefinition '{code}' -OutputAssembly '{Path.Combine(module, "Sample.dll").Replace("'", "''")}'").ExitCode);
         File.WriteAllText(Path.Combine(module, "Sample.psd1"), "@{ RootModule = 'Sample.dll'; ModuleVersion = '1.2.3'; CmdletsToExport = 'Get-Sample' }");
         var script = Write("""
             param([Parameter(Mandatory)][ValidateSet('ok', 'throw', 'exit', 'inner')][string] $Do, [int] $Count = 1)
@@ -445,7 +448,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         if (!OperatingSystem.IsWindows()) return;
         Directory.CreateDirectory(Path.Combine(_root, "data", "empty"));
         File.WriteAllText(Path.Combine(_root, "data", "a.txt"), "12345");
-        var script = Write($"'made' | Out-File -FilePath '{Path.Combine(_root, "made.ps1")}'; Test-Path \"$PSScriptRoot/data/empty\"\n(Get-Item \"$PSScriptRoot/data/a.txt\").Length");
+        var script = Write($"'made' | Out-File -FilePath '{Path.Combine(_root, "made.ps1").Replace("'", "''")}'; Test-Path \"$PSScriptRoot/data/empty\"\n(Get-Item \"$PSScriptRoot/data/a.txt\").Length");
 
         // The folders of the build are inside the included one.
         var hosted = PowerShellDynamicCompiler.Host(File.ReadAllText(script), script, windows: true, data: new[] { _root });

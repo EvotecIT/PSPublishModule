@@ -130,7 +130,7 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
     {
         if (name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"Running the script '{name}' is not supported in a compiled script.");
         var windows = OperatingSystem.IsWindows();
-        var endings = windows ? new[] { "" }.Concat((Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").Split(';', StringSplitOptions.RemoveEmptyEntries)).ToArray() : new[] { "" };
+        var endings = Endings();
         var folders = name.IndexOfAny(new[] { '/', '\\' }) >= 0 ? new[] { Environment.CurrentDirectory } : (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
         foreach (var folder in folders)
             foreach (var ending in endings)
@@ -143,11 +143,14 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
         return null;
     }
 
+    /// <summary>What can be left out of the name of a program, in the order that the system is set to.</summary>
+    private static string[] Endings() => OperatingSystem.IsWindows() ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").Split(';', StringSplitOptions.RemoveEmptyEntries).Prepend("").ToArray() : new[] { "" };
+
     /// <summary>Every program with a name, in the order in which they are found. Unlike a call, this ignores files that are not programs.</summary>
     internal static IEnumerable<string> All(string name)
     {
         var windows = OperatingSystem.IsWindows();
-        var endings = windows ? new[] { "", ".com", ".exe", ".bat", ".cmd" } : new[] { "" };
+        var endings = Endings();
         var folders = name.IndexOfAny(new[] { '/', '\\' }) >= 0 ? new[] { Environment.CurrentDirectory } : (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
         foreach (var folder in folders)
             foreach (var ending in endings)

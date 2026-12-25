@@ -593,15 +593,20 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Body bod
     /// <summary>ForEach-Object and Where-Object run a block in the current scope, so that it can set the variables there.</summary>
     internal object? Here(Scope caller, object? item)
     {
+        var collector = new Collector();
+        Here(caller, item, collector);
+        return collector.Result();
+    }
+
+    internal void Here(Scope caller, object? item, Out output)
+    {
         var scope = Scope.Current(home.Home, caller);
         var current = scope.Cell("_");
         var (assigned, before) = (current.Assigned, current.Assigned ? current.Peek() : null);
         foreach (var parameter in parameters) scope.Cell(parameter.Name).Set(null);
         current.Set(item);
-        var collector = new Collector();
-        try { body(scope, collector); }
+        try { body(scope, output); }
         finally { current.Restore(before, assigned); }
-        return collector.Result();
     }
 
     public override string ToString() => text;

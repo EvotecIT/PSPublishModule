@@ -138,26 +138,44 @@ internal sealed partial class CommandStage
                 });
     }
 
+    private string[]? _columns;
+
+    /// <summary>One row as it was when it arrived. The script can change the object afterwards.</summary>
+    private sealed record CsvRow(object Source, Dictionary<string, string?> Values)
+    {
+        internal string? this[string name] => Values.TryGetValue(name, out var value) ? value : Field(Source, name);
+    }
+
+    private CsvRow? Row(object? item)
+    {
+        if (Ps.N(item) is not { } row) return null;
+        _columns ??= Fields(row);
+        var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var column in _columns) values[column] = Field(row, column);
+        return new CsvRow(row, values);
+    }
+
     /// <summary>ConvertTo-Csv and Export-Csv.</summary>
     private void ToCsv(bool export)
     {
         if (export) NoPreview();
         if (!HasInput && !Has("InputObject")) throw new RuntimeException("Cannot process command because of one or more missing mandatory parameters: InputObject.");
-        var rows = new List<object>();
-        foreach (var item in Has("InputObject") ? new[] { this["InputObject"] } : (IEnumerable<object?>)_items)
-            if (item is null) Fail("Cannot bind argument to parameter 'InputObject' because it is null."); else rows.Add(item);
+        var rows = new List<CsvRow>();
+        foreach (var item in Has("InputObject") ? new object?[] { Row(this["InputObject"]) } : (IEnumerable<object?>)_items)
+            if (item is CsvRow row) rows.Add(row); else Fail("Cannot bind argument to parameter 'InputObject' because it is null.");
         var delimiter = Delimiter();
         var quotes = Has("UseQuotes") ? Ps.Str(this["UseQuotes"]).ToLowerInvariant() : "always";
         if (quotes is not ("always" or "never" or "asneeded")) throw new RuntimeException($"Cannot process argument transformation on parameter 'UseQuotes'. Unable to match the identifier name {Ps.Str(this["UseQuotes"])} to a valid enumerator name. Specify one of the following enumerator names and try again: Never, Always, AsNeeded.");
         string Quoted(string? text) => text is null ? "" : quotes == "never" || quotes == "asneeded" && text.IndexOfAny(new[] { delimiter, '"', '\r', '\n' }) < 0 ? text : '"' + text.Replace("\"", "\"\"") + '"';
         string Line(IEnumerable<string?> values) => string.Join(delimiter, values.Select(Quoted));
 
-        var names = rows.Count == 0 ? System.Array.Empty<string>() : Fields(rows[0]);
+        var columns = _columns ?? System.Array.Empty<string>();
+        var names = columns;
         if (!export)
         {
             if (names.Length == 0) return;
             if (!On("NoHeader")) Next.Write(Line(names));
-            foreach (var row in rows) if (Line(names.Select(name => Field(row, name))) is { Length: > 0 } line) Next.Write(line);
+            foreach (var row in rows) if (Line(names.Select(name => row[name])) is { Length: > 0 } line) Next.Write(line);
             return;
         }
         if (!Has("Path") && !Has("LiteralPath")) throw new RuntimeException("You must specify either the -Path or -LiteralPath parameters, but not both.");
@@ -174,7 +192,7 @@ internal sealed partial class CommandStage
                 using (var source = new StreamReader(file, encoding)) { new CsvReader(source, delimiter).Read(null, found => names = found, static _ => { }).FirstOrDefault(); encoding = source.CurrentEncoding; }
                 if (encoding is UTF8Encoding) encoding = new UTF8Encoding(false);
                 header = false;
-                if (!On("Force") && rows.Count > 0 && names.FirstOrDefault(name => !Fields(rows[0]).Contains(name, StringComparer.OrdinalIgnoreCase)) is { } missing)
+                if (!On("Force") && rows.Count > 0 && names.FirstOrDefault(name => !columns.Contains(name, StringComparer.OrdinalIgnoreCase)) is { } missing)
                 {
                     Fail($"Cannot append CSV content to the following file: {written}. The appended object does not have a property that corresponds to the following column: {missing}. To continue with mismatched properties, add the -Force parameter, and then retry the command.");
                     return;
@@ -182,7 +200,7 @@ internal sealed partial class CommandStage
             }
             var lines = new StringBuilder();
             if (header && names.Length > 0) lines.Append(Line(names)).Append(Environment.NewLine);
-            if (names.Length > 0) foreach (var row in rows) lines.Append(Line(names.Select(name => Field(row, name)))).Append(Environment.NewLine);
+            if (names.Length > 0) foreach (var row in rows) lines.Append(Line(names.Select(name => row[name]))).Append(Environment.NewLine);
             Save(file, lines.ToString(), encoding, On("Append"));
         });
     }

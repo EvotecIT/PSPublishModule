@@ -129,7 +129,7 @@ internal sealed partial class CommandStage
     private void Measured()
     {
         var watch = Stopwatch.StartNew();
-        Code("Expression").Here(scope, null);
+        Code("Expression").Here(scope, null, Discard.Output);
         Next.Write(watch.Elapsed);
     }
 
@@ -276,7 +276,11 @@ internal sealed partial class CommandStage
             var text = Named(item);
             if (Script.IsAutomatic(text)) throw ReadOnly(text);
             if (Place().Cell(text) is not { Assigned: true } cell) Fail($"Cannot find a variable with the name '{text}'.");
-            else if (clear) cell.Set(null);
+            else if (clear)
+            {
+                cell.Set(null);
+                if (On("PassThru")) Next.Write(new PsVariable(text, cell.Peek, given => cell.Set(given)));
+            }
             else { cell.Free(); cell.Restore(null, false); }
         }
     }

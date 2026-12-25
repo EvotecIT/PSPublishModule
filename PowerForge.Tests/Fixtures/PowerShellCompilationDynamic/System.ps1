@@ -130,3 +130,8 @@ Write-Host 'not shown'
 $InformationPreference = 'Continue'
 Set-Location ([IO.Path]::GetTempPath())
 Remove-Item $root -Recurse
+
+foreach ($command in { Get-Process -Id $PID -Name x }, { Stop-Process -Id 999999 -Name x }, { Wait-Process -Id $PID -Name x }) { try { & $command } catch { "$_" } }
+try { Wait-Process -Id $PID -ErrorAction Stop } catch { "$_" }
+$both = 1..2 | ForEach-Object { Start-Process $shell $wait -PassThru -NoNewWindow }; $watch = [Diagnostics.Stopwatch]::StartNew()
+$both | Wait-Process -Timeout 2 -ErrorAction SilentlyContinue; $watch.Elapsed.TotalSeconds -lt 3.8; $both | Stop-Process

@@ -44,7 +44,11 @@ internal static class Members
         {
             var values = new List<object?>();
             foreach (var item in items)
-                if (Has(item, name) || item is PSCustomObject || item is not null && IsCount(name)) values.AddRange(Ps.Loop(Get(item, name)) is var found && Get(item, name) is null ? new object?[] { null } : found);
+                if (Has(item, name) || item is PSCustomObject || item is not null && IsCount(name))
+                {
+                    var value = Get(item, name);
+                    if (value is null) values.Add(null); else values.AddRange(Ps.Loop(value));
+                }
             return values.Count switch { 0 => null, 1 => values[0], _ => values.ToArray() };
         }
         if (IsCount(name)) return Ps.Box(1);
@@ -169,6 +173,12 @@ internal static class Members
 
     internal static void SetStatic(Type type, string name, object? value)
     {
+        if (Find(type, name, true) is FieldInfo { IsInitOnly: false, IsLiteral: false } field)
+        {
+            try { field.SetValue(null, Ps.Convert(value, field.FieldType)); }
+            catch (RuntimeException error) { throw new RuntimeException($"Exception setting \"{field.Name}\": \"{error.Message}\"", error); }
+            return;
+        }
         if (Find(type, name, true) is not PropertyInfo { CanWrite: true } property) throw new RuntimeException($"The property '{name}' cannot be found on this object. Verify that the property exists and can be set.");
         try { property.SetValue(null, Ps.Convert(value, property.PropertyType)); }
         catch (RuntimeException error) { throw new RuntimeException($"Exception setting \"{property.Name}\": \"{error.Message}\"", error); }

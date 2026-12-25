@@ -53,31 +53,42 @@ internal sealed partial class CommandStage
             return On("NotMatch") ? Result(0, System.Array.Empty<Match>()) : null;
             PsMatchInfo Result(int index, Match[] matches) => new() { IgnoreCase = !On("CaseSensitive"), Line = line, LineNumber = number, Pattern = texts[index], Matches = matches, Path = path ?? "InputStream" };
         }
-        // True when the rest of this input does not matter.
-        bool Found(PsMatchInfo match)
+        void Found(PsMatchInfo match)
         {
-            if (On("Quiet")) { _done = true; Next.Write(Ps.True); return true; }
-            Next.Write(On("Raw") ? match.Line : match);
-            return On("List");
+            Next.Write(On("Quiet") && !On("List") ? Ps.True : On("Raw") ? match.Line : match);
         }
 
         if (_done) return;
         if (Has("InputObject") || _fromPipeline && HasInput && value is not FileInfo)
         {
             foreach (var item in Has("InputObject") ? Ps.Items(this["InputObject"]) : new[] { value })
-                if (!_done && Try(Ps.Str(item), ++_seen, null) is { } match) Found(match);
+                if (!_done && Try(Ps.Str(item), ++_seen, null) is { } match) { _done = On("Quiet"); Found(match); }
             return;
         }
         if (value is not FileInfo && !Has("LiteralPath") && !Has("Path")) throw new RuntimeException("Cannot process command because of one or more missing mandatory parameters: Path.");
         var encoding = Files.Encoding(this["Encoding"]);
+        var answered = false;
         foreach (var (path, literal) in Paths(value is FileInfo ? value : this["Path"]))
             foreach (var file in Find(path, literal, false).OfType<FileInfo>())
+            {
+                if (answered) return;
                 Attempt(() =>
                 {
                     var number = 0;
-                    foreach (var line in _done ? Enumerable.Empty<string>() : File.ReadLines(file.FullName, encoding))
-                        if (Try(line, ++number, file.FullName) is { } match && Found(match)) break;
+                    PsMatchInfo? only = null;
+                    foreach (var line in File.ReadLines(file.FullName, encoding))
+                    {
+                        if (Try(line, ++number, file.FullName) is not { } match) continue;
+                        if (On("Quiet") || On("List")) { only = match; break; }
+                        Found(match);
+                    }
+                    // The file is closed by now, so the next command can change or remove it.
+                    if (only is null) return;
+                    answered = On("Quiet");
+                    Found(only);
                 });
+            }
+        if (On("Quiet") && !answered) Next.Write(On("List") ? null : Ps.False);
     }
 
     // Compare-Object
@@ -94,11 +105,13 @@ internal sealed partial class CommandStage
         var window = Has("SyncWindow") ? Number("SyncWindow") : int.MaxValue;
         var (missing, added) = (new List<Entry>(), new List<Entry>());
         bool Match(Entry a, Entry b) => a.Keys.Zip(b.Keys).All(pair => Alike(pair.First, pair.Second, On("CaseSensitive")));
-        bool Take(Entry entry, List<Entry> waiting)
+        Entry? Take(Entry entry, List<Entry> waiting)
         {
             var at = waiting.FindIndex(item => Match(item, entry));
-            if (at >= 0) waiting.RemoveAt(at);
-            return at >= 0;
+            if (at < 0) return null;
+            var found = waiting[at];
+            waiting.RemoveAt(at);
+            return found;
         }
         void Send(Entry entry, string side)
         {
@@ -120,8 +133,8 @@ internal sealed partial class CommandStage
         {
             references.TryDequeue(out var reference);
             if (reference is not null && difference is not null && Match(reference, difference)) { Send(reference, "=="); return; }
-            if (difference is not null && Take(difference, missing)) { Send(difference, "=="); difference = null; }
-            if (reference is not null && Take(reference, added)) { Send(reference, "=="); reference = null; }
+            if (difference is not null && Take(difference, missing) is { } known) { Send(known, "=="); difference = null; }
+            if (reference is not null && Take(reference, added) is not null) { Send(reference, "=="); reference = null; }
             if (difference is not null) Wait(difference, added, "=>");
             if (reference is not null) Wait(reference, missing, "<=");
         }

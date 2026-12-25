@@ -68,6 +68,8 @@ $code = 'public static int Twice(int n) { return n * 2; }'
 $made = Add-Type -MemberDefinition $code -Name Numbers -Namespace Fixture -PassThru
 $made::Twice(4) + [Fixture.Numbers]::Twice(1)
 ('Fixture.Nope' -as [type]) -eq $null
+Add-Type 'public class Counter { static int n; public int Value { get { return ++n; } } } public class State { public static int Count; public static readonly int Fixed = 3; }'
+@([Counter]::new(), [Counter]::new()).Value; [State]::Count = 1; [State]::Count += 4; [State]::Count; try { [State]::Fixed = 4 } catch { 'fixed' }; [State]::Fixed
 'end'
 continue
 'not here'

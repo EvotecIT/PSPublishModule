@@ -49,7 +49,7 @@ internal sealed partial class CommandStage
             case "Get-Process": GetProcesses(); return;
             case "Start-Process": StartProcess(); return;
             case "Stop-Process": StopProcesses(value); return;
-            case "Wait-Process": WaitProcesses(value); return;
+            case "Wait-Process": _items.AddRange(Chosen(value)); return;
             case "Get-Variable": GetVariables(value); return;
             case "Clear-Variable" or "Remove-Variable": RemoveVariables(value, name == "Clear-Variable"); return;
             case "New-TimeSpan": Span(); return;

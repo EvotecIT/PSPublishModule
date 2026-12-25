@@ -50,3 +50,12 @@ $place = Join-Path ([IO.Path]::GetTempPath()) "which-$PID"; $null = New-Item $pl
 Push-Location $place; (Get-ChildItem).Name; (gci -Recurse).Name; Pop-Location
 "$PWD" -eq $PWD.Path
 Remove-Item $place -Recurse
+
+'-- searches that answer yes or no'
+$place = Join-Path ([IO.Path]::GetTempPath()) "search-$PID"; $null = New-Item $place -ItemType Directory
+Set-Content $place/1.txt 'a1', 'a2'; Set-Content $place/2.txt 'b'
+Select-String zz -Path $place/*.txt -Quiet; Select-String b -Path $place/*.txt -Quiet; Get-ChildItem $place | Select-String a -Quiet; @('q' | Select-String z -Quiet).Count
+(Select-String a -Path $place/1.txt -Quiet -List).Line; 'a1', 'a2' | Select-String a -Quiet
+Select-String a -Path $place/1.txt -List | Remove-Item; Test-Path $place/1.txt
+$row = [pscustomobject]@{ N = 1 }; & { $row; $row.N = 2; $row } | ConvertTo-Csv; $row.N = 1; & { $row; $row.N = 2; $row } | Export-Csv $place/2.txt; Get-Content $place/2.txt
+Remove-Item $place -Recurse

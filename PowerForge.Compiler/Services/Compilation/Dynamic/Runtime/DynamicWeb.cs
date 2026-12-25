@@ -125,19 +125,23 @@ internal sealed partial class CommandStage
         }
         if (Has("StatusCodeVariable")) scope.Cell(Ps.Str(this["StatusCodeVariable"])).Set((int)response.StatusCode);
         if (Has("ResponseHeadersVariable")) scope.Cell(Ps.Str(this["ResponseHeadersVariable"])).Set(Headers(response));
+        string? file = null;
         if (Has("OutFile"))
         {
-            var file = Full(Ps.Str(this["OutFile"]));
+            file = Full(Ps.Str(this["OutFile"]));
             if (Directory.Exists(file)) file = Path.Combine(file, Path.GetFileName(response.RequestMessage!.RequestUri!.LocalPath));
             using (var output = File.Create(file)) using (var input = response.Content.ReadAsStream()) input.CopyTo(output);
             if (!On("PassThru")) return;
         }
-        var bytes = Has("OutFile") ? File.ReadAllBytes(Full(Ps.Str(this["OutFile"]))) : Bytes(response);
+        var bytes = file is not null ? File.ReadAllBytes(file) : Bytes(response);
         var type = response.Content.Headers.ContentType?.MediaType ?? "";
         if (rest)
         {
             var text = Text(response, bytes);
-            Next.Write(IsXml(type) ? AsXml(text) ?? AsJson(text) ?? text : IsJson(type) ? AsJson(text) ?? AsXml(text) ?? text : AsXml(text) ?? AsJson(text) ?? text);
+            // JSON can be null, which is not the same as text that is no JSON.
+            object? json;
+            if (IsJson(type)) Next.Write(IsJsonText(text, out json) ? json : AsXml(text) ?? text);
+            else Next.Write(AsXml(text) ?? (IsJsonText(text, out json) ? json : text));
             return;
         }
         var headers = Headers(response);
@@ -152,7 +156,7 @@ internal sealed partial class CommandStage
         });
     }
 
-    private static object? AsJson(string text) { try { return PowerForge.Generated.Dynamic.Json.Read(text, false, 1024); } catch (RuntimeException) { return null; } }
+    private static bool IsJsonText(string text, out object? value) { try { value = PowerForge.Generated.Dynamic.Json.Read(text, false, 1024); return true; } catch (RuntimeException) { value = null; return false; } }
     private static object? AsXml(string text) { if (!text.TrimStart().StartsWith('<')) return null; try { return XmlNodes.Parse(text); } catch (FormatException) { return null; } }
     private static bool IsJson(string type) => type.EndsWith("/json", StringComparison.OrdinalIgnoreCase) || type.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
     private static bool IsXml(string type) => type.EndsWith("/xml", StringComparison.OrdinalIgnoreCase) || type.EndsWith("+xml", StringComparison.OrdinalIgnoreCase);

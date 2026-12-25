@@ -98,6 +98,7 @@ internal sealed partial class CommandStage
             literal = label is not (null or "Path");
             value = label is null ? Ps.Str(custom) : custom[label];
         }
+        else if (_fromPipeline && parameter == "Path" && name != "New-Item" && value is PsMatchInfo match) value = match.Path;
         if (value is null) throw new RuntimeException($"Cannot bind argument to parameter '{parameter}' because it is null.");
         foreach (var item in Ps.Items(value))
         {

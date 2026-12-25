@@ -222,7 +222,8 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             case "Select-Object" when !Whole: Select(value); break;
             case "Out-Null": break;
             case "Sort-Object" or "Group-Object" or "Measure-Object" or "Select-Object" or "Out-String" or "ConvertFrom-Json" or "ConvertTo-Json" or "Set-Content" or "Add-Content" or "Out-File" or "Format-Table" or "Format-List"
-                or "Compare-Object" or "ConvertTo-Csv" or "Export-Csv" or "Set-Variable" or "New-Variable" or "Get-Random" or "ConvertTo-Html" or "Tee-Object" or "Get-Unique" or "Compress-Archive": _items.Add(value); break;
+                or "Compare-Object" or "Set-Variable" or "New-Variable" or "Get-Random" or "ConvertTo-Html" or "Tee-Object" or "Get-Unique" or "Compress-Archive": _items.Add(value); break;
+            case "ConvertTo-Csv" or "Export-Csv": _items.Add(Row(value)); break;
             default: Single(value); break;
         }
     }
@@ -261,6 +262,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             case "Out-File": OutFile(); return;
             case "Format-Table" or "Format-List": Layout(name == "Format-Table"); return;
             case "Compare-Object": Compare(); return;
+            case "Wait-Process": WaitProcesses(); return;
             case "ConvertTo-Csv" or "Export-Csv": ToCsv(name == "Export-Csv"); return;
             case "Set-Variable" or "New-Variable": SetVariables(name == "New-Variable"); return;
             case "Get-Random": Chance(); return;
