@@ -52,6 +52,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Inputs")]
     [InlineData("Safeguards")]
     [InlineData("Encodings")]
+    [InlineData("Masks")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.

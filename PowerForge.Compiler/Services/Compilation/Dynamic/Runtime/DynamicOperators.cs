@@ -51,8 +51,22 @@ internal static partial class Ps
     internal static object? Remainder(object? left, object? right)
         => left is int a && right is int b && b > 0 ? Box(a % b) : Arithmetic('%', left, right);
 
+    /// <summary>An enum value on the left stays one, also when the enum has no name for the result.</summary>
+    private static object OfEnum(char operation, Enum left, object? right)
+    {
+        var type = left.GetType();
+        static object Plain(Enum value) => System.Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), CultureInfo.InvariantCulture);
+        if (right is string text && !IsNumber(Scan(text.Trim()))) right = Convert(text, type);
+        if (right is Enum other) right = Plain(other);
+        if (right is double or float or decimal) throw new RuntimeException($"Unable to cast object of type '{type}' to type '{right.GetType()}'.");
+        var result = Arithmetic(operation, Plain(left), right);
+        if (result is int || result is long or uint or ulong && Enum.GetUnderlyingType(type) is var under && (under == typeof(long) || under == typeof(uint) || under == typeof(ulong))) return Enum.ToObject(type, result);
+        throw new RuntimeException($"Unable to cast object of type '{result?.GetType()}' to type '{type}'.");
+    }
+
     private static object Arithmetic(char operation, object? left, object? right)
     {
+        if (left is Enum named) return OfEnum(operation, named, right);
         if (left is DateTime date && operation is '+' or '-' && left is DateTime start)
         {
             if (operation == '-' && right is DateTime end) return start - end;
@@ -388,11 +402,12 @@ internal static partial class Ps
 
     internal static object Bits(char operation, object? left, object? right)
     {
-        if (left is Enum && right is not null)
+        if (left is Enum)
         {
             var type = left.GetType();
-            var x = System.Convert.ToInt64(left, CultureInfo.InvariantCulture);
-            var y = System.Convert.ToInt64(Convert(right, type), CultureInfo.InvariantCulture);
+            if (operation is '<' or '>') throw new RuntimeException($"The binary operator {(operation == '<' ? "LeftShift" : "RightShift")} is not defined for the types '{type}' and 'System.Int32'.");
+            var x = Mask(left);
+            var y = Mask(right is string text && !long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ? Convert(text, type) : right);
             return Enum.ToObject(type, operation switch { '&' => x & y, '|' => x | y, _ => x ^ y });
         }
         var a = Whole(left); var b = Whole(right);
@@ -417,7 +432,14 @@ internal static partial class Ps
         return operation switch { '&' => p & q, '|' => p | q, _ => p ^ q };
     }
 
-    internal static object BitNot(object? value) => Whole(value) switch { int number => Box(~number), ulong wide => ~wide, uint single => ~single, var other => ~(long)other };
+    /// <summary>The bits of an enum value or a number. A mask need not be a value that the enum knows.</summary>
+    private static long Mask(object? value)
+    {
+        var number = value is Enum ? System.Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), CultureInfo.InvariantCulture) : Whole(value);
+        return number is ulong wide ? unchecked((long)wide) : System.Convert.ToInt64(number, CultureInfo.InvariantCulture);
+    }
+
+    internal static object BitNot(object? value) => value is Enum ? Enum.ToObject(value.GetType(), ~Mask(value)) : Whole(value) switch { int number => Box(~number), ulong wide => ~wide, uint single => ~single, var other => ~(long)other };
 
     private static object Whole(object? value) => Number(value, '&', value, value) is var number && number is int or long or uint or ulong ? number
         : number is byte or short or sbyte or ushort ? (int)Convert(number, typeof(int)) : Convert(number, typeof(long));

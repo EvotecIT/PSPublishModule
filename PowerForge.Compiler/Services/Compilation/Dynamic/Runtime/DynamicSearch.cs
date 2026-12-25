@@ -10,7 +10,7 @@ internal sealed class PsMatchInfo : IRow
 {
     private const string Stream = "InputStream";
     public bool IgnoreCase { get; init; }
-    public int LineNumber { get; init; }
+    public ulong LineNumber { get; init; }
     public string Line { get; init; } = "";
     public string Filename => Path == Stream ? Stream : System.IO.Path.GetFileName(Path);
     public string Path { get; init; } = Stream;
@@ -51,7 +51,7 @@ internal sealed partial class CommandStage
             }
             // With -NotMatch, a line counts when none of the patterns is in it.
             return On("NotMatch") ? Result(0, System.Array.Empty<Match>()) : null;
-            PsMatchInfo Result(int index, Match[] matches) => new() { IgnoreCase = !On("CaseSensitive"), Line = line, LineNumber = number, Pattern = texts[index], Matches = matches, Path = path ?? "InputStream" };
+            PsMatchInfo Result(int index, Match[] matches) => new() { IgnoreCase = !On("CaseSensitive"), Line = line, LineNumber = (ulong)number, Pattern = texts[index], Matches = matches, Path = path ?? "InputStream" };
         }
         void Found(PsMatchInfo match)
         {
@@ -61,8 +61,8 @@ internal sealed partial class CommandStage
         if (_done) return;
         if (Has("InputObject") || _fromPipeline && HasInput && value is not FileInfo)
         {
-            foreach (var item in Has("InputObject") ? Ps.Items(this["InputObject"]) : new[] { value })
-                if (!_done && Try(Ps.Str(item), ++_seen, null) is { } match) { _done = On("Quiet"); Found(match); }
+            // A list given by name is one text.
+            if (Try(Ps.Str(Has("InputObject") ? this["InputObject"] : value), ++_seen, null) is { } match) { _done = On("Quiet"); Found(match); }
             return;
         }
         if (value is not FileInfo && !Has("LiteralPath") && !Has("Path")) throw new RuntimeException("Cannot process command because of one or more missing mandatory parameters: Path.");
