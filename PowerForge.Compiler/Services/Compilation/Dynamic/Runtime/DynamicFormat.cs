@@ -344,12 +344,19 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         catch (IOException) { return PsHost.Unseen.Width; }
     }
 
+    /// <summary>The width of a text or file. Without any terminal, as in a service or a cron job, PowerShell makes it wider than its own output.</summary>
+    internal static int TextWidth()
+    {
+        try { return !OperatingSystem.IsWindows() && Console.WindowWidth <= 0 ? 120 : Width(); }
+        catch (IOException) { return Width(); }
+    }
+
     /// <summary>The text PowerShell would show for these results.</summary>
     /// <param name="broken">False leaves out the line ends between the items, but not those inside a text.</param>
     internal static string Render(IEnumerable<object?> items, int width = 0, bool broken = true)
     {
         using var writer = broken ? new StringWriter() : new Unbroken();
-        var console = new ConsoleSink(writer, width > 0 ? width : Width());
+        var console = new ConsoleSink(writer, width > 0 ? width : TextWidth());
         foreach (var item in items) console.Write(item);
         console.Flush();
         return writer.ToString();

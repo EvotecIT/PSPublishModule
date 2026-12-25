@@ -76,7 +76,7 @@ internal sealed partial class CommandStage
         {
             try
             {
-                _copied ??= new ConsoleSink(_copy = new StreamWriter(Full(Ps.Str(Has("FilePath") ? this["FilePath"] : this["LiteralPath"])), On("Append"), Files.Encoding(this["Encoding"])), ConsoleSink.Width());
+                _copied ??= new ConsoleSink(_copy = new StreamWriter(Full(Ps.Str(Has("FilePath") ? this["FilePath"] : this["LiteralPath"])), On("Append"), Files.Encoding(this["Encoding"])), ConsoleSink.TextWidth());
                 _copied.Write(value);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new RuntimeException(error.Message, error); }
