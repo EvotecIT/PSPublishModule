@@ -247,11 +247,11 @@ internal static class Members
             return target is PSCustomObject or CimInstance or ServiceController or Enum or PSCredential or WebRequestSession or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw new RuntimeException($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
         if (target is PSCustomObject && name.Equals("ToString", StringComparison.OrdinalIgnoreCase)) return target.ToString();
         var methods = target is PSCustomObject ? System.Array.Empty<MethodInfo>() : Group(type, name, false);
-        if (methods.Length == 0 && target is IList)
+        if (methods.Length == 0 && target is IEnumerable and not (string or IDictionary or System.Xml.XmlNode) && Ps.Items(target).ToArray() is { Length: > 0 } members)
         {
             // The items of each result become one list.
             var results = new List<object?>();
-            foreach (var item in Ps.Items(target))
+            foreach (var item in members)
             {
                 if (item is null || Call(item, name, arguments) is var result && result is PsNothing) continue;
                 if (result is null) results.Add(null); else results.AddRange(Ps.Loop(result));

@@ -55,7 +55,7 @@ internal static class DynamicCommandTable
         ["Get-Command"] = "Name@0| CommandType/Type",
         ["Invoke-Command"] = "ScriptBlock@0 ArgumentList/Args",
         ["Measure-Command"] = "Expression@0",
-        ["Get-Process"] = "Name/ProcessName@0 Id/PID",
+        ["Get-Process"] = "Name/ProcessName@0 Id/PID InputObject|",
         ["Start-Process"] = "FilePath/PSPath/Path@0 ArgumentList/Args@1 WorkingDirectory NoNewWindow/nnw! PassThru! Wait! WindowStyle Verb WhatIf! Confirm!",
         ["Stop-Process"] = "Id@0 Name/ProcessName InputObject| Force! PassThru! WhatIf! Confirm!",
         ["Wait-Process"] = "Name/ProcessName@0 Id/PID InputObject| Timeout/TimeoutSec@1",
@@ -79,7 +79,7 @@ internal static class DynamicCommandTable
         ["Set-StrictMode"] = "Version@0 Off!",
         // Not part of PowerShell, but so common in our scripts that it would otherwise stop them.
         ["Write-Color"] = "Text/T@0 Color/C/ForegroundColor/FGC@1 BackGroundColor/B/BGC@2 StartTab/Indent@3 LinesBefore@4 LinesAfter@5 StartSpaces@6 LogFile/L@7 DateTimeFormat/DateFormat/TimeFormat@8 LogTime/LogTimeStamp@9 LogRetry@10 Encoding@11 ShowTime! NoNewLine! HorizontalCenter! NoConsoleOutput/HideConsole!",
-        ["Start-Sleep"] = "Seconds@0 Milliseconds",
+        ["Start-Sleep"] = "Seconds@0| Milliseconds",
         ["New-Object"] = "TypeName@0 ArgumentList@1 Property",
         ["Invoke-WebRequest"] = "Uri@0 Body| Method CustomMethod/CM ContentType Headers OutFile InFile PassThru! TimeoutSec/ConnectionTimeoutSeconds UseBasicParsing! UserAgent Credential Authentication Token AllowUnencryptedAuthentication! SkipHttpErrorCheck! SkipCertificateCheck! WebSession SessionVariable/SV MaximumRedirection MaximumRetryCount RetryIntervalSec Proxy ProxyCredential ProxyUseDefaultCredentials! NoProxy! UseDefaultCredentials! DisableKeepAlive!",
         ["Invoke-RestMethod"] = "Uri@0 Body| Method CustomMethod/CM ContentType Headers OutFile InFile PassThru! TimeoutSec/ConnectionTimeoutSeconds UseBasicParsing! UserAgent Credential Authentication Token AllowUnencryptedAuthentication! SkipHttpErrorCheck! SkipCertificateCheck! WebSession SessionVariable/SV MaximumRedirection MaximumRetryCount RetryIntervalSec Proxy ProxyCredential ProxyUseDefaultCredentials! NoProxy! UseDefaultCredentials! DisableKeepAlive! StatusCodeVariable ResponseHeadersVariable/RHV",

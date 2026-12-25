@@ -77,24 +77,34 @@ internal sealed partial class CommandStage
         OneSelection();
         var found = new List<Process>();
         if (HasInput && value is not null && (Has("Id") || Has("Name"))) { Fail(Unbound); return found; }
-        if (value is not null) foreach (var item in Ps.Items(value)) found.Add(item as Process ?? throw new RuntimeException(Unbound));
-        if (Has("Id"))
-            foreach (var id in Ps.Items(this["Id"]))
+        if (value is not null)
+            foreach (var item in Ps.Items(value))
             {
-                var number = (int)Ps.Convert(id, typeof(int));
-                try { found.Add(Process.GetProcessById(number)); }
-                catch (ArgumentException) { Fail(new ProcessCommandException($"Cannot find a process with the process identifier {number}.")); }
+                // Any object with an identifier or a name will do, but not with both.
+                var named = item is null or string ? null : new[] { "Name", "ProcessName" }.FirstOrDefault(known => Members.Has(item, known));
+                if (item is Process process) found.Add(process);
+                else if (item is null or string || Members.Has(item, "Id") == named is not null) Fail(Unbound);
+                else if (named is null) ById(Members.Get(item, "Id")); else ByName(Members.Get(item, named));
             }
-        if (Has("Name"))
-            foreach (var item in Ps.Items(this["Name"]))
-            {
-                var text = Ps.Str(item);
-                var pattern = Ps.Wildcard(text);
-                var matches = Process.GetProcesses().Where(process => pattern.IsMatch(process.ProcessName)).ToList();
-                if (matches.Count == 0 && !IsPattern(text)) Fail(new ProcessCommandException($"Cannot find a process with the name \"{text}\". Verify the process name and call the cmdlet again."));
-                found.AddRange(matches);
-            }
+        if (Has("Id")) foreach (var id in Ps.Items(this["Id"])) ById(id);
+        if (Has("Name")) foreach (var item in Ps.Items(this["Name"])) ByName(item);
         return found.DistinctBy(static process => process.Id).OrderBy(static process => process.ProcessName, StringComparer.CurrentCultureIgnoreCase).ThenBy(static process => process.Id).ToList();
+
+        void ById(object? id)
+        {
+            var number = (int)Ps.Convert(id, typeof(int));
+            try { found.Add(Process.GetProcessById(number)); }
+            catch (ArgumentException) { Fail(new ProcessCommandException($"Cannot find a process with the process identifier {number}.")); }
+        }
+
+        void ByName(object? item)
+        {
+            var text = Ps.Str(item);
+            var pattern = Ps.Wildcard(text);
+            var matches = Process.GetProcesses().Where(process => pattern.IsMatch(process.ProcessName)).ToList();
+            if (matches.Count == 0 && !IsPattern(text)) Fail(new ProcessCommandException($"Cannot find a process with the name \"{text}\". Verify the process name and call the cmdlet again."));
+            found.AddRange(matches);
+        }
     }
 
     private const string Unbound = "The input object cannot be bound to any parameters for the command either because the command does not take pipeline input or the input and its properties do not match any of the parameters that take pipeline input.";
@@ -105,9 +115,13 @@ internal sealed partial class CommandStage
         if (new[] { "Id", "Name", "InputObject" }.Count(Has) > 1) throw new RuntimeException("Parameter set cannot be resolved using the specified named parameters. One or more parameters issued cannot be used together or an insufficient number of parameters were provided.");
     }
 
-    private void GetProcesses()
+    private readonly HashSet<int> _processes = new();
+
+    private void GetProcesses(object? value)
     {
-        foreach (var process in Has("Id") || Has("Name") ? Chosen(null) : Process.GetProcesses().OrderBy(static process => process.ProcessName, StringComparer.CurrentCultureIgnoreCase).ThenBy(static process => process.Id).ToList()) Next.Write(process);
+        var all = value is null && !Has("Id") && !Has("Name");
+        foreach (var process in all ? Process.GetProcesses().OrderBy(static process => process.ProcessName, StringComparer.CurrentCultureIgnoreCase).ThenBy(static process => process.Id).ToList() : Chosen(value))
+            if (_processes.Add(process.Id)) Next.Write(process);
     }
 
     private void StopProcesses(object? value)

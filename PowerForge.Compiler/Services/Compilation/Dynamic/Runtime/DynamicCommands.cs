@@ -46,7 +46,7 @@ internal sealed partial class CommandStage
             case "Get-Command": FindCommands(value); return;
             case "Invoke-Command": InvokeCommand(); return;
             case "Measure-Command": Measured(); return;
-            case "Get-Process": GetProcesses(); return;
+            case "Get-Process": GetProcesses(value); return;
             case "Start-Process": StartProcess(); return;
             case "Stop-Process": StopProcesses(value); return;
             case "Wait-Process": _items.AddRange(Chosen(value)); return;
@@ -58,7 +58,7 @@ internal sealed partial class CommandStage
             case "Out-Host" or "Out-Default": ToHost(value); return;
             // Progress only matters while someone looks at PowerShell's own window.
             case "Write-Progress": return;
-            case "Start-Sleep": System.Threading.Thread.Sleep(Has("Milliseconds") ? Number("Milliseconds") : (int)((double)Ps.Convert(this["Seconds"], typeof(double)) * 1000)); return;
+            case "Start-Sleep": System.Threading.Thread.Sleep(Has("Milliseconds") ? Number("Milliseconds") : (int)((double)Ps.Convert(value ?? this["Seconds"], typeof(double)) * 1000)); return;
             case "New-Object": Create(); return;
             case "Clear-Host": if (!Console.IsOutputRedirected) Console.Clear(); return;
             case "Set-StrictMode": StrictMode(); return;

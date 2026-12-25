@@ -199,7 +199,8 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
         var declared = Declared(name);
         _bound = arguments.Bind(name, declared, out _);
         _pipeline = declared.FirstOrDefault(static item => item.Pipeline)?.Name;
-        _fromPipeline = _pipeline is not null && !Has(_pipeline);
+        // Another way of naming the same thing leaves no place for input either.
+        _fromPipeline = _pipeline is not null && !Has(_pipeline) && !(_pipeline == "Path" && Has("LiteralPath")) && !(name == "Start-Sleep" && Has("Milliseconds")) && !(name == "Select-String" && (Has("Path") || Has("LiteralPath")));
     }
 
     protected override void Begin()
@@ -215,7 +216,16 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
 
     public override void Write(object? value)
     {
-        if (_fromPipeline) Accept(value);
+        if (!_fromPipeline)
+        {
+            if (name is not ("Invoke-Command" or "Measure-Command" or "Clear-Host")) Fail(Unbound);
+        }
+        // Without a name these would answer with everything there is.
+        else if (value is null or "" && name is ("Get-Service" or "Get-Variable" or "Get-Command"))
+            Fail("Cannot validate argument on parameter 'Name'. The argument is null or empty. Provide an argument that is not null or empty, and then try the command again.");
+        else if (value is null && name is ("Get-Process" or "Get-PSDrive" or "Get-Date" or "Get-CimInstance" or "Get-Content" or "Remove-Variable")) Fail(Unbound);
+        else if (value is null && name is ("Join-Path" or "Split-Path" or "Stop-Process" or "Wait-Process")) Fail($"Cannot bind argument to parameter '{_pipeline}' because it is null.");
+        else Accept(value);
     }
 
     private void Accept(object? value)
@@ -281,6 +291,8 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
 
     protected override void End()
     {
+        // Input that a command has no use for doesn't make it run, except for those that do their work at the end.
+        if (HasInput && !_fromPipeline && name is not ("Invoke-Command" or "Measure-Command" or "Clear-Host" or "New-Object" or "New-Guid" or "Get-Host" or "Set-StrictMode" or "Write-Color")) return;
         // A value given by name is one object, also when it is a list.
         if (name is "Where-Object" or "ForEach-Object" or "Select-Object" or "Sort-Object" or "Group-Object" or "Measure-Object" or "Tee-Object" or "Get-Unique" && (Has("InputObject") || name == "ForEach-Object" && !HasInput))
         {
@@ -324,7 +336,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
                 else if (Has("Last")) chosen = chosen.TakeLast(Number("Last"));
                 var results = chosen.Select(Project).SelectMany(item => Has("ExpandProperty") && item is not PsNothing ? Ps.Items(item) : new[] { item }).ToList();
                 if (On("Unique")) results = Distinct(results.Where(static item => item is not null), sensitive: true);
-                foreach (var item in results) Next.WriteAllOrOne(item, Has("ExpandProperty"));
+                foreach (var item in results) if (item is not PsNothing) Next.Write(item);
                 return;
         }
         if (HasInput && _fromPipeline) return;
