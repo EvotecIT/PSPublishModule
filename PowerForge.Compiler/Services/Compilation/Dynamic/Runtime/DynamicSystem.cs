@@ -141,7 +141,7 @@ internal sealed partial class CommandStage
     {
         var given = new Arguments();
         if (Has("ArgumentList")) foreach (var item in Ps.Items(this["ArgumentList"])) given.Value(item);
-        Pipe.Run(Next, null, Code("ScriptBlock").Call(scope, given));
+        Pipe.Run(Next, HasInput ? first => { foreach (var item in _items) first.Write(item); } : null, Code("ScriptBlock").Call(scope, given));
     }
 
     private void Chance()

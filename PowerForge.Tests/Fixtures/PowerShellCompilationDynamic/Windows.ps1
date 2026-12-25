@@ -42,3 +42,4 @@ try { $null = New-Object -ComObject No.Such.Thing } catch { $_.Exception.Message
 # Functions of Windows, called through C#
 Add-Type -Namespace Win -Name Kernel -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint GetCurrentProcessId();'
 [Win.Kernel]::GetCurrentProcessId() -eq $PID
+foreach ($case in { Get-Service -Name $null }, { Get-Service -InputObject $null }, { Get-Service -DisplayName $null }) { try { & $case } catch { "$_" } }

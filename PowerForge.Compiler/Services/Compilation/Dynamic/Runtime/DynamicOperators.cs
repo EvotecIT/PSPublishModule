@@ -110,6 +110,15 @@ internal static partial class Ps
         }
     }
 
+    /// <summary>What ++ and -- do. Unlike + and -, they take only numbers, and nothing counts as zero.</summary>
+    internal static object? Step(object? value, int by)
+    {
+        value = N(value);
+        if (value is not null && !IsNumber(value) && value is not Enum) throw new RuntimeException($"The '{(by > 0 ? "++" : "--")}' operator works only on numbers. The operand is a '{value.GetType()}'.");
+        if (value is Enum) return Enum.ToObject(value.GetType(), Step(System.Convert.ChangeType(value, Enum.GetUnderlyingType(value.GetType()), CultureInfo.InvariantCulture), by)!);
+        return by > 0 ? Add(value, Box(1)) : Subtract(value, Box(1));
+    }
+
     private static bool HasOperators(object? value) => value is not (null or PsNothing or string or bool or char or Enum) && !IsNumber(value);
     private static string OperatorName(char operation) => operation switch { '+' => "op_Addition", '-' => "op_Subtraction", '*' => "op_Multiply", '/' => "op_Division", _ => "op_Modulus" };
 

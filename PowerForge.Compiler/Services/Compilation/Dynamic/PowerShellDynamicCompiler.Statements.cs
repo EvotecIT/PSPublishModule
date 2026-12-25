@@ -269,7 +269,7 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private string Store(ExpressionAst target, TokenKind operation, string value, Frame frame, bool step = false)
     {
-        string Combine(string current) => operation switch
+        string Combine(string current) => step ? $"Ps.Step({current}, {(operation == TokenKind.PlusEquals ? "1" : "-1")})" : operation switch
         {
             TokenKind.PlusEquals => $"Ps.Add({current}, {value})",
             TokenKind.MinusEquals => $"Ps.Subtract({current}, {value})",

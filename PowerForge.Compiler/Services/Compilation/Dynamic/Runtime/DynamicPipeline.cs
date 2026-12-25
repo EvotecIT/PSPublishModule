@@ -173,19 +173,29 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
         var result = new List<Parameter> { new("ErrorAction") { Aliases = new[] { "ea" } } };
         foreach (var part in DynamicCommandTable.Commands[name].Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            var text = part.TrimEnd('!', '|', '+', '*');
+            var text = part.TrimEnd('!', '|', '+', '*', '=');
             var at = text.IndexOf('@');
             var names = (at < 0 ? text : text[..at]).Split('/');
             result.Add(new Parameter(names[0])
             {
                 Aliases = names[1..],
-                Switch = part.Contains('!'), Pipeline = part.Contains('|'), Remaining = part.Contains('*'),
+                Switch = part.Contains('!'), Pipeline = part.Contains('|'), Remaining = part.Contains('*'), Mandatory = part.Contains('+'), Validate = part.Contains('=') ? static (_, name, value) => Checks.NotEmpty(name, value) : null,
                 Position = at < 0 ? int.MaxValue : int.Parse(text[(at + 1)..], CultureInfo.InvariantCulture)
             });
         }
         if (!result.Any(static item => item.Matches("WarningAction"))) result.Add(new("WarningAction") { Aliases = new[] { "wa" } });
         return Parsed[name] = result.ToArray();
     }
+
+    /// <summary>Without this check, a selection that turned out empty could stand for everything there is.</summary>
+    private static string? Refused(object? value) => value switch
+    {
+        null => "null",
+        string text => text.Length == 0 ? "an empty string" : null,
+        System.Collections.IList { Count: 0 } => "an empty array",
+        System.Collections.IList items => items.Cast<object?>().Select(static item => Ps.N(item) is null ? "null" : item is "" ? "an empty string" : null).FirstOrDefault(static reason => reason is not null),
+        _ => null
+    };
 
     private object? this[string parameter] => _bound.TryGetValue(parameter, out var value) ? value : null;
     private bool Has(string parameter) => _bound.ContainsKey(parameter);
@@ -198,6 +208,12 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     {
         var declared = Declared(name);
         _bound = arguments.Bind(name, declared, out _);
+        foreach (var item in declared)
+            if ((item.Mandatory || item.Validate is not null) && _bound.TryGetValue(item.Name, out var value))
+            {
+                if (item.Mandatory && Refused(Ps.N(value)) is { } reason) throw new RuntimeException($"Cannot bind argument to parameter '{item.Name}' because it is {reason}.");
+                item.Validate?.Invoke(scope, item.Name, Ps.N(value));
+            }
         _pipeline = declared.FirstOrDefault(static item => item.Pipeline)?.Name;
         // Another way of naming the same thing leaves no place for input either.
         _fromPipeline = _pipeline is not null && !Has(_pipeline) && !(_pipeline == "Path" && Has("LiteralPath")) && !(name == "Start-Sleep" && Has("Milliseconds")) && !(name == "Select-String" && (Has("Path") || Has("LiteralPath")));
@@ -218,7 +234,8 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     {
         if (!_fromPipeline)
         {
-            if (name is not ("Invoke-Command" or "Measure-Command" or "Clear-Host")) Fail(Unbound);
+            if (name == "Invoke-Command") _items.Add(value);
+            else if (name is not ("Measure-Command" or "Clear-Host")) Fail(Unbound);
         }
         // Without a name these would answer with everything there is.
         else if (value is null or "" && name is ("Get-Service" or "Get-Variable" or "Get-Command"))

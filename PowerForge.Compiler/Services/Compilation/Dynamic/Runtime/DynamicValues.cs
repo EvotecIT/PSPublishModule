@@ -44,7 +44,7 @@ internal sealed class PSCustomObject
 internal sealed class PsNothing { internal static readonly PsNothing Value = new(); }
 
 /// <summary>A variable passed by reference to a .NET method.</summary>
-internal sealed class PsReference(Cell cell) { internal object? Value { get => cell.Get(); set => cell.Set(value); } }
+internal sealed class PsReference(Cell cell) { public object? Value { get => cell.Get(); set => cell.Set(value); } }
 
 internal class RuntimeException(string message, Exception? inner = null) : Exception(message, inner)
 {
@@ -65,6 +65,9 @@ internal sealed class CommandNotFoundException(string message) : RuntimeExceptio
 
 /// <summary>A process that isn't there.</summary>
 internal sealed class ProcessCommandException(string message) : SystemException(message);
+
+/// <summary>What a [ref] variable holds doesn't fit the method.</summary>
+internal sealed class ReferenceException(Exception inner) : RuntimeException(inner.Message, inner);
 
 internal sealed class MethodInvocationException(string method, int count, Exception inner)
     : RuntimeException($"Exception calling \"{method}\" with \"{count}\" argument(s): \"{inner.Message}\"", inner);

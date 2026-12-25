@@ -621,10 +621,10 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
 }
 
 /// <summary>A script block used as a value.</summary>
-internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Body body, string text)
+internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding binding, Body body, string text)
 {
     internal Stage Call(Scope caller, Arguments arguments, string? called = null)
-        => new PsFunction("", parameters, new Binding(), null, null, body) { Home = home.Home }.Call(caller, arguments, called);
+        => new PsFunction("", parameters, binding, null, null, body) { Home = home.Home }.Call(caller, arguments, called);
 
     internal object? Capture(params object?[] arguments)
     {

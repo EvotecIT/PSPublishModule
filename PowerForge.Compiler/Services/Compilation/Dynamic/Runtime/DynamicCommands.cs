@@ -183,6 +183,7 @@ internal sealed partial class CommandStage
 
     private void Date(object? value)
     {
+        if (value is null && Has("Date")) throw new RuntimeException("Cannot bind parameter 'Date' to the target. Exception setting \"Date\": \"Cannot convert null to type \"System.DateTime\".\"");
         var date = Has("UnixTimeSeconds") ? DateTimeOffset.FromUnixTimeSeconds((long)Ps.Convert(this["UnixTimeSeconds"], typeof(long))).LocalDateTime : value is null ? DateTime.Now : (DateTime)Ps.Convert(value, typeof(DateTime));
         int Part(string part, int lowest, int highest, int current)
         {
@@ -264,7 +265,8 @@ internal sealed partial class CommandStage
         foreach (var item in Ps.Items(value))
         {
             var path = Ps.Str(item);
-            if (path.Length == 0) { Fail("Cannot bind argument to parameter 'Path' because it is an empty string."); continue; }
+            if (item is null) { Fail("The provided Path argument was null or an empty collection."); continue; }
+            if (path.Length == 0) { Next.Write(Ps.False); continue; }
             if (path.StartsWith("env:", StringComparison.OrdinalIgnoreCase)) { Next.Write(Ps.Box(Environment.GetEnvironmentVariable(path[4..].TrimStart('\\', '/')) is not null)); continue; }
             if (Keys.Is(path))
             {

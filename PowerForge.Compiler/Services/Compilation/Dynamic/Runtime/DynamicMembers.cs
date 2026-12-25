@@ -304,7 +304,11 @@ internal static class Members
 
     private static object? Invoke(MethodInfo[] methods, object? target, string name, object?[] arguments)
     {
-        if (Choose(methods, arguments, out var converted) is not MethodInfo method)
+        MethodBase? chosen;
+        object?[] converted;
+        try { chosen = Choose(methods, arguments, out converted); }
+        catch (ReferenceException error) { throw new MethodInvocationException(name, arguments.Length, error); }
+        if (chosen is not MethodInfo method)
             throw new RuntimeException($"Cannot find an overload for \"{name}\" and the argument count: \"{arguments.Length}\".");
         try
         {
@@ -326,7 +330,7 @@ internal static class Members
         foreach (var candidate in candidates.Select(method => (method, cost: Cost(method, arguments))).Where(static item => item.cost < int.MaxValue).OrderBy(static item => item.cost))
         {
             try { converted = Bind(candidate.method.GetParameters(), arguments); return candidate.method; }
-            catch (RuntimeException) when (candidates.Length > 1) { }
+            catch (RuntimeException error) when (candidates.Length > 1 && error is not ReferenceException) { }
         }
         converted = System.Array.Empty<object?>();
         return null;
@@ -381,6 +385,12 @@ internal static class Members
     /// <summary>A constructor takes the value as it is. A conversion does not convert twice.</summary>
     internal static bool Accepts(Type type, object value) => Array.Exists(type.GetConstructors(), item => item.GetParameters() is { Length: 1 } only && Price(value, only[0].ParameterType) is < 5 or 60);
 
+    private static object Referenced(object value, Type type)
+    {
+        try { return Ps.Convert(value, type); }
+        catch (RuntimeException error) { throw new ReferenceException(error); }
+    }
+
     private static object?[] Bind(ParameterInfo[] parameters, object?[] arguments)
     {
         var expands = Expands(parameters, arguments);
@@ -399,7 +409,7 @@ internal static class Members
             else if (arguments[index] is PsReference reference)
             {
                 var element = type.GetElementType()!;
-                result[index] = reference.Value is { } current && element.IsInstanceOfType(current) ? current : element.IsValueType ? Activator.CreateInstance(element) : null;
+                result[index] = Ps.N(reference.Value) is { } current ? element.IsInstanceOfType(current) ? current : Referenced(current, element) : element.IsValueType ? Activator.CreateInstance(element) : null;
             }
             // PowerShell passes null to a string parameter as an empty string.
             else result[index] = arguments[index] is null ? type == typeof(string) ? "" : type.IsValueType ? Ps.Convert(null, type) : null : Ps.Convert(arguments[index], type);
@@ -555,7 +565,7 @@ internal static class Assign
     internal static object? After(Cell cell, int step)
     {
         var before = cell.Get();
-        cell.Set(Ps.Add(before, Ps.Box(step)));
+        cell.Set(Ps.Step(before, step));
         return before ?? Ps.Box(0);
     }
 

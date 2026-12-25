@@ -156,7 +156,7 @@ internal sealed partial class PowerShellDynamicCompiler
     private void CheckParameters(CommandAst command, string name, string declared)
     {
         // Each parameter with its aliases, so that a beginning that fits several names of one parameter is not ambiguous.
-        var known = declared.Split(' ').Select(static part => part.TrimEnd('!', '|', '+', '*').Split('@')[0].Split('/')).Append(new[] { "ErrorAction", "ea" }).Append(new[] { "WarningAction", "wa" }).ToArray();
+        var known = declared.Split(' ').Select(static part => part.TrimEnd('!', '|', '+', '*', '=').Split('@')[0].Split('/')).Append(new[] { "ErrorAction", "ea" }).Append(new[] { "WarningAction", "wa" }).ToArray();
         foreach (var parameter in command.CommandElements.OfType<CommandParameterAst>())
         {
             if (known.Any(names => names.Contains(parameter.ParameterName, StringComparer.OrdinalIgnoreCase))) continue;
@@ -300,6 +300,6 @@ internal sealed partial class PowerShellDynamicCompiler
         if (block.BeginBlock is not null || block.ProcessBlock is not null || block.DynamicParamBlock is not null || block.CleanBlock is not null)
             return Block(block, PowerShellDynamicBlockerKind.Syntax, "begin or process in a script block value");
         var text = block.Extent.Text;
-        return $"new PsScriptBlock(s, {Parameters(block.ParamBlock, null)}, {Method(block.EndBlock)}, {Quote(text.Length >= 2 ? text.Substring(1, text.Length - 2) : text)})";
+        return $"new PsScriptBlock(s, {Parameters(block.ParamBlock, null)}, {Options(block.ParamBlock)}, {Method(block.EndBlock)}, {Quote(text.Length >= 2 ? text.Substring(1, text.Length - 2) : text)})";
     }
 }
