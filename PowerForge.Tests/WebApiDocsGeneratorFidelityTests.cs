@@ -49,6 +49,11 @@ public sealed class WebApiDocsGeneratorFidelityTests
             Assert.Contains("Dictionary<string, List<Fixture?[]?>?>? values", inspect.GetProperty("signature").GetString());
             var html = File.ReadAllText(Path.Combine(options.OutputPath, "powerforge-tests-docsfidelity-fixture", "index.html"));
             Assert.Contains("id=\"method-open-powerforge-tests-docsfidelity-fixture\"", html);
+            // Defaults read as C# source; a raw null character would end the page at that point.
+            var split = type.GetProperty("methods").EnumerateArray().Single(m => m.GetProperty("name").GetString() == "Split");
+            Assert.Contains("""char separator = '\0', char quote = '\'', string end = "\"\r\n\u001B\\")""", split.GetProperty("signature").GetString());
+            Assert.DoesNotContain('\0', html);
+            Assert.EndsWith("</html>", html.TrimEnd());
             using var xref = JsonDocument.Parse(File.ReadAllText(result.XrefPath!));
             var references = xref.RootElement.GetProperty("references").EnumerateArray().ToArray();
             var documentedIds = System.Xml.Linq.XDocument.Load(xml).Descendants("member")
