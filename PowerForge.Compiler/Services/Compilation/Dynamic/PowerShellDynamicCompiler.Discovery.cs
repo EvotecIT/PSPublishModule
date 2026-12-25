@@ -98,14 +98,22 @@ internal sealed partial class PowerShellDynamicCompiler
         var possible = names.Where(name => all || text.Contains(name, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (possible.Length == 0 || ReadManifest(file) is not { } table) return System.Array.Empty<string>();
         var exports = keys.SelectMany(key => (!table.ContainsKey(key) ? new[] { "*" } : table[key] is IEnumerable many and not string ? many.Cast<object?>().Select(static item => $"{item}") : new[] { $"{table[key]}" }).Select(item => (Key: key, Name: item))).Where(static item => item.Name.Length > 0).ToArray();
-        var root = Path.Combine(Path.GetDirectoryName(file)!, $"{table["RootModule"] ?? table["ModuleToProcess"]}");
-        string? code = null;
-        string Code() => code ??= root.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) && File.Exists(root) ? File.ReadAllText(root) : "";
+        var root = Path.Combine(Path.GetDirectoryName(file)!, $"{table["RootModule"] ?? table["ModuleToProcess"]}".Replace('\\', Path.DirectorySeparatorChar));
+        string? code = null, files = null;
+        string Code() => code ??= root.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) ? ReadCode(new[] { root }) : "";
+        string Files() => files ??= Code().Contains(".ps1", StringComparison.OrdinalIgnoreCase) ? ReadCode(Directory.EnumerateFiles(Path.GetDirectoryName(root)!, "*.ps1", SearchOption.AllDirectories)) : "";
         byte[][]? libraries = null;
         byte[][] Libraries() => libraries ??= ReadLibraries(file, table);
+        // An alias in a file of the module often has the name of a program, which PowerShell prefers.
         // What a wildcard for everything stands for shows in the code, for each kind of command on its own.
-        return possible.Where(name => exports.Any(export => export.Name is "*" or "*-*" ? export.Key == "FunctionsToExport" ? Declares(Code(), name) : export.Key == "AliasesToExport" ? DeclaresAlias(Code(), name) : Libraries().Any(library => DeclaresCmdlet(library, name))
+        return possible.Where(name => exports.Any(export => export.Name is "*" or "*-*" ? export.Key == "FunctionsToExport" ? Declares(Code(), name) || Declares(Files(), name) : export.Key == "AliasesToExport" ? DeclaresAlias(Code(), name) : Libraries().Any(library => DeclaresCmdlet(library, name))
             : export.Name.Contains('*') ? new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) : export.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
+    }
+
+    private static string ReadCode(IEnumerable<string> files)
+    {
+        try { return string.Join("\n", files.Select(File.ReadAllText)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return ""; }
     }
 
     private static byte[][] ReadLibraries(string file, Hashtable manifest)

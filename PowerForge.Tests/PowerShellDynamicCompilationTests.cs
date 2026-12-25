@@ -679,12 +679,16 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     public sealed class ProvidedCommand : System.Management.Automation.PSCmdlet { }
 
     [Fact]
-    public void ModuleThatExportsEverythingProvidesOnlyTheCmdletsItHas()
+    public void ModuleThatExportsEverythingProvidesOnlyTheCommandsItHas()
     {
         var places = Environment.GetEnvironmentVariable("PSModulePath");
         var folder = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Everything")).FullName;
         File.Copy(typeof(ProvidedCommand).Assembly.Location, Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "lib")).FullName, "Everything.dll"));
         File.WriteAllText(Path.Combine(folder, "Everything.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'lib\\Everything.dll'; FunctionsToExport = '*-*'; CmdletsToExport = '*-*'; AliasesToExport = '*' }");
+        var scripts = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Loader", "Public")).Parent!.FullName;
+        File.WriteAllText(Path.Combine(scripts, "Loader.psd1"), "@{ ModuleVersion = '1.0'; RootModule = '.\\Loader.psm1'; FunctionsToExport = '*-*' }");
+        File.WriteAllText(Path.Combine(scripts, "Loader.psm1"), "Get-ChildItem $PSScriptRoot/Public/*.ps1 | ForEach-Object { . $_.FullName }");
+        File.WriteAllText(Path.Combine(scripts, "Public", "Get-ProvidedByAFile.ps1"), "function Get-ProvidedByAFile { 1 }");
         try
         {
             Environment.SetEnvironmentVariable("PSModulePath", Path.Combine(_root, "Modules") + Path.PathSeparator + places);
@@ -696,6 +700,10 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
             hosted = PowerShellDynamicCompiler.Host("get-providedbyalibrary", Path.Combine(_root, "script.ps1"));
             Assert.Empty(hosted.Missing);
             Assert.Equal("Everything", Assert.Single(hosted.Modules).Name);
+
+            hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByAFile", Path.Combine(_root, "script.ps1"));
+            Assert.Empty(hosted.Missing);
+            Assert.Equal("Loader", Assert.Single(hosted.Modules).Name);
         }
         finally { Environment.SetEnvironmentVariable("PSModulePath", places); }
     }
