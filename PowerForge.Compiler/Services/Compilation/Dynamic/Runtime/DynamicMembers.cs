@@ -99,7 +99,8 @@ internal static class Members
         else if (scope.Strict >= 3 && target is (string or IList))
             foreach (var item in index is IList many ? Ps.Array(many) : new[] { index })
                 if (!InRange(target, item)) throw new RuntimeException(target is string or Array ? "Index was outside the bounds of the array." : "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')");
-        return Index(target, index);
+        var found = Index(target, index);
+        return found is PsNothing && scope.Strict >= 2 ? throw new RuntimeException($"Unable to index into an object of type \"{Ps.TypeName(target!.GetType())}\".") : found;
     }
 
     /// <summary>Properties that PowerShell adds to .NET types.</summary>
@@ -437,18 +438,22 @@ internal static class Members
             var spot = Spot(grid, index);
             return Inside(grid, spot) ? grid.GetValue(spot) : null;
         }
+        var item = target is string or IList ? System.Array.Empty<MethodInfo>() : Group(target.GetType(), "get_Item", false);
+        // A single value is its own first and last item. PowerShell has nothing in the other places.
+        if (target is not (string or IList) && item.Length == 0)
+            return index is null ? throw NoIndex() : index is not IList && (Ps.Same(0, index) || Ps.Same(-1, index)) ? target : PsNothing.Value;
         if (index is IList many) return Ps.Array(many).Where(item => InRange(target, item)).Select(item => Index(target, item)).ToArray();
         if (target is string or IList)
         {
-            var place = (int)Ps.Convert(index, typeof(int));
+            var place = (int)Ps.Convert(index ?? throw NoIndex(), typeof(int));
             var count = target is string text ? text.Length : ((IList)target).Count;
             if (place < 0) place += count;
             return place < 0 || place >= count ? null : target is string letters ? letters[place] : ((IList)target)[place];
         }
-        var item = Group(target.GetType(), "get_Item", false);
-        if (item.Length > 0) return Invoke(item, target, "get_Item", new[] { index });
-        return index is int zero && zero is 0 or -1 ? target : throw new RuntimeException($"Unable to index into an object of type \"{Ps.TypeName(target.GetType())}\".");
+        return Invoke(item, target, "get_Item", new[] { index });
     }
+
+    private static RuntimeException NoIndex() => new("Index operation failed; the array index evaluated to null.");
 
     /// <summary>The types of the keys and values of a generic dictionary. Other tables take anything.</summary>
     private static (Type Key, Type Value)? Entry(IDictionary table)

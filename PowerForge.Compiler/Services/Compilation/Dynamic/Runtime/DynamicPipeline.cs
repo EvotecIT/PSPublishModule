@@ -221,7 +221,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
 
     protected override void Begin()
     {
-        if (name == "ForEach-Object" && this["Begin"] is PsScriptBlock begin) Next.WriteAll(begin.Here(scope, null));
+        if (name == "ForEach-Object") Steps();
         if (name == "Select-Object")
             foreach (var limit in new[] { "First", "Last", "Skip", "SkipLast", "Index" }.Where(Has))
                 if (((int[])Ps.Convert(this[limit], typeof(int[]))).Where(static item => item < 0).Take(1).ToArray() is [var low])
@@ -245,12 +245,26 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
         else Accept(value);
     }
 
+    private PsScriptBlock[] _steps = System.Array.Empty<PsScriptBlock>();
+    private PsScriptBlock? _last;
+
+    /// <summary>Of several blocks, the first runs before the input. The last runs after it, when there are more than two and -End gives none.</summary>
+    private void Steps()
+    {
+        var blocks = new[] { this["Begin"] }.Concat(Ps.Array(this["Process"]).SelectMany(Ps.Array)).Where(static item => item is not null)
+            .Select(static item => item as PsScriptBlock ?? throw new RuntimeException($"ForEach-Object needs a script block here in a compiled script, not a value of type [{Ps.TypeName(item!.GetType())}].")).ToList();
+        _last = this["End"] as PsScriptBlock;
+        if (_last is null && blocks.Count > 2) { _last = blocks[^1]; blocks.RemoveAt(blocks.Count - 1); }
+        if (blocks.Count > 1) { blocks[0].Here(scope, null, Next); blocks.RemoveAt(0); }
+        _steps = blocks.ToArray();
+    }
+
     private void Accept(object? value)
     {
         switch (name)
         {
             case "Where-Object": if (Ps.Truth(Ps.N(((PsScriptBlock)this["FilterScript"]!).Here(scope, value)))) Next.Write(value); break;
-            case "ForEach-Object": Next.WriteAll(((PsScriptBlock)this["Process"]!).Here(scope, value)); break;
+            case "ForEach-Object": foreach (var step in _steps) step.Here(scope, value, Next); break;
             case "Select-Object" when !Whole: Select(value); break;
             case "Out-Null": break;
             case "Sort-Object" or "Group-Object" or "Measure-Object" or "Select-Object" or "Out-String" or "ConvertFrom-Json" or "ConvertTo-Json" or "Set-Content" or "Add-Content" or "Out-File" or "Format-Table" or "Format-List"
@@ -321,7 +335,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             case "Sort-Object": Sort(); return;
             case "Group-Object": Group(); return;
             case "Measure-Object": Measure(); return;
-            case "ForEach-Object": if (this["End"] is PsScriptBlock end) Next.WriteAll(end.Here(scope, null)); return;
+            case "ForEach-Object": _last?.Here(scope, null, Next); return;
             case "Out-String": Next.Write(ConsoleSink.Render(Inputs(), Has("Width") ? Number("Width") : 0)); return;
             case "ConvertFrom-Json": FromJson(); return;
             case "ConvertTo-Json": ToJson(); return;

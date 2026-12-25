@@ -10,7 +10,7 @@ internal static class DynamicCommandTable
     internal static readonly System.Collections.Generic.Dictionary<string, string> Commands = Here(new(System.StringComparer.OrdinalIgnoreCase)
     {
         ["Where-Object"] = "FilterScript@0 InputObject|",
-        ["ForEach-Object"] = "Process@0 Begin End InputObject|",
+        ["ForEach-Object"] = "Process@0* Begin End InputObject|",
         ["Select-Object"] = "Property@0 ExpandProperty ExcludeProperty First Last Skip SkipLast Index Unique! InputObject|",
         ["Sort-Object"] = "Property@0 Descending! Unique! InputObject|",
         ["Group-Object"] = "Property@0 NoElement! AsHashTable! AsString! InputObject|",

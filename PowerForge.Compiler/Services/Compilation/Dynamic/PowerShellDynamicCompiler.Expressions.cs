@@ -360,7 +360,7 @@ internal sealed partial class PowerShellDynamicCompiler
         TokenKind.Rem => $"Ps.Remainder({left}, {right})",
         TokenKind.DotDot => $"Ps.Range({left}, {right})",
         TokenKind.Format => $"Ps.Format({left}, {right})",
-        TokenKind.QuestionQuestion => $"({left} ?? {right})",
+        TokenKind.QuestionQuestion => $"(Ps.N({left}) ?? {right})",
         TokenKind.Ieq => $"Ps.Eq({left}, {right})", TokenKind.Ceq => $"Ps.Eq({left}, {right}, true)",
         TokenKind.Ine => $"Ps.Ne({left}, {right})", TokenKind.Cne => $"Ps.Ne({left}, {right}, true)",
         TokenKind.Ilt => $"Ps.Lt({left}, {right})", TokenKind.Clt => $"Ps.Lt({left}, {right}, true)",

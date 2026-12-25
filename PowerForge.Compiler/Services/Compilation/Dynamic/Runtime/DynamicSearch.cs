@@ -61,8 +61,10 @@ internal sealed partial class CommandStage
         if (_done) return;
         if (Has("InputObject") || _fromPipeline && HasInput && value is not FileInfo)
         {
-            // A list given by name is one text.
-            if (Try(Ps.Str(Has("InputObject") ? this["InputObject"] : value), ++_seen, null) is { } match) { _done = On("Quiet"); Found(match); }
+            var given = Has("InputObject") ? this["InputObject"] : value;
+            // What another search found is searched by its line, and stays as it is. A list given by name is one text.
+            var earlier = given as PsMatchInfo;
+            if (Try(earlier?.Line ?? Ps.Str(given), ++_seen, null) is { } match) { _done = On("Quiet"); Found(earlier ?? match); }
             return;
         }
         if (value is not FileInfo && !Has("LiteralPath") && !Has("Path")) throw new RuntimeException("Cannot process command because of one or more missing mandatory parameters: Path.");
