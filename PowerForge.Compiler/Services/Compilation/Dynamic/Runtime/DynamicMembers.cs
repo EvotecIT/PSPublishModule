@@ -143,7 +143,15 @@ internal static class Members
         : target is System.Data.DataRow row ? row.Table.Columns.Cast<System.Data.DataColumn>().Select(static column => column.ColumnName)
         : Com.Is(target) || target is Microsoft.Win32.RegistryKey ? throw new RuntimeException($"Listing every property of [{Ps.TypeName(target.GetType())}] is not supported in a compiled script. Name the properties instead.")
         : target is FileSystemInfo or PsPathInfo or System.Diagnostics.Process ? throw new RuntimeException("Listing every property of a file, path or process is not supported in a compiled script. Name the properties instead.")
-        : target.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(static property => property.GetIndexParameters().Length == 0).Where(property => hidden || !property.IsDefined(typeof(HiddenAttribute), false)).Select(static property => property.Name);
+        : Declared(target.GetType(), hidden);
+
+    /// <summary>PowerShell shows public fields after the properties, and before them in JSON.</summary>
+    private static IEnumerable<string> Declared(Type type, bool hidden)
+    {
+        var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(static property => property.GetIndexParameters().Length == 0).Where(property => hidden || !property.IsDefined(typeof(HiddenAttribute), false)).Select(static property => property.Name);
+        var fields = type.GetFields(BindingFlags.Public | BindingFlags.Instance).Select(static field => field.Name);
+        return hidden ? fields.Concat(properties) : properties.Concat(fields);
+    }
 
     internal static void Set(object? target, string name, object? value)
     {

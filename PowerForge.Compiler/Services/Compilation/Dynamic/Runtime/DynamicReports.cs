@@ -63,20 +63,51 @@ internal sealed partial class CommandStage
         _rows.Add(columns.Select(wanted => wanted is "*" ? ("*", Safe(row)) : Property(row, wanted) is var found ? (Safe(found.Name), Safe(found.Value)) : default).ToArray());
     }
 
-    private void Tee()
+    private StreamWriter? _copy;
+    private ConsoleSink? _copied;
+    private object? _previous;
+    private bool _any;
+
+    /// <summary>Passes each value on as it arrives, so that a later command can stop the ones before.</summary>
+    private void Tee(object? value)
     {
-        // A value given by name is one object, also when it is a list.
-        var items = Has("InputObject") ? new List<object?> { this["InputObject"] } : _items;
-        if (Has("Variable")) scope.Cell(Ps.Str(this["Variable"])).Set(items.Count == 1 ? items[0] : items.ToArray());
-        else if (Has("FilePath") || Has("LiteralPath")) Attempt(() => Save(Full(Ps.Str(Has("FilePath") ? this["FilePath"] : this["LiteralPath"])), ConsoleSink.Render(items), Files.Encoding(this["Encoding"]), On("Append")));
-        foreach (var item in items) Next.Write(item);
+        if (Has("Variable")) _items.Add(value);
+        else if (Has("FilePath") || Has("LiteralPath"))
+        {
+            try
+            {
+                _copied ??= new ConsoleSink(_copy = new StreamWriter(Full(Ps.Str(Has("FilePath") ? this["FilePath"] : this["LiteralPath"])), On("Append"), Files.Encoding(this["Encoding"])), ConsoleSink.Width());
+                _copied.Write(value);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new RuntimeException(error.Message, error); }
+        }
+        Next.Write(value);
     }
 
-    private void Unique()
+    private void EndTee()
     {
-        if (Has("InputObject")) { Next.Write(this["InputObject"]); return; }
-        for (var index = 0; index < _items.Count; index++)
-            if (index == 0 || !Ps.Same(_items[index - 1], _items[index], sensitive: !On("CaseInsensitive"))) Next.Write(_items[index]);
+        CloseCopy();
+        // Without input, the variable keeps what it had.
+        if (Has("Variable") && _items.Count > 0) scope.Cell(Ps.Str(this["Variable"])).Set(_items.Count == 1 ? _items[0] : _items.ToArray());
+    }
+
+    private void CloseCopy()
+    {
+        try { _copied?.Flush(); }
+        finally { _copy?.Dispose(); (_copied, _copy) = (null, null); }
+    }
+
+    internal override void Abort() => CloseCopy();
+
+    private void Unique(object? value)
+    {
+        var ignore = On("CaseInsensitive");
+        // PowerShell never treats null as a repetition, and lets the later value decide how the two are compared.
+        if (_any && _previous is not null && (On("AsString")
+                ? string.Equals(Ps.Str(value), Ps.Str(_previous), ignore ? StringComparison.CurrentCultureIgnoreCase : StringComparison.CurrentCulture)
+                : Ps.Same(value, _previous, sensitive: !ignore))) return;
+        (_any, _previous) = (true, value);
+        Next.Write(value);
     }
 
     private void Pack()

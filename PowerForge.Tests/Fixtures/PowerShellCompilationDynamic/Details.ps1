@@ -1,4 +1,17 @@
 # Smaller rules, one or two lines each
+"$((1, '01' | Get-Unique -AsString) -join '|') $(('01', 1 | Get-Unique) -join '|') $((1, '01' | Get-Unique) -join '|') $(('a', 'A' | Get-Unique -AsString -CaseInsensitive) -join '|') $(('a', 'A' | Get-Unique -AsString) -join '|') $(@($null, $null, 1 | Get-Unique).Count)"
+$n = 0; & { foreach ($i in 1..50) { $script:n++; 1 } } | Get-Unique | Select-Object -First 1; $n
+$copy = Join-Path ([IO.Path]::GetTempPath()) "pf-copy-$PID.txt"
+$n = 0; & { foreach ($i in 1..50) { $script:n++; "l$i" } } | Tee-Object $copy | Select-Object -First 2; $n; Get-Content $copy
+$n = 0; & { foreach ($i in 1..50) { $script:n++; "l$i" } } | Tee-Object -Variable saved | Select-Object -First 1; $n; $null -eq $saved
+1..3 | Tee-Object -Variable saved | ForEach-Object { "$_ [$($saved -join ',')]" }; $saved -join ','; @() | Tee-Object -Variable saved; $null -eq $saved
+@() | Tee-Object $copy; (Get-Content $copy).Count; 'x' | Tee-Object $copy -Append; Get-Content $copy
+[pscustomobject]@{ A = 1; B = 2 }, [pscustomobject]@{ A = 3; B = 4 } | Tee-Object $copy | Out-Null; Get-Content $copy; Remove-Item $copy
+Add-Type 'public class FieldProbe { public int X = 42; public string Name { get; set; } = "n"; public static int S = 1; public int B = 2; }'
+$fields = [FieldProbe]::new(); ($fields | Select-Object *).X; $fields | ConvertTo-Csv; $fields | ConvertTo-Html -Fragment; $fields.PSObject.Properties.Name -join ','
+"$($global:PID -eq $PID) $($script:PID -eq $PID) $($local:PID -eq $PID) $($global:HOME -eq $HOME) $($global:true) $($null -eq $global:null) $($global:PSVersionTable.PSVersion.Major) $($global:PSCulture -eq $PSCulture) $($global:PSEdition) $($script:PSScriptRoot -eq $PSScriptRoot) $($global:PSCommandPath -eq $PSCommandPath)"
+function Get-Scoped { "$($script:PID -eq $PID) $($local:PID -eq $PID) $($null -eq $local:PWD) $($null -eq $local:Error) $($local:PSScriptRoot -eq $PSScriptRoot) $($local:MyInvocation.MyCommand.Name) $($local:true) $($script:args.Count) $($script:PSScriptRoot -eq $PSScriptRoot) $($script:MyInvocation.MyCommand.Name -eq (Split-Path $PSCommandPath -Leaf)) $($global:Error.Count -eq $Error.Count)" }; Get-Scoped 1
+$script:Profile = 'mine'; $script:Profile
 foreach ($select in { 1..5 | Select-Object -First 2 -SkipLast 1 }, { 1..5 | Select-Object -Last 2 -SkipLast 1 }, { 1..5 | Select-Object -Skip 1 -SkipLast 1 }, { 1..5 | Select-Object -Index 1, -2 },
     { 1..5 | Select-Object -First -1 }, { 1..5 | Select-Object -SkipLast -1 }, { 1..5 | Select-Object -Index 9 }) { try { "$(& $select)" } catch { "$_" } }
 $o = @{ X = 0 }; function Get-Target { $o.X = 1; $o }; (Get-Target).X = $o.X; "a $($o.X)"

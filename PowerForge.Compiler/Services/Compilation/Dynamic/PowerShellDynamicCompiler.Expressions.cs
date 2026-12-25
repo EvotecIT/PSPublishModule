@@ -48,6 +48,19 @@ internal sealed partial class PowerShellDynamicCompiler
             return path.DriveName.Equals("env", StringComparison.OrdinalIgnoreCase) ? $"System.Environment.GetEnvironmentVariable({Quote(path.UserPath.Substring(4))})"
                 : Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + path.DriveName + ":");
         var name = path.UserPath;
+        if (name.IndexOf(':') is > 0 and var colon && !name.StartsWith("using:", StringComparison.OrdinalIgnoreCase))
+        {
+            var (scope, plain) = (name.Substring(0, colon).ToLowerInvariant(), name.Substring(colon + 1));
+            var place = plain.ToLowerInvariant() is "psscriptroot" or "pscommandpath" or "myinvocation";
+            // Every scope has the first ones, and every function its own place. The rest is in the global scope, where the program's script runs.
+            if (plain.ToLowerInvariant() is "true" or "false" or "null" or "host" or "psversiontable" || Automatic.Contains(plain) && !plain.Equals("PWD", StringComparison.OrdinalIgnoreCase) || scope == "local" && place) name = plain;
+            else if (scope == "global" || _unit == _script && (scope == "script" || scope == "local" && IsOutside(variable)))
+            {
+                if (place && _file is not null) return Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + name);
+                if (place) return plain.ToLowerInvariant() switch { "psscriptroot" => "s.Script.Folder", "pscommandpath" => "s.Script.File", _ => "s.Script.Root.Invocation" };
+                if (plain.Equals("PWD", StringComparison.OrdinalIgnoreCase) || plain.Equals("Error", StringComparison.OrdinalIgnoreCase) || Unsupported.Contains(plain) && !IsSet(variable, plain)) name = plain;
+            }
+        }
         switch (name.ToLowerInvariant())
         {
             case "true": return "Ps.True";
@@ -76,6 +89,20 @@ internal sealed partial class PowerShellDynamicCompiler
         if (Unsupported.Contains(name)) return Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + name);
         if (IsOwn(path)) return Cell(variable, frame) + (raw ? ".OwnRaw()" : ".Own()");
         return Cell(variable, frame) + (raw ? ".Raw()" : ".Get()");
+    }
+
+    /// <summary>Whether code runs in the scope of the script itself.</summary>
+    private static bool IsOutside(Ast node)
+    {
+        while (node.Parent is not null) { if (node.Parent is ScriptBlockExpressionAst or FunctionDefinitionAst or TypeDefinitionAst) return false; node = node.Parent; }
+        return true;
+    }
+
+    /// <summary>Whether the file gives a variable a value of its own. $script:Profile is a common name for something else.</summary>
+    private static bool IsSet(Ast node, string name)
+    {
+        while (node.Parent is not null) node = node.Parent;
+        return node.Find(item => item is AssignmentStatementAst { Left: var left } && (left is ConvertExpressionAst typed ? typed.Child : left) is VariableExpressionAst target && target.VariablePath.UserPath.Substring(target.VariablePath.UserPath.IndexOf(':') + 1).Equals(name, StringComparison.OrdinalIgnoreCase), true) is not null;
     }
 
     /// <summary>$local:x and $script:x name one scope and do not look further.</summary>

@@ -227,9 +227,11 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             case "Select-Object" when !Whole: Select(value); break;
             case "Out-Null": break;
             case "Sort-Object" or "Group-Object" or "Measure-Object" or "Select-Object" or "Out-String" or "ConvertFrom-Json" or "ConvertTo-Json" or "Set-Content" or "Add-Content" or "Out-File" or "Format-Table" or "Format-List"
-                or "Compare-Object" or "Set-Variable" or "New-Variable" or "Get-Random" or "Tee-Object" or "Get-Unique" or "Compress-Archive": _items.Add(value); break;
+                or "Compare-Object" or "Set-Variable" or "New-Variable" or "Get-Random" or "Compress-Archive": _items.Add(value); break;
             case "ConvertTo-Csv" or "Export-Csv": _items.Add(Row(value)); break;
             case "ConvertTo-Html": AddRow(value); break;
+            case "Tee-Object": Tee(value); break;
+            case "Get-Unique": Unique(value); break;
             default: Single(value); break;
         }
     }
@@ -267,7 +269,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     protected override void End()
     {
         // A value given by name is one object, also when it is a list.
-        if (name is "Where-Object" or "ForEach-Object" or "Select-Object" or "Sort-Object" or "Group-Object" or "Measure-Object" && (Has("InputObject") || name == "ForEach-Object" && !HasInput))
+        if (name is "Where-Object" or "ForEach-Object" or "Select-Object" or "Sort-Object" or "Group-Object" or "Measure-Object" or "Tee-Object" or "Get-Unique" && (Has("InputObject") || name == "ForEach-Object" && !HasInput))
         {
             try { Accept(this["InputObject"]); }
             catch (PsStopPipeline stop) when (stop.Owner == this) { }
@@ -290,8 +292,8 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             case "Set-Variable" or "New-Variable": SetVariables(name == "New-Variable"); return;
             case "Get-Random": Chance(); return;
             case "ConvertTo-Html": ToHtml(); return;
-            case "Tee-Object": Tee(); return;
-            case "Get-Unique": Unique(); return;
+            case "Tee-Object": EndTee(); return;
+            case "Get-Unique": return;
             case "Compress-Archive": Pack(); return;
             case "Out-Host" or "Out-Default": if (Has("InputObject")) ToHost(this["InputObject"]); _host?.Flush(); return;
             case "Where-Object" or "Out-Null": return;

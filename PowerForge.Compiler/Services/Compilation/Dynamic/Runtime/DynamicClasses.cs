@@ -77,7 +77,7 @@ internal static class UserTypes
         foreach (var (name, value) in pairs)
         {
             if (!Members.Has(result, name)) throw new RuntimeException($"Cannot create object of type \"{Ps.TypeName(type)}\". The property '{name}' was not found for the '{Ps.TypeName(type)}' object. " +
-                $"The settable properties are: {string.Join(", ", Members.Names(result).Select(known => $"[{known} <{Ps.TypeName(type.GetProperty(known)!.PropertyType)}>]"))}.");
+                $"The settable properties are: {string.Join(", ", Members.Names(result).Select(known => $"[{known} <{Ps.TypeName(type.GetProperty(known)?.PropertyType ?? type.GetField(known)!.FieldType)}>]"))}.");
             try { Members.Set(result, name, value); }
             catch (RuntimeException error) { throw new RuntimeException($"Cannot create object of type \"{Ps.TypeName(type)}\". {error.InnerException?.Message ?? error.Message}", error); }
         }

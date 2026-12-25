@@ -137,12 +137,16 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
             foreach (var ending in endings)
             {
                 var file = Path.Combine(folder.Trim('"'), name + ending);
-                if (!File.Exists(file)) continue;
+                if (!File.Exists(file) || !Runs(file)) continue;
                 if (!windows || Path.GetExtension(file).ToLowerInvariant() is ".exe" or ".com" or ".bat" or ".cmd") return new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(file))!).EnumerateFiles(Path.GetFileName(file)).FirstOrDefault()?.FullName ?? file;
                 if (folders.Length == 1 && ending.Length == 0) throw new RuntimeException($"Opening the file '{name}' as a command is not supported in a compiled script.");
             }
         return null;
     }
+
+    /// <summary>Other systems than Windows mark the files that can be run. The rest doesn't hide a program in a later folder.</summary>
+    private static bool Runs(string file)
+        => OperatingSystem.IsWindows() || (File.GetUnixFileMode(file) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
 
     /// <summary>What can be left out of the name of a program, in the order that the system is set to.</summary>
     private static string[] Endings() => OperatingSystem.IsWindows() ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").Split(';', StringSplitOptions.RemoveEmptyEntries).Prepend("").ToArray() : new[] { "" };
@@ -157,7 +161,7 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
             foreach (var ending in endings)
             {
                 var file = Path.Combine(folder.Trim('"'), name + ending);
-                if (!File.Exists(file) || windows && Path.GetExtension(file).ToLowerInvariant() is not (".exe" or ".com" or ".bat" or ".cmd")) continue;
+                if (!File.Exists(file) || !Runs(file) || windows && Path.GetExtension(file).ToLowerInvariant() is not (".exe" or ".com" or ".bat" or ".cmd")) continue;
                 yield return new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(file))!).EnumerateFiles(Path.GetFileName(file)).FirstOrDefault()?.FullName ?? file;
             }
     }

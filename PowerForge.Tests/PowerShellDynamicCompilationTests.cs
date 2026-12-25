@@ -711,6 +711,20 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     }
 
     [Fact]
+    public async Task FileThatCannotBeRunDoesNotHideAProgram()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var (first, second) = (Directory.CreateDirectory(Path.Combine(_root, "first")).FullName, Directory.CreateDirectory(Path.Combine(_root, "second")).FullName);
+        foreach (var folder in new[] { first, second }) File.WriteAllText(Path.Combine(folder, "git"), "#!/bin/sh\necho found\n");
+        File.SetUnixFileMode(Path.Combine(first, "git"), UnixFileMode.UserRead);
+        File.SetUnixFileMode(Path.Combine(second, "git"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+        var (code, output) = Run(await Build(Write("param($First, $Second)\n$env:PATH = \"${First}:${Second}:$env:PATH\"\ngit\n(Get-Command git).Source")), first, second);
+
+        Assert.Equal((0, $"found\n{second}/git\n"), (code, output.Replace("\r", "")));
+    }
+
+    [Fact]
     public async Task ArchiveIsNotExtractedThroughALink()
     {
         var (target, elsewhere) = (Directory.CreateDirectory(Path.Combine(_root, "target")).FullName, Directory.CreateDirectory(Path.Combine(_root, "elsewhere")).FullName);
