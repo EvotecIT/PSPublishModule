@@ -23,13 +23,15 @@ function gh {
 ConvertTo-Json -InputObject @($calls) -Depth 5 -Compress
 `;
 
-function update(results, openIssues = []) {
+function update(parts, openIssues = []) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'compiler-test-issue-'));
   try {
-    for (const [name, result] of Object.entries(results)) fs.writeFileSync(path.join(root, `${name}.json`), JSON.stringify(result));
+    const results = path.join(root, 'results');
+    if (Object.keys(parts).length > 0) fs.mkdirSync(results);
+    for (const [name, result] of Object.entries(parts)) fs.writeFileSync(path.join(results, `${name}.json`), JSON.stringify(result));
     const run = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(probe, 'utf16le').toString('base64')], {
       encoding: 'utf8', timeout: 30_000,
-      env: { ...process.env, ISSUE_TEST_SCRIPT: script, ISSUE_TEST_RESULTS: root, ISSUE_TEST_OPEN: JSON.stringify([openIssues]) }
+      env: { ...process.env, ISSUE_TEST_SCRIPT: script, ISSUE_TEST_RESULTS: results, ISSUE_TEST_OPEN: JSON.stringify([openIssues]) }
     });
     assert.equal(run.status, 0, run.stdout + run.stderr);
     return JSON.parse(run.stdout);
@@ -46,7 +48,7 @@ test('nightly failures open one issue, report only new failures, and close it on
   const open = [{ number: 4, body: 'Unrelated' }, { number: 7, body: created.body }];
   assert.deepEqual(update({ 'windows-1': failing('A.First'), linux: passed }, open).map(call => call.arguments.slice(0, 3)), [['issue', 'edit', '7']]);
 
-  const [edited, comment] = update({ 'windows-1': failing('A.First'), linux: failing('B.Second') }, open);
+  const [comment, edited] = update({ 'windows-1': failing('A.First'), linux: failing('B.Second') }, open);
   assert.match(edited.body, /A\.First[^]*B\.Second/);
   assert.deepEqual(comment.arguments.slice(0, 3), ['issue', 'comment', '7']);
   assert.match(comment.body, /B\.Second/);
@@ -54,6 +56,21 @@ test('nightly failures open one issue, report only new failures, and close it on
 
   assert.deepEqual(update({ 'windows-1': passed, linux: passed }, open).map(call => call.arguments.slice(0, 3)), [['issue', 'close', '7']]);
   assert.deepEqual(update({ 'windows-1': passed, linux: passed }), []);
+});
+
+test('a new failure is reported when the list is too long to show it', () => {
+  const many = Array.from({ length: 250 }, (_, index) => `A.Test${String(index).padStart(3, '0')}`);
+  const [created] = update({ 'windows-1': failing(...many), linux: passed });
+  assert.match(created.body, /and 50 more/);
+  const [comment] = update({ 'windows-1': failing(...many, 'Z.Last'), linux: passed }, [{ number: 7, body: created.body }]);
+  assert.deepEqual(comment.arguments.slice(0, 2), ['issue', 'comment']);
+  assert.match(comment.body, /Z\.Last/);
+  assert.doesNotMatch(comment.body, /A\.Test/);
+});
+
+test('a run without any results still opens the issue', () => {
+  const [created] = update({});
+  assert.match(created.body, /linux stopped before its tests finished[^]*windows-1 stopped before its tests finished/);
 });
 
 test('a part that never finished keeps the issue open', () => {

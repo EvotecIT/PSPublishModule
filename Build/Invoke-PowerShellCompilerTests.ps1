@@ -1,4 +1,4 @@
-#requires -Version 7.4
+#requires -Version 5.1
 <#
 .SYNOPSIS
 Runs one part of the complete compiler test suite and records its result.
@@ -13,7 +13,7 @@ param(
     [Parameter(Mandatory)] [string] $ResultsPath,
     [ValidateRange(1, 64)] [int] $Part = 1,
     [ValidateRange(1, 64)] [int] $PartCount = 1,
-    [string] $Filter = 'FullyQualifiedName~PowerShellCompilation|FullyQualifiedName~PowerShellDynamicCompilation',
+    [string] $Filter = 'Category=PowerShellCompilation|Category=PowerShellCompilerGate|FullyQualifiedName~PowerShellCompilation|FullyQualifiedName~PowerShellDynamicCompilation',
     [ValidateRange(1, 32)] [int] $MaxParallelThreads = 4
 )
 

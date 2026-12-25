@@ -1,4 +1,4 @@
-#requires -Version 7.4
+#requires -Version 5.1
 <#
 .SYNOPSIS
 Keeps one GitHub issue in step with the nightly compiler tests.
@@ -18,12 +18,25 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $marker = '<!-- powerforge-nightly-compiler-tests -->'
-$listLimit = 300
+# An issue holds 65,536 characters.
+$listLimit = 200
+New-Item -ItemType Directory -Path $ResultsPath -Force | Out-Null
 
 function Invoke-GitHub([string[]] $Arguments) {
     $output = & gh @Arguments
     if ($LASTEXITCODE -ne 0) { throw "gh $($Arguments[0..1] -join ' ') failed with exit $LASTEXITCODE." }
     $output
+}
+
+function Get-ShortHash([string] $Text) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text)), 0, 5).Replace('-', '').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+}
+
+function Format-Problem([string[]] $Names) {
+    $Names | Select-Object -First $listLimit | ForEach-Object { "- ``$_``" }
+    if ($Names.Count -gt $listLimit) { "- and $($Names.Count - $listLimit) more, listed in the run" }
 }
 
 $problems = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
@@ -54,13 +67,14 @@ if ($problems.Count -eq 0) {
     return
 }
 
-$lines = @($problems | ForEach-Object { "- ``$_``" })
+$names = @($problems)
 $body = @(
     $marker
-    "The nightly compiler tests have $($problems.Count) failing entries on ``main`` at $Commit. [Run and test results]($RunUrl)"
+    # Every failure is recorded here, also the ones the list leaves out.
+    "<!-- failing: $(@($names | ForEach-Object { Get-ShortHash $_ }) -join ' ') -->"
+    "The nightly compiler tests have $($names.Count) failing entries on ``main`` at $Commit. [Run and test results]($RunUrl)"
     ''
-    $lines | Select-Object -First $listLimit
-    if ($lines.Count -gt $listLimit) { "- and $($lines.Count - $listLimit) more, listed in the run" }
+    Format-Problem $names
     ''
     'This list is updated after every nightly run, and the issue closes once all of them pass.'
 ) -join "`n"
@@ -74,12 +88,12 @@ if (-not $issue) {
     return
 }
 
-$known = "$($issue.body)" -split '\r?\n'
-Invoke-GitHub @('issue', 'edit', "$($issue.number)", '--repo', $Repository, '--body-file', $bodyPath)
-$new = @($lines | Select-Object -First $listLimit | Where-Object { $_ -cnotin $known })
-# Editing the description notifies nobody; a comment does.
+$known = if ("$($issue.body)" -match '<!-- failing: ([0-9a-f ]*) -->') { $Matches[1] -split ' ' }
+$new = @($names | Where-Object { (Get-ShortHash $_) -notin $known })
+# Editing the description notifies nobody; a comment does. It goes first, so a failed comment is tried again.
 if ($new.Count -gt 0) {
     $commentPath = Join-Path $ResultsPath 'comment.md'
-    Set-Content -LiteralPath $commentPath -Value ((@("Newly failing at ${Commit}. [Run]($RunUrl)", '') + $new) -join "`n")
+    Set-Content -LiteralPath $commentPath -Value ((@("Newly failing at ${Commit}. [Run]($RunUrl)", '') + @(Format-Problem $new)) -join "`n")
     Invoke-GitHub @('issue', 'comment', "$($issue.number)", '--repo', $Repository, '--body-file', $commentPath)
 }
+Invoke-GitHub @('issue', 'edit', "$($issue.number)", '--repo', $Repository, '--body-file', $bodyPath)
