@@ -60,9 +60,11 @@ internal sealed partial class CommandStage
 
     private void Tee()
     {
-        if (Has("Variable")) scope.Cell(Ps.Str(this["Variable"])).Set(_items.Count == 1 ? _items[0] : _items.ToArray());
-        else if (Has("FilePath") || Has("LiteralPath")) Attempt(() => Save(Full(Ps.Str(Has("FilePath") ? this["FilePath"] : this["LiteralPath"])), ConsoleSink.Render(_items), Files.Encoding(this["Encoding"]), On("Append")));
-        foreach (var item in _items) Next.Write(item);
+        // A value given by name is one object, also when it is a list.
+        var items = Has("InputObject") ? new List<object?> { this["InputObject"] } : _items;
+        if (Has("Variable")) scope.Cell(Ps.Str(this["Variable"])).Set(items.Count == 1 ? items[0] : items.ToArray());
+        else if (Has("FilePath") || Has("LiteralPath")) Attempt(() => Save(Full(Ps.Str(Has("FilePath") ? this["FilePath"] : this["LiteralPath"])), ConsoleSink.Render(items), Files.Encoding(this["Encoding"]), On("Append")));
+        foreach (var item in items) Next.Write(item);
     }
 
     private void Unique()

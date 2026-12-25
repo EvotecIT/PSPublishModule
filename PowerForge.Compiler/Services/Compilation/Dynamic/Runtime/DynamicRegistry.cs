@@ -89,6 +89,7 @@ internal static class Keys
     {
         if (name.Equals("(default)", StringComparison.OrdinalIgnoreCase)) name = "";
         var kind = type is null ? RegistryValueKind.Unknown : (RegistryValueKind)Ps.Convert(type, typeof(RegistryValueKind));
+        if (type is null && value is long) kind = RegistryValueKind.QWord;
         value = kind switch
         {
             RegistryValueKind.DWord => value is uint large ? unchecked((int)large) : value is long and > int.MaxValue and <= uint.MaxValue ? unchecked((int)(long)value) : Ps.Convert(value, typeof(int)),
@@ -96,7 +97,7 @@ internal static class Keys
             RegistryValueKind.MultiString => Ps.Convert(value, typeof(string[])),
             RegistryValueKind.Binary => Ps.Convert(value, typeof(byte[])),
             RegistryValueKind.String or RegistryValueKind.ExpandString => Ps.Str(value),
-            _ => value switch { null => "", object[] and not string[] => throw new IOException("RegistryKey.SetValue does not support arrays of type 'Object[]'. Only Byte[] and String[] are supported."), int or byte[] or string[] => value, _ => Ps.Str(value) }
+            _ => value switch { null => "", object[] and not string[] => throw new IOException("RegistryKey.SetValue does not support arrays of type 'Object[]'. Only Byte[] and String[] are supported."), int or byte[] or string[] => value, IFormattable plain and not Enum => plain.ToString(null, System.Globalization.CultureInfo.CurrentCulture), _ => Ps.Str(value) }
         };
         key.SetValue(name, value!, kind);
     }
@@ -177,7 +178,13 @@ internal sealed partial class CommandStage
                 if (OnKeys(path, literal, true, (key, drive) =>
                 {
                     if (create && !On("Force") && key.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase)) { Fail("The property already exists."); return; }
-                    Keys.Store(key, name, this["Value"], type);
+                    // A value that exists keeps its type when the new content fits it.
+                    if (!create && type is null && key.GetValueNames().FirstOrDefault(item => item.Equals(name.Equals("(default)", StringComparison.OrdinalIgnoreCase) ? "" : name, StringComparison.OrdinalIgnoreCase)) is { } known)
+                    {
+                        try { Keys.Store(key, name, this["Value"], key.GetValueKind(known).ToString()); }
+                        catch (RuntimeException) { Keys.Store(key, name, this["Value"], null); }
+                    }
+                    else Keys.Store(key, name, this["Value"], type);
                     if (create || On("PassThru")) Next.Write(Keys.Values(key, drive, new[] { name }));
                 })) continue;
                 if (create) throw new RuntimeException("New-ItemProperty is only supported for the registry in a compiled script.");

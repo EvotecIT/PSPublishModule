@@ -231,8 +231,14 @@ internal static class Members
         var methods = target is PSCustomObject ? System.Array.Empty<MethodInfo>() : Group(type, name, false);
         if (methods.Length == 0 && target is IList)
         {
-            var results = Ps.Items(target).Where(static item => item is not null).Select(item => Call(item, name, arguments)).ToArray();
-            return results.Length == 1 ? results[0] : results;
+            // The items of each result become one list.
+            var results = new List<object?>();
+            foreach (var item in Ps.Items(target))
+            {
+                if (item is null || Call(item, name, arguments) is var result && result is PsNothing) continue;
+                if (result is null) results.Add(null); else results.AddRange(Ps.Loop(result));
+            }
+            return results.Count switch { 0 => PsNothing.Value, 1 => results[0], _ => results.ToArray() };
         }
         if (methods.Length == 0) throw new RuntimeException($"Method invocation failed because [{Ps.TypeName(type)}] does not contain a method named '{name}'.");
         return Invoke(methods, target, name, arguments);

@@ -50,6 +50,17 @@ internal static class Files
         return info.EnumerateDirectories(filter ?? "*", options).Cast<FileSystemInfo>().Concat(info.EnumerateFiles(filter ?? "*", options));
     }
 
+    /// <summary>The encoding that the first bytes of a file name, or null when they name none.</summary>
+    internal static Encoding? Marked(string path)
+    {
+        if (!File.Exists(path)) return null;
+        var start = new byte[4];
+        int count;
+        using (var file = File.OpenRead(path)) count = file.ReadAtLeast(start, 4, throwOnEndOfStream: false);
+        return new[] { System.Text.Encoding.UTF32, new UTF32Encoding(bigEndian: true, byteOrderMark: true), System.Text.Encoding.UTF8, System.Text.Encoding.Unicode, System.Text.Encoding.BigEndianUnicode }
+            .FirstOrDefault(known => count >= known.Preamble.Length && start.AsSpan().StartsWith(known.Preamble));
+    }
+
     internal static Encoding Encoding(object? name) => (name is null ? "" : Ps.Str(name)).ToLowerInvariant() switch
     {
         "" or "utf8" or "utf8nobom" or "default" => new UTF8Encoding(false),
@@ -401,7 +412,7 @@ internal sealed partial class CommandStage
             foreach (var target in targets)
             {
                 if (Directory.Exists(target)) throw new RuntimeException($"Unable to clear content of '{target}' because it is a directory. Clear-Content is only supported on files.");
-                Attempt(() => { Save(target, text, encoding, append); written++; });
+                Attempt(() => { Save(target, text, append ? Files.Marked(target) ?? encoding : encoding, append); written++; });
             }
         }
         if (On("PassThru")) foreach (var record in records) for (var index = 0; index < written; index++) Next.Write(record);

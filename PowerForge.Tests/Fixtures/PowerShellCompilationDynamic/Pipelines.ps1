@@ -44,3 +44,5 @@ $found = 5; ('found' | Get-Variable).Value
 
 Compare-Object 'a', 'b' 'B', 'A' -IncludeEqual | ForEach-Object { "$($_.InputObject)$($_.SideIndicator)" }
 $gone = 3; $cleared = Clear-Variable gone -PassThru; $cleared.Name; $null -eq $cleared.Value
+
+$parts = @('a,b', 'c,d').Split(','); $parts.Count; $parts[2]; @('x').ToUpper().GetType().Name; @(@([IO.MemoryStream]::new(), [IO.MemoryStream]::new()).Flush()).Count

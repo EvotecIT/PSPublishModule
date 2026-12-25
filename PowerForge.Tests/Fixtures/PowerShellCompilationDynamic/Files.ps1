@@ -59,3 +59,9 @@ Select-String zz -Path $place/*.txt -Quiet; Select-String b -Path $place/*.txt -
 Select-String a -Path $place/1.txt -List | Remove-Item; Test-Path $place/1.txt
 $row = [pscustomobject]@{ N = 1 }; & { $row; $row.N = 2; $row } | ConvertTo-Csv; $row.N = 1; & { $row; $row.N = 2; $row } | Export-Csv $place/2.txt; Get-Content $place/2.txt
 Remove-Item $place -Recurse
+
+'-- adding follows the encoding that a file has'
+$place = Join-Path ([IO.Path]::GetTempPath()) "marked-$PID.txt"
+foreach ($encoding in 'Unicode', 'BigEndianUnicode', 'utf8BOM', 'utf32', 'ascii') { Set-Content $place 'a' -Encoding $encoding; Add-Content $place "$([char]233)"; [IO.File]::ReadAllBytes($place) -join ' '; 'b' >> $place; [IO.File]::ReadAllBytes($place) -join ' ' }
+Tee-Object -InputObject 7 $place; Get-Content $place; $all = Tee-Object -InputObject 1, 2 -Variable copy; $all.Count; $copy.Count
+Remove-Item $place
