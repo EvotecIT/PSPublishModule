@@ -219,7 +219,7 @@ internal sealed class Script
     /// <summary>Says whether the script continues after a failed statement. False lets the error propagate.</summary>
     internal bool Resume(Exception error, Scope scope, int depth)
     {
-        if (error is PsExit or PsStopPipeline || depth > 0 || error is RuntimeException { Terminating: true }) return false;
+        if (error is PsExit or PsStopPipeline or PsFlow || depth > 0 || error is RuntimeException { Terminating: true }) return false;
         if (error is RuntimeException { Leaves: { } left }) for (var inner = scope; inner is not null; inner = inner.Caller ?? inner.Parent) if (inner == left) return false;
         return !Ps.Str(scope.Cell("ErrorActionPreference").Peek()).Equals("Stop", StringComparison.OrdinalIgnoreCase);
     }
@@ -227,12 +227,14 @@ internal sealed class Script
     /// <summary>Reports a failed statement, after the redirections inside it have ended.</summary>
     internal void Report(Exception error, Scope scope)
     {
-        if (Ps.Str(scope.Cell("ErrorActionPreference").Peek()).ToLowerInvariant() is not ("silentlycontinue" or "ignore")) Report(error);
+        var preference = Ps.Str(scope.Cell("ErrorActionPreference").Peek()).ToLowerInvariant();
+        if (preference != "ignore") Remember(Record(error));
+        if (preference is not ("silentlycontinue" or "ignore")) Report(error);
     }
 
     internal void Report(Exception error)
     {
-        if (Streams[RedirectStage.Errors] is { } target) target.Write(Record(error)); else Console.Error.WriteLine("Error: " + error.Message);
+        if (Streams[RedirectStage.Errors] is { } target) target.Write(Record(error)); else Console.Error.WriteLine("Error: " + (error is RuntimeException { Thrown: PsErrorRecord record } ? record.ToString() : error.Message));
     }
 
     /// <summary>Writes a message to its stream.</summary>
@@ -248,7 +250,27 @@ internal sealed class Script
     {
         var preference = action ?? Ps.Str(scope.Cell("ErrorActionPreference").Peek());
         if (preference.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException(message, inner) { Terminating = TryDepth == 0 };
-        if (!preference.Equals("SilentlyContinue", StringComparison.OrdinalIgnoreCase) && !preference.Equals("Ignore", StringComparison.OrdinalIgnoreCase)) Report(new RuntimeException(message, inner));
+        if (preference.Equals("Ignore", StringComparison.OrdinalIgnoreCase)) return;
+        var error = new RuntimeException(message, inner);
+        Remember(Record(error));
+        if (!preference.Equals("SilentlyContinue", StringComparison.OrdinalIgnoreCase)) Report(error);
+    }
+
+    /// <summary>$Error, with the latest error first.</summary>
+    internal ArrayList Errors { get; } = new();
+
+    private void Remember(PsErrorRecord record)
+    {
+        Errors.Insert(0, record);
+        if (Errors.Count > 256) Errors.RemoveAt(256);
+    }
+
+    /// <summary>What a catch block gets as $_.</summary>
+    internal PsErrorRecord Caught(Exception error)
+    {
+        var record = Record(error);
+        Remember(record);
+        return record;
     }
 
     internal Exception Throw(object? value) => value switch
@@ -261,13 +283,13 @@ internal sealed class Script
     /// <summary>Finds the exception a typed catch matches, looking inside the wrapper PowerShell puts around .NET errors.</summary>
     internal static Exception? Match(Exception error, params Type[] types)
     {
-        if (error is PsExit or PsStopPipeline) return null;
+        if (error is PsExit or PsStopPipeline or PsFlow) return null;
         for (var current = error; current is not null; current = current.InnerException)
             if (types.Any(type => type.IsInstanceOfType(current))) return current;
         return null;
     }
 
-    internal static bool CanCatch(Exception error) => error is not (PsExit or PsStopPipeline);
+    internal static bool CanCatch(Exception error) => error is not (PsExit or PsStopPipeline or PsFlow);
 
     internal static PsErrorRecord Record(Exception error)
         => error is RuntimeException { Thrown: PsErrorRecord record } ? record

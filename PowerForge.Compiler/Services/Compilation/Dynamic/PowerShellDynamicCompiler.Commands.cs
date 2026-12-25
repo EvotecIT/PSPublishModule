@@ -134,20 +134,22 @@ internal sealed partial class PowerShellDynamicCompiler
         return "null";
     }
 
-    /// <summary>Libraries that are part of .NET need no loading. Whether a type is available shows where the script uses it.</summary>
+    /// <summary>Libraries that are part of .NET need no loading, and those that are not only matter for their types. Whether a type is available shows where the script uses it.</summary>
     private string AddType(CommandAst command)
     {
+        if (Written(command) is { } written) return written;
         var elements = command.CommandElements;
         var names = elements.Count > 1 && elements[1] is CommandParameterAst { ParameterName: var parameter } first && ("AssemblyName".StartsWith(parameter, StringComparison.OrdinalIgnoreCase) && parameter.Length > 1 || parameter.Equals("AN", StringComparison.OrdinalIgnoreCase))
             ? first.Argument is { } joined ? elements.Skip(2).Prepend(joined) : elements.Skip(2) : null;
+        if (elements.Count > 3 && elements[elements.Count - 2] is CommandParameterAst { Argument: null } common && common.ParameterName.ToLowerInvariant() is "erroraction" or "ea") names = names?.Take(names.Count() - 2);
         var all = names?.SelectMany(static item => item is ArrayLiteralAst list ? list.Elements.ToArray<Ast>() : new Ast[] { item }).ToArray();
         if (all is not { Length: > 0 } || !all.All(static item => item is StringConstantExpressionAst { Value: var name } && Libraries.Contains(name.Split(',')[0])))
-            return Block(command, PowerShellDynamicBlockerKind.Command, "Add-Type", "Add-Type is only supported for the libraries that are part of .NET itself, named with -AssemblyName.");
+            return Block(command, PowerShellDynamicBlockerKind.Command, "Add-Type", "Add-Type is only supported for C# code that is part of the script, and for the libraries of .NET itself, named with -AssemblyName.");
         return "new CommandStage(\"Out-Null\", s, new Arguments())";
     }
 
     private static readonly HashSet<string> Libraries = new(("System System.Core System.Data System.IO.Compression System.IO.Compression.FileSystem System.IO.Compression.ZipFile System.Net System.Net.Http System.Net.Mail System.Numerics System.Runtime " +
-        "System.Security System.Security.Cryptography System.Text.Encoding System.Text.Json System.Text.RegularExpressions System.Web System.Xml System.Xml.Linq Microsoft.Win32.Registry").Split(' '), StringComparer.OrdinalIgnoreCase);
+        "System.Drawing System.Drawing.Common System.Windows.Forms PresentationCore PresentationFramework WindowsBase System.Management.Automation System.Security System.Security.Cryptography System.Security.Cryptography.X509Certificates System.Text.Encoding System.Text.Json System.Text.RegularExpressions System.Web System.Xml System.Xml.Linq Microsoft.Win32.Registry").Split(' '), StringComparer.OrdinalIgnoreCase);
 
     private void CheckParameters(CommandAst command, string name, string declared)
     {
@@ -213,11 +215,11 @@ internal sealed partial class PowerShellDynamicCompiler
     {
         if (block.EndBlock.Traps?.Count > 0) Block(block, PowerShellDynamicBlockerKind.Syntax, "trap");
         var output = Name("o");
-        var (loops, value) = (frame.Loops, frame.Value);
+        var (loops, value, labels) = (frame.Loops, frame.Value, frame.Labels);
         var member = frame.Member;
-        (frame.Loops, frame.Value, frame.Member) = (0, false, false);
+        (frame.Loops, frame.Value, frame.Member, frame.Labels) = (0, false, false, new());
         try { return $"{output} => {{ {Statements(block.EndBlock.Statements, frame, output)} }}"; }
-        finally { (frame.Loops, frame.Value, frame.Member) = (loops, value, member); }
+        finally { (frame.Loops, frame.Value, frame.Member, frame.Labels) = (loops, value, member, labels); }
     }
 
     private string? Each(CommandAst command, Frame frame)
@@ -252,14 +254,18 @@ internal sealed partial class PowerShellDynamicCompiler
     private string? Create(CommandAst command, Frame frame)
     {
         var elements = command.CommandElements;
-        CommandElementAst? type = null, arguments = null, property = null;
+        CommandElementAst? type = null, arguments = null, property = null, com = null;
         for (var index = 1; index < elements.Count; index++)
         {
             if (elements[index] is CommandParameterAst parameter)
             {
+                if (parameter.ParameterName.Equals("Strict", StringComparison.OrdinalIgnoreCase)) continue;
                 var value = parameter.Argument ?? (index + 1 < elements.Count ? elements[++index] : null);
+                // Creating an object either works or ends the statement, whatever this says.
+                if (parameter.ParameterName.ToLowerInvariant() is "erroraction" or "ea" && value is StringConstantExpressionAst { Value: var action } && action.Equals("Stop", StringComparison.OrdinalIgnoreCase)) continue;
                 if ("TypeName".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) type = value;
                 else if ("ArgumentList".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) arguments = value;
+                else if ("ComObject".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) com = value;
                 else if ("Property".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) property = value;
                 else return Block(parameter, PowerShellDynamicBlockerKind.Command, "New-Object -" + parameter.ParameterName);
             }
@@ -267,6 +273,7 @@ internal sealed partial class PowerShellDynamicCompiler
             else if (arguments is null) arguments = elements[index];
             else return Block(command, PowerShellDynamicBlockerKind.Command, "New-Object arguments");
         }
+        if (com is ExpressionAst program && type is null && arguments is null && property is null) return $"new ValueStage(() => Com.New(Ps.Str({Expression(program, frame)})))";
         if (type is not StringConstantExpressionAst name) return Block(command, PowerShellDynamicBlockerKind.Command, "New-Object with a computed type");
         var parsed = Parser.ParseInput("[" + name.Value + "]", out _, out var errors);
         if (errors.Length > 0 || parsed.Find(static node => node is TypeExpressionAst, true) is not TypeExpressionAst written) return BlockType(new TypeName(name.Extent, name.Value), name);

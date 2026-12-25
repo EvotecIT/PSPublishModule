@@ -11,7 +11,7 @@ internal static class DynamicCommandTable
     {
         ["Where-Object"] = "FilterScript@0 InputObject|",
         ["ForEach-Object"] = "Process@0 Begin End InputObject|",
-        ["Select-Object"] = "Property@0 ExpandProperty ExcludeProperty First Last Skip Unique! InputObject|",
+        ["Select-Object"] = "Property@0 ExpandProperty ExcludeProperty First Last Skip SkipLast Index Unique! InputObject|",
         ["Sort-Object"] = "Property@0 Descending! Unique! InputObject|",
         ["Group-Object"] = "Property@0 NoElement! AsHashTable! AsString! InputObject|",
         ["Measure-Object"] = "Property@0 Sum! Average! Minimum! Maximum! InputObject|",
@@ -24,15 +24,15 @@ internal static class DynamicCommandTable
         ["Write-Debug"] = "Message@0| Debug/db!",
         ["Write-Information"] = "MessageData@0| InformationAction/infa",
         ["Write-Error"] = "Message@0|",
-        ["Get-Date"] = "Date@0| Format UFormat",
+        ["Get-Date"] = "Date/LastWriteTime@0| Format UFormat Year Month Day Hour Minute Second Millisecond AsUTC! UnixTimeSeconds/UnixTime",
         ["Join-Path"] = "Path@0| ChildPath@1 AdditionalChildPath@2",
         ["Split-Path"] = "Path@0| Parent! Leaf! LeafBase! Extension!",
-        ["Test-Path"] = "Path@0| LiteralPath PathType",
-        ["Get-Content"] = "Path@0| LiteralPath Raw! Encoding",
-        ["Set-Content"] = "Path@0 Value@1| LiteralPath Encoding NoNewline! Force! PassThru! WhatIf! Confirm!",
-        ["Add-Content"] = "Path@0 Value@1| LiteralPath Encoding NoNewline! Force! PassThru! WhatIf! Confirm!",
+        ["Test-Path"] = "Path@0| LiteralPath PathType/Type",
+        ["Get-Content"] = "Path@0| LiteralPath Raw! Encoding AsByteStream! TotalCount/First/Head Tail/Last",
+        ["Set-Content"] = "Path@0 Value@1| AsByteStream! LiteralPath Encoding NoNewline! Force! PassThru! WhatIf! Confirm!",
+        ["Add-Content"] = "Path@0 Value@1| AsByteStream! LiteralPath Encoding NoNewline! Force! PassThru! WhatIf! Confirm!",
         ["Out-File"] = "FilePath@0 Encoding@1 InputObject| LiteralPath Append! NoClobber! NoNewline! Force! Width WhatIf! Confirm!",
-        ["New-Item"] = "Path@0 Name ItemType Value| Force! WhatIf! Confirm!",
+        ["New-Item"] = "Path@0 Name ItemType/Type Value| Force! WhatIf! Confirm!",
         ["Get-Item"] = "Path@0| LiteralPath Force!",
         ["Get-ChildItem"] = "Path@0| Filter@1 LiteralPath Include Exclude Recurse! Depth File! Directory! Name! Force!",
         ["Remove-Item"] = "Path@0| LiteralPath Recurse! Force! WhatIf! Confirm!",
@@ -67,7 +67,7 @@ internal static class DynamicCommandTable
         ["New-TimeSpan"] = "Start/LastWriteTime@0 End@1 Days Hours Minutes Seconds Milliseconds",
         ["Get-Random"] = "Maximum@0 Minimum Count InputObject| Shuffle!",
         ["New-Guid"] = "Empty!",
-        ["Read-Host"] = "Prompt@0",
+        ["Read-Host"] = "Prompt@0 AsSecureString! MaskInput!",
         ["Out-Host"] = "InputObject| Paging!",
         ["Out-Default"] = "InputObject|",
         ["Write-Progress"] = "Activity@0 Status@1 Id@2 PercentComplete SecondsRemaining CurrentOperation ParentId Completed! SourceId",
@@ -81,14 +81,40 @@ internal static class DynamicCommandTable
         ["Write-Color"] = "Text/T@0 Color/C/ForegroundColor/FGC@1 BackGroundColor/B/BGC@2 StartTab/Indent@3 LinesBefore@4 LinesAfter@5 StartSpaces@6 LogFile/L@7 DateTimeFormat/DateFormat/TimeFormat@8 LogTime/LogTimeStamp@9 LogRetry@10 Encoding@11 ShowTime! NoNewLine! HorizontalCenter! NoConsoleOutput/HideConsole!",
         ["Start-Sleep"] = "Seconds@0 Milliseconds",
         ["New-Object"] = "TypeName@0 ArgumentList@1 Property",
-        ["Add-Member"] = "MemberType NotePropertyName@0 NotePropertyValue@1 Name Value PassThru! Force! InputObject|",
+        ["Invoke-WebRequest"] = "Uri@0 Body| Method CustomMethod/CM ContentType Headers OutFile InFile PassThru! TimeoutSec/ConnectionTimeoutSeconds UseBasicParsing! UserAgent Credential Authentication Token AllowUnencryptedAuthentication! SkipHttpErrorCheck! SkipCertificateCheck! WebSession SessionVariable/SV MaximumRedirection MaximumRetryCount RetryIntervalSec Proxy ProxyCredential ProxyUseDefaultCredentials! NoProxy! UseDefaultCredentials! DisableKeepAlive!",
+        ["Invoke-RestMethod"] = "Uri@0 Body| Method CustomMethod/CM ContentType Headers OutFile InFile PassThru! TimeoutSec/ConnectionTimeoutSeconds UseBasicParsing! UserAgent Credential Authentication Token AllowUnencryptedAuthentication! SkipHttpErrorCheck! SkipCertificateCheck! WebSession SessionVariable/SV MaximumRedirection MaximumRetryCount RetryIntervalSec Proxy ProxyCredential ProxyUseDefaultCredentials! NoProxy! UseDefaultCredentials! DisableKeepAlive! StatusCodeVariable ResponseHeadersVariable/RHV",
+        ["Test-Connection"] = "TargetName/ComputerName@0| Count Quiet! TimeoutSeconds TcpPort",
+        ["Select-Xml"] = "XPath@0 Path@1 Xml/Node| Content LiteralPath Namespace",
+        ["ConvertTo-SecureString"] = "String@0| SecureKey@1 AsPlainText! Force! Key",
+        ["ConvertFrom-SecureString"] = "SecureString@0| SecureKey@1 AsPlainText! Key",
+        ["Get-Credential"] = "Credential@0 UserName Message Title",
+        ["Get-ItemProperty"] = "Path@0| Name@1 LiteralPath",
+        ["Get-ItemPropertyValue"] = "Path@0| Name@1 LiteralPath",
+        ["Set-ItemProperty"] = "Path@0| Name@1 Value@2 Type/PropertyType LiteralPath Force! PassThru! WhatIf! Confirm!",
+        ["New-ItemProperty"] = "Path@0| Name@1 Value PropertyType/Type LiteralPath Force! WhatIf! Confirm!",
+        ["Remove-ItemProperty"] = "Path@0| Name@1 LiteralPath Force! WhatIf! Confirm!",
+        ["Rename-ItemProperty"] = "Path@0| Name@1 NewName@2 LiteralPath Force! WhatIf! Confirm!",
+        ["Clear-Content"] = "Path@0| LiteralPath Force! WhatIf! Confirm!",
+        ["ConvertTo-Html"] = "Property@0 Head@1 Title@2 Body@3 InputObject| CssUri As PreContent PostContent Fragment!",
+        ["Tee-Object"] = "FilePath@0 InputObject| Variable LiteralPath Append! Encoding",
+        ["Get-Unique"] = "InputObject| AsString! CaseInsensitive!",
+        ["Compress-Archive"] = "Path@0| DestinationPath@1 LiteralPath CompressionLevel Update! Force! PassThru! WhatIf! Confirm!",
+        ["Expand-Archive"] = "Path@0| DestinationPath@1 LiteralPath Force! PassThru! WhatIf! Confirm!",
+        ["Invoke-Item"] = "Path@0| LiteralPath WhatIf! Confirm!",
+        ["Get-PSDrive"] = "Name@0| PSProvider",
+        ["Get-Culture"] = "",
+        ["Get-UICulture"] = "",
+        ["Get-Host"] = "",
+        ["Add-Member"] = "MemberType/Type NotePropertyName@0 NotePropertyValue@1 Name Value PassThru! Force! InputObject|",
     };
 
     /// <summary>The module of PowerShell that a command comes from.</summary>
     internal static string ModuleOf(string name) => name switch
     {
         "Where-Object" or "ForEach-Object" or "Out-Null" or "Out-Host" or "Out-Default" or "Get-Command" or "Invoke-Command" or "Set-StrictMode" => "Microsoft.PowerShell.Core",
-        _ when name.EndsWith("-Item") || name.EndsWith("-Location") || name.EndsWith("-Process") || name.EndsWith("-Path") || name is "Get-ChildItem" or "Get-Content" or "Set-Content" or "Add-Content" => "Microsoft.PowerShell.Management",
+        "Compress-Archive" or "Expand-Archive" => "Microsoft.PowerShell.Archive",
+        "ConvertTo-SecureString" or "ConvertFrom-SecureString" or "Get-Credential" => "Microsoft.PowerShell.Security",
+        _ when name.EndsWith("-Item") || name.EndsWith("-ItemProperty") || name.EndsWith("-ItemPropertyValue") || name.EndsWith("-Location") || name.EndsWith("-Process") || name.EndsWith("-Path") || name is "Get-ChildItem" or "Clear-Content" or "Test-Connection" or "Get-PSDrive" or "Get-Content" or "Set-Content" or "Add-Content" => "Microsoft.PowerShell.Management",
         _ => "Microsoft.PowerShell.Utility"
     };
 
@@ -98,7 +124,7 @@ internal static class DynamicCommandTable
     private static System.Collections.Generic.Dictionary<string, string> Known()
     {
         var result = Everywhere;
-        if (System.IO.Path.DirectorySeparatorChar != '\\') foreach (var name in new[] { "compare", "diff", "ps", "start" }) result.Remove(name);
+        if (System.IO.Path.DirectorySeparatorChar != '\\') foreach (var name in new[] { "compare", "diff", "ps", "start", "tee", "sc", "ac" }) result.Remove(name);
         return result;
     }
 
@@ -107,6 +133,8 @@ internal static class DynamicCommandTable
         ["?"] = "Where-Object", ["where"] = "Where-Object", ["%"] = "ForEach-Object", ["foreach"] = "ForEach-Object",
         ["select"] = "Select-Object", ["sort"] = "Sort-Object", ["group"] = "Group-Object", ["measure"] = "Measure-Object",
         ["echo"] = "Write-Output", ["write"] = "Write-Output", ["gc"] = "Get-Content", ["cat"] = "Get-Content", ["type"] = "Get-Content", ["sleep"] = "Start-Sleep",
+        ["iwr"] = "Invoke-WebRequest", ["irm"] = "Invoke-RestMethod", ["gp"] = "Get-ItemProperty", ["gpv"] = "Get-ItemPropertyValue", ["sp"] = "Set-ItemProperty", ["rp"] = "Remove-ItemProperty", ["rnp"] = "Rename-ItemProperty",
+        ["gdr"] = "Get-PSDrive", ["tee"] = "Tee-Object", ["gu"] = "Get-Unique", ["ii"] = "Invoke-Item", ["clc"] = "Clear-Content", ["sc"] = "Set-Content", ["ac"] = "Add-Content",
         ["cls"] = "Clear-Host", ["clear"] = "Clear-Host", ["Write-Colour"] = "Write-Color",
         ["ls"] = "Get-ChildItem", ["dir"] = "Get-ChildItem", ["gci"] = "Get-ChildItem", ["gi"] = "Get-Item", ["ni"] = "New-Item",
         ["ft"] = "Format-Table", ["fl"] = "Format-List", ["rvpa"] = "Resolve-Path", ["pwd"] = "Get-Location", ["gl"] = "Get-Location",

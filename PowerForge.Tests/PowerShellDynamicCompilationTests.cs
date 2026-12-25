@@ -35,10 +35,13 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("System")]
     [InlineData("Tables")]
     [InlineData("Scopes")]
+    [InlineData("Flow")]
+    [InlineData("Documents")]
+    [InlineData("Windows")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
-        if (name is "Files" or "Programs" or "Redirection" && !OperatingSystem.IsWindows()) return;
+        if (name is "Files" or "Programs" or "Redirection" or "Windows" && !OperatingSystem.IsWindows()) return;
         var script = Path.Combine(AppContext.BaseDirectory, "Fixtures", "PowerShellCompilationDynamic", name + ".ps1");
 
         var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-File", script);
@@ -76,12 +79,94 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
         Assert.Equal((0, "Ada\nHello Ada\nTrue"), Run(program));
     }
 
+    [Fact]
+    public async Task PasswordsAreReadFromTheInputOfTheProgram()
+    {
+        var program = await Build(Write("$secret = Read-Host 'Password' -AsSecureString; ConvertFrom-SecureString $secret -AsPlainText; (Get-Credential -UserName ann -Message 'Sign in').GetNetworkCredential().Password"));
+        _input = "one two\nthree\n";
+
+        var (code, output) = Run(program);
+
+        Assert.Equal(0, code);
+        // The prompt appears, and the password only where the script writes it.
+        Assert.StartsWith("Password: one two\n", output);
+        Assert.EndsWith("Password for user ann: \nthree", output);
+    }
+
+    [Fact]
+    public async Task WebRequestsReturnWhatPowerShellReturns()
+    {
+        using var server = new System.Net.HttpListener();
+        var port = FreePort();
+        server.Prefixes.Add($"http://localhost:{port}/");
+        server.Start();
+        var serving = Task.Run(async () =>
+        {
+            try { while (true) Answer(await server.GetContextAsync()); }
+            catch (Exception error) when (error is System.Net.HttpListenerException or ObjectDisposedException) { }
+        });
+        var script = Write("""
+            param($Address)
+            $r = Invoke-WebRequest "$Address/html" -UseBasicParsing
+            "$($r.StatusCode) $($r.StatusDescription) $($r.Headers['X-Test']) $($r.Links[0].href) $($r.Content)"
+            $j = Invoke-RestMethod "$Address/json"; "$($j.a) $($j.b -join ',') $((Invoke-RestMethod "$Address/xml").r.v)"
+            Invoke-RestMethod "$Address/echo" -Method Post -Body @{ a = '1 &' }
+            Invoke-RestMethod "$Address/echo" -Body @{ q = 'x y' }
+            Invoke-RestMethod "$Address/echo" -Method Put -Body '{"x":1}' -ContentType 'application/json' -Headers @{ Authorization = 'Bearer z' }
+            try { Invoke-RestMethod "$Address/missing" } catch { "$_|$($_.Exception.Message)|$([int]$_.Exception.Response.StatusCode)|$($_.ErrorDetails.Message)" }
+            (Invoke-WebRequest "$Address/missing" -SkipHttpErrorCheck).StatusCode
+            $c = [pscredential]::new('ann', (ConvertTo-SecureString 'pw' -AsPlainText -Force))
+            try { Invoke-RestMethod "$Address/echo" -Authentication Basic -Credential $c } catch { "$_" }
+            Invoke-RestMethod "$Address/echo" -Authentication Basic -Credential $c -AllowUnencryptedAuthentication
+            $file = Join-Path $PSScriptRoot 'got.txt'; Invoke-WebRequest "$Address/json" -OutFile $file; Get-Content $file; Remove-Item $file
+            Invoke-RestMethod "$Address/cookie" -SessionVariable s; Invoke-RestMethod "$Address/cookie" -WebSession $s
+            """);
+
+        var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-Command", $"$ProgressPreference = 'SilentlyContinue'; & '{script}' http://localhost:{port}");
+        var actual = Run(await Build(script), $"http://localhost:{port}");
+        server.Stop();
+        await serving;
+
+        Assert.Equal(expected, actual);
+
+        static int FreePort()
+        {
+            using var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            probe.Start();
+            return ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+        }
+
+        static void Answer(System.Net.HttpListenerContext context)
+        {
+            var (request, response) = (context.Request, context.Response);
+            using var reader = new StreamReader(request.InputStream);
+            var (status, type, text) = request.Url!.AbsolutePath switch
+            {
+                "/html" => (200, "text/html; charset=utf-8", "<html><a href=\"next\">N</a></html>"),
+                "/json" => (200, "application/json", "{\"a\":1,\"b\":[\"x\",\"y\"]}"),
+                "/xml" => (200, "application/xml", "<r><v>5</v></r>"),
+                "/echo" => (200, "text/plain", $"{request.HttpMethod} {request.Url.Query} {request.ContentType} {request.Headers["Authorization"]} {reader.ReadToEnd()}"),
+                "/cookie" => (200, "text/plain", $"cookie {request.Cookies["k"]?.Value}"),
+                _ => (404, "text/plain", "not here")
+            };
+            (response.StatusCode, response.ContentType) = (status, type);
+            response.Headers["X-Test"] = "yes";
+            if (request.Url.AbsolutePath == "/cookie") response.Headers["Set-Cookie"] = "k=v";
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            response.ContentLength64 = bytes.Length;
+            response.OutputStream.Write(bytes);
+            response.Close();
+        }
+    }
+
     [Theory]
     [InlineData("Remove-Item keep -Recurse -WhatIf")]
     [InlineData("Remove-Item keep/a.txt -Confirm")]
     [InlineData("Remove-Item keep")]
     [InlineData("Set-Content keep/a.txt 'gone' -WhatIf")]
     [InlineData("Move-Item keep moved -WhatIf")]
+    [InlineData("Clear-Content keep/a.txt -WhatIf")]
+    [InlineData("Compress-Archive keep keep/a.txt -Force -WhatIf")]
     [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess)] param() Remove-Item keep -Recurse }; Clear-It -WhatIf")]
     [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess)] param() Remove-Item keep -Recurse }; Clear-It -Confirm")]
     [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')] param() if ($PSCmdlet.ShouldProcess('x')) { Remove-Item keep -Recurse } }; Clear-It")]
@@ -117,10 +202,10 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("./other.ps1", "./other.ps1")]
     [InlineData("param($Name)\n& \"$PSScriptRoot/$Name.ps1\"", "running another script")]
     [InlineData("class Item { $Value }\nfunction Use { [Item]::new() }\n[Management.Automation.Runspaces.Runspace]", "[Management.Automation.Runspaces.Runspace]")]
-    [InlineData("1 | Select-Object -Index 0", "Select-Object -Index")]
+    [InlineData("1 | Select-Object -Wait", "Select-Object -Wait")]
     [InlineData("function sort { 'mine' }; sort", "sort")]
     [InlineData("if ($?) { 'ok' }", "$?")]
-    [InlineData("[xml]'<a/>'", "[xml]")]
+    [InlineData("[adsi]''", "[adsi]")]
     [InlineData("[System.Management.Automation.Runspaces.Runspace]", "[System.Management.Automation.Runspaces.Runspace]")]
     [InlineData(". ./other.ps1", "dot-sourcing")]
     [InlineData("foreach ($i in 1) { $foreach }", "$foreach")]
@@ -128,7 +213,9 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("1 | Where-Object { trap { continue } $_ }", "trap")]
     [InlineData("#Requires -PSEdition Desktop\n1", "#Requires")]
     [InlineData("#Requires -Version 99.0\n1", "#Requires")]
-    [InlineData("Add-Type -TypeDefinition 'class A { }'", "Add-Type")]
+    [InlineData("param($Code)\nAdd-Type -TypeDefinition $Code", "Add-Type")]
+    [InlineData("Add-Type 'public class A { public System.Windows.Forms.Form B; }'", "Add-Type")]
+    [InlineData("$name = 'x'; foreach ($i in 1) { break $name }", "computed loop label")]
     [InlineData("Get-Command", "Get-Command without a name")]
     [InlineData("Compare-Object 1 2 -PassThru", "Compare-Object -PassThru")]
     [InlineData("function private:Get-It { 1 }; Get-It", "function private:")]

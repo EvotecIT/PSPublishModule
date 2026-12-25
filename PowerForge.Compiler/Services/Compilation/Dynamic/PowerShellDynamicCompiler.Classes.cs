@@ -73,7 +73,7 @@ internal sealed partial class PowerShellDynamicCompiler
     /// <summary>The C# name of a type that the script or module defines.</summary>
     private string? OwnType(string name)
     {
-        if (!_unit.Types.TryGetValue(name, out var type)) return null;
+        if (!_unit.Types.TryGetValue(name, out var type)) return _codeTypes.TryGetValue(name.Replace('+', '.'), out var written) ? written : null;
         Queue(type);
         return type.Written;
     }

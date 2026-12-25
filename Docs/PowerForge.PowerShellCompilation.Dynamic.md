@@ -40,19 +40,32 @@ powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --versio
 - Functions, parameters with validation and parameter sets, pipeline input, splatting, dynamic scopes and script blocks.
 - Classes and enums, with inheritance, interfaces, static members, hidden members, operators and validated properties.
 - Hashtables, `[pscustomobject]`, arrays, strings, .NET types and methods, and PowerShell's conversions and operators.
-- `try`/`catch`/`finally`, `$ErrorActionPreference`, and continuing with the next statement after an error.
+- `try`/`catch`/`finally`, `$ErrorActionPreference`, `$Error`, and continuing with the next statement after an error.
+- Loop labels, and `break` or `continue` that reach the loop of whoever called the code.
+- `$PSVersionTable`, which names the PowerShell the program behaves like, and `$Host` with `UI.RawUI`.
 - `Where-Object`, `ForEach-Object`, `Select-Object`, `Sort-Object`, `Group-Object`, `Measure-Object`, the `Write-*` commands,
   `Test-Path`, `Join-Path`, `Split-Path`, `Get-Date`, `New-Object`, `Add-Member`, `Start-Sleep`, `New-TimeSpan`, `New-Guid`,
-  `Get-Random`, `Compare-Object`, `Read-Host`, `Out-Host`, `Write-Progress`, which shows nothing.
+  `Get-Random`, `Get-Unique`, `Tee-Object`, `Compare-Object`, `Read-Host`, `Out-Host`, `Write-Progress`, which shows nothing.
 - `Get-Command` with a name, `Invoke-Command` on this computer, `Measure-Command`, and `Get-Variable`, `Set-Variable`,
   `New-Variable`, `Clear-Variable` and `Remove-Variable`.
 - Processes: `Get-Process`, `Start-Process`, `Stop-Process`, `Wait-Process`.
 - CSV: `ConvertFrom-Csv`, `ConvertTo-Csv`, `Import-Csv`, `Export-Csv`.
+- XML: `[xml]`, with elements and attributes as properties, and `Select-Xml`. HTML: `ConvertTo-Html`.
 - JSON: `ConvertFrom-Json` and `ConvertTo-Json`, with PowerShell's date, number and depth rules.
 - Files and folders: `Get-Content`, `Set-Content`, `Add-Content`, `Out-File`, `Get-ChildItem`, `Get-Item`, `New-Item`,
   `Copy-Item`, `Move-Item`, `Rename-Item`, `Remove-Item`, `Resolve-Path`, `Convert-Path`, `Get-Location`,
-  `Set-Location`, `Push-Location`, `Pop-Location`, `Get-FileHash`, `Select-String`.
-- `Add-Type -AssemblyName` for the libraries that are part of .NET.
+  `Set-Location`, `Push-Location`, `Pop-Location`, `Get-FileHash`, `Select-String`, `Clear-Content`, `Invoke-Item`,
+  `Compress-Archive`, `Expand-Archive`, `Get-PSDrive` for drives with files.
+- Web requests: `Invoke-WebRequest` and `Invoke-RestMethod`, with sessions, credentials, tokens and retries, and
+  `Test-Connection -Quiet`.
+- Passwords: `Get-Credential`, which asks in the console, `[pscredential]`, `Read-Host -AsSecureString`,
+  `ConvertTo-SecureString` and `ConvertFrom-SecureString`. The encrypted text is the same as PowerShell's.
+- The registry on Windows, through `HKCU:`, `HKLM:` and `Registry::` paths: `Get-ItemProperty`, `Get-ItemPropertyValue`,
+  `Set-ItemProperty`, `New-ItemProperty`, `Remove-ItemProperty`, `Rename-ItemProperty`, and the commands for files that also
+  work on keys.
+- `Add-Type` with C# code that is part of the script, which becomes part of the program, and `Add-Type -AssemblyName` for the
+  libraries that are part of .NET.
+- `New-Object -ComObject` on Windows, but not with `--native`.
 - Programs such as `git` and `dotnet`, or any path to one, with `$LASTEXITCODE`, and pipeline input.
 - Redirection of every stream to files, to `$null` and into the pipeline: `>`, `>>`, `2>`, `*>`, `3>&1`.
 - Other script files that the script runs or dot-sources, see below.
@@ -140,7 +153,7 @@ What to know about the result:
 ## What stops a script
 
 Without PowerShell, the compiler rejects anything it can't reproduce, with a line number: other commands, script
-files it can't find, `trap`, `$?` and types that belong to PowerShell. A program that isn't in the
+files it can't find, Windows Forms and WPF, `trap`, `$?` and types that belong to PowerShell. A program that isn't in the
 compiler's list needs its extension or path, because an unknown name could be a module's command. A list with variables as a program's argument, such as `git log $a,$b`,
 must be in double quotes: PowerShell 7 passes the text `$a,$b` itself, which no script means.
 
@@ -162,6 +175,10 @@ name.
 - Different kinds of objects that follow each other without a `Format-Table` or `Format-List`, such as a process after a
   file hash, can raise an error instead of the long list that PowerShell shows.
 - `Start-Process` without `-NoNewWindow` opens documents and addresses as PowerShell does, but cannot redirect the output.
+- C# types of `Add-Type` exist from the start, not only after the command. Their code can only use the libraries of .NET, and a
+  mistake in it stops the build.
+- `[Credential()]` on a parameter doesn't turn a user name into a question for the password.
+- The headers and body of `Invoke-WebRequest` are the same, but its result has another type name.
 - Error messages are one line, without the source excerpt PowerShell adds.
 - `$PSCommandPath` and the script's own `$MyInvocation.MyCommand` name the executable, not the `.ps1` file.
 - A table of custom objects appears when it is complete, because its column widths depend on every row. PowerShell waits only

@@ -31,9 +31,21 @@ internal static class PowerShellDynamicExecutableBuilder
         typeof(System.Text.RegularExpressions.Match), typeof(System.Text.RegularExpressions.Group), typeof(System.Text.RegularExpressions.Capture)
     };
 
+    private static readonly (string[] Uses, Type[] Types)[] Returned =
+    {
+        (new[] { "\"Get-Process\"", "\"Start-Process\"", "\"Stop-Process\"" }, new[] { typeof(System.Diagnostics.Process) }),
+        (new[] { "\"Invoke-WebRequest\"", "\"Invoke-RestMethod\"" }, new[] { typeof(System.Net.Http.HttpResponseMessage), typeof(System.Net.Http.HttpRequestException), typeof(System.Net.HttpStatusCode), typeof(Uri), typeof(System.Xml.XmlDocument) }),
+        (new[] { "\"Select-Xml\"" }, new[] { typeof(System.Xml.XmlDocument), typeof(System.Xml.XmlElement), typeof(System.Xml.XmlAttribute) }),
+        (new[] { "-SecureString\"", "-Credential\"", "\"Read-Host\"" }, new[] { typeof(System.Security.SecureString), typeof(System.Net.NetworkCredential) }),
+        (new[] { "System.IO.Compression.ZipFile" }, new[] { typeof(System.IO.Compression.ZipArchive), typeof(System.IO.Compression.ZipArchiveEntry) }),
+        (new[] { "HKLM:", "HKCU:", "Registry::" }, new[] { typeof(Microsoft.Win32.RegistryKey) }),
+        (new[] { "Culture\"" }, new[] { typeof(System.Globalization.CultureInfo) })
+    };
+
     internal static async Task<string> BuildAsync(PowerShellDynamicCompilation compilation, PowerShellDynamicBuildOptions options, string workspace, CancellationToken cancellationToken = default)
     {
         if (!compilation.Succeeded) throw new InvalidOperationException("The script has constructs that cannot be compiled.");
+        if (options.NativeAot && compilation.Source.Contains("Com.New(", StringComparison.Ordinal)) throw new InvalidOperationException("New-Object -ComObject is not available in a native build. Build the script without the native option.");
         Directory.CreateDirectory(workspace);
         var name = Path.GetFileNameWithoutExtension(options.SourcePath);
         WriteProject(compilation, options, workspace, name);
@@ -89,9 +101,14 @@ internal static class PowerShellDynamicExecutableBuilder
         }
         File.WriteAllText(Path.Combine(workspace, "CompiledScript.cs"), compilation.Source);
         WriteCode(workspace, "Windowless.cs");
-        // These commands return processes, although the script does not name their type.
-        var kept = Kept(new[] { "Get-Process", "Start-Process", "Stop-Process" }.Any(name => compilation.Source.Contains($"\"{name}\"", StringComparison.Ordinal)) ? compilation.NamedTypes.Append(typeof(System.Diagnostics.Process)) : compilation.NamedTypes);
-        File.WriteAllText(Path.Combine(workspace, "Roots.xml"), Roots(kept, name));
+        for (var index = 0; index < compilation.Code.Count; index++)
+        {
+            sources.Add($"AddType{index + 1}.cs");
+            File.WriteAllText(Path.Combine(workspace, sources[sources.Count - 1]), "#nullable disable\n#pragma warning disable\n#line 1 \"Add-Type\"\n" + compilation.Code[index]);
+        }
+        // These commands return objects whose type the script does not name.
+        var kept = Kept(compilation.NamedTypes.Concat(Returned.Where(item => item.Uses.Any(name => compilation.Source.Contains(name, StringComparison.Ordinal))).SelectMany(static item => item.Types)));
+        File.WriteAllText(Path.Combine(workspace, "Roots.xml"), Roots(kept, name, compilation.CodeTypes));
         File.WriteAllText(Path.Combine(workspace, "KeptTypes.cs"), "namespace PowerForge.Generated.Dynamic;\n\ninternal static class KeptTypes\n{\n    internal static readonly HashSet<string> Names = new()\n    {\n" +
             string.Concat(kept.Select(static type => "        " + PowerShellCSharpLiteral.QuoteString(type.FullName!) + ",\n")) + "    };\n}\n");
         var native = options.NativeAot ? "true" : "false";
@@ -112,6 +129,8 @@ internal static class PowerShellDynamicExecutableBuilder
                 <DebugType>none</DebugType>
                 <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
                 <TieredPGO>true</TieredPGO>
+                <!-- Hints about the runtime would hide a mistake in the code of the script. -->
+                <EnableNETAnalyzers>false</EnableNETAnalyzers>
                 <!-- What the script can reach by name is kept by Roots.xml. -->
                 <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
                 <EnableAotAnalyzer>false</EnableAotAnalyzer>
@@ -316,14 +335,15 @@ internal static class PowerShellDynamicExecutableBuilder
         return result.Where(static type => type.FullName is not null).OrderBy(static type => type.FullName, StringComparer.Ordinal).ToArray();
     }
 
-    private static string Roots(IEnumerable<Type> kept, string assemblyName)
+    private static string Roots(IEnumerable<Type> kept, string assemblyName, IEnumerable<string> own)
     {
         var result = new StringBuilder("<linker>\n");
         // Scripts also read the members of errors and object properties, which the runtime itself defines.
         result.Append("  <assembly fullname=\"").Append(System.Security.SecurityElement.Escape(assemblyName)).Append("\">\n");
-        foreach (var type in new[] { "PsErrorRecord", "PsWarningRecord", "PsVerboseRecord", "PsDebugRecord", "PsInformationRecord", "PsPathInfo", "PsFileHash", "PsVariable", "PsMatchInfo", "PsCmdlet", "PsInvocation", "PsCommandInfo", "PsObjectView", "PsPropertyList", "PsProperty", "RuntimeException", "MethodInvocationException" })
+        foreach (var type in new[] { "PsErrorRecord", "PsWarningRecord", "PsVerboseRecord", "PsDebugRecord", "PsInformationRecord", "PsPathInfo", "PsFileHash", "PsVariable", "PsMatchInfo", "PsCmdlet", "PsInvocation", "PsCommandInfo", "PsObjectView", "PsPropertyList", "PsProperty", "RuntimeException", "MethodInvocationException", "PsErrorDetails", "PSCredential", "PsWebResponse", "WebRequestSession", "HttpResponseException", "PsDrive", "PsHost", "PsHostUI", "PsHostRawUI", "PsSize", "PsPoint", "PsKey" })
             result.Append("    <type fullname=\"PowerForge.Generated.Dynamic.").Append(type).Append("\" preserve=\"all\" />\n");
         result.Append("    <type fullname=\"PowerForge.Compiled.Types.*\" preserve=\"all\" />\n");
+        foreach (var type in own) result.Append("    <type fullname=\"").Append(type).Append("\" preserve=\"all\" />\n");
         result.Append("  </assembly>\n");
         foreach (var group in kept.GroupBy(static type => type.Assembly.GetName().Name))
         {

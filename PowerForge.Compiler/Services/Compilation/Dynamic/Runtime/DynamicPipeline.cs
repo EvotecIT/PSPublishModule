@@ -204,6 +204,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     protected override void Begin()
     {
         if (name == "ForEach-Object" && this["Begin"] is PsScriptBlock begin) Next.WriteAll(begin.Here(scope, null));
+        if (name == "Select-Object" && Has("Index") && (Has("First") || Has("Last") || Has("Skip") || Has("SkipLast"))) throw new RuntimeException("Parameter set cannot be resolved using the specified named parameters. One or more parameters issued cannot be used together or an insufficient number of parameters were provided.");
         if (name == "Select-Object" && Has("First") && Number("First") == 0) _seen = -1;
     }
 
@@ -218,13 +219,16 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
         {
             case "Where-Object": if (Ps.Truth(Ps.N(((PsScriptBlock)this["FilterScript"]!).Here(scope, value)))) Next.Write(value); break;
             case "ForEach-Object": Next.WriteAll(((PsScriptBlock)this["Process"]!).Here(scope, value)); break;
-            case "Select-Object" when !Has("Last") && !On("Unique"): Select(value); break;
+            case "Select-Object" when !Whole: Select(value); break;
             case "Out-Null": break;
             case "Sort-Object" or "Group-Object" or "Measure-Object" or "Select-Object" or "Out-String" or "ConvertFrom-Json" or "ConvertTo-Json" or "Set-Content" or "Add-Content" or "Out-File" or "Format-Table" or "Format-List"
-                or "Compare-Object" or "ConvertTo-Csv" or "Export-Csv" or "Set-Variable" or "New-Variable" or "Get-Random": _items.Add(value); break;
+                or "Compare-Object" or "ConvertTo-Csv" or "Export-Csv" or "Set-Variable" or "New-Variable" or "Get-Random" or "ConvertTo-Html" or "Tee-Object" or "Get-Unique" or "Compress-Archive": _items.Add(value); break;
             default: Single(value); break;
         }
     }
+
+    /// <summary>Select-Object has to see every item before it can write the first.</summary>
+    private bool Whole => Has("Last") || Has("SkipLast") || Has("Index") || On("Unique");
 
     private void Select(object? value)
     {
@@ -260,12 +264,18 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             case "ConvertTo-Csv" or "Export-Csv": ToCsv(name == "Export-Csv"); return;
             case "Set-Variable" or "New-Variable": SetVariables(name == "New-Variable"); return;
             case "Get-Random": Chance(); return;
+            case "ConvertTo-Html": ToHtml(); return;
+            case "Tee-Object": Tee(); return;
+            case "Get-Unique": Unique(); return;
+            case "Compress-Archive": Pack(); return;
             case "Out-Host" or "Out-Default": if (Has("InputObject")) ToHost(this["InputObject"]); _host?.Flush(); return;
             case "Where-Object" or "Out-Null": return;
             case "Select-Object":
-                if (!Has("Last") && !On("Unique")) return;
+                if (!Whole) return;
                 var chosen = _items.AsEnumerable();
                 if (Has("Skip")) chosen = Has("Last") ? chosen.SkipLast(Number("Skip")) : chosen.Skip(Number("Skip"));
+                if (Has("SkipLast")) chosen = chosen.SkipLast(Number("SkipLast"));
+                if (Has("Index")) { var places = ((int[])Ps.Convert(this["Index"], typeof(int[]))).ToHashSet(); chosen = chosen.Where((_, place) => places.Contains(place)); }
                 if (Has("Last")) chosen = chosen.TakeLast(Number("Last"));
                 if (Has("First")) chosen = chosen.Take(Number("First"));
                 var results = chosen.Select(Project).ToList();

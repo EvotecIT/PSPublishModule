@@ -63,6 +63,24 @@ internal sealed partial class CommandStage
             case "Clear-Host": if (!Console.IsOutputRedirected) Console.Clear(); return;
             case "Set-StrictMode": StrictMode(); return;
             case "Write-Color": WriteColor(this["Text"]); return;
+            case "Invoke-WebRequest" or "Invoke-RestMethod": Request(value, name == "Invoke-RestMethod"); return;
+            case "Test-Connection": Ping(value); return;
+            case "Select-Xml": SelectXml(value); return;
+            case "ConvertTo-SecureString": ToSecure(value); return;
+            case "ConvertFrom-SecureString": FromSecure(value); return;
+            case "Get-Credential": AskCredential(); return;
+            case "Get-ItemProperty": GetProperty(value); return;
+            case "Get-ItemPropertyValue": GetPropertyValue(value); return;
+            case "Set-ItemProperty" or "New-ItemProperty": SetProperty(value, name == "New-ItemProperty"); return;
+            case "Remove-ItemProperty": RemoveProperty(value); return;
+            case "Rename-ItemProperty": RenameProperty(value); return;
+            case "Clear-Content": ClearContent(value); return;
+            case "Expand-Archive": Unpack(value); return;
+            case "Invoke-Item": OpenItems(value); return;
+            case "Get-PSDrive": Drives(value); return;
+            case "Get-Culture": Next.Write(CultureInfo.CurrentCulture); return;
+            case "Get-UICulture": Next.Write(CultureInfo.CurrentUICulture); return;
+            case "Get-Host": Next.Write(PsHost.Current); return;
             case "Add-Member": Member(value); return;
             default: throw new RuntimeException($"The command '{name}' is not supported.");
         }
@@ -157,14 +175,48 @@ internal sealed partial class CommandStage
 
     private void Date(object? value)
     {
-        var date = value is null ? DateTime.Now : (DateTime)Ps.Convert(value, typeof(DateTime));
-        if (Has("UFormat")) throw new RuntimeException("Get-Date -UFormat is not supported in a compiled script.");
+        var date = Has("UnixTimeSeconds") ? DateTimeOffset.FromUnixTimeSeconds((long)Ps.Convert(this["UnixTimeSeconds"], typeof(long))).LocalDateTime : value is null ? DateTime.Now : (DateTime)Ps.Convert(value, typeof(DateTime));
+        int Part(string part, int lowest, int highest, int current)
+        {
+            if (!Has(part)) return current;
+            var wanted = Number(part);
+            return wanted >= lowest && wanted <= highest ? wanted : throw new RuntimeException($"Cannot validate argument on parameter '{part}'. The {wanted} argument is {(wanted < lowest ? $"less than the minimum allowed range of {lowest}" : $"greater than the maximum allowed range of {highest}")}. Supply an argument that is {(wanted < lowest ? $"greater than or equal to {lowest}" : $"less than or equal to {highest}")} and then try the command again.");
+        }
+        // Like PowerShell, a day that the month does not have moves into the next one.
+        date = date.AddYears(Part("Year", 1, 9999, date.Year) - date.Year);
+        date = date.AddMonths(Part("Month", 1, 12, date.Month) - date.Month);
+        date = date.AddDays(Part("Day", 1, 31, date.Day) - date.Day);
+        date = date.AddHours(Part("Hour", 0, 23, date.Hour) - date.Hour).AddMinutes(Part("Minute", 0, 59, date.Minute) - date.Minute).AddSeconds(Part("Second", 0, 59, date.Second) - date.Second);
+        if (Has("Millisecond")) date = date.AddMilliseconds(Part("Millisecond", 0, 999, 0) - date.Millisecond).AddTicks(-(date.Ticks % TimeSpan.TicksPerMillisecond));
+        if (On("AsUTC")) date = date.ToUniversalTime();
+        if (Has("UFormat")) { Next.Write(UnixFormat(date, Ps.Str(this["UFormat"]))); return; }
         Next.Write(!Has("Format") ? date : Ps.Str(this["Format"]) switch
         {
             "FileDate" => date.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
             "FileDateTime" => date.ToString("yyyyMMddTHHmmssffff", CultureInfo.InvariantCulture),
             var format => date.ToString(format, CultureInfo.CurrentCulture)
         });
+    }
+
+    private static string UnixFormat(DateTime date, string format)
+    {
+        var result = new System.Text.StringBuilder();
+        for (var index = format.StartsWith('+') ? 1 : 0; index < format.Length; index++)
+        {
+            if (format[index] != '%' || index + 1 == format.Length) { result.Append(format[index]); continue; }
+            var pattern = format[++index] switch
+            {
+                'Y' or 'G' => "yyyy", 'y' or 'g' => "yy", 'm' => "MM", 'd' => "dd", 'H' => "HH", 'I' => "hh", 'M' => "mm", 'S' => "ss", 'A' => "dddd", 'a' => "ddd", 'B' => "MMMM", 'b' or 'h' => "MMM", 'p' => "tt",
+                'T' or 'X' => "HH:mm:ss", 'R' => "HH:mm", 'r' => "hh:mm:ss tt", 'D' or 'x' => "MM/dd/yy", 'F' => "yyyy-MM-dd", 'c' => "ddd dd MMM yyyy HH:mm:ss", _ => null
+            };
+            result.Append(pattern is not null ? date.ToString(pattern, CultureInfo.CurrentCulture) : format[index] switch
+            {
+                's' => new DateTimeOffset(date).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), 'j' => date.DayOfYear.ToString("000", CultureInfo.InvariantCulture),
+                'u' => (date.DayOfWeek == 0 ? 7 : (int)date.DayOfWeek).ToString(CultureInfo.InvariantCulture), 'w' => ((int)date.DayOfWeek).ToString(CultureInfo.InvariantCulture),
+                'n' => "\n", 't' => "\t", '%' => "%", var other => throw new RuntimeException($"Get-Date -UFormat %{other} is not supported in a compiled script.")
+            });
+        }
+        return result.ToString();
     }
 
     private void Join(object? value)
@@ -201,8 +253,13 @@ internal sealed partial class CommandStage
             var path = Ps.Str(item);
             if (path.Length == 0) { Fail("Cannot bind argument to parameter 'Path' because it is an empty string."); continue; }
             if (path.StartsWith("env:", StringComparison.OrdinalIgnoreCase)) { Next.Write(Ps.Box(Environment.GetEnvironmentVariable(path[4..].TrimStart('\\', '/')) is not null)); continue; }
+            if (Keys.Is(path))
+            {
+                Next.Write(Ps.Box(!(Has("PathType") && Ps.Str(this["PathType"]).Equals("Leaf", StringComparison.OrdinalIgnoreCase)) && OperatingSystem.IsWindows() && Keys.Open(path, Has("LiteralPath")).Select(static key => { key.Dispose(); return true; }).Any()));
+                continue;
+            }
             // A drive that no PowerShell has is just a path that is not there.
-            if (path.IndexOf(':') is > 1 and var drive && !path.Contains("::", StringComparison.Ordinal) && !Array.Exists(new[] { "HKLM", "HKCU", "Cert", "WSMan", "Variable", "Function", "Alias", "Temp" }, known => known.Equals(path[..drive], StringComparison.OrdinalIgnoreCase))) { Next.Write(Ps.False); continue; }
+            if (path.IndexOf(':') is > 1 and var drive && !path.Contains("::", StringComparison.Ordinal) && !Array.Exists(new[] { "Cert", "WSMan", "Variable", "Function", "Alias", "Temp" }, known => known.Equals(path[..drive], StringComparison.OrdinalIgnoreCase))) { Next.Write(Ps.False); continue; }
             var kind = Has("PathType") ? Ps.Str(this["PathType"]) : "Any";
             var found = Has("LiteralPath") || !IsPattern(path) ? new[] { Full(path) } : Find(path, false, false).Select(static match => match.FullName);
             Next.Write(Ps.Box(found.Any(match => kind.Equals("Leaf", StringComparison.OrdinalIgnoreCase) ? File.Exists(match) : kind.Equals("Container", StringComparison.OrdinalIgnoreCase) ? Directory.Exists(match) : Path.Exists(match))));
@@ -221,8 +278,19 @@ internal sealed partial class CommandStage
                 if (item is DirectoryInfo) { Fail($"Unable to get content because it is a directory: '{item.FullName}'. Please use 'Get-ChildItem' instead."); continue; }
                 Attempt(() =>
                 {
-                    if (On("Raw")) Next.Write(File.ReadAllText(item.FullName, encoding));
-                    else foreach (var line in File.ReadLines(item.FullName, encoding)) Next.Write(line);
+                    if (On("AsByteStream"))
+                    {
+                        var bytes = File.ReadAllBytes(item.FullName);
+                        if (On("Raw")) { Next.Write(bytes); return; }
+                        var from = Has("Tail") ? Math.Max(0, bytes.Length - Number("Tail")) : 0;
+                        for (var index = from; index < bytes.Length && (!Has("TotalCount") || index < Number("TotalCount")); index++) Next.Write(bytes[index]);
+                        return;
+                    }
+                    if (On("Raw")) { Next.Write(File.ReadAllText(item.FullName, encoding)); return; }
+                    var lines = File.ReadLines(item.FullName, encoding);
+                    if (Has("TotalCount") && Number("TotalCount") >= 0) lines = lines.Take(Number("TotalCount"));
+                    if (Has("Tail") && Number("Tail") >= 0) lines = lines.TakeLast(Number("Tail"));
+                    foreach (var line in lines) Next.Write(line);
                 });
             }
         }

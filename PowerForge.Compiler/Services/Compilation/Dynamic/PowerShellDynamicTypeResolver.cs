@@ -16,7 +16,7 @@ internal sealed class PowerShellDynamicTypeResolver
         ["regex"] = "System.Text.RegularExpressions.Regex", ["datetime"] = "System.DateTime", ["timespan"] = "System.TimeSpan", ["guid"] = "System.Guid",
         ["uri"] = "System.Uri", ["version"] = "System.Version", ["math"] = "System.Math", ["type"] = "System.Type", ["bigint"] = "System.Numerics.BigInteger",
         ["ipaddress"] = "System.Net.IPAddress", ["cultureinfo"] = "System.Globalization.CultureInfo", ["mailaddress"] = "System.Net.Mail.MailAddress", ["array"] = "System.Array",
-        ["securestring"] = "System.Security.SecureString", ["System.Management.Automation.SwitchParameter"] = "System.Boolean"
+        ["securestring"] = "System.Security.SecureString", ["xml"] = "System.Xml.XmlDocument", ["System.Management.Automation.SwitchParameter"] = "System.Boolean"
     };
 
     private static readonly HashSet<string> CustomObjects = new(StringComparer.OrdinalIgnoreCase)
@@ -24,8 +24,10 @@ internal sealed class PowerShellDynamicTypeResolver
 
     /// <summary>PowerShell's own types that the runtime has a version of.</summary>
     private static readonly Dictionary<string, string> RuntimeTypes = new[]
-        { ("ErrorRecord", "PsErrorRecord"), ("WarningRecord", "PsWarningRecord"), ("VerboseRecord", "PsVerboseRecord"), ("DebugRecord", "PsDebugRecord"), ("InformationRecord", "PsInformationRecord"), ("RuntimeException", "RuntimeException") }
-        .ToDictionary(static item => "System.Management.Automation." + item.Item1, static item => item.Item2, StringComparer.OrdinalIgnoreCase);
+        { ("ErrorRecord", "PsErrorRecord"), ("WarningRecord", "PsWarningRecord"), ("VerboseRecord", "PsVerboseRecord"), ("DebugRecord", "PsDebugRecord"), ("InformationRecord", "PsInformationRecord"), ("RuntimeException", "RuntimeException"), ("PSCredential", "PSCredential"), ("ErrorCategory", "ErrorCategory") }
+        .Select(static item => ("System.Management.Automation." + item.Item1, item.Item2))
+        .Concat(new[] { ("pscredential", "PSCredential"), ("Microsoft.PowerShell.Commands.WebRequestSession", "WebRequestSession"), ("Microsoft.PowerShell.Commands.WebRequestMethod", "WebRequestMethod"), ("Microsoft.PowerShell.Commands.HttpResponseException", "HttpResponseException"), ("System.Management.Automation.Host.Size", "PsSize"), ("System.Management.Automation.Host.Coordinates", "PsPoint") })
+        .ToDictionary(static item => item.Item1, static item => item.Item2, StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] Assemblies =
     {
@@ -34,7 +36,7 @@ internal sealed class PowerShellDynamicTypeResolver
         "System.Diagnostics.Process", "System.Diagnostics.FileVersionInfo", "System.Diagnostics.StackTrace", "System.Net.Primitives", "System.Net.Http", "System.Net.NameResolution",
         "System.Net.NetworkInformation", "System.Net.Mail", "System.Net.Sockets", "System.Net.Security", "System.Net.ServicePoint", "System.Net.WebClient", "System.Net.Requests", "System.Web.HttpUtility", "System.Private.Uri",
         "System.Runtime.InteropServices", "System.Runtime.Numerics", "System.Security.Cryptography", "System.Security.Claims", "System.Security.Principal.Windows", "System.Security.AccessControl", "System.Private.Xml", "System.Private.Xml.Linq", "System.Xml.ReaderWriter", "System.Xml.XDocument",
-        "System.ComponentModel.Primitives", "System.Console", "Microsoft.Win32.Registry", "Microsoft.Win32.Primitives", "mscorlib", "System", "System.Core", "System.Xml"
+        "System.ComponentModel.Primitives", "System.Data.Common", "System.Drawing.Primitives", "System.ComponentModel.TypeConverter", "System.Console", "Microsoft.Win32.Registry", "Microsoft.Win32.Primitives", "mscorlib", "System", "System.Core", "System.Xml"
     };
 
     private readonly List<string> _namespaces = new() { "System" };

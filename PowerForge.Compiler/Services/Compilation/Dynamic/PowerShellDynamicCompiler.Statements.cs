@@ -35,12 +35,12 @@ internal sealed partial class PowerShellDynamicCompiler
             case IfStatementAst choice: return If(choice, frame, output);
             case ForEachStatementAst loop: return ForEach(loop, frame, output);
             case ForStatementAst loop: return For(loop, frame, output);
-            case WhileStatementAst loop when loop.Label is null:
-                return $"while ({Condition(loop.Condition, frame)}) {{ {Loop(loop.Body, frame, output)} }}";
-            case DoWhileStatementAst loop when loop.Label is null:
-                return $"do {{ {Loop(loop.Body, frame, output)} }} while ({Condition(loop.Condition, frame)});";
-            case DoUntilStatementAst loop when loop.Label is null:
-                return $"do {{ {Loop(loop.Body, frame, output)} }} while (!({Condition(loop.Condition, frame)}));";
+            case WhileStatementAst loop:
+                return $"while ({Condition(loop.Condition, frame)}) {{ {Loop(loop.Body, frame, output, loop.Label, out var left)} }} {left}";
+            case DoWhileStatementAst loop:
+                return $"do {{ {Loop(loop.Body, frame, output, loop.Label, out var done)} }} while ({Condition(loop.Condition, frame)}); {done}";
+            case DoUntilStatementAst loop:
+                return $"do {{ {Loop(loop.Body, frame, output, loop.Label, out var reached)} }} while (!({Condition(loop.Condition, frame)})); {reached}";
             case SwitchStatementAst choice: return Switch(choice, frame, output);
             case TryStatementAst attempted: return Try(attempted, frame, output);
             case ThrowStatementAst thrown:
@@ -54,7 +54,8 @@ internal sealed partial class PowerShellDynamicCompiler
                 return "throw new PsExit(" + (exit.Pipeline is null ? "0" : $"(int)Ps.Convert({Value(exit.Pipeline, frame)}, typeof(int))") + ");";
             case BreakStatementAst { Label: null } when frame.Loops > 0: return "break;";
             case ContinueStatementAst { Label: null } when frame.Loops > 0: return "continue;";
-            case BreakStatementAst or ContinueStatementAst: return Block(statement, PowerShellDynamicBlockerKind.Syntax, "break or continue outside a loop") + ";";
+            case BreakStatementAst leave: return Jump(leave, leave.Label, frame, repeats: false);
+            case ContinueStatementAst repeat: return Jump(repeat, repeat.Label, frame, repeats: true);
             case BlockStatementAst or DataStatementAst or LoopStatementAst:
             default:
                 Block(statement, PowerShellDynamicBlockerKind.Syntax, Describe(statement));
@@ -64,16 +65,49 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private static string Describe(Ast node) => node switch
     {
-        LabeledStatementAst { Label: not null } => "loop label",
         _ => node.GetType().Name.Replace("StatementAst", "").Replace("ExpressionAst", "").Replace("Ast", "")
     };
 
-    private string Loop(StatementBlockAst body, Frame frame, string output)
+    /// <summary>The program has a break or continue outside a loop, which leaves the loop of whoever called that code.</summary>
+    private bool _flow;
+    private const string FlowStart = "\u0001", FlowEnd = "\u0002", FlowStop = "\u0003";
+
+    /// <summary>The body of a loop. What follows the loop is where a labelled break goes.</summary>
+    private string Loop(StatementBlockAst body, Frame frame, string output, string? name, out string after)
     {
         foreach (var trap in body.Traps ?? Enumerable.Empty<TrapStatementAst>()) Block(trap, PowerShellDynamicBlockerKind.Syntax, "trap");
+        var label = new LoopLabel(name ?? "", Name("l"));
         frame.Loops++;
-        try { return Statements(body.Statements, frame, output); }
-        finally { frame.Loops--; }
+        frame.Labels.Add(label);
+        try
+        {
+            var code = Statements(body.Statements, frame, output);
+            after = label.Leaves ? $"{label.Id}b: ;" : "";
+            return FlowStart + (name ?? "") + FlowEnd + code + (label.Repeats ? $"{label.Id}c: ;" : "") + FlowStop + (name ?? "") + FlowEnd;
+        }
+        finally { frame.Loops--; frame.Labels.Remove(label); }
+    }
+
+    /// <summary>A labelled break or continue, or one that belongs to a loop outside this piece of code.</summary>
+    private string Jump(StatementAst statement, ExpressionAst? label, Frame frame, bool repeats)
+    {
+        if (label is not (null or StringConstantExpressionAst)) return Block(statement, PowerShellDynamicBlockerKind.Syntax, "computed loop label") + ";";
+        var name = (label as StringConstantExpressionAst)?.Value;
+        if (name is not null && frame.Loops > 0 && frame.Labels.LastOrDefault(item => item.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } target)
+        {
+            if (repeats) target.Repeats = true; else target.Leaves = true;
+            return $"goto {target.Id}{(repeats ? "c" : "b")};";
+        }
+        _flow = true;
+        return $"throw new PsFlow({(name is null ? "null" : Quote(name))}, {(repeats ? "true" : "false")});";
+    }
+
+    /// <summary>Loops only listen for a break from elsewhere when the program has one.</summary>
+    private string Flow(string source)
+    {
+        var part = new System.Text.RegularExpressions.Regex("([" + FlowStart + FlowStop + "])([^" + FlowEnd + "]*)" + FlowEnd);
+        return part.Replace(source, found => !_flow ? "" : found.Groups[1].Value == FlowStart ? "try { "
+            : $" }} catch (PsFlow __flow) when (__flow.Reaches({Quote(found.Groups[2].Value)})) {{ if (__flow.Repeats) continue; break; }}");
     }
 
     private string Nested(StatementBlockAst body, Frame frame, string output)
@@ -93,13 +127,12 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private string ForEach(ForEachStatementAst loop, Frame frame, string output)
     {
-        if (loop.Label is not null) Block(loop, PowerShellDynamicBlockerKind.Syntax, "loop label");
         if (loop.Flags != ForEachFlags.None || loop.ThrottleLimit is not null) Block(loop, PowerShellDynamicBlockerKind.Syntax, "foreach -parallel");
         var item = Name("i");
         var variable = Cell(loop.Variable, frame);
         var source = Pure(loop.Condition) is BinaryExpressionAst { Operator: TokenKind.DotDot } range && Whole(range.Left) && Whole(range.Right)
             ? Steps(range) : null;
-        return $"foreach (var {item} in {source ?? $"Ps.Loop({Value(loop.Condition, frame, raw: true)})"}) {{ {variable}.Set({(source is null ? item : $"Ps.Box({item})")}); {Loop(loop.Body, frame, output)} }}";
+        return $"foreach (var {item} in {source ?? $"Ps.Loop({Value(loop.Condition, frame, raw: true)})"}) {{ {variable}.Set({(source is null ? item : $"Ps.Box({item})")}); {Loop(loop.Body, frame, output, loop.Label, out var after)} }} {after}";
     }
 
     private static string Steps(BinaryExpressionAst range) => string.Format(System.Globalization.CultureInfo.InvariantCulture, "Ps.Steps({0}, {1})", ((ConstantExpressionAst)range.Left).Value, ((ConstantExpressionAst)range.Right).Value);
@@ -108,22 +141,20 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private string For(ForStatementAst loop, Frame frame, string output)
     {
-        if (loop.Label is not null) Block(loop, PowerShellDynamicBlockerKind.Syntax, "loop label");
         // The step runs as a local function so that continue reaches it.
         var step = Name("n");
         var start = loop.Initializer is null ? "" : Statement(loop.Initializer, frame, "Discard.Output");
         var advance = loop.Iterator is null ? "" : Statement(loop.Iterator, frame, "Discard.Output");
-        return $"{start} void {step}() {{ {advance} }} for (; {(loop.Condition is null ? "true" : Condition(loop.Condition, frame))}; {step}()) {{ {Loop(loop.Body, frame, output)} }}";
+        return $"{start} void {step}() {{ {advance} }} for (; {(loop.Condition is null ? "true" : Condition(loop.Condition, frame))}; {step}()) {{ {Loop(loop.Body, frame, output, loop.Label, out var after)} }} {after}";
     }
 
     private string Switch(SwitchStatementAst choice, Frame frame, string output)
     {
-        if (choice.Label is not null) Block(choice, PowerShellDynamicBlockerKind.Syntax, "loop label");
         if ((choice.Flags & (SwitchFlags.File | SwitchFlags.Parallel)) != 0) Block(choice, PowerShellDynamicBlockerKind.Syntax, "switch -File");
         var sensitive = (choice.Flags & SwitchFlags.CaseSensitive) != 0 ? "true" : "false";
         var (item, matched, save, was) = (Name("i"), Name("m"), Name("v"), Name("v"));
         var current = Cell("_", frame);
-        var body = new StringBuilder();
+        var (body, after) = (new StringBuilder(), "");
         foreach (var clause in choice.Clauses)
         {
             string test;
@@ -134,11 +165,12 @@ internal sealed partial class PowerShellDynamicCompiler
                 test = (choice.Flags & SwitchFlags.Regex) != 0 ? $"Ps.Truth(Ps.Match({item}, {wanted}, {sensitive}, false, {Cell("Matches", frame)}))"
                     : (choice.Flags & SwitchFlags.Wildcard) != 0 ? $"Ps.Truth(Ps.Like({item}, {wanted}, {sensitive}, false))" : $"Ps.Same({item}, {wanted}, {sensitive})";
             }
-            body.Append($"if ({test}) {{ {matched} = true; {Loop(clause.Item2, frame, output)} }}\n");
+            body.Append($"if ({test}) {{ {matched} = true; {Loop(clause.Item2, frame, output, choice.Label, out var gone)} }}\n");
+            after += gone;
         }
-        if (choice.Default is { } otherwise) body.Append($"if (!{matched}) {{ {Loop(otherwise, frame, output)} }}\n");
+        if (choice.Default is { } otherwise) { body.Append($"if (!{matched}) {{ {Loop(otherwise, frame, output, choice.Label, out var gone)} }}\n"); after += gone; }
         // break leaves the switch and continue moves to the next value, as in PowerShell.
-        return $"var {save} = {current}.Peek(); var {was} = {current}.Assigned; try {{ foreach (var {item} in Ps.Cases({Value(choice.Condition, frame, raw: true)})) {{ {current}.Set({item}); bool {matched} = false; {body} }} }} finally {{ {current}.Restore({save}, {was}); }}";
+        return $"var {save} = {current}.Peek(); var {was} = {current}.Assigned; try {{ foreach (var {item} in Ps.Cases({Value(choice.Condition, frame, raw: true)})) {{ {current}.Set({item}); bool {matched} = false; {body} }} {after} }} finally {{ {current}.Restore({save}, {was}); }}";
     }
 
     private string Try(TryStatementAst attempted, Frame frame, string output)
@@ -151,17 +183,17 @@ internal sealed partial class PowerShellDynamicCompiler
             var (error, save, was) = (Name("e"), Name("v"), Name("v"));
             var types = string.Join(", ", clause.CatchTypes.Select(type => TypeOf(type.TypeName, type)));
             var (test, found) = clause.IsCatchAll ? ($"Script.CanCatch({error})", error) : ($"Script.Match({error}, {types}) is not null", $"Script.Match({error}, {types})!");
-            result.Append($" catch (System.Exception {error}) when ({test}) {{ h.TryDepth = {depth} + 1; var {save} = {current}.Peek(); var {was} = {current}.Assigned; {current}.Set(Script.Record({found})); ")
+            result.Append($" catch (System.Exception {error}) when ({test}) {{ h.TryDepth = {depth} + 1; var {save} = {current}.Peek(); var {was} = {current}.Assigned; {current}.Set(h.Caught({found})); ")
                 .Append($"try {{ {Nested(clause.Body, frame, output)} }} finally {{ {current}.Restore({save}, {was}); }} }}");
         }
         result.Append($" finally {{ h.TryDepth = {depth}; ");
         if (attempted.Finally is { } last)
         {
             // Leaving the method from finally is not valid C#, and PowerShell rejects break and continue there too.
-            var loops = frame.Loops; frame.Loops = 0;
+            var (loops, labels) = (frame.Loops, frame.Labels); (frame.Loops, frame.Labels) = (0, new());
             if (last.FindAll(static node => node is ReturnStatementAst, false).FirstOrDefault() is { } leaving) Block(leaving, PowerShellDynamicBlockerKind.Syntax, "return inside finally");
             else result.Append(Nested(last, frame, output));
-            frame.Loops = loops;
+            (frame.Loops, frame.Labels) = (loops, labels);
         }
         return result.Append(" }").ToString();
     }
@@ -190,6 +222,9 @@ internal sealed partial class PowerShellDynamicCompiler
         {
             case ConvertExpressionAst { Child: VariableExpressionAst variable } typed when plain:
                 return $"{Cell(variable, frame)}.Constrain({TypeOf(typed.Type.TypeName, typed)}, {value})";
+            case ConvertExpressionAst { Child: VariableExpressionAst { VariablePath.IsDriveQualified: false } variable } typed:
+                var known = Cell(variable, frame);
+                return $"{known}.Constrain({TypeOf(typed.Type.TypeName, typed)}, {Combine(known + ".Peek()")})";
             case ConvertExpressionAst { Child: MemberExpressionAst or IndexExpressionAst } typed when plain:
                 return Store(typed.Child, operation, $"Ps.Convert({value}, {TypeOf(typed.Type.TypeName, typed)})", frame);
             case VariableExpressionAst { VariablePath: { IsDriveQualified: true } path }:
@@ -200,6 +235,9 @@ internal sealed partial class PowerShellDynamicCompiler
                 if (Unwritable.Contains(variable.VariablePath.UserPath)) return Block(target, PowerShellDynamicBlockerKind.Syntax, "$" + variable.VariablePath.UserPath);
                 var cell = Cell(variable, frame);
                 return $"{cell}.Set({(plain ? value : Combine(cell + (IsOwn(variable.VariablePath) ? ".Own()" : step ? ".Get()" : ".Peek()")))})";
+            // $x.Item('key') = 1, which COM objects need.
+            case InvokeMemberExpressionAst { Static: false, Arguments: { Count: > 0 } places, Member: StringConstantExpressionAst { Value: var item } } call when plain && item.Equals("Item", StringComparison.OrdinalIgnoreCase):
+                return $"Assign.SetIndex({value}, {Expression(call.Expression, frame)}, {(places.Count == 1 ? Expression(places[0], frame) : $"new object?[] {{ {string.Join(", ", places.Select(place => Expression(place, frame)))} }}")})";
             case MemberExpressionAst { Static: true, Expression: TypeExpressionAst type } member and not InvokeMemberExpressionAst:
                 var shared = Name("x");
                 return $"Assign.Static({TypeOf(type.TypeName, type)}, {MemberName(member.Member, frame)}, {(plain ? $"(object?){value}" : $"{shared} => {Combine(shared)}")})";

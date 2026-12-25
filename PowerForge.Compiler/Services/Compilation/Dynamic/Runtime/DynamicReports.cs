@@ -1,0 +1,148 @@
+#nullable enable
+using System.Collections;
+using System.IO.Compression;
+using System.Net;
+
+namespace PowerForge.Generated.Dynamic;
+
+internal sealed partial class CommandStage
+{
+    private void ToHtml()
+    {
+        var rows = Inputs().Where(static item => item is not (null or PsNothing)).Select(static item => item!).ToList();
+        void Lines(string parameter) { if (Has(parameter)) foreach (var line in Ps.Items(this[parameter])) Next.Write(Ps.Str(line)); }
+        static string Safe(object? value) => WebUtility.HtmlEncode(value is null ? "" : value is IFormattable number and not Enum ? Ps.Text(number, System.Globalization.CultureInfo.CurrentCulture) : Ps.Str(value));
+        if (!On("Fragment"))
+        {
+            Next.Write("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\"  \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">");
+            Next.Write("<html xmlns=\"http://www.w3.org/1999/xhtml\">");
+            Next.Write("<head>");
+            // A script that writes the head itself also writes the title.
+            if (Has("Head")) Lines("Head"); else Next.Write($"<title>{(Has("Title") ? WebUtility.HtmlEncode(Ps.Str(this["Title"])) : "HTML TABLE")}</title>");
+            if (Has("CssUri")) Next.Write($"<link rel=\"stylesheet\" type=\"text/css\" href=\"{Ps.Str(this["CssUri"])}\" />");
+            Next.Write("</head><body>");
+            Lines("Body");
+        }
+        Lines("PreContent");
+        Next.Write("<table>");
+        var list = Has("As") && Ps.Str(this["As"]).Equals("List", StringComparison.OrdinalIgnoreCase);
+        string[]? shown = null;
+        var first = true;
+        foreach (var row in rows)
+        {
+            if (row is System.Collections.Specialized.OrderedDictionary && !Has("Property")) throw new RuntimeException("ConvertTo-Html with an ordered dictionary is not supported in a compiled script. Convert it to [pscustomobject] first.");
+            var names = row is string ? new[] { "Length" } : row is IDictionary table ? table.Keys.Cast<object>().Select(Ps.Str).ToArray() : Ps.IsNumber(row) ? new[] { "*" } : Has("Property") ? System.Array.Empty<string>() : Members.Names(row).ToArray();
+            var cells = Has("Property")
+                ? Ps.Array(this["Property"]).SelectMany(wanted => wanted is string text && IsPattern(text) ? Members.Names(row).Where(name => Ps.Wildcard(text).IsMatch(name)).Select(name => (Name: name, Value: Members.Get(row, name))) : new[] { Property(row, wanted) is var found ? (Name: wanted is string ? Label(row, found.Name) : found.Name, found.Value) : default }).ToArray()
+                : names.Select(name => (Name: name, Value: name == "*" ? row : Members.Get(row, name))).ToArray();
+            if (list)
+            {
+                if (!first) Next.Write("<tr><td><hr></td></tr>");
+                foreach (var (name, value) in cells) Next.Write($"<tr><td>{Safe(name)}:</td><td>{Safe(value)}</td></tr>");
+                first = false;
+                continue;
+            }
+            // Objects with other properties get a table of their own.
+            var titles = cells.Select(static cell => cell.Name).ToArray();
+            if (shown is null || !Has("Property") && !shown.SequenceEqual(titles, StringComparer.OrdinalIgnoreCase))
+            {
+                if (shown is not null) { Next.Write("</table>"); Next.Write("<table>"); }
+                shown = titles;
+                Next.Write($"<colgroup>{string.Concat(titles.Select(static _ => "<col/>"))}</colgroup>");
+                Next.Write($"<tr>{string.Concat(titles.Select(static title => $"<th>{Safe(title)}</th>"))}</tr>");
+            }
+            Next.Write($"<tr>{string.Concat(cells.Select(static cell => $"<td>{Safe(cell.Value)}</td>"))}</tr>");
+        }
+        Next.Write("</table>");
+        Lines("PostContent");
+        if (!On("Fragment")) Next.Write("</body></html>");
+    }
+
+    private void Tee()
+    {
+        if (Has("Variable")) scope.Cell(Ps.Str(this["Variable"])).Set(_items.Count == 1 ? _items[0] : _items.ToArray());
+        else if (Has("FilePath") || Has("LiteralPath")) Attempt(() => Save(Full(Ps.Str(Has("FilePath") ? this["FilePath"] : this["LiteralPath"])), ConsoleSink.Render(_items), Files.Encoding(this["Encoding"]), On("Append")));
+        foreach (var item in _items) Next.Write(item);
+    }
+
+    private void Unique()
+    {
+        for (var index = 0; index < _items.Count; index++)
+            if (index == 0 || !Ps.Same(_items[index - 1], _items[index], sensitive: !On("CaseInsensitive"))) Next.Write(_items[index]);
+    }
+
+    private void Pack()
+    {
+        NoPreview();
+        var target = Full(Ps.Str(this["DestinationPath"]));
+        if (!Path.HasExtension(target)) target += ".zip";
+        var sources = (HasInput && _fromPipeline ? _items : Ps.Items(Has("LiteralPath") ? this["LiteralPath"] : this["Path"]))
+            .SelectMany(item => item is FileSystemInfo known ? new[] { known } : Find(Ps.Str(item), Has("LiteralPath"), true).ToArray()).ToList();
+        if (sources.Count == 0) return;
+        if (File.Exists(target) && !On("Force") && !On("Update")) { Fail($"The archive file {target} already exists. Use the -Update parameter to update the existing archive file or use the -Force parameter to overwrite the existing archive file."); return; }
+        var level = Has("CompressionLevel") ? (CompressionLevel)Ps.Convert(this["CompressionLevel"], typeof(CompressionLevel)) : CompressionLevel.Optimal;
+        Attempt(() =>
+        {
+            if (!On("Update")) File.Delete(target);
+            using var archive = ZipFile.Open(target, On("Update") ? ZipArchiveMode.Update : ZipArchiveMode.Create);
+            foreach (var source in sources) Add(source, "");
+
+            void Add(FileSystemInfo item, string folder)
+            {
+                var name = folder + item.Name;
+                if (item is FileInfo)
+                {
+                    if (item.FullName.Equals(target, StringComparison.OrdinalIgnoreCase)) return;
+                    if (On("Update")) archive.GetEntry(name)?.Delete();
+                    archive.CreateEntryFromFile(item.FullName, name, level);
+                    return;
+                }
+                var children = Files.Children(item.FullName).OrderBy(static child => child is DirectoryInfo).ToArray();
+                if (children.Length == 0 && archive.Mode == ZipArchiveMode.Create) archive.CreateEntry(name + "/");
+                foreach (var child in children) Add(child, name + "/");
+            }
+        });
+        if (On("PassThru")) Next.Write(new FileInfo(target));
+    }
+
+    private void Unpack(object? value)
+    {
+        NoPreview();
+        foreach (var (path, literal) in Paths(value))
+        {
+            var archive = Find(path, literal, true, $"The path '{path.Replace("{", "{{").Replace("}", "}}")}' either does not exist or is not a valid file system path.").FirstOrDefault();
+            if (archive is null) continue;
+            var folder = Full(Has("DestinationPath") ? Ps.Str(this["DestinationPath"]) : Path.GetFileNameWithoutExtension(archive.Name));
+            Attempt(() =>
+            {
+                Directory.CreateDirectory(folder);
+                using var source = ZipFile.OpenRead(archive.FullName);
+                foreach (var entry in source.Entries)
+                {
+                    var file = Path.GetFullPath(Path.Combine(folder, entry.FullName));
+                    if (!file.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new IOException($"The archive has a file that would be written outside '{folder}': {entry.FullName}");
+                    if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\')) { Directory.CreateDirectory(file); continue; }
+                    if (File.Exists(file) && !On("Force"))
+                    {
+                        Fail($"Failed to create file '{file}' while expanding the archive file '{archive.FullName}' contents as the file '{file}' already exists. Use the -Force parameter if you want to overwrite the existing directory '{file}' contents when expanding the archive file.");
+                        continue;
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                    entry.ExtractToFile(file, On("Force"));
+                    if (On("PassThru")) Next.Write(new FileInfo(file));
+                }
+            });
+        }
+    }
+
+    private void OpenItems(object? value)
+    {
+        NoPreview();
+        foreach (var (path, literal) in Paths(value))
+            foreach (var item in Find(path, literal, true))
+            {
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.FullName) { UseShellExecute = true })?.Dispose(); }
+                catch (System.ComponentModel.Win32Exception error) { Fail(error.Message, error); }
+            }
+    }
+}

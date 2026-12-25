@@ -29,7 +29,10 @@ internal static class Members
             case not (IDictionary or string) when name.Equals("PSObject", StringComparison.OrdinalIgnoreCase): return new PsObjectView(target);
             case string text when name.Equals("Length", StringComparison.OrdinalIgnoreCase): return Ps.Box(text.Length);
             case ICollection list when name.Equals("Count", StringComparison.OrdinalIgnoreCase): return Ps.Box(list.Count);
-            case System.Xml.XmlNode: throw new RuntimeException("Reading XML elements as properties is not supported in a compiled script yet.");
+            case System.Xml.XmlNode node when XmlNodes.Get(node, name, out var part): return part;
+            case PsWebResponse response when name.Equals("BaseResponse", StringComparison.OrdinalIgnoreCase): return response.GetBaseResponse();
+            case System.Data.DataRow row when row.Table.Columns.Contains(name): return row[name];
+            case { } when Com.Is(target): return Com.Get(target, name);
             case FileSystemInfo item when Files.Member(item, name, out var added): return added;
             case not (PSCustomObject or IDictionary or string) when Added(target, name, out var extra): return extra;
             case PsPathInfo when name.Equals("Drive", StringComparison.OrdinalIgnoreCase) || name.Equals("Provider", StringComparison.OrdinalIgnoreCase): throw new RuntimeException($"The property '{name}' of a path is not supported in a compiled script.");
@@ -37,7 +40,7 @@ internal static class Members
         }
         if (Find(target.GetType(), name, false) is { } member) return Read(member, target);
         if (target is IEnumerator and not IEnumerable) target = Ps.Items(target).ToArray();
-        if (target is IEnumerable items and not string and not IDictionary)
+        if (target is IEnumerable items and not (string or IDictionary or System.Xml.XmlNode))
         {
             var values = new List<object?>();
             foreach (var item in items)
@@ -102,6 +105,7 @@ internal static class Members
             case System.Net.IPAddress address when Is("IPAddressToString"): value = address.ToString(); return true;
             case System.Diagnostics.Process process when Processes.Member(process, name, out value): return true;
             case PsCommandInfo when Is("Module", "ModuleName", "Parameters", "ParameterSets", "ScriptBlock", "Options", "OutputType", "ResolvedCommand", "ResolvedCommandName", "ReferencedCommand", "Visibility", "HelpUri", "Verb", "Noun", "CmdletBinding", "DefaultParameterSet", "DisplayName", "FileVersionInfo", "Extension", "ImplementingType", "DLL"):
+            case Microsoft.Win32.RegistryKey key when Keys.Member(key, name, out value): return true;
             case PsVariable when Is("Options", "Description", "Visibility", "Module", "ModuleName", "Attributes"):
             case PsMatchInfo when Is("Context"):
             case System.Security.Cryptography.X509Certificates.X509Certificate2 when Is("EnhancedKeyUsageList", "DnsNameList", "SendAsTrustedIssuer"):
@@ -119,12 +123,18 @@ internal static class Members
         PSCustomObject custom => custom.Has(name),
         IDictionary table when table.Contains(name) => true,
         FileSystemInfo item when Files.Member(item, name, out _) => true,
+        System.Xml.XmlNode node when XmlNodes.Get(node, name, out _) => true,
+        System.Data.DataRow row when row.Table.Columns.Contains(name) => true,
+        { } when Com.Is(target) => Com.Has(target, name),
         not (IDictionary or string) when Added(target, name, out _) => true,
         _ => Find(target.GetType(), name, false) is not null
     };
 
     /// <summary>The properties to show. Hidden ones of a class are left out, except in JSON.</summary>
     internal static IEnumerable<string> Names(object target, bool hidden = false) => target is PSCustomObject custom ? custom.Names
+        : target is System.Xml.XmlNode node ? XmlNodes.Names(node).Concat(node.GetType().GetProperties().Where(static property => property.GetIndexParameters().Length == 0).Select(static property => property.Name)).Distinct(StringComparer.OrdinalIgnoreCase)
+        : target is System.Data.DataRow row ? row.Table.Columns.Cast<System.Data.DataColumn>().Select(static column => column.ColumnName)
+        : Com.Is(target) || target is Microsoft.Win32.RegistryKey ? throw new RuntimeException($"Listing every property of [{Ps.TypeName(target.GetType())}] is not supported in a compiled script. Name the properties instead.")
         : target is FileSystemInfo or PsPathInfo or System.Diagnostics.Process ? throw new RuntimeException("Listing every property of a file, path or process is not supported in a compiled script. Name the properties instead.")
         : target.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(static property => property.GetIndexParameters().Length == 0).Where(property => hidden || !property.IsDefined(typeof(HiddenAttribute), false)).Select(static property => property.Name);
 
@@ -136,6 +146,9 @@ internal static class Members
             case null or PsNothing: throw new RuntimeException($"The property '{name}' cannot be found on this object. Verify that the property exists and can be set.");
             case PSCustomObject custom when custom.Has(name): custom[name] = value; return;
             case IDictionary table: table[name] = value; return;
+            case System.Xml.XmlNode node: if (XmlNodes.Set(node, name, value)) return; break;
+            case System.Data.DataRow row when row.Table.Columns.Contains(name): row[name] = value ?? DBNull.Value; return;
+            case { } when Com.Is(target): Com.Set(target, name, value); return;
         }
         var member = target is PSCustomObject ? null : Find(target.GetType(), name, false);
         try
@@ -197,10 +210,11 @@ internal static class Members
     {
         if (target is null or PsNothing) throw new RuntimeException("You cannot call a method on a null-valued expression.");
         if (target is PsCmdlet cmdlet) return cmdlet.Call(name, arguments);
+        if (Com.Is(target) && !name.Equals("GetType", StringComparison.OrdinalIgnoreCase)) return Com.Call(target, name, arguments);
         if (target is PsScriptBlock script && name.StartsWith("Invoke", StringComparison.OrdinalIgnoreCase)) return script.Capture(arguments);
         var type = target.GetType();
         if (name.Equals("GetType", StringComparison.OrdinalIgnoreCase) && type.Namespace == "PowerForge.Generated.Dynamic")
-            return target is PSCustomObject or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw new RuntimeException($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
+            return target is PSCustomObject or PSCredential or WebRequestSession or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw new RuntimeException($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
         if (target is PSCustomObject && name.Equals("ToString", StringComparison.OrdinalIgnoreCase)) return target.ToString();
         var methods = target is PSCustomObject ? System.Array.Empty<MethodInfo>() : Group(type, name, false);
         if (methods.Length == 0 && target is IList)
@@ -221,6 +235,9 @@ internal static class Members
         if (methods.Length == 0) throw new RuntimeException($"Method invocation failed because [{Ps.TypeName(type)}] does not contain a method named '{name}'.");
         return Invoke(methods, null, name, arguments);
     }
+
+    /// <summary>The type that a variable or an expression before :: holds.</summary>
+    internal static Type TypeIn(object? value) => value is null or PsNothing ? throw new RuntimeException("You cannot call a method on a null-valued expression.") : value as Type ?? value.GetType();
 
     internal static int CountStatic(Type type, string name) => Group(type, name, true).Length;
 
@@ -262,7 +279,7 @@ internal static class Members
         }
         catch (TargetInvocationException error) when (error.InnerException is not null)
         {
-            if (error.InnerException is PsExit or PsStopPipeline || UserTypes.Is(method.DeclaringType!)) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error.InnerException);
+            if (error.InnerException is PsExit or PsStopPipeline or PsFlow || UserTypes.Is(method.DeclaringType!)) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error.InnerException);
             throw new MethodInvocationException(name, arguments.Length, error.InnerException);
         }
     }
@@ -359,6 +376,8 @@ internal static class Members
     internal static object? Index(object? target, object? index)
     {
         if (target is null or PsNothing) throw new RuntimeException("Cannot index into a null array.");
+        if (Com.Is(target)) return Com.Call(target, "Item", index is IList several ? Ps.Array(several) : new[] { index });
+        if (target is System.Data.DataRow row) return index is string column ? row[column] : row[(int)Ps.Convert(index, typeof(int))];
         if (target is IDictionary table)
         {
             if (index is IList keys) return Ps.Array(keys).Select(key => Index(table, key)).ToArray();
@@ -387,6 +406,8 @@ internal static class Members
 
     internal static void SetIndex(object? target, object? index, object? value)
     {
+        if (target is not null && Com.Is(target)) { Com.SetItem(target, index, value); return; }
+        if (target is System.Data.DataRow row) { if (index is string column) row[column] = value ?? DBNull.Value; else row[(int)Ps.Convert(index, typeof(int))] = value ?? DBNull.Value; return; }
         value = Ps.N(value);
         if (target is null or PsNothing) throw new RuntimeException("Cannot index into a null array.");
         if (target is System.Collections.Specialized.OrderedDictionary ordered && index is int position) { ordered[position] = value; return; }

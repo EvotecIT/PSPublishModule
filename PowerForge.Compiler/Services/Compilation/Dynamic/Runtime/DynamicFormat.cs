@@ -58,7 +58,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     private void Start(Kind kind, object value)
     {
         (_kind, _row) = (kind, value.GetType());
-        if (kind == Kind.Custom && Members.Names(value).Count() <= 4) { _table = true; return; }
+        if (kind == Kind.Custom && Listed(value).Count() <= 4) { _table = true; return; }
         if (kind != Kind.File) writer.WriteLine();
         var header = kind switch { Kind.Entries => "Name".PadRight(31) + "Value", Kind.Guid => "Guid", Kind.Path => "Path", Kind.Row => value is IRow row ? row.Header : Processes.Header, _ => null };
         if (header is null) return;
@@ -74,6 +74,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
                 foreach (DictionaryEntry entry in table) writer.WriteLine(Fit(FirstLine(Show(entry.Key)), 30).PadRight(31) + Fit(FirstLine(Show(entry.Value)), _width - 31));
                 break;
             case FileSystemInfo file: File(file); break;
+            case Microsoft.Win32.RegistryKey key: Key(key); break;
             case IRow row: writer.WriteLine(Fit(row.Row(), _width)); break;
             case System.Diagnostics.Process process: writer.WriteLine(Fit(Processes.Row(process), _width)); break;
             case PsPathInfo path: writer.WriteLine(Fit(path.Path, _width)); break;
@@ -100,9 +101,28 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         writer.WriteLine($"{Files.Mode(item),-7} {date,26} {(item is FileInfo file ? file.Length.ToString(CultureInfo.CurrentCulture) : ""),14} {item.Name}{(item.LinkTarget is { } target ? " -> " + target : "")}");
     }
 
+    private void Key(Microsoft.Win32.RegistryKey key)
+    {
+        var folder = key.Name.LastIndexOf('\\') is > 0 and var cut ? key.Name[..cut] : "";
+        if (folder != _folder)
+        {
+            writer.WriteLine();
+            writer.WriteLine("    Hive: " + folder);
+            writer.WriteLine();
+            writer.WriteLine("Name                           Property");
+            writer.WriteLine("----                           --------");
+            _folder = folder;
+        }
+        var names = key.GetValueNames();
+        var longest = names.Select(static name => name.Length == 0 ? 9 : name.Length).DefaultIfEmpty().Max();
+        var lines = names.Select(name => (name.Length == 0 ? "(default)" : name).PadRight(longest) + " : " + (key.GetValue(name) is System.Collections.IList list ? "{" + string.Join(", ", list.Cast<object?>().Take(4).Select(Show)) + (list.Count > 4 ? "…" : "") + "}" : Show(key.GetValue(name)))).ToArray();
+        writer.WriteLine(Fit(Keys.Leaf(key), 30).PadRight(31) + Fit(FirstLine(lines.FirstOrDefault() ?? ""), _width - 31));
+        foreach (var line in lines.Skip(1)) writer.WriteLine(new string(' ', 31) + Fit(FirstLine(line), _width - 31));
+    }
+
     public void Flush()
     {
-        if (_table) Table(Read(_held, Members.Names(_held.First(static item => KindOf(item) == Kind.Custom)).Select(static name => new Column(name, item => Members.Has(item, name) ? Members.Get(item, name) : null)).ToArray(), false), Array.Empty<string>());
+        if (_table) Table(Read(_held, Listed(_held.First(static item => KindOf(item) == Kind.Custom)).Select(static name => new Column(name, item => Members.Has(item, name) ? Members.Get(item, name) : null)).ToArray(), false), Array.Empty<string>());
         else if (_kind is not (Kind.Plain or Kind.Custom)) writer.WriteLine();
         _held.Clear();
         (_kind, _table, _folder) = (Kind.Plain, false, null);
@@ -116,17 +136,22 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         IDictionary => Kind.Entries,
         Guid => Kind.Guid,
         DateTime => Kind.Date,
-        FileSystemInfo => Kind.File,
+        FileSystemInfo or Microsoft.Win32.RegistryKey => Kind.File,
         PsPathInfo => Kind.Path,
         IRow or System.Diagnostics.Process => Kind.Row,
-        TimeSpan => Kind.Custom,
-        string or bool or char or Enum or System.Numerics.BigInteger or PsErrorRecord or PsScriptBlock or PsMessage => Kind.Plain,
+        TimeSpan or System.Data.DataRow => Kind.Custom,
+        System.Xml.XmlNode node => XmlNodes.Names(node).Any() ? Kind.Custom : throw Unsupported(value),
+        PsWebResponse => Kind.Custom,
+        System.Security.SecureString or string or bool or char or Enum or System.Numerics.BigInteger or PsErrorRecord or PsScriptBlock or PsMessage => Kind.Plain,
         _ when UserTypes.Shows(value) => Members.Names(value).Any() ? Kind.Custom : Kind.Plain,
         _ => Ps.IsNumber(value) ? Kind.Plain : throw Unsupported(value)
     };
 
     private static RuntimeException Unsupported(object value)
         => new($"Displaying an object of type [{Ps.TypeName(value.GetType())}] here is not supported in a compiled script yet. Select the properties to show or convert it to text first.");
+
+    /// <summary>The properties to show. Of an XML element, only what it contains.</summary>
+    private static IEnumerable<string> Listed(object value) => value is System.Xml.XmlNode node ? XmlNodes.Names(node) : Members.Names(value);
 
     internal static bool IsPlain(object value) => value is not PSCustomObject && KindOf(value) == Kind.Plain;
     /// <summary>The value has properties to show, and no layout of its own.</summary>
@@ -171,7 +196,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     /// <summary>All of them, for a time span that follows something else.</summary>
     private static readonly string[] Everything = { "Ticks", "Days", "Hours", "Milliseconds", "Microseconds", "Nanoseconds", "Minutes", "Seconds", "TotalDays", "TotalHours", "TotalMilliseconds", "TotalMicroseconds", "TotalNanoseconds", "TotalMinutes", "TotalSeconds" };
 
-    private void List(object row) => List(Read(row, (row is TimeSpan ? _row == typeof(TimeSpan) ? Spans : Everything : Members.Names(row)).Select(name => new Column(name, item => Members.Get(item, name))).ToArray()));
+    private void List(object row) => List(Read(row, (row is TimeSpan ? _row == typeof(TimeSpan) ? Spans : Everything : Listed(row)).Select(name => new Column(name, item => Members.Get(item, name))).ToArray()));
 
     internal void Blank() => writer.WriteLine();
 

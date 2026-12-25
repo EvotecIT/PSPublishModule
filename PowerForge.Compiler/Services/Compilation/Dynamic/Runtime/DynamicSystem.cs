@@ -85,6 +85,13 @@ internal sealed partial class CommandStage
         throw new RuntimeException("This program has no console, so Read-Host cannot ask anything.");
 #else
         Console.Out.Flush();
+        if (On("AsSecureString") || On("MaskInput"))
+        {
+            if (prompt is not null) Console.Out.Write(prompt + ": ");
+            var secret = Secrets.Read();
+            Next.Write(On("AsSecureString") ? secret : Secrets.Reveal(secret));
+            return;
+        }
         if (Console.IsInputRedirected)
         {
             // PowerShell shows the line it read instead of the prompt.

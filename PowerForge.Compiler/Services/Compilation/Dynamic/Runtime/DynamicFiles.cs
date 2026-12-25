@@ -12,6 +12,21 @@ internal sealed class PsPathInfo(string path)
     public override string ToString() => Path;
 }
 
+/// <summary>A drive with files, as Get-PSDrive returns it.</summary>
+internal sealed class PsDrive(DriveInfo drive) : IRow
+{
+    public string Name { get; } = OperatingSystem.IsWindows() ? drive.Name[..1] : drive.Name;
+    public string Root { get; } = drive.Name;
+    public string Provider => Files.Provider.TrimEnd(':');
+    public string Description { get; } = drive.IsReady ? drive.VolumeLabel : "";
+    public long? Used { get; } = drive.IsReady ? drive.TotalSize - drive.TotalFreeSpace : null;
+    public long? Free { get; } = drive.IsReady ? drive.TotalFreeSpace : null;
+    public override string ToString() => Name;
+    private static string Size(long? bytes) => bytes is { } known ? (known / 1073741824d).ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) : "";
+    string? IRow.Header => $"{"Name",-10} {"Used (GB)",13} {"Free (GB)",13} {"Provider",-13} Root";
+    string IRow.Row() => $"{Name,-10} {Size(Used),13} {Size(Free),13} {"FileSystem",-13} {Root}";
+}
+
 internal static class Files
 {
     internal const string Provider = "Microsoft.PowerShell.Core\\FileSystem::";
@@ -86,6 +101,7 @@ internal sealed partial class CommandStage
         if (value is null) throw new RuntimeException($"Cannot bind argument to parameter '{parameter}' because it is null.");
         foreach (var item in Ps.Items(value))
         {
+            if (item is Microsoft.Win32.RegistryKey key) { yield return (Keys.Provider + key.Name, true); continue; }
             var path = Ps.Str(item);
             if (path.Length == 0) throw new RuntimeException($"Cannot bind argument to parameter '{parameter}' because it is an empty string.");
             yield return (path, literal || _fromPipeline && item is FileSystemInfo or PsPathInfo && _fromPipeline);
@@ -144,10 +160,11 @@ internal sealed partial class CommandStage
         var value = this["Path"];
         var kind = Has("ItemType") ? Ps.Str(this["ItemType"]) : "File";
         var folder = kind.Equals("Directory", StringComparison.OrdinalIgnoreCase);
-        if (!folder && !kind.Equals("File", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"New-Item -ItemType {kind} is not supported in a compiled script.");
+        if (!folder && !kind.Equals("File", StringComparison.OrdinalIgnoreCase) && !Ps.Items(value).All(static item => Keys.Is(Ps.Str(item)))) throw new RuntimeException($"New-Item -ItemType {kind} is not supported in a compiled script.");
         if (value is null && Has("Name")) value = Environment.CurrentDirectory;
         foreach (var (path, _) in Paths(value))
         {
+            if (NewKey(Has("Name") ? path.TrimEnd('\\', '/') + "\\" + Ps.Str(this["Name"]) : path, content)) continue;
             var full = Full(Has("Name") ? Path.Combine(path, Ps.Str(this["Name"])) : path);
             Attempt(() =>
             {
@@ -170,6 +187,7 @@ internal sealed partial class CommandStage
     {
         foreach (var (path, literal) in Paths(value))
         {
+            if (GetKeys(path, literal)) continue;
             var single = literal || !IsPattern(path);
             foreach (var item in Find(path, literal, On("Force")))
                 if (single && Files.Hidden(item) && !On("Force")) Fail($"Could not find item {item.FullName}.");
@@ -187,6 +205,7 @@ internal sealed partial class CommandStage
         bool Shown(FileSystemInfo item) => (On("Force") || !Files.Hidden(item)) && (!On("File") || item is FileInfo) && (!On("Directory") || item is DirectoryInfo);
         foreach (var (path, literal) in Paths(value))
         {
+            if (GetKeyChildren(path, literal, depth)) continue;
             var pattern = !literal && IsPattern(path);
             if (pattern && (exclude is not null || include is not null && depth > 0)) throw new RuntimeException("Get-ChildItem with a wildcard path and -Include or -Exclude is not supported in a compiled script. Give the folder instead.");
             if (pattern && depth == 0)
@@ -241,7 +260,7 @@ internal sealed partial class CommandStage
     {
         NoPreview();
         foreach (var (path, literal) in Paths(value))
-            foreach (var item in Find(path, literal, On("Force")))
+            if (!RemoveKeys(path, literal)) foreach (var item in Find(path, literal, On("Force")))
             {
                 if (item is DirectoryInfo { LinkTarget: null } folder && !On("Recurse") && folder.EnumerateFileSystemInfos().Any())
                     throw new RuntimeException($"The item at {item.FullName} has children and the Recurse parameter was not specified. A compiled script does not ask, so nothing was removed.");
@@ -335,11 +354,39 @@ internal sealed partial class CommandStage
         }
     }
 
+    private void Drives(object? value)
+    {
+        if (Has("PSProvider") && !Ps.Str(this["PSProvider"]).Equals("FileSystem", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException("Get-PSDrive only knows the drives with files in a compiled script.");
+        if (value is null && !Has("PSProvider")) throw new RuntimeException("Get-PSDrive needs a name or -PSProvider FileSystem in a compiled script.");
+        var drives = DriveInfo.GetDrives().Select(static drive => new PsDrive(drive)).ToArray();
+        if (value is null) { foreach (var drive in drives) Next.Write(drive); return; }
+        foreach (var name in Ps.Items(value).Select(Ps.Str))
+        {
+            var found = drives.Where(drive => IsPattern(name) ? Ps.Wildcard(name).IsMatch(drive.Name) : drive.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (found.Length == 0 && !IsPattern(name)) Fail($"Cannot find drive. A drive with the name '{name}' does not exist.");
+            foreach (var drive in found) Next.Write(drive);
+        }
+    }
+
+    private void ClearContent(object? value)
+    {
+        NoPreview();
+        foreach (var (path, literal) in Paths(value))
+            foreach (var item in Find(path, literal, On("Force")).OfType<FileInfo>()) Attempt(() => { using var file = new FileStream(item.FullName, FileMode.Truncate); });
+    }
+
     /// <summary>Set-Content and Add-Content.</summary>
     private void WriteContent(bool append)
     {
         NoPreview();
         if (_fromPipeline && HasInput && _items.Count == 0) return;
+        if (On("AsByteStream"))
+        {
+            var bytes = (_fromPipeline && HasInput ? _items : Ps.Items(this["Value"])).SelectMany(static item => item is byte[] ready ? ready : (byte[])Ps.Convert(Ps.Array(item), typeof(byte[]))).ToArray();
+            foreach (var (path, _) in Paths(this["Path"]))
+                Attempt(() => { using var file = new FileStream(Full(path), append ? FileMode.Append : FileMode.Create); file.Write(bytes); });
+            return;
+        }
         var encoding = Files.Encoding(this["Encoding"]);
         var ending = On("NoNewline") ? "" : Environment.NewLine;
         // Each input is written on its own, and -PassThru repeats those that reached the file.

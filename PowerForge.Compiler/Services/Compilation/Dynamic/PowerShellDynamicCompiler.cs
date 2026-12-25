@@ -18,6 +18,10 @@ internal sealed record PowerShellDynamicBlocker(PowerShellDynamicBlockerKind Kin
 internal sealed record PowerShellDynamicCompilation(string Source, IReadOnlyList<PowerShellDynamicBlocker> Blockers, IReadOnlyCollection<Type> NamedTypes, IReadOnlyList<string> Modules)
 {
     internal bool Succeeded => Blockers.Count == 0;
+
+    /// <summary>The C# code that the script gives to Add-Type, and the types in it.</summary>
+    internal IReadOnlyList<string> Code { get; init; } = System.Array.Empty<string>();
+    internal IReadOnlyCollection<string> CodeTypes { get; init; } = System.Array.Empty<string>();
 }
 
 /// <summary>
@@ -41,10 +45,20 @@ internal sealed partial class PowerShellDynamicCompiler
         /// <summary>Default values run before the method, so they look their variables up directly.</summary>
         internal bool Direct { get; init; }
         internal int Loops { get; set; }
+        /// <summary>The labelled loops around this place, the innermost last. The flags say which jumps the code needs.</summary>
+        internal List<LoopLabel> Labels { get; set; } = new();
         /// <summary>Set inside a statement used as a value, where leaving the enclosing method is not possible.</summary>
         internal bool Value { get; set; }
         /// <summary>The method belongs to a class, so that return gives back one value.</summary>
         internal bool Member { get; set; }
+    }
+
+    private sealed class LoopLabel(string name, string id)
+    {
+        internal string Name { get; } = name;
+        internal string Id { get; } = id;
+        internal bool Leaves { get; set; }
+        internal bool Repeats { get; set; }
     }
 
     internal static PowerShellDynamicCompilation Compile(string text, string path)
@@ -60,6 +74,7 @@ internal sealed partial class PowerShellDynamicCompiler
     {
         _unit = _script = new Unit("", path);
         _types.Own = OwnType;
+        ReadCode(syntax);
         Declare(syntax);
         var parameters = Parameters(syntax.ParamBlock, null);
         var begin = Method(syntax.BeginBlock);
@@ -83,7 +98,7 @@ internal sealed partial class PowerShellDynamicCompiler
         source.Append(files).Append(modules);
         foreach (var unit in _modules.Values.Prepend(_script)) source.Append("    internal static Scope ").Append(unit.Home).Append(" = null!;\n");
         source.Append(_methods).Append("}\n}\n").Append(Types());
-        return new(source.ToString(), _blockers, _types.Named, _modules.Values.Select(static item => $"{item.Name} {item.Version} from {item.Path}").ToArray());
+        return new(Flow(source.ToString()), _blockers, _types.Named, _modules.Values.Select(static item => $"{item.Name} {item.Version} from {item.Path}").ToArray()) { Code = _code, CodeTypes = _codeTypes.Keys.Select(MetadataName).ToArray() };
     }
 
     /// <summary>Set-StrictMode can also be called by its full name or through a variable, so mentioning it is enough. Checks that are not needed only cost time.</summary>
@@ -260,6 +275,8 @@ internal sealed partial class PowerShellDynamicCompiler
                 case "allowemptycollection": settings.Add("AllowEmptyCollection = true"); break;
                 // Tab completion has no meaning in an executable.
                 case "argumentcompleter" or "argumentcompletions": break;
+                // PowerShell would ask for a password when the caller only names a user. Here that is an error.
+                case "credential" or "credentialattribute" or "system.management.automation.credential" or "system.management.automation.credentialattribute" when constraints.Any(static item => item.TypeName.Name.EndsWith("PSCredential", StringComparison.OrdinalIgnoreCase)): break;
                 default:
                     if (Check(attribute) is { } check) checks.Add(check);
                     else Block(attribute, PowerShellDynamicBlockerKind.Syntax, "[" + attribute.TypeName.Name + "] on a parameter");

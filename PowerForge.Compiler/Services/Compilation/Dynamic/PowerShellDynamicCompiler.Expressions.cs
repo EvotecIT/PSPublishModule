@@ -8,10 +8,14 @@ internal sealed partial class PowerShellDynamicCompiler
     private static readonly HashSet<string> Unwritable = new(StringComparer.OrdinalIgnoreCase) { "true", "false", "null", "?", "$", "^", "Error", "OFS", "MyInvocation", "PSCmdlet", "PSCommandPath", "PSDefaultParameterValues", "PSStyle", "OutputEncoding" };
     private static readonly HashSet<string> Unsupported = new(StringComparer.OrdinalIgnoreCase)
     {
-        "?", "$", "^", "Error", "Host", "ExecutionContext", "PSVersionTable", "OFS", "StackTrace", "PSHOME", "ShellId",
+        "?", "$", "^", "ExecutionContext", "OFS", "StackTrace", "PSHOME", "ShellId",
         "PROFILE", "PSDefaultParameterValues", "PSStyle", "EnabledExperimentalFeatures", "this", "PSDebugContext", "PSSenderInfo", "NestedPromptLevel", "OutputEncoding"
     };
     private static readonly HashSet<string> Automatic = new(StringComparer.OrdinalIgnoreCase) { "IsWindows", "IsLinux", "IsMacOS", "IsCoreCLR", "PSEdition", "PID", "PWD", "HOME", "PSCulture", "PSUICulture" };
+
+    /// <summary>The PowerShell whose behavior a compiled script follows.</summary>
+    private static string PowerShellVersion { get; } = typeof(System.Management.Automation.PSObject).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().Select(static item => item.InformationalVersion.Split(' ', '+', '-')[0]).FirstOrDefault(static text => System.Version.TryParse(text, out var version) && version.Major is >= 7 and < 10) ?? "7.6.0";
 
     // Variables
 
@@ -64,6 +68,9 @@ internal sealed partial class PowerShellDynamicCompiler
                 // A script block has an invocation of its own, which the compiled form does not keep.
                 return owner?.Parent is FunctionDefinitionAst || owner?.Parent is null && _unit == _script ? "s.Invocation" : Block(variable, PowerShellDynamicBlockerKind.Syntax, "$MyInvocation in a script block");
         }
+        if (name.Equals("Error", StringComparison.OrdinalIgnoreCase)) return "s.Script.Errors";
+        if (name.Equals("Host", StringComparison.OrdinalIgnoreCase)) return "PsHost.Current";
+        if (name.Equals("PSVersionTable", StringComparison.OrdinalIgnoreCase)) return $"PsHost.Versions({Quote(PowerShellVersion)})";
         if (Automatic.Contains(name)) return $"Script.Variable({Quote(name)})";
         if (Unsupported.Contains(name)) return Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + name);
         if (IsOwn(path)) return Cell(variable, frame) + ".Own()";
@@ -104,15 +111,15 @@ internal sealed partial class PowerShellDynamicCompiler
     private string Capture(IReadOnlyList<StatementAst> statements, Frame frame, bool nested = false)
     {
         var output = Name("o");
-        var (loops, value) = (frame.Loops, frame.Value);
-        (frame.Loops, frame.Value) = (0, true);
+        var (loops, value, labels) = (frame.Loops, frame.Value, frame.Labels);
+        (frame.Loops, frame.Value, frame.Labels) = (0, true, new());
         try
         {
             // An error in a statement used as a value belongs to the statement that needs the value, except inside $( ) and @( ).
             var body = statements.Count == 1 && !nested ? Body(statements[0], frame, output) : Statements(statements, frame, output);
             return output + " => { " + body + " }";
         }
-        finally { (frame.Loops, frame.Value) = (loops, value); }
+        finally { (frame.Loops, frame.Value, frame.Labels) = (loops, value, labels); }
     }
 
     private string Condition(PipelineBaseAst statement, Frame frame) => Pure(statement) is { } expression ? Truth(expression, frame) : $"Ps.Truth({Value(statement, frame)})";
@@ -164,7 +171,7 @@ internal sealed partial class PowerShellDynamicCompiler
             case InvokeMemberExpressionAst call: return raw ? Invoke(call, frame) : "Ps.N(" + Invoke(call, frame) + ")";
             case MemberExpressionAst member:
                 return member.Static
-                    ? member.Expression is TypeExpressionAst owner ? $"Members.{(_strict ? "StrictStatic(s, " : "GetStatic(")}{TypeOf(owner.TypeName, owner)}, {MemberName(member.Member, frame)})" : Block(member, PowerShellDynamicBlockerKind.Syntax, "static member of a computed type")
+                    ? member.Expression is TypeExpressionAst owner ? $"Members.{(_strict ? "StrictStatic(s, " : "GetStatic(")}{TypeOf(owner.TypeName, owner)}, {MemberName(member.Member, frame)})" : $"Members.GetStatic(Members.TypeIn({Expression(member.Expression, frame)}), {MemberName(member.Member, frame)})"
                     : member.NullConditional ? NullConditional(member, frame, target => _strict ? $"Members.Strict(s, {target}, {MemberName(member.Member, frame)}, true)" : $"Members.Get({target}, {MemberName(member.Member, frame)})")
                     : _strict ? $"Members.Strict(s, {Expression(member.Expression, frame)}, {MemberName(member.Member, frame)})"
                     : $"Members.Get({Expression(member.Expression, frame)}, {MemberName(member.Member, frame)})";
@@ -258,6 +265,8 @@ internal sealed partial class PowerShellDynamicCompiler
             if (name.Equals("pscustomobject", StringComparison.OrdinalIgnoreCase)) return Table("Ps.Object", table, frame);
         }
         if (name.Equals("ref", StringComparison.OrdinalIgnoreCase) && convert.Child is VariableExpressionAst variable) return $"new PsReference({Cell(variable, frame)})";
+        // The usual question before Add-Type. The answer is known here, because the code of Add-Type is part of the program.
+        if (name.EndsWith("PSTypeName", StringComparison.OrdinalIgnoreCase) && convert.Child is StringConstantExpressionAst asked) return $"Ps.Object(\"Name\", {Quote(asked.Value)}, \"Type\", {Known(asked.Value)})";
         return $"Ps.Convert({Expression(convert.Child, frame)}, {TypeOf(convert.Type.TypeName, convert)})";
     }
 
@@ -280,7 +289,7 @@ internal sealed partial class PowerShellDynamicCompiler
         var name = MemberName(call.Member, frame);
         if (call.GenericTypeArguments?.Count > 0) return Block(call, PowerShellDynamicBlockerKind.Syntax, "generic method call");
         if (call.Static)
-            return call.Expression is TypeExpressionAst type ? $"Members.CallStatic({TypeOf(type.TypeName, type)}, {name}{arguments})" : Block(call, PowerShellDynamicBlockerKind.Syntax, "static method of a computed type");
+            return call.Expression is TypeExpressionAst type ? $"Members.CallStatic({TypeOf(type.TypeName, type)}, {name}{arguments})" : $"Members.CallStatic(Members.TypeIn({Expression(call.Expression, frame)}), {name}{arguments})";
         if (call.Member is StringConstantExpressionAst { Value: var member } && call.Arguments?.Count > 0 && (member.Equals("ForEach", StringComparison.OrdinalIgnoreCase) || member.Equals("Where", StringComparison.OrdinalIgnoreCase)))
             return call.NullConditional ? NullConditional(call, frame, target => $"Members.Each(s, {target}, {name}{arguments})") : $"Members.Each(s, {Expression(call.Expression, frame)}, {name}{arguments})";
         return call.NullConditional ? NullConditional(call, frame, target => $"Members.Call({target}, {name}{arguments})") : $"Members.Call({Expression(call.Expression, frame)}, {name}{arguments})";
@@ -309,6 +318,7 @@ internal sealed partial class PowerShellDynamicCompiler
     private string Binary(BinaryExpressionAst binary, Frame frame)
     {
         if (binary.Operator is TokenKind.And or TokenKind.Or or TokenKind.Xor) return "Ps.Box(" + Truth(binary, frame) + ")";
+        if (binary is { Operator: TokenKind.As, Left: StringConstantExpressionAst asked, Right: TypeExpressionAst { TypeName.FullName: var target } } && target.ToLowerInvariant() is "type" or "system.type") return Known(asked.Value);
         return Operate(binary, binary.Operator, Expression(binary.Left, frame), Expression(binary.Right, frame), frame);
     }
 

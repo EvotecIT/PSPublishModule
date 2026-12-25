@@ -54,6 +54,13 @@ internal sealed class MethodInvocationException(string method, int count, Except
 
 internal sealed class PsExit(int code) : Exception { internal int Code { get; } = code; }
 
+/// <summary>A break or continue on its way to a loop in the code that called it. Without such a loop, it ends the script.</summary>
+internal sealed class PsFlow(string? label, bool repeats) : Exception
+{
+    internal bool Repeats { get; } = repeats;
+    internal bool Reaches(string loop) => label is null || label.Equals(loop, StringComparison.OrdinalIgnoreCase);
+}
+
 internal sealed class PsStopPipeline(object owner) : Exception { internal object Owner { get; } = owner; }
 
 /// <summary>What a catch block sees as $_.</summary>
@@ -63,8 +70,16 @@ internal sealed class PsErrorRecord(Exception exception, object? target = null)
     public object? TargetObject { get; } = target;
     /// <summary>A line that a program wrote to its error output.</summary>
     internal bool Plain { get; init; }
+    /// <summary>What to show instead of the message of the exception.</summary>
+    public PsErrorDetails? ErrorDetails { get; init; }
     public string FullyQualifiedErrorId => Exception is RuntimeException { Thrown: string text } ? text : Exception.GetType().Name;
-    public override string ToString() => Exception.Message;
+    public override string ToString() => ErrorDetails?.Message ?? Exception.Message;
+}
+
+internal sealed class PsErrorDetails(string message)
+{
+    public string Message { get; } = message;
+    public override string ToString() => Message;
 }
 
 internal static partial class Ps
@@ -103,13 +118,14 @@ internal static partial class Ps
         DateTime date => date.ToString(CultureInfo.InvariantCulture),
         IFormattable number => Text(number, CultureInfo.InvariantCulture),
         IDictionary => value.GetType().ToString(),
+        System.Xml.XmlNode => value.GetType().ToString(),
         IEnumerable items and not IConvertible => string.Join(" ", items.Cast<object?>().Select(Element)),
         IEnumerator => string.Join(" ", Items(value).Select(Element)),
         _ => value.ToString() ?? string.Empty
     };
 
     /// <summary>One item of a list written as text. A list inside a list shows only its type.</summary>
-    internal static string Element(object? value) => value is IEnumerable and not (string or IDictionary or FileSystemInfo or Uri) ? value.GetType().ToString() : Str(value);
+    internal static string Element(object? value) => value is System.Xml.XmlNode node ? node.LocalName : value is IEnumerable and not (string or IDictionary or FileSystemInfo or Uri) ? value.GetType().ToString() : Str(value);
 
     /// <summary>PowerShell writes floating-point numbers with fewer digits than .NET does.</summary>
     internal static string Text(IFormattable value, CultureInfo culture) => value.ToString(value is double ? "G15" : value is float ? "G7" : null, culture);
@@ -126,6 +142,7 @@ internal static partial class Ps
             case PsNothing: yield break;
             case null: yield return null; yield break;
             case string or IDictionary or PSCustomObject: yield return value; yield break;
+            case System.Data.DataTable rows: foreach (System.Data.DataRow row in rows.Rows) yield return row; yield break;
             case object?[] array:
                 foreach (var item in array) yield return item;
                 yield break;
@@ -171,6 +188,17 @@ internal static partial class Ps
         }
     }
 
+    /// <summary>Finds a type by its name while the program runs. A native program only has the types it was built with.</summary>
+    private static Type? Named(string name)
+    {
+        foreach (var candidate in new[] { name, "System." + name })
+        {
+            if (Type.GetType(candidate, false, true) is { } found) return found;
+            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies()) if (assembly.GetType(candidate, false, true) is { IsPublic: true } other) return other;
+        }
+        return null;
+    }
+
     private static object ConvertCore(object? value, Type target)
     {
         if (target == typeof(PSCustomObject)) return ToCustomObject(value);
@@ -186,8 +214,11 @@ internal static partial class Ps
         var written = value as string ?? (value is IFormattable or char ? Str(value) : null);
         if (target == typeof(DateTime) && value is int or long) return new DateTime(System.Convert.ToInt64(value, CultureInfo.InvariantCulture));
         if (target == typeof(TimeSpan) && value is int or long) return new TimeSpan(System.Convert.ToInt64(value, CultureInfo.InvariantCulture));
+        if (target == typeof(System.Xml.XmlDocument) && written is null && value is IEnumerable lines and not System.Xml.XmlNode) written = string.Join("\n", lines.Cast<object?>().Select(Str));
         if (written is not null)
         {
+            if (target == typeof(Type)) return Named(written) ?? throw new InvalidCastException($"Cannot convert the \"{written}\" value of type \"System.String\" to type \"System.Type\".");
+            if (target == typeof(System.Xml.XmlDocument)) return XmlNodes.Parse(written);
             if (target == typeof(DateTime)) return DateTime.Parse(written, CultureInfo.InvariantCulture);
             if (target == typeof(DateTimeOffset)) return DateTimeOffset.Parse(written, CultureInfo.InvariantCulture);
             if (target == typeof(TimeSpan)) return TimeSpan.Parse(written, CultureInfo.InvariantCulture);
