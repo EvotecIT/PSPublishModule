@@ -347,12 +347,7 @@ jobs:
           }
           $enabled = $selection -eq 'true'
           if ($selection -eq 'auto') {
-            $restoreConfig = Join-Path $env:GITHUB_WORKSPACE '.powerforge-runner/.github/nuget.public.config'
-            $output = @(dotnet run --framework net10.0 -p:RestoreLockedMode=false "-p:RestoreConfigFile=$restoreConfig" --project ./.powerforge-runner/PowerForge.Web.Cli/PowerForge.Web.Cli.csproj -- website-runner --website-root $env:POWERFORGE_WEBSITE_ROOT --pipeline-config $env:POWERFORGE_PIPELINE_CONFIG --pipeline-mode $env:POWERFORGE_PIPELINE_MODE --check-social-cards)
-            if ($LASTEXITCODE -ne 0 -or $output.Count -eq 0 -or $output[-1] -notin @('true', 'false')) {
-              throw 'Unable to determine social card requirements from the website pipeline.'
-            }
-            $enabled = $output[-1] -eq 'true'
+            $enabled = & ./.powerforge-cache-policy/.github/scripts/Test-WebsiteSocialCardRequirement.ps1 -RunnerRoot (Join-Path $env:GITHUB_WORKSPACE '.powerforge-runner') -WebsiteRoot $env:POWERFORGE_WEBSITE_ROOT -PipelineConfig $env:POWERFORGE_PIPELINE_CONFIG -PipelineMode $env:POWERFORGE_PIPELINE_MODE
           }
           $plan = & ./.powerforge-cache-policy/.github/scripts/Install-WebsiteSocialCardDependencies.ps1 -Enabled $enabled -Plan -PackageCacheDirectory $env:POWERFORGE_SOCIAL_CARD_PACKAGES
           "install=$($plan.Install.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
@@ -1019,12 +1014,7 @@ jobs:
           }
           $enabled = $selection -eq 'true'
           if ($selection -eq 'auto') {
-            $restoreConfig = Join-Path $env:GITHUB_WORKSPACE '.powerforge-runner/.github/nuget.public.config'
-            $output = @(dotnet run --framework net10.0 -p:RestoreLockedMode=false "-p:RestoreConfigFile=$restoreConfig" --project ./.powerforge-runner/PowerForge.Web.Cli/PowerForge.Web.Cli.csproj -- website-runner --website-root $env:POWERFORGE_WEBSITE_ROOT --pipeline-config $env:POWERFORGE_PIPELINE_CONFIG --pipeline-mode $env:POWERFORGE_PIPELINE_MODE --check-social-cards)
-            if ($LASTEXITCODE -ne 0 -or $output.Count -eq 0 -or $output[-1] -notin @('true', 'false')) {
-              throw 'Unable to determine social card requirements from the website pipeline.'
-            }
-            $enabled = $output[-1] -eq 'true'
+            $enabled = & ./.powerforge-cache-policy/.github/scripts/Test-WebsiteSocialCardRequirement.ps1 -RunnerRoot (Join-Path $env:GITHUB_WORKSPACE '.powerforge-runner') -WebsiteRoot $env:POWERFORGE_WEBSITE_ROOT -PipelineConfig $env:POWERFORGE_PIPELINE_CONFIG -PipelineMode $env:POWERFORGE_PIPELINE_MODE
           }
           $plan = & ./.powerforge-cache-policy/.github/scripts/Install-WebsiteSocialCardDependencies.ps1 -Enabled $enabled -Plan -PackageCacheDirectory $env:POWERFORGE_SOCIAL_CARD_PACKAGES
           "install=$($plan.Install.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
