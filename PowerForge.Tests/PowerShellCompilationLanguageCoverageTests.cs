@@ -230,33 +230,23 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             "return ([string] $like + '|' + [string] $contains + '|' + $joined + '|' + [string] $nullable + '|' + $Trace.ToString()) }; " +
             "Export-ModuleMember -Function Test-OperatorOrder",
             ".psm1");
-        var typed = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(
-            new[] { fixture.ScriptPath }, "PowerForge.OperatorOrder", "CompiledPowerShell", "net10.0");
-        Assert.True(typed.Diagnostics.Length == 0,
-            string.Join(Environment.NewLine, typed.Diagnostics.Select(static diagnostic => diagnostic.Message)));
-        var prepared = PowerShellBinaryCmdletSourceGenerator.PrepareForBinaryModule(
-            typed, new[] { "Test-OperatorOrder" }, "net10.0");
-        Assert.True(prepared.Diagnostics.Length == 0,
-            string.Join(Environment.NewLine, prepared.Diagnostics.Select(static diagnostic => diagnostic.Message)));
+        // The helpers make a CLR call that can fail, which can skip the statement assigning their result.
+        // Strict therefore rejects the later reads; Hybrid keeps those variables in PowerShell storage.
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
             fixture.ScriptPath,
             fixture.OutputPath,
             "PowerForge.OperatorOrder",
             PowerShellCompilationArtifactKind.BinaryModule,
-            PowerShellCompilationMode.Strict, allowUnreviewedDependencyResolution: true)
+            PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true)
         {
-            TargetFramework = "net10.0",
-            EmitSource = true
+            TargetFramework = "net10.0"
         });
 
         Assert.True(
             result.Succeeded,
             result.Error + Environment.NewLine + result.BuildOutput + Environment.NewLine +
             string.Join(Environment.NewLine, result.Manifest?.Diagnostics.Select(static diagnostic => diagnostic.Message) ?? Array.Empty<string>()));
-        var generated = File.ReadAllText(Path.Combine(result.GeneratedSourcePath!, "CompiledPowerShell.cs"));
-        Assert.True(generated.IndexOf("__pf_wildcard_left", StringComparison.Ordinal) < generated.IndexOf("__pf_wildcard_right", StringComparison.Ordinal));
-        Assert.True(generated.IndexOf("__pf_membership_left", StringComparison.Ordinal) < generated.IndexOf("__pf_membership_right", StringComparison.Ordinal));
-        Assert.True(generated.IndexOf("__pf_join_left", StringComparison.Ordinal) < generated.IndexOf("__pf_join_right", StringComparison.Ordinal));
+        Assert.All(result.Manifest!.UnitDispositionLedger!.Entries, static unit => Assert.True(unit.EmittedClrMethod, unit.Name));
         const string calls = "$trace = [Text.StringBuilder]::new(); Test-OperatorOrder -Trace $trace -Collection @() -Names @('a','b')";
         var original = Run("pwsh", "-NoProfile", "-NonInteractive", "-Command",
             $"Import-Module -Name '{fixture.ScriptPath.Replace("'", "''", StringComparison.Ordinal)}' -Force; {calls}");

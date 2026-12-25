@@ -7,7 +7,10 @@ namespace PowerForge.Tests;
 
 public sealed partial class PowerShellCompilationArtifactBuilderTests
 {
+    // Startup with a #requires statement stays interpreted, so these functions use the parent-module state
+    // bridge. Without it the whole startup compiles and the functions own their module state directly.
     private const string HybridModuleStateSource = """
+        #requires -Version 5.1
         Set-StrictMode -Version Latest
         $script:State = [object[]]@('one', 'two')
         function Get-BridgeState {
@@ -180,6 +183,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     {
         const string artifactName = "PowerForge.HybridModuleStateFailure";
         const string source = """
+            #requires -Version 5.1
             $script:State = 'initial'
             function Get-FailedState { [CmdletBinding()] param() return $script:State }
             function Set-FailedState { [CmdletBinding()] param([string] $Value) $script:State = $Value }
