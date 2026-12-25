@@ -47,12 +47,13 @@ internal sealed partial class PowerShellDynamicCompiler
     }
 
     /// <summary>The script file that a command names, if there is one.</summary>
-    private static string? RunsFile(CommandAst command)
+    private string? RunsFile(CommandAst command)
     {
         var target = command.CommandElements[0];
         if (target is ScriptBlockExpressionAst || (command.InvocationOperator == TokenKind.Unknown ? command.GetCommandName() : Text(target, FolderOf(command))) is not { } name || !IsScript(name) || name.IndexOfAny(new[] { '/', '\\' }) < 0) return null;
-        // PowerShell resolves a relative path from the current folder, which is usually the script's.
-        var path = Path.GetFullPath(Path.Combine(FolderOf(command), name.Replace('\\', Path.DirectorySeparatorChar)));
+        name = name.Replace('\\', Path.DirectorySeparatorChar);
+        if (!Path.IsPathRooted(name)) { if (Here(command) is not { } here) return null; name = Path.Combine(here, name); }
+        var path = Path.GetFullPath(name);
         return File.Exists(path) ? path : null;
     }
 
@@ -88,7 +89,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (SameFile(path, Path.GetFullPath(_script.Path))) { Block(source, PowerShellDynamicBlockerKind.Syntax, "script that runs itself"); return null; }
         var place = Path.GetRelativePath(Path.GetDirectoryName(Path.GetFullPath(_script.Path))!, path).Replace('\\', '/');
         if (Path.IsPathRooted(place)) { Block(source, PowerShellDynamicBlockerKind.Syntax, Path.GetFileName(path), $"The script file '{path}' is on another drive than the script."); return null; }
-        var syntax = Parser.ParseInput(ReadScript(path), path, out _, out var errors);
+        var (syntax, _, errors) = ReadFile(path);
         errors = errors.Where(error => !IsUsing(error, syntax) && !IsLoaded(error, _script)).ToArray();
         foreach (var error in errors) _blockers.Add(new(PowerShellDynamicBlockerKind.Syntax, "ParseError", error.Message, error.Extent.StartLineNumber, Path.GetFileName(path)));
         if (errors.Length > 0) return null;
@@ -124,6 +125,6 @@ internal sealed partial class PowerShellDynamicCompiler
         string Given() => Arguments(command.CommandElements.Skip(1), frame);
         if (target is ScriptBlockExpressionAst || target is not StringConstantExpressionAst && IsBlock(target)) return $"Blocks.Dot(s, {Expression((ExpressionAst)target, frame)}, {Given()})";
         if (command.GetCommandName() is { } name && Calls(name)) { Demand(name); return $"s.Function({Quote(name)}).Call(s, {Given()}, \".\")"; }
-        return Block(command, PowerShellDynamicBlockerKind.Syntax, "dot-sourcing", "The file to dot-source must be known when the script is compiled: a path built from $PSScriptRoot, or a loop over Get-ChildItem.");
+        return Block(command, PowerShellDynamicBlockerKind.Syntax, "dot-sourcing", "The file to dot-source must be known when the script is compiled: a path built from $PSScriptRoot, or a loop over Get-ChildItem. A relative path also needs a known location.");
     }
 }

@@ -109,6 +109,7 @@ internal sealed partial class PowerShellDynamicCompiler
         _chosen = include.Count > 0;
         foreach (var name in include) HostModule(name, FolderOf(syntax), syntax, static _ => true);
         Requirements(syntax);
+        Locate(syntax);
         var source = HostSource(syntax, text, errors, 0);
         FindCommands();
         foreach (var data in _included.Where(item => !_reached.Contains(item))) _notes.Add($"No script names {data.Path} through a path built from $PSScriptRoot, so none of them will find the included copy.");
@@ -190,7 +191,8 @@ internal sealed partial class PowerShellDynamicCompiler
         foreach (var item in names is ArrayLiteralAst list ? list.Elements.Cast<Ast?>() : new Ast?[] { names })
         {
             if (Text(item, FolderOf(command)) is not { Length: > 0 } name) { if (!_chosen) Undecided(command, item); continue; }
-            if (HostModule(name, FolderOf(command), command, version => Fits(version, Limit("MinimumVersion"), Limit("MaximumVersion"), Limit("RequiredVersion"))) is { } packaged && packaged != name)
+            if (ModuleFolder(name, command) is not { } folder) { LeaveToRunTime(command, $"imports {name} from a location"); continue; }
+            if (HostModule(name, folder, command, version => Fits(version, Limit("MinimumVersion"), Limit("MaximumVersion"), Limit("RequiredVersion"))) is { } packaged && packaged != name)
                 yield return (item!.Extent, packaged.StartsWith("${", StringComparison.Ordinal) ? packaged : "'" + packaged.Replace("'", "''") + "'");
         }
     }

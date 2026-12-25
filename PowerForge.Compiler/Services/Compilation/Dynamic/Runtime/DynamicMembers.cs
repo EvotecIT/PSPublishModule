@@ -232,7 +232,13 @@ internal static partial class Members
         if (target is null or PsNothing) throw new RuntimeException("You cannot call a method on a null-valued expression.");
         if (target is PsCmdlet cmdlet) return cmdlet.Call(name, arguments);
         if (Com.Is(target) && !name.Equals("GetType", StringComparison.OrdinalIgnoreCase)) return Com.Call(target, name, arguments);
-        if (target is PsScriptBlock script && name.StartsWith("Invoke", StringComparison.OrdinalIgnoreCase)) return script.Capture(arguments);
+        if (target is PsScriptBlock script)
+        {
+            // One list is taken as the list of arguments.
+            if (arguments is [object?[] all]) arguments = all;
+            if (name.Equals("Invoke", StringComparison.OrdinalIgnoreCase)) return script.Invoke(arguments);
+            if (name.Equals("InvokeReturnAsIs", StringComparison.OrdinalIgnoreCase)) return script.Capture(arguments);
+        }
         var type = target.GetType();
         if (name.Equals("GetType", StringComparison.OrdinalIgnoreCase) && type.Namespace == "PowerForge.Generated.Dynamic")
             return target is PSCustomObject or CimInstance or ServiceController or Enum or PSCredential or WebRequestSession or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw new RuntimeException($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");

@@ -180,7 +180,7 @@ internal static class PowerShellDynamicExecutableBuilder
                 <PackageReference Include="System.Security.Cryptography.Xml" Version="{PowerShellCompilationGeneratedPackageCatalog.GetVersion("System.Security.Cryptography.Xml")}" />
                 <FrameworkReference Include="Microsoft.WindowsDesktop.App" Condition="'{script.HasWindows}' == 'True'" />
                 <Compile Include="HostedScript.cs;Windowless.cs;PackagedPowerShell.cs" />
-                <EmbeddedResource Include="Files.txt;Data.txt;Folders.txt" LogicalName="%(Filename)%(Extension)" />
+                <EmbeddedResource Include="Files.txt;Data.txt;Folders.txt;Programs.txt" LogicalName="%(Filename)%(Extension)" />
                 <Content Include="ScriptModules/**/*;ScriptFiles/**/*;ScriptData/**/*" CopyToPublishDirectory="Always" />
               </ItemGroup>
               <!-- Start-Job runs the pwsh program of the PowerShell it is in. This one starts the same library as the executable. -->
@@ -238,6 +238,9 @@ internal static class PowerShellDynamicExecutableBuilder
         if (Directory.Exists(modules)) Directory.Delete(modules, recursive: true);
         foreach (var module in script.Modules) CopyModule(module.Folder, Path.Combine(modules, module.Name), module.Folder, script.WindowsPowerShell);
         foreach (var file in script.Files.Where(static item => item.IsModule)) File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(modules, Path.GetFileNameWithoutExtension(file.Path))).FullName, Path.GetFileName(file.Path)), file.Source, encoding);
+        // Programs.txt names the files that can be run, which a package doesn't keep.
+        File.WriteAllText(Path.Combine(workspace, "Programs.txt"), OperatingSystem.IsWindows() ? "" : string.Join("\n", new[] { included, modules }.Where(Directory.Exists)
+            .SelectMany(static folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)).Where(static file => !OperatingSystem.IsWindows() && (File.GetUnixFileMode(file) & UnixFileMode.UserExecute) != 0).Select(file => Path.GetRelativePath(content, file))));
     }
 
     private static void WriteCode(string workspace, string code)

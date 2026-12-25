@@ -79,6 +79,7 @@ internal sealed partial class PowerShellDynamicCompiler
         _unit = _script = new Unit("", path);
         _types.Own = OwnType;
         ReadCode(syntax);
+        Locate(syntax);
         Declare(syntax);
         var parameters = Parameters(syntax.ParamBlock, null);
         var begin = Method(syntax.BeginBlock);

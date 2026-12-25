@@ -5,7 +5,7 @@ using Xunit;
 namespace PowerForge.Tests;
 
 /// <summary>Scripts compiled against the dynamic runtime, compared with PowerShell itself.</summary>
-public sealed class PowerShellDynamicCompilationTests : IDisposable
+public sealed partial class PowerShellDynamicCompilationTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("powerforge-dynamic-").FullName;
     private string? _input;
@@ -58,6 +58,7 @@ public sealed class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Defaults")]
     [InlineData("Singles")]
     [InlineData("Methods")]
+    [InlineData("Invokes")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.

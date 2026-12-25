@@ -642,13 +642,22 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding 
     internal Stage Call(Scope caller, Arguments arguments, string? called = null)
         => new PsFunction("", parameters, binding, null, null, body) { Home = home.Home }.Call(caller, arguments, called);
 
-    internal object? Capture(params object?[] arguments)
+    /// <summary>The Invoke method always returns a list, with each result as one item.</summary>
+    internal System.Collections.ObjectModel.Collection<object?> Invoke(object?[] arguments)
+    {
+        try { return new(Collect(arguments).ToArray().Select(Ps.N).ToList()); }
+        catch (RuntimeException error) { throw new MethodInvocationException("Invoke", arguments.Length, error); }
+    }
+
+    internal object? Capture(params object?[] arguments) => Ps.N(Collect(arguments).Result());
+
+    private Collector Collect(object?[] arguments)
     {
         var call = new Arguments();
         foreach (var argument in arguments) call.Value(argument);
         var collector = new Collector();
         Pipe.Run(collector, null, Call(home, call));
-        return Ps.N(collector.Result());
+        return collector;
     }
 
     internal object? WithItem(object? item) => Ps.N(WithItemRaw(item));

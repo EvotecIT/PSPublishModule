@@ -117,7 +117,7 @@ internal sealed partial class PowerShellDynamicCompiler
             foreach (var name in names)
             {
                 if (SilentModules.Contains(name)) continue;
-                if (FindModule(name, FolderOf(command)) is not { } file) { Block(command, PowerShellDynamicBlockerKind.Command, "Import-Module", $"The module '{name}' was not found, so its commands cannot be compiled."); continue; }
+                if ((ModuleFolder(name, command) is { } folder ? FindModule(name, folder) : null) is not { } file) { Block(command, PowerShellDynamicBlockerKind.Command, "Import-Module", $"The module '{name}' was not found, so its commands cannot be compiled."); continue; }
                 if (LoadModule(file, command) is not { } unit) continue;
                 units.Add(unit);
                 Expose(_unit, unit);
@@ -373,7 +373,7 @@ internal sealed partial class PowerShellDynamicCompiler
             .Where(static item => item.ToLowerInvariant() is not ("psscriptroot" or "_" or "null" or "true" or "false" or "psitem" or "error" or "erroractionpreference"));
 
     /// <summary>The files a dot-sourcing command loads: one fixed path, or each file that a Get-ChildItem lists.</summary>
-    private static List<string>? Sourced(CommandAst dot, string folder, List<(CommandAst, List<string>)>? listings = null)
+    private List<string>? Sourced(CommandAst dot, string folder, List<(CommandAst, List<string>)>? listings = null)
     {
         if (dot.CommandElements.Count != 1) return null;
         if (Text(dot.CommandElements[0], folder) is { } path) return File.Exists(path) && path.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) ? new() { path } : null;
@@ -387,7 +387,7 @@ internal sealed partial class PowerShellDynamicCompiler
     }
 
     /// <summary>Lists the files that Get-ChildItem commands in an expression would return, following variables with one value.</summary>
-    private static List<string>? Listed(Ast expression, string folder, List<(CommandAst, List<string>)>? listings = null)
+    private List<string>? Listed(Ast expression, string folder, List<(CommandAst, List<string>)>? listings = null)
     {
         var result = new List<string>();
         foreach (var node in expression.FindAll(static node => node is CommandAst or VariableExpressionAst, true))
@@ -420,6 +420,7 @@ internal sealed partial class PowerShellDynamicCompiler
             if (path is null) return null;
             // PowerShell takes both separators on every system.
             path = path.Replace('\\', Path.DirectorySeparatorChar);
+            if (!Path.IsPathRooted(path)) { if (Here(command) is not { } here) return null; path = Path.Combine(here, path); }
             if (filter is null && Path.GetFileName(path).IndexOf('*') >= 0) (path, filter) = (Path.GetDirectoryName(path)!, Path.GetFileName(path));
             if (filter is null || path.IndexOf('*') >= 0 || !filter.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) return null;
             var before = result.Count;
@@ -548,7 +549,7 @@ internal sealed partial class PowerShellDynamicCompiler
             list.AddRange(names);
         }
 
-        static List<string>? Items(Ast node, string folder)
+        List<string>? Items(Ast node, string folder)
         {
             if (Text(node, folder) is { } one) return new() { one };
             switch (node)

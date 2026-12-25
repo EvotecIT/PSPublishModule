@@ -220,15 +220,19 @@ internal sealed partial class PowerShellDynamicCompiler
     /// <summary>Adds a script file and what it uses, and returns the variable that holds its path while the program runs.</summary>
     private string? HostFile(string name, Ast source)
     {
-        // PowerShell resolves a relative path from the current folder, which is usually the script's.
-        var path = Path.GetFullPath(Path.Combine(FolderOf(source), name.Replace('\\', Path.DirectorySeparatorChar)));
+        var place = name.Replace('\\', Path.DirectorySeparatorChar);
+        if (!Path.IsPathRooted(place) && source is CommandAst command)
+        {
+            if (Here(command) is not { } here) { LeaveToRunTime(command, $"runs {name} from a location"); return null; }
+            place = Path.Combine(here, place);
+        }
+        var path = Path.GetFullPath(Path.Combine(FolderOf(source), place));
         if (!File.Exists(path)) { Block(source, PowerShellDynamicBlockerKind.Command, name, $"The script file '{name}' was not found, so it cannot be packaged."); return null; }
         if (Path.IsPathRooted(Path.GetRelativePath(Path.GetDirectoryName(_script.Path)!, path))) { Block(source, PowerShellDynamicBlockerKind.Command, name, $"The script file '{path}' is on another drive than the script."); return null; }
         if (!_fileNumbers.TryGetValue(Actual(path), out var number))
         {
             _fileNumbers[Actual(path)] = number = _fileNumbers.Count + 1;
-            var text = ReadScript(path);
-            var syntax = Parser.ParseInput(text, path, out _, out var errors);
+            var (syntax, text, errors) = ReadFile(path);
             var outer = _unit;
             _unit = new Unit("", path);
             Requirements(syntax);

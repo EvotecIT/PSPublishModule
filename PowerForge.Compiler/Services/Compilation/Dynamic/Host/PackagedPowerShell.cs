@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 
 /// <summary>Starts the PowerShell 7 that is packaged with the script. .NET has extracted everything by then.</summary>
 public static partial class HostedScript
@@ -24,8 +25,9 @@ public static partial class HostedScript
         // The pwsh beside the libraries, which only a script with background jobs has, needs to know which runtime to use.
         var settings = Extracted(Name + ".runtimeconfig.json");
         // What the program carries is unpacked without the right to run it.
-        if (!OperatingSystem.IsWindows() && File.Exists(Extracted("pwsh")) && (File.GetUnixFileMode(Extracted("pwsh")) & UnixFileMode.UserExecute) == 0)
-            File.SetUnixFileMode(Extracted("pwsh"), File.GetUnixFileMode(Extracted("pwsh")) | UnixFileMode.UserExecute);
+        if (!OperatingSystem.IsWindows())
+            foreach (var program in Resource("Programs.txt").Split('\n', StringSplitOptions.RemoveEmptyEntries).Append("pwsh").Select(Extracted))
+                if (File.Exists(program) && File.GetUnixFileMode(program) is var mode && (mode & UnixFileMode.UserExecute) == 0) File.SetUnixFileMode(program, mode | UnixFileMode.UserExecute);
         const string runtime = "{\"runtimeOptions\":{\"tfm\":\"net10.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.0\"}}}";
         if (File.Exists(Extracted(OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh")) && !(File.Exists(settings) && File.ReadAllText(settings) == runtime))
         {
