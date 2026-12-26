@@ -18,12 +18,12 @@ internal sealed class PsDebugRecord(string message) : PsMessage(message) { inter
 internal sealed class PsInformationRecord(string message, object? data) : PsMessage(message) { public object? MessageData { get; } = data; }
 
 /// <summary>What Write-Host showed, as the data of its information record.</summary>
-internal sealed class PsHostMessage(string message, bool noNewLine, object? foreground, object? background)
+internal sealed class PsHostInformationMessage(string message, bool noNewLine, object? foreground, object? background)
 {
     public string Message { get; } = message;
     public bool NoNewLine { get; } = noNewLine;
-    public ConsoleColor? ForegroundColor { get; } = foreground is null ? null : (ConsoleColor)Ps.Convert(foreground, typeof(ConsoleColor))!;
-    public ConsoleColor? BackgroundColor { get; } = background is null ? null : (ConsoleColor)Ps.Convert(background, typeof(ConsoleColor))!;
+    public ConsoleColor ForegroundColor { get; } = foreground is null ? Console.ForegroundColor : (ConsoleColor)Ps.Convert(foreground, typeof(ConsoleColor))!;
+    public ConsoleColor BackgroundColor { get; } = background is null ? Console.BackgroundColor : (ConsoleColor)Ps.Convert(background, typeof(ConsoleColor))!;
     public override string ToString() => Message;
 }
 

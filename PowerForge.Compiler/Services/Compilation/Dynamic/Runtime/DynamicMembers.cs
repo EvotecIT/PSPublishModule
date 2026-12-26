@@ -241,7 +241,7 @@ internal static partial class Members
         }
         var type = target.GetType();
         if (name.Equals("GetType", StringComparison.OrdinalIgnoreCase) && type.Namespace == "PowerForge.Generated.Dynamic")
-            return target is PSCustomObject or CimInstance or ServiceController or Enum or PSCredential or WebRequestSession or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw RuntimeException.Unsupported($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
+            return target is PSCustomObject or CimInstance or ServiceController or Enum or PSCredential or WebRequestSession or Exception or PsErrorRecord or PsMessage or PsHostInformationMessage or PsScriptBlock ? type : throw RuntimeException.Unsupported($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
         if ((target as PSCustomObject)?.Method(name) is { } added) return added.On(target, arguments);
         // Unlike the object in a string, the method of a custom object gives no text.
         if (target is PSCustomObject && name.Equals("ToString", StringComparison.OrdinalIgnoreCase)) return "";

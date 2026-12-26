@@ -118,7 +118,7 @@ internal sealed partial class CommandStage
         var text = value is null ? System.Array.Empty<string>() : Ps.Array(value).Select(Ps.Str).ToArray();
         var colors = Has("Color") ? Ps.Array(this["Color"]).Select(Color).ToArray() : new[] { ConsoleColor.White };
         var backgrounds = this["BackGroundColor"] is { } given ? Ps.Array(given).Select(Color).ToArray() : null;
-        if (!On("NoConsoleOutput") && scope.Script.Streams[RedirectStage.Information] is { } elsewhere) foreach (var part in text) elsewhere.Write(new PsInformationRecord(part, new PsHostMessage(part, true, null, null)));
+        if (!On("NoConsoleOutput") && scope.Script.Streams[RedirectStage.Information] is { } elsewhere) foreach (var part in text) elsewhere.Write(new PsInformationRecord(part, new PsHostInformationMessage(part, true, null, null)));
         else if (!On("NoConsoleOutput"))
         {
             if (backgrounds is not null && backgrounds.Length != colors.Length) { Fail("Colors, BackGroundColors parameters count doesn't match. Terminated."); return; }
@@ -177,7 +177,7 @@ internal sealed partial class CommandStage
 
     private string HostText(object? value) => value is IEnumerable and not string and not IDictionary ? string.Join(Has("Separator") ? Ps.Str(this["Separator"]) : " ", Ps.Items(value).Select(Ps.Str)) : Ps.Str(value);
 
-    private PsInformationRecord Shown(string text) => new(text, new PsHostMessage(text, On("NoNewline"), this["ForegroundColor"], this["BackgroundColor"]));
+    private PsInformationRecord Shown(string text) => new(text, new PsHostInformationMessage(text, On("NoNewline"), this["ForegroundColor"], this["BackgroundColor"]));
 
     private void Show(object? value)
     {
@@ -336,12 +336,17 @@ internal sealed partial class CommandStage
         var custom = target as PSCustomObject ?? throw RuntimeException.Unsupported("Add-Member supports custom objects in a compiled script.");
         // With a name given as such, the first argument is the value.
         var named = Has("NotePropertyName");
-        Single(this[named ? "NotePropertyName" : "MemberType"]);
-        var kind = named ? "" : Ps.Str(this["MemberType"]).ToLowerInvariant();
+        if (named) Single(this["NotePropertyName"]);
+        // The kind may be a list with one item.
+        var first = this["MemberType"];
+        var listed = !named && first is IList;
+        if (listed) first = first is IList { Count: 1 } only && only[0] is string text ? text : throw Listed();
+        var kind = named ? "" : Ps.Str(first).ToLowerInvariant();
         // Without a kind, the first two arguments are a name and a value.
         var brief = Has("MemberType") && !Has("Value") && kind is not ("noteproperty" or "scriptproperty" or "scriptmethod" or "aliasproperty");
+        if (brief && listed) throw Listed();
         if (!named && !brief) Single(this["Name"]);
-        if ((Has("NotePropertyMembers") ? this["NotePropertyMembers"] : this["MemberType"]) is IDictionary table) foreach (DictionaryEntry entry in table) added.Add((Ps.Str(entry.Key), entry.Value));
+        if ((Has("NotePropertyMembers") ? this["NotePropertyMembers"] : named ? null : first) is IDictionary table) foreach (DictionaryEntry entry in table) added.Add((Ps.Str(entry.Key), entry.Value));
         else if (named) added.Add((Ps.Str(this["NotePropertyName"]), Has("NotePropertyValue") ? this["NotePropertyValue"] : this["MemberType"]));
         else if (brief) added.Add((Ps.Str(this["MemberType"]), this[Has("NotePropertyValue") ? "NotePropertyValue" : "Name"]));
         else added.Add((Ps.Str(this["Name"]), kind switch
@@ -360,7 +365,8 @@ internal sealed partial class CommandStage
         if (On("PassThru")) Next.Write(target);
 
         // A list is no name, whatever it has.
-        static void Single(object? name) { if (name is IList) throw new RuntimeException("Cannot convert the name of a member to the type 'System.String'. A name can't be a list."); }
+        static void Single(object? name) { if (name is IList) throw Listed(); }
+        static RuntimeException Listed() => new("Cannot convert the name of a member to the type 'System.String'. A name can't be a list.");
     }
 
     /// <summary>The function or script that runs this command.</summary>
