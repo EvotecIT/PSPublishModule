@@ -71,7 +71,7 @@ internal static partial class Members
     /// <summary>Where-Object and ForEach-Object report a name that an object does not have, and go on with the next object.</summary>
     internal static bool Known(Scope scope, object? target, string name, string kind)
     {
-        if (scope.Strict < 2 || Found(target, name) || target is not null && kind == "member" && Array.Exists(target.GetType().GetMethods(), method => method.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return true;
+        if (scope.Strict < 2 || Found(target, name) || kind == "member" && (target as PSCustomObject)?.Method(name) is not null || target is not null && kind == "member" && Array.Exists(target.GetType().GetMethods(), method => method.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return true;
         scope.Script.Fail(scope, null, target is null ? "Cannot operate on a 'null' input object." : $"The input name \"{name}\" cannot be resolved to a {kind}.");
         return false;
     }

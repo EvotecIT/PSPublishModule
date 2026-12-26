@@ -58,6 +58,14 @@ internal static class UserTypes
         _ => "System.Management.Automation."
     };
 
+    /// <summary>New-Object with the defaults of the script for what the call leaves out.</summary>
+    internal static object Create(Scope scope, Type type, object?[]? arguments, bool fills, object? values)
+    {
+        if (arguments is null && Defaults.Has(scope, "New-Object", "ArgumentList", out var given)) arguments = Ps.Array(given);
+        if (!fills && Defaults.Has(scope, "New-Object", "Property", out var set)) values = set;
+        return Fill(Members.New(type, arguments ?? System.Array.Empty<object?>()), values);
+    }
+
     /// <summary>New-Object -Property.</summary>
     internal static object Fill(object target, object? values)
     {

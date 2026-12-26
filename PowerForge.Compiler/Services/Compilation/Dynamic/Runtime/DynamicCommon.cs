@@ -269,7 +269,12 @@ internal sealed class PsVariableCalls(Scope scope)
     public object? GetValue(string name) => GetValue(name, null);
     public object? GetValue(string name, object? defaultValue) => Find(name) is { Assigned: true } cell ? cell.Peek() : defaultValue;
     public void Set(string name, object? value) => (scope.Named(name) ?? scope.Cell(name)).Set(value);
-    public void Remove(string name) => Find(name)?.Restore(null, false);
+    public void Remove(string name)
+    {
+        if (Find(name) is not { } cell) return;
+        cell.Free();
+        cell.Restore(null, false);
+    }
 
     private Cell? Find(string name) => scope.Named(name) ?? scope.Holder(name);
 }

@@ -358,8 +358,8 @@ internal sealed partial class PowerShellDynamicCompiler
         var target = TypeOf(written.TypeName, name);
         if (target.EndsWith(".PSCustomObject)", StringComparison.Ordinal))
             return arguments is null ? null : Block(command, PowerShellDynamicBlockerKind.Command, "New-Object PSObject -ArgumentList");
-        var created = $"Members.New({target}, {(arguments is ExpressionAst list ? $"Ps.Array({Expression(list, frame)})" : "new object?[0]")})";
-        return $"new ValueStage(() => {(property is ExpressionAst values ? $"UserTypes.Fill({created}, {Expression(values, frame)})" : created)})";
+        var given = arguments is ExpressionAst list ? $"Ps.Array({Expression(list, frame)})" : "null";
+        return $"Kept.Watch(s, new ValueStage(() => UserTypes.Create(s, {target}, {given}, {(property is ExpressionAst values ? $"true, {Expression(values, frame)}" : "false, null")})), new Arguments(), \"New-Object\", System.Array.Empty<Parameter>())";
     }
 
     private string ScriptBlock(ScriptBlockAst block)

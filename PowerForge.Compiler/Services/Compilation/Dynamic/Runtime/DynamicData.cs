@@ -74,8 +74,25 @@ internal sealed class DataReader(string text, bool limited = false)
     private object Bare()
     {
         if (Here is '$' or '(' or '@') throw new Code();
+        if (char.IsDigit(Here) || Here is '.' or '+' or '-') return Number() ?? throw new Broken();
         var word = Word();
-        return word.Length == 0 ? throw new Broken() : char.IsDigit(word[0]) ? Ps.Literal(word) ?? word : word;
+        return word.Length > 0 && !char.IsDigit(word[0]) && word.All(static item => char.IsLetterOrDigit(item) || item == '_') ? word : throw new Broken();
+    }
+
+    /// <summary>A number with any signs in front of it, or null for something else.</summary>
+    private object? Number()
+    {
+        var negative = false;
+        while (Here is '+' or '-')
+        {
+            var sign = Here;
+            _at++;
+            // Two of the same without a space between them are another operator.
+            if (Here == sign) throw new Broken();
+            negative ^= sign == '-';
+            Space(false);
+        }
+        return Ps.Literal((negative ? "-" : "") + Word());
     }
 
     private string Word()
@@ -115,7 +132,7 @@ internal sealed class DataReader(string text, bool limited = false)
             _at++;
             return inside;
         }
-        return Ps.Literal(Word()) ?? throw new Code();
+        return Number() ?? throw new Code();
     }
 
     private object?[] Items()
