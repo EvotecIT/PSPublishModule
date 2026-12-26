@@ -63,13 +63,33 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
         if (name is "Files" or "Programs" or "Redirection" or "Windows" or "Management" && !OperatingSystem.IsWindows()) return;
-        var script = Path.Combine(AppContext.BaseDirectory, "Fixtures", "PowerShellCompilationDynamic", name + ".ps1");
+        await AssertWritesWhatPowerShellWrites(Path.Combine(AppContext.BaseDirectory, "Fixtures", "PowerShellCompilationDynamic", name + ".ps1"));
+    }
 
+    /// <summary>Some languages keep words together when a long text continues on the next line.</summary>
+    [Fact]
+    public Task CompiledScriptWritesWhatPowerShellWritesInEachLanguage() => AssertWritesWhatPowerShellWrites(Write("""
+        foreach ($culture in 'en-US', 'pl-PL', 'de-DE') {
+            [cultureinfo]::CurrentCulture = $culture
+            foreach ($text in 'one two three four, five-six sevenseven', "short`nlines", ('x' * 30 + ' end'), ('soft' + [char]0xAD + 'hyphen and fixed' + [char]0xA0 + 'space'), "`n") {
+                foreach ($width in 14, 21, 40) {
+                    $row = [pscustomobject]@{ N = 1; Text = $text; Z = 'e' }
+                    ($row | Format-Table -Wrap | Out-String -Width $width).Replace(' ', '.').Replace([string][char]0xAD, '~').Replace([string][char]0xA0, '_')
+                    ($row | Format-List | Out-String -Width $width).Replace([string][char]0xAD, '~').Replace([string][char]0xA0, '_')
+                }
+            }
+        }
+        """));
+
+    private async Task AssertWritesWhatPowerShellWrites(string script)
+    {
         var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-File", script);
         var reported = Errors().Where(static item => !item.Contains("CursorPosition", StringComparison.Ordinal)).ToArray();
         var actual = Run(await Build(script));
 
-        Assert.Equal(expected, actual);
+        // Comparing the text by itself shows where it differs.
+        Assert.Equal(expected.Item2, actual.Item2);
+        Assert.Equal(expected.Item1, actual.Item1);
         // PowerShell shows the place as well, and breaks long messages into lines.
         Assert.Collection(Errors(), reported.Select(text => (Action<string>)(error => Assert.Contains(error, text))).ToArray());
 
@@ -671,6 +691,89 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         Assert.Empty(hosted.Blockers);
         Assert.Equal("Microsoft.PowerShell.Archive", Assert.Single(hosted.Modules).Name);
         Assert.Equal(new[] { "Get-NoSuchThing" }, hosted.Missing);
+    }
+
+    [System.Management.Automation.Cmdlet("Get", "ProvidedByALibrary")]
+    [System.Management.Automation.Alias("Get-ProvidedByALibraryAlias")]
+    public sealed class ProvidedCommand : System.Management.Automation.PSCmdlet
+    {
+        [System.Management.Automation.Parameter]
+        [System.Management.Automation.Alias("Get-NoSuchThing")]
+        public string? Text { get; set; }
+    }
+
+    [Fact]
+    public void ModuleThatExportsEverythingProvidesOnlyTheCommandsItHas()
+    {
+        var places = Environment.GetEnvironmentVariable("PSModulePath");
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Everything")).FullName;
+        File.Copy(typeof(ProvidedCommand).Assembly.Location, Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "lib")).FullName, "Everything.dll"));
+        File.WriteAllText(Path.Combine(folder, "Everything.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'lib\\Everything.dll'; FunctionsToExport = '*-*'; CmdletsToExport = '*-*'; AliasesToExport = '*' }");
+        var scripts = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Loader", "Public")).Parent!.FullName;
+        File.WriteAllText(Path.Combine(scripts, "Loader.psd1"), "@{ ModuleVersion = '1.0'; RootModule = '.\\Loader.psm1'; NestedModules = @('Nested.psm1', 'Inner\\Inner.psd1'); FunctionsToExport = '*-*' }");
+        File.WriteAllText(Path.Combine(scripts, "Loader.psm1"), "Get-ChildItem $PSScriptRoot/Public/*.ps1 | ForEach-Object { . $_.FullName }");
+        File.WriteAllText(Path.Combine(scripts, "Nested.psm1"), "function Get-ProvidedByANestedModule { 1 }");
+        var inner = Directory.CreateDirectory(Path.Combine(scripts, "Inner")).FullName;
+        File.WriteAllText(Path.Combine(inner, "Inner.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Inner.psm1'; NestedModules = @('Inner.psd1') }");
+        File.WriteAllText(Path.Combine(inner, "Inner.psm1"), "function Get-ProvidedByAnInnerManifest { 1 }");
+        File.WriteAllText(Path.Combine(scripts, "Public", "Get-ProvidedByAFile.ps1"), "function Get-ProvidedByAFile { 1 }\nSet-Alias Get-ProvidedByAnAlias Get-ProvidedByAFile\nSet-Alias shortcut Get-ProvidedByAFile");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(scripts, "Tests")).FullName, "Loader.Tests.ps1"), "function Get-NoSuchThing { 1 }");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(scripts, "Build")).FullName, "Helpers.ps1"), "function Get-NoSuchThing { 1 }");
+        File.AppendAllText(Path.Combine(scripts, "Public", "Get-ProvidedByAFile.ps1"), "\n. $PSScriptRoot/../Private/Inner.ps1");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(scripts, "Private")).FullName, "Inner.ps1"), "function Get-ProvidedByALoadedFile { 1 }");
+        // The code of a module can import its library and further modules.
+        var importing = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Importing", "bin")).Parent!.FullName;
+        File.WriteAllText(Path.Combine(importing, "Importing.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Importing.psm1'; FunctionsToExport = '*-*'; CmdletsToExport = '*-*' }");
+        File.WriteAllText(Path.Combine(importing, "Importing.psm1"), "$name = 'Commands'; Import-Module \"$PSScriptRoot/bin/$name.dll\"; . $PSScriptRoot/Load.ps1; function Short { 1 }");
+        File.WriteAllText(Path.Combine(importing, "Load.ps1"), "Import-Module $PSScriptRoot/bin/Further.psm1");
+        File.WriteAllText(Path.Combine(importing, "bin", "Further.psm1"), "function Get-ProvidedByAnImport { 1 }");
+        File.WriteAllText(Path.Combine(importing, "bin", "Unused.psm1"), "function Get-NoSuchThing { 1 }");
+        // PowerShell also takes script files, names without an ending, and folders as parts of a module.
+        var named = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Named", "Folder")).Parent!.FullName;
+        File.WriteAllText(Path.Combine(named, "Named.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Named'; NestedModules = @('Helpers.ps1', 'Folder'); FunctionsToExport = '*-*' }");
+        File.WriteAllText(Path.Combine(named, "Named.psm1"), "function Get-ProvidedByANamedModule { 1 }");
+        File.WriteAllText(Path.Combine(named, "Helpers.ps1"), "function Get-ProvidedByANestedScript { 1 }");
+        File.WriteAllText(Path.Combine(named, "Folder", "Folder.psm1"), "function Get-ProvidedByAFolder { 1 }");
+        try
+        {
+            Environment.SetEnvironmentVariable("PSModulePath", Path.Combine(_root, "Modules") + Path.PathSeparator + places);
+
+            var hosted = PowerShellDynamicCompiler.Host("Get-NoSuchThing", Path.Combine(_root, "script.ps1"));
+            Assert.Empty(hosted.Modules);
+            Assert.Equal(new[] { "Get-NoSuchThing" }, hosted.Missing);
+
+            foreach (var name in new[] { "get-providedbyalibrary", "Get-ProvidedByALibraryAlias" })
+            {
+                hosted = PowerShellDynamicCompiler.Host(name, Path.Combine(_root, "script.ps1"));
+                Assert.Empty(hosted.Missing);
+                Assert.Equal("Everything", Assert.Single(hosted.Modules).Name);
+            }
+
+            hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByAFile; Get-ProvidedByALoadedFile; Get-ProvidedByANestedModule; Get-ProvidedByAnInnerManifest", Path.Combine(_root, "script.ps1"));
+            Assert.Empty(hosted.Missing);
+            Assert.Equal("Loader", Assert.Single(hosted.Modules).Name);
+
+            hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByAnAlias", Path.Combine(_root, "script.ps1"));
+            Assert.Empty(hosted.Missing);
+            Assert.Equal("Loader", Assert.Single(hosted.Modules).Name);
+
+            // The library of the other module moves here, so that only this one has its commands.
+            File.Move(Path.Combine(folder, "lib", "Everything.dll"), Path.Combine(importing, "bin", "Commands.dll"));
+            hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByALibrary; Get-ProvidedByAnImport", Path.Combine(_root, "script.ps1"));
+            Assert.Empty(hosted.Missing);
+            Assert.Equal("Importing", Assert.Single(hosted.Modules).Name);
+
+            foreach (var name in new[] { "Get-ProvidedByANamedModule", "Get-ProvidedByANestedScript", "Get-ProvidedByAFolder" })
+            {
+                hosted = PowerShellDynamicCompiler.Host(name, Path.Combine(_root, "script.ps1"));
+                Assert.Empty(hosted.Missing);
+                Assert.Equal("Named", Assert.Single(hosted.Modules).Name);
+            }
+
+            // A short name is usually a program, and *-* only exports names with a hyphen.
+            Assert.Empty(PowerShellDynamicCompiler.Host("shortcut; short", Path.Combine(_root, "script.ps1")).Modules);
+        }
+        finally { Environment.SetEnvironmentVariable("PSModulePath", places); }
     }
 
     [Theory]

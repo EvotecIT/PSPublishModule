@@ -158,8 +158,8 @@ internal sealed class PsHost
 {
     internal static readonly PsHost Current = new();
 
-    /// <summary>The size that PowerShell assumes when the output does not go to a window.</summary>
-    internal static readonly PsSize Unseen = OperatingSystem.IsWindows() ? new(120, 30) : new(80, 24);
+    /// <summary>The size that PowerShell uses when the output does not go to a window. On Windows that is still the size of the console, when there is one.</summary>
+    internal static (PsSize Buffer, PsSize Window) Unseen => !OperatingSystem.IsWindows() ? (new(80, 24), new(80, 24)) : ConsoleSize.Read() ?? (new(120, 30), new(120, 30));
     private static Hashtable? _versions;
     public string Name => "ConsoleHost";
     public Version Version { get; private set; } = new(7, 6);
@@ -205,14 +205,34 @@ internal sealed class PsHostUI
     }
 }
 
+/// <summary>Reads the size of the console of this program, also when its output goes elsewhere.</summary>
+internal static class ConsoleSize
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Info { public short Width, Height, CursorLeft, CursorTop, Attributes, Left, Top, Right, Bottom, MaximumWidth, MaximumHeight; }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "CreateFileW")]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle Open(string name, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool GetConsoleScreenBufferInfo(Microsoft.Win32.SafeHandles.SafeFileHandle console, out Info info);
+
+    internal static (PsSize Buffer, PsSize Window)? Read()
+    {
+        using var console = Open("CONOUT$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        return !console.IsInvalid && GetConsoleScreenBufferInfo(console, out var info) && info.Width > 0
+            ? (new(info.Width, info.Height), new(info.Right - info.Left + 1, info.Bottom - info.Top + 1)) : null;
+    }
+}
+
 internal sealed class PsHostRawUI
 {
     public string WindowTitle { get => OperatingSystem.IsWindows() && !Console.IsOutputRedirected ? Console.Title : ""; set { if (!Console.IsOutputRedirected) Console.Title = value; } }
     public ConsoleColor ForegroundColor { get => Console.ForegroundColor; set { if (!Console.IsOutputRedirected) Console.ForegroundColor = value; } }
     public ConsoleColor BackgroundColor { get => Console.BackgroundColor; set { if (!Console.IsOutputRedirected) Console.BackgroundColor = value; } }
     public bool KeyAvailable => !Console.IsInputRedirected && Console.KeyAvailable;
-    public PsSize WindowSize => Console.IsOutputRedirected ? PsHost.Unseen : new(Console.WindowWidth, Console.WindowHeight);
-    public PsSize BufferSize => Console.IsOutputRedirected ? PsHost.Unseen : new(Console.BufferWidth, Console.BufferHeight);
+    public PsSize WindowSize => Console.IsOutputRedirected ? PsHost.Unseen.Window : new(Console.WindowWidth, Console.WindowHeight);
+    public PsSize BufferSize => Console.IsOutputRedirected ? PsHost.Unseen.Buffer : new(Console.BufferWidth, Console.BufferHeight);
     public PsPoint CursorPosition => Console.IsOutputRedirected ? new(0, 0) : new(Console.CursorLeft, Console.CursorTop);
     public void FlushInputBuffer() { while (KeyAvailable) Console.ReadKey(true); }
     public PsKey ReadKey() => ReadKey("IncludeKeyDown");

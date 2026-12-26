@@ -117,7 +117,7 @@ internal sealed class FileOut : Out
         try { _file = new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new RuntimeException(error.Message, error); }
         _writer = new StreamWriter(_file, new UTF8Encoding(false));
-        _sink = new ConsoleSink(_writer, ConsoleSink.Width());
+        _sink = new ConsoleSink(_writer, ConsoleSink.TextWidth());
     }
 
     /// <summary>The output of a program is written as it is, whatever its encoding.</summary>

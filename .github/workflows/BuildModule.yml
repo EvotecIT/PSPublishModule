@@ -141,6 +141,7 @@ jobs:
             '.github/workflows/powerforge-module-test.yml'
             '.github/workflows/module-test-self-test.yml'
             '.github/workflows/powerforge-dotnet-test.yml'
+            '.github/workflows/compiler-nightly.yml'
           )
 
           # GitHub added job.workflow_* identity fields after actionlint's current schema.

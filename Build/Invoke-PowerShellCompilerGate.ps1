@@ -51,6 +51,7 @@ $EvidencePath = [IO.Path]::GetFullPath($EvidencePath)
 New-Item -ItemType Directory -Path $EvidencePath -Force | Out-Null
 $requiredFamilies = @{
     'project removed-target recovery' = 'PowerForge.Tests.PowerShellCompilationArtifactBuilderTests.Project_OfflineRestoreAuthenticatesRemovedTargetsBeforeRequalifyingCurrentSelection*'
+    'compiled script parity' = 'PowerForge.Tests.PowerShellDynamicCompilationTests.CompiledScriptWritesWhatPowerShellWrites*'
     'empty executable entry' = 'PowerForge.Tests.PowerShellCompilationArtifactHardeningTests.Build_EmptyExecutableEntryPointExitsWithoutOutput*'
     'corpus performance disposition' = 'PowerForge.Tests.PowerShellCompilationArtifactHardeningTests.PublicCorpusPerformancePolicyRecordsOnlyKnownTimingBudgets*'
     'Linux runtime storage' = 'PowerForge.Tests.PowerShellCompilationArtifactHardeningTests.CorpusTimingRejectsWindowsMountedOrUnknownLinuxRuntime*'
