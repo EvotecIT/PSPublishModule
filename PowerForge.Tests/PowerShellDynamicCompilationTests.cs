@@ -695,7 +695,12 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
 
     [System.Management.Automation.Cmdlet("Get", "ProvidedByALibrary")]
     [System.Management.Automation.Alias("Get-ProvidedByALibraryAlias")]
-    public sealed class ProvidedCommand : System.Management.Automation.PSCmdlet { }
+    public sealed class ProvidedCommand : System.Management.Automation.PSCmdlet
+    {
+        [System.Management.Automation.Parameter]
+        [System.Management.Automation.Alias("Get-NoSuchThing")]
+        public string? Text { get; set; }
+    }
 
     [Fact]
     public void ModuleThatExportsEverythingProvidesOnlyTheCommandsItHas()

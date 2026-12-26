@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Management.Automation;
 using System.Management.Automation.Language;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Text.RegularExpressions;
 
 namespace PowerForge;
@@ -101,15 +103,15 @@ internal sealed partial class PowerShellDynamicCompiler
         var found = new Lazy<(List<string> Parts, string Code, string Files)>(() => Parts(file, table));
         string Code() => found.Value.Code;
         string Files() => found.Value.Files;
-        byte[][]? libraries = null;
+        (string Kind, string Texts)[]? libraries = null;
         // Code often puts the path of a library together, for example for each .NET version, so any library of the module counts when it imports one.
-        byte[][] Libraries() => libraries ??= found.Value.Parts.Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-            .Concat((Imports(Code()) || Imports(Files())) ? ModuleFiles(Path.GetDirectoryName(file)!, "*.dll") : System.Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => Read(path, File.ReadAllBytes) ?? System.Array.Empty<byte>()).ToArray();
+        (string Kind, string Texts)[] Libraries() => libraries ??= found.Value.Parts.Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            .Concat((Imports(Code()) || Imports(Files())) ? ModuleFiles(Path.GetDirectoryName(file)!, "*.dll") : System.Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(static path => Read(path, CommandAttributes) ?? System.Array.Empty<(string, string)>()).ToArray();
         bool Has(string kind, string name) => kind switch
         {
             "FunctionsToExport" => Declares(Code(), name) || Declares(Files(), name),
-            "AliasesToExport" => DeclaresAlias(Code(), name) || name.Contains('-') && (DeclaresAlias(Files(), name) || Libraries().Any(library => Holds(library, name))),
-            _ => Libraries().Any(library => DeclaresCmdlet(library, name))
+            "AliasesToExport" => DeclaresAlias(Code(), name) || name.Contains('-') && (DeclaresAlias(Files(), name) || Holds(Libraries(), "AliasAttribute", name)),
+            _ => name.Split(new[] { '-' }, 2) is { Length: 2 } parts && Holds(Libraries(), "CmdletAttribute", parts)
         };
         // A short alias in a file or library of the module often has the name of a program, which PowerShell prefers.
         // What a wildcard for everything stands for shows in the code, for each kind of command on its own.
@@ -196,17 +198,27 @@ internal sealed partial class PowerShellDynamicCompiler
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>A library holds the verb and the noun of a [Cmdlet] attribute one after the other, each after its length.</summary>
-    private static bool DeclaresCmdlet(byte[] library, string name)
+    /// <summary>The [Cmdlet] and [Alias] attributes of the types in a library. An [Alias] of a parameter is not a command.</summary>
+    private static (string Kind, string Texts)[] CommandAttributes(string path)
     {
-        var parts = name.Split(new[] { '-' }, 2);
-        if (parts.Length < 2 || parts.Any(static part => part.Length is 0 or > 127)) return false;
-        return Holds(library, parts);
+        try
+        {
+            using var library = new PEReader(File.OpenRead(path));
+            if (!library.HasMetadata) return System.Array.Empty<(string, string)>();
+            var reader = library.GetMetadataReader();
+            return reader.TypeDefinitions.SelectMany(type => reader.GetTypeDefinition(type).GetCustomAttributes()).Select(reader.GetCustomAttribute)
+                .Select(attribute => (Kind: AttributeName(reader, attribute), attribute.Value)).Where(static attribute => attribute.Kind is "CmdletAttribute" or "AliasAttribute")
+                .Select(attribute => (attribute.Kind, System.Text.Encoding.Latin1.GetString(reader.GetBlobBytes(attribute.Value)))).ToArray();
+        }
+        catch (BadImageFormatException) { return System.Array.Empty<(string, string)>(); }
     }
 
-    /// <summary>Attributes such as [Cmdlet] and [Alias] keep each text after its length. The case of a name in a script can differ.</summary>
-    private static bool Holds(byte[] library, params string[] texts) => texts.All(static text => text.Length <= 127)
-        && System.Text.Encoding.Latin1.GetString(library).Contains(string.Concat(texts.Select(static text => (char)text.Length + text)), StringComparison.OrdinalIgnoreCase);
+    private static string AttributeName(MetadataReader reader, CustomAttribute attribute) => attribute.Constructor.Kind == HandleKind.MemberReference
+        && reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent is { Kind: HandleKind.TypeReference } type ? reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type).Name) : "";
+
+    /// <summary>An attribute keeps each text after its length, such as the verb and then the noun of a cmdlet. The case of a name in a script can differ.</summary>
+    private static bool Holds((string Kind, string Texts)[] attributes, string kind, params string[] texts) => texts.All(static text => text.Length is > 0 and <= 127)
+        && string.Concat(texts.Select(static text => (char)text.Length + text)) is var held && attributes.Any(attribute => attribute.Kind == kind && attribute.Texts.Contains(held, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>An alias is set by a command, or by an attribute of the function. The same attribute on a parameter comes after the word param.</summary>
     private static bool DeclaresAlias(string code, string name) => code.Contains(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(code, @"\b(Set|New)-Alias\s+(-Name\s+)?['""]?" + Regex.Escape(name) +
