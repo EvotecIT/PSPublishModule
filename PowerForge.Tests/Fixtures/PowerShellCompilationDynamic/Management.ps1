@@ -17,6 +17,10 @@ try { Get-CimInstance -Query 'not a query' -ErrorAction Stop } catch { "$_" }
 # Services, only read here
 $service = Get-Service EventLog
 "$service $($service.Status) $($service.StartType) $($service.CanStop) $($service.ServiceType)"
+# A default name gives way to the service that the call names
+$PSDefaultParameterValues = @{ '*-Service:Name' = 'pf-no-such' }
+Suspend-Service -InputObject $service -WhatIf; Resume-Service -InputObject $service -WhatIf; Stop-Service -InputObject $service -Force -WhatIf
+$PSDefaultParameterValues.Clear()
 $service | Format-Table -AutoSize
 $service | Format-List
 Get-Service EventLog | Select-Object Name, DisplayName, Status, @{ n = 'Needs'; e = { $_.ServicesDependedOn.Count } }

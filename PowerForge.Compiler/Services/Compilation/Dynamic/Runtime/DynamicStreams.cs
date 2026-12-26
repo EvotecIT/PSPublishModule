@@ -17,6 +17,16 @@ internal sealed class PsVerboseRecord(string message) : PsMessage(message) { int
 internal sealed class PsDebugRecord(string message) : PsMessage(message) { internal override string Prefix => "DEBUG: "; }
 internal sealed class PsInformationRecord(string message, object? data) : PsMessage(message) { public object? MessageData { get; } = data; }
 
+/// <summary>What Write-Host showed, as the data of its information record.</summary>
+internal sealed class PsHostMessage(string message, bool noNewLine, object? foreground, object? background)
+{
+    public string Message { get; } = message;
+    public bool NoNewLine { get; } = noNewLine;
+    public ConsoleColor? ForegroundColor { get; } = foreground is null ? null : (ConsoleColor)Ps.Convert(foreground, typeof(ConsoleColor))!;
+    public ConsoleColor? BackgroundColor { get; } = background is null ? null : (ConsoleColor)Ps.Convert(background, typeof(ConsoleColor))!;
+    public override string ToString() => Message;
+}
+
 /// <summary>Where one stream of a command goes. Stream 0 stands for all of them. No file means nowhere.</summary>
 internal sealed record Redirection(int From, bool Merge, object? File = null, bool Append = false);
 

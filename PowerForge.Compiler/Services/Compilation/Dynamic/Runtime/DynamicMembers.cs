@@ -581,7 +581,7 @@ internal static class Assign
         return value;
     }
 
-    internal static object? GetOrCall(object? target, string name) => target is null || Members.Has(target, name) || target is PSCustomObject ? Members.Get(target, name) : Members.Call(target, name);
+    internal static object? GetOrCall(object? target, string name) => (target as PSCustomObject)?.Method(name) is { } added ? added.On(target, System.Array.Empty<object?>()) : target is null || Members.Has(target, name) || target is PSCustomObject ? Members.Get(target, name) : Members.Call(target, name);
 }
 
 /// <summary>A command whose result is one computed value.</summary>

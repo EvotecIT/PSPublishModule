@@ -42,13 +42,13 @@ internal static class Kept
     {
         if (arguments is null && !scope.Script.HasDefaults) return stage;
         if (stage is ForEachStage { HasBlocks: true } each) each.Complete(scope, command);
-        if (Defaults.Has(scope, command, "InputObject", out var input)) stage = new GivenStage(scope, stage, input);
+        if (Defaults.Has(scope, command, "InputObject", out var input)) stage = new GivenStage(scope, stage, input, Defaults.Has(scope, command, "ErrorAction", out var action) ? Ps.Preference(action) : null);
         return Watch(scope, stage, arguments ?? new Arguments(), command, System.Array.Empty<Parameter>());
     }
 }
 
 /// <summary>Runs a command on the input that the script has a default for. It takes no other input then.</summary>
-internal sealed class GivenStage(Scope scope, Stage inner, object? input) : Stage
+internal sealed class GivenStage(Scope scope, Stage inner, object? input, string? action) : Stage
 {
     internal override void Prepare()
     {
@@ -58,7 +58,7 @@ internal sealed class GivenStage(Scope scope, Stage inner, object? input) : Stag
     }
 
     protected override void Begin() => inner.Start();
-    public override void Write(object? value) => scope.Script.Fail(scope, null, CommandStage.Unbound);
+    public override void Write(object? value) => scope.Script.Fail(scope, action, CommandStage.Unbound);
 
     protected override void End()
     {
@@ -200,6 +200,7 @@ internal static class Defaults
         ("Tee-Object", new[] { "FilePath", "LiteralPath", "Variable" }),
         ("Get-Process", new[] { "Name", "Id", "InputObject" }), ("Wait-Process", new[] { "Name", "Id", "InputObject" }), ("Stop-Process", new[] { "Id", "Name", "InputObject" }),
         ("Get-Service", new[] { "Name", "DisplayName", "InputObject" }), ("Start-Service", new[] { "InputObject", "Name", "DisplayName" }), ("Stop-Service", new[] { "InputObject", "Name", "DisplayName" }), ("Restart-Service", new[] { "InputObject", "Name", "DisplayName" }),
+        ("Suspend-Service", new[] { "InputObject", "Name", "DisplayName" }), ("Resume-Service", new[] { "InputObject", "Name", "DisplayName" }),
         ("Set-Service", new[] { "Name", "InputObject" }),
         ("Get-CimInstance", new[] { "ClassName", "InputObject", "Query" }),
         ("Get-TimeZone", new[] { "Name", "Id", "ListAvailable" }), ("Get-HotFix", new[] { "Id", "Description" }),
