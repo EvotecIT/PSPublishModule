@@ -153,8 +153,9 @@ internal sealed partial class CommandStage
     {
         // The common parameter of the command wins over the variable.
         var own = preference switch { "WarningPreference" => "WarningAction", "InformationPreference" => "InformationAction", "VerbosePreference" => "Verbose", _ => "Debug" };
-        var setting = Ps.Str(!Has(own) ? scope.Cell(preference).Peek() : own is "Verbose" or "Debug" ? On(own) ? "Continue" : "SilentlyContinue" : this[own]);
+        var setting = Ps.Preference(!Has(own) ? scope.Cell(preference).Peek() : own is "Verbose" or "Debug" ? On(own) ? "Continue" : "SilentlyContinue" : this[own]);
         if (setting.Length == 0) setting = fallback;
+        if (scope.Script.Watching.Length > 0 && stream is RedirectStage.Warnings or RedirectStage.Information) scope.Script.Keep<PsMessage>(stream, stream == RedirectStage.Warnings ? new PsWarningRecord(Ps.Str(value)) : new PsInformationRecord(Ps.Str(value), value));
         if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, value);
         // A redirection also receives information that is not shown.
         else if (stream == RedirectStage.Information && scope.Script.Streams[stream] is not null && setting.Equals("SilentlyContinue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, value);
@@ -163,7 +164,7 @@ internal sealed partial class CommandStage
 
     private void Host(object? value)
     {
-        var preference = Ps.Str(scope.Cell("InformationPreference").Peek());
+        var preference = Ps.Preference(scope.Cell("InformationPreference").Peek());
         if (preference.Equals("Ignore", StringComparison.OrdinalIgnoreCase)) return;
         Show(value);
         if (preference.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"The running command stopped because the preference variable \"InformationPreference\" or common parameter is set to Stop: {Ps.Str(value)}") { Terminating = scope.Script.TryDepth == 0 };
@@ -173,6 +174,7 @@ internal sealed partial class CommandStage
     {
         var separator = Has("Separator") ? Ps.Str(this["Separator"]) : " ";
         var text = value is IEnumerable and not string and not IDictionary ? string.Join(separator, Ps.Items(value).Select(Ps.Str)) : Ps.Str(value);
+        scope.Script.Keep(RedirectStage.Information, new PsInformationRecord(text, value));
         if (scope.Script.Streams[RedirectStage.Information] is { } elsewhere) { elsewhere.Write(new PsInformationRecord(text, value)); return; }
         var colors = !Console.IsOutputRedirected && (Has("ForegroundColor") || Has("BackgroundColor"));
         if (colors && Has("ForegroundColor")) Console.ForegroundColor = (ConsoleColor)Ps.Convert(this["ForegroundColor"], typeof(ConsoleColor));
@@ -344,7 +346,7 @@ internal sealed partial class CommandStage
         var error = given?.Exception ?? this["Exception"] as Exception ?? new WriteErrorException(text);
         var category = Has("Category") ? (ErrorCategory)Ps.Convert(this["Category"], typeof(ErrorCategory))! : ErrorCategory.NotSpecified;
         var record = given ?? new PsErrorRecord(error, Has("ErrorId") ? Ps.Str(this["ErrorId"]) : Ps.TypeName(error.GetType()), category, this["TargetObject"]) { ErrorDetails = Has("Exception") && text.Length > 0 ? new(text) : null }.By("Write-Error", Caller());
-        scope.Script.Fail(scope, Has("ErrorAction") ? Ps.Str(this["ErrorAction"]) : null, record.ToString(), error, record);
+        scope.Script.Fail(scope, Has("ErrorAction") ? Ps.Preference(this["ErrorAction"]) : null, record.ToString(), error, record);
     }
 }
 

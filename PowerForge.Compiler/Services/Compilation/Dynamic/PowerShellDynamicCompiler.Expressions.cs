@@ -5,11 +5,11 @@ namespace PowerForge;
 
 internal sealed partial class PowerShellDynamicCompiler
 {
-    private static readonly HashSet<string> Unwritable = new(StringComparer.OrdinalIgnoreCase) { "true", "false", "null", "?", "$", "^", "Error", "OFS", "MyInvocation", "PSCmdlet", "PSCommandPath", "PSDefaultParameterValues", "PSStyle", "OutputEncoding" };
+    private static readonly HashSet<string> Unwritable = new(StringComparer.OrdinalIgnoreCase) { "true", "false", "null", "?", "$", "^", "Error", "OFS", "MyInvocation", "PSCmdlet", "PSCommandPath", "PSStyle", "OutputEncoding" };
     private static readonly HashSet<string> Unsupported = new(StringComparer.OrdinalIgnoreCase)
     {
         "$", "^", "ExecutionContext", "OFS", "StackTrace", "PSHOME", "ShellId",
-        "PROFILE", "PSDefaultParameterValues", "PSStyle", "EnabledExperimentalFeatures", "this", "PSDebugContext", "PSSenderInfo", "NestedPromptLevel", "OutputEncoding"
+        "PROFILE", "PSStyle", "EnabledExperimentalFeatures", "this", "PSDebugContext", "PSSenderInfo", "NestedPromptLevel", "OutputEncoding"
     };
     private static readonly HashSet<string> Automatic = new(StringComparer.OrdinalIgnoreCase) { "IsWindows", "IsLinux", "IsMacOS", "IsCoreCLR", "PSEdition", "PID", "PWD", "HOME", "PSCulture", "PSUICulture" };
 
@@ -84,12 +84,25 @@ internal sealed partial class PowerShellDynamicCompiler
                 return owner?.Parent is FunctionDefinitionAst || owner?.Parent is null && _unit == _script ? "s.Invocation" : Block(variable, PowerShellDynamicBlockerKind.Syntax, "$MyInvocation in a script block");
         }
         if (name.Equals("Error", StringComparison.OrdinalIgnoreCase)) return "s.Script.Errors";
+        if (name.Equals("ExecutionContext", StringComparison.OrdinalIgnoreCase) && KnownPart.IsMatch(Chain(variable))) return "new PsEngine(s)";
         if (name.Equals("Host", StringComparison.OrdinalIgnoreCase)) return "PsHost.Current";
         if (name.Equals("PSVersionTable", StringComparison.OrdinalIgnoreCase)) return $"PsHost.Versions({Quote(PowerShellVersion)})";
         if (Automatic.Contains(name)) return $"Script.Variable({Quote(name)})";
-        if (Unsupported.Contains(name)) return Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + name);
+        if (Unsupported.Contains(name) && !(name.ToLowerInvariant() is "profile" or "stacktrace" && IsSet(variable, name))) return Block(variable, PowerShellDynamicBlockerKind.Syntax, "$" + name);
         if (IsOwn(path)) return Cell(variable, frame) + (raw ? ".OwnRaw()" : ".Own()");
         return Cell(variable, frame) + (raw ? ".Raw()" : ".Get()");
+    }
+
+    /// <summary>The parts of $ExecutionContext that a compiled script has.</summary>
+    private static readonly System.Text.RegularExpressions.Regex KnownPart = new(@"^\.SessionState(\.LanguageMode|\.Path\.(GetUnresolvedProviderPathFromPSPath/1|Combine/2|Current(FileSystem)?Location(\..*)?)|\.PSVariable\.(GetValue/[12]|Set/2|Remove/1))$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>The members that follow a variable, with the number of arguments of a call.</summary>
+    private static string Chain(VariableExpressionAst variable)
+    {
+        var result = "";
+        for (Ast node = variable; node.Parent is MemberExpressionAst { Member: StringConstantExpressionAst { Value: var member } } next && next.Expression == node; node = next)
+            result += "." + member + (next is InvokeMemberExpressionAst call ? "/" + (call.Arguments?.Count ?? 0) : "");
+        return result;
     }
 
     /// <summary>Whether code runs in the scope of the script itself.</summary>
@@ -103,7 +116,14 @@ internal sealed partial class PowerShellDynamicCompiler
     private static bool IsSet(Ast node, string name)
     {
         while (node.Parent is not null) node = node.Parent;
-        return node.Find(item => item is AssignmentStatementAst { Left: var left } && (left is ConvertExpressionAst typed ? typed.Child : left) is VariableExpressionAst target && target.VariablePath.UserPath.Substring(target.VariablePath.UserPath.IndexOf(':') + 1).Equals(name, StringComparison.OrdinalIgnoreCase), true) is not null;
+        return node.Find(item => (item switch
+        {
+            AssignmentStatementAst { Left: ConvertExpressionAst typed } => typed.Child,
+            AssignmentStatementAst assignment => assignment.Left,
+            ForEachStatementAst loop => loop.Variable,
+            ParameterAst parameter => parameter.Name,
+            _ => null
+        }) is VariableExpressionAst target && target.VariablePath.UserPath.Substring(target.VariablePath.UserPath.IndexOf(':') + 1).Equals(name, StringComparison.OrdinalIgnoreCase), true) is not null;
     }
 
     /// <summary>$local:x and $script:x name one scope and do not look further.</summary>
@@ -222,7 +242,7 @@ internal sealed partial class PowerShellDynamicCompiler
             long number => Constant(number == long.MinValue ? "(object)long.MinValue" : "(object)" + number.ToString(invariant) + "L"),
             double number when !double.IsNaN(number) && !double.IsInfinity(number) => Constant("(object)" + number.ToString("R", invariant) + "D"),
             decimal number => Constant("(object)" + number.ToString(invariant) + "M"),
-            System.Numerics.BigInteger => Block(constant, PowerShellDynamicBlockerKind.Syntax, "big integer literal"),
+            System.Numerics.BigInteger number => Constant($"(object)System.Numerics.BigInteger.Parse({Quote(number.ToString(invariant))}, System.Globalization.CultureInfo.InvariantCulture)"),
             IFormattable number and (byte or short or sbyte or ushort or uint or ulong) => Constant($"(object)({PowerShellCSharpSymbolRenderer.TypeName(number.GetType())}){number.ToString(null, invariant)}"),
             _ => Block(constant, PowerShellDynamicBlockerKind.Syntax, "literal " + constant.Extent.Text)
         };
@@ -294,6 +314,8 @@ internal sealed partial class PowerShellDynamicCompiler
             if (name.Equals("pscustomobject", StringComparison.OrdinalIgnoreCase)) return Table("Ps.Object", table, frame);
         }
         if (name.Equals("ref", StringComparison.OrdinalIgnoreCase) && convert.Child is VariableExpressionAst variable) return $"new PsReference({Cell(variable, frame)})";
+        // Anything else is a value of its own, which the variable or property it came from doesn't follow.
+        if (name.Equals("ref", StringComparison.OrdinalIgnoreCase)) return $"PsReference.To(s, {Expression(convert.Child, frame)})";
         // The usual question before Add-Type. The answer is known here, because the code of Add-Type is part of the program.
         if (name.EndsWith("PSTypeName", StringComparison.OrdinalIgnoreCase) && convert.Child is StringConstantExpressionAst asked) return $"Ps.Object(\"Name\", {Quote(asked.Value)}, \"Type\", {Known(asked.Value)})";
         return $"Ps.Convert({Expression(convert.Child, frame)}, {TypeOf(convert.Type.TypeName, convert)})";

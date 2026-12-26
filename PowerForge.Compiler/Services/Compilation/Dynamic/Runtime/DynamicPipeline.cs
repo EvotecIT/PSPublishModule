@@ -111,14 +111,17 @@ internal static class Pipe
     internal static object? Capture(Action<Out> body)
     {
         var collector = new Collector();
-        body(collector);
+        try { body(collector); }
+        catch (PsLeaving leaving) { leaving.Items.InsertRange(0, collector.ToArray()); throw; }
         return collector.Result();
     }
 
     internal static object?[] CaptureArray(Action<Out> body)
     {
         var collector = new Collector();
-        body(collector);
+        try { body(collector); }
+        // A list that is not finished is lost.
+        catch (PsLeaving leaving) { leaving.Items.Clear(); throw; }
         return collector.ToArray();
     }
 }
@@ -160,6 +163,11 @@ internal sealed class ForEachStage(Cell item, Action<Out>? begin, Action<Out> pr
 /// <summary>A built-in command. It binds its arguments first, then receives pipeline input.</summary>
 internal sealed partial class CommandStage(string name, Scope scope, Arguments arguments) : Stage
 {
+    internal static Stage Run(string name, Scope scope, Arguments arguments) => Kept.Watch(scope, new CommandStage(name, scope, arguments), arguments);
+
+    /// <summary>The lines of the files that a switch statement reads.</summary>
+    internal static IEnumerable<object?> Lines(object? files) => Ps.Items(files).SelectMany(static file => File.ReadLines(Full(Ps.Str(file))));
+
     private static readonly Dictionary<string, Parameter[]> Parsed = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<object?> _items = new();
     private Dictionary<string, object?> _bound = null!;
@@ -170,7 +178,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     private static Parameter[] Declared(string name)
     {
         if (Parsed.TryGetValue(name, out var ready)) return ready;
-        var result = new List<Parameter> { new("ErrorAction") { Aliases = new[] { "ea" } } };
+        var result = new List<Parameter>();
         foreach (var part in DynamicCommandTable.Commands[name].Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             var text = part.TrimEnd('!', '|', '+', '*', '=');
@@ -183,7 +191,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
                 Position = at < 0 ? int.MaxValue : int.Parse(text[(at + 1)..], CultureInfo.InvariantCulture)
             });
         }
-        if (!result.Any(static item => item.Matches("WarningAction"))) result.Add(new("WarningAction") { Aliases = new[] { "wa" } });
+        result.AddRange(Kept.Common.Where(common => !result.Any(item => item.Matches(common.Name))).ToArray());
         return Parsed[name] = result.ToArray();
     }
 
@@ -202,12 +210,13 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     private bool On(string parameter) => Ps.Truth(this[parameter]);
     private int Number(string parameter) => (int)Ps.Convert(this[parameter], typeof(int));
     private void Fail(Exception error) => Fail(error.Message, error);
-    private void Fail(string message, Exception? inner = null) => scope.Script.Fail(scope, Has("ErrorAction") ? Ps.Str(this["ErrorAction"]) : null, message, inner);
+    private void Fail(string message, Exception? inner = null) => scope.Script.Fail(scope, Has("ErrorAction") ? Ps.Preference(this["ErrorAction"]) : null, message, inner);
 
     internal override void Prepare()
     {
         var declared = Declared(name);
         _bound = arguments.Bind(name, declared, out _);
+        Defaults.Apply(scope, name, declared, _bound);
         foreach (var item in declared)
             if ((item.Mandatory || item.Validate is not null) && _bound.TryGetValue(item.Name, out var value))
             {
@@ -630,7 +639,7 @@ internal static class Blocks
     {
         if (DynamicCommandTable.Aliases.TryGetValue(name, out var target)) name = target;
         if (known.Defines(name) || !DynamicCommandTable.Commands.ContainsKey(name)) return known.Function(name).Call(caller, arguments, null, passed);
-        return new CommandStage(DynamicCommandTable.Commands.Keys.First(key => key.Equals(name, StringComparison.OrdinalIgnoreCase)), caller, arguments);
+        return CommandStage.Run(DynamicCommandTable.Commands.Keys.First(key => key.Equals(name, StringComparison.OrdinalIgnoreCase)), caller, arguments);
     }
 
     /// <summary>Dot-sources one of the files that a loop lists, with the variable of the loop set to that file.</summary>

@@ -31,6 +31,8 @@ internal sealed class Parameter(string name)
     internal string[] Aliases { get; init; } = System.Array.Empty<string>();
     internal Type? Type { get; init; }
     internal bool Switch { get; init; }
+    /// <summary>Every command has it, so a shortened name means one of the command's own parameters first.</summary>
+    internal bool Common { get; init; }
     internal bool Mandatory { get; init; }
     internal int Position { get; init; } = int.MaxValue;
     internal bool Pipeline { get; init; }
@@ -39,6 +41,8 @@ internal sealed class Parameter(string name)
     internal bool AllowNull { get; init; }
     internal bool AllowEmptyString { get; init; }
     internal bool AllowEmptyCollection { get; init; }
+    /// <summary>What to use instead of a parameter that is only kept for older callers.</summary>
+    internal string? Obsolete { get; init; }
     internal ParameterSet[]? Sets { get; init; }
     internal Func<Scope, object?>? Default { get; init; }
     internal Action<Scope, string, object?>? Validate { get; init; }
@@ -46,7 +50,11 @@ internal sealed class Parameter(string name)
 
     /// <summary>The parameters a name can mean: itself, or the beginning of longer ones.</summary>
     internal static Parameter[] Find(IEnumerable<Parameter> parameters, string text)
-        => parameters.Where(item => item.Matches(text)).ToArray() is { Length: > 0 } exact ? exact : parameters.Where(item => item.Aliases.Prepend(item.Name).Any(name => name.StartsWith(text, StringComparison.OrdinalIgnoreCase))).ToArray();
+    {
+        if (parameters.Where(item => item.Matches(text)).ToArray() is { Length: > 0 } exact) return exact;
+        var found = parameters.Where(item => item.Aliases.Prepend(item.Name).Any(name => name.StartsWith(text, StringComparison.OrdinalIgnoreCase))).ToArray();
+        return found.Length > 1 && found.Where(static item => !item.Common).ToArray() is { Length: 1 } own ? own : found;
+    }
 
     internal ParameterSet? Of(string set) => Sets?.FirstOrDefault(item => item.Name.Equals(set, StringComparison.OrdinalIgnoreCase)) ?? Sets?.FirstOrDefault(static item => item.Name == ParameterSet.All);
 
@@ -57,7 +65,7 @@ internal sealed class Parameter(string name)
         var chosen = Of(set) ?? new ParameterSet(set);
         return new Parameter(Name)
         {
-            Aliases = Aliases, Type = Type, Switch = Switch, AllowNull = AllowNull, AllowEmptyString = AllowEmptyString, AllowEmptyCollection = AllowEmptyCollection, Default = Default, Validate = Validate,
+            Aliases = Aliases, Type = Type, Switch = Switch, AllowNull = AllowNull, AllowEmptyString = AllowEmptyString, AllowEmptyCollection = AllowEmptyCollection, Default = Default, Validate = Validate, Obsolete = Obsolete,
             Mandatory = chosen.Mandatory, Position = chosen.Position, Pipeline = chosen.Pipeline, ByName = chosen.ByName, Remaining = chosen.Remaining
         };
     }
@@ -86,6 +94,28 @@ internal sealed class Arguments
         if (value is IDictionary table) foreach (DictionaryEntry entry in table) { _splatted.Add(_items.Count); Pair(Ps.Str(entry.Key), entry.Value); }
         else foreach (var item in Ps.Loop(value)) Value(item);
         return this;
+    }
+
+    /// <summary>What -ErrorVariable and the like were given, which $PSBoundParameters shows as well.</summary>
+    internal List<(string Name, object? Variable)>? Watched { get; private set; }
+
+    /// <summary>Takes the parameters out that keep output in a variable.</summary>
+    internal List<(string Name, object? Variable)>? Keep()
+    {
+        for (var index = 0; index < _items.Count; index++)
+        {
+            if (_items[index].Name is not { } text || Kept.Find(text) is not { } name) continue;
+            var paired = _items[index].Paired;
+            if (!paired && (index + 1 >= _items.Count || _items[index + 1].Name is not null)) throw new RuntimeException($"Missing an argument for parameter '{name}'. Specify a parameter of type 'System.String' and try again.");
+            (Watched ??= new()).Add((name, paired ? _items[index].Value : _items[index + 1].Value));
+            var count = paired ? 1 : 2;
+            _items.RemoveRange(index, count);
+            var splatted = _splatted.Where(item => item != index).Select(item => item > index ? item - count : item).ToArray();
+            _splatted.Clear();
+            _splatted.UnionWith(splatted);
+            index--;
+        }
+        return Watched;
     }
 
     internal Dictionary<string, object?> Bind(string command, IReadOnlyList<Parameter> parameters, out List<object?> rest, bool strict = true)
@@ -216,6 +246,7 @@ internal sealed class PsCommandInfo(string name, string? path, string? kind = nu
 internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvocation invocation, Out output)
 {
     public string ParameterSetName => set;
+    public PsSessionState SessionState => new(scope);
     public PsInvocation MyInvocation => invocation;
 
     /// <summary>Calls run here, not through reflection, so that their errors keep their own message.</summary>
@@ -233,7 +264,8 @@ internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvoc
             case ("writewarning", 1): Say("WarningPreference", RedirectStage.Warnings, text); break;
             case ("writedebug", 1): Say("DebugPreference", RedirectStage.Debug, text); break;
             case ("writeerror", 1) when arguments[0] is PsErrorRecord record: scope.Script.Fail(scope, null, record.Exception.Message, record.Exception, record.By(invocation.MyCommand.Name)); break;
-            case ("throwterminatingerror", 1) when arguments[0] is PsErrorRecord record: throw new RuntimeException(record.Exception.Message, record.Exception) { Thrown = record.By(invocation.MyCommand.Name), Leaves = scope };
+            case ("getunresolvedproviderpathfrompspath", 1): return CommandStage.Full(text);
+            case ("throwterminatingerror", 1) when arguments[0] is PsErrorRecord record: throw new RuntimeException(record.Exception.Message, record.Exception) { Thrown = scope.Script.Keep(RedirectStage.Errors, record.By(invocation.MyCommand.Name)), Leaves = scope, IsKept = true };
             default: throw RuntimeException.Unsupported($"$PSCmdlet.{method} with {arguments.Length} argument(s) is not supported in a compiled script.");
         }
         return PsNothing.Value;
@@ -243,7 +275,8 @@ internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvoc
 
     private void Say(string preference, int stream, string text)
     {
-        var setting = Ps.Str(scope.Cell(preference).Peek());
+        var setting = Ps.Preference(scope.Cell(preference).Peek());
+        if (stream == RedirectStage.Warnings) scope.Script.Keep(stream, new PsWarningRecord(text));
         if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, text);
         else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw scope.Script.Stopped(preference, stream, text);
     }
@@ -261,5 +294,5 @@ internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvoc
 
     /// <summary>True when $ConfirmPreference asks for a confirmation of changes with this impact.</summary>
     internal static bool Confirms(Scope scope, int impact)
-        => Ps.Str(scope.Cell("ConfirmPreference").Peek()).ToLowerInvariant() switch { "none" or "" => false, "low" => impact >= 1, "medium" => impact >= 2, _ => impact >= 3 };
+        => Ps.Preference(scope.Cell("ConfirmPreference").Peek()).ToLowerInvariant() switch { "none" or "" => false, "low" => impact >= 1, "medium" => impact >= 2, _ => impact >= 3 };
 }

@@ -316,7 +316,7 @@ internal static partial class Members
         }
         catch (TargetInvocationException error) when (error.InnerException is not null)
         {
-            if (error.InnerException is PsExit or PsStopPipeline or PsFlow || UserTypes.Is(method.DeclaringType!)) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error.InnerException);
+            if (error.InnerException is PsExit or PsStopPipeline or PsLeaving || UserTypes.Is(method.DeclaringType!)) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error.InnerException);
             throw new MethodInvocationException(name, arguments.Length, error.InnerException);
         }
     }
@@ -363,7 +363,7 @@ internal static partial class Members
     {
         if (type.IsByRef) return value is PsReference ? 0 : int.MaxValue;
         if (value is PsReference) return int.MaxValue;
-        if (value is null) return type.IsValueType ? 200 : type == typeof(string) ? 2 : 1;
+        if (value is null or NullString) return type.IsValueType ? 200 : type == typeof(string) ? 2 : 1;
         var actual = value.GetType();
         if (actual == type) return 0;
         if (type == typeof(object)) return 60;
@@ -409,7 +409,7 @@ internal static partial class Members
                 result[index] = Ps.N(reference.Value) is { } current ? element.IsInstanceOfType(current) ? current : Referenced(current, element) : element.IsValueType ? Activator.CreateInstance(element) : null;
             }
             // PowerShell passes null to a string parameter as an empty string.
-            else result[index] = arguments[index] is null ? type == typeof(string) ? "" : type.IsValueType ? Ps.Convert(null, type) : null : Ps.Convert(arguments[index], type);
+            else result[index] = arguments[index] is NullString && type != typeof(object) ? null : arguments[index] is null ? type == typeof(string) ? "" : type.IsValueType ? Ps.Convert(null, type) : null : Ps.Convert(arguments[index], type);
         }
         for (var index = 0; index < result.Length; index++)
             if (ReferenceEquals(result[index], Type.Missing)) result[index] = parameters[index].HasDefaultValue ? parameters[index].DefaultValue : null;

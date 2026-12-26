@@ -37,6 +37,7 @@ internal sealed partial class PowerShellDynamicCompiler
             _script.Inner.Add(FunctionName(function));
         DeclareTypes(_script, syntax);
         _strict |= MayBeStrict(syntax);
+        _defaults |= MentionsDefaults(syntax);
         Imports(syntax);
         foreach (var command in syntax.FindAll(static node => node is CommandAst, true).Cast<CommandAst>())
         {

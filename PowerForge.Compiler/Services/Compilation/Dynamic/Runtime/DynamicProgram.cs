@@ -30,7 +30,7 @@ internal static class Program
         }
         catch (PsExit exit) { output.Flush(); return exit.Code; }
         // A break without a loop ends the script.
-        catch (PsFlow) { output.Flush(); return 0; }
+        catch (PsFlow flow) { flow.Flush(output); output.Flush(); return 0; }
         catch (Exception error)
         {
             output.Flush();

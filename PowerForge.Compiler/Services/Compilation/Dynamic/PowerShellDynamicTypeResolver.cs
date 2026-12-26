@@ -29,9 +29,9 @@ internal sealed class PowerShellDynamicTypeResolver
 
     /// <summary>PowerShell's own types that the runtime has a version of.</summary>
     private static readonly Dictionary<string, string> RuntimeTypes = new[]
-        { ("ErrorRecord", "PsErrorRecord"), ("WarningRecord", "PsWarningRecord"), ("VerboseRecord", "PsVerboseRecord"), ("DebugRecord", "PsDebugRecord"), ("InformationRecord", "PsInformationRecord"), ("RuntimeException", "RuntimeException"), ("PSCredential", "PSCredential"), ("ErrorCategory", "ErrorCategory"), ("ErrorDetails", "PsErrorDetails"), ("ItemNotFoundException", "ItemNotFoundException"), ("CommandNotFoundException", "CommandNotFoundException"), ("ErrorCategoryInfo", "PsErrorCategoryInfo") }
+        { ("ErrorRecord", "PsErrorRecord"), ("WarningRecord", "PsWarningRecord"), ("VerboseRecord", "PsVerboseRecord"), ("DebugRecord", "PsDebugRecord"), ("InformationRecord", "PsInformationRecord"), ("RuntimeException", "RuntimeException"), ("PSCredential", "PSCredential"), ("ErrorCategory", "ErrorCategory"), ("ErrorDetails", "PsErrorDetails"), ("ItemNotFoundException", "ItemNotFoundException"), ("CommandNotFoundException", "CommandNotFoundException"), ("ErrorCategoryInfo", "PsErrorCategoryInfo"), ("PSReference", "PsReference"), ("ActionPreference", "ActionPreference"), ("Language.NullString", "NullString") }
         .Select(static item => ("System.Management.Automation." + item.Item1, item.Item2))
-        .Concat(new[] { ("pscredential", "PSCredential"), ("Microsoft.PowerShell.Commands.WebRequestSession", "WebRequestSession"), ("Microsoft.PowerShell.Commands.WebRequestMethod", "WebRequestMethod"), ("Microsoft.PowerShell.Commands.ProcessCommandException", "ProcessCommandException"), ("Microsoft.PowerShell.Commands.WriteErrorException", "WriteErrorException"), ("Microsoft.PowerShell.Commands.HttpResponseException", "HttpResponseException"), ("System.Management.Automation.Host.Size", "PsSize"), ("System.Management.Automation.Host.Coordinates", "PsPoint") })
+        .Concat(new[] { ("pscredential", "PSCredential"), ("ref", "PsReference"), ("NullString", "NullString"), ("Microsoft.PowerShell.Commands.WebRequestSession", "WebRequestSession"), ("Microsoft.PowerShell.Commands.WebRequestMethod", "WebRequestMethod"), ("Microsoft.PowerShell.Commands.ProcessCommandException", "ProcessCommandException"), ("Microsoft.PowerShell.Commands.WriteErrorException", "WriteErrorException"), ("Microsoft.PowerShell.Commands.HttpResponseException", "HttpResponseException"), ("System.Management.Automation.Host.Size", "PsSize"), ("System.Management.Automation.Host.Coordinates", "PsPoint") })
         .Concat(Windows)
         .ToDictionary(static item => item.Item1, static item => item.Item2, StringComparer.OrdinalIgnoreCase);
 
@@ -58,7 +58,7 @@ internal sealed class PowerShellDynamicTypeResolver
     internal string? Resolve(ITypeName name)
     {
         if (name is ArrayTypeName array)
-            return array.Rank == 1 && Resolve(array.ElementType) is { } element ? element + "[]" : null;
+            return Resolve(array.ElementType) is { } element ? element + "[" + new string(',', array.Rank - 1) + "]" : null;
         if (name is GenericTypeName generic)
         {
             var arguments = generic.GenericArguments.Select(Resolve).ToArray();
@@ -79,7 +79,7 @@ internal sealed class PowerShellDynamicTypeResolver
     /// <summary>The .NET type itself, or null when the script defines it or a part of it.</summary>
     internal Type? Find(ITypeName name) => name switch
     {
-        ArrayTypeName array => array.Rank == 1 ? Find(array.ElementType)?.MakeArrayType() : null,
+        ArrayTypeName array => array.Rank == 1 ? Find(array.ElementType)?.MakeArrayType() : Find(array.ElementType)?.MakeArrayType(array.Rank),
         GenericTypeName generic => Find(generic.TypeName.FullName + "`" + generic.GenericArguments.Count) is { } definition && generic.GenericArguments.Select(Find).ToArray() is var arguments && arguments.All(static item => item is not null)
             ? definition.MakeGenericType(arguments!) : null,
         _ => RuntimeTypes.ContainsKey(name.FullName) ? null : Find(name.FullName)
