@@ -66,9 +66,13 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     private void Cells(Kind kind, object value)
     {
         // Reading a value can run code of the script, so that happens once.
-        var grid = kind == Kind.Plain ? null : Read(new[] { Readable(value) }, _columns!, false);
+        Grid? grid = null;
+        try { if (kind != Kind.Plain) grid = Read(new[] { Readable(value) }, _columns!, false); }
+        // Without a first row there is no table, and whatever comes next starts anew.
+        catch when (_table && _held.Count == 0) { (_kind, _columns, _view, _sizes, _table) = (Kind.Plain, null, null, null, false); throw; }
         var rows = grid?.Rows ?? new (string Text, string[]? Cells)[] { (Text(value), null) };
-        if (_table && _held.Count == 0) _right = grid!.Right;
+        // Only the line above the table does not wait.
+        if (_table && _held.Count == 0) { _right = grid!.Right; writer.WriteLine(); }
         if (!_table) { foreach (var row in rows) writer.WriteLine(row.Cells is { } cells ? Line(cells, _sizes!, _right) : row.Text); return; }
         _held.AddRange(rows);
         if (_waiting.Elapsed >= Patience) Settle();
@@ -100,8 +104,6 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
             _sizes = layout is not null ? Sizes(layout, _width) : null;
             _table = true;
             _waiting.Restart();
-            // Only the line above the table does not wait.
-            writer.WriteLine();
             return;
         }
         if (kind != Kind.File) writer.WriteLine();
@@ -137,7 +139,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         switch (value)
         {
             case IDictionary table:
-                foreach (DictionaryEntry entry in table) writer.WriteLine(Fit(FirstLine(Show(entry.Key)), 30).PadRight(31) + Fit(FirstLine(Show(entry.Value)), _width - 31));
+                foreach (DictionaryEntry entry in table) writer.WriteLine(Fit(FirstLine(Show(entry.Key)), 30).PadRight(31) + Fit(FirstLine(Seen(entry.Value)), _width - 31));
                 break;
             case FileSystemInfo file: File(file); break;
             case Microsoft.Win32.RegistryKey key: Key(key); break;
@@ -253,15 +255,22 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         _ => Ps.Str(value)
     };
 
+    /// <summary>The text of a value on the screen. It stays empty when code of the script fails to make it, but what a compiled script can't do is still an error.</summary>
+    private static string Seen(object? value)
+    {
+        try { return Show(value); }
+        catch (Exception error) when (error is not (PsExit or PsFlow or PsStopPipeline or RuntimeException { Thrown: null })) { return ""; }
+    }
+
     /// <summary>One column of a table, or one line of a list.</summary>
     internal sealed record Column(string Name, Func<object, object?> Read, string? Format = null, bool? Right = null);
 
     private static string Cell(Column column, object? value, bool table)
     {
         if (column.Format is { } format && value is not null)
-            return format.Contains("{0") ? string.Format(CultureInfo.CurrentCulture, format, value) : value is IFormattable custom ? custom.ToString(format, CultureInfo.CurrentCulture) : Show(value);
+            return format.Contains("{0") ? string.Format(CultureInfo.CurrentCulture, format, value) : value is IFormattable custom ? custom.ToString(format, CultureInfo.CurrentCulture) : Seen(value);
         // Tables show fractions with two decimals.
-        return table && value is (double or float or decimal) ? ((IFormattable)value).ToString("F", CultureInfo.CurrentCulture) : Show(value);
+        return table && value is (double or float or decimal) ? ((IFormattable)value).ToString("F", CultureInfo.CurrentCulture) : Seen(value);
     }
 
     /// <summary>The properties PowerShell lists by default.</summary>

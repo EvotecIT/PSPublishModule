@@ -111,6 +111,32 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         Step 'done'
         """));
 
+    [Fact]
+    public Task CompiledScriptShowsNothingForAValueWithoutText() => AssertWritesWhatPowerShellWrites(Write("""
+        class Silent { [string] ToString() { throw 'no text' } }
+        $silent = [Silent]::new()
+        @{ key = $silent }
+        [pscustomobject]@{ Name = 'listed'; Value = $silent; Many = @($silent, 2) } | Format-List
+        try { [pscustomobject]@{ Name = 'first'; Value = $silent } } catch { "caught: $_" }
+        'text after the first row'
+        [pscustomobject]@{ Name = 'second'; Value = 2 }
+        """));
+
+    [Fact]
+    public async Task OutputContinuesAfterTheFirstRowOfATableFails()
+    {
+        // PowerShell can show this one, so there is nothing to compare with.
+        var result = Run(await Build(Write("""
+            class Unsupported { [string] ToString() { return Get-Date -UFormat '%Q' } }
+            try { [pscustomobject]@{ Name = 'lost'; Value = [Unsupported]::new() } } catch { "caught: $_" }
+            'text'
+            [pscustomobject]@{ Name = 'kept' }
+            """)));
+
+        Assert.Equal(0, result.Item1);
+        Assert.Matches(@"^caught: [^\n]*not supported[^\n]*\ntext\n\nName\n----\nkept$", result.Item2.ReplaceLineEndings("\n").Trim());
+    }
+
     private async Task AssertWritesWhatPowerShellWrites(string script)
     {
         var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-File", script);
