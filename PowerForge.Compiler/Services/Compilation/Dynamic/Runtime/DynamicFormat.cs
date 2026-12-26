@@ -28,6 +28,8 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     /// <summary>The table of the WMI class that was shown first, and the width of its columns once they are known.</summary>
     private string? _view;
     private int[]? _sizes;
+    /// <summary>The culture when the table started. The script can change it before the table appears.</summary>
+    private System.Globalization.CultureInfo _culture = System.Globalization.CultureInfo.CurrentCulture;
 
     /// <summary>This is the program's own console, or what stands in for it.</summary>
     internal bool Shown { get; init; }
@@ -69,7 +71,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
 
     private void Start(Kind kind, object value)
     {
-        (_kind, _row) = (kind, value.GetType());
+        (_kind, _row, _culture) = (kind, value.GetType(), System.Globalization.CultureInfo.CurrentCulture);
         if (value is CimInstance { Schema.Table: { } view }) { (_view, _sizes, _table) = (view, Sizes(view, _width), true); return; }
         if (kind == Kind.Custom && Listed(value).Count() <= 4) { _table = true; return; }
         if (kind != Kind.File) writer.WriteLine();
@@ -157,6 +159,14 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
 
     public void Flush()
     {
+        var current = System.Globalization.CultureInfo.CurrentCulture;
+        if (_table) System.Globalization.CultureInfo.CurrentCulture = _culture;
+        try { Finish(); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = current; }
+    }
+
+    private void Finish()
+    {
         if (_table && _view is not null) Table(Read(_held, Columns(_view), false), Array.Empty<string>(), sizes: _sizes);
         else if (_table && _held.First(static item => KindOf(item) == Kind.Custom) is PSCustomObject { Table: { } layout }) Table(Read(_held, Columns(layout), false), Array.Empty<string>(), sizes: Sizes(layout, _width));
         else if (_table) Table(Read(_held, Listed(_held.First(static item => KindOf(item) == Kind.Custom)).Select(static name => new Column(name, item => Members.Has(item, name) ? Members.Get(item, name) : null)).ToArray(), false), Array.Empty<string>());
@@ -232,7 +242,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         if (column.Format is { } format && value is not null)
             return format.Contains("{0") ? string.Format(CultureInfo.CurrentCulture, format, value) : value is IFormattable custom ? custom.ToString(format, CultureInfo.CurrentCulture) : Show(value);
         // Tables show fractions with two decimals.
-        return table && value is (double or float or decimal) ? ((IFormattable)value).ToString("F2", CultureInfo.CurrentCulture) : Show(value);
+        return table && value is (double or float or decimal) ? ((IFormattable)value).ToString("F", CultureInfo.CurrentCulture) : Show(value);
     }
 
     /// <summary>The properties PowerShell lists by default.</summary>
@@ -262,13 +272,37 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     private static List<string> Wrap(string text, int size)
     {
         var lines = new List<string>();
+        // PowerShell keeps words together in these languages only.
+        var words = System.Globalization.CultureInfo.CurrentCulture.TwoLetterISOLanguageName is "de" or "en" or "es" or "fr" or "it" or "pt";
         foreach (var line in text.ReplaceLineEndings("\n").Split('\n'))
         {
+            if (words && size > 0 && line.Length > size) { WrapWords(line, size, lines); continue; }
             var rest = line;
             while (size > 0 && rest.Length > size) { lines.Add(rest[..size]); rest = rest[size..]; }
             lines.Add(rest);
         }
         return lines;
+    }
+
+    /// <summary>A word takes the space after it along, so it moves to the next line when that space doesn't fit.</summary>
+    private static void WrapWords(string text, int size, List<string> lines)
+    {
+        var line = new System.Text.StringBuilder();
+        for (var start = 0; start < text.Length;)
+        {
+            var end = text.IndexOfAny(new[] { ' ', '\t', '\u00AD', '\u00A0', '\u2011' }, start);
+            var word = end < 0 ? text[start..] : text[start..end];
+            // A soft hyphen shows only where the line breaks after it. A space or hyphen that should not break is lost, also in PowerShell.
+            if (end >= 0) word += text[end] switch { ' ' => " ", '\t' => "\t", '\u00AD' when word.Length + 1 == size - line.Length => "-", _ => "" };
+            start = end < 0 ? text.Length : end + 1;
+            if (word.Length <= size && word.Length > size - line.Length) { lines.Add(line.ToString()); line.Clear(); }
+            foreach (var letter in word)
+            {
+                if (line.Length == size) { lines.Add(line.ToString()); line.Clear(); }
+                line.Append(letter);
+            }
+        }
+        lines.Add(line.ToString());
     }
 
     /// <summary>What a table shows, read when the script formats it. A row without cells is a plain value, which is written as it is.</summary>
@@ -304,7 +338,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
         // A table that is too wide keeps its first columns whole, shortens the next one and drops the rest.
         for (var column = 0; column < columns.Length && room > 0; column++)
         {
-            var wanted = Math.Max(columns[column].Length, cells.Where(static row => row is not null).Max(row => row![column].ReplaceLineEndings("\n").Split('\n').Max(static line => line.Length)));
+            var wanted = Math.Max(columns[column].Length, cells.Where(static row => row is not null).Max(row => row![column].Length));
             if (sizes is not null) wanted = sizes[column];
             widths.Add(Math.Min(wanted, room));
             room -= wanted + 1;
@@ -324,7 +358,16 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
             if (cells[index] is not { } row) { writer.WriteLine(lines[index].Text); continue; }
             if (!wrap) { writer.WriteLine(Line(row)); continue; }
             var parts = row.Take(widths.Count).Select((text, column) => Wrap(text, widths[column])).ToArray();
-            for (var line = 0; line < parts.Max(static part => part.Count); line++) writer.WriteLine(Line(parts.Select(part => line < part.Count ? part[line] : "")).TrimEnd());
+            var tall = parts.Max(static part => part.Count);
+            for (var line = 0; line < tall; line++)
+            {
+                var text = Line(parts.Select(part => line < part.Count ? part[line] : ""));
+                var kept = text.TrimEnd();
+                // A row of one line keeps the spaces of its last value, and an empty line among several columns is one space.
+                if (tall == 1) kept = right[widths.Count - 1] ? text : kept.PadRight(text.Length - (widths.Count < right.Length ? widths[^1] - parts[^1][0].Length : 0));
+                else if (kept.Length == 0 && widths.Count > 1) kept = " ";
+                writer.WriteLine(kept);
+            }
         }
         if (last) writer.WriteLine();
         return widths.ToArray();

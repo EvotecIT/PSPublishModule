@@ -9,3 +9,14 @@ $a | Format-List; $a | Format-List Name; $a | Format-List *; [ordered]@{ k = 1; 
 [pscustomobject]@{ N = 1; T = ('word1 longerword ' * 20).Trim(); Z = 'end' } | Format-Table -Wrap; [pscustomobject]@{ N = 1; T = "a`nb" } | Format-Table -Wrap; [pscustomobject]@{ N = 1; T = "a`nb" } | Format-List; [pscustomobject]@{ G = [guid]::Empty; S = [timespan]::FromHours(1); A = @(); L = @(1.5, 'x') } | Format-Table; [pscustomobject]@{ Text = ('abcde ' * 30) } | Format-List; [pscustomobject]@{ D = 1.256; X = @{ a = 1.5 } } | Format-List
 [pscustomobject]@{ a = 1.256; Flag = $true; When = [datetime]'2026-01-02' }; [pscustomobject]@{ a = 2; Flag = $false; When = $null }
 $n = 0; [pscustomobject]@{N=1} | Format-Table @{Name='X';Expression={$script:n++;$script:n}} | Out-String
+# Some languages keep words together when a long text continues on the next line.
+foreach ($culture in 'en-US', 'pl-PL', 'de-DE') {
+    [cultureinfo]::CurrentCulture = $culture
+    foreach ($text in 'one two three four, five-six sevenseven', "short`nlines", ('x' * 30 + ' end'), ('soft' + [char]0xAD + 'hyphen and fixed' + [char]0xA0 + 'space'), "`n") {
+        foreach ($width in 14, 21, 40) {
+            $row = [pscustomobject]@{ N = 1; Text = $text; Z = 'e' }
+            ($row | Format-Table -Wrap | Out-String -Width $width).Replace(' ', '.').Replace([string][char]0xAD, '~').Replace([string][char]0xA0, '_')
+            ($row | Format-List | Out-String -Width $width).Replace([string][char]0xAD, '~').Replace([string][char]0xA0, '_')
+        }
+    }
+}
