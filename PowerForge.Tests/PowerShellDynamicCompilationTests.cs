@@ -116,7 +116,11 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         class Silent { [string] ToString() { throw 'no text' } }
         $silent = [Silent]::new()
         @{ key = $silent }
+        class Method { [string] ToString() { return 'x'.Substring(5) } }
+        class Conversion { [string] ToString() { return [int]'x' } }
+        class Nothing { [string] ToString() { $nothing = $null; return $nothing.Trim() } }
         [pscustomobject]@{ Name = 'listed'; Value = $silent; Many = @($silent, 2) } | Format-List
+        [pscustomobject]@{ Method = [Method]::new(); Conversion = [Conversion]::new(); Nothing = [Nothing]::new(); Id = 1 } | Format-Table
         try { [pscustomobject]@{ Name = 'first'; Value = $silent } } catch { "caught: $_" }
         'text after the first row'
         [pscustomobject]@{ Name = 'second'; Value = 2 }

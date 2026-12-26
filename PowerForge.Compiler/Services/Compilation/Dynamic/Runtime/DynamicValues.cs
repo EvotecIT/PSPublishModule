@@ -54,6 +54,8 @@ internal class RuntimeException(string message, Exception? inner = null) : Excep
     /// <summary>A throw statement, or an error under ErrorActionPreference Stop, ends the script unless it is caught.</summary>
     internal bool Terminating { get; init; }
     internal object? Thrown { get; init; }
+    /// <summary>PowerShell can do this and a compiled script can't, so the error must not go unnoticed.</summary>
+    internal bool Unsupported => Thrown is null && Message.Contains("not supported in a compiled script", StringComparison.Ordinal);
 
     /// <summary>The function that $PSCmdlet.ThrowTerminatingError ends. The caller continues with its next statement.</summary>
     internal Scope? Leaves { get; init; }

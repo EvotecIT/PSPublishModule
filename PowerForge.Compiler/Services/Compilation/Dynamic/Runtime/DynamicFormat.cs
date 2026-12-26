@@ -259,7 +259,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     private static string Seen(object? value)
     {
         try { return Show(value); }
-        catch (Exception error) when (error is not (PsExit or PsFlow or PsStopPipeline or RuntimeException { Thrown: null })) { return ""; }
+        catch (Exception error) when (error is not (PsExit or PsFlow or PsStopPipeline or RuntimeException { Unsupported: true })) { return ""; }
     }
 
     /// <summary>One column of a table, or one line of a list.</summary>
