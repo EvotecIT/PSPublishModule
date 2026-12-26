@@ -218,6 +218,7 @@ public sealed partial class AppleReleaseWorkflowTests
             var cliDirectory = Directory.CreateDirectory(Path.Combine(sandbox, "PowerForge.Cli"));
             File.WriteAllText(Path.Combine(cliDirectory.FullName, "PowerForge.Cli.csproj"), "<Project />");
             var attemptPath = Path.Combine(sandbox, "attempt.txt");
+            var argumentsPath = Path.Combine(sandbox, "arguments.txt");
             var outputPath = Path.Combine(sandbox, "github-output.txt");
             var script = ReadCompositeActionStepScript(
                 Path.Combine(root, ".github", "actions", "build-powerforge", "action.yml"),
@@ -235,6 +236,7 @@ public sealed partial class AppleReleaseWorkflowTests
                   Set-Content -LiteralPath $env:ATTEMPT_PATH -Value $attempt -NoNewline
                   if ($attempt -eq 1) { $global:LASTEXITCODE = 1; return }
 
+                  Set-Content -LiteralPath $env:ARGUMENTS_PATH -Value ($args -join "`n") -NoNewline
                   $runtime = $args[[Array]::IndexOf($args, '--rid') + 1]
                   $flavor = $args[[Array]::IndexOf($args, '--flavor') + 1]
                   $toolPath = Join-Path $env:SOURCE_ROOT "Artifacts/PowerForge/$runtime/net10.0/$flavor/PowerForge"
@@ -250,13 +252,25 @@ public sealed partial class AppleReleaseWorkflowTests
                 ["SOURCE_ROOT"] = sandbox,
                 ["TOOL_RUNTIME"] = "osx-arm64",
                 ["GITHUB_OUTPUT"] = outputPath,
-                ["ATTEMPT_PATH"] = attemptPath
+                ["ATTEMPT_PATH"] = attemptPath,
+                ["ARGUMENTS_PATH"] = argumentsPath
             };
 
             var process = RunWithEnvironment("pwsh", sandbox, environment, "-NoProfile", "-Command", command);
 
             process.EnsureSuccess();
             Assert.Equal("2", File.ReadAllText(attemptPath));
+            var arguments = File.ReadAllText(argumentsPath).Split('\n');
+            var separator = Array.IndexOf(arguments, "--");
+            Assert.Equal("run", arguments[0]);
+            Assert.True(separator > 0, "The PowerForge arguments must follow the dotnet run separator.");
+            var toolArguments = arguments[(separator + 1)..];
+            Assert.Equal("release", toolArguments[0]);
+            Assert.Contains("--tools-only", toolArguments);
+            Assert.Equal("PowerForge", toolArguments[Array.IndexOf(toolArguments, "--target") + 1]);
+            Assert.Equal(
+                Path.Combine(sandbox, "Build", "release.json"),
+                Path.GetFullPath(toolArguments[Array.IndexOf(toolArguments, "--config") + 1]));
             Assert.Contains("tool-path=", File.ReadAllText(outputPath), StringComparison.Ordinal);
             Assert.Contains("retrying in 5 seconds", process.StandardOutput, StringComparison.OrdinalIgnoreCase);
         }
