@@ -218,7 +218,7 @@ internal static partial class Members
             .OrderBy(item => item.DeclaringType == key.Item1 ? 0 : 1).FirstOrDefault();
         property ??= key.Item1.GetFields(flags).FirstOrDefault(item => item.Name.Equals(key.Item2, StringComparison.OrdinalIgnoreCase));
         if (property is null && Trimmed(key.Item1) && !IsCount(key.Item2) && !key.Item2.Equals("PSObject", StringComparison.OrdinalIgnoreCase))
-            throw new RuntimeException($"The member '{key.Item2}' of [{Ps.TypeName(key.Item1)}] may be missing from this native build. Name the type in the script, for example [{key.Item1.FullName}], or build without --native.");
+            throw RuntimeException.Unsupported($"The member '{key.Item2}' of [{Ps.TypeName(key.Item1)}] may be missing from this native build. Name the type in the script, for example [{key.Item1.FullName}], or build without --native.");
         return property;
     });
 

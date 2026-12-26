@@ -133,14 +133,16 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         var result = Run(await Build(Write("""
             class Unsupported { [string] ToString() { return Get-Date -UFormat '%Q' } }
             class Nested { [string] ToString() { return [timespan]::FromSeconds(1) | Format-Table | Out-String } }
+            class Wildcard { [string] ToString() { return Get-Item '.' | Format-Table -Property * | Out-String } }
             try { [pscustomobject]@{ Name = 'lost'; Value = [Unsupported]::new() } } catch { "caught: $_" }
             try { [pscustomobject]@{ Name = 'lost'; Value = [Nested]::new() } } catch { "caught: $_" }
+            try { [pscustomobject]@{ Name = 'lost'; Value = [Wildcard]::new() } } catch { "caught: $_" }
             'text'
             [pscustomobject]@{ Name = 'kept' }
             """)));
 
         Assert.Equal(0, result.Item1);
-        Assert.Matches(@"^(caught: [^\n]*not supported[^\n]*\n){2}text\n\nName\n----\nkept$", result.Item2.ReplaceLineEndings("\n").Trim());
+        Assert.Matches(@"^(caught: [^\n]*not supported[^\n]*\n){2}caught: Name the properties[^\n]*\ntext\n\nName\n----\nkept$", result.Item2.ReplaceLineEndings("\n").Trim());
     }
 
     private async Task AssertWritesWhatPowerShellWrites(string script)

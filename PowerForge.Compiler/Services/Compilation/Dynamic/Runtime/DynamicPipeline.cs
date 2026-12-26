@@ -653,7 +653,7 @@ internal static class Blocks
         if (value is PsScriptBlock || scope.Defines(name) || DynamicCommandTable.Aliases.ContainsKey(name) || DynamicCommandTable.Commands.ContainsKey(name))
             return value is PsScriptBlock block ? block.Call(scope, arguments()) : Call(scope, name, scope, arguments());
         if (name.Length == 0) throw new RuntimeException("The expression after '&' in a pipeline element produced an object that was not valid. It must result in a command name, a script block, or a CommandInfo object.");
-        if (scope.Script.Omitted.Contains(name)) throw new RuntimeException($"'{name}' was not compiled, because the script does not call it by name.");
+        if (scope.Script.Omitted.Contains(name)) throw RuntimeException.Unsupported($"'{name}' was not compiled, because the script does not call it by name.");
         return new NativeStage(scope, name, native());
     }
 

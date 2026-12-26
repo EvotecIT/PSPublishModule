@@ -505,7 +505,7 @@ internal sealed partial class CommandStage
         {
             if (wanted is string text)
             {
-                var found = WildcardChars(text) ? hidden ? throw new RuntimeException("Name the properties to show instead of using a wildcard.") : names.Where(name => Ps.Wildcard(text).IsMatch(name)).ToArray()
+                var found = WildcardChars(text) ? hidden ? throw RuntimeException.Unsupported("Name the properties to show instead of using a wildcard.") : names.Where(name => Ps.Wildcard(text).IsMatch(name)).ToArray()
                     : new[] { Label(first, text) };
                 result.AddRange(found.Select(static name => new ConsoleSink.Column(name, item => Read(item, name))));
                 continue;
