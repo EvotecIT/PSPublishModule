@@ -42,7 +42,36 @@ internal static class Kept
     {
         if (arguments is null && !scope.Script.HasDefaults) return stage;
         if (stage is ForEachStage { HasBlocks: true } each) each.Complete(scope, command);
+        if (Defaults.Has(scope, command, "InputObject", out var input)) stage = new GivenStage(scope, stage, input);
         return Watch(scope, stage, arguments ?? new Arguments(), command, System.Array.Empty<Parameter>());
+    }
+}
+
+/// <summary>Runs a command on the input that the script has a default for. It takes no other input then.</summary>
+internal sealed class GivenStage(Scope scope, Stage inner, object? input) : Stage
+{
+    internal override void Prepare()
+    {
+        inner.Next = new Passing(this);
+        inner.HasInput = true;
+        inner.Prepare();
+    }
+
+    protected override void Begin() => inner.Start();
+    public override void Write(object? value) => scope.Script.Fail(scope, null, CommandStage.Unbound);
+
+    protected override void End()
+    {
+        if (!HasInput) inner.Write(input);
+        inner.Finish();
+    }
+
+    internal override void Abort() { if (!inner.Finished) inner.Abort(); }
+
+    private sealed class Passing(Stage stage) : Out
+    {
+        internal override bool IsConsole => stage.Next.IsConsole;
+        public override void Write(object? value) => stage.Next.Write(value);
     }
 }
 
@@ -158,15 +187,59 @@ internal static class Defaults
         return result;
     }
 
+    /// <summary>
+    /// Parameters of built-in commands that each say in their own way what to work on or how. A call has one of them at most.
+    /// The first of a group wins when several have a default.
+    /// </summary>
+    private static readonly (string Commands, string[] Names)[] Rivals =
+    {
+        ("*", new[] { "Path", "FilePath", "LiteralPath" }),
+        ("Select-String", new[] { "Path", "LiteralPath", "InputObject" }),
+        ("Select-Xml", new[] { "Path", "LiteralPath", "Xml", "Content" }),
+        ("Get-FileHash", new[] { "Path", "LiteralPath", "InputStream" }),
+        ("Tee-Object", new[] { "FilePath", "LiteralPath", "Variable" }),
+        ("Get-Process", new[] { "Name", "Id", "InputObject" }), ("Wait-Process", new[] { "Name", "Id", "InputObject" }), ("Stop-Process", new[] { "Id", "Name", "InputObject" }),
+        ("Get-Service", new[] { "Name", "DisplayName", "InputObject" }), ("Start-Service", new[] { "InputObject", "Name", "DisplayName" }), ("Stop-Service", new[] { "InputObject", "Name", "DisplayName" }), ("Restart-Service", new[] { "InputObject", "Name", "DisplayName" }),
+        ("Set-Service", new[] { "Name", "InputObject" }),
+        ("Get-CimInstance", new[] { "ClassName", "InputObject", "Query" }),
+        ("Get-TimeZone", new[] { "Name", "Id", "ListAvailable" }), ("Get-HotFix", new[] { "Id", "Description" }),
+        ("Start-Sleep", new[] { "Seconds", "Milliseconds" }), ("Get-Date", new[] { "Format", "UFormat" }), ("Split-Path", new[] { "Parent", "Leaf", "LeafBase", "Extension" }),
+        ("Get-Random", new[] { "Maximum", "InputObject" }), ("Get-Random", new[] { "Minimum", "InputObject" }),
+        ("*-Csv", new[] { "Delimiter", "UseCulture" }), ("Join-String", new[] { "SingleQuote", "DoubleQuote", "FormatString" }), ("Invoke-*", new[] { "Method", "CustomMethod" })
+    };
+
+    /// <summary>Gives a built-in command the defaults that don't compete with what the call says.</summary>
+    internal static void Fill(Scope scope, string command, IReadOnlyList<Parameter> parameters, Dictionary<string, object?> bound)
+    {
+        var all = For(scope, command, parameters);
+        if (all.Count == 0) return;
+        var called = bound.Keys.ToArray();
+        var groups = Rivals.Where(item => Ps.Wildcard(item.Commands).IsMatch(command)).Select(static item => item.Names).ToArray();
+        foreach (var (parameter, given) in all)
+        {
+            if (bound.ContainsKey(parameter.Name)) continue;
+            var beaten = groups.Any(names => System.Array.IndexOf(names, parameter.Name) is >= 0 and var place
+                && (names.Any(name => called.Contains(name, StringComparer.OrdinalIgnoreCase)) || names.Take(place).Any(name => all.Any(item => item.Parameter.Name == name))));
+            if (!beaten) bound[parameter.Name] = Value(parameter, given);
+        }
+    }
+
     internal static object? Value(Parameter parameter, object? given) => parameter.Switch ? Ps.Box(Ps.Truth(Value(given))) : Value(given);
 
     /// <summary>The defaults for -OutVariable and the like. A block among them only runs when its value is used.</summary>
     internal static IEnumerable<(string Name, object? Given)> Watched(Scope scope, string command, Parameter[] own)
         => Entries(scope, command).Select(item => (Name: Kept.Find(item.Parameter, own), item.Given)).Where(static item => item.Name is not null).Select(static item => (item.Name!, item.Given));
 
-    /// <summary>The default for a parameter that takes a script block.</summary>
-    internal static PsScriptBlock? Block(Scope scope, string command, string parameter)
-        => Entries(scope, command).Where(item => item.Parameter.Equals(parameter, StringComparison.OrdinalIgnoreCase)).Select(static item => Value(item.Given)).FirstOrDefault() as PsScriptBlock;
+    /// <summary>The default for one parameter of a command that is compiled into the calling method.</summary>
+    internal static bool Has(Scope scope, string command, string parameter, out object? value)
+    {
+        foreach (var (name, given) in Entries(scope, command))
+            if (name.Equals(parameter, StringComparison.OrdinalIgnoreCase)) { value = Value(given); return true; }
+        value = null;
+        return false;
+    }
+
+    internal static PsScriptBlock? Block(Scope scope, string command, string parameter) => Has(scope, command, parameter, out var value) ? value as PsScriptBlock : null;
 }
 
 /// <summary>$ExecutionContext, as far as scripts use it to work with paths and variables.</summary>

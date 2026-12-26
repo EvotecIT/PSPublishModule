@@ -125,8 +125,8 @@ internal sealed class Arguments
 
     private static string Twice(string name) => $"Cannot bind parameter because parameter '{name}' is specified more than once. To provide multiple values to parameters that can accept multiple values, use the array syntax. For example, \"-parameter value1,value2,value3\".";
 
-    internal Dictionary<string, object?> Bind(string command, IReadOnlyList<Parameter> parameters, out List<object?> rest, bool strict = true, List<(Parameter Parameter, object? Given)>? defaults = null)
-        => Bind(command, parameters, new Binding(), strict, false, out rest, out _, defaults);
+    internal Dictionary<string, object?> Bind(string command, IReadOnlyList<Parameter> parameters, out List<object?> rest, bool strict = true)
+        => Bind(command, parameters, new Binding(), strict, false, out rest, out _);
 
     internal Dictionary<string, object?> Bind(string command, IReadOnlyList<Parameter> parameters, Binding binding, bool strict, bool hasInput, out List<object?> rest, out string set, List<(Parameter Parameter, object? Given)>? defaults = null)
     {

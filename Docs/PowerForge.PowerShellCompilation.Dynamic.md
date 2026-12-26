@@ -55,7 +55,8 @@ powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --versio
   `Get-Random`, `Get-Unique`, `Tee-Object`, `Compare-Object`, `Read-Host`, `Out-Host`, `Write-Progress`, which shows nothing,
   `Join-String`, `ConvertFrom-StringData`, `Get-TimeZone`, `New-TemporaryFile`, and `Get-HotFix` on Windows, but not with `--native`.
 - `Add-Member` on custom objects, with script properties, script methods and alias properties.
-- `Import-PowerShellDataFile` for files with plain values, lists and tables. One with expressions is an error.
+- `Import-PowerShellDataFile` for files with plain values, lists and tables. One with expressions, or with
+  thousands of levels of nesting, is an error.
 - `Get-Command` with a name, `Invoke-Command` on this computer, `Measure-Command`, and `Get-Variable`, `Set-Variable`,
   `New-Variable`, `Clear-Variable` and `Remove-Variable`.
 - Processes: `Get-Process`, `Start-Process`, `Stop-Process`, `Wait-Process`.

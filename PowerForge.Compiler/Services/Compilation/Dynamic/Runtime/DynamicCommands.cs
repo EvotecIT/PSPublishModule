@@ -169,17 +169,19 @@ internal sealed partial class CommandStage
 
     private void Host(object? value)
     {
-        var preference = Ps.Preference(scope.Cell("InformationPreference").Peek());
-        if (preference.Equals("Ignore", StringComparison.OrdinalIgnoreCase)) return;
+        var preference = Ps.Preference(Has("InformationAction") ? this["InformationAction"] : scope.Cell("InformationPreference").Peek());
+        if (preference.Equals("Ignore", StringComparison.OrdinalIgnoreCase)) { scope.Script.Keep(RedirectStage.Information, Message(value)); return; }
         Show(value);
         if (preference.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"The running command stopped because the preference variable \"InformationPreference\" or common parameter is set to Stop: {Ps.Str(value)}") { Terminating = scope.Script.TryDepth == 0 };
     }
 
+    private string HostText(object? value) => value is IEnumerable and not string and not IDictionary ? string.Join(Has("Separator") ? Ps.Str(this["Separator"]) : " ", Ps.Items(value).Select(Ps.Str)) : Ps.Str(value);
+    private PsInformationRecord Message(object? value) => new(HostText(value), value);
+
     private void Show(object? value)
     {
-        var separator = Has("Separator") ? Ps.Str(this["Separator"]) : " ";
-        var text = value is IEnumerable and not string and not IDictionary ? string.Join(separator, Ps.Items(value).Select(Ps.Str)) : Ps.Str(value);
-        scope.Script.Keep(RedirectStage.Information, new PsInformationRecord(text, value));
+        var text = HostText(value);
+        scope.Script.Keep(RedirectStage.Information, Message(value));
         if (scope.Script.Streams[RedirectStage.Information] is { } elsewhere) { elsewhere.Write(new PsInformationRecord(text, value)); return; }
         var colors = !Console.IsOutputRedirected && (Has("ForegroundColor") || Has("BackgroundColor"));
         if (colors && Has("ForegroundColor")) Console.ForegroundColor = (ConsoleColor)Ps.Convert(this["ForegroundColor"], typeof(ConsoleColor));
@@ -344,7 +346,8 @@ internal sealed partial class CommandStage
             "aliasproperty" => new PSCustomObject.Computed(Ps.Str(this["Value"]), null, null),
             _ => throw RuntimeException.Unsupported($"Add-Member -MemberType {Ps.Str(this["MemberType"])} is not supported in a compiled script.")
         }));
-        // The name can come from several parameters, and its value may be empty.
+        // The name can come from several parameters, and its value may be empty. A list is no name, whatever it has.
+        if (this[Has("NotePropertyName") ? "NotePropertyName" : Has("Name") && Has("Value") ? "Name" : "MemberType"] is IList) throw new RuntimeException("Cannot convert the name of a member to the type 'System.String'. A name can't be a list.");
         if (added.Any(static item => item.Name.Length == 0)) throw new RuntimeException("Cannot add a member without a name.");
         foreach (var (label, value) in added)
             if ((custom.Has(label) || custom.Method(label) is not null) && !On("Force")) Fail($"Cannot add a member with the name \"{label}\" because a member with that name already exists. To overwrite the member anyway, add the Force parameter to your command.");

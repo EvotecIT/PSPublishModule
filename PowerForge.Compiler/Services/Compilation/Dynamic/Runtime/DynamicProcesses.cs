@@ -107,7 +107,7 @@ internal sealed partial class CommandStage
         }
     }
 
-    private const string Unbound = "The input object cannot be bound to any parameters for the command either because the command does not take pipeline input or the input and its properties do not match any of the parameters that take pipeline input.";
+    internal const string Unbound = "The input object cannot be bound to any parameters for the command either because the command does not take pipeline input or the input and its properties do not match any of the parameters that take pipeline input.";
 
     /// <summary>PowerShell refuses two ways of naming processes in one call, before it touches any of them.</summary>
     private void OneSelection()

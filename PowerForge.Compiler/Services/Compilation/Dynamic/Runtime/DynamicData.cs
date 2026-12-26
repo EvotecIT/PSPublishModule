@@ -52,6 +52,7 @@ internal sealed class DataReader(string text, bool limited = false)
     private Hashtable Table()
     {
         _at += 2;
+        // PowerShell compares the names in a data file as the current language does, unlike those of other tables.
         var result = new Hashtable(StringComparer.CurrentCultureIgnoreCase);
         for (Between(); Here != '}'; Between())
         {
@@ -98,6 +99,7 @@ internal sealed class DataReader(string text, bool limited = false)
     private object? Value()
     {
         if (_at >= text.Length) throw new Broken();
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
         if (Next("@{")) return Table();
         if (Next("@(")) return Items();
         if (Here == '@' && _at + 1 < text.Length && (Quotes.Contains(text[_at + 1]) || DoubleQuotes.Contains(text[_at + 1]))) return Block();
@@ -217,6 +219,7 @@ internal sealed partial class CommandStage
                 try { Next.Write(new DataReader(File.ReadAllText(file), !On("SkipLimitCheck")).Read()); }
                 catch (DataReader.Broken) { Fail($"The file '{file}' could not be parsed as a PowerShell Data File."); }
                 catch (DataReader.Code) { throw new RuntimeException($"The file '{file}' has something other than plain values, which a compiled script doesn't read."); }
+                catch (InsufficientExecutionStackException) { throw new RuntimeException($"The file '{file}' has values nested too deeply to read."); }
                 catch (DataReader.Large) { throw new RuntimeException($"The file '{file}' has a table with more than 500 entries. Use -SkipLimitCheck to read it anyway."); }
         }
     }
@@ -225,7 +228,7 @@ internal sealed partial class CommandStage
     private void FromStringData(object? value)
     {
         var delimiter = Has("Delimiter") ? Ps.Str(this["Delimiter"])[0] : '=';
-        var result = new Hashtable(StringComparer.CurrentCultureIgnoreCase);
+        var result = new Hashtable(StringComparer.OrdinalIgnoreCase);
         foreach (var line in Ps.Str(value).Split('\n').Select(static line => line.Trim()))
         {
             if (line.Length == 0 || line[0] == '#') continue;

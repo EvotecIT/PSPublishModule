@@ -225,7 +225,8 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     internal override void Prepare()
     {
         var declared = Declared(name);
-        _bound = arguments.Bind(name, declared, out _, defaults: Defaults.For(scope, name, declared));
+        _bound = arguments.Bind(name, declared, out _);
+        Defaults.Fill(scope, name, declared, _bound);
         foreach (var item in declared)
             if ((item.Mandatory || item.Validate is not null) && _bound.TryGetValue(item.Name, out var value))
             {

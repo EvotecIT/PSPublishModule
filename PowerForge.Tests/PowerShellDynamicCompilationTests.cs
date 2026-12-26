@@ -67,6 +67,7 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Leaving")]
     [InlineData("Presets")]
     [InlineData("Corners")]
+    [InlineData("Targets")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -1046,6 +1047,17 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         // A crash would end with another code.
         Assert.Equal(1, exitCode);
         Assert.Equal("before", output.Trim());
+    }
+
+    [Fact]
+    public async Task DataFileNestedTooDeeplyIsAnErrorTheScriptCanCatch()
+    {
+        var data = Path.Combine(_root, "deep.psd1");
+        File.WriteAllText(data, string.Concat(Enumerable.Repeat("@{a=", 200_000)) + "1" + new string('}', 200_000));
+        var (exitCode, output) = Run(await Build(Write($"try {{ $null = Import-PowerShellDataFile '{data}'; 'read' }} catch {{ 'refused' }}")));
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("refused", output.Trim());
     }
 
     private async Task<string> Build(string script)
