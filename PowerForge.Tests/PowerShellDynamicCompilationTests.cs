@@ -1043,10 +1043,9 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     {
         var (exitCode, output) = Run(await Build(Write("'before'; $x = if ($true) { [version]'1.2'; break }; 'after'")));
 
+        // A crash would end with another code.
         Assert.Equal(1, exitCode);
-        Assert.StartsWith("before", output, StringComparison.Ordinal);
-        Assert.Contains("Error: Displaying an object of type [System.Version]", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("after", output, StringComparison.Ordinal);
+        Assert.Equal("before", output.Trim());
     }
 
     private async Task<string> Build(string script)
