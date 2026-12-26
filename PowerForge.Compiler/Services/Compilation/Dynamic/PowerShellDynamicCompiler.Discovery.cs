@@ -98,36 +98,37 @@ internal sealed partial class PowerShellDynamicCompiler
         var possible = names.Where(name => all || text.Contains(name, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (possible.Length == 0 || ReadManifest(file) is not { } table) return System.Array.Empty<string>();
         var exports = keys.SelectMany(key => (!table.ContainsKey(key) ? new[] { "*" } : table[key] is IEnumerable many and not string ? many.Cast<object?>().Select(static item => $"{item}") : new[] { $"{table[key]}" }).Select(item => (Key: key, Name: item))).Where(static item => item.Name.Length > 0).ToArray();
-        var root = Path.Combine(Path.GetDirectoryName(file)!, $"{table["RootModule"] ?? table["ModuleToProcess"]}".Replace('\\', Path.DirectorySeparatorChar));
+        var parts = Parts(file, table);
         string? code = null, files = null;
-        string Code() => code ??= root.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase) ? ReadCode(new[] { root }) : "";
-        string Files() => files ??= Code().Contains(".ps1", StringComparison.OrdinalIgnoreCase) ? ReadCode(Directory.EnumerateFiles(Path.GetDirectoryName(root)!, "*.ps1", SearchOption.AllDirectories)) : "";
+        string Code() => code ??= ReadCode(parts.Where(static path => path.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase)));
+        string Files() => files ??= Code().Contains(".ps1", StringComparison.OrdinalIgnoreCase) ? ReadCode(ScriptFiles(Path.GetDirectoryName(file)!)) : "";
         byte[][]? libraries = null;
-        byte[][] Libraries() => libraries ??= ReadLibraries(file, table);
+        byte[][] Libraries() => libraries ??= parts.Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).Select(path => Read(path, File.ReadAllBytes) ?? System.Array.Empty<byte>()).ToArray();
         // An alias in a file of the module often has the name of a program, which PowerShell prefers.
         // What a wildcard for everything stands for shows in the code, for each kind of command on its own.
         return possible.Where(name => exports.Any(export => export.Name is "*" or "*-*" ? export.Key == "FunctionsToExport" ? Declares(Code(), name) || Declares(Files(), name) : export.Key == "AliasesToExport" ? DeclaresAlias(Code(), name) : Libraries().Any(library => DeclaresCmdlet(library, name))
             : export.Name.Contains('*') ? new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) : export.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
 
-    private static string ReadCode(IEnumerable<string> files)
+    /// <summary>The root module and the nested modules of a manifest.</summary>
+    private static string[] Parts(string file, Hashtable manifest)
     {
-        try { return string.Join("\n", files.Select(File.ReadAllText)); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return ""; }
+        var nested = manifest["NestedModules"] is IEnumerable many and not string and not IDictionary ? many.Cast<object?>() : new[] { manifest["NestedModules"] };
+        return nested.Prepend(manifest["RootModule"] ?? manifest["ModuleToProcess"]).Select(static item => $"{(item is IDictionary named ? named["ModuleName"] : item)}").Where(static item => item.Length > 0)
+            .Select(item => Path.Combine(Path.GetDirectoryName(file)!, item.Replace('\\', Path.DirectorySeparatorChar))).ToArray();
     }
 
-    private static byte[][] ReadLibraries(string file, Hashtable manifest)
-    {
-        var nested = manifest["NestedModules"] is IEnumerable many and not string ? many.Cast<object?>() : new[] { manifest["NestedModules"] };
-        return nested.Prepend(manifest["RootModule"] ?? manifest["ModuleToProcess"]).Select(item => Path.Combine(Path.GetDirectoryName(file)!, $"{item}".Replace('\\', Path.DirectorySeparatorChar)))
-            .Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).Select(Read).ToArray();
+    /// <summary>The script files a module can load. Its tests and examples often declare commands that it doesn't have.</summary>
+    private static IEnumerable<string> ScriptFiles(string folder) => Directory.EnumerateFiles(folder, "*.ps1", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
+        .Where(path => !Path.GetRelativePath(folder, path).Split(Path.DirectorySeparatorChar).SkipLast(1).Any(static part => part.ToLowerInvariant() is "test" or "tests" or "example" or "examples"));
 
-        // A library that can't be read must not stop the search in other modules.
-        static byte[] Read(string path)
-        {
-            try { return File.ReadAllBytes(path); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return System.Array.Empty<byte>(); }
-        }
+    private static string ReadCode(IEnumerable<string> files) => string.Join("\n", files.Select(static path => Read(path, File.ReadAllText)));
+
+    /// <summary>A file that can't be read must not stop the search in others.</summary>
+    private static T? Read<T>(string path, Func<string, T> read) where T : class
+    {
+        try { return read(path); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>A library holds the verb and the noun of a [Cmdlet] attribute one after the other, each after its length.</summary>
