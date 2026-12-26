@@ -245,7 +245,7 @@ internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvoc
     {
         var setting = Ps.Str(scope.Cell(preference).Peek());
         if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, text);
-        else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException(text) { Terminating = scope.Script.TryDepth == 0 };
+        else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw scope.Script.Stopped(preference, stream, text);
     }
 
     /// <summary>False under -WhatIf. A change that needs a confirmation stops the script instead of going ahead.</summary>

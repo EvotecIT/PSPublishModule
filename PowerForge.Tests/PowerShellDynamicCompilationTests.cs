@@ -112,6 +112,19 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         """));
 
     [Fact]
+    public Task MessagesThatStopACommandAreStillShown() => AssertWritesWhatPowerShellWrites(Write("""
+        class Loud { [string] ToString() { Write-Warning 'from the value' -WarningAction Stop; return 'text' } }
+        function Advanced { [CmdletBinding()] param() $PSCmdlet.WriteWarning('from the function'); 'not reached' }
+        try { Write-Warning 'warning' -WarningAction Stop } catch { "caught: $_" }
+        try { Write-Warning 'redirected' -WarningAction Stop 3>&1 } catch { "caught: $_" }
+        try { Write-Information 'information' -InformationAction Stop } catch { "caught: $_" }
+        try { Advanced -WarningAction Stop } catch { "caught: $_" }
+        try { $VerbosePreference = 'Stop'; Write-Verbose 'verbose' } catch { "caught: $_" }
+        try { $DebugPreference = 'Stop'; Write-Debug 'debug' } catch { "caught: $_" }
+        [pscustomobject]@{ Name = 'one'; Value = [Loud]::new() }
+        """));
+
+    [Fact]
     public Task CompiledScriptShowsNothingForAValueWithoutText() => AssertWritesWhatPowerShellWrites(Write("""
         class Silent { [string] ToString() { throw 'no text' } }
         $silent = [Silent]::new()

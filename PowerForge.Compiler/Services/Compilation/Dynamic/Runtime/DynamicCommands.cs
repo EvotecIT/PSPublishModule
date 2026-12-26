@@ -158,7 +158,7 @@ internal sealed partial class CommandStage
         if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, value);
         // A redirection also receives information that is not shown.
         else if (stream == RedirectStage.Information && scope.Script.Streams[stream] is not null && setting.Equals("SilentlyContinue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, value);
-        else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"The running command stopped because the preference variable \"{preference}\" or common parameter is set to Stop: {Ps.Str(value)}") { Terminating = scope.Script.TryDepth == 0 };
+        else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw scope.Script.Stopped(preference, stream, value);
     }
 
     private void Host(object? value)

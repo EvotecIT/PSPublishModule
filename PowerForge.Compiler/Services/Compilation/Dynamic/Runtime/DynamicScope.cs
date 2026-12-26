@@ -288,6 +288,13 @@ internal sealed class Script
         if (Streams[stream] is { } target) target.Write(message); else Console.Out.WriteLine(message.Prefix + text);
     }
 
+    /// <summary>The error for a message that ends the command. All but information is still shown first.</summary>
+    internal RuntimeException Stopped(string preference, int stream, object? value)
+    {
+        if (stream != RedirectStage.Information) Say(stream, value);
+        return new($"The running command stopped because the preference variable \"{preference}\" or common parameter is set to Stop: {Ps.Str(value)}") { Terminating = TryDepth == 0 };
+    }
+
     /// <summary>A command's own error: reported by default, thrown when the caller asked for Stop.</summary>
     internal void Fail(Scope scope, string? action, string message, Exception? inner = null, PsErrorRecord? record = null)
     {
