@@ -694,6 +694,7 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     }
 
     [System.Management.Automation.Cmdlet("Get", "ProvidedByALibrary")]
+    [System.Management.Automation.Alias("Get-ProvidedByALibraryAlias")]
     public sealed class ProvidedCommand : System.Management.Automation.PSCmdlet { }
 
     [Fact]
@@ -736,9 +737,12 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
             Assert.Empty(hosted.Modules);
             Assert.Equal(new[] { "Get-NoSuchThing" }, hosted.Missing);
 
-            hosted = PowerShellDynamicCompiler.Host("get-providedbyalibrary", Path.Combine(_root, "script.ps1"));
-            Assert.Empty(hosted.Missing);
-            Assert.Equal("Everything", Assert.Single(hosted.Modules).Name);
+            foreach (var name in new[] { "get-providedbyalibrary", "Get-ProvidedByALibraryAlias" })
+            {
+                hosted = PowerShellDynamicCompiler.Host(name, Path.Combine(_root, "script.ps1"));
+                Assert.Empty(hosted.Missing);
+                Assert.Equal("Everything", Assert.Single(hosted.Modules).Name);
+            }
 
             hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByAFile; Get-ProvidedByALoadedFile; Get-ProvidedByANestedModule; Get-ProvidedByAnInnerManifest", Path.Combine(_root, "script.ps1"));
             Assert.Empty(hosted.Missing);

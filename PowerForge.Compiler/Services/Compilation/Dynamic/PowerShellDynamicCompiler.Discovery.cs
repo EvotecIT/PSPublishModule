@@ -108,10 +108,10 @@ internal sealed partial class PowerShellDynamicCompiler
         bool Has(string kind, string name) => kind switch
         {
             "FunctionsToExport" => Declares(Code(), name) || Declares(Files(), name),
-            "AliasesToExport" => DeclaresAlias(Code(), name) || name.Contains('-') && DeclaresAlias(Files(), name),
+            "AliasesToExport" => DeclaresAlias(Code(), name) || name.Contains('-') && (DeclaresAlias(Files(), name) || Libraries().Any(library => Holds(library, name))),
             _ => Libraries().Any(library => DeclaresCmdlet(library, name))
         };
-        // A short alias in a file of the module often has the name of a program, which PowerShell prefers.
+        // A short alias in a file or library of the module often has the name of a program, which PowerShell prefers.
         // What a wildcard for everything stands for shows in the code, for each kind of command on its own.
         return possible.Where(name => exports.Any(export => !export.Name.Contains('*') ? export.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
             : new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) && (export.Name is not ("*" or "*-*") || Has(export.Key, name)))).ToArray();
@@ -201,10 +201,12 @@ internal sealed partial class PowerShellDynamicCompiler
     {
         var parts = name.Split(new[] { '-' }, 2);
         if (parts.Length < 2 || parts.Any(static part => part.Length is 0 or > 127)) return false;
-        // The case of a name in a script can differ.
-        var text = (char)parts[0].Length + parts[0] + (char)parts[1].Length + parts[1];
-        return System.Text.Encoding.Latin1.GetString(library).Contains(text, StringComparison.OrdinalIgnoreCase);
+        return Holds(library, parts);
     }
+
+    /// <summary>Attributes such as [Cmdlet] and [Alias] keep each text after its length. The case of a name in a script can differ.</summary>
+    private static bool Holds(byte[] library, params string[] texts) => texts.All(static text => text.Length <= 127)
+        && System.Text.Encoding.Latin1.GetString(library).Contains(string.Concat(texts.Select(static text => (char)text.Length + text)), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>An alias is set by a command, or by an attribute of the function. The same attribute on a parameter comes after the word param.</summary>
     private static bool DeclaresAlias(string code, string name) => code.Contains(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(code, @"\b(Set|New)-Alias\s+(-Name\s+)?['""]?" + Regex.Escape(name) +
