@@ -130,10 +130,13 @@ internal sealed class WatchStage(Scope scope, Stage inner, List<(string Name, ob
 /// <summary>$PSDefaultParameterValues: values for parameters that a call leaves out.</summary>
 internal static class Defaults
 {
-    /// <summary>The entries for a command: the name of a parameter, and its value or the block that gives it.</summary>
-    private static IEnumerable<(string Parameter, object? Given)> Entries(Scope scope, string command)
+    /// <summary>The entries for a command, read before any of their blocks runs, because a block can change the table.</summary>
+    private static (string Parameter, object? Given)[] Entries(Scope scope, string command) => scope.Script.HasDefaults ? Read(scope, command).ToArray() : System.Array.Empty<(string, object?)>();
+
+    /// <summary>Each entry has the name of a parameter, and its value or the block that gives it.</summary>
+    private static IEnumerable<(string Parameter, object? Given)> Read(Scope scope, string command)
     {
-        if (!scope.Script.HasDefaults || scope.Holder("PSDefaultParameterValues")?.Peek() is not IDictionary { Count: > 0 } table) yield break;
+        if (scope.Holder("PSDefaultParameterValues")?.Peek() is not IDictionary { Count: > 0 } table) yield break;
         foreach (DictionaryEntry entry in table) if (Ps.Str(entry.Key).Equals("Disabled", StringComparison.OrdinalIgnoreCase) && Ps.Truth(entry.Value)) yield break;
         foreach (DictionaryEntry entry in table)
         {

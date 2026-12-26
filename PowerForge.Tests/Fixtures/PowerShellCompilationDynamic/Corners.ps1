@@ -42,3 +42,7 @@ $a = "@{ a = " + ((1..501) -join ',') + " }"; Set-Content pf-corner4.psd1 $a; (I
 $a = "@{ a = @(" + ((1..501) -join ';') + ") }"; Set-Content pf-corner4.psd1 $a; (Import-PowerShellDataFile pf-corner4.psd1).a.Count
 Remove-Item pf-corner4.psd1
 Pop-Location
+foreach ($do in { $m | Add-Member '' 5 }, { $m | Add-Member $null 5 }, { $m | Add-Member -NotePropertyName '' -NotePropertyValue 5 }, { $m | Add-Member -NotePropertyName $null -NotePropertyValue 5 }, { $m | Add-Member @{ '' = 5 } }, { $m | Add-Member NoteProperty '' 5 }, { $m | Add-Member ' ' 5 }) {
+  $m = [pscustomobject]@{ A = 1 }; $ErrorActionPreference = 'Stop'
+  try { & $do; 'added ' + @($m.PSObject.Properties).Count } catch { 'refused' }
+}

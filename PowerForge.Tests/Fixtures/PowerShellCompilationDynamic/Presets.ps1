@@ -43,3 +43,6 @@ $PSDefaultParameterValues = @{ 'pv1:Value' = { throw 'unused' } }; pv1 -Value 1
 $PSDefaultParameterValues = @{ 'pv1:OutVariable' = { 'made' } }; $null = pv1 2; "$made"
 function two { [CmdletBinding(DefaultParameterSetName = 'A')] param([Parameter(ParameterSetName = 'A', ValueFromPipeline)] $A, [Parameter(ParameterSetName = 'B')] $B) process { "$($PSCmdlet.ParameterSetName) $A|$B" } }
 $PSDefaultParameterValues = @{ 'two:A' = 'da' }; 1 | two -ErrorAction SilentlyContinue; two
+$PSDefaultParameterValues = @{ 'Write-Output:OutVariable' = { $PSDefaultParameterValues.Clear(); 'cleared' } }; Write-Output hi | Out-Null; "$cleared $($PSDefaultParameterValues.Count)"
+$PSDefaultParameterValues = @{ 'pv1:Other' = { $PSDefaultParameterValues.Clear(); 'gone' } }; pv1 3; $PSDefaultParameterValues.Count
+$PSDefaultParameterValues = @{ 'ForEach-Object:Begin' = { $PSDefaultParameterValues.Clear(); { 'first' } } }; 4 | ForEach-Object { $_ }

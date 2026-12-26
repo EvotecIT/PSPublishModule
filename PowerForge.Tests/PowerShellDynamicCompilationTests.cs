@@ -1060,6 +1060,9 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         var start = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = _input is not null };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         start.Environment["NO_COLOR"] = "1";
+        // Test scripts write files with fixed names, which another run must not share.
+        var temporary = Directory.CreateDirectory(Path.Combine(_root, "temp")).FullName;
+        foreach (var name in new[] { "TEMP", "TMP", "TMPDIR" }) start.Environment[name] = temporary;
         if (_extract is not null) start.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = _extract;
         using var process = Process.Start(start)!;
         if (_input is not null) { process.StandardInput.Write(_input); process.StandardInput.Close(); }

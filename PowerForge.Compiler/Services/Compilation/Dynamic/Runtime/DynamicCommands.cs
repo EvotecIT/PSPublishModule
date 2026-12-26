@@ -336,7 +336,6 @@ internal sealed partial class CommandStage
         else if (Has("NotePropertyName")) added.Add((Ps.Str(this["NotePropertyName"]), Has("NotePropertyValue") ? this["NotePropertyValue"] : this["MemberType"]));
         // Without a kind, the first two arguments are a name and a value.
         else if (Has("MemberType") && !Has("Value") && kind is not ("noteproperty" or "scriptproperty" or "scriptmethod" or "aliasproperty")) added.Add((Ps.Str(this["MemberType"]), this["Name"]));
-        else if (Has("Name") && Refused(this["Name"]) is { } reason) throw new RuntimeException($"Cannot bind argument to parameter 'Name' because it is {reason}.");
         else added.Add((Ps.Str(this["Name"]), kind switch
         {
             "" or "noteproperty" => this["Value"],
@@ -345,6 +344,8 @@ internal sealed partial class CommandStage
             "aliasproperty" => new PSCustomObject.Computed(Ps.Str(this["Value"]), null, null),
             _ => throw RuntimeException.Unsupported($"Add-Member -MemberType {Ps.Str(this["MemberType"])} is not supported in a compiled script.")
         }));
+        // The name can come from several parameters, and its value may be empty.
+        if (added.Any(static item => item.Name.Length == 0)) throw new RuntimeException("Cannot add a member without a name.");
         foreach (var (label, value) in added)
             if ((custom.Has(label) || custom.Method(label) is not null) && !On("Force")) Fail($"Cannot add a member with the name \"{label}\" because a member with that name already exists. To overwrite the member anyway, add the Force parameter to your command.");
             else if (kind == "scriptmethod") custom.Add(label, (PsScriptBlock)value!); else custom.Note(label, value);

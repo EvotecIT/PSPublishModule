@@ -187,8 +187,8 @@ must be in double quotes: PowerShell 7 passes the text `$a,$b` itself, which no 
 because a compiled script doesn't ask; `-Confirm:$false` lets it go ahead.
 
 Commands that change files, the registry, processes and services show under `-WhatIf` what they would do, also when it comes from
-a calling function, and a `-Verbose` on the command itself tells what they did. As in PowerShell, `Invoke-WebRequest -OutFile` has no
-preview and still writes the file. `Compress-Archive`, `Expand-Archive` and `Invoke-CimMethod` have no
+a calling function, and a `-Verbose` on the command itself tells what they did. As in PowerShell, `Invoke-WebRequest` and
+`Invoke-RestMethod` have no preview and still write the file of `-OutFile`. `Compress-Archive`, `Expand-Archive` and `Invoke-CimMethod` have no
 preview and stop the script instead. So do `-Confirm`, and removing a folder with content without `-Recurse`. Nothing is
 changed then. Removing a folder also removes the links in it, but never what they point to.
 
