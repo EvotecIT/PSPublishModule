@@ -510,11 +510,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         {
             var unit = Assert.Single(result.Manifest.UnitDispositionLedger!.Entries, unit => unit.Name == name);
             Assert.True(unit.EmittedClrMethod);
-            // The private helper retains its authored module entrypoint alongside its CLR method.
-            Assert.Equal(name == "Join-Position", unit.RetainedHostedSource);
+            Assert.True(unit.UsesNativeFunctionBinding);
+            Assert.False(unit.RetainedHostedSource);
         }
-        Assert.True(Assert.Single(result.Manifest.UnitDispositionLedger!.Entries,
-            unit => unit.Name == "Get-FallbackValue").UsesNativeFunctionBinding);
         const string proof = "Get-Position; [int](Get-FallbackValue) -gt 2000";
         var original = RunModuleProof(fixture.ScriptPath, proof, host);
         var compiled = RunModuleProof(result.ArtifactPath!, proof, host);

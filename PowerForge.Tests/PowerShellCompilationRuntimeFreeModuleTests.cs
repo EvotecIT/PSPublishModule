@@ -7,6 +7,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("previous")]
     [InlineData("__moduleBindings")]
     [InlineData("__previousModuleState")]
+    [InlineData("{Seed\u2028Two\u2029Three\u0085Part}")]
     [Trait("Category", "PowerShellCompilerGate")]
     public void RuntimeFreeModule_DefaultOverloadsAndValidationPreserveState(string parameterName)
     {

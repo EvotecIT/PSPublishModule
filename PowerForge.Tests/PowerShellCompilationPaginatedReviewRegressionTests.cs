@@ -25,22 +25,23 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         Assert.Equal(2, result.Manifest!.AnalyzedUnits);
-        Assert.Equal(1, result.Manifest.EmittedUnits);
+        Assert.Equal(2, result.Manifest.EmittedUnits);
         Assert.Equal(2, result.Manifest.RuntimeRoutedUnits);
-        Assert.Equal(1, result.Manifest.FallbackUnits);
+        Assert.Equal(0, result.Manifest.FallbackUnits);
         Assert.Equal(0, result.Manifest.ShapedFallbackUnits);
-        Assert.Equal(50d, result.Manifest.CompilationCoveragePercentage);
+        Assert.Equal(100d, result.Manifest.CompilationCoveragePercentage);
         var ledger = Assert.IsType<PowerShellCompilationUnitDispositionLedger>(result.Manifest.UnitDispositionLedger);
-        Assert.Single(ledger.Entries, static entry => entry.RetainedHostedSource);
-        var native = Assert.Single(ledger.Entries, static entry => entry.EmittedClrMethod && entry.UsesNativeFunctionBinding);
-        Assert.False(native.RetainedHostedSource);
+        Assert.All(ledger.Entries, static entry => Assert.False(entry.RetainedHostedSource));
+        var native = Assert.Single(ledger.Entries, static entry => entry.Name == "Invoke-Validated");
+        Assert.True(native.UsesNativeFunctionBinding);
         Assert.False(native.EmittedBinaryCmdlet);
         Assert.True(native.RuntimeRouted);
         Assert.Equal(0, native.ModuleStateBoundaryCrossings);
         Assert.Equal(1, native.BoundaryCrossings);
         var serialized = System.Text.Json.JsonSerializer.Serialize(ledger);
         var restored = System.Text.Json.JsonSerializer.Deserialize<PowerShellCompilationUnitDispositionLedger>(serialized)!;
-        var restoredNative = Assert.Single(restored.Entries, static entry => entry.UsesNativeFunctionBinding);
+        var restoredNative = Assert.Single(restored.Entries, static entry => entry.Name == "Invoke-Validated");
+        Assert.True(restoredNative.UsesNativeFunctionBinding);
         Assert.True(restoredNative.RuntimeRouted);
         Assert.False(restoredNative.RetainedHostedSource);
         Assert.Equal(0, restoredNative.ModuleStateBoundaryCrossings);
@@ -49,7 +50,6 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
         Assert.True(explanation.UsesNativeFunctionBinding);
         Assert.Contains("NativeFunctionBinding", explanation.ArtifactDisposition);
         Assert.False(explanation.RetainedHostedSource);
-        Assert.Single(ledger.Entries, static entry => !entry.EmittedClrMethod && entry.RetainedHostedSource);
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run(
             "pwsh",
@@ -296,11 +296,11 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         Assert.Equal(3, result.Manifest!.AnalyzedUnits);
-        Assert.Equal(1, result.Manifest.EmittedUnits);
-        Assert.Equal(2, result.Manifest.RuntimeRoutedUnits);
+        Assert.Equal(3, result.Manifest.EmittedUnits);
+        Assert.Equal(3, result.Manifest.RuntimeRoutedUnits);
         Assert.Equal(1, result.Manifest.FallbackUnits);
-        Assert.Equal(1, result.Manifest.ShapedFallbackUnits);
-        Assert.Equal(100d / 3d, result.Manifest.CompilationCoveragePercentage, precision: 8);
+        Assert.Equal(0, result.Manifest.ShapedFallbackUnits);
+        Assert.Equal(100d, result.Manifest.CompilationCoveragePercentage);
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run(
             "pwsh",

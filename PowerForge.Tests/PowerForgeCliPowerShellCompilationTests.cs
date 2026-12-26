@@ -589,7 +589,14 @@ public sealed partial class PowerForgeCliPowerShellCompilationTests
                 repositoryRoot,
                 new[] { "powershell", "census", product, "--framework", "net10.0", "--write-baseline", baseline, "--output", "json" });
             Assert.True(capture.ExitCode == 0, FormatFailure("census capture", capture));
-            Assert.True(File.Exists(baseline));
+            using (var written = JsonDocument.Parse(File.ReadAllText(baseline)))
+            {
+                var writtenProduct = Assert.Single(written.RootElement.GetProperty("products").EnumerateArray());
+                Assert.Equal("SampleProduct", writtenProduct.GetProperty("path").GetString());
+                Assert.All(writtenProduct.GetProperty("regionCandidates").EnumerateArray(), static region =>
+                    Assert.Equal("SampleProduct/Functions.psm1", region.GetProperty("sourcePath").GetString()));
+                Assert.Equal(0, writtenProduct.GetProperty("analysisMilliseconds").GetDouble());
+            }
             using (var document = JsonDocument.Parse(capture.StdOut))
             {
                 var result = document.RootElement.GetProperty("result");
@@ -598,6 +605,19 @@ public sealed partial class PowerForgeCliPowerShellCompilationTests
                 Assert.Equal(1, result.GetProperty("emittedFunctions").GetInt32());
                 Assert.True(result.GetProperty("passed").GetBoolean());
             }
+
+            // A baseline inside the product stores the product path as ".", which must not depend on the working directory.
+            var nestedBaseline = Path.Combine(product, "census.json");
+            var nestedCapture = await RunCliAsync(
+                repositoryRoot,
+                new[] { "powershell", "census", product, "--framework", "net10.0", "--write-baseline", nestedBaseline, "--output", "json" });
+            Assert.True(nestedCapture.ExitCode == 0, FormatFailure("nested census capture", nestedCapture));
+            // Hand-edited baselines may contain comments, trailing commas and different property casing.
+            File.WriteAllText(nestedBaseline, "// reviewed\n" + File.ReadAllText(nestedBaseline).Replace("\"products\"", "\"Products\"", StringComparison.Ordinal).TrimEnd()[..^1] + ",}");
+            var nestedCheck = await RunCliAsync(
+                repositoryRoot,
+                new[] { "powershell", "census", product, "--framework", "net10.0", "--baseline", nestedBaseline, "--output", "json" });
+            Assert.True(nestedCheck.ExitCode == 0, FormatFailure("nested census check", nestedCheck));
 
             // Hybrid emits the -as function but routes its conversion through PowerShell.
             // Runtime fallback increases without reducing the emitted function count.

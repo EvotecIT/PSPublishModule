@@ -352,7 +352,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     public void Transpile_HybridReportsResolvedLocalCallOpportunityWithoutEmittingIt()
     {
         using var fixture = ArtifactFixture.Create(
-            "function Get-Helper { return 1 }; function Get-RegionalValue { data HostedData { 'hosted' }; return Get-Helper }",
+            "function Get-Helper { [CmdletBinding()] param() return 1 }; function Get-RegionalValue { [CmdletBinding()] param() data HostedData { 'hosted' }; return Get-Helper }",
             ".psm1");
 
         var typed = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(
