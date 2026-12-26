@@ -364,7 +364,8 @@ internal static partial class Members
     {
         if (type.IsByRef) return value is PsReference ? 0 : int.MaxValue;
         if (value is PsReference) return int.MaxValue;
-        if (value is null or NullString) return type.IsValueType ? 200 : type == typeof(string) ? 2 : 1;
+        if (value is NullString) return type == typeof(string) ? 0 : type.IsValueType ? int.MaxValue : 1;
+        if (value is null) return type.IsValueType ? 200 : type == typeof(string) ? 2 : 1;
         var actual = value.GetType();
         if (actual == type) return 0;
         if (type == typeof(object)) return 60;
@@ -532,7 +533,7 @@ internal sealed class PsProperty(object target, string name)
     public string Name { get; } = name;
     public object? Value { get => Members.Get(target, Name); set => Members.Set(target, Name, value); }
     public bool IsGettable => true;
-    public bool IsSettable => target is PSCustomObject || target.GetType().GetProperty(Name) is { SetMethod.IsPublic: true } || target.GetType().GetField(Name) is { IsInitOnly: false };
+    public bool IsSettable => target is PSCustomObject custom ? custom.Settable(Name) : target.GetType().GetProperty(Name) is { SetMethod.IsPublic: true } || target.GetType().GetField(Name) is { IsInitOnly: false };
     public bool IsInstance => true;
     public string MemberType => target is PSCustomObject custom ? custom.Kind(Name) : "Property";
     public string TypeNameOfValue => target is PSCustomObject ? Value?.GetType().FullName ?? "System.Object" : target.GetType().GetProperty(Name)?.PropertyType.FullName ?? Value?.GetType().FullName ?? "System.Object";

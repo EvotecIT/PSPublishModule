@@ -6,12 +6,15 @@ using System.Text;
 namespace PowerForge.Generated.Dynamic;
 
 /// <summary>Reads a PowerShell data file: a table with values that need no code to run.</summary>
-internal sealed class DataReader(string text)
+internal sealed class DataReader(string text, bool limited = false)
 {
     /// <summary>The file is not valid at all.</summary>
     internal sealed class Broken : Exception;
     /// <summary>The file has code.</summary>
     internal sealed class Code : Exception;
+
+    /// <summary>A table has more entries than PowerShell reads without being told to.</summary>
+    internal sealed class Large : Exception;
 
     private const string Quotes = "'\u2018\u2019\u201A\u201B", DoubleQuotes = "\"\u201C\u201D\u201E";
     private int _at;
@@ -21,7 +24,7 @@ internal sealed class DataReader(string text)
         Space(true);
         if (!Next("@{")) throw new Broken();
         var result = Table();
-        Space(true);
+        Between();
         return _at == text.Length ? result : throw new Code();
     }
 
@@ -63,7 +66,7 @@ internal sealed class DataReader(string text)
             if (Here is not (';' or '}' or '\r' or '\n')) throw _at >= text.Length ? new Broken() : new Code();
         }
         _at++;
-        return result;
+        return limited && result.Count > 500 ? throw new Large() : result;
     }
 
     /// <summary>A key without quotes. One that is a number stays a number.</summary>
@@ -211,9 +214,10 @@ internal sealed partial class CommandStage
             var files = Has("LiteralPath") || !IsPattern(given) ? new List<string> { Full(given) } : Find(given, false, true).Select(static found => found.FullName).ToList();
             if (files.Count == 0 || !File.Exists(files[0])) { Fail(new ItemNotFoundException($"Cannot find path '{given}' because it does not exist.")); continue; }
             foreach (var file in files)
-                try { Next.Write(new DataReader(File.ReadAllText(file)).Read()); }
+                try { Next.Write(new DataReader(File.ReadAllText(file), !On("SkipLimitCheck")).Read()); }
                 catch (DataReader.Broken) { Fail($"The file '{file}' could not be parsed as a PowerShell Data File."); }
                 catch (DataReader.Code) { throw new RuntimeException($"The file '{file}' has something other than plain values, which a compiled script doesn't read."); }
+                catch (DataReader.Large) { throw new RuntimeException($"The file '{file}' has a table with more than 500 entries. Use -SkipLimitCheck to read it anyway."); }
         }
     }
 

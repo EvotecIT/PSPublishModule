@@ -105,7 +105,7 @@ internal static class DynamicCommandTable
         ["Get-Culture"] = "",
         ["Get-UICulture"] = "",
         ["Get-Host"] = "",
-        ["Add-Member"] = "MemberType/Type@0 Name@1+ Value@2 SecondValue@3 NotePropertyName NotePropertyValue NotePropertyMembers PassThru! Force! InputObject|",
+        ["Add-Member"] = "MemberType/Type@0 Name@1 Value@2 SecondValue@3 NotePropertyName NotePropertyValue NotePropertyMembers PassThru! Force! InputObject|",
         ["Get-CimInstance"] = "ClassName@0+ InputObject/CimInstance|+ Namespace Filter Property/SelectProperties Query+",
         ["Get-CimAssociatedInstance"] = "InputObject/CimInstance@0|+ Association@1 ResultClassName Namespace",
         ["Invoke-CimMethod"] = "ClassName/Class@0+ Arguments@1 MethodName/Name@2+ InputObject/CimInstance|+ Namespace Query+ WhatIf! Confirm!",

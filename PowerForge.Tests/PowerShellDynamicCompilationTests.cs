@@ -65,6 +65,8 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Members")]
     [InlineData("Data")]
     [InlineData("Leaving")]
+    [InlineData("Presets")]
+    [InlineData("Corners")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -374,6 +376,7 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Compare-Object 1 2 -PassThru", "Compare-Object -PassThru")]
     [InlineData("function private:Get-It { 1 }; Get-It", "function private:")]
     [InlineData("class A { $B = 1 }\nclass C : A { $D = $this.B }\n[C]::new()", "initial value that uses $this")]
+    [InlineData("$allowed = 'Get-Date'; data -SupportedCommand $allowed { Get-Item . }", "data section with a computed list of commands")]
     public void UnsupportedConstructStopsCompilation(string script, string expected)
     {
         var compilation = PowerShellDynamicCompiler.Compile(script, "script.ps1");
@@ -1033,6 +1036,17 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => PowerShellDynamicExecutableBuilder.BuildAsync(PowerShellDynamicCompiler.Compile(script, file), new(file, Path.Combine(_root, "out"), NativeAot: true), Path.Combine(_root, "work")));
 
         Assert.StartsWith(command + " is not available in a native build", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BreakOutsideALoopReportsOutputThatCannotBeShown()
+    {
+        var (exitCode, output) = Run(await Build(Write("'before'; $x = if ($true) { [version]'1.2'; break }; 'after'")));
+
+        Assert.Equal(1, exitCode);
+        Assert.StartsWith("before", output, StringComparison.Ordinal);
+        Assert.Contains("Error: Displaying an object of type [System.Version]", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("after", output, StringComparison.Ordinal);
     }
 
     private async Task<string> Build(string script)

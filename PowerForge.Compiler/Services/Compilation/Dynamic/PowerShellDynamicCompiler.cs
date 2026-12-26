@@ -110,7 +110,9 @@ internal sealed partial class PowerShellDynamicCompiler
 
     /// <summary>The program uses $PSDefaultParameterValues, so commands look for values there.</summary>
     private bool _defaults;
-    private static bool MentionsDefaults(ScriptBlockAst syntax) => syntax.Extent.Text.IndexOf("PSDefaultParameterValues", StringComparison.OrdinalIgnoreCase) >= 0;
+    private static bool MentionsDefaults(ScriptBlockAst syntax) => SetsDefaults.IsMatch(syntax.Extent.Text);
+    /// <summary>The commands and calls that set a variable by name count too, because the name can be put together.</summary>
+    private static readonly System.Text.RegularExpressions.Regex SetsDefaults = new(@"PSDefaultParameterValues|\bPSVariable\b|\b(Set|New)-Variable\b|\b[sn]v\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>Set-StrictMode can also be called by its full name or through a variable, so mentioning it is enough. Checks that are not needed only cost time.</summary>
     private static bool MayBeStrict(ScriptBlockAst syntax) => syntax.Extent.Text.IndexOf("StrictMode", StringComparison.OrdinalIgnoreCase) >= 0;

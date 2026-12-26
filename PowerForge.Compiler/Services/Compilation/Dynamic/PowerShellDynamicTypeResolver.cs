@@ -58,7 +58,13 @@ internal sealed class PowerShellDynamicTypeResolver
     internal string? Resolve(ITypeName name)
     {
         if (name is ArrayTypeName array)
-            return Resolve(array.ElementType) is { } element ? element + "[" + new string(',', array.Rank - 1) + "]" : null;
+        {
+            // C# writes the outer array first, PowerShell last.
+            var ranks = "";
+            ITypeName item = array;
+            for (; item is ArrayTypeName part; item = part.ElementType) ranks += "[" + new string(',', part.Rank - 1) + "]";
+            return Resolve(item) is { } element ? element + ranks : null;
+        }
         if (name is GenericTypeName generic)
         {
             var arguments = generic.GenericArguments.Select(Resolve).ToArray();

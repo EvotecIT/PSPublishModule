@@ -103,6 +103,8 @@ internal sealed partial class PowerShellDynamicCompiler
             case ContinueStatementAst { Label: null } when frame.Loops > 0: return "continue;";
             case BreakStatementAst leave: return Jump(leave, leave.Label, frame, repeats: false);
             case ContinueStatementAst repeat: return Jump(repeat, repeat.Label, frame, repeats: true);
+            case DataStatementAst data when data.CommandsAllowed.Any(static item => item is not StringConstantExpressionAst):
+                return Block(statement, PowerShellDynamicBlockerKind.Syntax, "data section with a computed list of commands") + ";";
             case DataStatementAst data:
                 return data.Variable is null ? Nested(data.Body, frame, output) : $"{Cell(data.Variable, frame)}.Set(Pipe.Capture({Capture(data.Body.Statements, frame, nested: true)}));";
             case BlockStatementAst or LoopStatementAst:

@@ -25,9 +25,25 @@ internal static class Kept
         new("Verbose") { Aliases = new[] { "vb" }, Switch = true, Common = true }, new("Debug") { Aliases = new[] { "db" }, Switch = true, Common = true }
     };
 
-    /// <summary>Wraps a command whose arguments ask for such a variable.</summary>
-    internal static Stage Watch(Scope scope, Stage stage, Arguments arguments)
-        => arguments.Keep() is { } kept ? new WatchStage(scope, stage, kept) : stage;
+    /// <summary>Whether the name belongs to such a parameter, although the command has parameters of its own. A shortened name means those first.</summary>
+    internal static string? Find(string text, IEnumerable<Parameter> own)
+    {
+        if (Find(text) is not { } name) return null;
+        var whole = Names.Any(item => text.Equals(item.Name, StringComparison.OrdinalIgnoreCase) || text.Equals(item.Alias, StringComparison.OrdinalIgnoreCase));
+        return own.Any(item => !item.Common && (item.Matches(text) || !whole && Parameter.Find(new[] { item }, text).Length > 0)) ? null : name;
+    }
+
+    /// <summary>Wraps a command whose arguments, or the defaults of the script, ask for such a variable.</summary>
+    internal static Stage Watch(Scope scope, Stage stage, Arguments arguments, string command, Parameter[] own)
+        => arguments.Keep(scope, command, own) is { } kept ? new WatchStage(scope, stage, kept) : stage;
+
+    /// <summary>Does the same for a command that is compiled into the calling method.</summary>
+    internal static Stage Inline(Scope scope, Stage stage, string command, Arguments? arguments = null)
+    {
+        if (arguments is null && !scope.Script.HasDefaults) return stage;
+        if (stage is ForEachStage { HasBlocks: true } each) each.Complete(scope, command);
+        return Watch(scope, stage, arguments ?? new Arguments(), command, System.Array.Empty<Parameter>());
+    }
 }
 
 /// <summary>What is written to one stream while a command runs.</summary>
@@ -51,7 +67,7 @@ internal sealed class WatchStage(Scope scope, Stage inner, List<(string Name, ob
             var text = Ps.Str(variable);
             var adds = text.StartsWith('+');
             if (adds) text = text[1..];
-            var cell = text.IndexOf(':') is > 0 and var colon ? scope.At(text[..colon]).Cell(text[(colon + 1)..]) : scope.Cell(text);
+            var cell = scope.Named(text) ?? scope.Cell(text);
             if (name == "PipelineVariable") { _each = cell; continue; }
             var list = adds && cell.Assigned ? cell.Peek() as ArrayList ?? new ArrayList(Ps.Array(cell.Peek())) : new ArrayList();
             cell.Set(list);
@@ -114,22 +130,40 @@ internal sealed class WatchStage(Scope scope, Stage inner, List<(string Name, ob
 /// <summary>$PSDefaultParameterValues: values for parameters that a call leaves out.</summary>
 internal static class Defaults
 {
-    internal static void Apply(Scope scope, string command, IReadOnlyList<Parameter> parameters, Dictionary<string, object?> bound)
+    /// <summary>The entries for a command: the name of a parameter, and its value or the block that gives it.</summary>
+    private static IEnumerable<(string Parameter, object? Given)> Entries(Scope scope, string command)
     {
-        if (!scope.Script.HasDefaults || scope.Holder("PSDefaultParameterValues")?.Peek() is not IDictionary { Count: > 0 } table) return;
-        foreach (DictionaryEntry entry in table) if (Ps.Str(entry.Key).Equals("Disabled", StringComparison.OrdinalIgnoreCase) && Ps.Truth(entry.Value)) return;
+        if (!scope.Script.HasDefaults || scope.Holder("PSDefaultParameterValues")?.Peek() is not IDictionary { Count: > 0 } table) yield break;
+        foreach (DictionaryEntry entry in table) if (Ps.Str(entry.Key).Equals("Disabled", StringComparison.OrdinalIgnoreCase) && Ps.Truth(entry.Value)) yield break;
         foreach (DictionaryEntry entry in table)
         {
             var key = Ps.Str(entry.Key).Trim();
             if (key.LastIndexOf(':') is not (> 0 and var colon)) continue;
             var wanted = key[..colon].Trim().Trim('\'', '"');
-            if (!wanted.Equals(command, StringComparison.OrdinalIgnoreCase) && !Ps.Truth(Ps.Like(command, wanted, false, false))) continue;
-            var found = Parameter.Find(parameters, key[(colon + 1)..].Trim());
-            if (found.Length != 1 || bound.ContainsKey(found[0].Name)) continue;
-            var value = Ps.N(entry.Value is PsScriptBlock block ? block.Capture() : entry.Value);
-            bound[found[0].Name] = found[0].Switch ? Ps.Box(Ps.Truth(value)) : value;
+            if (wanted.Equals(command, StringComparison.OrdinalIgnoreCase) || Ps.Truth(Ps.Like(command, wanted, false, false))) yield return (key[(colon + 1)..].Trim(), entry.Value);
         }
     }
+
+    private static object? Value(object? given) => Ps.N(given is PsScriptBlock block ? block.Capture() : given);
+
+    /// <summary>The defaults for the parameters that a command declares.</summary>
+    internal static List<(Parameter Parameter, object? Given)> For(Scope scope, string command, IReadOnlyList<Parameter> parameters)
+    {
+        var result = new List<(Parameter, object?)>();
+        foreach (var (name, given) in Entries(scope, command))
+            if (Parameter.Find(parameters, name) is { Length: 1 } found && !result.Any(item => item.Item1 == found[0])) result.Add((found[0], given));
+        return result;
+    }
+
+    internal static object? Value(Parameter parameter, object? given) => parameter.Switch ? Ps.Box(Ps.Truth(Value(given))) : Value(given);
+
+    /// <summary>The defaults for -OutVariable and the like.</summary>
+    internal static IEnumerable<(string Name, object? Variable)> Watched(Scope scope, string command, Parameter[] own)
+        => Entries(scope, command).Select(item => (Name: Kept.Find(item.Parameter, own), item.Given)).Where(static item => item.Name is not null).Select(static item => (item.Name!, Value(item.Given))).ToArray();
+
+    /// <summary>The default for a parameter that takes a script block.</summary>
+    internal static PsScriptBlock? Block(Scope scope, string command, string parameter)
+        => Entries(scope, command).Where(item => item.Parameter.Equals(parameter, StringComparison.OrdinalIgnoreCase)).Select(static item => Value(item.Given)).FirstOrDefault() as PsScriptBlock;
 }
 
 /// <summary>$ExecutionContext, as far as scripts use it to work with paths and variables.</summary>
@@ -155,8 +189,10 @@ internal sealed class PsPathCalls
 
 internal sealed class PsVariableCalls(Scope scope)
 {
-    public object? GetValue(string name) => scope.Holder(name)?.Peek();
-    public object? GetValue(string name, object? defaultValue) => scope.Holder(name) is { } cell ? cell.Peek() : defaultValue;
-    public void Set(string name, object? value) => scope.Cell(name).Set(value);
-    public void Remove(string name) => scope.Holder(name)?.Restore(null, false);
+    public object? GetValue(string name) => GetValue(name, null);
+    public object? GetValue(string name, object? defaultValue) => Find(name) is { Assigned: true } cell ? cell.Peek() : defaultValue;
+    public void Set(string name, object? value) => (scope.Named(name) ?? scope.Cell(name)).Set(value);
+    public void Remove(string name) => Find(name)?.Restore(null, false);
+
+    private Cell? Find(string name) => scope.Named(name) ?? scope.Holder(name);
 }

@@ -112,7 +112,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (resolved is "Where-Object" or "ForEach-Object")
         {
             var (own, kept) = Split(elements, frame);
-            if ((resolved == "Where-Object" ? Where(command, own, frame) : Each(own, frame)) is { } inline) return kept.Length == 0 ? inline : $"Kept.Watch(s, {inline}, new Arguments(){kept})";
+            if ((resolved == "Where-Object" ? Where(command, own, frame) : Each(own, frame)) is { } inline) return $"Kept.Inline(s, {inline}, {Quote(resolved)}{(kept.Length == 0 ? "" : $", new Arguments(){kept}")})";
         }
         if (resolved == "New-Object" && Create(command, frame) is { } create) return create;
         CheckParameters(command, resolved, declared);
@@ -326,7 +326,7 @@ internal sealed partial class PowerShellDynamicCompiler
         for (var index = 0; index < loose.Count; index++) blocks[names[index]] = loose[index];
         string Part(string name) => blocks.TryGetValue(name, out var block) ? Inline(block, frame) : "null";
         if (!blocks.ContainsKey("Process")) return null;
-        return $"new ForEachStage({Cell("_", frame)}, {Part("Begin")}, {Part("Process")}, {Part("End")})";
+        return $"new ForEachStage({Cell("_", frame)}, {Part("Begin")}, {Part("Process")}, {Part("End")}) {{ HasBlocks = true }}";
     }
 
     private string? Create(CommandAst command, Frame frame)

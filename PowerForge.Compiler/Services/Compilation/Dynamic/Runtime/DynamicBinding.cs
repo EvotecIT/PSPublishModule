@@ -99,29 +99,36 @@ internal sealed class Arguments
     /// <summary>What -ErrorVariable and the like were given, which $PSBoundParameters shows as well.</summary>
     internal List<(string Name, object? Variable)>? Watched { get; private set; }
 
-    /// <summary>Takes the parameters out that keep output in a variable.</summary>
-    internal List<(string Name, object? Variable)>? Keep()
+    /// <summary>Takes the parameters out that keep output in a variable, and adds those that the script has a default for.</summary>
+    internal List<(string Name, object? Variable)>? Keep(Scope scope, string command, Parameter[] own)
     {
+        var found = new List<(string Name, object? Variable, bool Splatted)>();
         for (var index = 0; index < _items.Count; index++)
         {
-            if (_items[index].Name is not { } text || Kept.Find(text) is not { } name) continue;
-            var paired = _items[index].Paired;
+            if (_items[index].Name is not { } text || Kept.Find(text, own) is not { } name) continue;
+            var (paired, splatted) = (_items[index].Paired, _splatted.Contains(index));
             if (!paired && (index + 1 >= _items.Count || _items[index + 1].Name is not null)) throw new RuntimeException($"Missing an argument for parameter '{name}'. Specify a parameter of type 'System.String' and try again.");
-            (Watched ??= new()).Add((name, paired ? _items[index].Value : _items[index + 1].Value));
+            if (found.Any(item => item.Name == name && item.Splatted == splatted)) throw new RuntimeException(Twice(name));
+            found.Add((name, paired ? _items[index].Value : _items[index + 1].Value, splatted));
             var count = paired ? 1 : 2;
             _items.RemoveRange(index, count);
-            var splatted = _splatted.Where(item => item != index).Select(item => item > index ? item - count : item).ToArray();
+            var left = _splatted.Where(item => item != index).Select(item => item > index ? item - count : item).ToArray();
             _splatted.Clear();
-            _splatted.UnionWith(splatted);
+            _splatted.UnionWith(left);
             index--;
         }
-        return Watched;
+        // A parameter written in the call wins over the same one in a splatted table, and both win over a default.
+        var result = found.Where(item => !item.Splatted || !found.Any(other => other.Name == item.Name && !other.Splatted)).Select(static item => (item.Name, item.Variable)).ToList();
+        foreach (var item in Defaults.Watched(scope, command, own)) if (!result.Any(other => other.Name == item.Name)) result.Add(item);
+        return Watched = result.Count == 0 ? null : result;
     }
 
-    internal Dictionary<string, object?> Bind(string command, IReadOnlyList<Parameter> parameters, out List<object?> rest, bool strict = true)
-        => Bind(command, parameters, new Binding(), strict, false, out rest, out _);
+    private static string Twice(string name) => $"Cannot bind parameter because parameter '{name}' is specified more than once. To provide multiple values to parameters that can accept multiple values, use the array syntax. For example, \"-parameter value1,value2,value3\".";
 
-    internal Dictionary<string, object?> Bind(string command, IReadOnlyList<Parameter> parameters, Binding binding, bool strict, bool hasInput, out List<object?> rest, out string set)
+    internal Dictionary<string, object?> Bind(string command, IReadOnlyList<Parameter> parameters, out List<object?> rest, bool strict = true, List<(Parameter Parameter, object? Given)>? defaults = null)
+        => Bind(command, parameters, new Binding(), strict, false, out rest, out _, defaults);
+
+    internal Dictionary<string, object?> Bind(string command, IReadOnlyList<Parameter> parameters, Binding binding, bool strict, bool hasInput, out List<object?> rest, out string set, List<(Parameter Parameter, object? Given)>? defaults = null)
     {
         var bound = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         var loose = new List<object?>();
@@ -146,7 +153,7 @@ internal sealed class Arguments
             var parameter = matches[0];
             // A parameter written in the call wins over the same one in a splatted table.
             if (_splatted.Contains(index) && _items.Where((item, place) => item.Name is not null && !_splatted.Contains(place)).Any(item => Parameter.Find(parameters, item.Name!) is { Length: 1 } own && own[0] == parameter)) continue;
-            if (bound.ContainsKey(parameter.Name)) throw new RuntimeException($"Cannot bind parameter because parameter '{parameter.Name}' is specified more than once. To provide multiple values to parameters that can accept multiple values, use the array syntax. For example, \"-parameter value1,value2,value3\".");
+            if (bound.ContainsKey(parameter.Name)) throw new RuntimeException(Twice(parameter.Name));
             if (parameter.Switch) { if (paired && value is not (bool or null))
                     throw new RuntimeException($"Cannot process argument transformation on parameter '{parameter.Name}'. Cannot convert value \"{value.GetType()}\" to type \"System.Management.Automation.SwitchParameter\". Boolean parameters accept only Boolean values and numbers, such as $True, $False, 1 or 0.");
                 bound[parameter.Name] = paired ? Ps.Box(value is true) : Ps.True; continue; }
@@ -160,7 +167,7 @@ internal sealed class Arguments
         var sets = parameters.Where(static item => item.Sets is not null).SelectMany(static item => item.Sets!).Select(static item => item.Name)
             .Where(static item => item != ParameterSet.All).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (binding.DefaultSet.Length > 0 && !sets.Contains(binding.DefaultSet, StringComparer.OrdinalIgnoreCase)) sets.Add(binding.DefaultSet);
-        set = sets.Count == 0 ? ParameterSet.All : Choose(sets, parameters, binding.DefaultSet, hasInput, bound, loose);
+        set = sets.Count == 0 ? ParameterSet.All : Choose(sets, parameters, binding.DefaultSet, hasInput, bound, loose, defaults ?? new());
         var chosen = set;
         parameters = parameters.Select(item => item.In(chosen)).ToArray();
         var open = new Queue<Parameter>(parameters.Where(item => item.Position != int.MaxValue && !item.Remaining && !bound.ContainsKey(item.Name)
@@ -177,11 +184,13 @@ internal sealed class Arguments
         }
         if (rest.Count > 0 && parameters.FirstOrDefault(static item => item.Remaining) is { } remaining) { bound[remaining.Name] = rest.Count == 1 && remaining.Pipeline ? rest[0] : rest.ToArray(); rest = new(); }
         if (rest.Count > 0 && strict) throw new RuntimeException($"A positional parameter cannot be found that accepts argument '{Ps.Str(rest[0])}'.");
+        foreach (var (parameter, given) in defaults ?? new())
+            if (!bound.ContainsKey(parameter.Name) && (parameter.Sets is null || parameter.Of(set) is not null)) bound[parameter.Name] = Defaults.Value(parameter, given);
         return bound;
     }
 
     /// <summary>Picks the parameter set the arguments belong to. Values without a name are bound here, because their types take part in the choice.</summary>
-    private static string Choose(List<string> sets, IReadOnlyList<Parameter> parameters, string preferred, bool hasInput, Dictionary<string, object?> bound, List<object?> loose)
+    private static string Choose(List<string> sets, IReadOnlyList<Parameter> parameters, string preferred, bool hasInput, Dictionary<string, object?> bound, List<object?> loose, List<(Parameter Parameter, object? Given)> defaults)
     {
         void Keep(Parameter parameter) { if (parameter.Sets is not null) sets.RemoveAll(set => parameter.Of(set) is null); }
         foreach (var parameter in parameters) if (bound.ContainsKey(parameter.Name)) Keep(parameter);
@@ -200,6 +209,10 @@ internal sealed class Arguments
             Keep(match);
             loose.RemoveAt(0);
         }
+        // Defaults take part in the choice when they fit together. Otherwise they wait until there is a set.
+        var able = defaults.Where(item => item.Parameter.Sets is not null && !bound.ContainsKey(item.Parameter.Name) && sets.Any(set => item.Parameter.Of(set) is not null)).ToArray();
+        if (able.Length > 0 && sets.Any(set => able.All(item => item.Parameter.Of(set) is not null)))
+            foreach (var (parameter, given) in able) { bound[parameter.Name] = Defaults.Value(parameter, given); Keep(parameter); }
         if (sets.Count == 1) return sets[0];
         if (hasInput)
         {

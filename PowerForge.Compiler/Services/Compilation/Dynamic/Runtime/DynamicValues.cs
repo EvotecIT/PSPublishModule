@@ -22,6 +22,16 @@ internal sealed class PSCustomObject
     /// <summary>The script methods that Add-Member gave this object.</summary>
     private Dictionary<string, PsScriptBlock>? _methods;
     internal PsScriptBlock? Method(string name) => _methods?.GetValueOrDefault(name);
+    
+    /// <summary>Follows aliases to the property they stand for. Null when they only lead to each other.</summary>
+    private string? Target(string name)
+    {
+        for (var passed = new HashSet<string>(StringComparer.OrdinalIgnoreCase); passed.Add(name);)
+            if (_values[Known(name)] is Computed { Alias: { } next }) name = next; else return name;
+        return null;
+    }
+
+    internal bool Settable(string name) => Target(name) is not { } target || _values[Known(target)] is not Computed computed || computed.IsSettable;
     internal string Kind(string name) => _values[Known(name)] is Computed computed ? computed.Alias is null ? "ScriptProperty" : "AliasProperty" : "NoteProperty";
 
     /// <summary>Adds a script method in place of whatever had its name.</summary>
@@ -34,10 +44,11 @@ internal sealed class PSCustomObject
     internal sealed class Computed(string? alias, PsScriptBlock? getter, PsScriptBlock? setter)
     {
         internal string? Alias => alias;
+        internal bool IsSettable => setter is not null;
 
         internal object? Get(PSCustomObject owner)
         {
-            if (alias is not null) return Members.Get(owner, alias);
+            if (alias is not null) return owner.Target(alias) is { } target ? Members.Get(owner, target) : null;
             // An error in the block leaves the property empty.
             try { return getter?.On(owner); }
             catch (RuntimeException error) when (!error.IsUnsupported) { return null; }
@@ -45,7 +56,7 @@ internal sealed class PSCustomObject
 
         internal void Set(PSCustomObject owner, string name, object? value)
         {
-            if (alias is not null) Members.Set(owner, alias, value);
+            if (alias is not null) Members.Set(owner, owner.Target(alias) ?? throw new RuntimeException($"The alias with name \"{name}\" contains a cycle."), value);
             else (setter ?? throw new RuntimeException($"Set accessor for property \"{name}\" is unavailable.")).On(owner, value);
         }
     }

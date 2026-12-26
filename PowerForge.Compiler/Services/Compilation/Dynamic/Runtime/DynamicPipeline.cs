@@ -143,6 +143,16 @@ internal sealed class WhereStage(Cell item, Func<bool> test) : Stage
 /// <summary>ForEach-Object with its blocks compiled into the calling code.</summary>
 internal sealed class ForEachStage(Cell item, Action<Out>? begin, Action<Out> process, Action<Out>? end) : Stage
 {
+    /// <summary>It runs script blocks, not a member of each item.</summary>
+    internal bool HasBlocks { get; init; }
+
+    /// <summary>Fills in the blocks that the call leaves out and the script has a default for.</summary>
+    internal void Complete(Scope scope, string command)
+    {
+        if (begin is null && Defaults.Block(scope, command, "Begin") is { } first) begin = output => first.Here(scope, null, output);
+        if (end is null && Defaults.Block(scope, command, "End") is { } last) end = output => last.Here(scope, null, output);
+    }
+
     protected override void Begin() => begin?.Invoke(Next);
 
     public override void Write(object? value)
@@ -163,7 +173,7 @@ internal sealed class ForEachStage(Cell item, Action<Out>? begin, Action<Out> pr
 /// <summary>A built-in command. It binds its arguments first, then receives pipeline input.</summary>
 internal sealed partial class CommandStage(string name, Scope scope, Arguments arguments) : Stage
 {
-    internal static Stage Run(string name, Scope scope, Arguments arguments) => Kept.Watch(scope, new CommandStage(name, scope, arguments), arguments);
+    internal static Stage Run(string name, Scope scope, Arguments arguments) => Kept.Watch(scope, new CommandStage(name, scope, arguments), arguments, name, Declared(name));
 
     /// <summary>The lines of the files that a switch statement reads.</summary>
     internal static IEnumerable<object?> Lines(object? files) => Ps.Items(files).SelectMany(static file => File.ReadLines(Full(Ps.Str(file))));
@@ -215,8 +225,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     internal override void Prepare()
     {
         var declared = Declared(name);
-        _bound = arguments.Bind(name, declared, out _);
-        Defaults.Apply(scope, name, declared, _bound);
+        _bound = arguments.Bind(name, declared, out _, defaults: Defaults.For(scope, name, declared));
         foreach (var item in declared)
             if ((item.Mandatory || item.Validate is not null) && _bound.TryGetValue(item.Name, out var value))
             {

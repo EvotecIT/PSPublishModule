@@ -24,13 +24,14 @@ internal static class Program
             // The default value of a parameter can already use the classes of the script.
             CompiledScript.Open(script.Root);
             PsFunction.Enter(script.Root, Path.GetFileName(script.File), script.File, CompiledScript.Parameters, CompiledScript.Options, Read(args), false, CompiledScript.Options.Advanced, output);
-            CompiledScript.Run(script.Root, output);
+            try { CompiledScript.Run(script.Root, output); }
+            // A break without a loop ends the script.
+            catch (PsFlow flow) { flow.Flush(output); }
             output.Flush();
             return 0;
         }
         catch (PsExit exit) { output.Flush(); return exit.Code; }
-        // A break without a loop ends the script.
-        catch (PsFlow flow) { flow.Flush(output); output.Flush(); return 0; }
+        catch (PsFlow) { output.Flush(); return 0; }
         catch (Exception error)
         {
             output.Flush();

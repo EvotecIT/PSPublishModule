@@ -173,6 +173,9 @@ internal sealed class Scope(Scope? parent, Script script, string? module = null,
         return null;
     }
 
+    /// <summary>The variable of the scope that a name such as script:count asks for, or null for a name without a scope.</summary>
+    internal Cell? Named(string name) => name.IndexOf(':') is > 0 and var colon ? At(name[..colon]).Cell(name[(colon + 1)..]) : null;
+
     internal void Alias(string name, string target) => Define(name, new PsFunction(name, target));
 
     internal bool Defines(string name)
@@ -293,10 +296,9 @@ internal sealed class Script
         if (Streams[RedirectStage.Errors] is { } target) target.Write(Record(error)); else Console.Error.WriteLine("Error: " + (error is RuntimeException { Thrown: PsErrorRecord record } ? record.ToString() : error.Message));
     }
 
-    /// <summary>A warning that comes from the program itself.</summary>
+    /// <summary>A warning about how a command is called. It isn't one of the command's own, so -WarningVariable doesn't keep it.</summary>
     internal void Warn(Scope scope, string text)
     {
-        Keep(RedirectStage.Warnings, new PsWarningRecord(text));
         var setting = Ps.Preference(scope.Cell("WarningPreference").Peek());
         if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) Say(RedirectStage.Warnings, text);
         else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw Stopped("WarningPreference", RedirectStage.Warnings, text);
@@ -437,7 +439,7 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
         if (_target is null)
         {
             var stage = new FunctionStage(this, caller, arguments, called);
-            return Options.Advanced ? Kept.Watch(caller, stage, arguments) : stage;
+            return Options.Advanced ? Kept.Watch(caller, stage, arguments, Name, parameters) : stage;
         }
         passed ??= new(StringComparer.OrdinalIgnoreCase);
         return passed.Add(Name) ? Blocks.Call(Home ?? caller, _target, caller, arguments, passed) : throw new CommandNotFoundException(NativeStage.NotFound(passed.First()));
@@ -501,8 +503,7 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
     internal static Parameter[] Enter(Scope scope, string command, string? path, Parameter[] parameters, Binding binding, Arguments arguments, bool hasInput, bool strict, Out output, string? called = null)
     {
         var known = binding.Advanced ? parameters.Concat((binding.ShouldProcess ? Kept.Common.Concat(Changing) : Kept.Common).Where(common => !parameters.Any(own => own.Matches(common.Name)))).ToArray() : parameters;
-        var bound = arguments.Bind(command, known, binding, strict, hasInput, out var rest, out var set);
-        if (binding.Advanced) Defaults.Apply(scope, command, known, bound);
+        var bound = arguments.Bind(command, known, binding, strict, hasInput, out var rest, out var set, binding.Advanced ? Defaults.For(scope, command, known) : null);
         var extra = bound.Where(pair => !parameters.Any(item => item.Name.Equals(pair.Key, StringComparison.OrdinalIgnoreCase))).ToArray();
         foreach (var (key, value) in extra)
         {

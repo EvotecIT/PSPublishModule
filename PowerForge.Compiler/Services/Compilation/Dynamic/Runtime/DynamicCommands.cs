@@ -336,6 +336,7 @@ internal sealed partial class CommandStage
         else if (Has("NotePropertyName")) added.Add((Ps.Str(this["NotePropertyName"]), Has("NotePropertyValue") ? this["NotePropertyValue"] : this["MemberType"]));
         // Without a kind, the first two arguments are a name and a value.
         else if (Has("MemberType") && !Has("Value") && kind is not ("noteproperty" or "scriptproperty" or "scriptmethod" or "aliasproperty")) added.Add((Ps.Str(this["MemberType"]), this["Name"]));
+        else if (Has("Name") && Refused(this["Name"]) is { } reason) throw new RuntimeException($"Cannot bind argument to parameter 'Name' because it is {reason}.");
         else added.Add((Ps.Str(this["Name"]), kind switch
         {
             "" or "noteproperty" => this["Value"],
