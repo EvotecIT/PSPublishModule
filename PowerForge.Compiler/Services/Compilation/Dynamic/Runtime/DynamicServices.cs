@@ -261,9 +261,10 @@ internal sealed partial class CommandStage
     /// <summary>Start-Service, Stop-Service, Restart-Service, Suspend-Service and Resume-Service.</summary>
     private void ControlServices(object? value)
     {
-        NoPreview();
+        NoQuestion();
         foreach (var service in Services(value))
         {
+            if (!Goes(name, service.Full)) continue;
             var changed = new List<ServiceController> { service };
             var done = name switch
             {
@@ -330,10 +331,11 @@ internal sealed partial class CommandStage
 
     private void SetServices(object? value)
     {
-        NoPreview();
+        NoQuestion();
         var (start, delayed) = StartMode();
         foreach (var service in Services(value, "Service '{0}' was not found on computer '.'."))
         {
+            if (!Goes(name, service.Full)) continue;
             try
             {
                 if (start != SameStart || Has("DisplayName") || Has("Description"))
@@ -376,11 +378,12 @@ internal sealed partial class CommandStage
 
     private void NewService()
     {
-        NoPreview();
+        NoQuestion();
         foreach (var needed in new[] { "Name", "BinaryPathName" }) if (!Has(needed)) throw new RuntimeException($"Cannot process command because of one or more missing mandatory parameters: {needed}.");
         var own = Ps.Str(this["Name"]);
         var label = Has("DisplayName") ? Ps.Str(this["DisplayName"]) : null;
         var (start, delayed) = Has("StartupType") ? StartMode() : (2, false);
+        if (!Goes(name, $"{label} ({own})")) return;
         try
         {
             using var manager = ServiceController.Native.Manager(3);
@@ -400,9 +403,10 @@ internal sealed partial class CommandStage
 
     private void RemoveServices(object? value)
     {
-        NoPreview();
+        NoQuestion();
         foreach (var service in Services(value, "Service '{0}' was not found on computer '.'."))
         {
+            if (!Goes(name, service.Full)) continue;
             try { ServiceController.Native.With(service.ServiceName, 0x10000, static handle => ServiceController.Native.DeleteService(handle) ? true : throw new Win32Exception()); }
             catch (Exception error) when (error is InvalidOperationException or Win32Exception)
             {

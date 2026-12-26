@@ -48,6 +48,9 @@ internal sealed class RedirectStage(Scope scope, Stage inner, params Redirection
     private Out Target(Redirection item)
     {
         if (Ps.N(item.File) is not { } name) return Discard.Output;
+        // A file is a change as well, which -WhatIf on the calling function only shows.
+        if (Ps.Truth(scope.Cell("WhatIfPreference").Peek())) { PsCmdlet.Preview(PsCmdlet.Operation("Output to File", Ps.Str(name))); return Discard.Output; }
+        if (PsCmdlet.Confirms(scope, 2)) throw RuntimeException.Unsupported("Writing to a file under -Confirm is not supported in a compiled script. Nothing was changed.");
         var file = new FileOut(CommandStage.Full(Ps.Str(name)), item.Append, this);
         _files.Add(file);
         return file;

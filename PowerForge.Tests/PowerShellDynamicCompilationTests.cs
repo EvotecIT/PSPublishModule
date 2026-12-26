@@ -61,6 +61,7 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Invokes")]
     [InlineData("Collected")]
     [InlineData("Exits")]
+    [InlineData("Previews")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -311,14 +312,10 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Remove-Item keep -Recurse -WhatIf")]
     [InlineData("Remove-Item keep/a.txt -Confirm")]
     [InlineData("Remove-Item keep")]
-    [InlineData("Set-Content keep/a.txt 'gone' -WhatIf")]
-    [InlineData("Move-Item keep moved -WhatIf")]
-    [InlineData("Clear-Content keep/a.txt -WhatIf")]
     [InlineData("Compress-Archive keep keep/a.txt -Force -WhatIf")]
-    [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess)] param() Remove-Item keep -Recurse }; Clear-It -WhatIf")]
+    [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess)] param() 'gone' > keep/a.txt }; Clear-It -Confirm")]
     [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess)] param() Remove-Item keep -Recurse }; Clear-It -Confirm")]
     [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')] param() if ($PSCmdlet.ShouldProcess('x')) { Remove-Item keep -Recurse } }; Clear-It")]
     [InlineData("Remove-Item linked -Recurse -Force; throw 'links are removed, not followed'")]

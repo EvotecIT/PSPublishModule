@@ -271,7 +271,7 @@ internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvoc
         return PsNothing.Value;
     }
 
-    private static string Operation(string action, string target) => $"Performing the operation \"{action}\" on target \"{target}\".";
+    internal static string Operation(string action, string target) => $"Performing the operation \"{action}\" on target \"{target}\".";
 
     private void Say(string preference, int stream, string text)
     {
@@ -281,12 +281,15 @@ internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvoc
         else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw scope.Script.Stopped(preference, stream, text);
     }
 
+    /// <summary>Shows a change that is not made. This is only for the console and cannot be redirected.</summary>
+    internal static void Preview(string text) => Console.Out.WriteLine("What if: " + text);
+
     /// <summary>False under -WhatIf. A change that needs a confirmation stops the script instead of going ahead.</summary>
     private bool Should(string text)
     {
         var preview = Ps.Truth(scope.Cell("WhatIfPreference").Peek());
         if (!binding.ShouldProcess) return preview ? throw RuntimeException.Unsupported($"{invocation.MyCommand.Name} needs [CmdletBinding(SupportsShouldProcess)] to work with -WhatIf in a compiled script.") : true;
-        if (preview) { Console.Out.WriteLine("What if: " + text); return false; }
+        if (preview) { Preview(text); return false; }
         if (Confirms(scope, binding.Impact)) throw RuntimeException.Unsupported($"{text} A compiled script does not ask for confirmation. Use -Confirm:$false to go ahead.");
         Say("VerbosePreference", RedirectStage.Verbose, text);
         return true;
