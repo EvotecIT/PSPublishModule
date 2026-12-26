@@ -11,7 +11,11 @@ internal static partial class Program
     /// </summary>
     private static PowerShellCompilationCensusResult? DeserializePortableCensusBaseline(string json, string baselineDirectory)
     {
-        var root = JsonNode.Parse(json);
+        var root = JsonNode.Parse(json, new JsonNodeOptions { PropertyNameCaseInsensitive = true }, new JsonDocumentOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true
+        });
         if (root is JsonObject values && values["products"] is JsonArray products)
         {
             foreach (var product in products.OfType<JsonObject>())
@@ -63,7 +67,7 @@ internal static partial class Program
             var relative = Path.GetRelativePath(baselineDirectory, path);
             return relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative)
                 ? path
-                : relative.Replace('\\', '/');
+                : relative.Replace(Path.DirectorySeparatorChar, '/');
         }
     }
 }

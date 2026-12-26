@@ -612,6 +612,8 @@ public sealed partial class PowerForgeCliPowerShellCompilationTests
                 repositoryRoot,
                 new[] { "powershell", "census", product, "--framework", "net10.0", "--write-baseline", nestedBaseline, "--output", "json" });
             Assert.True(nestedCapture.ExitCode == 0, FormatFailure("nested census capture", nestedCapture));
+            // Hand-edited baselines may contain comments, trailing commas and different property casing.
+            File.WriteAllText(nestedBaseline, "// reviewed\n" + File.ReadAllText(nestedBaseline).Replace("\"products\"", "\"Products\"", StringComparison.Ordinal).TrimEnd()[..^1] + ",}");
             var nestedCheck = await RunCliAsync(
                 repositoryRoot,
                 new[] { "powershell", "census", product, "--framework", "net10.0", "--baseline", nestedBaseline, "--output", "json" });
