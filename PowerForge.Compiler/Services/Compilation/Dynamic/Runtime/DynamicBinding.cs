@@ -119,7 +119,7 @@ internal sealed class Arguments
         }
         // A parameter written in the call wins over the same one in a splatted table, and both win over a default.
         var result = found.Where(item => !item.Splatted || !found.Any(other => other.Name == item.Name && !other.Splatted)).Select(static item => (item.Name, item.Variable)).ToList();
-        foreach (var item in Defaults.Watched(scope, command, own)) if (!result.Any(other => other.Name == item.Name)) result.Add(item);
+        foreach (var (name, given) in Defaults.Watched(scope, command, own)) if (!result.Any(other => other.Name == name)) result.Add((name, Defaults.Value(given)));
         return Watched = result.Count == 0 ? null : result;
     }
 

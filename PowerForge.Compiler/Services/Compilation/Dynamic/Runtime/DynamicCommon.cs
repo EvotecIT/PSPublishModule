@@ -144,7 +144,7 @@ internal static class Defaults
         }
     }
 
-    private static object? Value(object? given) => Ps.N(given is PsScriptBlock block ? block.Capture() : given);
+    internal static object? Value(object? given) => Ps.N(given is PsScriptBlock block ? block.Capture() : given);
 
     /// <summary>The defaults for the parameters that a command declares.</summary>
     internal static List<(Parameter Parameter, object? Given)> For(Scope scope, string command, IReadOnlyList<Parameter> parameters)
@@ -157,9 +157,9 @@ internal static class Defaults
 
     internal static object? Value(Parameter parameter, object? given) => parameter.Switch ? Ps.Box(Ps.Truth(Value(given))) : Value(given);
 
-    /// <summary>The defaults for -OutVariable and the like.</summary>
-    internal static IEnumerable<(string Name, object? Variable)> Watched(Scope scope, string command, Parameter[] own)
-        => Entries(scope, command).Select(item => (Name: Kept.Find(item.Parameter, own), item.Given)).Where(static item => item.Name is not null).Select(static item => (item.Name!, Value(item.Given))).ToArray();
+    /// <summary>The defaults for -OutVariable and the like. A block among them only runs when its value is used.</summary>
+    internal static IEnumerable<(string Name, object? Given)> Watched(Scope scope, string command, Parameter[] own)
+        => Entries(scope, command).Select(item => (Name: Kept.Find(item.Parameter, own), item.Given)).Where(static item => item.Name is not null).Select(static item => (item.Name!, item.Given));
 
     /// <summary>The default for a parameter that takes a script block.</summary>
     internal static PsScriptBlock? Block(Scope scope, string command, string parameter)

@@ -26,3 +26,20 @@ $PSDefaultParameterValues = @{ 'k:B' = 1; 'k:A' = 3 }; k; k -B 7
 $PSDefaultParameterValues = @{ 'k:N' = { 'late' } }; k; k 5
 $PSDefaultParameterValues = @{ 'ForEach-Object:Begin' = {{ 'b' }}; 'ForEach-Object:End' = {{ 'e' }} }; 1 | ForEach-Object { $_ }; 1 | ForEach-Object -Begin { 'own' } -Process { $_ }; try { 'abc' | ForEach-Object Length } catch { 'member set' }; try { 'abc' | ForEach-Object ToUpper } catch { 'member set' }
 $PSDefaultParameterValues = @{ '*:OutVariable' = 'all' }; $q = 1..2 | Where-Object { $_ -gt 1 }; "all=$all"; $sp = @{ ErrorVariable = 'se' }; Get-Item nope @sp -ErrorVariable de -ErrorAction SilentlyContinue; "$($se.Count) $($de.Count)"
+# Pipeline input does not replace a default, and a default block runs only when its value is used.
+function pv1 { [CmdletBinding()] param([Parameter(ValueFromPipeline)] $Value, $Other) begin { "b:$Value $($PSBoundParameters.ContainsKey('Value'))" } process { "p:$Value/$Other $($PSBoundParameters.Keys.Count)" } end { "e:$Value" } }
+$PSDefaultParameterValues = @{ 'pv1:Value' = 'dflt'; 'pv1:Other' = 'o' }
+1, 2 | pv1 -ErrorAction SilentlyContinue; pv1; pv1 -Value x; try { 1 | pv1 -Value x -ErrorAction Stop } catch { 'refused' }
+function pn { [CmdletBinding()] param([Parameter(ValueFromPipelineByPropertyName)] $Name, [Parameter(ValueFromPipelineByPropertyName)] $Size) process { "n:$Name s:$Size" } }
+$PSDefaultParameterValues = @{ 'pn:Name' = 'dn' }
+[pscustomobject]@{ Name = 'a'; Size = 1 }, [pscustomobject]@{ Name = 'b' } | pn -ErrorAction SilentlyContinue; pn
+function pm { [CmdletBinding()] param([Parameter(Mandatory, ValueFromPipeline)] [int]$Id) process { "id:$Id" } }
+$PSDefaultParameterValues = @{ 'pm:Id' = 7 }; pm; 1, 2 | pm -ErrorAction SilentlyContinue
+$PSDefaultParameterValues = @{ 'Write-Output:InputObject' = 'wd'; 'Split-Path:Path' = 'x/y' }
+'in' | Write-Output -ErrorVariable e -ErrorAction SilentlyContinue; $e.Count; Write-Output; 'a/b' | Split-Path -Leaf -ErrorVariable e -ErrorAction SilentlyContinue; $e.Count; Split-Path -Leaf
+$PSDefaultParameterValues = @{ 'Join-Path:ChildPath' = 'c' }; ('a' | Join-Path) -replace '\\', '/'
+$PSDefaultParameterValues = @{ 'Write-Output:OutVariable' = { throw 'unused' } }; Write-Output hi -OutVariable explicit; "ex=$explicit"; $sp = @{ OutVariable = 'spv' }; Write-Output ho @sp; "$spv"
+$PSDefaultParameterValues = @{ 'pv1:Value' = { throw 'unused' } }; pv1 -Value 1
+$PSDefaultParameterValues = @{ 'pv1:OutVariable' = { 'made' } }; $null = pv1 2; "$made"
+function two { [CmdletBinding(DefaultParameterSetName = 'A')] param([Parameter(ParameterSetName = 'A', ValueFromPipeline)] $A, [Parameter(ParameterSetName = 'B')] $B) process { "$($PSCmdlet.ParameterSetName) $A|$B" } }
+$PSDefaultParameterValues = @{ 'two:A' = 'da' }; 1 | two -ErrorAction SilentlyContinue; two

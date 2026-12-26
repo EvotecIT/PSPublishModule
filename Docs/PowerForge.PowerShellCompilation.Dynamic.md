@@ -207,6 +207,7 @@ name.
 - C# types of `Add-Type` exist from the start, not only after the command. Their code can only use the libraries of .NET, and a
   mistake in it stops the build.
 - `-ErrorVariable` holds the error records only. PowerShell sometimes adds the exception of a stopped command as another item.
+- For a function, `-ErrorVariable` also holds the errors about pipeline input that fits no parameter. PowerShell only shows them.
 - Apart from changes to files, the registry, processes and services, commands write no messages of their own under `-Verbose`.
 - `[Credential()]` on a parameter doesn't turn a user name into a question for the password.
 - The headers and body of `Invoke-WebRequest` are the same, but its result has another type name.
