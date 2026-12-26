@@ -686,9 +686,12 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         File.Copy(typeof(ProvidedCommand).Assembly.Location, Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "lib")).FullName, "Everything.dll"));
         File.WriteAllText(Path.Combine(folder, "Everything.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'lib\\Everything.dll'; FunctionsToExport = '*-*'; CmdletsToExport = '*-*'; AliasesToExport = '*' }");
         var scripts = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Loader", "Public")).Parent!.FullName;
-        File.WriteAllText(Path.Combine(scripts, "Loader.psd1"), "@{ ModuleVersion = '1.0'; RootModule = '.\\Loader.psm1'; NestedModules = @('Nested.psm1'); FunctionsToExport = '*-*' }");
+        File.WriteAllText(Path.Combine(scripts, "Loader.psd1"), "@{ ModuleVersion = '1.0'; RootModule = '.\\Loader.psm1'; NestedModules = @('Nested.psm1', 'Inner\\Inner.psd1'); FunctionsToExport = '*-*' }");
         File.WriteAllText(Path.Combine(scripts, "Loader.psm1"), "Get-ChildItem $PSScriptRoot/Public/*.ps1 | ForEach-Object { . $_.FullName }");
         File.WriteAllText(Path.Combine(scripts, "Nested.psm1"), "function Get-ProvidedByANestedModule { 1 }");
+        var inner = Directory.CreateDirectory(Path.Combine(scripts, "Inner")).FullName;
+        File.WriteAllText(Path.Combine(inner, "Inner.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Inner.psm1'; NestedModules = @('Inner.psd1') }");
+        File.WriteAllText(Path.Combine(inner, "Inner.psm1"), "function Get-ProvidedByAnInnerManifest { 1 }");
         File.WriteAllText(Path.Combine(scripts, "Public", "Get-ProvidedByAFile.ps1"), "function Get-ProvidedByAFile { 1 }");
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(scripts, "Tests")).FullName, "Loader.Tests.ps1"), "function Get-NoSuchThing { 1 }");
         try
@@ -703,7 +706,7 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
             Assert.Empty(hosted.Missing);
             Assert.Equal("Everything", Assert.Single(hosted.Modules).Name);
 
-            hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByAFile; Get-ProvidedByANestedModule", Path.Combine(_root, "script.ps1"));
+            hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByAFile; Get-ProvidedByANestedModule; Get-ProvidedByAnInnerManifest", Path.Combine(_root, "script.ps1"));
             Assert.Empty(hosted.Missing);
             Assert.Equal("Loader", Assert.Single(hosted.Modules).Name);
         }

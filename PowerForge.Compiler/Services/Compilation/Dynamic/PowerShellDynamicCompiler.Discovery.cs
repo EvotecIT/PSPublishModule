@@ -110,16 +110,29 @@ internal sealed partial class PowerShellDynamicCompiler
             : export.Name.Contains('*') ? new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) : export.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
 
-    /// <summary>The root module and the nested modules of a manifest.</summary>
-    private static string[] Parts(string file, Hashtable manifest)
+    /// <summary>The root module and the nested modules of a manifest, with those of the manifests among them.</summary>
+    private static List<string> Parts(string file, Hashtable manifest)
     {
-        var nested = manifest["NestedModules"] is IEnumerable many and not string and not IDictionary ? many.Cast<object?>() : new[] { manifest["NestedModules"] };
-        return nested.Prepend(manifest["RootModule"] ?? manifest["ModuleToProcess"]).Select(static item => $"{(item is IDictionary named ? named["ModuleName"] : item)}").Where(static item => item.Length > 0)
-            .Select(item => Path.Combine(Path.GetDirectoryName(file)!, item.Replace('\\', Path.DirectorySeparatorChar))).ToArray();
+        var parts = new List<string>();
+        void Add(string from, Hashtable table)
+        {
+            var nested = table["NestedModules"] is IEnumerable many and not string and not IDictionary ? many.Cast<object?>() : new[] { table["NestedModules"] };
+            foreach (var item in nested.Prepend(table["RootModule"] ?? table["ModuleToProcess"]))
+            {
+                var name = $"{(item is IDictionary named ? named["ModuleName"] : item)}";
+                if (name.Length == 0) continue;
+                var path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(from)!, name.Replace('\\', Path.DirectorySeparatorChar)));
+                if (parts.Contains(path, StringComparer.OrdinalIgnoreCase)) continue;
+                parts.Add(path);
+                if (path.EndsWith(".psd1", StringComparison.OrdinalIgnoreCase) && File.Exists(path) && ReadManifest(path) is { } inner) Add(path, inner);
+            }
+        }
+        Add(file, manifest);
+        return parts;
     }
 
     /// <summary>The script files a module can load. Its tests and examples often declare commands that it doesn't have.</summary>
-    private static IEnumerable<string> ScriptFiles(string folder) => Directory.EnumerateFiles(folder, "*.ps1", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })
+    private static IEnumerable<string> ScriptFiles(string folder) => Directory.EnumerateFiles(folder, "*.ps1", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 })
         .Where(path => !Path.GetRelativePath(folder, path).Split(Path.DirectorySeparatorChar).SkipLast(1).Any(static part => part.ToLowerInvariant() is "test" or "tests" or "example" or "examples"));
 
     private static string ReadCode(IEnumerable<string> files) => string.Join("\n", files.Select(static path => Read(path, File.ReadAllText)));
