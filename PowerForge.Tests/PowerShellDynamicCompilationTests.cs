@@ -63,8 +63,26 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
         if (name is "Files" or "Programs" or "Redirection" or "Windows" or "Management" && !OperatingSystem.IsWindows()) return;
-        var script = Path.Combine(AppContext.BaseDirectory, "Fixtures", "PowerShellCompilationDynamic", name + ".ps1");
+        await AssertWritesWhatPowerShellWrites(Path.Combine(AppContext.BaseDirectory, "Fixtures", "PowerShellCompilationDynamic", name + ".ps1"));
+    }
 
+    /// <summary>Some languages keep words together when a long text continues on the next line.</summary>
+    [Fact]
+    public Task CompiledScriptWritesWhatPowerShellWritesInEachLanguage() => AssertWritesWhatPowerShellWrites(Write("""
+        foreach ($culture in 'en-US', 'pl-PL', 'de-DE') {
+            [cultureinfo]::CurrentCulture = $culture
+            foreach ($text in 'one two three four, five-six sevenseven', "short`nlines", ('x' * 30 + ' end'), ('soft' + [char]0xAD + 'hyphen and fixed' + [char]0xA0 + 'space'), "`n") {
+                foreach ($width in 14, 21, 40) {
+                    $row = [pscustomobject]@{ N = 1; Text = $text; Z = 'e' }
+                    ($row | Format-Table -Wrap | Out-String -Width $width).Replace(' ', '.').Replace([string][char]0xAD, '~').Replace([string][char]0xA0, '_')
+                    ($row | Format-List | Out-String -Width $width).Replace([string][char]0xAD, '~').Replace([string][char]0xA0, '_')
+                }
+            }
+        }
+        """));
+
+    private async Task AssertWritesWhatPowerShellWrites(string script)
+    {
         var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-File", script);
         var reported = Errors().Where(static item => !item.Contains("CursorPosition", StringComparison.Ordinal)).ToArray();
         var actual = Run(await Build(script));
@@ -692,7 +710,7 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         var inner = Directory.CreateDirectory(Path.Combine(scripts, "Inner")).FullName;
         File.WriteAllText(Path.Combine(inner, "Inner.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Inner.psm1'; NestedModules = @('Inner.psd1') }");
         File.WriteAllText(Path.Combine(inner, "Inner.psm1"), "function Get-ProvidedByAnInnerManifest { 1 }");
-        File.WriteAllText(Path.Combine(scripts, "Public", "Get-ProvidedByAFile.ps1"), "function Get-ProvidedByAFile { 1 }");
+        File.WriteAllText(Path.Combine(scripts, "Public", "Get-ProvidedByAFile.ps1"), "function Get-ProvidedByAFile { 1 }\nSet-Alias Get-ProvidedByAnAlias Get-ProvidedByAFile\nSet-Alias shortcut Get-ProvidedByAFile");
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(scripts, "Tests")).FullName, "Loader.Tests.ps1"), "function Get-NoSuchThing { 1 }");
         try
         {
@@ -709,6 +727,13 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
             hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByAFile; Get-ProvidedByANestedModule; Get-ProvidedByAnInnerManifest", Path.Combine(_root, "script.ps1"));
             Assert.Empty(hosted.Missing);
             Assert.Equal("Loader", Assert.Single(hosted.Modules).Name);
+
+            hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByAnAlias", Path.Combine(_root, "script.ps1"));
+            Assert.Empty(hosted.Missing);
+            Assert.Equal("Loader", Assert.Single(hosted.Modules).Name);
+
+            // A short name is usually a program.
+            Assert.Empty(PowerShellDynamicCompiler.Host("shortcut", Path.Combine(_root, "script.ps1")).Modules);
         }
         finally { Environment.SetEnvironmentVariable("PSModulePath", places); }
     }

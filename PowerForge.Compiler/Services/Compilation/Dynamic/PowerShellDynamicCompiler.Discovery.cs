@@ -104,9 +104,9 @@ internal sealed partial class PowerShellDynamicCompiler
         string Files() => files ??= Code().Contains(".ps1", StringComparison.OrdinalIgnoreCase) ? ReadCode(ScriptFiles(Path.GetDirectoryName(file)!)) : "";
         byte[][]? libraries = null;
         byte[][] Libraries() => libraries ??= parts.Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).Select(path => Read(path, File.ReadAllBytes) ?? System.Array.Empty<byte>()).ToArray();
-        // An alias in a file of the module often has the name of a program, which PowerShell prefers.
+        // A short alias in a file of the module often has the name of a program, which PowerShell prefers.
         // What a wildcard for everything stands for shows in the code, for each kind of command on its own.
-        return possible.Where(name => exports.Any(export => export.Name is "*" or "*-*" ? export.Key == "FunctionsToExport" ? Declares(Code(), name) || Declares(Files(), name) : export.Key == "AliasesToExport" ? DeclaresAlias(Code(), name) : Libraries().Any(library => DeclaresCmdlet(library, name))
+        return possible.Where(name => exports.Any(export => export.Name is "*" or "*-*" ? export.Key == "FunctionsToExport" ? Declares(Code(), name) || Declares(Files(), name) : export.Key == "AliasesToExport" ? DeclaresAlias(Code(), name) || name.Contains('-') && DeclaresAlias(Files(), name) : Libraries().Any(library => DeclaresCmdlet(library, name))
             : export.Name.Contains('*') ? new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) : export.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
 
