@@ -715,6 +715,12 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(scripts, "Build")).FullName, "Helpers.ps1"), "function Get-NoSuchThing { 1 }");
         File.AppendAllText(Path.Combine(scripts, "Public", "Get-ProvidedByAFile.ps1"), "\n. $PSScriptRoot/../Private/Inner.ps1");
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(scripts, "Private")).FullName, "Inner.ps1"), "function Get-ProvidedByALoadedFile { 1 }");
+        // The code of a module can import its library and further modules.
+        var importing = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Importing", "bin")).Parent!.FullName;
+        File.WriteAllText(Path.Combine(importing, "Importing.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Importing.psm1'; FunctionsToExport = '*-*'; CmdletsToExport = '*-*' }");
+        File.WriteAllText(Path.Combine(importing, "Importing.psm1"), "$name = 'Commands'; Import-Module \"$PSScriptRoot/bin/$name.dll\"; Import-Module $PSScriptRoot/bin/Further.psm1");
+        File.WriteAllText(Path.Combine(importing, "bin", "Further.psm1"), "function Get-ProvidedByAnImport { 1 }");
+        File.WriteAllText(Path.Combine(importing, "bin", "Unused.psm1"), "function Get-NoSuchThing { 1 }");
         // PowerShell also takes script files, names without an ending, and folders as parts of a module.
         var named = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Named", "Folder")).Parent!.FullName;
         File.WriteAllText(Path.Combine(named, "Named.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Named'; NestedModules = @('Helpers.ps1', 'Folder'); FunctionsToExport = '*-*' }");
@@ -740,6 +746,12 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
             hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByAnAlias", Path.Combine(_root, "script.ps1"));
             Assert.Empty(hosted.Missing);
             Assert.Equal("Loader", Assert.Single(hosted.Modules).Name);
+
+            // The library of the other module moves here, so that only this one has its commands.
+            File.Move(Path.Combine(folder, "lib", "Everything.dll"), Path.Combine(importing, "bin", "Commands.dll"));
+            hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByALibrary; Get-ProvidedByAnImport", Path.Combine(_root, "script.ps1"));
+            Assert.Empty(hosted.Missing);
+            Assert.Equal("Importing", Assert.Single(hosted.Modules).Name);
 
             foreach (var name in new[] { "Get-ProvidedByANamedModule", "Get-ProvidedByANestedScript", "Get-ProvidedByAFolder" })
             {

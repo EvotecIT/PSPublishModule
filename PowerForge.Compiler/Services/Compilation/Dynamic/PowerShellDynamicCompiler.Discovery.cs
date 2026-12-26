@@ -103,17 +103,29 @@ internal sealed partial class PowerShellDynamicCompiler
         string Code() => code ??= ReadCode(parts.Where(static path => Path.GetExtension(path).ToLowerInvariant() is ".psm1" or ".ps1"));
         string Files() => files ??= Code().Contains(".ps1", StringComparison.OrdinalIgnoreCase) ? LoadedCode(Path.GetDirectoryName(file)!, Code()) : "";
         byte[][]? libraries = null;
-        byte[][] Libraries() => libraries ??= parts.Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).Select(path => Read(path, File.ReadAllBytes) ?? System.Array.Empty<byte>()).ToArray();
+        // Code often puts the path of a library together, for example for each .NET version, so any library of the module counts when it imports one.
+        byte[][] Libraries() => libraries ??= parts.Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            .Concat(Regex.IsMatch(Code() + "\n" + Files(), @"\b(Import-Module|ipmo)\b", RegexOptions.IgnoreCase) ? ModuleFiles(Path.GetDirectoryName(file)!, "*.dll") : System.Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => Read(path, File.ReadAllBytes) ?? System.Array.Empty<byte>()).ToArray();
         // A short alias in a file of the module often has the name of a program, which PowerShell prefers.
         // What a wildcard for everything stands for shows in the code, for each kind of command on its own.
         return possible.Where(name => exports.Any(export => export.Name is "*" or "*-*" ? export.Key == "FunctionsToExport" ? Declares(Code(), name) || Declares(Files(), name) : export.Key == "AliasesToExport" ? DeclaresAlias(Code(), name) || name.Contains('-') && DeclaresAlias(Files(), name) : Libraries().Any(library => DeclaresCmdlet(library, name))
             : export.Name.Contains('*') ? new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) : export.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
 
-    /// <summary>The root module and the nested modules of a manifest, with those of the manifests among them.</summary>
+    /// <summary>The root module and the nested modules of a manifest, with those of the manifests among them and the modules that their code imports.</summary>
     private static List<string> Parts(string file, Hashtable manifest)
     {
         var parts = new List<string>();
+        var modules = new Lazy<string[]>(() => ModuleFiles(Path.GetDirectoryName(file)!, "*.psd1").Concat(ModuleFiles(Path.GetDirectoryName(file)!, "*.psm1")).ToArray());
+        void Take(string path)
+        {
+            if (parts.Contains(path, StringComparer.OrdinalIgnoreCase)) return;
+            parts.Add(path);
+            var ending = Path.GetExtension(path).ToLowerInvariant();
+            if (ending == ".psd1" && ReadManifest(path) is { } inner) Add(path, inner);
+            if (ending is not (".psm1" or ".ps1") || Read(path, File.ReadAllText) is not { } code || !Regex.IsMatch(code, @"\b(Import-Module|ipmo)\b", RegexOptions.IgnoreCase)) return;
+            foreach (var module in modules.Value.Where(module => Regex.IsMatch(code, @"(?<![\w-])" + Regex.Escape(Path.GetFileName(module)) + @"(?![\w-])", RegexOptions.IgnoreCase))) Take(module);
+        }
         void Add(string from, Hashtable table)
         {
             var nested = table["NestedModules"] is IEnumerable many and not string and not IDictionary ? many.Cast<object?>() : new[] { table["NestedModules"] };
@@ -123,26 +135,21 @@ internal sealed partial class PowerShellDynamicCompiler
                 if (name.Length == 0) continue;
                 var full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(from)!, name.Replace('\\', Path.DirectorySeparatorChar)));
                 // A name can leave out the ending, or be that of a folder with a module of the same name.
-                foreach (var path in new[] { full, Path.Combine(full, Path.GetFileName(full)) }.SelectMany(static place => new[] { "", ".psd1", ".psm1", ".dll" }.Select(ending => place + ending)).Where(File.Exists))
-                {
-                    if (parts.Contains(path, StringComparer.OrdinalIgnoreCase)) continue;
-                    parts.Add(path);
-                    if (path.EndsWith(".psd1", StringComparison.OrdinalIgnoreCase) && ReadManifest(path) is { } inner) Add(path, inner);
-                }
+                foreach (var path in new[] { full, Path.Combine(full, Path.GetFileName(full)) }.SelectMany(static place => new[] { "", ".psd1", ".psm1", ".dll" }.Select(ending => place + ending)).Where(File.Exists)) Take(path);
             }
         }
         Add(file, manifest);
         return parts;
     }
 
-    /// <summary>The script files a module can load. Its tests and examples often declare commands that it doesn't have.</summary>
-    private static IEnumerable<string> ScriptFiles(string folder) => Directory.EnumerateFiles(folder, "*.ps1", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 })
+    /// <summary>The files a module can load. Its tests and examples often declare commands that it doesn't have.</summary>
+    private static IEnumerable<string> ModuleFiles(string folder, string pattern) => Directory.EnumerateFiles(folder, pattern, new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 })
         .Where(path => !Path.GetRelativePath(folder, path).Split(Path.DirectorySeparatorChar).SkipLast(1).Any(static part => part.ToLowerInvariant() is "test" or "tests" or "example" or "examples"));
 
     /// <summary>The code of the script files that a module refers to by name or by folder. Its build scripts often declare commands that it doesn't have.</summary>
     private static string LoadedCode(string folder, string code)
     {
-        var open = ScriptFiles(folder).Select(path => (Path: path, Names: Path.GetRelativePath(folder, path).Split(Path.DirectorySeparatorChar))).ToList();
+        var open = ModuleFiles(folder, "*.ps1").Select(path => (Path: path, Names: Path.GetRelativePath(folder, path).Split(Path.DirectorySeparatorChar))).ToList();
         var every = Regex.IsMatch(code, @"PSScriptRoot[)}'""\s]*[\\/]?\*");
         var loaded = new List<string>();
         var text = code;
