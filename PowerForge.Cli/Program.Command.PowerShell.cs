@@ -236,9 +236,9 @@ internal static partial class Program
             if (!string.IsNullOrWhiteSpace(baselinePath))
             {
                 var fullBaselinePath = Path.GetFullPath(baselinePath.Trim().Trim('"'));
-                baseline = JsonSerializer.Deserialize(
+                baseline = DeserializePortableCensusBaseline(
                     File.ReadAllText(fullBaselinePath),
-                    CliJson.Context.PowerShellCompilationCensusResult)
+                    Path.GetDirectoryName(fullBaselinePath)!)
                     ?? throw new InvalidDataException($"Compilation census baseline is empty: {fullBaselinePath}");
             }
 

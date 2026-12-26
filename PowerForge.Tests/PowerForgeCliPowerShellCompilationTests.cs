@@ -606,6 +606,17 @@ public sealed partial class PowerForgeCliPowerShellCompilationTests
                 Assert.True(result.GetProperty("passed").GetBoolean());
             }
 
+            // A baseline inside the product stores the product path as ".", which must not depend on the working directory.
+            var nestedBaseline = Path.Combine(product, "census.json");
+            var nestedCapture = await RunCliAsync(
+                repositoryRoot,
+                new[] { "powershell", "census", product, "--framework", "net10.0", "--write-baseline", nestedBaseline, "--output", "json" });
+            Assert.True(nestedCapture.ExitCode == 0, FormatFailure("nested census capture", nestedCapture));
+            var nestedCheck = await RunCliAsync(
+                repositoryRoot,
+                new[] { "powershell", "census", product, "--framework", "net10.0", "--baseline", nestedBaseline, "--output", "json" });
+            Assert.True(nestedCheck.ExitCode == 0, FormatFailure("nested census check", nestedCheck));
+
             // Hybrid emits the -as function but routes its conversion through PowerShell.
             // Runtime fallback increases without reducing the emitted function count.
             File.WriteAllText(source, "function Add-TypedValue { [CmdletBinding()] param([string] $Value) return ($Value -as [string]) }");
