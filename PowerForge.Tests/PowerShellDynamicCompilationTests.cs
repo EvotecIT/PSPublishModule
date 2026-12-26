@@ -81,6 +81,36 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         }
         """));
 
+    /// <summary>Write-Host does not wait, so its place shows when the output before it appeared.</summary>
+    [Fact]
+    public Task CompiledScriptShowsATableWhileItRuns() => AssertWritesWhatPowerShellWrites(Write("""
+        function Step($name) { Write-Host "-- $name"; Start-Sleep -Milliseconds 600 }
+        $culture = [cultureinfo]::CurrentCulture
+        [cultureinfo]::CurrentCulture = 'de-DE'
+        [pscustomobject]@{ Size = 1.5; Name = 'one'; Note = 'x' }
+        [cultureinfo]::CurrentCulture = $culture
+        Step 'held back'
+        [pscustomobject]@{ Size = 12345; Name = 'sets the width'; Note = 'xy' }
+        Step 'shown'
+        'text between the rows'
+        Step 'text'
+        Write-Warning 'careful' 3>&1
+        [pscustomobject]@{ Size = 123456789; Name = 'too long for its column'; Note = 'longer' }
+        [pscustomobject]@{ Name = 2; Other = 3 }
+        [pscustomobject]@{ A = 1; B = 2; C = 3; D = 4; E = 5 }
+        Step 'rows'
+        [pscustomobject]@{ Last = 1 } | Format-Table
+        [pscustomobject]@{ Next = 1 }
+        Step 'next'
+        'the text shows the table'
+        [pscustomobject]@{ Last = 1 } | Format-Table
+        [pscustomobject]@{ A = 1; B = 'x' }
+        Step 'narrow'
+        'one character for each column'
+        [pscustomobject]@{ A = 23; B = 'yz' }
+        Step 'done'
+        """));
+
     private async Task AssertWritesWhatPowerShellWrites(string script)
     {
         var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-File", script);
