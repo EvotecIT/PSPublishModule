@@ -6,6 +6,7 @@ namespace PowerForge.Tests;
 public sealed partial class PowerShellCompilationArtifactBuilderTests
 {
     private const string HybridTypedModuleStateAccessSource = """
+        #requires -Version 5.1
         $script:Text = 'alpha'
         $script:Items = [string[]]@('one', 'two')
         function Get-TypedStateLength {

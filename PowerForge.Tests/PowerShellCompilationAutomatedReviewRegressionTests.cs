@@ -121,7 +121,7 @@ public sealed class PowerShellCompilationAutomatedReviewRegressionTests
         string targetFramework,
         string host)
     {
-        const string advisoryTypeName = "System.Management.Automation.ErrorRecord";
+        const string advisoryTypeName = "System.Management.Automation.PSDriveInfo";
         using var fixture = Fixture.Create(
             $"function Get-DeclaredValue {{ [OutputType([{advisoryTypeName}])] param() return 'Ada' }}; Export-ModuleMember -Function Get-DeclaredValue",
             ".psm1");

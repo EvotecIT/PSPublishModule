@@ -6,6 +6,7 @@ namespace PowerForge.Tests;
 public sealed partial class PowerShellCompilationArtifactBuilderTests
 {
     private const string HybridModuleStateWriteSource = """
+        #requires -Version 5.1
         Set-StrictMode -Version Latest
         $script:State = 'initial'
         Set-Variable -Scope Script -Name ConstantState -Value 'constant' -Option Constant
@@ -305,6 +306,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     public void Build_ModuleStateWriteRhsUsesCanonicalHostRequirementsAndDirectionalEvidence()
     {
         const string source = """
+            #requires -Version 5.1
             $script:State = 'initial'
             function Set-StateFromBoundParameter {
                 [CmdletBinding()]
@@ -367,19 +369,24 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Equal(5, ledger.SchemaVersion);
         var hosted = Assert.Single(ledger.Entries, static entry => entry.Name == "Set-StateFromHostedCommand");
         Assert.Equal(1, hosted.RuntimeCommandRegions);
-        Assert.Equal(0, hosted.ModuleStateReadBoundaryCrossings);
-        Assert.Equal(1, hosted.ModuleStateWriteBoundaryCrossings);
-        Assert.Equal(1, hosted.ModuleStateBoundaryCrossings);
+        // A captured command runs in PowerShell function scope, which also owns the $script: write,
+        // so the second crossing is the function's own invocation instead of a module-state bridge.
+        Assert.True(hosted.UsesNativeFunctionBinding);
+        Assert.Equal(0, hosted.ModuleStateBoundaryCrossings);
         Assert.Equal(2, hosted.BoundaryCrossings);
         var hostedGraph = Assert.IsType<PowerShellCompilationRegionGraph>(hosted.RegionGraph);
         var mixedRegion = Assert.Single(hostedGraph.Regions);
         Assert.Equal(PowerShellCompilationRegionExecution.Mixed, mixedRegion.Execution);
         Assert.Equal(1, mixedRegion.HostedCommandBoundarySites);
-        Assert.Equal(1, mixedRegion.ModuleStateWriteBoundarySites);
-        Assert.Contains("ModuleState:STATE", mixedRegion.Mutations);
+        Assert.Equal(0, mixedRegion.ModuleStateWriteBoundarySites);
+        Assert.Contains("PowerShellSessionVariable:SCRIPT:STATE", mixedRegion.Mutations);
         Assert.Equal(3, mixedRegion.StaticBoundaryCostUnits);
         Assert.Equal(1, ledger.ModuleStateReadBoundaryCrossings);
-        Assert.Equal(4, ledger.ModuleStateWriteBoundaryCrossings);
+        Assert.Equal(3, ledger.ModuleStateWriteBoundaryCrossings);
+        var bridged = Assert.Single(ledger.Entries, static entry => entry.Name == "Set-StateFromWhatIf");
+        Assert.Equal(0, bridged.ModuleStateReadBoundaryCrossings);
+        Assert.Equal(1, bridged.ModuleStateWriteBoundaryCrossings);
+        Assert.Contains("ModuleState:STATE", Assert.Single(bridged.RegionGraph!.Regions).Mutations);
 
         var snapshotPath = Assert.Single(result.Manifest.Files, static file => file.Role == "CompilerIrSnapshot").Path;
         var snapshots = System.Text.Json.JsonSerializer.Deserialize<PowerShellCompilationIrSnapshotBundle>(
@@ -387,23 +394,23 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
         Assert.NotNull(snapshots);
         Assert.Equal(3, snapshots.SchemaVersion);
-        var loweredHosted = Assert.Single(snapshots.Lowered, static unit => unit.Name == "Set-StateFromHostedCommand");
-        Assert.Contains("PowerShellModuleStateWrite", loweredHosted.Capabilities);
-        Assert.DoesNotContain("PowerShellModuleStateRead", loweredHosted.Capabilities);
+        var loweredWriter = Assert.Single(snapshots.Lowered, static unit => unit.Name == "Set-StateFromWhatIf");
+        Assert.Contains("PowerShellModuleStateWrite", loweredWriter.Capabilities);
+        Assert.DoesNotContain("PowerShellModuleStateRead", loweredWriter.Capabilities);
         var loweredGetter = Assert.Single(snapshots.Lowered, static unit => unit.Name == "Get-RhsState");
         Assert.Contains("PowerShellModuleStateRead", loweredGetter.Capabilities);
         Assert.DoesNotContain("PowerShellModuleStateWrite", loweredGetter.Capabilities);
-        var boundHosted = Assert.Single(snapshots.Bound, static unit => unit.Name == "Set-StateFromHostedCommand");
-        Assert.Contains("PowerShellModuleStateWrite", boundHosted.Capabilities);
-        Assert.DoesNotContain("PowerShellModuleStateRead", boundHosted.Capabilities);
+        var boundWriter = Assert.Single(snapshots.Bound, static unit => unit.Name == "Set-StateFromWhatIf");
+        Assert.Contains("PowerShellModuleStateWrite", boundWriter.Capabilities);
+        Assert.DoesNotContain("PowerShellModuleStateRead", boundWriter.Capabilities);
 
         var roundTrip = System.Text.Json.JsonSerializer.Deserialize<PowerShellCompilationUnitDispositionLedger>(
             System.Text.Json.JsonSerializer.Serialize(ledger));
         Assert.NotNull(roundTrip);
-        var roundTripHosted = Assert.Single(roundTrip.Entries, static entry => entry.Name == "Set-StateFromHostedCommand");
-        Assert.Equal(1, roundTripHosted.ModuleStateWriteBoundaryCrossings);
-        Assert.Equal(0, roundTripHosted.ModuleStateReadBoundaryCrossings);
-        Assert.Equal(3, Assert.IsType<PowerShellCompilationRegionGraph>(roundTripHosted.RegionGraph).StaticBoundaryCostUnits);
+        var roundTripWriter = Assert.Single(roundTrip.Entries, static entry => entry.Name == "Set-StateFromWhatIf");
+        Assert.Equal(1, roundTripWriter.ModuleStateWriteBoundaryCrossings);
+        Assert.Equal(0, roundTripWriter.ModuleStateReadBoundaryCrossings);
+        Assert.Equal(bridged.RegionGraph!.StaticBoundaryCostUnits, Assert.IsType<PowerShellCompilationRegionGraph>(roundTripWriter.RegionGraph).StaticBoundaryCostUnits);
 
         var plan = new PowerShellCompilationAnalyzer().Analyze(new PowerShellCompilationSpec(
             fixture.ScriptPath,
@@ -432,6 +439,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     public void Build_ModuleStateFailuresRemainCatchableInsideCompiledFunctions()
     {
         const string source = """
+            #requires -Version 5.1
             Set-StrictMode -Version Latest
             Set-Variable -Scope Script -Name ConstantState -Value 'constant' -Option Constant
             function Test-CaughtStateWrite {

@@ -57,17 +57,21 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
                 ModuleManifestPath = resolved.ModuleManifestPath,
                 CompilationSourcePaths = resolved.CompilationSourceFiles,
                 RuntimeSourcePaths = resolved.SourceFiles,
-                TargetFramework = "net10.0",
-                EmitSource = true
+                TargetFramework = "net10.0"
             });
 
             Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
             Assert.True(result.Manifest!.CompiledMethods == 8,
                 "Expected eight compiled corpus methods.\n" + string.Join(Environment.NewLine, result.Manifest.Diagnostics.Select(diagnostic => $"{diagnostic.Line}:{diagnostic.Column}: {diagnostic.Message}")));
-            Assert.Equal(1, result.Manifest.RuntimeFallbackUnits);
             Assert.True(result.Manifest.UsesPowerShellRuntimeFallback);
             Assert.True(result.Manifest.AllowsPowerShellRuntimeEvaluation);
             var ledger = Assert.IsType<PowerShellCompilationUnitDispositionLedger>(result.Manifest.UnitDispositionLedger);
+            // These functions are compiled but run in PowerShell function scope, for example for pipeline
+            // binding or captured commands, so they still count as routed through the runtime.
+            Assert.Equal(
+                new[] { "Get-CommandText", "Get-CountdownValue", "Get-ObjectShape", "Measure-TextScore", "Test-TokenPattern" },
+                ledger.Entries.Where(static entry => entry.RuntimeRouted).Select(static entry => entry.Name).Order(StringComparer.Ordinal));
+            Assert.All(ledger.Entries, static entry => Assert.False(entry.RetainedHostedSource, entry.Name));
             var commandRegion = Assert.Single(ledger.Entries, static entry => entry.Name == "Get-CommandText");
             Assert.True(commandRegion.EmittedClrMethod);
             Assert.True(commandRegion.RuntimeRouted);
@@ -75,6 +79,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             const string proof =
                 "$env:POWERFORGE_COMPILER_CORPUS = 'runtime'; " +
                 "Measure-TextScore -Text Ada; Get-CountdownValue -Number 4; Get-RuntimeState -WhatIf; " +
+                "(Get-RuntimeState) -ceq $PSVersionTable.PSVersion.ToString(); " +
                 "Get-CommandText -Text Ada; Test-TokenPattern -Token alpha; Get-EnvironmentBoundary; " +
                 "(Get-ObjectShape) -join '|'; (Get-CollectionShape) -join '|'";
             var original = RunCorpusModule(manifest, proof);
@@ -84,10 +89,8 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             Assert.Equal((0, string.Empty), (compiled.ExitCode, compiled.StandardError.Trim()));
             Assert.Equal(original.StandardOutput.Trim(), compiled.StandardOutput.Trim());
             Assert.Equal(
-                new[] { "8", "0", "whatif", "ADA", "True", "runtime", "Grace|Ready|2", "alpha|omega|2" },
+                new[] { "8", "0", "whatif", "True", "ADA", "True", "runtime", "Grace|Ready|2", "alpha|omega|2" },
                 compiled.StandardOutput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
-            var generated = File.ReadAllText(Path.Combine(result.GeneratedSourcePath!, "CompiledPowerShell.cs"));
-            Assert.Contains("__invokePowerShellCapture", generated, StringComparison.Ordinal);
         }
         finally
         {
