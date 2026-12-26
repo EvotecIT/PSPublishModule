@@ -699,13 +699,21 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding 
 
     internal object? Capture(params object?[] arguments) => Ps.N(Collect(arguments).Result());
 
-    private Collector Collect(object?[] arguments)
+    /// <summary>Runs the block as a member of an object, which is $this.</summary>
+    internal object? On(object self, params object?[] arguments)
+    {
+        var around = new Scope(home, home.Script);
+        around.Cell("this").Set(self);
+        return Ps.N(Collect(arguments, around).Result());
+    }
+
+    private Collector Collect(object?[] arguments, Scope? around = null)
     {
         _ = Only;
         var call = new Arguments();
         foreach (var argument in arguments) call.Value(argument);
         var collector = new Collector();
-        Pipe.Run(collector, null, Call(home, call));
+        Pipe.Run(collector, null, Call(around ?? home, call));
         return collector;
     }
 

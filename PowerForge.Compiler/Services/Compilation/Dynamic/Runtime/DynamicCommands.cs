@@ -90,6 +90,11 @@ internal sealed partial class CommandStage
             case "Set-Service": SetServices(value); return;
             case "New-Service": NewService(); return;
             case "Remove-Service": RemoveServices(value); return;
+            case "Import-PowerShellDataFile": ImportData(); return;
+            case "ConvertFrom-StringData": FromStringData(value); return;
+            case "Get-TimeZone": TimeZones(value); return;
+            case "New-TemporaryFile": NoQuestion(); if (Goes("Create Temporary File", Path.GetTempPath())) Next.Write(new FileInfo(Path.GetTempFileName())); return;
+            case "Get-HotFix": Managed(() => Updates()); return;
             default: throw RuntimeException.Unsupported($"The command '{name}' is not supported.");
         }
     }
@@ -324,11 +329,24 @@ internal sealed partial class CommandStage
 
     private void Member(object? target)
     {
-        var kind = Has("MemberType") ? Ps.Str(this["MemberType"]) : "NoteProperty";
-        var label = Ps.Str(this[Has("NotePropertyName") ? "NotePropertyName" : "Name"]);
-        if (kind.Equals("NoteProperty", StringComparison.OrdinalIgnoreCase) is false || target is not PSCustomObject custom) throw RuntimeException.Unsupported("Add-Member supports note properties on custom objects in a compiled script.");
-        if (custom.Has(label) && !On("Force")) Fail($"Cannot add a member with the name \"{label}\" because a member with that name already exists. To overwrite the member anyway, add the Force parameter to your command.");
-        else custom[label] = this[Has("NotePropertyValue") ? "NotePropertyValue" : "Value"];
+        var added = new List<(string Name, object? Value)>();
+        var custom = target as PSCustomObject ?? throw RuntimeException.Unsupported("Add-Member supports custom objects in a compiled script.");
+        var kind = Ps.Str(this["MemberType"]).ToLowerInvariant();
+        if ((Has("NotePropertyMembers") ? this["NotePropertyMembers"] : this["MemberType"]) is IDictionary table) foreach (DictionaryEntry entry in table) added.Add((Ps.Str(entry.Key), entry.Value));
+        else if (Has("NotePropertyName")) added.Add((Ps.Str(this["NotePropertyName"]), Has("NotePropertyValue") ? this["NotePropertyValue"] : this["MemberType"]));
+        // Without a kind, the first two arguments are a name and a value.
+        else if (Has("MemberType") && !Has("Value") && kind is not ("noteproperty" or "scriptproperty" or "scriptmethod" or "aliasproperty")) added.Add((Ps.Str(this["MemberType"]), this["Name"]));
+        else added.Add((Ps.Str(this["Name"]), kind switch
+        {
+            "" or "noteproperty" => this["Value"],
+            "scriptproperty" => new PSCustomObject.Computed(null, this["Value"] as PsScriptBlock, this["SecondValue"] as PsScriptBlock),
+            "scriptmethod" => this["Value"] as PsScriptBlock ?? throw new RuntimeException("The value of a script method must be a script block."),
+            "aliasproperty" => new PSCustomObject.Computed(Ps.Str(this["Value"]), null, null),
+            _ => throw RuntimeException.Unsupported($"Add-Member -MemberType {Ps.Str(this["MemberType"])} is not supported in a compiled script.")
+        }));
+        foreach (var (label, value) in added)
+            if ((custom.Has(label) || custom.Method(label) is not null) && !On("Force")) Fail($"Cannot add a member with the name \"{label}\" because a member with that name already exists. To overwrite the member anyway, add the Force parameter to your command.");
+            else if (kind == "scriptmethod") custom.Add(label, (PsScriptBlock)value!); else custom.Note(label, value);
         if (On("PassThru")) Next.Write(target);
     }
 

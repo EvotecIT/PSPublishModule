@@ -242,6 +242,7 @@ internal static partial class Members
         var type = target.GetType();
         if (name.Equals("GetType", StringComparison.OrdinalIgnoreCase) && type.Namespace == "PowerForge.Generated.Dynamic")
             return target is PSCustomObject or CimInstance or ServiceController or Enum or PSCredential or WebRequestSession or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw RuntimeException.Unsupported($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
+        if ((target as PSCustomObject)?.Method(name) is { } added) return added.On(target, arguments);
         if (target is PSCustomObject && name.Equals("ToString", StringComparison.OrdinalIgnoreCase)) return target.ToString();
         var methods = target is PSCustomObject ? System.Array.Empty<MethodInfo>() : Group(type, name, false);
         if (methods.Length == 0 && target is IEnumerable and not (string or IDictionary or System.Xml.XmlNode) && Ps.Items(target).ToArray() is { Length: > 0 } members)
@@ -533,7 +534,7 @@ internal sealed class PsProperty(object target, string name)
     public bool IsGettable => true;
     public bool IsSettable => target is PSCustomObject || target.GetType().GetProperty(Name) is { SetMethod.IsPublic: true } || target.GetType().GetField(Name) is { IsInitOnly: false };
     public bool IsInstance => true;
-    public string MemberType => target is PSCustomObject ? "NoteProperty" : "Property";
+    public string MemberType => target is PSCustomObject custom ? custom.Kind(Name) : "Property";
     public string TypeNameOfValue => target is PSCustomObject ? Value?.GetType().FullName ?? "System.Object" : target.GetType().GetProperty(Name)?.PropertyType.FullName ?? Value?.GetType().FullName ?? "System.Object";
 }
 

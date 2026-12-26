@@ -13,7 +13,42 @@ internal sealed class PSCustomObject
     internal IEnumerable<string> Names => _values.Keys.Cast<string>();
     internal int Count => _values.Count;
     internal bool Has(string name) => _values.Contains(Known(name));
-    internal object? this[string name] { get => _values[Known(name)]; set => _values[name] = value; }
+    internal object? this[string name]
+    {
+        get => _values[Known(name)] is var value && value is Computed computed ? computed.Get(this) : value;
+        set { if (_values[name] is Computed computed) computed.Set(this, name, value); else _values[name] = value; }
+    }
+
+    /// <summary>The script methods that Add-Member gave this object.</summary>
+    private Dictionary<string, PsScriptBlock>? _methods;
+    internal PsScriptBlock? Method(string name) => _methods?.GetValueOrDefault(name);
+    internal string Kind(string name) => _values[Known(name)] is Computed computed ? computed.Alias is null ? "ScriptProperty" : "AliasProperty" : "NoteProperty";
+
+    /// <summary>Adds a script method in place of whatever had its name.</summary>
+    internal void Add(string name, PsScriptBlock method) { _values.Remove(name); (_methods ??= new(StringComparer.OrdinalIgnoreCase))[name] = method; }
+
+    /// <summary>Adds a property in place of whatever had its name.</summary>
+    internal void Note(string name, object? value) { _methods?.Remove(name); _values[name] = value; }
+
+    /// <summary>A property whose value is worked out when it is read.</summary>
+    internal sealed class Computed(string? alias, PsScriptBlock? getter, PsScriptBlock? setter)
+    {
+        internal string? Alias => alias;
+
+        internal object? Get(PSCustomObject owner)
+        {
+            if (alias is not null) return Members.Get(owner, alias);
+            // An error in the block leaves the property empty.
+            try { return getter?.On(owner); }
+            catch (RuntimeException error) when (!error.IsUnsupported) { return null; }
+        }
+
+        internal void Set(PSCustomObject owner, string name, object? value)
+        {
+            if (alias is not null) Members.Set(owner, alias, value);
+            else (setter ?? throw new RuntimeException($"Set accessor for property \"{name}\" is unavailable.")).On(owner, value);
+        }
+    }
     /// <summary>The name of an entry is also its key.</summary>
     private string Known(string name) => Entry && name.Equals("Key", StringComparison.OrdinalIgnoreCase) ? "Name" : name;
     internal void Remove(string name) => _values.Remove(name);
@@ -35,10 +70,11 @@ internal sealed class PSCustomObject
     {
         var copy = new PSCustomObject { Table = Table };
         foreach (DictionaryEntry entry in _values) copy._values[entry.Key] = entry.Value;
+        if (_methods is not null) copy._methods = new(_methods, StringComparer.OrdinalIgnoreCase);
         return copy;
     }
 
-    public override string ToString() => "@{" + string.Join("; ", Names.Select(name => name + "=" + Nested(this[name]))) + "}";
+    public override string ToString() => Method("ToString") is { } own ? Ps.Str(own.On(this)) : "@{" + string.Join("; ", Names.Select(name => name + "=" + Nested(this[name]))) + "}";
 
     private static string Nested(object? value) => value is PSCustomObject ? "" : value is not string and IList ? value.GetType().ToString() : Ps.Str(value);
 }
@@ -241,7 +277,7 @@ internal static partial class Ps
         : TypeName(type);
 
     /// <summary>One item of a list written as text. A list inside a list shows only its type.</summary>
-    internal static string Element(object? value) => value is System.Xml.XmlNode node ? node.LocalName : value is IEnumerable and not (string or IDictionary or FileSystemInfo or Uri) ? value.GetType().ToString() : Str(value);
+    internal static string Element(object? value) => value is PSCustomObject custom && custom.Method("ToString") is null ? "" : value is System.Xml.XmlNode node ? node.LocalName : value is IEnumerable and not (string or IDictionary or FileSystemInfo or Uri) ? value.GetType().ToString() : Str(value);
 
     /// <summary>PowerShell writes floating-point numbers with fewer digits than .NET does.</summary>
     internal static string Text(IFormattable value, CultureInfo culture) => value.ToString(value is double ? "G15" : value is float ? "G7" : null, culture);

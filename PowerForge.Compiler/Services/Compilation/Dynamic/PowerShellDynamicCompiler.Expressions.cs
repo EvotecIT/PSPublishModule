@@ -9,7 +9,7 @@ internal sealed partial class PowerShellDynamicCompiler
     private static readonly HashSet<string> Unsupported = new(StringComparer.OrdinalIgnoreCase)
     {
         "$", "^", "ExecutionContext", "OFS", "StackTrace", "PSHOME", "ShellId",
-        "PROFILE", "PSStyle", "EnabledExperimentalFeatures", "this", "PSDebugContext", "PSSenderInfo", "NestedPromptLevel", "OutputEncoding"
+        "PROFILE", "PSStyle", "EnabledExperimentalFeatures", "PSDebugContext", "PSSenderInfo", "NestedPromptLevel", "OutputEncoding"
     };
     private static readonly HashSet<string> Automatic = new(StringComparer.OrdinalIgnoreCase) { "IsWindows", "IsLinux", "IsMacOS", "IsCoreCLR", "PSEdition", "PID", "PWD", "HOME", "PSCulture", "PSUICulture" };
 

@@ -277,7 +277,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             case "Select-Object" when !Whole: Select(value); break;
             case "Out-Null": break;
             case "Sort-Object" or "Group-Object" or "Measure-Object" or "Select-Object" or "Out-String" or "ConvertFrom-Json" or "ConvertTo-Json" or "Set-Content" or "Add-Content" or "Out-File" or "Format-Table" or "Format-List"
-                or "Compare-Object" or "Set-Variable" or "New-Variable" or "Get-Random" or "Compress-Archive": _items.Add(value); break;
+                or "Compare-Object" or "Set-Variable" or "New-Variable" or "Get-Random" or "Compress-Archive" or "Join-String": _items.Add(value); break;
             case "ConvertTo-Csv" or "Export-Csv": _items.Add(Row(value)); break;
             case "ConvertTo-Html": AddRow(value); break;
             case "Tee-Object": Tee(value); break;
@@ -356,6 +356,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             case "ConvertTo-Csv" or "Export-Csv": ToCsv(name == "Export-Csv"); return;
             case "Set-Variable" or "New-Variable": SetVariables(name == "New-Variable"); return;
             case "Get-Random": Chance(); return;
+            case "Join-String": JoinStrings(); return;
             case "ConvertTo-Html": ToHtml(); return;
             case "Tee-Object": EndTee(); return;
             case "Get-Unique": return;

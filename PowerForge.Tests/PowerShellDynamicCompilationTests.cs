@@ -62,6 +62,8 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Collected")]
     [InlineData("Exits")]
     [InlineData("Previews")]
+    [InlineData("Members")]
+    [InlineData("Data")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -344,7 +346,7 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     [Theory]
     [InlineData("Import-Module No.Such.Module", "Import-Module")]
     [InlineData("param($Module)\nImport-Module $Module", "Import-Module")]
-    [InlineData("'a' | Where-Object { Get-HotFix }", "Get-HotFix")]
+    [InlineData("'a' | Where-Object { Get-WinEvent }", "Get-WinEvent")]
     [InlineData("Invoke-SomethingUnknown", "Invoke-SomethingUnknown")]
     [InlineData("somecommand -a", "somecommand")]
     [InlineData("./other.ps1", "./other.ps1")]
@@ -379,16 +381,16 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("function Get-Thing { Get-HotFix }", "Get-Thing", "Get-HotFix")]
-    [InlineData("function Get-Thing { Get-Inner }\nfunction Get-Inner { Get-HotFix }", "Get-Thing", "Get-HotFix")]
+    [InlineData("function Get-Thing { Get-WinEvent }", "Get-Thing", "Get-WinEvent")]
+    [InlineData("function Get-Thing { Get-Inner }\nfunction Get-Inner { Get-WinEvent }", "Get-Thing", "Get-WinEvent")]
     [InlineData("function Get-Thing { Get-Content $PSScriptRoot/data.txt }", "Get-Thing", "$PSScriptRoot in a module")]
     [InlineData("function Get-Thing { 1 }\nfunction Get-Other { 2 }\nExport-ModuleMember -Function Get-Other", "Get-Thing", "Get-Thing")]
     [InlineData("function Get-Thing { 1 }\n$shared = 1\nExport-ModuleMember -Function Get-Thing -Variable shared", "Get-Thing", "Import-Module")]
     [InlineData("function Get-Thing { 1 }\n. (Get-Something)", "Get-Thing", "dot-sourcing")]
-    [InlineData("function Get-Thing { Get-HotFix }", "1", null)]
-    [InlineData("function Get-Thing { Get-HotFix }", "Set-Alias Mine Get-Thing; Mine", "Get-HotFix")]
+    [InlineData("function Get-Thing { Get-WinEvent }", "1", null)]
+    [InlineData("function Get-Thing { Get-WinEvent }", "Set-Alias Mine Get-Thing; Mine", "Get-WinEvent")]
     [InlineData("Set-Alias Get-Thing Get-Inner; Set-Alias Get-Inner Get-Date", "Get-Thing", null)]
-    [InlineData("Set-Alias Get-Thing Get-HotFix", "Get-Thing", "Get-Thing")]
+    [InlineData("Set-Alias Get-Thing Get-WinEvent", "Get-Thing", "Get-Thing")]
     [InlineData("function Get-Thing { 1 }\nif ($env:LOAD) { . $PSScriptRoot/script.ps1 }", "Get-Thing", "dot-sourcing")]
     public void OnlyReachableModuleCodeStopsCompilation(string module, string call, string? expected)
     {
