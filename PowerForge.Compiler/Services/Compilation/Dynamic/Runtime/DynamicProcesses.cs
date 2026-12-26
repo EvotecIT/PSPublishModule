@@ -24,7 +24,7 @@ internal static class Processes
             "vm" => () => process.VirtualMemorySize64, "ws" => () => process.WorkingSet64, "pm" => () => process.PagedMemorySize64, "npm" => () => process.NonpagedSystemMemorySize64,
             "cpu" => () => process.TotalProcessorTime.TotalSeconds, "path" => () => process.MainModule?.FileName,
             "company" => () => Version()?.CompanyName, "fileversion" => () => Version()?.FileVersion, "productversion" => () => Version()?.ProductVersion, "description" => () => Version()?.FileDescription, "product" => () => Version()?.ProductName,
-            "commandline" or "parent" => throw new RuntimeException($"The property '{name}' of a process is not supported in a compiled script."),
+            "commandline" or "parent" => throw RuntimeException.Unsupported($"The property '{name}' of a process is not supported in a compiled script."),
             _ => null
         };
         value = null;

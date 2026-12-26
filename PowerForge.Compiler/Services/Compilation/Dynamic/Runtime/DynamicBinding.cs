@@ -175,7 +175,7 @@ internal sealed class Arguments
         {
             var receiving = sets.Where(set => parameters.Any(item => item.Sets?.Any(entry => entry.Name.Equals(set, StringComparison.OrdinalIgnoreCase) && (entry.Pipeline || entry.ByName)) == true && !bound.ContainsKey(item.Name))).ToArray();
             if (receiving.Length == 1) return receiving[0];
-            if (receiving.Length > 1) throw new RuntimeException("Choosing a parameter set from pipeline input is not supported in a compiled script. Name the parameter instead.");
+            if (receiving.Length > 1) throw RuntimeException.Unsupported("Choosing a parameter set from pipeline input is not supported in a compiled script. Name the parameter instead.");
         }
         if (sets.Contains(preferred, StringComparer.OrdinalIgnoreCase)) return preferred;
         var complete = sets.Where(set => !parameters.Any(item => item.Sets is not null && item.Of(set) is { Mandatory: true } && !bound.ContainsKey(item.Name))).ToArray();
@@ -203,7 +203,7 @@ internal sealed class PsCommandInfo(string name, string? path, string? kind = nu
 {
     public string Name { get; } = name;
     public string? Path { get; } = path;
-    public string Definition => Path ?? throw new RuntimeException("The text of a function is not available in a compiled script.");
+    public string Definition => Path ?? throw RuntimeException.Unsupported("The text of a function is not available in a compiled script.");
     public string CommandType => kind ?? (Path is null ? "Function" : "ExternalScript");
     public string Source { get; init; } = kind == "Alias" ? "" : path ?? "";
     public Version? Version { get; init; }
@@ -234,7 +234,7 @@ internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvoc
             case ("writedebug", 1): Say("DebugPreference", RedirectStage.Debug, text); break;
             case ("writeerror", 1) when arguments[0] is PsErrorRecord record: scope.Script.Fail(scope, null, record.Exception.Message, record.Exception, record.By(invocation.MyCommand.Name)); break;
             case ("throwterminatingerror", 1) when arguments[0] is PsErrorRecord record: throw new RuntimeException(record.Exception.Message, record.Exception) { Thrown = record.By(invocation.MyCommand.Name), Leaves = scope };
-            default: throw new RuntimeException($"$PSCmdlet.{method} with {arguments.Length} argument(s) is not supported in a compiled script.");
+            default: throw RuntimeException.Unsupported($"$PSCmdlet.{method} with {arguments.Length} argument(s) is not supported in a compiled script.");
         }
         return PsNothing.Value;
     }
@@ -245,16 +245,16 @@ internal sealed class PsCmdlet(Scope scope, Binding binding, string set, PsInvoc
     {
         var setting = Ps.Str(scope.Cell(preference).Peek());
         if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, text);
-        else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException(text) { Terminating = scope.Script.TryDepth == 0 };
+        else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw scope.Script.Stopped(preference, stream, text);
     }
 
     /// <summary>False under -WhatIf. A change that needs a confirmation stops the script instead of going ahead.</summary>
     private bool Should(string text)
     {
         var preview = Ps.Truth(scope.Cell("WhatIfPreference").Peek());
-        if (!binding.ShouldProcess) return preview ? throw new RuntimeException($"{invocation.MyCommand.Name} needs [CmdletBinding(SupportsShouldProcess)] to work with -WhatIf in a compiled script.") : true;
+        if (!binding.ShouldProcess) return preview ? throw RuntimeException.Unsupported($"{invocation.MyCommand.Name} needs [CmdletBinding(SupportsShouldProcess)] to work with -WhatIf in a compiled script.") : true;
         if (preview) { Console.Out.WriteLine("What if: " + text); return false; }
-        if (Confirms(scope, binding.Impact)) throw new RuntimeException($"{text} A compiled script does not ask for confirmation. Use -Confirm:$false to go ahead.");
+        if (Confirms(scope, binding.Impact)) throw RuntimeException.Unsupported($"{text} A compiled script does not ask for confirmation. Use -Confirm:$false to go ahead.");
         Say("VerbosePreference", RedirectStage.Verbose, text);
         return true;
     }

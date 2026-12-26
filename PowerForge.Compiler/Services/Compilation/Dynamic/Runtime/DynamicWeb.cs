@@ -255,7 +255,7 @@ internal sealed partial class CommandStage
 
     private void Ping(object? value)
     {
-        if (!On("Quiet")) throw new RuntimeException("Test-Connection without -Quiet is not supported in a compiled script.");
+        if (!On("Quiet")) throw RuntimeException.Unsupported("Test-Connection without -Quiet is not supported in a compiled script.");
         var limit = (Has("TimeoutSeconds") ? Number("TimeoutSeconds") : 5) * 1000;
         foreach (var name in Ps.Items(value).Select(Ps.Str))
         {

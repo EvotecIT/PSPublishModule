@@ -36,8 +36,8 @@ internal static partial class Members
             case { } when Com.Is(target): return Com.Get(target, name);
             case FileSystemInfo item when Files.Member(item, name, out var added): return added;
             case not (PSCustomObject or IDictionary or string) when Added(target, name, out var extra): return extra;
-            case PsPathInfo when name.Equals("Drive", StringComparison.OrdinalIgnoreCase) || name.Equals("Provider", StringComparison.OrdinalIgnoreCase): throw new RuntimeException($"The property '{name}' of a path is not supported in a compiled script.");
-            case PsScriptBlock when !name.Equals("Count", StringComparison.OrdinalIgnoreCase): throw new RuntimeException($"The script block member '{name}' is not supported in a compiled script.");
+            case PsPathInfo when name.Equals("Drive", StringComparison.OrdinalIgnoreCase) || name.Equals("Provider", StringComparison.OrdinalIgnoreCase): throw RuntimeException.Unsupported($"The property '{name}' of a path is not supported in a compiled script.");
+            case PsScriptBlock when !name.Equals("Count", StringComparison.OrdinalIgnoreCase): throw RuntimeException.Unsupported($"The script block member '{name}' is not supported in a compiled script.");
         }
         if (Find(target.GetType(), name, false) is { } member) return Read(member, target);
         if (target is IEnumerator and not IEnumerable) target = Ps.Items(target).ToArray();
@@ -56,7 +56,7 @@ internal static partial class Members
         if (target is bool && name.Equals("IsPresent", StringComparison.OrdinalIgnoreCase)) return target;
         if (name.Equals("PSObject", StringComparison.OrdinalIgnoreCase)) return new PsObjectView(target);
         // The runtime's own objects have fewer members than PowerShell's. A missing one must not read as null.
-        if (target is not (PSCustomObject or Exception) && target.GetType().Namespace == "PowerForge.Generated.Dynamic") throw new RuntimeException($"The member '{name}' of [{Ps.TypeName(target.GetType())}] is not supported in a compiled script.");
+        if (target is not (PSCustomObject or Exception) && target.GetType().Namespace == "PowerForge.Generated.Dynamic") throw RuntimeException.Unsupported($"The member '{name}' of [{Ps.TypeName(target.GetType())}] is not supported in a compiled script.");
         return null;
     }
 
@@ -122,7 +122,7 @@ internal static partial class Members
             case PsMatchInfo when Is("Context"):
             case System.Security.Cryptography.X509Certificates.X509Certificate2 when Is("EnhancedKeyUsageList", "DnsNameList", "SendAsTrustedIssuer"):
             case System.Diagnostics.FileVersionInfo when Is("FileVersionRaw", "ProductVersionRaw"):
-                throw new RuntimeException($"The property '{name}' that PowerShell adds to [{Ps.TypeName(target.GetType())}] is not supported in a compiled script.");
+                throw RuntimeException.Unsupported($"The property '{name}' that PowerShell adds to [{Ps.TypeName(target.GetType())}] is not supported in a compiled script.");
             default: return false;
         }
     }
@@ -148,8 +148,8 @@ internal static partial class Members
         : target is System.Xml.XmlNode node ? XmlNodes.Names(node).Concat(node.GetType().GetProperties().Where(static property => property.GetIndexParameters().Length == 0).Select(static property => property.Name)).Distinct(StringComparer.OrdinalIgnoreCase)
         : target is CimInstance managed ? managed.Names
         : target is System.Data.DataRow row ? row.Table.Columns.Cast<System.Data.DataColumn>().Select(static column => column.ColumnName)
-        : Com.Is(target) || target is Microsoft.Win32.RegistryKey ? throw new RuntimeException($"Listing every property of [{Ps.TypeName(target.GetType())}] is not supported in a compiled script. Name the properties instead.")
-        : target is FileSystemInfo or PsPathInfo or System.Diagnostics.Process ? throw new RuntimeException("Listing every property of a file, path or process is not supported in a compiled script. Name the properties instead.")
+        : Com.Is(target) || target is Microsoft.Win32.RegistryKey ? throw RuntimeException.Unsupported($"Listing every property of [{Ps.TypeName(target.GetType())}] is not supported in a compiled script. Name the properties instead.")
+        : target is FileSystemInfo or PsPathInfo or System.Diagnostics.Process ? throw RuntimeException.Unsupported("Listing every property of a file, path or process is not supported in a compiled script. Name the properties instead.")
         : Declared(target.GetType(), hidden);
 
     /// <summary>PowerShell shows public fields after the properties, and before them in JSON.</summary>
@@ -170,7 +170,7 @@ internal static partial class Members
             case IDictionary table: Store(table, name, value); return;
             case System.Xml.XmlNode node: if (XmlNodes.Set(node, name, value)) return; break;
             case System.Data.DataRow row when row.Table.Columns.Contains(name): row[name] = value ?? DBNull.Value; return;
-            case CimInstance: throw new RuntimeException("Changing an object of WMI is not supported in a compiled script.");
+            case CimInstance: throw RuntimeException.Unsupported("Changing an object of WMI is not supported in a compiled script.");
             case { } when Com.Is(target): Com.Set(target, name, value); return;
         }
         var member = target is PSCustomObject ? null : Find(target.GetType(), name, false);
@@ -218,7 +218,7 @@ internal static partial class Members
             .OrderBy(item => item.DeclaringType == key.Item1 ? 0 : 1).FirstOrDefault();
         property ??= key.Item1.GetFields(flags).FirstOrDefault(item => item.Name.Equals(key.Item2, StringComparison.OrdinalIgnoreCase));
         if (property is null && Trimmed(key.Item1) && !IsCount(key.Item2) && !key.Item2.Equals("PSObject", StringComparison.OrdinalIgnoreCase))
-            throw new RuntimeException($"The member '{key.Item2}' of [{Ps.TypeName(key.Item1)}] may be missing from this native build. Name the type in the script, for example [{key.Item1.FullName}], or build without --native.");
+            throw RuntimeException.Unsupported($"The member '{key.Item2}' of [{Ps.TypeName(key.Item1)}] may be missing from this native build. Name the type in the script, for example [{key.Item1.FullName}], or build without --native.");
         return property;
     });
 
@@ -241,7 +241,7 @@ internal static partial class Members
         }
         var type = target.GetType();
         if (name.Equals("GetType", StringComparison.OrdinalIgnoreCase) && type.Namespace == "PowerForge.Generated.Dynamic")
-            return target is PSCustomObject or CimInstance or ServiceController or Enum or PSCredential or WebRequestSession or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw new RuntimeException($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
+            return target is PSCustomObject or CimInstance or ServiceController or Enum or PSCredential or WebRequestSession or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw RuntimeException.Unsupported($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
         if (target is PSCustomObject && name.Equals("ToString", StringComparison.OrdinalIgnoreCase)) return target.ToString();
         var methods = target is PSCustomObject ? System.Array.Empty<MethodInfo>() : Group(type, name, false);
         if (methods.Length == 0 && target is IEnumerable and not (string or IDictionary or System.Xml.XmlNode) && Ps.Items(target).ToArray() is { Length: > 0 } members)

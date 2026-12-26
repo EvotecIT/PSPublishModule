@@ -90,7 +90,7 @@ internal sealed partial class CommandStage
             case "Set-Service": SetServices(value); return;
             case "New-Service": NewService(); return;
             case "Remove-Service": RemoveServices(value); return;
-            default: throw new RuntimeException($"The command '{name}' is not supported.");
+            default: throw RuntimeException.Unsupported($"The command '{name}' is not supported.");
         }
     }
 
@@ -103,7 +103,7 @@ internal sealed partial class CommandStage
         {
             "2" => 2, "3" or "4" or "5" or "6" or "7" => 3,
             // Version 1 treats variables inside strings differently.
-            _ => throw new RuntimeException($"Set-StrictMode -Version {text} is not supported in a compiled script.")
+            _ => throw RuntimeException.Unsupported($"Set-StrictMode -Version {text} is not supported in a compiled script.")
         };
     }
 
@@ -158,7 +158,7 @@ internal sealed partial class CommandStage
         if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, value);
         // A redirection also receives information that is not shown.
         else if (stream == RedirectStage.Information && scope.Script.Streams[stream] is not null && setting.Equals("SilentlyContinue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, value);
-        else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"The running command stopped because the preference variable \"{preference}\" or common parameter is set to Stop: {Ps.Str(value)}") { Terminating = scope.Script.TryDepth == 0 };
+        else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw scope.Script.Stopped(preference, stream, value);
     }
 
     private void Host(object? value)
@@ -225,7 +225,7 @@ internal sealed partial class CommandStage
                 's' => new DateTimeOffset(date).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), 'j' => date.DayOfYear.ToString("000", CultureInfo.InvariantCulture),
                 'u' => (date.DayOfWeek == 0 ? 7 : (int)date.DayOfWeek).ToString(CultureInfo.InvariantCulture), 'w' => ((int)date.DayOfWeek).ToString(CultureInfo.InvariantCulture),
                 'G' => ISOWeek.GetYear(date).ToString("0000", CultureInfo.InvariantCulture), 'g' => (ISOWeek.GetYear(date) % 100).ToString("00", CultureInfo.InvariantCulture),
-                'V' => ISOWeek.GetWeekOfYear(date).ToString("00", CultureInfo.InvariantCulture), 'n' => "\n", 't' => "\t", '%' => "%", var other => throw new RuntimeException($"Get-Date -UFormat %{other} is not supported in a compiled script.")
+                'V' => ISOWeek.GetWeekOfYear(date).ToString("00", CultureInfo.InvariantCulture), 'n' => "\n", 't' => "\t", '%' => "%", var other => throw RuntimeException.Unsupported($"Get-Date -UFormat %{other} is not supported in a compiled script.")
             });
         }
         return result.ToString();
@@ -324,7 +324,7 @@ internal sealed partial class CommandStage
     {
         var kind = Has("MemberType") ? Ps.Str(this["MemberType"]) : "NoteProperty";
         var label = Ps.Str(this[Has("NotePropertyName") ? "NotePropertyName" : "Name"]);
-        if (kind.Equals("NoteProperty", StringComparison.OrdinalIgnoreCase) is false || target is not PSCustomObject custom) throw new RuntimeException("Add-Member supports note properties on custom objects in a compiled script.");
+        if (kind.Equals("NoteProperty", StringComparison.OrdinalIgnoreCase) is false || target is not PSCustomObject custom) throw RuntimeException.Unsupported("Add-Member supports note properties on custom objects in a compiled script.");
         if (custom.Has(label) && !On("Force")) Fail($"Cannot add a member with the name \"{label}\" because a member with that name already exists. To overwrite the member anyway, add the Force parameter to your command.");
         else custom[label] = this[Has("NotePropertyValue") ? "NotePropertyValue" : "Value"];
         if (On("PassThru")) Next.Write(target);

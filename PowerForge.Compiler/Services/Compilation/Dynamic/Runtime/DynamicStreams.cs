@@ -48,7 +48,7 @@ internal sealed class RedirectStage(Scope scope, Stage inner, params Redirection
     private Out Target(Redirection item)
     {
         if (Ps.N(item.File) is not { } name) return Discard.Output;
-        var file = new FileOut(CommandStage.Full(Ps.Str(name)), item.Append);
+        var file = new FileOut(CommandStage.Full(Ps.Str(name)), item.Append, this);
         _files.Add(file);
         return file;
     }
@@ -92,28 +92,32 @@ internal sealed class RedirectStage(Scope scope, Stage inner, params Redirection
     {
         internal override bool IsConsole => stage.Next.IsConsole;
 
-        public override void Write(object? value)
-        {
-            var script = stage.Script;
-            script.Streams = stage._outside;
-            try { stage.Next.Write(value); }
-            finally { script.Streams = stage._streams; }
-        }
+        public override void Write(object? value) => stage.Outside(() => stage.Next.Write(value));
     }
 
-    private Script Script => scope.Script;
+    /// <summary>Writes a result. Code of the script that runs for this, such as a method that makes the text, is not part of the redirected command.</summary>
+    internal void Outside(Action write)
+    {
+        var script = scope.Script;
+        var inside = script.Streams;
+        script.Streams = _outside;
+        try { write(); }
+        finally { script.Streams = inside; }
+    }
 }
 
 /// <summary>A file that receives results as Out-File writes them.</summary>
 internal sealed class FileOut : Out
 {
+    private readonly RedirectStage _stage;
     private readonly FileStream _file;
     private readonly StreamWriter _writer;
     private readonly ConsoleSink _sink;
     private bool _closed;
 
-    internal FileOut(string path, bool append)
+    internal FileOut(string path, bool append, RedirectStage stage)
     {
+        _stage = stage;
         try { _file = new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { throw new RuntimeException(error.Message, error); }
         _writer = new StreamWriter(_file, new UTF8Encoding(false));
@@ -123,7 +127,7 @@ internal sealed class FileOut : Out
     /// <summary>The output of a program is written as it is, whatever its encoding.</summary>
     internal Stream Bytes => _file;
 
-    public override void Write(object? value) => _sink.Write(value);
+    public override void Write(object? value) => _stage.Outside(() => _sink.Write(value));
 
     internal void Close()
     {

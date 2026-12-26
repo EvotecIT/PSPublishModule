@@ -288,6 +288,13 @@ internal sealed class Script
         if (Streams[stream] is { } target) target.Write(message); else Console.Out.WriteLine(message.Prefix + text);
     }
 
+    /// <summary>The error for a message that ends the command. All but information is still shown first.</summary>
+    internal RuntimeException Stopped(string preference, int stream, object? value)
+    {
+        if (stream != RedirectStage.Information) Say(stream, value);
+        return new($"The running command stopped because the preference variable \"{preference}\" or common parameter is set to Stop: {Ps.Str(value)}") { Terminating = TryDepth == 0 };
+    }
+
     /// <summary>A command's own error: reported by default, thrown when the caller asked for Stop.</summary>
     internal void Fail(Scope scope, string? action, string message, Exception? inner = null, PsErrorRecord? record = null)
     {
@@ -365,7 +372,7 @@ internal sealed class Script
         "iscoreclr" => Ps.True, "psedition" => "Core", "pid" => Environment.ProcessId, "pwd" => new PsPathInfo(Environment.CurrentDirectory),
         "home" => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         "psculture" => CultureInfo.CurrentCulture.Name, "psuiculture" => CultureInfo.CurrentUICulture.Name,
-        _ => throw new RuntimeException($"The automatic variable '{name}' is not supported.")
+        _ => throw RuntimeException.Unsupported($"The automatic variable '{name}' is not supported.")
     };
 }
 
@@ -432,7 +439,7 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
     private static object? Converted(bool advanced, Parameter parameter, object? value)
     {
         try { return Fitting(advanced, parameter, value); }
-        catch (RuntimeException error) { throw new RuntimeException($"Cannot process argument transformation on parameter '{parameter.Name}'. {error.Message}", error.InnerException); }
+        catch (RuntimeException error) { throw new RuntimeException($"Cannot process argument transformation on parameter '{parameter.Name}'. {error.Message}", error.IsUnsupported ? error : error.InnerException); }
     }
 
     private static object? Fitting(bool advanced, Parameter parameter, object? value)

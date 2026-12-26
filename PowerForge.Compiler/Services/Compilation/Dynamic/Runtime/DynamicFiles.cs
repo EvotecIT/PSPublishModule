@@ -72,7 +72,7 @@ internal static class Files
         "unicode" => System.Text.Encoding.Unicode,
         "bigendianunicode" => System.Text.Encoding.BigEndianUnicode,
         "utf32" => System.Text.Encoding.UTF32,
-        var other => name as Encoding ?? throw new RuntimeException($"The encoding '{other}' is not supported in a compiled script.")
+        var other => name as Encoding ?? throw RuntimeException.Unsupported($"The encoding '{other}' is not supported in a compiled script.")
     };
 
     /// <summary>Members PowerShell adds to files and folders.</summary>
@@ -89,7 +89,7 @@ internal static class Files
             "psparentpath" => Provider + Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)),
             "versioninfo" when item is FileInfo => System.Diagnostics.FileVersionInfo.GetVersionInfo(path),
             "target" or "linktype" or "resolvedtarget" or "psdrive" or "psprovider" or "modewithouthardlink"
-                => throw new RuntimeException($"The property '{name}' of a file is not supported in a compiled script."),
+                => throw RuntimeException.Unsupported($"The property '{name}' of a file is not supported in a compiled script."),
             _ => null
         };
         return value is not null;
@@ -130,7 +130,7 @@ internal sealed partial class CommandStage
         if (path.StartsWith(Files.Provider, StringComparison.OrdinalIgnoreCase)) path = path[Files.Provider.Length..];
         else if (path.StartsWith("FileSystem::", StringComparison.OrdinalIgnoreCase)) path = path["FileSystem::".Length..];
         else if (path == "~" || path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal)) path = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..];
-        else if (path.IndexOf(':') is > 1 and var drive) throw new RuntimeException($"Cannot find drive. A drive with the name '{path[..drive]}' is not supported in a compiled script.");
+        else if (path.IndexOf(':') is > 1 and var drive) throw RuntimeException.Unsupported($"Cannot find drive. A drive with the name '{path[..drive]}' is not supported in a compiled script.");
         return Path.GetFullPath(Native(path));
     }
 
@@ -141,7 +141,7 @@ internal sealed partial class CommandStage
         {
             var native = Native(path);
             var folder = Path.GetDirectoryName(native) ?? "";
-            if (IsPattern(folder)) throw new RuntimeException("A wildcard in a folder name is not supported in a compiled script.");
+            if (IsPattern(folder)) throw RuntimeException.Unsupported("A wildcard in a folder name is not supported in a compiled script.");
             var pattern = Ps.Wildcard(Path.GetFileName(native));
             folder = Full(folder.Length == 0 ? "." : folder);
             return Directory.Exists(folder) ? Files.Children(folder).Where(item => pattern.IsMatch(item.Name) && (hidden || !Files.Hidden(item))).ToList() : new();
@@ -166,7 +166,7 @@ internal sealed partial class CommandStage
         // -WhatIf and -Confirm also arrive from the calling function, through the preference variables.
         var option = Has("WhatIf") ? On("WhatIf") ? "WhatIf" : null : Ps.Truth(scope.Cell("WhatIfPreference").Peek()) ? "WhatIf" : null;
         option ??= Has("Confirm") ? On("Confirm") ? "Confirm" : null : PsCmdlet.Confirms(scope, 2) ? "Confirm" : null;
-        if (option is not null) throw new RuntimeException($"{name} -{option} is not supported in a compiled script. Nothing was changed.");
+        if (option is not null) throw RuntimeException.Unsupported($"{name} -{option} is not supported in a compiled script. Nothing was changed.");
     }
 
     private void NewItem(object? content)
@@ -175,7 +175,7 @@ internal sealed partial class CommandStage
         var value = this["Path"];
         var kind = Has("ItemType") ? Ps.Str(this["ItemType"]) : "File";
         var folder = kind.Equals("Directory", StringComparison.OrdinalIgnoreCase);
-        if (!folder && !kind.Equals("File", StringComparison.OrdinalIgnoreCase) && !Ps.Items(value).All(static item => Keys.Is(Ps.Str(item)))) throw new RuntimeException($"New-Item -ItemType {kind} is not supported in a compiled script.");
+        if (!folder && !kind.Equals("File", StringComparison.OrdinalIgnoreCase) && !Ps.Items(value).All(static item => Keys.Is(Ps.Str(item)))) throw RuntimeException.Unsupported($"New-Item -ItemType {kind} is not supported in a compiled script.");
         if (value is null && Has("Name")) value = Environment.CurrentDirectory;
         foreach (var (path, _) in Paths(value))
         {
@@ -222,7 +222,7 @@ internal sealed partial class CommandStage
         {
             if (GetKeyChildren(path, literal, depth)) continue;
             var pattern = !literal && IsPattern(path);
-            if (pattern && (exclude is not null || include is not null && depth > 0)) throw new RuntimeException("Get-ChildItem with a wildcard path and -Include or -Exclude is not supported in a compiled script. Give the folder instead.");
+            if (pattern && (exclude is not null || include is not null && depth > 0)) throw RuntimeException.Unsupported("Get-ChildItem with a wildcard path and -Include or -Exclude is not supported in a compiled script. Give the folder instead.");
             if (pattern && depth == 0)
             {
                 foreach (var item in Find(path, false, On("Force"))) if (Shown(item) && include?.Invoke(item.Name) != false && (filter is null || Ps.Wildcard(filter).IsMatch(item.Name))) Send(item, item.Name);
@@ -278,7 +278,7 @@ internal sealed partial class CommandStage
             if (!RemoveKeys(path, literal)) foreach (var item in Find(path, literal, On("Force")))
             {
                 if (item is DirectoryInfo { LinkTarget: null } folder && !On("Recurse") && folder.EnumerateFileSystemInfos().Any())
-                    throw new RuntimeException($"The item at {item.FullName} has children and the Recurse parameter was not specified. A compiled script does not ask, so nothing was removed.");
+                    throw RuntimeException.Unsupported($"The item at {item.FullName} has children and the Recurse parameter was not specified. A compiled script does not ask, so nothing was removed.");
                 Remove(item);
             }
     }
@@ -329,7 +329,7 @@ internal sealed partial class CommandStage
         if (File.Exists(target)) { Fail("Container cannot be copied onto existing leaf item."); return false; }
         var source = Path.TrimEndingDirectorySeparator(item.FullName) + Path.DirectorySeparatorChar;
         if ((target + Path.DirectorySeparatorChar).StartsWith(source, Files.Comparison)) { Fail($"Cannot copy the folder {item.FullName} into itself."); return false; }
-        if (On("Recurse") && item.LinkTarget is not null) throw new RuntimeException($"Copying the linked folder {item.FullName} is not supported in a compiled script.");
+        if (On("Recurse") && item.LinkTarget is not null) throw RuntimeException.Unsupported($"Copying the linked folder {item.FullName} is not supported in a compiled script.");
         Directory.CreateDirectory(target);
         if (On("Recurse")) foreach (var child in Files.Children(item.FullName).ToList()) Attempt(() => Copy(child, Path.Combine(target, child.Name)));
         return true;
@@ -371,8 +371,8 @@ internal sealed partial class CommandStage
 
     private void Drives(object? value)
     {
-        if (Has("PSProvider") && !Ps.Str(this["PSProvider"]).Equals("FileSystem", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException("Get-PSDrive only knows the drives with files in a compiled script.");
-        if (value is null && !Has("PSProvider")) throw new RuntimeException("Get-PSDrive needs a name or -PSProvider FileSystem in a compiled script.");
+        if (Has("PSProvider") && !Ps.Str(this["PSProvider"]).Equals("FileSystem", StringComparison.OrdinalIgnoreCase)) throw RuntimeException.Unsupported("Get-PSDrive only knows the drives with files in a compiled script.");
+        if (value is null && !Has("PSProvider")) throw RuntimeException.Unsupported("Get-PSDrive needs a name or -PSProvider FileSystem in a compiled script.");
         var drives = DriveInfo.GetDrives().Select(static drive => new PsDrive(drive)).ToArray();
         if (value is null) { foreach (var drive in drives) Next.Write(drive); return; }
         foreach (var name in Ps.Items(value).Select(Ps.Str))

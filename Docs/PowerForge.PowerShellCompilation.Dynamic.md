@@ -201,8 +201,8 @@ name.
 - `Expand-Archive` doesn't write through a link in the target folder.
 - Error messages are one line, without the source excerpt PowerShell adds.
 - `$PSCommandPath` and the script's own `$MyInvocation.MyCommand` name the executable, not the `.ps1` file.
-- A table of custom objects appears when it is complete, because its column widths depend on every row. PowerShell waits only
-  a moment, so messages written in between can appear in another order.
+- As in PowerShell, the first result written 300 ms or more after a table started shows the table and fixes its column widths.
+  A compiled script runs faster, so more rows can count for the widths. `Format-Table` still waits for all of its input.
 - The text after "Conversion from JSON failed with error:" comes from the .NET parser and differs.
 - The category and ID of an error that a command reports are approximate: the kind of a missing file, command or access is right, others can be
   `NotSpecified`.

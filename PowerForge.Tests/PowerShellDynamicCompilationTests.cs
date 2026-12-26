@@ -81,6 +81,91 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         }
         """));
 
+    /// <summary>Write-Host does not wait, so its place shows when the output before it appeared.</summary>
+    [Fact]
+    public Task CompiledScriptShowsATableWhileItRuns() => AssertWritesWhatPowerShellWrites(Write("""
+        function Step($name) { Write-Host "-- $name"; Start-Sleep -Milliseconds 600 }
+        $culture = [cultureinfo]::CurrentCulture
+        [cultureinfo]::CurrentCulture = 'de-DE'
+        [pscustomobject]@{ Size = 1.5; Name = 'one'; Note = 'x' }
+        [cultureinfo]::CurrentCulture = $culture
+        Step 'held back'
+        [pscustomobject]@{ Size = 12345; Name = 'sets the width'; Note = 'xy' }
+        Step 'shown'
+        'text between the rows'
+        Step 'text'
+        Write-Warning 'careful' 3>&1
+        [pscustomobject]@{ Size = 123456789; Name = 'too long for its column'; Note = 'longer' }
+        [pscustomobject]@{ Name = 2; Other = 3 }
+        [pscustomobject]@{ A = 1; B = 2; C = 3; D = 4; E = 5 }
+        Step 'rows'
+        [pscustomobject]@{ Last = 1 } | Format-Table
+        [pscustomobject]@{ Next = 1 }
+        Step 'next'
+        'the text shows the table'
+        [pscustomobject]@{ Last = 1 } | Format-Table
+        [pscustomobject]@{ A = 1; B = 'x' }
+        Step 'narrow'
+        'one character for each column'
+        [pscustomobject]@{ A = 23; B = 'yz' }
+        Step 'done'
+        """));
+
+    [Fact]
+    public Task MessagesThatStopACommandAreStillShown() => AssertWritesWhatPowerShellWrites(Write("""
+        class Loud { [string] ToString() { Write-Warning 'from the value' -WarningAction Stop; return 'text' } }
+        function Advanced { [CmdletBinding()] param() $PSCmdlet.WriteWarning('from the function'); 'not reached' }
+        try { Write-Warning 'warning' -WarningAction Stop } catch { "caught: $_" }
+        try { Write-Warning 'redirected' -WarningAction Stop 3>&1 } catch { "caught: $_" }
+        try { Write-Information 'information' -InformationAction Stop } catch { "caught: $_" }
+        try { Advanced -WarningAction Stop } catch { "caught: $_" }
+        try { $VerbosePreference = 'Stop'; Write-Verbose 'verbose' } catch { "caught: $_" }
+        try { $DebugPreference = 'Stop'; Write-Debug 'debug' } catch { "caught: $_" }
+        [pscustomobject]@{ Name = 'one'; Value = [Loud]::new() }
+        """));
+
+    [Fact]
+    public Task CompiledScriptShowsNothingForAValueWithoutText() => AssertWritesWhatPowerShellWrites(Write("""
+        class Silent { [string] ToString() { throw 'no text' } }
+        $silent = [Silent]::new()
+        @{ key = $silent }
+        class Method { [string] ToString() { return 'x'.Substring(5) } }
+        class Conversion { [string] ToString() { return [int]'not supported in a compiled script' } }
+        class Nothing { [string] ToString() { $nothing = $null; return $nothing.Trim() } }
+        [pscustomobject]@{ Name = 'listed'; Value = $silent; Many = @($silent, 2) } | Format-List
+        [pscustomobject]@{ Method = [Method]::new(); Conversion = [Conversion]::new(); Nothing = [Nothing]::new(); Id = 1 } | Format-Table
+        try { [pscustomobject]@{ Name = 'first'; Value = $silent } } catch { "caught: $_" }
+        'text after the first row'
+        [pscustomobject]@{ Name = 'second'; Value = 2 }
+        class Loud { [string] ToString() { Write-Warning 'from the value'; return 'text' } }
+        $file = [IO.Path]::GetTempFileName()
+        & { Write-Warning 'from the command'; [pscustomobject]@{ Name = 'first'; Value = [Loud]::new() }; [pscustomobject]@{ Name = 'second'; Value = [Loud]::new() } } *> $file
+        Get-Content $file
+        Remove-Item $file
+        """));
+
+    [Fact]
+    public async Task OutputContinuesAfterTheFirstRowOfATableFails()
+    {
+        // PowerShell can show this one, so there is nothing to compare with.
+        var result = Run(await Build(Write("""
+            class Unsupported { [string] ToString() { return Get-Date -UFormat '%Q' } }
+            class Nested { [string] ToString() { return [timespan]::FromSeconds(1) | Format-Table | Out-String } }
+            function Take([string]$Text) { $Text }
+            class Argument { [string] ToString() { return Take ([Unsupported]::new()) } }
+            class Wildcard { [string] ToString() { return Get-Item '.' | Format-Table -Property * | Out-String } }
+            try { [pscustomobject]@{ Name = 'lost'; Value = [Unsupported]::new() } } catch { "caught: $_" }
+            try { [pscustomobject]@{ Name = 'lost'; Value = [Nested]::new() } } catch { "caught: $_" }
+            try { [pscustomobject]@{ Name = 'lost'; Value = [Argument]::new() } } catch { "caught: $_" }
+            try { [pscustomobject]@{ Name = 'lost'; Value = [Wildcard]::new() } } catch { "caught: $_" }
+            'text'
+            [pscustomobject]@{ Name = 'kept' }
+            """)));
+
+        Assert.Equal(0, result.Item1);
+        Assert.Matches(@"^(caught: [^\n]*not supported[^\n]*\n){3}caught: Name the properties[^\n]*\ntext\n\nName\n----\nkept$", result.Item2.ReplaceLineEndings("\n").Trim());
+    }
+
     private async Task AssertWritesWhatPowerShellWrites(string script)
     {
         var expected = Run(Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH") ?? "pwsh", "-NoProfile", "-NonInteractive", "-File", script);
