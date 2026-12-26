@@ -340,15 +340,15 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
 
     internal static int Width()
     {
-        try { return Console.IsOutputRedirected || Console.WindowWidth <= 0 ? PsHost.Unseen.Width : Console.WindowWidth; }
-        catch (IOException) { return PsHost.Unseen.Width; }
+        try { return Console.IsOutputRedirected || Console.WindowWidth <= 0 ? PsHost.Unseen.Buffer.Width : Console.WindowWidth; }
+        catch (IOException) { return PsHost.Unseen.Buffer.Width; }
     }
 
-    /// <summary>The width of a text or file. Without any terminal, as in a service or a cron job, PowerShell makes it wider than its own output.</summary>
+    /// <summary>The width of a text or file. PowerShell asks .NET for it, which knows no width when the output of a Windows program goes elsewhere or there is no terminal at all.</summary>
     internal static int TextWidth()
     {
-        try { return !OperatingSystem.IsWindows() && Console.WindowWidth <= 0 ? 120 : Width(); }
-        catch (IOException) { return Width(); }
+        try { return Console.WindowWidth is > 0 and var width ? width : 120; }
+        catch (IOException) { return 120; }
     }
 
     /// <summary>The text PowerShell would show for these results.</summary>
