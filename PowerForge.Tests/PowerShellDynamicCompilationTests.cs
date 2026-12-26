@@ -64,6 +64,7 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Previews")]
     [InlineData("Members")]
     [InlineData("Data")]
+    [InlineData("Leaving")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -1018,6 +1019,20 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         var path = Path.Combine(_root, "script.ps1");
         File.WriteAllText(path, text);
         return path;
+    }
+
+    /// <summary>WMI needs the .NET runtime, and the native program would only say so when it runs.</summary>
+    [Theory]
+    [InlineData("Get-CimInstance Win32_BIOS", "Get-CimInstance")]
+    [InlineData("Get-HotFix", "Get-HotFix")]
+    public async Task NativeBuildRefusesCommandsThatUseWmi(string script, string command)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var file = Write(script);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => PowerShellDynamicExecutableBuilder.BuildAsync(PowerShellDynamicCompiler.Compile(script, file), new(file, Path.Combine(_root, "out"), NativeAot: true), Path.Combine(_root, "work")));
+
+        Assert.StartsWith(command + " is not available in a native build", error.Message, StringComparison.Ordinal);
     }
 
     private async Task<string> Build(string script)

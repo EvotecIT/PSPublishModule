@@ -39,13 +39,14 @@ internal static class PowerShellDynamicExecutableBuilder
         (new[] { "-SecureString\"", "-Credential\"", "\"Read-Host\"" }, new[] { typeof(System.Security.SecureString), typeof(System.Net.NetworkCredential) }),
         (new[] { "System.IO.Compression.ZipFile" }, new[] { typeof(System.IO.Compression.ZipArchive), typeof(System.IO.Compression.ZipArchiveEntry) }),
         (new[] { "HKLM:", "HKCU:", "Registry::" }, new[] { typeof(Microsoft.Win32.RegistryKey) }),
-        (new[] { "Culture\"" }, new[] { typeof(System.Globalization.CultureInfo) })
+        (new[] { "Culture\"" }, new[] { typeof(System.Globalization.CultureInfo) }),
+        (new[] { "\"Get-TimeZone\"" }, new[] { typeof(TimeZoneInfo) })
     };
 
     internal static async Task<string> BuildAsync(PowerShellDynamicCompilation compilation, PowerShellDynamicBuildOptions options, string workspace, CancellationToken cancellationToken = default)
     {
         if (!compilation.Succeeded) throw new InvalidOperationException("The script has constructs that cannot be compiled.");
-        if (options.NativeAot && new[] { "Get-CimInstance", "Get-CimAssociatedInstance", "Invoke-CimMethod" }.FirstOrDefault(command => compilation.Source.Contains($"new CommandStage(\"{command}\"", StringComparison.Ordinal)) is { } managed) throw new InvalidOperationException($"{managed} is not available in a native build. Build the script without the native option.");
+        if (options.NativeAot && new[] { "Get-CimInstance", "Get-CimAssociatedInstance", "Invoke-CimMethod", "Get-HotFix" }.FirstOrDefault(command => compilation.Source.Contains($"CommandStage.Run(\"{command}\"", StringComparison.Ordinal)) is { } managed) throw new InvalidOperationException($"{managed} is not available in a native build. Build the script without the native option.");
         if (options.NativeAot && compilation.Source.Contains("Com.New(", StringComparison.Ordinal)) throw new InvalidOperationException("New-Object -ComObject is not available in a native build. Build the script without the native option.");
         Directory.CreateDirectory(workspace);
         var name = Path.GetFileNameWithoutExtension(options.SourcePath);
