@@ -185,7 +185,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     private bool _fromPipeline;
     private int _seen;
 
-    private static Parameter[] Declared(string name)
+    internal static Parameter[] Declared(string name)
     {
         if (Parsed.TryGetValue(name, out var ready)) return ready;
         var result = new List<Parameter>();

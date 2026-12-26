@@ -80,7 +80,7 @@ internal static class DynamicCommandTable
         // Not part of PowerShell, but so common in our scripts that it would otherwise stop them.
         ["Write-Color"] = "Text/T@0 Color/C/ForegroundColor/FGC@1 BackGroundColor/B/BGC@2 StartTab/Indent@3 LinesBefore@4 LinesAfter@5 StartSpaces@6 LogFile/L@7 DateTimeFormat/DateFormat/TimeFormat@8 LogTime/LogTimeStamp@9 LogRetry@10 Encoding@11 ShowTime! NoNewLine! HorizontalCenter! NoConsoleOutput/HideConsole!",
         ["Start-Sleep"] = "Seconds@0| Milliseconds",
-        ["New-Object"] = "TypeName@0 ArgumentList@1 Property",
+        ["New-Object"] = "TypeName@0 ArgumentList/Args@1 Property",
         ["Invoke-WebRequest"] = "Uri@0 Body| Method CustomMethod/CM ContentType Headers OutFile InFile PassThru! TimeoutSec/ConnectionTimeoutSeconds UseBasicParsing! UserAgent Credential Authentication Token AllowUnencryptedAuthentication! SkipHttpErrorCheck! SkipCertificateCheck! WebSession SessionVariable/SV MaximumRedirection MaximumRetryCount RetryIntervalSec Proxy ProxyCredential ProxyUseDefaultCredentials! NoProxy! UseDefaultCredentials! DisableKeepAlive!",
         ["Invoke-RestMethod"] = "Uri@0 Body| Method CustomMethod/CM ContentType Headers OutFile InFile PassThru! TimeoutSec/ConnectionTimeoutSeconds UseBasicParsing! UserAgent Credential Authentication Token AllowUnencryptedAuthentication! SkipHttpErrorCheck! SkipCertificateCheck! WebSession SessionVariable/SV MaximumRedirection MaximumRetryCount RetryIntervalSec Proxy ProxyCredential ProxyUseDefaultCredentials! NoProxy! UseDefaultCredentials! DisableKeepAlive! StatusCodeVariable ResponseHeadersVariable/RHV",
         ["Test-Connection"] = "TargetName/ComputerName@0|= Count Quiet! TimeoutSeconds TcpPort",

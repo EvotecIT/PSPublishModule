@@ -391,7 +391,7 @@ internal sealed class Script
 
     private static readonly HashSet<string> Automatic = new(StringComparer.OrdinalIgnoreCase) { "true", "false", "null", "IsWindows", "IsLinux", "IsMacOS", "IsCoreCLR", "PSEdition", "PID", "PWD", "HOME", "PSCulture", "PSUICulture" };
     private static readonly HashSet<string> Unavailable = new(StringComparer.OrdinalIgnoreCase)
-        { "?", "$", "^", "Error", "Host", "ExecutionContext", "PSVersionTable", "OFS", "StackTrace", "PSHOME", "ShellId", "PROFILE", "PSStyle", "EnabledExperimentalFeatures", "MyInvocation", "PSScriptRoot", "PSCommandPath", "OutputEncoding" };
+        { "?", "$", "^", "Error", "Host", "ExecutionContext", "PSVersionTable", "OFS", "StackTrace", "PSHOME", "ShellId", "PROFILE", "PSStyle", "EnabledExperimentalFeatures", "MyInvocation", "PSScriptRoot", "PSCommandPath", "OutputEncoding", "PSBoundParameters", "PSCmdlet" };
 
     /// <summary>A variable that PowerShell sets and a script cannot change.</summary>
     internal static bool IsAutomatic(string name) => Automatic.Contains(name);

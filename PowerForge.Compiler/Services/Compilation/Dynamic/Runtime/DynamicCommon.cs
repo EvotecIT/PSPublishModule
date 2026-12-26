@@ -6,7 +6,7 @@ namespace PowerForge.Generated.Dynamic;
 /// <summary>The common parameters that keep what a command writes in a variable, such as -ErrorVariable.</summary>
 internal static class Kept
 {
-    private static readonly (string Name, string Alias, int Shortest)[] Names =
+    internal static readonly (string Name, string Alias, int Shortest)[] Names =
         { ("ErrorVariable", "ev", 6), ("WarningVariable", "wv", 8), ("InformationVariable", "iv", 12), ("OutVariable", "ov", 4), ("PipelineVariable", "pv", 9) };
 
     /// <summary>The parameter that a name in a call means: itself, its alias, or a beginning that fits no other parameter.</summary>
@@ -41,6 +41,7 @@ internal static class Kept
     internal static Stage Inline(Scope scope, Stage stage, string command, Arguments? arguments = null)
     {
         if (arguments is null && !scope.Script.HasDefaults) return stage;
+        Defaults.For(scope, command, CommandStage.Declared(command));
         if (stage is ForEachStage { HasBlocks: true } each) each.Complete(scope, command);
         if (Defaults.Has(scope, command, "InputObject", out var input)) stage = new GivenStage(scope, stage, input, Defaults.Has(scope, command, "ErrorAction", out var action) ? Ps.Preference(action) : null);
         return Watch(scope, stage, arguments ?? new Arguments(), command, System.Array.Empty<Parameter>());
@@ -172,20 +173,54 @@ internal static class Defaults
             var key = Ps.Str(entry.Key).Trim();
             if (key.LastIndexOf(':') is not (> 0 and var colon)) continue;
             var wanted = key[..colon].Trim().Trim('\'', '"');
-            if (wanted.Equals(command, StringComparison.OrdinalIgnoreCase) || Ps.Truth(Ps.Like(command, wanted, false, false))) yield return (key[(colon + 1)..].Trim(), entry.Value);
+            if (wanted.Equals(command, StringComparison.OrdinalIgnoreCase) || Ps.Truth(Ps.Like(command, wanted, false, false))) yield return (key[(colon + 1)..].Trim().Trim('\'', '"'), entry.Value);
         }
     }
 
     internal static object? Value(object? given) => Ps.N(given is PsScriptBlock block ? block.Capture() : given);
 
-    /// <summary>The defaults for the parameters that a command declares.</summary>
-    internal static List<(Parameter Parameter, object? Given)> For(Scope scope, string command, IReadOnlyList<Parameter> parameters)
+    /// <summary>
+    /// The entries that mean one parameter of a command. A name is never shortened, but it can be a pattern. PowerShell ignores
+    /// a pattern that fits several names, and different values for the same parameter, with a warning that only the first look at them gives.
+    /// </summary>
+    internal static List<(string Name, Parameter? Parameter, object? Given)> Resolve(Scope scope, string command, IReadOnlyList<Parameter> parameters, bool warn = false)
     {
-        var result = new List<(Parameter, object?)>();
-        foreach (var (name, given) in Entries(scope, command))
-            if (Parameter.Find(parameters, name) is { Length: 1 } found && !result.Any(item => item.Item1 == found[0])) result.Add((found[0], given));
+        var result = new List<(string Name, Parameter? Parameter, object? Given)>();
+        var entries = Entries(scope, command);
+        if (entries.Length == 0) return result;
+        var names = new List<(string Text, string Name, Parameter? Parameter)>();
+        void Add(string text, string name, Parameter? parameter) { if (!names.Any(item => item.Text.Equals(text, StringComparison.OrdinalIgnoreCase))) names.Add((text, name, parameter)); }
+        foreach (var parameter in parameters.Concat(Kept.Common.Where(common => !parameters.Any(own => own.Matches(common.Name)))))
+            foreach (var text in parameter.Aliases.Prepend(parameter.Name)) Add(text, parameter.Name, parameter);
+        foreach (var (name, alias, _) in Kept.Names) { Add(name, name, null); Add(alias, name, null); }
+
+        var spoilt = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (text, given) in entries)
+        {
+            var pattern = text.AsSpan().IndexOfAny("*?[") >= 0;
+            var found = names.Where(item => pattern ? Ps.Truth(Ps.Like(item.Text, text, false, false)) : item.Text.Equals(text, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (found.Length == 0) continue;
+            if (found.Length > 1)
+            {
+                if (warn) scope.Script.Warn(scope, $"The following name or alias defined in $PSDefaultParameterValues for this cmdlet resolves to multiple parameters: {text}. The default has been ignored.");
+                continue;
+            }
+            var name = found[0].Name;
+            var earlier = result.FindIndex(item => item.Name == name);
+            if (earlier < 0) result.Add((name, found[0].Parameter, given));
+            else if (!Equals(result[earlier].Given, given))
+            {
+                spoilt.Add(name);
+                if (warn) scope.Script.Warn(scope, $"Multiple different default values are defined in $PSDefaultParameterValues for the parameter matching the following name or alias: {(pattern ? text : name)}. These defaults have been ignored.");
+            }
+        }
+        result.RemoveAll(item => spoilt.Contains(item.Name));
         return result;
     }
+
+    /// <summary>The defaults for the parameters that a command declares.</summary>
+    internal static List<(Parameter Parameter, object? Given)> For(Scope scope, string command, IReadOnlyList<Parameter> parameters)
+        => Resolve(scope, command, parameters, warn: true).Where(item => item.Parameter is not null && parameters.Contains(item.Parameter)).Select(static item => (item.Parameter!, item.Given)).ToList();
 
     /// <summary>
     /// Parameters of built-in commands that each say in their own way what to work on or how. A call has one of them at most.
@@ -229,13 +264,13 @@ internal static class Defaults
 
     /// <summary>The defaults for -OutVariable and the like. A block among them only runs when its value is used.</summary>
     internal static IEnumerable<(string Name, object? Given)> Watched(Scope scope, string command, Parameter[] own)
-        => Entries(scope, command).Select(item => (Name: Kept.Find(item.Parameter, own), item.Given)).Where(static item => item.Name is not null).Select(static item => (item.Name!, item.Given));
+        => Resolve(scope, command, own).Where(static item => item.Parameter is null).Select(static item => (item.Name, item.Given));
 
     /// <summary>The default for one parameter of a command that is compiled into the calling method.</summary>
     internal static bool Has(Scope scope, string command, string parameter, out object? value)
     {
-        foreach (var (name, given) in Entries(scope, command))
-            if (name.Equals(parameter, StringComparison.OrdinalIgnoreCase)) { value = Value(given); return true; }
+        foreach (var (name, _, given) in Resolve(scope, command, CommandStage.Declared(command)))
+            if (name == parameter) { value = Value(given); return true; }
         value = null;
         return false;
     }
@@ -267,14 +302,28 @@ internal sealed class PsPathCalls
 internal sealed class PsVariableCalls(Scope scope)
 {
     public object? GetValue(string name) => GetValue(name, null);
-    public object? GetValue(string name, object? defaultValue) => Find(name) is { Assigned: true } cell ? cell.Peek() : defaultValue;
-    public void Set(string name, object? value) => (scope.Named(name) ?? scope.Cell(name)).Set(value);
+    public object? GetValue(string name, object? defaultValue)
+    {
+        if (Find(name) is { Assigned: true } cell) return cell.Peek() ?? defaultValue;
+        var bare = Bare(name);
+        if (Script.IsAutomatic(bare)) return Script.Variable(bare) ?? defaultValue;
+        return Script.IsMissing(bare) ? throw RuntimeException.Unsupported($"The automatic variable '{bare}' is not supported here in a compiled script.") : defaultValue;
+    }
+
+    public void Set(string name, object? value)
+    {
+        if (Script.IsAutomatic(Bare(name))) throw new RuntimeException($"Cannot overwrite variable {Bare(name)} because it is read-only or constant.");
+        (scope.Named(name) ?? scope.Cell(name)).Set(value);
+    }
+
     public void Remove(string name)
     {
+        if (Script.IsAutomatic(Bare(name))) throw new RuntimeException($"Cannot remove variable {Bare(name)} because it is constant or read-only.");
         if (Find(name) is not { } cell) return;
         cell.Free();
         cell.Restore(null, false);
     }
 
+    private static string Bare(string name) => name[(name.IndexOf(':') + 1)..];
     private Cell? Find(string name) => scope.Named(name) ?? scope.Holder(name);
 }
