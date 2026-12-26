@@ -19,7 +19,7 @@ internal sealed class NativeArguments
     /// <summary>A parameter written with a colon, such as -p:Name.</summary>
     internal NativeArguments Joined(string name, object? value) { foreach (var item in Each(value)) Items.Add(name + Ps.Str(item)); return this; }
 
-    internal NativeArguments Splat(object? value) => value is IDictionary ? throw new RuntimeException("Splatting a hashtable to a program is not supported in a compiled script.") : Value(value);
+    internal NativeArguments Splat(object? value) => value is IDictionary ? throw RuntimeException.Unsupported("Splatting a hashtable to a program is not supported in a compiled script.") : Value(value);
 
     private static IEnumerable<object?> Each(object? value) => value is null or PsNothing ? Enumerable.Empty<object?>() : value is IDictionary ? new[] { value } : Ps.Items(value).Where(static item => item is not null);
 }
@@ -129,7 +129,7 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
     /// <summary>Finds a program by path, or by name in the folders of PATH. The current folder is not searched, as in PowerShell.</summary>
     internal static string? Find(string name)
     {
-        if (name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"Running the script '{name}' is not supported in a compiled script.");
+        if (name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) throw RuntimeException.Unsupported($"Running the script '{name}' is not supported in a compiled script.");
         var windows = OperatingSystem.IsWindows();
         var endings = Endings();
         var folders = name.IndexOfAny(new[] { '/', '\\' }) >= 0 ? new[] { Environment.CurrentDirectory } : (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
@@ -139,7 +139,7 @@ internal sealed class NativeStage(Scope scope, string name, NativeArguments argu
                 var file = Path.Combine(folder.Trim('"'), name + ending);
                 if (!File.Exists(file) || !Runs(file)) continue;
                 if (!windows || Path.GetExtension(file).ToLowerInvariant() is ".exe" or ".com" or ".bat" or ".cmd") return new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(file))!).EnumerateFiles(Path.GetFileName(file)).FirstOrDefault()?.FullName ?? file;
-                if (folders.Length == 1 && ending.Length == 0) throw new RuntimeException($"Opening the file '{name}' as a command is not supported in a compiled script.");
+                if (folders.Length == 1 && ending.Length == 0) throw RuntimeException.Unsupported($"Opening the file '{name}' as a command is not supported in a compiled script.");
             }
         return null;
     }

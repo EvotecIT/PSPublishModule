@@ -66,7 +66,7 @@ internal static class Keys
         {
             "pschildname" => Leaf(key), "pspath" => Provider + key.Name, "psparentpath" => Provider + Parent(key), "psiscontainer" => Ps.True,
             "property" => key.GetValueNames().Select(static item => item.Length == 0 ? "(default)" : item).ToArray(),
-            "psdrive" or "psprovider" => throw new RuntimeException($"The property '{name}' of a registry key is not supported in a compiled script."),
+            "psdrive" or "psprovider" => throw RuntimeException.Unsupported($"The property '{name}' of a registry key is not supported in a compiled script."),
             _ => null
         };
         return value is not null;
@@ -187,7 +187,7 @@ internal sealed partial class CommandStage
                     else Keys.Store(key, name, this["Value"], type);
                     if (create || On("PassThru")) Next.Write(Keys.Values(key, drive, new[] { name }));
                 })) continue;
-                if (create) throw new RuntimeException("New-ItemProperty is only supported for the registry in a compiled script.");
+                if (create) throw RuntimeException.Unsupported("New-ItemProperty is only supported for the registry in a compiled script.");
                 foreach (var item in Find(path, literal, true)) Attempt(() => Members.Set(item, name, this["Value"]));
             }
     }
@@ -202,7 +202,7 @@ internal sealed partial class CommandStage
                     var matches = key.GetValueNames().Where(item => IsPattern(name) ? Ps.Wildcard(name).IsMatch(item) : item.Equals(name, StringComparison.OrdinalIgnoreCase)).ToArray();
                     if (matches.Length == 0 && !IsPattern(name)) Fail($"Property {name} does not exist at path {key.Name}.");
                     foreach (var item in matches) key.DeleteValue(item);
-                })) throw new RuntimeException("Remove-ItemProperty is only supported for the registry in a compiled script.");
+                })) throw RuntimeException.Unsupported("Remove-ItemProperty is only supported for the registry in a compiled script.");
     }
 
     private void RenameProperty(object? value)
@@ -218,7 +218,7 @@ internal sealed partial class CommandStage
                 if (from.Equals(to, StringComparison.OrdinalIgnoreCase)) return;
                 key.SetValue(to, key.GetValue(from, null, RegistryValueOptions.DoNotExpandEnvironmentNames)!, key.GetValueKind(from));
                 key.DeleteValue(from);
-            })) throw new RuntimeException("Rename-ItemProperty is only supported for the registry in a compiled script.");
+            })) throw RuntimeException.Unsupported("Rename-ItemProperty is only supported for the registry in a compiled script.");
     }
 
     // The registry in the commands that also handle files
@@ -238,7 +238,7 @@ internal sealed partial class CommandStage
     private bool GetKeyChildren(string path, bool literal, int depth)
     {
         if (!Keys.Is(path)) return false;
-        if (Has("Filter") || Has("Include") || Has("Exclude") || On("Name") || On("File") || On("Directory")) throw new RuntimeException("Get-ChildItem on the registry only supports -Recurse and -Depth in a compiled script.");
+        if (Has("Filter") || Has("Include") || Has("Exclude") || On("Name") || On("File") || On("Directory")) throw RuntimeException.Unsupported("Get-ChildItem on the registry only supports -Recurse and -Depth in a compiled script.");
         var open = !literal && IsPattern(path);
         Guarded(() =>
         {
@@ -290,8 +290,8 @@ internal sealed partial class CommandStage
             foreach (var (name, children) in names)
             {
                 var (hive, key, _) = Keys.Locate("Registry::" + name);
-                if (key.Length == 0) throw new RuntimeException($"Removing the whole of {name} is not supported in a compiled script.");
-                if (children > 0 && !On("Recurse")) throw new RuntimeException($"The item at {name} has children and the Recurse parameter was not specified. A compiled script does not ask, so nothing was removed.");
+                if (key.Length == 0) throw RuntimeException.Unsupported($"Removing the whole of {name} is not supported in a compiled script.");
+                if (children > 0 && !On("Recurse")) throw RuntimeException.Unsupported($"The item at {name} has children and the Recurse parameter was not specified. A compiled script does not ask, so nothing was removed.");
                 hive.DeleteSubKeyTree(key);
             }
         });

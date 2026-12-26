@@ -110,7 +110,7 @@ internal static class Json
                 case BigInteger or sbyte or byte or short or ushort or int or uint or long or ulong: _text.Append(((IFormattable)value).ToString(null, CultureInfo.InvariantCulture)); return;
             }
             if (value is not (IDictionary or PSCustomObject or IEnumerable or TimeSpan or Version) && !UserTypes.Shows(value))
-                throw new RuntimeException($"Converting [{Ps.TypeName(value.GetType())}] to JSON is not supported in a compiled script. Select the properties to convert first.");
+                throw RuntimeException.Unsupported($"Converting [{Ps.TypeName(value.GetType())}] to JSON is not supported in a compiled script. Select the properties to convert first.");
             if (level > depth) { Truncated = true; Quote(Ps.Str(value)); return; }
             switch (value)
             {

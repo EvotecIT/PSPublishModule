@@ -365,7 +365,7 @@ internal sealed class Script
         "iscoreclr" => Ps.True, "psedition" => "Core", "pid" => Environment.ProcessId, "pwd" => new PsPathInfo(Environment.CurrentDirectory),
         "home" => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         "psculture" => CultureInfo.CurrentCulture.Name, "psuiculture" => CultureInfo.CurrentUICulture.Name,
-        _ => throw new RuntimeException($"The automatic variable '{name}' is not supported.")
+        _ => throw RuntimeException.Unsupported($"The automatic variable '{name}' is not supported.")
     };
 }
 

@@ -217,7 +217,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     };
 
     private static RuntimeException Unsupported(object value)
-        => new($"Displaying an object of type [{Ps.TypeName(value.GetType())}] here is not supported in a compiled script yet. Select the properties to show or convert it to text first.");
+        => RuntimeException.Unsupported($"Displaying an object of type [{Ps.TypeName(value.GetType())}] here is not supported in a compiled script yet. Select the properties to show or convert it to text first.");
 
     /// <summary>The properties to show. Of an XML element, only what it contains.</summary>
     internal static IEnumerable<string> Listed(object value) => value is System.Xml.XmlNode node ? XmlNodes.Names(node) : value is CimInstance managed ? managed.Listed : (value as IRow)?.Listed ?? Members.Names(value);
@@ -259,7 +259,7 @@ internal sealed class ConsoleSink(TextWriter writer, int width = 0) : Out, ISink
     private static string Seen(object? value)
     {
         try { return Show(value); }
-        catch (Exception error) when (error is not (PsExit or PsFlow or PsStopPipeline or RuntimeException { Unsupported: true })) { return ""; }
+        catch (Exception error) when (error is not (PsExit or PsFlow or PsStopPipeline or RuntimeException { IsUnsupported: true })) { return ""; }
     }
 
     /// <summary>One column of a table, or one line of a list.</summary>
@@ -448,7 +448,7 @@ internal sealed partial class CommandStage
         var rows = Inputs().Where(static item => item is not (null or PsNothing or IDictionary { Count: 0 })).Select(static item => item!).ToList();
         if (rows.Count == 0) return;
         if (!Has("Property") && (table ? rows[0] is TimeSpan : rows[0] is FileSystemInfo or IRow { Listed: null } or PsPathInfo or System.Diagnostics.Process))
-            throw new RuntimeException($"{name} without the properties to show is not supported for [{Ps.TypeName(rows[0].GetType())}] in a compiled script. Name the properties with -Property.");
+            throw RuntimeException.Unsupported($"{name} without the properties to show is not supported for [{Ps.TypeName(rows[0].GetType())}] in a compiled script. Name the properties with -Property.");
         // Without fixed widths, services are a table like any other.
         var services = table && On("AutoSize") && !Has("Property") && rows[0] is ServiceController;
         if (!services && !Has("Property") && rows[0] is not IDictionary && !ConsoleSink.IsCustom(rows[0]) && (table || rows[0] is not IRow)) { Next.Write(new PsFormatted(console => { foreach (var row in rows) console.Write(row); console.Flush(); })); return; }
@@ -511,9 +511,9 @@ internal sealed partial class CommandStage
                 continue;
             }
             object? Option(string key) => wanted is IDictionary table ? table.Keys.Cast<object>().FirstOrDefault(item => key.StartsWith(Ps.Str(item), StringComparison.OrdinalIgnoreCase)) is { } match ? table[match] : null : null;
-            if (Option("Width") is not null) throw new RuntimeException("A column width is not supported in a compiled script yet.");
+            if (Option("Width") is not null) throw RuntimeException.Unsupported("A column width is not supported in a compiled script yet.");
             var align = Option("Alignment") is { } side ? Ps.Str(side) : null;
-            if (align?.Equals("Center", StringComparison.OrdinalIgnoreCase) == true) throw new RuntimeException("Centered columns are not supported in a compiled script yet.");
+            if (align?.Equals("Center", StringComparison.OrdinalIgnoreCase) == true) throw RuntimeException.Unsupported("Centered columns are not supported in a compiled script yet.");
             result.Add(new(Property(first, wanted).Name, item => Property(item, wanted).Value, Option("FormatString") is { } format ? Ps.Str(format) : null, align is null ? null : align.Equals("Right", StringComparison.OrdinalIgnoreCase)));
         }
         return result;

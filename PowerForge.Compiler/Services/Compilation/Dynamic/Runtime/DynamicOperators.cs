@@ -367,7 +367,7 @@ internal static partial class Ps
         var parts = right is IList ? Array(right) : new[] { right };
         var limit = parts.Length > 1 ? (int)Convert(parts[1], typeof(int)) : 0;
         var options = parts.Length > 2 ? Str(parts[2]) : "";
-        if (options.Length != 0 && !options.Equals("SimpleMatch", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"The split option '{options}' is not supported in a compiled script.");
+        if (options.Length != 0 && !options.Equals("SimpleMatch", StringComparison.OrdinalIgnoreCase)) throw RuntimeException.Unsupported($"The split option '{options}' is not supported in a compiled script.");
         var pattern = Pattern(options.Length == 0 ? parts[0] : Regex.Escape(Str(parts[0])), sensitive);
         // A negative limit counts the parts from the end.
         if (limit < 0) (pattern, limit) = (new Regex(pattern.ToString(), pattern.Options | RegexOptions.RightToLeft), -limit);

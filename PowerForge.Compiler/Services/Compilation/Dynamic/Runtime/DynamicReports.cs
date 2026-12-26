@@ -53,7 +53,7 @@ internal sealed partial class CommandStage
     private void AddRow(object? row)
     {
         if (row is null or PsNothing) return;
-        if (row is System.Collections.Specialized.OrderedDictionary && !Has("Property")) throw new RuntimeException("ConvertTo-Html with an ordered dictionary is not supported in a compiled script. Convert it to [pscustomobject] first.");
+        if (row is System.Collections.Specialized.OrderedDictionary && !Has("Property")) throw RuntimeException.Unsupported("ConvertTo-Html with an ordered dictionary is not supported in a compiled script. Convert it to [pscustomobject] first.");
         static string Safe(object? value) => WebUtility.HtmlEncode(value is null ? "" : value is IFormattable number and not Enum ? Ps.Text(number, System.Globalization.CultureInfo.CurrentCulture) : Ps.Str(value));
         var columns = AsList ? null : _shown;
         columns ??= Has("Property")

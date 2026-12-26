@@ -55,7 +55,9 @@ internal class RuntimeException(string message, Exception? inner = null) : Excep
     internal bool Terminating { get; init; }
     internal object? Thrown { get; init; }
     /// <summary>PowerShell can do this and a compiled script can't, so the error must not go unnoticed.</summary>
-    internal bool Unsupported => Thrown is null && Message.Contains("not supported in a compiled script", StringComparison.Ordinal);
+    internal bool IsUnsupported => _unsupported || InnerException is RuntimeException { IsUnsupported: true };
+    internal static RuntimeException Unsupported(string message) => new(message) { _unsupported = true };
+    private bool _unsupported;
 
     /// <summary>The function that $PSCmdlet.ThrowTerminatingError ends. The caller continues with its next statement.</summary>
     internal Scope? Leaves { get; init; }
@@ -269,7 +271,7 @@ internal static partial class Ps
     private static Type? Named(string name)
     {
         if (name.EndsWith("[]", StringComparison.Ordinal)) return Named(name.Substring(0, name.Length - 2))?.MakeArrayType();
-        if (name.IndexOf('[') > 0) throw new RuntimeException($"Finding the type '{name}' by name is not supported in a compiled script.");
+        if (name.IndexOf('[') > 0) throw RuntimeException.Unsupported($"Finding the type '{name}' by name is not supported in a compiled script.");
         if (name.Equals("object", StringComparison.OrdinalIgnoreCase)) return typeof(object);
         if (Names.FirstOrDefault(item => item.Value.Equals(name, StringComparison.OrdinalIgnoreCase)).Key is { } brief) return brief;
         foreach (var candidate in new[] { name, "System." + name })

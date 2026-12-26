@@ -68,7 +68,7 @@ internal sealed partial class CommandStage
     {
         foreach (var (path, literal) in Paths(value))
         {
-            if (path is "-" or "+") throw new RuntimeException($"{name} {path} is not supported in a compiled script. Use Push-Location and Pop-Location.");
+            if (path is "-" or "+") throw RuntimeException.Unsupported($"{name} {path} is not supported in a compiled script. Use Push-Location and Pop-Location.");
             var found = Find(path, literal, true);
             if (found.Count > 1 && found.OfType<DirectoryInfo>().Count() > 1) Fail($"Cannot set the location because path '{path}' resolved to multiple containers. You can only set the location to a single container at a time.");
             else if (found.OfType<DirectoryInfo>().FirstOrDefault() is { } folder) { Environment.CurrentDirectory = folder.FullName; return true; }
@@ -209,8 +209,8 @@ internal sealed partial class CommandStage
         foreach (var item in Ps.Items(value))
         {
             var text = Ps.Str(item);
-            if (IsPattern(text)) throw new RuntimeException("Get-Command with a wildcard is not supported in a compiled script.");
-            if (text.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException("Get-Command for a script file is not supported in a compiled script.");
+            if (IsPattern(text)) throw RuntimeException.Unsupported("Get-Command with a wildcard is not supported in a compiled script.");
+            if (text.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) throw RuntimeException.Unsupported("Get-Command for a script file is not supported in a compiled script.");
             var own = scope.Defines(text) ? scope.Function(text) : null;
             PsCommandInfo? found = null;
             if (Wanted("Alias") && (own is { Target: { } target } ? target : own is null && DynamicCommandTable.Aliases.TryGetValue(text, out var known) && known != "Write-Color" ? known : null) is { } stands) found = new(text, stands, "Alias");
@@ -247,8 +247,8 @@ internal sealed partial class CommandStage
     private static string Named(object? item)
     {
         var text = Ps.Str(item);
-        if (IsPattern(text) && text != "?") throw new RuntimeException("A wildcard in the name of a variable is not supported in a compiled script.");
-        return Script.IsMissing(text) ? throw new RuntimeException($"The automatic variable '{text}' is not supported in a compiled script.") : text;
+        if (IsPattern(text) && text != "?") throw RuntimeException.Unsupported("A wildcard in the name of a variable is not supported in a compiled script.");
+        return Script.IsMissing(text) ? throw RuntimeException.Unsupported($"The automatic variable '{text}' is not supported in a compiled script.") : text;
     }
 
     private static RuntimeException ReadOnly(string name) => new($"Cannot overwrite variable {name} because it is read-only or constant.");

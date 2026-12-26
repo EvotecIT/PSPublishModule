@@ -252,7 +252,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
     private void Steps()
     {
         var blocks = new[] { this["Begin"] }.Concat(Ps.Array(this["Process"]).SelectMany(Ps.Array)).Where(static item => item is not null)
-            .Select(static item => item as PsScriptBlock ?? throw new RuntimeException($"ForEach-Object needs a script block here in a compiled script, not a value of type [{Ps.TypeName(item!.GetType())}].")).ToList();
+            .Select(static item => item as PsScriptBlock ?? throw RuntimeException.Unsupported($"ForEach-Object needs a script block here in a compiled script, not a value of type [{Ps.TypeName(item!.GetType())}].")).ToList();
         _last = this["End"] as PsScriptBlock;
         if (_last is null && blocks.Count > 2) { _last = blocks[^1]; blocks.RemoveAt(blocks.Count - 1); }
         if (blocks.Count > 1) { blocks[0].Here(scope, null, Next); blocks.RemoveAt(0); }
@@ -398,7 +398,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
         var name = Ps.Str(wanted);
         if (item is null || !WildcardChars(name)) return (name, Read(item, name), null);
         var matches = Matching(item, name);
-        if (matches.Length > 1) throw new RuntimeException($"'{name}' names several properties here, which is not supported in a compiled script. Name the properties instead.");
+        if (matches.Length > 1) throw RuntimeException.Unsupported($"'{name}' names several properties here, which is not supported in a compiled script. Name the properties instead.");
         return matches.Length == 0 ? (name, null, null) : (matches[0], Read(item, matches[0]), null);
     }
 
@@ -435,7 +435,7 @@ internal sealed partial class CommandStage(string name, Scope scope, Arguments a
             if (target is null) continue;
             // Excluding alone adds what is left, which nobody asked for by name.
             if (target is not PSCustomObject && !Has("Property")) continue;
-            if (target is not PSCustomObject custom) throw new RuntimeException($"Select-Object -Property with -ExpandProperty is not supported for a value of type [{Ps.TypeName(target.GetType())}] in a compiled script. Select a computed property instead.");
+            if (target is not PSCustomObject custom) throw RuntimeException.Unsupported($"Select-Object -Property with -ExpandProperty is not supported for a value of type [{Ps.TypeName(target.GetType())}] in a compiled script. Select a computed property instead.");
             foreach (var added in others.Names.ToArray())
                 if (custom.Has(added)) Fail($"The property cannot be processed because the property \"{added}\" already exists."); else custom[added] = others[added];
         }
@@ -659,5 +659,5 @@ internal static class Blocks
 
     /// <summary>Runs what follows the dot operator in the current scope.</summary>
     internal static Stage Dot(Scope scope, object? value, Arguments arguments) => value is PsScriptBlock block ? block.Call(scope, arguments, ".")
-        : scope.Defines(Ps.Str(value)) ? scope.Function(Ps.Str(value)).Call(scope, arguments, ".") : throw new RuntimeException($"Dot-sourcing '{Ps.Str(value)}' is not supported in a compiled script, because it was not known when the script was compiled.");
+        : scope.Defines(Ps.Str(value)) ? scope.Function(Ps.Str(value)).Call(scope, arguments, ".") : throw RuntimeException.Unsupported($"Dot-sourcing '{Ps.Str(value)}' is not supported in a compiled script, because it was not known when the script was compiled.");
 }
