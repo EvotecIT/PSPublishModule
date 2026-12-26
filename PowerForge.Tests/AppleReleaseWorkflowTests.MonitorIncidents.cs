@@ -161,7 +161,6 @@ public sealed partial class AppleReleaseWorkflowTests
         Assert.Contains("Verifying the merged PowerForge monitor source", workflow, StringComparison.Ordinal);
         Assert.Contains("$maximumAttempts = 2", buildAction, StringComparison.Ordinal);
         Assert.Contains("MSBUILDDISABLENODEREUSE: \"1\"", buildAction, StringComparison.Ordinal);
-        Assert.Contains("& pwsh @buildArguments", buildAction, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -216,51 +215,48 @@ public sealed partial class AppleReleaseWorkflowTests
         var sandbox = Path.Combine(root, ".test-temp", $"powerforge-build-retry-{Guid.NewGuid():N}");
         try
         {
-            var buildDirectory = Directory.CreateDirectory(Path.Combine(sandbox, "Build"));
-            var fakeBuildScript = Path.Combine(buildDirectory.FullName, "Build-Project.ps1");
-            File.WriteAllText(
-                fakeBuildScript,
-                """
-                [CmdletBinding()]
-                param(
-                  [switch] $ToolsOnly,
-                  [string[]] $Target,
-                  [string[]] $Runtimes,
-                  [string[]] $Frameworks,
-                  [string[]] $Flavors,
-                  [string] $Configuration
-                )
-
-                $counterPath = Join-Path $PSScriptRoot 'attempt.txt'
-                $attempt = if (Test-Path -LiteralPath $counterPath) {
-                  1 + [int] (Get-Content -LiteralPath $counterPath -Raw)
-                } else {
-                  1
-                }
-                Set-Content -LiteralPath $counterPath -Value $attempt -NoNewline
-                if ($attempt -eq 1) { exit 1 }
-
-                $sourceRoot = Split-Path -Parent $PSScriptRoot
-                $toolPath = Join-Path $sourceRoot "Artifacts/PowerForge/$($Runtimes[0])/net10.0/$($Flavors[0])/PowerForge"
-                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $toolPath) | Out-Null
-                Set-Content -LiteralPath $toolPath -Value 'recovered-tool' -NoNewline
-                exit 0
-                """);
+            var cliDirectory = Directory.CreateDirectory(Path.Combine(sandbox, "PowerForge.Cli"));
+            File.WriteAllText(Path.Combine(cliDirectory.FullName, "PowerForge.Cli.csproj"), "<Project />");
+            var attemptPath = Path.Combine(sandbox, "attempt.txt");
             var outputPath = Path.Combine(sandbox, "github-output.txt");
             var script = ReadCompositeActionStepScript(
                 Path.Combine(root, ".github", "actions", "build-powerforge", "action.yml"),
                 "Build immutable self-contained PowerForge");
+            // The runner's PowerShell can be older than the net10.0 module supports, so the step
+            // must build through dotnet alone and never start another PowerShell.
+            var command = $$"""
+                function global:pwsh { throw 'The build step must not start PowerShell.' }
+                function global:dotnet {
+                  $attempt = if (Test-Path -LiteralPath $env:ATTEMPT_PATH) {
+                    1 + [int] (Get-Content -LiteralPath $env:ATTEMPT_PATH -Raw)
+                  } else {
+                    1
+                  }
+                  Set-Content -LiteralPath $env:ATTEMPT_PATH -Value $attempt -NoNewline
+                  if ($attempt -eq 1) { $global:LASTEXITCODE = 1; return }
+
+                  $runtime = $args[[Array]::IndexOf($args, '--rid') + 1]
+                  $flavor = $args[[Array]::IndexOf($args, '--flavor') + 1]
+                  $toolPath = Join-Path $env:SOURCE_ROOT "Artifacts/PowerForge/$runtime/net10.0/$flavor/PowerForge"
+                  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $toolPath) | Out-Null
+                  Set-Content -LiteralPath $toolPath -Value 'recovered-tool' -NoNewline
+                  $global:LASTEXITCODE = 0
+                }
+
+                {{script}}
+                """;
             var environment = new Dictionary<string, string?>
             {
                 ["SOURCE_ROOT"] = sandbox,
                 ["TOOL_RUNTIME"] = "osx-arm64",
-                ["GITHUB_OUTPUT"] = outputPath
+                ["GITHUB_OUTPUT"] = outputPath,
+                ["ATTEMPT_PATH"] = attemptPath
             };
 
-            var process = RunWithEnvironment("pwsh", sandbox, environment, "-NoProfile", "-Command", script);
+            var process = RunWithEnvironment("pwsh", sandbox, environment, "-NoProfile", "-Command", command);
 
             process.EnsureSuccess();
-            Assert.Equal("2", File.ReadAllText(Path.Combine(buildDirectory.FullName, "attempt.txt")));
+            Assert.Equal("2", File.ReadAllText(attemptPath));
             Assert.Contains("tool-path=", File.ReadAllText(outputPath), StringComparison.Ordinal);
             Assert.Contains("retrying in 5 seconds", process.StandardOutput, StringComparison.OrdinalIgnoreCase);
         }

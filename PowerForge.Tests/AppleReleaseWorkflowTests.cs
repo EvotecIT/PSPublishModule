@@ -551,9 +551,8 @@ public sealed partial class AppleReleaseWorkflowTests
         var action = Read(root, ".github", "actions", "build-powerforge", "action.yml");
 
         Assert.Contains("../setup-dotnet/Stage-SetupDotNet.ps1", action, StringComparison.Ordinal);
-        Assert.Contains("Build/Build-Project.ps1", action, StringComparison.Ordinal);
-        Assert.Contains("'-Target', 'PowerForge'", action, StringComparison.Ordinal);
-        Assert.Contains("'-Flavors', 'Portable'", action, StringComparison.Ordinal);
+        Assert.Contains("'--target', 'PowerForge'", action, StringComparison.Ordinal);
+        Assert.Contains("'--flavor', 'Portable'", action, StringComparison.Ordinal);
         Assert.Contains("/Portable/PowerForge", action, StringComparison.Ordinal);
         Assert.DoesNotContain("SingleContained", action, StringComparison.Ordinal);
         Assert.Contains("runtime must be osx-arm64 or osx-x64", action, StringComparison.Ordinal);
