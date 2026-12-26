@@ -80,11 +80,15 @@ internal sealed partial class PowerShellBoundCSharpBackend
             yield return ("__boundParameters", "Names of parameters explicitly supplied by the caller.");
     }
 
-    private static string XmlDocumentationText(string value)
+    // C# ends a documentation comment at any of these characters, not only at CR and LF.
+    internal static string XmlDocumentationText(string value)
         => (System.Security.SecurityElement.Escape(value) ?? string.Empty)
             .Replace("\r\n", " ")
             .Replace('\r', ' ')
-            .Replace('\n', ' ');
+            .Replace('\n', ' ')
+            .Replace('\u0085', ' ')
+            .Replace('\u2028', ' ')
+            .Replace('\u2029', ' ');
 
     private static string XmlDocumentationParameterName(string value)
     {

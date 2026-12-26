@@ -251,6 +251,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     public void Build_HybridModulePropagatesWriterThroughCompiledLocalCallsAndCleansItUp()
     {
         const string source = """
+            #requires -Version 5.1
             $script:State = 'initial'
             function Set-InnerState { [CmdletBinding()] param([string] $Value) $script:State = $Value }
             function Set-OuterState { [CmdletBinding()] param([string] $Value) Set-InnerState -Value $Value }

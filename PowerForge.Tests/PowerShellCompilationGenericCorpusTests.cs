@@ -31,7 +31,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
         Assert.Equal(8, result.TotalFunctions);
         Assert.Equal(8, result.EmittedFunctions);
         Assert.Equal(0, result.DroppedEligibleFunctions);
-        Assert.Equal(1, result.RuntimeFallbackUnits);
+        Assert.Equal(5, result.RuntimeFallbackUnits);
         Assert.Empty(result.FunctionFrontier);
     }
 

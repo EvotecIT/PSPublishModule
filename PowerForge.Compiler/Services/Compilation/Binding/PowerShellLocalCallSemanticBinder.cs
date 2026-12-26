@@ -349,7 +349,8 @@ internal static class PowerShellLocalCallSemanticBinder
                 pipeline.PipelineElements[0] is not CommandExpressionAst command)
                 return null;
             var type = InferExpressionType(Unwrap(command.Expression), knownTypes, functions);
-            if (type is null) return null;
+            // A discarded value adds no record, and System.Void cannot be an array element.
+            if (type is null || type == typeof(void)) return null;
             // Collection expressions enumerate each expression's result once. A comma
             // array contributes its elements; an extra unary comma preserves nesting.
             recordTypes.Add(type.IsArray ? type.GetElementType()! : type);
@@ -361,7 +362,7 @@ internal static class PowerShellLocalCallSemanticBinder
     private static Type? InferArrayType(IEnumerable<ExpressionAst> elements, IReadOnlyDictionary<string, Type> parameterTypes)
     {
         var types = elements.Select(element => InferExpressionType(Unwrap(element), parameterTypes)).Distinct().ToArray();
-        return types.Length == 1 && types[0] is not null ? types[0]!.MakeArrayType() : null;
+        return types.Length == 1 && types[0] is { } type && type != typeof(void) ? type.MakeArrayType() : null;
     }
 
     private static Ast Unwrap(Ast syntax)
