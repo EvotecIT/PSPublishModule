@@ -18,3 +18,6 @@ foreach ($text in "-1", "+1", "- 1", "+ 1", "-0x10", "-1.5", ".5", "-.5", "1kb",
   }
 }
 Remove-Item $f
+$n = New-Object PSObject -Property @{ X = 1 }; "[$($n.ToString())] [$n]"; $s = [pscustomobject]@{ A = 1; B = 2 } | Select-Object A; "[$($s.ToString())] [$s]"
+$m = [pscustomobject]@{ A = 1 }; $m | Add-Member ScriptMethod ToString { 'mine' } -Force; "[$($m.ToString())] [$m]"; $m | ForEach-Object ToString
+$n | ForEach-Object ToString | ForEach-Object Length; $n | ForEach-Object GetType | ForEach-Object Name; [pscustomobject]@{ GetType = 'own' } | ForEach-Object GetType; "$([string]$n) $('{0}' -f $n)"

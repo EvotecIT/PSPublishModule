@@ -243,7 +243,8 @@ internal static partial class Members
         if (name.Equals("GetType", StringComparison.OrdinalIgnoreCase) && type.Namespace == "PowerForge.Generated.Dynamic")
             return target is PSCustomObject or CimInstance or ServiceController or Enum or PSCredential or WebRequestSession or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw RuntimeException.Unsupported($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
         if ((target as PSCustomObject)?.Method(name) is { } added) return added.On(target, arguments);
-        if (target is PSCustomObject && name.Equals("ToString", StringComparison.OrdinalIgnoreCase)) return target.ToString();
+        // Unlike the object in a string, the method of a custom object gives no text.
+        if (target is PSCustomObject && name.Equals("ToString", StringComparison.OrdinalIgnoreCase)) return "";
         var methods = target is PSCustomObject ? System.Array.Empty<MethodInfo>() : Group(type, name, false);
         if (methods.Length == 0 && target is IEnumerable and not (string or IDictionary or System.Xml.XmlNode) && Ps.Items(target).ToArray() is { Length: > 0 } members)
         {
@@ -581,7 +582,7 @@ internal static class Assign
         return value;
     }
 
-    internal static object? GetOrCall(object? target, string name) => (target as PSCustomObject)?.Method(name) is { } added ? added.On(target, System.Array.Empty<object?>()) : target is null || Members.Has(target, name) || target is PSCustomObject ? Members.Get(target, name) : Members.Call(target, name);
+    internal static object? GetOrCall(object? target, string name) => (target as PSCustomObject)?.Method(name) is { } added ? added.On(target, System.Array.Empty<object?>()) : target is null || Members.Has(target, name) || target is PSCustomObject && name.ToLowerInvariant() is not ("tostring" or "gettype") ? Members.Get(target, name) : Members.Call(target, name);
 }
 
 /// <summary>A command whose result is one computed value.</summary>
