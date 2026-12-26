@@ -712,6 +712,9 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         File.WriteAllText(Path.Combine(inner, "Inner.psm1"), "function Get-ProvidedByAnInnerManifest { 1 }");
         File.WriteAllText(Path.Combine(scripts, "Public", "Get-ProvidedByAFile.ps1"), "function Get-ProvidedByAFile { 1 }\nSet-Alias Get-ProvidedByAnAlias Get-ProvidedByAFile\nSet-Alias shortcut Get-ProvidedByAFile");
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(scripts, "Tests")).FullName, "Loader.Tests.ps1"), "function Get-NoSuchThing { 1 }");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(scripts, "Build")).FullName, "Helpers.ps1"), "function Get-NoSuchThing { 1 }");
+        File.AppendAllText(Path.Combine(scripts, "Public", "Get-ProvidedByAFile.ps1"), "\n. $PSScriptRoot/../Private/Inner.ps1");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(scripts, "Private")).FullName, "Inner.ps1"), "function Get-ProvidedByALoadedFile { 1 }");
         // PowerShell also takes script files, names without an ending, and folders as parts of a module.
         var named = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Named", "Folder")).Parent!.FullName;
         File.WriteAllText(Path.Combine(named, "Named.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Named'; NestedModules = @('Helpers.ps1', 'Folder'); FunctionsToExport = '*-*' }");
@@ -730,7 +733,7 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
             Assert.Empty(hosted.Missing);
             Assert.Equal("Everything", Assert.Single(hosted.Modules).Name);
 
-            hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByAFile; Get-ProvidedByANestedModule; Get-ProvidedByAnInnerManifest", Path.Combine(_root, "script.ps1"));
+            hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByAFile; Get-ProvidedByALoadedFile; Get-ProvidedByANestedModule; Get-ProvidedByAnInnerManifest", Path.Combine(_root, "script.ps1"));
             Assert.Empty(hosted.Missing);
             Assert.Equal("Loader", Assert.Single(hosted.Modules).Name);
 

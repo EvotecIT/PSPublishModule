@@ -101,7 +101,7 @@ internal sealed partial class PowerShellDynamicCompiler
         var parts = Parts(file, table);
         string? code = null, files = null;
         string Code() => code ??= ReadCode(parts.Where(static path => Path.GetExtension(path).ToLowerInvariant() is ".psm1" or ".ps1"));
-        string Files() => files ??= Code().Contains(".ps1", StringComparison.OrdinalIgnoreCase) ? ReadCode(ScriptFiles(Path.GetDirectoryName(file)!)) : "";
+        string Files() => files ??= Code().Contains(".ps1", StringComparison.OrdinalIgnoreCase) ? LoadedCode(Path.GetDirectoryName(file)!, Code()) : "";
         byte[][]? libraries = null;
         byte[][] Libraries() => libraries ??= parts.Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).Select(path => Read(path, File.ReadAllBytes) ?? System.Array.Empty<byte>()).ToArray();
         // A short alias in a file of the module often has the name of a program, which PowerShell prefers.
@@ -138,6 +138,27 @@ internal sealed partial class PowerShellDynamicCompiler
     /// <summary>The script files a module can load. Its tests and examples often declare commands that it doesn't have.</summary>
     private static IEnumerable<string> ScriptFiles(string folder) => Directory.EnumerateFiles(folder, "*.ps1", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 })
         .Where(path => !Path.GetRelativePath(folder, path).Split(Path.DirectorySeparatorChar).SkipLast(1).Any(static part => part.ToLowerInvariant() is "test" or "tests" or "example" or "examples"));
+
+    /// <summary>The code of the script files that a module refers to by name or by folder. Its build scripts often declare commands that it doesn't have.</summary>
+    private static string LoadedCode(string folder, string code)
+    {
+        var open = ScriptFiles(folder).Select(path => (Path: path, Names: Path.GetRelativePath(folder, path).Split(Path.DirectorySeparatorChar))).ToList();
+        var every = Regex.IsMatch(code, @"PSScriptRoot[)}'""\s]*[\\/]?\*");
+        var loaded = new List<string>();
+        var text = code;
+        while (true)
+        {
+            var next = open.Where(file => file.Names.Length == 1 && every || file.Names.Any(name => Regex.IsMatch(text, @"(?<![\w-])" + Regex.Escape(name) + @"(?![\w-])", RegexOptions.IgnoreCase))).ToArray();
+            if (next.Length == 0) break;
+            open.RemoveAll(next.Contains);
+            var read = ReadCode(next.Select(static file => file.Path));
+            loaded.Add(read);
+            // A loaded file can load others. Its remaining text only names folders by chance.
+            text = string.Join("\n", read.Split('\n').Where(static line => line.Contains(".ps1", StringComparison.OrdinalIgnoreCase)));
+        }
+        // A module can also load all files below its folder, without naming any.
+        return loaded.Count > 0 ? string.Join("\n", loaded) : ReadCode(open.Select(static file => file.Path));
+    }
 
     private static string ReadCode(IEnumerable<string> files) => string.Join("\n", files.Select(static path => Read(path, File.ReadAllText)));
 
