@@ -133,7 +133,7 @@ internal sealed class WatchStage(Scope scope, Stage inner, List<(string Name, ob
         try { run(); }
         catch (PsStopPipeline stop) when (stop.Owner == inner) { throw new PsStopPipeline(this); }
         // An error that ends a command is one of its errors as well. A function reports its own.
-        catch (RuntimeException error) when (!_foreign && !error.IsKept && inner is CommandStage) { error.IsKept = true; script.Keep(RedirectStage.Errors, Script.Record(error)); throw; }
+        catch (RuntimeException error) when (!_foreign && !error.IsKept && inner is CommandStage or ValueStage) { error.IsKept = true; script.Keep(RedirectStage.Errors, Script.Record(error)); throw; }
         finally { script.Watching = _outside; }
     }
 

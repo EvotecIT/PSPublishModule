@@ -340,7 +340,7 @@ internal sealed partial class PowerShellDynamicCompiler
                 if (parameter.ParameterName.Equals("Strict", StringComparison.OrdinalIgnoreCase)) continue;
                 var value = parameter.Argument ?? (index + 1 < elements.Count ? elements[++index] : null);
                 // Creating an object either works or ends the statement, whatever this says.
-                if (parameter.ParameterName.ToLowerInvariant() is "erroraction" or "ea" && value is StringConstantExpressionAst { Value: var action } && action.Equals("Stop", StringComparison.OrdinalIgnoreCase)) continue;
+                if (parameter.ParameterName.ToLowerInvariant() is "erroraction" or "ea" && value is StringConstantExpressionAst) continue;
                 if ("TypeName".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) type = value;
                 else if ("ArgumentList".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) arguments = value;
                 else if ("ComObject".StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase)) com = value;

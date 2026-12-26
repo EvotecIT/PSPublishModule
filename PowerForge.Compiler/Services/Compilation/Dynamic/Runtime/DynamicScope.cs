@@ -198,7 +198,7 @@ internal sealed class Script
 {
     internal Script(ISink output)
     {
-        Root = new Scope(null, this);
+        Active = Root = new Scope(null, this);
         Output = output;
         foreach (var name in new[] { "ErrorActionPreference", "WarningPreference", "ProgressPreference" }) Root.Cell(name).Set("Continue");
         foreach (var name in new[] { "VerbosePreference", "DebugPreference", "InformationPreference" }) Root.Cell(name).Set("SilentlyContinue");
@@ -208,6 +208,9 @@ internal sealed class Script
         Root.Cell("PSNativeCommandArgumentPassing").Set(OperatingSystem.IsWindows() ? "Windows" : "Standard");
     }
     internal Scope Root { get; }
+
+    /// <summary>The scope whose code is running. <see cref="Running"/> keeps it up to date.</summary>
+    internal Scope Active { get; set; }
 
     /// <summary>Exported module functions that were not compiled, because the script never calls them by name.</summary>
     internal HashSet<string> Omitted { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -580,7 +583,8 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
         internal override void Prepare()
         {
             if (_dotted) (_kept, _invocation) = (Own.Select(name => (_scope.Cell(name).Assigned ? _scope.Cell(name).Peek() : null, _scope.Cell(name).Assigned)).ToArray(), _scope.Invocation);
-            var declared = Enter(_scope, function.Name, function.File is { } file ? _scope.Script.Place(file) : null, function.Declared, function.Options, arguments, HasInput, function.Options.Advanced, Next, called);
+            Parameter[] declared = null!;
+            Running.In(_scope, Next, next => declared = Enter(_scope, function.Name, function.File is { } file ? _scope.Script.Place(file) : null, function.Declared, function.Options, arguments, HasInput, function.Options.Advanced, next, called));
             _bound = (Hashtable)_scope.Cell("PSBoundParameters").Peek()!;
             if (!HasInput) return;
             _fromPipeline = declared.Where(item => (item.Pipeline || item.ByName) && !_bound.ContainsKey(item.Name)).ToArray();
@@ -597,7 +601,7 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
         private void Leave(Body? part)
         {
             if (part is null || _left) return;
-            try { part(_scope, Next); }
+            try { Running.In(_scope, Next, next => part(_scope, next)); }
             catch (PsExit exit) when (function.File is not null && !_dotted)
             {
                 _left = true;
@@ -703,7 +707,7 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding 
     /// <summary>Runs the block as a member of an object, which is $this.</summary>
     internal object? On(object self, params object?[] arguments)
     {
-        var around = new Scope(home, home.Script);
+        var around = new Scope(Running.For(home), home.Script);
         around.Cell("this").Set(self);
         return Ps.N(Collect(arguments, around).Result());
     }
@@ -714,7 +718,7 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding 
         var call = new Arguments();
         foreach (var argument in arguments) call.Value(argument);
         var collector = new Collector();
-        Pipe.Run(collector, null, Call(around ?? home, call));
+        Pipe.Run(collector, null, Call(around ?? Running.For(home), call));
         return collector;
     }
 
@@ -722,11 +726,10 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding 
 
     internal object? WithItemRaw(object? item)
     {
-        var scope = new Scope(home, home.Script);
+        var scope = new Scope(Running.For(home), home.Script);
         scope.Cell("_").Set(item);
-        PsFunction.Fill(scope, parameters);
         var collector = new Collector();
-        Only(scope, collector);
+        Running.In(scope, collector, output => { PsFunction.Fill(scope, parameters); Only(scope, output); });
         return collector.Result();
     }
 
@@ -757,7 +760,7 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding 
             var given = Math.Min(parameters.Length, arguments.Length);
             for (var index = 0; index < given; index++) PsFunction.Give(scope, parameters[index], arguments[index]);
             PsFunction.Fill(scope, parameters.Skip(given));
-            Only(scope, output);
+            Running.In(scope, output, next => Only(scope, next));
         }
         finally
         {

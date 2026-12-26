@@ -16,7 +16,7 @@ internal sealed class PsModule(string name, Action<Scope> define, Body? setup, s
             var scope = new Scope(root, into.Script, name);
             define(scope);
             // PowerShell discards what a module writes to the output while it loads.
-            setup?.Invoke(scope, new Collector());
+            Running.In(scope, new Collector(), output => setup?.Invoke(scope, output));
             _scope = scope;
         }
         foreach (var export in exports) into.Home.Define(export, _scope.Function(export));

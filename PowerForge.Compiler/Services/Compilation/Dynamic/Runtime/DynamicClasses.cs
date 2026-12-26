@@ -25,7 +25,8 @@ internal static class Classes
         foreach (var argument in arguments) scope.Cell(argument.Name).Accept(argument.Type, argument.Value ?? (argument.Type == typeof(string) ? "" : null));
         var depth = script.TryDepth;
         script.TryDepth = depth + 1;
-        try { return Ps.N(body(scope, Discard.Output)); }
+        object? result = null;
+        try { Running.In(scope, Discard.Output, output => result = Ps.N(body(scope, output))); return result; }
         finally { script.TryDepth = depth; }
     }
 
