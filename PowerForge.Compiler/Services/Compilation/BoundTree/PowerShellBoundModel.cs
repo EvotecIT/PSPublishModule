@@ -97,6 +97,11 @@ internal sealed class PowerShellTypeFact
     /// PowerShell values; the general object/ETS path never acquires this evidence.
     /// </summary>
     internal IReadOnlyList<Type> ClosedAlternativeTypes { get; }
+    /// <summary>
+    /// The CLR return type behind captured command output. A function can run hosted commands and
+    /// still return its value directly, so a call that is not captured must pass that value on.
+    /// </summary>
+    internal Type? UncapturedReturnType { get; init; }
 
     internal PowerShellTypeFact WithInt32Range(PowerShellInt32Range range)
         => new(ClrType, Provenance, Explanation, KnownProperties, DictionaryValueKind, range, ClosedAlternativeTypes);

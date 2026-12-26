@@ -346,7 +346,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             new[] { "System.Object", "System.Int32", "42", "1", "2", "Ada" },
             compiled.Split(Environment.NewLine));
         var generated = File.ReadAllText(Path.Combine(result.GeneratedSourcePath!, "CompiledPowerShell.cs"));
-        Assert.Contains("Copy_UntypedValue(object Value)", generated, StringComparison.Ordinal);
+        Assert.Contains("Copy_UntypedValue(object Value,", generated, StringComparison.Ordinal);
     }
 
     [Fact]
