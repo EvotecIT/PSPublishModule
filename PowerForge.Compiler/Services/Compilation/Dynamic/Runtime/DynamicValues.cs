@@ -13,7 +13,53 @@ internal sealed class PSCustomObject
     internal IEnumerable<string> Names => _values.Keys.Cast<string>();
     internal int Count => _values.Count;
     internal bool Has(string name) => _values.Contains(Known(name));
-    internal object? this[string name] { get => _values[Known(name)]; set => _values[name] = value; }
+    internal object? this[string name]
+    {
+        get => _values[Known(name)] is var value && value is Computed computed ? computed.Get(this) : value;
+        set { if (_values[name] is Computed computed) computed.Set(this, name, value); else _values[name] = value; }
+    }
+
+    /// <summary>The script methods that Add-Member gave this object.</summary>
+    private Dictionary<string, PsScriptBlock>? _methods;
+    internal PsScriptBlock? Method(string name) => _methods?.GetValueOrDefault(name);
+    
+    /// <summary>Follows aliases to the property they stand for. Null when they only lead to each other.</summary>
+    private string? Target(string name)
+    {
+        for (var passed = new HashSet<string>(StringComparer.OrdinalIgnoreCase); passed.Add(name);)
+            if (_values[Known(name)] is Computed { Alias: { } next }) name = next; else return name;
+        return null;
+    }
+
+    internal bool Settable(string name) => Target(name) is not { } target || _values[Known(target)] is not Computed computed || computed.IsSettable;
+    internal string Kind(string name) => _values[Known(name)] is Computed computed ? computed.Alias is null ? "ScriptProperty" : "AliasProperty" : "NoteProperty";
+
+    /// <summary>Adds a script method in place of whatever had its name.</summary>
+    internal void Add(string name, PsScriptBlock method) { _values.Remove(name); (_methods ??= new(StringComparer.OrdinalIgnoreCase))[name] = method; }
+
+    /// <summary>Adds a property in place of whatever had its name.</summary>
+    internal void Note(string name, object? value) { _methods?.Remove(name); _values[name] = value; }
+
+    /// <summary>A property whose value is worked out when it is read.</summary>
+    internal sealed class Computed(string? alias, PsScriptBlock? getter, PsScriptBlock? setter)
+    {
+        internal string? Alias => alias;
+        internal bool IsSettable => setter is not null;
+
+        internal object? Get(PSCustomObject owner)
+        {
+            if (alias is not null) return owner.Target(alias) is { } target ? Members.Get(owner, target) : null;
+            // An error in the block leaves the property empty.
+            try { return getter?.On(owner); }
+            catch (RuntimeException error) when (!error.IsUnsupported) { return null; }
+        }
+
+        internal void Set(PSCustomObject owner, string name, object? value)
+        {
+            if (alias is not null) Members.Set(owner, owner.Target(alias) ?? throw new RuntimeException($"The alias with name \"{name}\" contains a cycle."), value);
+            else (setter ?? throw new RuntimeException($"Set accessor for property \"{name}\" is unavailable.")).On(owner, value);
+        }
+    }
     /// <summary>The name of an entry is also its key.</summary>
     private string Known(string name) => Entry && name.Equals("Key", StringComparison.OrdinalIgnoreCase) ? "Name" : name;
     internal void Remove(string name) => _values.Remove(name);
@@ -35,10 +81,11 @@ internal sealed class PSCustomObject
     {
         var copy = new PSCustomObject { Table = Table };
         foreach (DictionaryEntry entry in _values) copy._values[entry.Key] = entry.Value;
+        if (_methods is not null) copy._methods = new(_methods, StringComparer.OrdinalIgnoreCase);
         return copy;
     }
 
-    public override string ToString() => "@{" + string.Join("; ", Names.Select(name => name + "=" + Nested(this[name]))) + "}";
+    public override string ToString() => Method("ToString") is { } own ? Ps.Str(own.On(this)) : "@{" + string.Join("; ", Names.Select(name => name + "=" + Nested(this[name]))) + "}";
 
     private static string Nested(object? value) => value is PSCustomObject ? "" : value is not string and IList ? value.GetType().ToString() : Ps.Str(value);
 }
@@ -47,13 +94,30 @@ internal sealed class PSCustomObject
 internal sealed class PsNothing { internal static readonly PsNothing Value = new(); }
 
 /// <summary>A variable passed by reference to a .NET method.</summary>
-internal sealed class PsReference(Cell cell) { public object? Value { get => cell.Get(); set => cell.Set(value); } }
+internal sealed class PsReference(Cell cell)
+{
+    public object? Value { get => cell.Get(); set => cell.Set(value); }
+    internal static PsReference To(Scope scope, object? value) { var cell = new Cell(scope, ""); cell.Set(value); return new(cell); }
+}
+
+/// <summary>[NullString]::Value: a null for a string parameter, where PowerShell passes $null as an empty string.</summary>
+internal sealed class NullString
+{
+    private NullString() { }
+    public static NullString Value { get; } = new();
+    public override string ToString() => "";
+}
+
+/// <summary>What $ErrorActionPreference and the other preferences can say.</summary>
+internal enum ActionPreference { SilentlyContinue, Stop, Continue, Inquire, Ignore, Suspend, Break }
 
 internal class RuntimeException(string message, Exception? inner = null) : Exception(message, inner)
 {
     /// <summary>A throw statement, or an error under ErrorActionPreference Stop, ends the script unless it is caught.</summary>
     internal bool Terminating { get; init; }
     internal object? Thrown { get; init; }
+    /// <summary>An -ErrorVariable already has it.</summary>
+    internal bool IsKept { get; set; }
     /// <summary>PowerShell can do this and a compiled script can't, so the error must not go unnoticed.</summary>
     internal bool IsUnsupported => _unsupported || InnerException is RuntimeException { IsUnsupported: true };
     internal static RuntimeException Unsupported(string message) => new(message) { _unsupported = true };
@@ -81,8 +145,24 @@ internal sealed class MethodInvocationException(string method, int count, Except
 
 internal sealed class PsExit(int code) : Exception { internal int Code { get; } = code; }
 
+/// <summary>A return, break or continue on its way out of code that makes a value. The value is not made, and what it had so far becomes output.</summary>
+internal abstract class PsLeaving : Exception
+{
+    internal List<object?> Items { get; } = new();
+    internal void Flush(Out output) { foreach (var item in Items) output.Write(item); Items.Clear(); }
+}
+
+/// <summary>A return inside a statement used as a value, such as $x = if ($y) { return 1 }.</summary>
+internal sealed class PsReturn(object place, object? value = null) : PsLeaving
+{
+    /// <summary>The call that ends.</summary>
+    internal object Place { get; } = place;
+    /// <summary>What a method of a class returns.</summary>
+    internal object? Value { get; } = value;
+}
+
 /// <summary>A break or continue on its way to a loop in the code that called it. Without such a loop, it ends the script.</summary>
-internal sealed class PsFlow(string? label, bool repeats) : Exception
+internal sealed class PsFlow(string? label, bool repeats) : PsLeaving
 {
     internal bool Repeats { get; } = repeats;
     internal bool HasLabel => label is not null;
@@ -148,6 +228,10 @@ internal static partial class Ps
 
     internal static object Box(bool value) => value ? True : False;
     internal static object Box(int value) => value is >= -128 and < 1024 ? Small[value + 128] : value;
+
+    /// <summary>What a preference or a parameter such as -ErrorAction says. Numbers are the short way to write one, as in -ErrorAction 0.</summary>
+    internal static string Preference(object? value) => IsNumber(value) && value is not Enum ? ((ActionPreference)(int)Convert(value, typeof(int))).ToString() : Str(value);
+
     internal static object? N(object? value) => value is PsNothing ? null : value;
 
     internal static bool Truth(object? value) => value switch
@@ -204,7 +288,7 @@ internal static partial class Ps
         : TypeName(type);
 
     /// <summary>One item of a list written as text. A list inside a list shows only its type.</summary>
-    internal static string Element(object? value) => value is System.Xml.XmlNode node ? node.LocalName : value is IEnumerable and not (string or IDictionary or FileSystemInfo or Uri) ? value.GetType().ToString() : Str(value);
+    internal static string Element(object? value) => value is PSCustomObject custom && custom.Method("ToString") is null ? "" : value is System.Xml.XmlNode node ? node.LocalName : value is IEnumerable and not (string or IDictionary or FileSystemInfo or Uri) ? value.GetType().ToString() : Str(value);
 
     /// <summary>PowerShell writes floating-point numbers with fewer digits than .NET does.</summary>
     internal static string Text(IFormattable value, CultureInfo culture) => value.ToString(value is double ? "G15" : value is float ? "G7" : null, culture);

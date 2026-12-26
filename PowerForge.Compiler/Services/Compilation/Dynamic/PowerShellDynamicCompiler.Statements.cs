@@ -86,9 +86,13 @@ internal sealed partial class PowerShellDynamicCompiler
             case SwitchStatementAst choice: return Switch(choice, frame, output);
             case TryStatementAst attempted: return Try(attempted, frame, output);
             case ThrowStatementAst thrown:
-                return "throw h.Throw(" + (thrown.IsRethrow ? "h.Handled" : thrown.Pipeline is null ? "null" : Value(thrown.Pipeline, frame)) + ");";
+                return "throw h.Throws(" + (thrown.IsRethrow ? "h.Handled" : thrown.Pipeline is null ? "null" : Value(thrown.Pipeline, frame)) + ");";
             case ReturnStatementAst when frame.Trap: return Block(statement, PowerShellDynamicBlockerKind.Syntax, "return inside trap") + ";";
-            case ReturnStatementAst when frame.Value: return Block(statement, PowerShellDynamicBlockerKind.Syntax, "return inside a value", "'return' inside a statement used as a value is not supported.") + ";";
+            case ReturnStatementAst when frame.Direct: return Block(statement, PowerShellDynamicBlockerKind.Syntax, "return inside a default value") + ";";
+            case ReturnStatementAst inside when frame.Value:
+                frame.Place ??= Name("r");
+                if (frame.Member) return $"throw new PsReturn({frame.Place}, {(inside.Pipeline is null ? "null" : Value(inside.Pipeline, frame))});";
+                return "{ " + (inside.Pipeline is null ? "" : inside.Pipeline is PipelineAst final ? Pipeline(final, frame, output) : $"{output}.WriteAll({Value(inside.Pipeline, frame)});") + $" throw new PsReturn({frame.Place}); }}";
             case ReturnStatementAst given when frame.Member:
                 return given.Pipeline is null ? "return null;" : $"return {Value(given.Pipeline, frame)};";
             case ReturnStatementAst result:
@@ -99,7 +103,11 @@ internal sealed partial class PowerShellDynamicCompiler
             case ContinueStatementAst { Label: null } when frame.Loops > 0: return "continue;";
             case BreakStatementAst leave: return Jump(leave, leave.Label, frame, repeats: false);
             case ContinueStatementAst repeat: return Jump(repeat, repeat.Label, frame, repeats: true);
-            case BlockStatementAst or DataStatementAst or LoopStatementAst:
+            case DataStatementAst data when data.CommandsAllowed.Any(static item => item is not StringConstantExpressionAst):
+                return Block(statement, PowerShellDynamicBlockerKind.Syntax, "data section with a computed list of commands") + ";";
+            case DataStatementAst data:
+                return data.Variable is null ? Nested(data.Body, frame, output) : $"{Cell(data.Variable, frame)}.Set(Pipe.Capture({Capture(data.Body.Statements, frame, nested: true)}));";
+            case BlockStatementAst or LoopStatementAst:
             default:
                 Block(statement, PowerShellDynamicBlockerKind.Syntax, Describe(statement));
                 return ";";
@@ -126,7 +134,7 @@ internal sealed partial class PowerShellDynamicCompiler
         {
             var code = Statements(body.Statements, frame, output, body.Traps);
             after = shared is null && label.Leaves ? $"{label.Id}b: ;" : "";
-            return FlowStart + (name ?? "") + FlowEnd + code + (shared is null && label.Repeats ? $"{label.Id}c: ;" : "") + FlowStop + (name ?? "") + FlowEnd;
+            return FlowStart + (name ?? "") + FlowEnd + code + (shared is null && label.Repeats ? $"{label.Id}c: ;" : "") + FlowStop + output + "|" + (name ?? "") + FlowEnd;
         }
         finally { frame.Loops--; frame.Labels.Remove(label); }
     }
@@ -152,7 +160,7 @@ internal sealed partial class PowerShellDynamicCompiler
     {
         var part = new System.Text.RegularExpressions.Regex("([" + FlowStart + FlowStop + "])([^" + FlowEnd + "]*)" + FlowEnd);
         return part.Replace(source, found => !_flow ? "" : found.Groups[1].Value == FlowStart ? "try { "
-            : $" }} catch (PsFlow __flow) when (__flow.Reaches({Quote(found.Groups[2].Value)})) {{ if (__flow.Repeats) continue; break; }}");
+            : $" }} catch (PsFlow __flow) when (__flow.Reaches({Quote(found.Groups[2].Value.Substring(found.Groups[2].Value.IndexOf('|') + 1))})) {{ __flow.Flush({found.Groups[2].Value.Substring(0, found.Groups[2].Value.IndexOf('|'))}); if (__flow.Repeats) continue; break; }}");
     }
 
     private string Nested(StatementBlockAst body, Frame frame, string output) => Statements(body.Statements, frame, output, body.Traps);
@@ -191,7 +199,8 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private string Switch(SwitchStatementAst choice, Frame frame, string output)
     {
-        if ((choice.Flags & (SwitchFlags.File | SwitchFlags.Parallel)) != 0) Block(choice, PowerShellDynamicBlockerKind.Syntax, "switch -File");
+        if ((choice.Flags & SwitchFlags.Parallel) != 0) Block(choice, PowerShellDynamicBlockerKind.Syntax, "switch -Parallel");
+        var values = Value(choice.Condition, frame, raw: true);
         var sensitive = (choice.Flags & SwitchFlags.CaseSensitive) != 0 ? "true" : "false";
         var (item, matched, save, was) = (Name("i"), Name("m"), Name("v"), Name("v"));
         var current = Cell("_", frame);
@@ -213,7 +222,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (label.Repeats) body.Append($"{label.Id}c: ;");
         var after = label.Leaves ? $"{label.Id}b: ;" : "";
         // break leaves the switch and continue moves to the next value, as in PowerShell.
-        return $"var {save} = {current}.Peek(); var {was} = {current}.Assigned; try {{ foreach (var {item} in Ps.Cases({Value(choice.Condition, frame, raw: true)})) {{ {current}.Set({item}); bool {matched} = false; {body} }} {after} }} finally {{ {current}.Restore({save}, {was}); }}";
+        return $"var {save} = {current}.Peek(); var {was} = {current}.Assigned; try {{ foreach (var {item} in {((choice.Flags & SwitchFlags.File) != 0 ? $"CommandStage.Lines({values})" : $"Ps.Cases({values})")}) {{ {current}.Set({item}); bool {matched} = false; {body} }} {after} }} finally {{ {current}.Restore({save}, {was}); }}";
     }
 
     private string Try(TryStatementAst attempted, Frame frame, string output)

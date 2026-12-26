@@ -22,7 +22,7 @@ internal static class Classes
         var script = home.Script;
         var scope = new Scope(home, script);
         if (self is not null) scope.Cell("this").Set(self);
-        foreach (var argument in arguments) scope.Cell(argument.Name).Accept(argument.Type, argument.Value);
+        foreach (var argument in arguments) scope.Cell(argument.Name).Accept(argument.Type, argument.Value ?? (argument.Type == typeof(string) ? "" : null));
         var depth = script.TryDepth;
         script.TryDepth = depth + 1;
         try { return Ps.N(body(scope, Discard.Output)); }

@@ -59,6 +59,15 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Singles")]
     [InlineData("Methods")]
     [InlineData("Invokes")]
+    [InlineData("Collected")]
+    [InlineData("Exits")]
+    [InlineData("Previews")]
+    [InlineData("Members")]
+    [InlineData("Data")]
+    [InlineData("Leaving")]
+    [InlineData("Presets")]
+    [InlineData("Corners")]
+    [InlineData("Targets")]
     public async Task CompiledScriptWritesWhatPowerShellWrites(string name)
     {
         // These use Windows programs, or file errors and listings that are specific to each system.
@@ -309,14 +318,10 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Remove-Item keep -Recurse -WhatIf")]
     [InlineData("Remove-Item keep/a.txt -Confirm")]
     [InlineData("Remove-Item keep")]
-    [InlineData("Set-Content keep/a.txt 'gone' -WhatIf")]
-    [InlineData("Move-Item keep moved -WhatIf")]
-    [InlineData("Clear-Content keep/a.txt -WhatIf")]
     [InlineData("Compress-Archive keep keep/a.txt -Force -WhatIf")]
-    [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess)] param() Remove-Item keep -Recurse }; Clear-It -WhatIf")]
+    [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess)] param() 'gone' > keep/a.txt }; Clear-It -Confirm")]
     [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess)] param() Remove-Item keep -Recurse }; Clear-It -Confirm")]
     [InlineData("function Clear-It { [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')] param() if ($PSCmdlet.ShouldProcess('x')) { Remove-Item keep -Recurse } }; Clear-It")]
     [InlineData("Remove-Item linked -Recurse -Force; throw 'links are removed, not followed'")]
@@ -345,7 +350,7 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     [Theory]
     [InlineData("Import-Module No.Such.Module", "Import-Module")]
     [InlineData("param($Module)\nImport-Module $Module", "Import-Module")]
-    [InlineData("'a' | Where-Object { Get-HotFix }", "Get-HotFix")]
+    [InlineData("'a' | Where-Object { Get-WinEvent }", "Get-WinEvent")]
     [InlineData("Invoke-SomethingUnknown", "Invoke-SomethingUnknown")]
     [InlineData("somecommand -a", "somecommand")]
     [InlineData("./other.ps1", "./other.ps1")]
@@ -372,6 +377,7 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     [InlineData("Compare-Object 1 2 -PassThru", "Compare-Object -PassThru")]
     [InlineData("function private:Get-It { 1 }; Get-It", "function private:")]
     [InlineData("class A { $B = 1 }\nclass C : A { $D = $this.B }\n[C]::new()", "initial value that uses $this")]
+    [InlineData("$allowed = 'Get-Date'; data -SupportedCommand $allowed { Get-Item . }", "data section with a computed list of commands")]
     public void UnsupportedConstructStopsCompilation(string script, string expected)
     {
         var compilation = PowerShellDynamicCompiler.Compile(script, "script.ps1");
@@ -380,16 +386,16 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("function Get-Thing { Get-HotFix }", "Get-Thing", "Get-HotFix")]
-    [InlineData("function Get-Thing { Get-Inner }\nfunction Get-Inner { Get-HotFix }", "Get-Thing", "Get-HotFix")]
+    [InlineData("function Get-Thing { Get-WinEvent }", "Get-Thing", "Get-WinEvent")]
+    [InlineData("function Get-Thing { Get-Inner }\nfunction Get-Inner { Get-WinEvent }", "Get-Thing", "Get-WinEvent")]
     [InlineData("function Get-Thing { Get-Content $PSScriptRoot/data.txt }", "Get-Thing", "$PSScriptRoot in a module")]
     [InlineData("function Get-Thing { 1 }\nfunction Get-Other { 2 }\nExport-ModuleMember -Function Get-Other", "Get-Thing", "Get-Thing")]
     [InlineData("function Get-Thing { 1 }\n$shared = 1\nExport-ModuleMember -Function Get-Thing -Variable shared", "Get-Thing", "Import-Module")]
     [InlineData("function Get-Thing { 1 }\n. (Get-Something)", "Get-Thing", "dot-sourcing")]
-    [InlineData("function Get-Thing { Get-HotFix }", "1", null)]
-    [InlineData("function Get-Thing { Get-HotFix }", "Set-Alias Mine Get-Thing; Mine", "Get-HotFix")]
+    [InlineData("function Get-Thing { Get-WinEvent }", "1", null)]
+    [InlineData("function Get-Thing { Get-WinEvent }", "Set-Alias Mine Get-Thing; Mine", "Get-WinEvent")]
     [InlineData("Set-Alias Get-Thing Get-Inner; Set-Alias Get-Inner Get-Date", "Get-Thing", null)]
-    [InlineData("Set-Alias Get-Thing Get-HotFix", "Get-Thing", "Get-Thing")]
+    [InlineData("Set-Alias Get-Thing Get-WinEvent", "Get-Thing", "Get-Thing")]
     [InlineData("function Get-Thing { 1 }\nif ($env:LOAD) { . $PSScriptRoot/script.ps1 }", "Get-Thing", "dot-sourcing")]
     public void OnlyReachableModuleCodeStopsCompilation(string module, string call, string? expected)
     {
@@ -1019,6 +1025,41 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         return path;
     }
 
+    /// <summary>WMI needs the .NET runtime, and the native program would only say so when it runs.</summary>
+    [Theory]
+    [InlineData("Get-CimInstance Win32_BIOS", "Get-CimInstance")]
+    [InlineData("Get-HotFix", "Get-HotFix")]
+    public async Task NativeBuildRefusesCommandsThatUseWmi(string script, string command)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var file = Write(script);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => PowerShellDynamicExecutableBuilder.BuildAsync(PowerShellDynamicCompiler.Compile(script, file), new(file, Path.Combine(_root, "out"), NativeAot: true), Path.Combine(_root, "work")));
+
+        Assert.StartsWith(command + " is not available in a native build", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BreakOutsideALoopReportsOutputThatCannotBeShown()
+    {
+        var (exitCode, output) = Run(await Build(Write("'before'; $x = if ($true) { [version]'1.2'; break }; 'after'")));
+
+        // A crash would end with another code.
+        Assert.Equal(1, exitCode);
+        Assert.Equal("before", output.Trim());
+    }
+
+    [Fact]
+    public async Task DataFileNestedTooDeeplyIsAnErrorTheScriptCanCatch()
+    {
+        var data = Path.Combine(_root, "deep.psd1");
+        File.WriteAllText(data, string.Concat(Enumerable.Repeat("@{a=", 200_000)) + "1" + new string('}', 200_000));
+        var (exitCode, output) = Run(await Build(Write($"try {{ $null = Import-PowerShellDataFile '{data}'; 'read' }} catch {{ 'refused' }}")));
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("refused", output.Trim());
+    }
+
     private async Task<string> Build(string script)
     {
         var compilation = PowerShellDynamicCompiler.Compile(File.ReadAllText(script), script);
@@ -1031,6 +1072,9 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         var start = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = _input is not null };
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         start.Environment["NO_COLOR"] = "1";
+        // Test scripts write files with fixed names, which another run must not share.
+        var temporary = Directory.CreateDirectory(Path.Combine(_root, "temp")).FullName;
+        foreach (var name in new[] { "TEMP", "TMP", "TMPDIR" }) start.Environment[name] = temporary;
         if (_extract is not null) start.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = _extract;
         using var process = Process.Start(start)!;
         if (_input is not null) { process.StandardInput.Write(_input); process.StandardInput.Close(); }

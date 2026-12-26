@@ -105,7 +105,7 @@ internal static class DynamicCommandTable
         ["Get-Culture"] = "",
         ["Get-UICulture"] = "",
         ["Get-Host"] = "",
-        ["Add-Member"] = "MemberType/Type NotePropertyName@0 NotePropertyValue@1 Name+ Value PassThru! Force! InputObject|",
+        ["Add-Member"] = "MemberType/Type@0 Name@1 Value@2 SecondValue@3 NotePropertyName NotePropertyValue NotePropertyMembers PassThru! Force! InputObject|",
         ["Get-CimInstance"] = "ClassName@0+ InputObject/CimInstance|+ Namespace Filter Property/SelectProperties Query+",
         ["Get-CimAssociatedInstance"] = "InputObject/CimInstance@0|+ Association@1 ResultClassName Namespace",
         ["Invoke-CimMethod"] = "ClassName/Class@0+ Arguments@1 MethodName/Name@2+ InputObject/CimInstance|+ Namespace Query+ WhatIf! Confirm!",
@@ -117,13 +117,19 @@ internal static class DynamicCommandTable
         ["Resume-Service"] = "Name/ServiceName@0|+ DisplayName+ InputObject= PassThru! Include= Exclude= WhatIf! Confirm!",
         ["Set-Service"] = "Name/ServiceName/SN@0|+ InputObject+ DisplayName/DN= Description StartupType/StartMode/SM/ST/StartType Status Force! PassThru! WhatIf! Confirm!",
         ["New-Service"] = "Name/ServiceName@0+ BinaryPathName/Path@1 DisplayName= Description StartupType DependsOn WhatIf! Confirm!",
+        ["Import-PowerShellDataFile"] = "Path@0= LiteralPath/PSPath/LP= SkipLimitCheck!",
+        ["ConvertFrom-StringData"] = "StringData@0|+ Delimiter@1",
+        ["Join-String"] = "Property@0 Separator@1 InputObject| OutputPrefix/op OutputSuffix/os SingleQuote! DoubleQuote! FormatString",
+        ["Get-TimeZone"] = "Name@0| Id ListAvailable!",
+        ["New-TemporaryFile"] = "WhatIf! Confirm!",
+        ["Get-HotFix"] = "Id/HFID@0 Description",
         ["Remove-Service"] = "Name/ServiceName/SN@0|+ InputObject WhatIf! Confirm!",
     });
 
     /// <summary>PowerShell has these commands only on Windows.</summary>
     private static System.Collections.Generic.Dictionary<string, string> Here(System.Collections.Generic.Dictionary<string, string> all)
     {
-        if (System.IO.Path.DirectorySeparatorChar != '\\') foreach (var name in new System.Collections.Generic.List<string>(all.Keys)) if (name.EndsWith("-Service") || name.Contains("-Cim")) all.Remove(name);
+        if (System.IO.Path.DirectorySeparatorChar != '\\') foreach (var name in new System.Collections.Generic.List<string>(all.Keys)) if (name.EndsWith("-Service") || name.Contains("-Cim") || name == "Get-HotFix") all.Remove(name);
         return all;
     }
 
@@ -134,7 +140,7 @@ internal static class DynamicCommandTable
         "Compress-Archive" or "Expand-Archive" => "Microsoft.PowerShell.Archive",
         "ConvertTo-SecureString" or "ConvertFrom-SecureString" or "Get-Credential" => "Microsoft.PowerShell.Security",
         _ when name.Contains("-Cim") => "CimCmdlets",
-        _ when name.EndsWith("-Service") || name.EndsWith("-Item") || name.EndsWith("-ItemProperty") || name.EndsWith("-ItemPropertyValue") || name.EndsWith("-Location") || name.EndsWith("-Process") || name.EndsWith("-Path") || name is "Get-ChildItem" or "Clear-Content" or "Test-Connection" or "Get-PSDrive" or "Get-Content" or "Set-Content" or "Add-Content" => "Microsoft.PowerShell.Management",
+        _ when name.EndsWith("-Service") || name.EndsWith("-Item") || name.EndsWith("-ItemProperty") || name.EndsWith("-ItemPropertyValue") || name.EndsWith("-Location") || name.EndsWith("-Process") || name.EndsWith("-Path") || name is "Get-ChildItem" or "Get-HotFix" or "Get-TimeZone" or "Clear-Content" or "Test-Connection" or "Get-PSDrive" or "Get-Content" or "Set-Content" or "Add-Content" => "Microsoft.PowerShell.Management",
         _ => "Microsoft.PowerShell.Utility"
     };
 

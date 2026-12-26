@@ -170,13 +170,14 @@ internal sealed partial class CommandStage
     /// <summary>Set-ItemProperty and New-ItemProperty.</summary>
     private void SetProperty(object? value, bool create)
     {
-        NoPreview();
+        NoQuestion();
         var type = this[create ? "PropertyType" : "Type"] is { } kind ? Ps.Str(kind) : null;
         foreach (var (path, literal) in Paths(value))
             foreach (var name in Ps.Items(this["Name"]).Select(Ps.Str))
             {
                 if (OnKeys(path, literal, true, (key, drive) =>
                 {
+                    if (!Goes(create ? "New Property" : "Set Property", $"Item: {key.Name} Property: {name}")) return;
                     if (create && !On("Force") && key.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase)) { Fail("The property already exists."); return; }
                     // A value that exists keeps its type when the new content fits it.
                     if (!create && type is null && key.GetValueNames().FirstOrDefault(item => item.Equals(name.Equals("(default)", StringComparison.OrdinalIgnoreCase) ? "" : name, StringComparison.OrdinalIgnoreCase)) is { } known)
@@ -188,26 +189,26 @@ internal sealed partial class CommandStage
                     if (create || On("PassThru")) Next.Write(Keys.Values(key, drive, new[] { name }));
                 })) continue;
                 if (create) throw RuntimeException.Unsupported("New-ItemProperty is only supported for the registry in a compiled script.");
-                foreach (var item in Find(path, literal, true)) Attempt(() => Members.Set(item, name, this["Value"]));
+                foreach (var item in Find(path, literal, true)) if (Goes($"Set Property {Kind(item)}", $"Item: {item.FullName} Property: {name} Value: {Ps.Str(this["Value"])}")) Attempt(() => Members.Set(item, name, this["Value"]));
             }
     }
 
     private void RemoveProperty(object? value)
     {
-        NoPreview();
+        NoQuestion();
         foreach (var (path, literal) in Paths(value))
             foreach (var name in Ps.Items(this["Name"]).Select(Ps.Str))
                 if (!OnKeys(path, literal, true, (key, _) =>
                 {
                     var matches = key.GetValueNames().Where(item => IsPattern(name) ? Ps.Wildcard(name).IsMatch(item) : item.Equals(name, StringComparison.OrdinalIgnoreCase)).ToArray();
                     if (matches.Length == 0 && !IsPattern(name)) Fail($"Property {name} does not exist at path {key.Name}.");
-                    foreach (var item in matches) key.DeleteValue(item);
+                    foreach (var item in matches) if (Goes("Remove Property", $"Item: {key.Name} Property: {(item.Length == 0 ? "(default)" : item)}")) key.DeleteValue(item);
                 })) throw RuntimeException.Unsupported("Remove-ItemProperty is only supported for the registry in a compiled script.");
     }
 
     private void RenameProperty(object? value)
     {
-        NoPreview();
+        NoQuestion();
         static string Real(string name) => name.Equals("(default)", StringComparison.OrdinalIgnoreCase) ? "" : name;
         var (from, to) = (Real(Ps.Str(this["Name"])), Real(Ps.Str(this["NewName"])));
         foreach (var (path, literal) in Paths(value))
@@ -215,7 +216,7 @@ internal sealed partial class CommandStage
             {
                 var names = key.GetValueNames();
                 if (!names.Contains(from, StringComparer.OrdinalIgnoreCase)) { Fail($"Property {Ps.Str(this["Name"])} does not exist at path {key.Name}."); return; }
-                if (from.Equals(to, StringComparison.OrdinalIgnoreCase)) return;
+                if (!Goes("Rename property.", $"Item: {key.Name} SourceProperty: {Ps.Str(this["Name"])} DestinationProperty: {Ps.Str(this["NewName"])}") || from.Equals(to, StringComparison.OrdinalIgnoreCase)) return;
                 key.SetValue(to, key.GetValue(from, null, RegistryValueOptions.DoNotExpandEnvironmentNames)!, key.GetValueKind(from));
                 key.DeleteValue(from);
             })) throw RuntimeException.Unsupported("Rename-ItemProperty is only supported for the registry in a compiled script.");
@@ -267,10 +268,11 @@ internal sealed partial class CommandStage
         {
             var (hive, key, _) = Keys.Locate(path);
             if (key.Length == 0) { Fail("A key in this path already exists."); return; }
+            if (!Goes("New Item", $"Item: {hive.Name}\\{key}")) return;
             using (var existing = hive.OpenSubKey(key))
                 if (existing is not null && !On("Force")) { Fail("A key in this path already exists."); return; }
                 // PowerShell replaces the key with an empty one.
-                else if (existing is not null) hive.DeleteSubKeyTree(key);
+                else if (existing is not null) { Goes("Remove Key", $"Item: {existing.Name}"); hive.DeleteSubKeyTree(key); }
             var parent = key.LastIndexOf('\\');
             using (var above = parent < 0 ? null : hive.OpenSubKey(key[..parent])) if (parent >= 0 && above is null && !On("Force")) { Fail("The registry key at the specified path does not exist."); return; }
             var made = hive.CreateSubKey(key);
@@ -292,7 +294,7 @@ internal sealed partial class CommandStage
                 var (hive, key, _) = Keys.Locate("Registry::" + name);
                 if (key.Length == 0) throw RuntimeException.Unsupported($"Removing the whole of {name} is not supported in a compiled script.");
                 if (children > 0 && !On("Recurse")) throw RuntimeException.Unsupported($"The item at {name} has children and the Recurse parameter was not specified. A compiled script does not ask, so nothing was removed.");
-                hive.DeleteSubKeyTree(key);
+                if (Goes("Remove Key", $"Item: {name}")) hive.DeleteSubKeyTree(key);
             }
         });
         return true;

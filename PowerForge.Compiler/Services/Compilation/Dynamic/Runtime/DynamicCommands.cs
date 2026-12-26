@@ -90,6 +90,11 @@ internal sealed partial class CommandStage
             case "Set-Service": SetServices(value); return;
             case "New-Service": NewService(); return;
             case "Remove-Service": RemoveServices(value); return;
+            case "Import-PowerShellDataFile": ImportData(); return;
+            case "ConvertFrom-StringData": FromStringData(value); return;
+            case "Get-TimeZone": TimeZones(value); return;
+            case "New-TemporaryFile": NoQuestion(); if (Goes("Create Temporary File", Path.GetTempPath())) Next.Write(new FileInfo(Path.GetTempFileName())); return;
+            case "Get-HotFix": Managed(() => Updates()); return;
             default: throw RuntimeException.Unsupported($"The command '{name}' is not supported.");
         }
     }
@@ -153,8 +158,9 @@ internal sealed partial class CommandStage
     {
         // The common parameter of the command wins over the variable.
         var own = preference switch { "WarningPreference" => "WarningAction", "InformationPreference" => "InformationAction", "VerbosePreference" => "Verbose", _ => "Debug" };
-        var setting = Ps.Str(!Has(own) ? scope.Cell(preference).Peek() : own is "Verbose" or "Debug" ? On(own) ? "Continue" : "SilentlyContinue" : this[own]);
+        var setting = Ps.Preference(!Has(own) ? scope.Cell(preference).Peek() : own is "Verbose" or "Debug" ? On(own) ? "Continue" : "SilentlyContinue" : this[own]);
         if (setting.Length == 0) setting = fallback;
+        if (scope.Script.Watching.Length > 0 && stream is RedirectStage.Warnings or RedirectStage.Information) scope.Script.Keep<PsMessage>(stream, stream == RedirectStage.Warnings ? new PsWarningRecord(Ps.Str(value)) : new PsInformationRecord(Ps.Str(value), value));
         if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, value);
         // A redirection also receives information that is not shown.
         else if (stream == RedirectStage.Information && scope.Script.Streams[stream] is not null && setting.Equals("SilentlyContinue", StringComparison.OrdinalIgnoreCase)) scope.Script.Say(stream, value);
@@ -163,16 +169,19 @@ internal sealed partial class CommandStage
 
     private void Host(object? value)
     {
-        var preference = Ps.Str(scope.Cell("InformationPreference").Peek());
-        if (preference.Equals("Ignore", StringComparison.OrdinalIgnoreCase)) return;
+        var preference = Ps.Preference(Has("InformationAction") ? this["InformationAction"] : scope.Cell("InformationPreference").Peek());
+        if (preference.Equals("Ignore", StringComparison.OrdinalIgnoreCase)) { scope.Script.Keep(RedirectStage.Information, Message(value)); return; }
         Show(value);
         if (preference.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException($"The running command stopped because the preference variable \"InformationPreference\" or common parameter is set to Stop: {Ps.Str(value)}") { Terminating = scope.Script.TryDepth == 0 };
     }
 
+    private string HostText(object? value) => value is IEnumerable and not string and not IDictionary ? string.Join(Has("Separator") ? Ps.Str(this["Separator"]) : " ", Ps.Items(value).Select(Ps.Str)) : Ps.Str(value);
+    private PsInformationRecord Message(object? value) => new(HostText(value), value);
+
     private void Show(object? value)
     {
-        var separator = Has("Separator") ? Ps.Str(this["Separator"]) : " ";
-        var text = value is IEnumerable and not string and not IDictionary ? string.Join(separator, Ps.Items(value).Select(Ps.Str)) : Ps.Str(value);
+        var text = HostText(value);
+        scope.Script.Keep(RedirectStage.Information, Message(value));
         if (scope.Script.Streams[RedirectStage.Information] is { } elsewhere) { elsewhere.Write(new PsInformationRecord(text, value)); return; }
         var colors = !Console.IsOutputRedirected && (Has("ForegroundColor") || Has("BackgroundColor"));
         if (colors && Has("ForegroundColor")) Console.ForegroundColor = (ConsoleColor)Ps.Convert(this["ForegroundColor"], typeof(ConsoleColor));
@@ -322,11 +331,27 @@ internal sealed partial class CommandStage
 
     private void Member(object? target)
     {
-        var kind = Has("MemberType") ? Ps.Str(this["MemberType"]) : "NoteProperty";
-        var label = Ps.Str(this[Has("NotePropertyName") ? "NotePropertyName" : "Name"]);
-        if (kind.Equals("NoteProperty", StringComparison.OrdinalIgnoreCase) is false || target is not PSCustomObject custom) throw RuntimeException.Unsupported("Add-Member supports note properties on custom objects in a compiled script.");
-        if (custom.Has(label) && !On("Force")) Fail($"Cannot add a member with the name \"{label}\" because a member with that name already exists. To overwrite the member anyway, add the Force parameter to your command.");
-        else custom[label] = this[Has("NotePropertyValue") ? "NotePropertyValue" : "Value"];
+        var added = new List<(string Name, object? Value)>();
+        var custom = target as PSCustomObject ?? throw RuntimeException.Unsupported("Add-Member supports custom objects in a compiled script.");
+        var kind = Ps.Str(this["MemberType"]).ToLowerInvariant();
+        if ((Has("NotePropertyMembers") ? this["NotePropertyMembers"] : this["MemberType"]) is IDictionary table) foreach (DictionaryEntry entry in table) added.Add((Ps.Str(entry.Key), entry.Value));
+        else if (Has("NotePropertyName")) added.Add((Ps.Str(this["NotePropertyName"]), Has("NotePropertyValue") ? this["NotePropertyValue"] : this["MemberType"]));
+        // Without a kind, the first two arguments are a name and a value.
+        else if (Has("MemberType") && !Has("Value") && kind is not ("noteproperty" or "scriptproperty" or "scriptmethod" or "aliasproperty")) added.Add((Ps.Str(this["MemberType"]), this["Name"]));
+        else added.Add((Ps.Str(this["Name"]), kind switch
+        {
+            "" or "noteproperty" => this["Value"],
+            "scriptproperty" => new PSCustomObject.Computed(null, this["Value"] as PsScriptBlock, this["SecondValue"] as PsScriptBlock),
+            "scriptmethod" => this["Value"] as PsScriptBlock ?? throw new RuntimeException("The value of a script method must be a script block."),
+            "aliasproperty" => new PSCustomObject.Computed(Ps.Str(this["Value"]), null, null),
+            _ => throw RuntimeException.Unsupported($"Add-Member -MemberType {Ps.Str(this["MemberType"])} is not supported in a compiled script.")
+        }));
+        // The name can come from several parameters, and its value may be empty. A list is no name, whatever it has.
+        if (this[Has("NotePropertyName") ? "NotePropertyName" : Has("Name") && Has("Value") ? "Name" : "MemberType"] is IList) throw new RuntimeException("Cannot convert the name of a member to the type 'System.String'. A name can't be a list.");
+        if (added.Any(static item => item.Name.Length == 0)) throw new RuntimeException("Cannot add a member without a name.");
+        foreach (var (label, value) in added)
+            if ((custom.Has(label) || custom.Method(label) is not null) && !On("Force")) Fail($"Cannot add a member with the name \"{label}\" because a member with that name already exists. To overwrite the member anyway, add the Force parameter to your command.");
+            else if (kind == "scriptmethod") custom.Add(label, (PsScriptBlock)value!); else custom.Note(label, value);
         if (On("PassThru")) Next.Write(target);
     }
 
@@ -344,7 +369,7 @@ internal sealed partial class CommandStage
         var error = given?.Exception ?? this["Exception"] as Exception ?? new WriteErrorException(text);
         var category = Has("Category") ? (ErrorCategory)Ps.Convert(this["Category"], typeof(ErrorCategory))! : ErrorCategory.NotSpecified;
         var record = given ?? new PsErrorRecord(error, Has("ErrorId") ? Ps.Str(this["ErrorId"]) : Ps.TypeName(error.GetType()), category, this["TargetObject"]) { ErrorDetails = Has("Exception") && text.Length > 0 ? new(text) : null }.By("Write-Error", Caller());
-        scope.Script.Fail(scope, Has("ErrorAction") ? Ps.Str(this["ErrorAction"]) : null, record.ToString(), error, record);
+        scope.Script.Fail(scope, Has("ErrorAction") ? Ps.Preference(this["ErrorAction"]) : null, record.ToString(), error, record);
     }
 }
 

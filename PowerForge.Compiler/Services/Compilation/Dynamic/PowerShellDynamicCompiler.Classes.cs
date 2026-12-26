@@ -213,7 +213,7 @@ internal sealed partial class PowerShellDynamicCompiler
     {
         var frame = new Frame { Member = true };
         var name = Name("M");
-        var body = write(frame);
+        var body = Leavable(write(frame), frame.Place, "o", member: true);
         _methods.Append("\n    internal static object? ").Append(name).Append("(Scope s, Out o)\n    {\n        var h = s.Script;\n");
         foreach (var cell in frame.Cells) _methods.Append("        var ").Append(cell.Value).Append(" = s.Cell(").Append(Quote(cell.Key)).Append(");\n");
         _methods.Append(body).Append("        return null;\n    }\n");

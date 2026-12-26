@@ -163,15 +163,33 @@ internal sealed partial class CommandStage
     /// <summary>A preview or a question must never turn into the change itself.</summary>
     private void NoPreview()
     {
-        // -WhatIf and -Confirm also arrive from the calling function, through the preference variables.
-        var option = Has("WhatIf") ? On("WhatIf") ? "WhatIf" : null : Ps.Truth(scope.Cell("WhatIfPreference").Peek()) ? "WhatIf" : null;
-        option ??= Has("Confirm") ? On("Confirm") ? "Confirm" : null : PsCmdlet.Confirms(scope, 2) ? "Confirm" : null;
-        if (option is not null) throw RuntimeException.Unsupported($"{name} -{option} is not supported in a compiled script. Nothing was changed.");
+        if (Previews) throw RuntimeException.Unsupported($"{name} -WhatIf is not supported in a compiled script. Nothing was changed.");
+        NoQuestion();
     }
+
+    /// <summary>A compiled script doesn't ask, so a change that needs a confirmation is not made.</summary>
+    private void NoQuestion()
+    {
+        if (!Previews && (Has("Confirm") ? On("Confirm") : PsCmdlet.Confirms(scope, 2))) throw RuntimeException.Unsupported($"{name} -Confirm is not supported in a compiled script. Nothing was changed.");
+    }
+
+    // -WhatIf and -Confirm also arrive from the calling function, through the preference variables.
+    private bool Previews => Has("WhatIf") ? On("WhatIf") : Ps.Truth(scope.Cell("WhatIfPreference").Peek());
+
+    /// <summary>Whether to make one change. -WhatIf shows it instead, and -Verbose tells about it.</summary>
+    private bool Goes(string operation, string target)
+    {
+        var text = PsCmdlet.Operation(operation, target);
+        if (Previews) { PsCmdlet.Preview(text); return false; }
+        if (On("Verbose")) scope.Script.Say(RedirectStage.Verbose, text);
+        return true;
+    }
+
+    private static string Kind(FileSystemInfo item) => item is DirectoryInfo ? "Directory" : "File";
 
     private void NewItem(object? content)
     {
-        NoPreview();
+        NoQuestion();
         var value = this["Path"];
         var kind = Has("ItemType") ? Ps.Str(this["ItemType"]) : "File";
         var folder = kind.Equals("Directory", StringComparison.OrdinalIgnoreCase);
@@ -186,12 +204,13 @@ internal sealed partial class CommandStage
                 if (folder)
                 {
                     if (File.Exists(full) || Directory.Exists(full) && !On("Force")) throw new IOException($"An item with the specified name {full} already exists.");
-                    Next.Write(Directory.CreateDirectory(full));
+                    if (Goes("Create Directory", $"Destination: {full}")) Next.Write(Directory.CreateDirectory(full));
                     return;
                 }
+                if (On("Force") && Path.GetDirectoryName(full) is { Length: > 0 } parent && !Directory.Exists(parent) && Goes("Create Directory", $"Destination: {parent}")) Directory.CreateDirectory(parent);
+                if (!Goes("Create File", $"Destination: {full}")) return;
                 if (Directory.Exists(full)) throw new UnauthorizedAccessException($"Access to the path '{full}' is denied.");
                 if (!On("Force") && File.Exists(full)) throw new IOException($"The file '{full}' already exists.");
-                if (On("Force") && Path.GetDirectoryName(full) is { Length: > 0 } parent) Directory.CreateDirectory(parent);
                 File.WriteAllText(full, Ps.Str(content));
                 Next.Write(new FileInfo(full));
             });
@@ -273,7 +292,7 @@ internal sealed partial class CommandStage
 
     private void RemoveItems(object? value)
     {
-        NoPreview();
+        NoQuestion();
         foreach (var (path, literal) in Paths(value))
             if (!RemoveKeys(path, literal)) foreach (var item in Find(path, literal, On("Force")))
             {
@@ -286,9 +305,10 @@ internal sealed partial class CommandStage
     /// <summary>Removes one item. A link is removed without touching what it points to.</summary>
     private bool Remove(FileSystemInfo item)
     {
+        if (!Goes($"Remove {Kind(item)}", item.FullName)) return false;
         var done = true;
         const FileAttributes Guarded = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System;
-        if (item is DirectoryInfo { LinkTarget: null } folder) foreach (var child in folder.GetFileSystemInfos()) done &= Remove(child);
+        if (item is DirectoryInfo { LinkTarget: null } folder) foreach (var child in folder.GetFileSystemInfos().OrderBy(static child => child is FileInfo)) done &= Remove(child);
         if (!done) return false;
         if ((item.Attributes & Guarded) != 0 && item.LinkTarget is null && !On("Force"))
         {
@@ -302,7 +322,7 @@ internal sealed partial class CommandStage
 
     private void Transfer(object? value, bool move)
     {
-        NoPreview();
+        NoQuestion();
         var target = Full(Has("Destination") ? Ps.Str(this["Destination"]) : ".");
         foreach (var (path, literal) in Paths(value))
         {
@@ -311,7 +331,7 @@ internal sealed partial class CommandStage
             foreach (var item in items)
             {
                 var into = Directory.Exists(target) ? Path.Combine(target, item.Name) : target;
-                Attempt(() => { if (move) Move(item, into); else if (!Copy(item, into)) return; if (On("PassThru")) Next.Write(Files.Info(into)); });
+                Attempt(() => { if (move ? !Move(item, into, "Move") : !Copy(item, into)) return; if (On("PassThru")) Next.Write(Files.Info(into)); });
             }
         }
     }
@@ -322,6 +342,7 @@ internal sealed partial class CommandStage
         {
             if (Path.GetFullPath(target).Equals(file.FullName, Files.Comparison)) { Fail($"Cannot overwrite the item {file.FullName} with itself."); return false; }
             if (Directory.Exists(target)) { Fail($"Cannot overwrite the folder {target} with a file."); return false; }
+            if (!Goes("Copy File", $"Item: {file.FullName} Destination: {target}")) return false;
             if (On("Force") && File.Exists(target)) File.SetAttributes(target, File.GetAttributes(target) & ~(FileAttributes.ReadOnly | FileAttributes.Hidden));
             file.CopyTo(target, overwrite: true);
             return true;
@@ -330,22 +351,25 @@ internal sealed partial class CommandStage
         var source = Path.TrimEndingDirectorySeparator(item.FullName) + Path.DirectorySeparatorChar;
         if ((target + Path.DirectorySeparatorChar).StartsWith(source, Files.Comparison)) { Fail($"Cannot copy the folder {item.FullName} into itself."); return false; }
         if (On("Recurse") && item.LinkTarget is not null) throw RuntimeException.Unsupported($"Copying the linked folder {item.FullName} is not supported in a compiled script.");
+        if (!Goes("Copy Directory", $"Item: {item.FullName} Destination: {target}") || !Goes("Create Directory", $"Destination: {target}")) return false;
         Directory.CreateDirectory(target);
-        if (On("Recurse")) foreach (var child in Files.Children(item.FullName).ToList()) Attempt(() => Copy(child, Path.Combine(target, child.Name)));
+        if (On("Recurse")) foreach (var child in Files.Children(item.FullName).OrderBy(static child => child is DirectoryInfo).ToList()) Attempt(() => Copy(child, Path.Combine(target, child.Name)));
         return true;
     }
 
-    private void Move(FileSystemInfo item, string target)
+    private bool Move(FileSystemInfo item, string target, string verb)
     {
+        if (!Goes($"{verb} {Kind(item)}", $"Item: {item.FullName} Destination: {target}")) return false;
         var same = target.Equals(item.FullName, Files.Comparison);
         if (Path.Exists(target) && !same && !(On("Force") && item is FileInfo && File.Exists(target))) throw new IOException("Cannot create a file when that file already exists.");
         if (!Directory.Exists(Path.GetDirectoryName(target))) throw new DirectoryNotFoundException("Could not find a part of the path.");
         if (item is FileInfo) File.Move(item.FullName, target, On("Force")); else Directory.Move(item.FullName, target);
+        return true;
     }
 
     private void RenameItem(object? value)
     {
-        NoPreview();
+        NoQuestion();
         var label = Ps.Str(this["NewName"]);
         foreach (var (path, literal) in Paths(value))
             foreach (var item in Find(path, true, true))
@@ -353,7 +377,7 @@ internal sealed partial class CommandStage
                 if (Path.GetDirectoryName(Native(label)) is { Length: > 0 } folder && !Full(folder).Equals(Path.GetDirectoryName(item.FullName), Files.Comparison) || label.Length == 0)
                     throw new RuntimeException("Cannot rename the specified target, because it represents a path or device name.");
                 var target = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(item.FullName))!, Path.GetFileName(Native(label)));
-                Attempt(() => { Move(item, target); if (On("PassThru")) Next.Write(Files.Info(target)); });
+                Attempt(() => { if (Move(item, target, "Rename") && On("PassThru")) Next.Write(Files.Info(target)); });
             }
     }
 
@@ -385,15 +409,15 @@ internal sealed partial class CommandStage
 
     private void ClearContent(object? value)
     {
-        NoPreview();
+        NoQuestion();
         foreach (var (path, literal) in Paths(value))
-            foreach (var item in Find(path, literal, On("Force")).OfType<FileInfo>()) Attempt(() => Unlocked(item.FullName, () => { using var file = new FileStream(item.FullName, FileMode.Truncate); }));
+            foreach (var item in Find(path, literal, On("Force")).OfType<FileInfo>()) if (Goes("Clear Content", $"Item: {item.FullName}")) Attempt(() => Unlocked(item.FullName, () => { using var file = new FileStream(item.FullName, FileMode.Truncate); }));
     }
 
     /// <summary>Set-Content and Add-Content.</summary>
     private void WriteContent(bool append)
     {
-        NoPreview();
+        NoQuestion();
         if (_fromPipeline && HasInput && _items.Count == 0) return;
         var bytes = !On("AsByteStream") ? null
             : (_fromPipeline && HasInput ? _items : Ps.Items(this["Value"])).SelectMany(static item => item is byte[] ready ? ready : (byte[])Ps.Convert(Ps.Array(item), typeof(byte[]))).ToArray();
@@ -410,6 +434,8 @@ internal sealed partial class CommandStage
             foreach (var target in targets)
             {
                 if (Directory.Exists(target)) throw new RuntimeException($"Unable to clear content of '{target}' because it is a directory. Clear-Content is only supported on files.");
+                if (!Goes(append ? "Add Content" : "Set Content", $"Path: {target}")) continue;
+                if (!append && File.Exists(target)) Goes("Clear Content", $"Item: {target}");
                 Attempt(() =>
                 {
                     if (bytes is null) Save(target, text, append ? Files.Marked(target) ?? encoding : encoding, append);
@@ -435,8 +461,10 @@ internal sealed partial class CommandStage
 
     private void OutFile()
     {
-        NoPreview();
-        var path = Full(Ps.Str(Has("LiteralPath") ? this["LiteralPath"] : this["FilePath"]));
+        NoQuestion();
+        var given = Ps.Str(Has("LiteralPath") ? this["LiteralPath"] : this["FilePath"]);
+        if (!Goes("Output to File", given)) return;
+        var path = Full(given);
         if (On("NoClobber") && !On("Append") && File.Exists(path)) throw new RuntimeException($"The file '{path}' already exists.");
         var width = Has("Width") ? Number("Width") : 0;
         var items = Inputs();

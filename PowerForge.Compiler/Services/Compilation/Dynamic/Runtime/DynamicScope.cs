@@ -173,6 +173,9 @@ internal sealed class Scope(Scope? parent, Script script, string? module = null,
         return null;
     }
 
+    /// <summary>The variable of the scope that a name such as script:count asks for, or null for a name without a scope.</summary>
+    internal Cell? Named(string name) => name.IndexOf(':') is > 0 and var colon ? At(name[..colon]).Cell(name[(colon + 1)..]) : null;
+
     internal void Alias(string name, string target) => Define(name, new PsFunction(name, target));
 
     internal bool Defines(string name)
@@ -217,6 +220,19 @@ internal sealed class Script
     /// <summary>Where each stream goes. Without a redirection, everything but results goes to the console.</summary>
     internal Out?[] Streams { get; set; } = new Out?[RedirectStage.Information + 1];
 
+    /// <summary>The variables that keep what the running commands write.</summary>
+    internal Watched[] Watching { get; set; } = System.Array.Empty<Watched>();
+
+    internal T Keep<T>(int stream, T message)
+    {
+        foreach (var item in Watching) if (item.Stream == stream) item.Found.Add(message);
+        return message;
+    }
+
+    /// <summary>The program uses $PSDefaultParameterValues.</summary>
+    internal bool HasDefaults { get; private set; }
+    internal void UseDefaults() { HasDefaults = true; Root.Cell("PSDefaultParameterValues").Set(new Hashtable(StringComparer.OrdinalIgnoreCase)); }
+
     /// <summary>The executable stands in for the script file that $PSCommandPath names.</summary>
     internal string File { get; } = Environment.ProcessPath ?? "";
 
@@ -252,7 +268,7 @@ internal sealed class Script
             throw Throw(Record(error));
         }
         Ok = false;
-        var preference = Ps.Str(scope.Cell("ErrorActionPreference").Peek()).ToLowerInvariant();
+        var preference = Ps.Preference(scope.Cell("ErrorActionPreference").Peek()).ToLowerInvariant();
         if (preference == "stop") throw Throw(Record(error));
         if (preference is not ("silentlycontinue" or "ignore")) Report(error);
         return true;
@@ -261,23 +277,31 @@ internal sealed class Script
     /// <summary>Says whether the script continues after a failed statement. False lets the error propagate.</summary>
     internal bool Resume(Exception error, Scope scope, int depth)
     {
-        if (error is PsExit or PsStopPipeline or PsFlow || depth > 0 || error is RuntimeException { Terminating: true }) return false;
+        if (error is PsExit or PsStopPipeline or PsLeaving || depth > 0 || error is RuntimeException { Terminating: true }) return false;
         if (error is RuntimeException { Leaves: { } left }) for (var inner = scope; inner is not null; inner = inner.Caller ?? inner.Parent) if (inner == left) return false;
-        return !Ps.Str(scope.Cell("ErrorActionPreference").Peek()).Equals("Stop", StringComparison.OrdinalIgnoreCase);
+        return !Ps.Preference(scope.Cell("ErrorActionPreference").Peek()).Equals("Stop", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Reports a failed statement, after the redirections inside it have ended.</summary>
     internal void Report(Exception error, Scope scope)
     {
         Ok = false;
-        var preference = Ps.Str(scope.Cell("ErrorActionPreference").Peek()).ToLowerInvariant();
-        if (preference != "ignore") Remember(Record(error));
+        var preference = Ps.Preference(scope.Cell("ErrorActionPreference").Peek()).ToLowerInvariant();
+        if (preference != "ignore") Remember(error is RuntimeException { IsKept: true } ? Record(error) : Keep(RedirectStage.Errors, Record(error)));
         if (preference is not ("silentlycontinue" or "ignore")) Report(error);
     }
 
     internal void Report(Exception error)
     {
         if (Streams[RedirectStage.Errors] is { } target) target.Write(Record(error)); else Console.Error.WriteLine("Error: " + (error is RuntimeException { Thrown: PsErrorRecord record } ? record.ToString() : error.Message));
+    }
+
+    /// <summary>A warning about how a command is called. It isn't one of the command's own, so -WarningVariable doesn't keep it.</summary>
+    internal void Warn(Scope scope, string text)
+    {
+        var setting = Ps.Preference(scope.Cell("WarningPreference").Peek());
+        if (setting.Equals("Continue", StringComparison.OrdinalIgnoreCase)) Say(RedirectStage.Warnings, text);
+        else if (setting.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw Stopped("WarningPreference", RedirectStage.Warnings, text);
     }
 
     /// <summary>Writes a message to its stream.</summary>
@@ -300,12 +324,12 @@ internal sealed class Script
     {
         // An error that is an exception of its own keeps its type.
         var thrown = record ?? (object?)(inner?.Message == message ? inner : null);
-        var preference = action ?? Ps.Str(scope.Cell("ErrorActionPreference").Peek());
-        if (preference.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException(message, inner) { Terminating = TryDepth == 0, Thrown = thrown };
+        var preference = action ?? Ps.Preference(scope.Cell("ErrorActionPreference").Peek());
+        if (preference.Equals("Stop", StringComparison.OrdinalIgnoreCase)) throw new RuntimeException(message, inner) { Terminating = TryDepth == 0, Thrown = thrown, IsKept = Watching.Length > 0 && Keep(RedirectStage.Errors, Record(new RuntimeException(message, inner) { Thrown = thrown })) is not null };
         Failed = true;
         if (preference.Equals("Ignore", StringComparison.OrdinalIgnoreCase)) return;
         var error = new RuntimeException(message, inner) { Thrown = thrown };
-        Remember(Record(error));
+        Remember(Keep(RedirectStage.Errors, Record(error)));
         if (!preference.Equals("SilentlyContinue", StringComparison.OrdinalIgnoreCase)) Report(error);
     }
 
@@ -324,12 +348,21 @@ internal sealed class Script
         Ok = false;
         // A typed catch finds the exception inside the error, whose record says more.
         var record = whole is not null && Record(whole) is var outer && outer.Exception == error ? outer : Record(error);
+        if ((whole ?? error) is not RuntimeException { IsKept: true }) Keep(RedirectStage.Errors, record);
         Remember(record);
         return record;
     }
 
     /// <summary>The error that the innermost catch handles. A throw without a value throws it again, whatever $_ holds by then.</summary>
     internal PsErrorRecord? Handled { get; set; }
+
+    /// <summary>A throw statement.</summary>
+    internal Exception Throws(object? value)
+    {
+        var error = Throw(value);
+        if (Watching.Length > 0 && error is RuntimeException thrown) { Keep(RedirectStage.Errors, Record(thrown)); thrown.IsKept = true; }
+        return error;
+    }
 
     internal Exception Throw(object? value) => value switch
     {
@@ -341,13 +374,13 @@ internal sealed class Script
     /// <summary>Finds the exception a typed catch matches, looking inside the wrapper PowerShell puts around .NET errors.</summary>
     internal static Exception? Match(Exception error, params Type[] types)
     {
-        if (error is PsExit or PsStopPipeline or PsFlow) return null;
+        if (error is PsExit or PsStopPipeline or PsLeaving) return null;
         for (var current = error; current is not null; current = current.InnerException)
             if (types.Any(type => type.IsInstanceOfType(current))) return current;
         return null;
     }
 
-    internal static bool CanCatch(Exception error) => error is not (PsExit or PsStopPipeline or PsFlow);
+    internal static bool CanCatch(Exception error) => error is not (PsExit or PsStopPipeline or PsLeaving);
 
     internal static PsErrorRecord Record(Exception error)
         => error is RuntimeException { Thrown: PsErrorRecord record } ? record
@@ -358,7 +391,7 @@ internal sealed class Script
 
     private static readonly HashSet<string> Automatic = new(StringComparer.OrdinalIgnoreCase) { "true", "false", "null", "IsWindows", "IsLinux", "IsMacOS", "IsCoreCLR", "PSEdition", "PID", "PWD", "HOME", "PSCulture", "PSUICulture" };
     private static readonly HashSet<string> Unavailable = new(StringComparer.OrdinalIgnoreCase)
-        { "?", "$", "^", "Error", "Host", "ExecutionContext", "PSVersionTable", "OFS", "StackTrace", "PSHOME", "ShellId", "PROFILE", "PSDefaultParameterValues", "PSStyle", "EnabledExperimentalFeatures", "MyInvocation", "PSScriptRoot", "PSCommandPath", "OutputEncoding" };
+        { "?", "$", "^", "Error", "Host", "ExecutionContext", "PSVersionTable", "OFS", "StackTrace", "PSHOME", "ShellId", "PROFILE", "PSStyle", "EnabledExperimentalFeatures", "MyInvocation", "PSScriptRoot", "PSCommandPath", "OutputEncoding" };
 
     /// <summary>A variable that PowerShell sets and a script cannot change.</summary>
     internal static bool IsAutomatic(string name) => Automatic.Contains(name);
@@ -403,7 +436,11 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
     /// <param name="passed">The aliases that led here. One that comes back to itself stands for nothing.</param>
     internal Stage Call(Scope caller, Arguments arguments, string? called = null, HashSet<string>? passed = null)
     {
-        if (_target is null) return new FunctionStage(this, caller, arguments, called);
+        if (_target is null)
+        {
+            var stage = new FunctionStage(this, caller, arguments, called);
+            return Options.Advanced ? Kept.Watch(caller, stage, arguments, Name, parameters) : stage;
+        }
         passed ??= new(StringComparer.OrdinalIgnoreCase);
         return passed.Add(Name) ? Blocks.Call(Home ?? caller, _target, caller, arguments, passed) : throw new CommandNotFoundException(NativeStage.NotFound(passed.First()));
     }
@@ -465,12 +502,13 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
     /// <summary>Binds the arguments of a function or script and fills in its scope. Returns the parameters as the chosen set describes them.</summary>
     internal static Parameter[] Enter(Scope scope, string command, string? path, Parameter[] parameters, Binding binding, Arguments arguments, bool hasInput, bool strict, Out output, string? called = null)
     {
-        var known = binding.Advanced ? parameters.Concat((binding.ShouldProcess ? Common.Concat(Changing) : Common).Where(common => !parameters.Any(own => own.Matches(common.Name)))).ToArray() : parameters;
-        var bound = arguments.Bind(command, known, binding, strict, hasInput, out var rest, out var set);
+        var known = binding.Advanced ? parameters.Concat((binding.ShouldProcess ? Kept.Common.Concat(Changing) : Kept.Common).Where(common => !parameters.Any(own => own.Matches(common.Name)))).ToArray() : parameters;
+        var bound = arguments.Bind(command, known, binding, strict, hasInput, out var rest, out var set, binding.Advanced ? Defaults.For(scope, command, known) : null);
         var extra = bound.Where(pair => !parameters.Any(item => item.Name.Equals(pair.Key, StringComparison.OrdinalIgnoreCase))).ToArray();
         foreach (var (key, value) in extra)
         {
             bound.Remove(key);
+            if (key == "OutBuffer") continue;
             var (preference, setting) = key switch
             {
                 "Verbose" or "Debug" => (key + "Preference", Ps.Truth(value) ? "Continue" : "SilentlyContinue"),
@@ -487,6 +525,8 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
         Prepare(scope, binding.Advanced, parameters, bound, rest);
         var table = (Hashtable)scope.Cell("PSBoundParameters").Peek()!;
         foreach (var (key, value) in extra) table[key] = value;
+        foreach (var (name, variable) in arguments.Watched ?? new()) table[name] = variable;
+        foreach (var item in parameters) if (item.Obsolete is { } instead && bound.ContainsKey(item.Name)) scope.Script.Warn(scope, $"Parameter '{item.Name}' is obsolete. {instead}");
         scope.Invocation = new PsInvocation(command, path, path is null ? scope.Script.File : "", table, rest.ToArray()) { Called = called };
         if (binding.Advanced) scope.Cell("PSCmdlet").Set(new PsCmdlet(scope, binding, set, scope.Invocation, output));
         return parameters;
@@ -630,12 +670,7 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
         }
     }
 
-    private static readonly Parameter[] Common =
-    {
-        new("ErrorAction") { Aliases = new[] { "ea" } }, new("WarningAction") { Aliases = new[] { "wa" } }, new("InformationAction") { Aliases = new[] { "infa" } },
-        new("Verbose") { Aliases = new[] { "vb" }, Switch = true }, new("Debug") { Aliases = new[] { "db" }, Switch = true }
-    };
-    private static readonly Parameter[] Changing = { new("WhatIf") { Aliases = new[] { "wi" }, Switch = true }, new("Confirm") { Aliases = new[] { "cf" }, Switch = true } };
+    private static readonly Parameter[] Changing = { new("WhatIf") { Aliases = new[] { "wi" }, Switch = true, Common = true }, new("Confirm") { Aliases = new[] { "cf" }, Switch = true, Common = true } };
     private Parameter[] Declared { get; } = parameters;
     private Binding Options { get; } = binding;
     private Body? Begin { get; } = begin;
@@ -644,10 +679,17 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
 }
 
 /// <summary>A script block used as a value.</summary>
-internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding binding, Body body, string text)
+internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding binding, Body? end, string text)
 {
+    internal Body? Begin { get; init; }
+    internal Body? Process { get; init; }
+
+    /// <summary>The one part of a block that is not run as a command. A command runs each part at its time.</summary>
+    private Body Only => Begin is null && (Process is null || end is null) ? Process ?? end ?? (static (_, _) => { })
+        : throw new RuntimeException("The script block cannot be invoked because it contains more than one clause. The Invoke() method can only be used on script blocks that contain a single clause.");
+
     internal Stage Call(Scope caller, Arguments arguments, string? called = null)
-        => new PsFunction("", parameters, binding, null, null, body) { Home = home.Home }.Call(caller, arguments, called);
+        => new PsFunction("", parameters, binding, Begin, Process, end) { Home = home.Home }.Call(caller, arguments, called);
 
     /// <summary>The Invoke method always returns a list, with each result as one item.</summary>
     internal System.Collections.ObjectModel.Collection<object?> Invoke(object?[] arguments)
@@ -658,12 +700,21 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding 
 
     internal object? Capture(params object?[] arguments) => Ps.N(Collect(arguments).Result());
 
-    private Collector Collect(object?[] arguments)
+    /// <summary>Runs the block as a member of an object, which is $this.</summary>
+    internal object? On(object self, params object?[] arguments)
     {
+        var around = new Scope(home, home.Script);
+        around.Cell("this").Set(self);
+        return Ps.N(Collect(arguments, around).Result());
+    }
+
+    private Collector Collect(object?[] arguments, Scope? around = null)
+    {
+        _ = Only;
         var call = new Arguments();
         foreach (var argument in arguments) call.Value(argument);
         var collector = new Collector();
-        Pipe.Run(collector, null, Call(home, call));
+        Pipe.Run(collector, null, Call(around ?? home, call));
         return collector;
     }
 
@@ -675,7 +726,7 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding 
         scope.Cell("_").Set(item);
         PsFunction.Fill(scope, parameters);
         var collector = new Collector();
-        body(scope, collector);
+        Only(scope, collector);
         return collector.Result();
     }
 
@@ -706,7 +757,7 @@ internal sealed class PsScriptBlock(Scope home, Parameter[] parameters, Binding 
             var given = Math.Min(parameters.Length, arguments.Length);
             for (var index = 0; index < given; index++) PsFunction.Give(scope, parameters[index], arguments[index]);
             PsFunction.Fill(scope, parameters.Skip(given));
-            body(scope, output);
+            Only(scope, output);
         }
         finally
         {

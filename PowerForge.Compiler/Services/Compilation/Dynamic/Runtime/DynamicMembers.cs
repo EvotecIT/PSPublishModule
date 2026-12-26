@@ -242,6 +242,7 @@ internal static partial class Members
         var type = target.GetType();
         if (name.Equals("GetType", StringComparison.OrdinalIgnoreCase) && type.Namespace == "PowerForge.Generated.Dynamic")
             return target is PSCustomObject or CimInstance or ServiceController or Enum or PSCredential or WebRequestSession or Exception or PsErrorRecord or PsMessage or PsScriptBlock ? type : throw RuntimeException.Unsupported($"GetType() on [{Ps.TypeName(type)}] is not supported in a compiled script.");
+        if ((target as PSCustomObject)?.Method(name) is { } added) return added.On(target, arguments);
         if (target is PSCustomObject && name.Equals("ToString", StringComparison.OrdinalIgnoreCase)) return target.ToString();
         var methods = target is PSCustomObject ? System.Array.Empty<MethodInfo>() : Group(type, name, false);
         if (methods.Length == 0 && target is IEnumerable and not (string or IDictionary or System.Xml.XmlNode) && Ps.Items(target).ToArray() is { Length: > 0 } members)
@@ -316,7 +317,7 @@ internal static partial class Members
         }
         catch (TargetInvocationException error) when (error.InnerException is not null)
         {
-            if (error.InnerException is PsExit or PsStopPipeline or PsFlow || UserTypes.Is(method.DeclaringType!)) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error.InnerException);
+            if (error.InnerException is PsExit or PsStopPipeline or PsLeaving || UserTypes.Is(method.DeclaringType!)) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error.InnerException);
             throw new MethodInvocationException(name, arguments.Length, error.InnerException);
         }
     }
@@ -363,6 +364,7 @@ internal static partial class Members
     {
         if (type.IsByRef) return value is PsReference ? 0 : int.MaxValue;
         if (value is PsReference) return int.MaxValue;
+        if (value is NullString) return type == typeof(string) ? 0 : type.IsValueType ? int.MaxValue : 1;
         if (value is null) return type.IsValueType ? 200 : type == typeof(string) ? 2 : 1;
         var actual = value.GetType();
         if (actual == type) return 0;
@@ -409,7 +411,7 @@ internal static partial class Members
                 result[index] = Ps.N(reference.Value) is { } current ? element.IsInstanceOfType(current) ? current : Referenced(current, element) : element.IsValueType ? Activator.CreateInstance(element) : null;
             }
             // PowerShell passes null to a string parameter as an empty string.
-            else result[index] = arguments[index] is null ? type == typeof(string) ? "" : type.IsValueType ? Ps.Convert(null, type) : null : Ps.Convert(arguments[index], type);
+            else result[index] = arguments[index] is NullString && type != typeof(object) ? null : arguments[index] is null ? type == typeof(string) ? "" : type.IsValueType ? Ps.Convert(null, type) : null : Ps.Convert(arguments[index], type);
         }
         for (var index = 0; index < result.Length; index++)
             if (ReferenceEquals(result[index], Type.Missing)) result[index] = parameters[index].HasDefaultValue ? parameters[index].DefaultValue : null;
@@ -531,9 +533,9 @@ internal sealed class PsProperty(object target, string name)
     public string Name { get; } = name;
     public object? Value { get => Members.Get(target, Name); set => Members.Set(target, Name, value); }
     public bool IsGettable => true;
-    public bool IsSettable => target is PSCustomObject || target.GetType().GetProperty(Name) is { SetMethod.IsPublic: true } || target.GetType().GetField(Name) is { IsInitOnly: false };
+    public bool IsSettable => target is PSCustomObject custom ? custom.Settable(Name) : target.GetType().GetProperty(Name) is { SetMethod.IsPublic: true } || target.GetType().GetField(Name) is { IsInitOnly: false };
     public bool IsInstance => true;
-    public string MemberType => target is PSCustomObject ? "NoteProperty" : "Property";
+    public string MemberType => target is PSCustomObject custom ? custom.Kind(Name) : "Property";
     public string TypeNameOfValue => target is PSCustomObject ? Value?.GetType().FullName ?? "System.Object" : target.GetType().GetProperty(Name)?.PropertyType.FullName ?? Value?.GetType().FullName ?? "System.Object";
 }
 

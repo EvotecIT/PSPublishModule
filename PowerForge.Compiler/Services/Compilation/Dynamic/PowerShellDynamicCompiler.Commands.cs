@@ -109,8 +109,11 @@ internal sealed partial class PowerShellDynamicCompiler
         if (resolved.Equals("Add-Type", StringComparison.OrdinalIgnoreCase)) return AddType(command);
         if (!DynamicCommandTable.Commands.TryGetValue(resolved, out var declared)) return BlockCommand(command, name, frame);
         resolved = DynamicCommandTable.Commands.Keys.First(key => key.Equals(resolved, StringComparison.OrdinalIgnoreCase));
-        if (resolved == "Where-Object" && Where(command, frame) is { } where) return where;
-        if (resolved == "ForEach-Object" && Each(command, frame) is { } each) return each;
+        if (resolved is "Where-Object" or "ForEach-Object")
+        {
+            var (own, kept) = Split(elements, frame);
+            if ((resolved == "Where-Object" ? Where(command, own, frame) : Each(own, frame)) is { } inline) return $"Kept.Inline(s, {inline}, {Quote(resolved)}{(kept.Length == 0 ? "" : $", new Arguments(){kept}")})";
+        }
         if (resolved == "New-Object" && Create(command, frame) is { } create) return create;
         CheckParameters(command, resolved, declared);
         if (resolved == "Get-Variable" && elements.Count == 1 && !piped) return Block(command, PowerShellDynamicBlockerKind.Command, "Get-Variable without a name");
@@ -121,7 +124,7 @@ internal sealed partial class PowerShellDynamicCompiler
             // A function that the script only asks about still has to be there.
             foreach (var asked in elements.Skip(1).SelectMany(static item => item is ArrayLiteralAst list ? list.Elements : Enumerable.Repeat(item, 1).OfType<ExpressionAst>()).OfType<StringConstantExpressionAst>()) if (Calls(asked.Value)) Demand(asked.Value);
         }
-        return $"new CommandStage({Quote(resolved)}, s, {Arguments(elements.Skip(1), frame)})";
+        return $"CommandStage.Run({Quote(resolved)}, s, {Arguments(elements.Skip(1), frame)})";
     }
 
     private static bool IsAliasing(CommandAst command) => command.GetCommandName()?.ToLowerInvariant() is "set-alias" or "new-alias" or "sal" or "nal";
@@ -156,12 +159,14 @@ internal sealed partial class PowerShellDynamicCompiler
     private void CheckParameters(CommandAst command, string name, string declared)
     {
         // Each parameter with its aliases, so that a beginning that fits several names of one parameter is not ambiguous.
-        var known = declared.Split(' ').Select(static part => part.TrimEnd('!', '|', '+', '*', '=').Split('@')[0].Split('/')).Append(new[] { "ErrorAction", "ea" }).Append(new[] { "WarningAction", "wa" }).ToArray();
+        var known = declared.Split(' ').Select(static part => part.TrimEnd('!', '|', '+', '*', '=').Split('@')[0].Split('/')).ToArray();
+        var common = Common.Where(names => !known.Any(own => own.Contains(names[0], StringComparer.OrdinalIgnoreCase))).ToArray();
         foreach (var parameter in command.CommandElements.OfType<CommandParameterAst>())
         {
-            if (known.Any(names => names.Contains(parameter.ParameterName, StringComparer.OrdinalIgnoreCase))) continue;
-            var matches = known.Where(names => names.Any(item => item.StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase))).Select(static names => names[0]).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-            if (matches != 1) Block(parameter, PowerShellDynamicBlockerKind.Command, name + " -" + parameter.ParameterName);
+            if (Keeps(parameter.ParameterName) || known.Concat(common).Any(names => names.Contains(parameter.ParameterName, StringComparer.OrdinalIgnoreCase))) continue;
+            int Matches(string[][] all) => all.Where(names => names.Any(item => item.StartsWith(parameter.ParameterName, StringComparison.OrdinalIgnoreCase))).Select(static names => names[0]).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            // A shortened name means one of the command's own parameters first.
+            if (Matches(known) != 1 && Matches(known.Concat(common).ToArray()) != 1) Block(parameter, PowerShellDynamicBlockerKind.Command, name + " -" + parameter.ParameterName);
         }
     }
 
@@ -186,10 +191,49 @@ internal sealed partial class PowerShellDynamicCompiler
         return block is { ParamBlock: null, BeginBlock: null, ProcessBlock: null, DynamicParamBlock: null, CleanBlock: null };
     }
 
-    /// <summary>Compiles a filter into the calling method, so that it reads the caller's variables without a lookup.</summary>
-    private string? Where(CommandAst command, Frame frame)
+    /// <summary>Sets apart the parameters that keep output in a variable, for a command that is compiled into the calling method.</summary>
+    private (List<CommandElementAst> Own, string Kept) Split(IReadOnlyList<CommandElementAst> elements, Frame frame)
     {
-        var elements = command.CommandElements.Skip(1).ToList();
+        var own = new List<CommandElementAst>();
+        var kept = "";
+        for (var index = 1; index < elements.Count; index++)
+        {
+            if (elements[index] is CommandParameterAst parameter && Keeps(parameter.ParameterName) && (parameter.Argument ?? elements.ElementAtOrDefault(index + 1) as ExpressionAst) is { } variable)
+            {
+                kept += $".Pair({Quote(parameter.ParameterName)}, {Expression(variable, frame)})";
+                if (parameter.Argument is null) index++;
+            }
+            else own.Add(elements[index]);
+        }
+        return (own, kept);
+    }
+
+    private static readonly string[][] Common = { new[] { "ErrorAction", "ea" }, new[] { "WarningAction", "wa" }, new[] { "InformationAction", "infa" }, new[] { "ProgressAction", "proga" }, new[] { "OutBuffer", "ob" }, new[] { "Verbose", "vb" }, new[] { "Debug", "db" } };
+
+    /// <summary>Whether a parameter keeps output in a variable. The runtime decides the same way.</summary>
+    private static bool Keeps(string name) => name.ToLowerInvariant() is "ev" or "wv" or "iv" or "ov" or "pv" ||
+        new[] { ("ErrorVariable", 6), ("WarningVariable", 8), ("InformationVariable", 12), ("OutVariable", 4), ("PipelineVariable", 9) }.Any(item => name.Length >= item.Item2 && item.Item1.StartsWith(name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Compiles a filter into the calling method, so that it reads the caller's variables without a lookup.</summary>
+    private string? Where(CommandAst command, List<CommandElementAst> elements, Frame frame)
+    {
+        // The parts of a comparison can come in any order when they are named.
+        if (elements.Any(static item => item is CommandParameterAst part && part.ParameterName.ToLowerInvariant() is "property" or "value"))
+        {
+            CommandElementAst? member = null, wanted = null, test = null;
+            var loose = new Queue<CommandElementAst>();
+            for (var index = 0; index < elements.Count; index++)
+            {
+                if (elements[index] is not CommandParameterAst part) { loose.Enqueue(elements[index]); continue; }
+                if (part.ParameterName.ToLowerInvariant() is not ("property" or "value")) { if (test is not null || part.Argument is not null) return null; test = part; continue; }
+                var given = part.Argument ?? elements.ElementAtOrDefault(++index);
+                if (part.ParameterName.Equals("Property", StringComparison.OrdinalIgnoreCase)) member = given; else wanted = given;
+            }
+            member ??= loose.Count > 0 ? loose.Dequeue() : null;
+            wanted ??= loose.Count > 0 ? loose.Dequeue() : null;
+            if (loose.Count > 0 || member is null || test is null != wanted is null) return null;
+            elements = test is null ? new() { member } : new() { member, test, wanted! };
+        }
         if (elements.Count > 0 && elements[0] is CommandParameterAst { Argument: null } named && "FilterScript".StartsWith(named.ParameterName, StringComparison.OrdinalIgnoreCase)) elements.RemoveAt(0);
         if (elements.Count == 1 && IsPlainBlock(elements[0], out var block)) return $"new WhereStage({Cell("_", frame)}, () => {Test(block, frame)})";
         if (elements.Count > 0 && elements[0] is CommandParameterAst { Argument: null } first && first.ParameterName.Equals("Property", StringComparison.OrdinalIgnoreCase)) elements.RemoveAt(0);
@@ -233,10 +277,10 @@ internal sealed partial class PowerShellDynamicCompiler
         if (block.EndBlock.Traps?.Count > 0) Block(block, PowerShellDynamicBlockerKind.Syntax, "trap");
         var output = Name("o");
         var (loops, value, labels) = (frame.Loops, frame.Value, frame.Labels);
-        var (member, piped) = (frame.Member, frame.Piped);
-        (frame.Loops, frame.Value, frame.Member, frame.Piped, frame.Labels) = (0, false, false, true, new());
-        try { return $"{output} => {{ {Statements(block.EndBlock.Statements, frame, output)} }}"; }
-        finally { (frame.Loops, frame.Value, frame.Member, frame.Piped, frame.Labels) = (loops, value, member, piped, labels); }
+        var (member, piped, place) = (frame.Member, frame.Piped, frame.Place);
+        (frame.Loops, frame.Value, frame.Member, frame.Piped, frame.Labels, frame.Place) = (0, false, false, true, new(), null);
+        try { var body = Statements(block.EndBlock.Statements, frame, output); return $"{output} => {{ {Leavable(body, frame.Place, output)} }}"; }
+        finally { (frame.Loops, frame.Value, frame.Member, frame.Piped, frame.Labels, frame.Place) = (loops, value, member, piped, labels, place); }
     }
 
     /// <summary>The short forms of ForEach-Object and Where-Object read one member, which wildcards don't name.</summary>
@@ -245,11 +289,21 @@ internal sealed partial class PowerShellDynamicCompiler
         if (member.Value.IndexOfAny(new[] { '*', '?', '[' }) >= 0) Block(member, PowerShellDynamicBlockerKind.Syntax, member.Value, $"The wildcard '{member.Value}' for a member is not supported in a script compiled without PowerShell. Name the member instead.");
     }
 
-    private string? Each(CommandAst command, Frame frame)
+    private string? Each(List<CommandElementAst> passed, Frame frame)
     {
         var blocks = new Dictionary<string, ScriptBlockAst>(StringComparer.OrdinalIgnoreCase);
         var loose = new List<ScriptBlockAst>();
-        var elements = command.CommandElements.Skip(1).ToArray();
+        var elements = passed.ToArray();
+        if (elements.Length > 1 && elements[0] is CommandParameterAst { Argument: null } first && first.ParameterName.Equals("MemberName", StringComparison.OrdinalIgnoreCase)) elements = elements.Skip(1).ToArray();
+        if (elements.Length > 1 && elements[0] is StringConstantExpressionAst method)
+        {
+            var values = elements.Skip(elements[1] is CommandParameterAst { Argument: null } list && (list.ParameterName.Equals("ArgumentList", StringComparison.OrdinalIgnoreCase) || list.ParameterName.Equals("Args", StringComparison.OrdinalIgnoreCase)) ? 2 : 1).ToArray();
+            if (values.Length == 0 || !values.All(static item => item is ExpressionAst)) return null;
+            Plainly(method);
+            var (result, held) = (Name("o"), Name("x"));
+            var arguments = values.Length == 1 ? $"Ps.Array({Expression((ExpressionAst)values[0], frame)})" : $"new object?[] {{ {string.Join(", ", values.Select(item => Expression((ExpressionAst)item, frame)))} }}";
+            return $"Blocks.Given({arguments}, {held} => new ForEachStage({Cell("_", frame)}, null, {result} => {result}.WriteAll(Members.Call({Read("_", frame)}, {Quote(method.Value)}, (object?[]){held}!)), null))";
+        }
         if (elements.Length == 1 && elements[0] is StringConstantExpressionAst member)
         {
             Plainly(member);
@@ -272,7 +326,7 @@ internal sealed partial class PowerShellDynamicCompiler
         for (var index = 0; index < loose.Count; index++) blocks[names[index]] = loose[index];
         string Part(string name) => blocks.TryGetValue(name, out var block) ? Inline(block, frame) : "null";
         if (!blocks.ContainsKey("Process")) return null;
-        return $"new ForEachStage({Cell("_", frame)}, {Part("Begin")}, {Part("Process")}, {Part("End")})";
+        return $"new ForEachStage({Cell("_", frame)}, {Part("Begin")}, {Part("Process")}, {Part("End")}) {{ HasBlocks = true }}";
     }
 
     private string? Create(CommandAst command, Frame frame)
@@ -310,9 +364,8 @@ internal sealed partial class PowerShellDynamicCompiler
 
     private string ScriptBlock(ScriptBlockAst block)
     {
-        if (block.BeginBlock is not null || block.ProcessBlock is not null || block.DynamicParamBlock is not null || block.CleanBlock is not null)
-            return Block(block, PowerShellDynamicBlockerKind.Syntax, "begin or process in a script block value");
+        Lifecycle(block);
         var text = block.Extent.Text;
-        return $"new PsScriptBlock(s, {Parameters(block.ParamBlock, null)}, {Options(block.ParamBlock)}, {Method(block.EndBlock)}, {Quote(text.Length >= 2 ? text.Substring(1, text.Length - 2) : text)})";
+        return $"new PsScriptBlock(s, {Parameters(block.ParamBlock, null)}, {Options(block.ParamBlock)}, {Method(block.EndBlock)}, {Quote(text.Length >= 2 ? text.Substring(1, text.Length - 2) : text)}){(block.BeginBlock is null && block.ProcessBlock is null ? "" : $" {{ Begin = {Method(block.BeginBlock)}, Process = {Method(block.ProcessBlock)} }}")}";
     }
 }
