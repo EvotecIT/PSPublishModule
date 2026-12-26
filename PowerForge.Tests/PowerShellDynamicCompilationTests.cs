@@ -718,7 +718,8 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         // The code of a module can import its library and further modules.
         var importing = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Importing", "bin")).Parent!.FullName;
         File.WriteAllText(Path.Combine(importing, "Importing.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Importing.psm1'; FunctionsToExport = '*-*'; CmdletsToExport = '*-*' }");
-        File.WriteAllText(Path.Combine(importing, "Importing.psm1"), "$name = 'Commands'; Import-Module \"$PSScriptRoot/bin/$name.dll\"; Import-Module $PSScriptRoot/bin/Further.psm1");
+        File.WriteAllText(Path.Combine(importing, "Importing.psm1"), "$name = 'Commands'; Import-Module \"$PSScriptRoot/bin/$name.dll\"; . $PSScriptRoot/Load.ps1; function Short { 1 }");
+        File.WriteAllText(Path.Combine(importing, "Load.ps1"), "Import-Module $PSScriptRoot/bin/Further.psm1");
         File.WriteAllText(Path.Combine(importing, "bin", "Further.psm1"), "function Get-ProvidedByAnImport { 1 }");
         File.WriteAllText(Path.Combine(importing, "bin", "Unused.psm1"), "function Get-NoSuchThing { 1 }");
         // PowerShell also takes script files, names without an ending, and folders as parts of a module.
@@ -760,8 +761,8 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
                 Assert.Equal("Named", Assert.Single(hosted.Modules).Name);
             }
 
-            // A short name is usually a program.
-            Assert.Empty(PowerShellDynamicCompiler.Host("shortcut", Path.Combine(_root, "script.ps1")).Modules);
+            // A short name is usually a program, and *-* only exports names with a hyphen.
+            Assert.Empty(PowerShellDynamicCompiler.Host("shortcut; short", Path.Combine(_root, "script.ps1")).Modules);
         }
         finally { Environment.SetEnvironmentVariable("PSModulePath", places); }
     }

@@ -98,33 +98,43 @@ internal sealed partial class PowerShellDynamicCompiler
         var possible = names.Where(name => all || text.Contains(name, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (possible.Length == 0 || ReadManifest(file) is not { } table) return System.Array.Empty<string>();
         var exports = keys.SelectMany(key => (!table.ContainsKey(key) ? new[] { "*" } : table[key] is IEnumerable many and not string ? many.Cast<object?>().Select(static item => $"{item}") : new[] { $"{table[key]}" }).Select(item => (Key: key, Name: item))).Where(static item => item.Name.Length > 0).ToArray();
-        var parts = Parts(file, table);
-        string? code = null, files = null;
-        string Code() => code ??= ReadCode(parts.Where(static path => Path.GetExtension(path).ToLowerInvariant() is ".psm1" or ".ps1"));
-        string Files() => files ??= Code().Contains(".ps1", StringComparison.OrdinalIgnoreCase) ? LoadedCode(Path.GetDirectoryName(file)!, Code()) : "";
+        var found = new Lazy<(List<string> Parts, string Code, string Files)>(() => Parts(file, table));
+        string Code() => found.Value.Code;
+        string Files() => found.Value.Files;
         byte[][]? libraries = null;
         // Code often puts the path of a library together, for example for each .NET version, so any library of the module counts when it imports one.
-        byte[][] Libraries() => libraries ??= parts.Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-            .Concat(Regex.IsMatch(Code() + "\n" + Files(), @"\b(Import-Module|ipmo)\b", RegexOptions.IgnoreCase) ? ModuleFiles(Path.GetDirectoryName(file)!, "*.dll") : System.Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => Read(path, File.ReadAllBytes) ?? System.Array.Empty<byte>()).ToArray();
+        byte[][] Libraries() => libraries ??= found.Value.Parts.Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            .Concat((Imports(Code()) || Imports(Files())) ? ModuleFiles(Path.GetDirectoryName(file)!, "*.dll") : System.Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase).Select(path => Read(path, File.ReadAllBytes) ?? System.Array.Empty<byte>()).ToArray();
+        bool Has(string kind, string name) => kind switch
+        {
+            "FunctionsToExport" => Declares(Code(), name) || Declares(Files(), name),
+            "AliasesToExport" => DeclaresAlias(Code(), name) || name.Contains('-') && DeclaresAlias(Files(), name),
+            _ => Libraries().Any(library => DeclaresCmdlet(library, name))
+        };
         // A short alias in a file of the module often has the name of a program, which PowerShell prefers.
         // What a wildcard for everything stands for shows in the code, for each kind of command on its own.
-        return possible.Where(name => exports.Any(export => export.Name is "*" or "*-*" ? export.Key == "FunctionsToExport" ? Declares(Code(), name) || Declares(Files(), name) : export.Key == "AliasesToExport" ? DeclaresAlias(Code(), name) || name.Contains('-') && DeclaresAlias(Files(), name) : Libraries().Any(library => DeclaresCmdlet(library, name))
-            : export.Name.Contains('*') ? new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) : export.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
+        return possible.Where(name => exports.Any(export => !export.Name.Contains('*') ? export.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+            : new WildcardPattern(export.Name, WildcardOptions.IgnoreCase).IsMatch(name) && (export.Name is not ("*" or "*-*") || Has(export.Key, name)))).ToArray();
     }
 
-    /// <summary>The root module and the nested modules of a manifest, with those of the manifests among them and the modules that their code imports.</summary>
-    private static List<string> Parts(string file, Hashtable manifest)
+    /// <summary>The root module and the nested modules of a manifest, with those of the manifests among them and the modules that their code imports. The files are the script files that this code loads.</summary>
+    private static (List<string> Parts, string Code, string Files) Parts(string file, Hashtable manifest)
     {
         var parts = new List<string>();
-        var modules = new Lazy<string[]>(() => ModuleFiles(Path.GetDirectoryName(file)!, "*.psd1").Concat(ModuleFiles(Path.GetDirectoryName(file)!, "*.psm1")).ToArray());
+        var folder = Path.GetDirectoryName(file)!;
+        var modules = new Lazy<string[]>(() => ModuleFiles(folder, "*.psd1").Concat(ModuleFiles(folder, "*.psm1")).ToArray());
+        void Follow(string code)
+        {
+            if (!Imports(code)) return;
+            foreach (var module in modules.Value.Where(module => Regex.IsMatch(code, @"(?<![\w-])" + Regex.Escape(Path.GetFileName(module)) + @"(?![\w-])", RegexOptions.IgnoreCase))) Take(module);
+        }
         void Take(string path)
         {
             if (parts.Contains(path, StringComparer.OrdinalIgnoreCase)) return;
             parts.Add(path);
             var ending = Path.GetExtension(path).ToLowerInvariant();
             if (ending == ".psd1" && ReadManifest(path) is { } inner) Add(path, inner);
-            if (ending is not (".psm1" or ".ps1") || Read(path, File.ReadAllText) is not { } code || !Regex.IsMatch(code, @"\b(Import-Module|ipmo)\b", RegexOptions.IgnoreCase)) return;
-            foreach (var module in modules.Value.Where(module => Regex.IsMatch(code, @"(?<![\w-])" + Regex.Escape(Path.GetFileName(module)) + @"(?![\w-])", RegexOptions.IgnoreCase))) Take(module);
+            if (ending is ".psm1" or ".ps1" && Read(path, File.ReadAllText) is { } code) Follow(code);
         }
         void Add(string from, Hashtable table)
         {
@@ -139,8 +149,18 @@ internal sealed partial class PowerShellDynamicCompiler
             }
         }
         Add(file, manifest);
-        return parts;
+        while (true)
+        {
+            var count = parts.Count;
+            var code = ReadCode(parts.Where(static path => Path.GetExtension(path).ToLowerInvariant() is ".psm1" or ".ps1"));
+            var files = code.Contains(".ps1", StringComparison.OrdinalIgnoreCase) ? LoadedCode(folder, code) : "";
+            // A loaded file can import modules, whose code can load further files.
+            Follow(files);
+            if (parts.Count == count) return (parts, code, files);
+        }
     }
+
+    private static bool Imports(string code) => Regex.IsMatch(code, @"\b(Import-Module|ipmo)\b", RegexOptions.IgnoreCase);
 
     /// <summary>The files a module can load. Its tests and examples often declare commands that it doesn't have.</summary>
     private static IEnumerable<string> ModuleFiles(string folder, string pattern) => Directory.EnumerateFiles(folder, pattern, new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 })
