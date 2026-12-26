@@ -100,7 +100,7 @@ internal sealed partial class PowerShellDynamicCompiler
         var exports = keys.SelectMany(key => (!table.ContainsKey(key) ? new[] { "*" } : table[key] is IEnumerable many and not string ? many.Cast<object?>().Select(static item => $"{item}") : new[] { $"{table[key]}" }).Select(item => (Key: key, Name: item))).Where(static item => item.Name.Length > 0).ToArray();
         var parts = Parts(file, table);
         string? code = null, files = null;
-        string Code() => code ??= ReadCode(parts.Where(static path => path.EndsWith(".psm1", StringComparison.OrdinalIgnoreCase)));
+        string Code() => code ??= ReadCode(parts.Where(static path => Path.GetExtension(path).ToLowerInvariant() is ".psm1" or ".ps1"));
         string Files() => files ??= Code().Contains(".ps1", StringComparison.OrdinalIgnoreCase) ? ReadCode(ScriptFiles(Path.GetDirectoryName(file)!)) : "";
         byte[][]? libraries = null;
         byte[][] Libraries() => libraries ??= parts.Where(static path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).Select(path => Read(path, File.ReadAllBytes) ?? System.Array.Empty<byte>()).ToArray();
@@ -121,10 +121,14 @@ internal sealed partial class PowerShellDynamicCompiler
             {
                 var name = $"{(item is IDictionary named ? named["ModuleName"] : item)}";
                 if (name.Length == 0) continue;
-                var path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(from)!, name.Replace('\\', Path.DirectorySeparatorChar)));
-                if (parts.Contains(path, StringComparer.OrdinalIgnoreCase)) continue;
-                parts.Add(path);
-                if (path.EndsWith(".psd1", StringComparison.OrdinalIgnoreCase) && File.Exists(path) && ReadManifest(path) is { } inner) Add(path, inner);
+                var full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(from)!, name.Replace('\\', Path.DirectorySeparatorChar)));
+                // A name can leave out the ending, or be that of a folder with a module of the same name.
+                foreach (var path in new[] { full, Path.Combine(full, Path.GetFileName(full)) }.SelectMany(static place => new[] { "", ".psd1", ".psm1", ".dll" }.Select(ending => place + ending)).Where(File.Exists))
+                {
+                    if (parts.Contains(path, StringComparer.OrdinalIgnoreCase)) continue;
+                    parts.Add(path);
+                    if (path.EndsWith(".psd1", StringComparison.OrdinalIgnoreCase) && ReadManifest(path) is { } inner) Add(path, inner);
+                }
             }
         }
         Add(file, manifest);

@@ -712,6 +712,12 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         File.WriteAllText(Path.Combine(inner, "Inner.psm1"), "function Get-ProvidedByAnInnerManifest { 1 }");
         File.WriteAllText(Path.Combine(scripts, "Public", "Get-ProvidedByAFile.ps1"), "function Get-ProvidedByAFile { 1 }\nSet-Alias Get-ProvidedByAnAlias Get-ProvidedByAFile\nSet-Alias shortcut Get-ProvidedByAFile");
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(scripts, "Tests")).FullName, "Loader.Tests.ps1"), "function Get-NoSuchThing { 1 }");
+        // PowerShell also takes script files, names without an ending, and folders as parts of a module.
+        var named = Directory.CreateDirectory(Path.Combine(_root, "Modules", "Named", "Folder")).Parent!.FullName;
+        File.WriteAllText(Path.Combine(named, "Named.psd1"), "@{ ModuleVersion = '1.0'; RootModule = 'Named'; NestedModules = @('Helpers.ps1', 'Folder'); FunctionsToExport = '*-*' }");
+        File.WriteAllText(Path.Combine(named, "Named.psm1"), "function Get-ProvidedByANamedModule { 1 }");
+        File.WriteAllText(Path.Combine(named, "Helpers.ps1"), "function Get-ProvidedByANestedScript { 1 }");
+        File.WriteAllText(Path.Combine(named, "Folder", "Folder.psm1"), "function Get-ProvidedByAFolder { 1 }");
         try
         {
             Environment.SetEnvironmentVariable("PSModulePath", Path.Combine(_root, "Modules") + Path.PathSeparator + places);
@@ -731,6 +737,13 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
             hosted = PowerShellDynamicCompiler.Host("Get-ProvidedByAnAlias", Path.Combine(_root, "script.ps1"));
             Assert.Empty(hosted.Missing);
             Assert.Equal("Loader", Assert.Single(hosted.Modules).Name);
+
+            foreach (var name in new[] { "Get-ProvidedByANamedModule", "Get-ProvidedByANestedScript", "Get-ProvidedByAFolder" })
+            {
+                hosted = PowerShellDynamicCompiler.Host(name, Path.Combine(_root, "script.ps1"));
+                Assert.Empty(hosted.Missing);
+                Assert.Equal("Named", Assert.Single(hosted.Modules).Name);
+            }
 
             // A short name is usually a program.
             Assert.Empty(PowerShellDynamicCompiler.Host("shortcut", Path.Combine(_root, "script.ps1")).Modules);
