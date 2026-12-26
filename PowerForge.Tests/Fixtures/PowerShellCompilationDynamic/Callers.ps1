@@ -21,7 +21,7 @@ class Reader { [string] Read($item) { $x = 'class'; return $item.ReadX() } }; [R
 try { & { $x = 'failed'; throw 'x' } } catch { $o.ReadX() }; foreach ($n in 1, 2) { & { $x = "n$n"; Emit | Select-Object -First 1; $o.ReadX() } }
 # PowerShell ignores -ErrorAction when an object can't be created
 $PSDefaultParameterValues = @{ 'New-Object:ErrorAction' = 'Stop' }
-New-Object System.Version -ArgumentList 'bad' 2>$null; 'goes on'
+$ErrorActionPreference = 'SilentlyContinue'; New-Object System.Version -ArgumentList 'bad'; 'goes on'; $ErrorActionPreference = 'Continue'
 try { New-Object System.Version -ArgumentList 'bad'; 'after' } catch { 'caught' }
 try { New-Object System.Text.StringBuilder -Property @{ Nope = 1 }; 'after' } catch { 'caught' }
 foreach ($action in 'SilentlyContinue', 'Ignore', 'Continue') {
