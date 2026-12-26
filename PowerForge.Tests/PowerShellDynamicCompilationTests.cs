@@ -124,6 +124,11 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         try { [pscustomobject]@{ Name = 'first'; Value = $silent } } catch { "caught: $_" }
         'text after the first row'
         [pscustomobject]@{ Name = 'second'; Value = 2 }
+        class Loud { [string] ToString() { Write-Warning 'from the value'; return 'text' } }
+        $file = [IO.Path]::GetTempFileName()
+        & { Write-Warning 'from the command'; [pscustomobject]@{ Name = 'first'; Value = [Loud]::new() }; [pscustomobject]@{ Name = 'second'; Value = [Loud]::new() } } *> $file
+        Get-Content $file
+        Remove-Item $file
         """));
 
     [Fact]
@@ -133,16 +138,19 @@ public sealed partial class PowerShellDynamicCompilationTests : IDisposable
         var result = Run(await Build(Write("""
             class Unsupported { [string] ToString() { return Get-Date -UFormat '%Q' } }
             class Nested { [string] ToString() { return [timespan]::FromSeconds(1) | Format-Table | Out-String } }
+            function Take([string]$Text) { $Text }
+            class Argument { [string] ToString() { return Take ([Unsupported]::new()) } }
             class Wildcard { [string] ToString() { return Get-Item '.' | Format-Table -Property * | Out-String } }
             try { [pscustomobject]@{ Name = 'lost'; Value = [Unsupported]::new() } } catch { "caught: $_" }
             try { [pscustomobject]@{ Name = 'lost'; Value = [Nested]::new() } } catch { "caught: $_" }
+            try { [pscustomobject]@{ Name = 'lost'; Value = [Argument]::new() } } catch { "caught: $_" }
             try { [pscustomobject]@{ Name = 'lost'; Value = [Wildcard]::new() } } catch { "caught: $_" }
             'text'
             [pscustomobject]@{ Name = 'kept' }
             """)));
 
         Assert.Equal(0, result.Item1);
-        Assert.Matches(@"^(caught: [^\n]*not supported[^\n]*\n){2}caught: Name the properties[^\n]*\ntext\n\nName\n----\nkept$", result.Item2.ReplaceLineEndings("\n").Trim());
+        Assert.Matches(@"^(caught: [^\n]*not supported[^\n]*\n){3}caught: Name the properties[^\n]*\ntext\n\nName\n----\nkept$", result.Item2.ReplaceLineEndings("\n").Trim());
     }
 
     private async Task AssertWritesWhatPowerShellWrites(string script)

@@ -432,7 +432,7 @@ internal sealed class PsFunction(string name, Parameter[] parameters, Binding bi
     private static object? Converted(bool advanced, Parameter parameter, object? value)
     {
         try { return Fitting(advanced, parameter, value); }
-        catch (RuntimeException error) { throw new RuntimeException($"Cannot process argument transformation on parameter '{parameter.Name}'. {error.Message}", error.InnerException); }
+        catch (RuntimeException error) { throw new RuntimeException($"Cannot process argument transformation on parameter '{parameter.Name}'. {error.Message}", error.IsUnsupported ? error : error.InnerException); }
     }
 
     private static object? Fitting(bool advanced, Parameter parameter, object? value)
