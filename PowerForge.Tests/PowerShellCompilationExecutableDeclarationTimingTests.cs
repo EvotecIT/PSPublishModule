@@ -71,6 +71,6 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Null(typed.GuardedExecutableEntryPath);
         var routed = PowerShellHybridFunctionCollisionResolver.RouteNameCollisionsToFallback(typed, "net10.0",
             capabilities: PowerShellCompilationCapabilities.HybridModule);
-        Assert.DoesNotContain(routed.Methods, static method => method.SourceName == "Read-LateValue");
+        Assert.Contains(routed.Methods, static method => method.SourceName == "Read-LateValue");
     }
 }

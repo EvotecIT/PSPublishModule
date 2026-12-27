@@ -299,41 +299,64 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
         return null;
     }
 
+    // A script function converts every argument through its declared type before binding it. A plain
+    // cmdlet property would instead let a value that does not convert fall into the extra arguments.
     private static void AppendInvariantParameterAttribute(StringBuilder builder)
     {
-        builder.AppendLine("[global::System.AttributeUsage(global::System.AttributeTargets.Property)]");
-        builder.AppendLine($"public sealed class {InvariantParameterAttributeName} : ArgumentTransformationAttribute");
-        builder.AppendLine("{");
-        builder.AppendLine("    private readonly global::System.Type _targetType;");
-        builder.AppendLine($"    public {InvariantParameterAttributeName}(global::System.Type targetType) => _targetType = targetType;");
-        builder.AppendLine("    public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)");
-        builder.AppendLine("        => LanguagePrimitives.ConvertTo(inputData, _targetType, global::System.Globalization.CultureInfo.InvariantCulture);");
-        builder.AppendLine("}");
-        builder.AppendLine();
+        builder.AppendLine($$"""
+            [global::System.AttributeUsage(global::System.AttributeTargets.Property)]
+            public sealed class {{InvariantParameterAttributeName}} : ArgumentTransformationAttribute
+            {
+                private readonly global::System.Type _targetType;
+                private readonly bool _advancedFunction;
+                public {{InvariantParameterAttributeName}}(global::System.Type targetType, bool advancedFunction)
+                {
+                    _targetType = targetType;
+                    _advancedFunction = advancedFunction;
+                }
+                public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)
+                {
+                    if (IsBoolean(_targetType))
+                        RequireBoolean(inputData, _targetType);
+                    else if (_advancedFunction && inputData is not null && _targetType.IsArray && IsBoolean(_targetType.GetElementType()!))
+                    {
+                        var elementType = _targetType.GetElementType()!;
+                        if ((inputData is PSObject wrapped ? wrapped.BaseObject : inputData) is global::System.Collections.IList items)
+                        {
+                            foreach (var item in items) RequireBoolean(item, elementType);
+                        }
+                        else RequireBoolean(inputData, elementType);
+                    }
+                    return LanguagePrimitives.ConvertTo(inputData, _targetType, global::System.Globalization.CultureInfo.InvariantCulture);
+                }
+                private static bool IsBoolean(global::System.Type type)
+                    => (global::System.Nullable.GetUnderlyingType(type) ?? type) == typeof(bool);
+                // Parameters accept only Booleans and numbers here, although a cast accepts any value.
+                private static void RequireBoolean(object? value, global::System.Type type)
+                {
+                    value = value is PSObject wrapped ? wrapped.BaseObject : value;
+                    if (value is null ? global::System.Nullable.GetUnderlyingType(type) is not null :
+                        value is bool || value is SwitchParameter ||
+                        global::System.Type.GetTypeCode(value.GetType()) is >= global::System.TypeCode.SByte and <= global::System.TypeCode.Decimal)
+                        return;
+                    throw new ArgumentTransformationMetadataException("Cannot convert value \"" + value?.GetType().FullName + "\" to type \"" + type.FullName +
+                        "\". Boolean parameters accept only Boolean values and numbers, such as $True, $False, 1 or 0.");
+                }
+            }
+
+            """);
     }
 
     private static bool RequiresInvariantParameterConversion(PowerShellCompilationParameter parameter)
+        => !parameter.IsSwitch && !UnconvertedParameterTypes.Contains(parameter.TypeName);
+
+    // Strings have their own converter, and most of the others accept every argument unchanged. An
+    // ArrayList wraps a single positional value while binding, which converting it first would refuse.
+    private static readonly HashSet<string> UnconvertedParameterTypes = new(StringComparer.Ordinal)
     {
-        if (parameter.IsSwitch)
-            return false;
-        var type = Type.GetType(parameter.TypeName, throwOnError: false);
-        if (type is null)
-            return false;
-        // Script parameter binding converts null elements from untyped input to empty
-        // strings, but preserves an existing string[] and its null elements by identity.
-        if (type == typeof(string[]))
-            return true;
-        if (type.IsArray)
-            type = type.GetElementType()!;
-        type = Nullable.GetUnderlyingType(type) ?? type;
-        return type == typeof(byte) || type == typeof(sbyte) ||
-               type == typeof(short) || type == typeof(ushort) ||
-               type == typeof(int) || type == typeof(uint) ||
-               type == typeof(long) || type == typeof(ulong) ||
-               type == typeof(float) || type == typeof(double) ||
-               type == typeof(decimal) || type == typeof(DateTime) ||
-               type == typeof(DateTimeOffset) || type == typeof(TimeSpan);
-    }
+        typeof(string).FullName!, typeof(object).FullName!, typeof(PSObject).FullName!, typeof(PSReference).FullName!,
+        typeof(System.Collections.ArrayList).FullName!
+    };
 
     private static string GenerateCmdletAttribute(CmdletDescriptor cmdlet)
     {
@@ -381,7 +404,8 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
                 .SelectMany(candidate => candidate.Bindings)
                 .Any(candidate => BindingAppliesToSet(candidate, binding.ParameterSetName) && candidate.Position.HasValue);
             var position = binding.Position;
-            if (!position.HasValue && method.CommandBinding.PositionalBinding && !hasExplicitPosition)
+            // Switches never take a position of their own.
+            if (!position.HasValue && !parameter.IsSwitch && method.CommandBinding.PositionalBinding && !hasExplicitPosition)
                 position = GetImplicitPosition(method, parameterIndex, binding.ParameterSetName);
             var effective = CloneBinding(binding, binding.ParameterSetName, position);
             return effective;
@@ -391,7 +415,7 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
     private static int GetImplicitPosition(PowerShellCompiledMethod method, int parameterIndex, string setName)
         => method.Parameters
             .Take(parameterIndex)
-            .Count(parameter => parameter.Bindings.Any(binding => BindingAppliesToSet(binding, setName)));
+            .Count(parameter => !parameter.IsSwitch && parameter.Bindings.Any(binding => BindingAppliesToSet(binding, setName)));
 
     private static bool BindingAppliesToSet(PowerShellCompilationParameterBinding binding, string setName)
         => string.IsNullOrWhiteSpace(binding.ParameterSetName) ||

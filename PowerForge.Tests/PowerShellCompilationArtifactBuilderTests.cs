@@ -239,7 +239,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Fact]
-    public void Build_HybridModuleImportsTypedCmdletAndUnsupportedScriptFallbackTogether()
+    public void Build_HybridModuleImportsCompiledFunctionsAndHostedScriptRootTogether()
     {
         using var fixture = ArtifactFixture.Create(
             """
@@ -274,7 +274,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.NotNull(result.Manifest);
         Assert.True(result.Manifest.RequiresPowerShellRuntime);
         Assert.True(result.Manifest.UsesPowerShellRuntimeFallback);
-        Assert.Equal(1, result.Manifest.CompiledMethods);
+        Assert.Equal(2, result.Manifest.CompiledMethods);
         Assert.Equal(2, result.Manifest.RuntimeFallbackUnits);
         Assert.Equal(0, result.Manifest.OmittedUnits);
         Assert.True(result.Manifest.Files.Length >= 2);

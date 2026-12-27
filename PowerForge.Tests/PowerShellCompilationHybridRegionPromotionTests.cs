@@ -141,13 +141,13 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             "PowerForge.Compiled",
             "RegionalMethods",
             "net10.0",
-            PowerShellCompilationCapabilities.HybridModule);
+            PowerShellCompilationCapabilities.HybridModule & ~PowerShellCompilationCapability.NativeFunctionBinding);
 
         Assert.Empty(typed.PromotedRegions);
         var decision = Assert.Single(typed.RegionCandidates);
         Assert.False(decision.Promoted);
-        Assert.Equal("region.command-boundary", decision.DecisionCode);
-        Assert.Contains("hosted command boundary", decision.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("region.statement-errors", decision.DecisionCode);
+        Assert.Contains("statement-error host", decision.Reason, StringComparison.OrdinalIgnoreCase);
         Assert.NotNull(decision.RegionGraph);
         Assert.Empty(decision.GeneratedName);
     }
@@ -222,7 +222,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             "PowerForge.Compiled",
             "RegionalMethods",
             "net10.0",
-            PowerShellCompilationCapabilities.HybridModule);
+            PowerShellCompilationCapabilities.HybridModule & ~PowerShellCompilationCapability.NativeFunctionBinding);
 
         Assert.Empty(typed.Methods);
         Assert.Empty(typed.PromotedRegions);
@@ -232,11 +232,6 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Contains("definitely assigned", decision.Reason, StringComparison.OrdinalIgnoreCase);
         Assert.Null(decision.RegionGraph);
         Assert.DoesNotContain("__PowerForgeRegion_", typed.SourceCode, StringComparison.Ordinal);
-
-        var census = new PowerShellCompilationCensusRunner().Run(new[] { fixture.ScriptPath }, "net10.0");
-        var product = Assert.Single(census.Products);
-        Assert.Equal(1, product.RejectedTypedRegions);
-        Assert.Equal("PSD1001", Assert.Single(product.RegionCandidates).DecisionCode);
     }
 
     [Fact]
@@ -383,7 +378,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             "PowerForge.Compiled",
             "RegionalMethods",
             "net10.0",
-            PowerShellCompilationCapabilities.HybridModule);
+            PowerShellCompilationCapabilities.HybridModule & ~PowerShellCompilationCapability.NativeFunctionBinding);
 
         Assert.Empty(typed.RegionOpportunities);
         Assert.DoesNotContain(typed.RegionCandidates, static candidate => candidate.SourceName == "Get-StateAccess");

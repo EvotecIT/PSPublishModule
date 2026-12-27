@@ -12,11 +12,11 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             "function Invoke-AdStyle { [CmdletBinding()] param([int] $Value) [int] $before = $Value; $before += 1; Get-ADUser -Identity 'demo'; [int] $after = $before; $after += 1; return $after }",
             ".psm1");
         var manifestPath = Path.ChangeExtension(fixture.ScriptPath, ".psd1");
-        File.WriteAllText(manifestPath, "@{ RootModule='input.psm1'; ModuleVersion='1.0.0'; RequiredModules=@('ActiveDirectory'); FunctionsToExport=@('Invoke-AdStyle') }");
-        var moduleRoot = Path.Combine(fixture.RootPath, "modules", "ActiveDirectory");
+        File.WriteAllText(manifestPath, "@{ RootModule='input.psm1'; ModuleVersion='1.0.0'; RequiredModules=@('GenericDirectory'); FunctionsToExport=@('Invoke-AdStyle') }");
+        var moduleRoot = Path.Combine(fixture.RootPath, "modules", "GenericDirectory");
         Directory.CreateDirectory(moduleRoot);
-        File.WriteAllText(Path.Combine(moduleRoot, "ActiveDirectory.psm1"), "function Get-ADUser { param([string] $Identity) \"AD:$Identity\" }; Export-ModuleMember Get-ADUser");
-        File.WriteAllText(Path.Combine(moduleRoot, "ActiveDirectory.psd1"), "@{ RootModule='ActiveDirectory.psm1'; ModuleVersion='1.0.0'; FunctionsToExport=@('Get-ADUser') }");
+        File.WriteAllText(Path.Combine(moduleRoot, "GenericDirectory.psm1"), "function Get-ADUser { param([string] $Identity) \"AD:$Identity\" }; Export-ModuleMember Get-ADUser");
+        File.WriteAllText(Path.Combine(moduleRoot, "GenericDirectory.psd1"), "@{ RootModule='GenericDirectory.psm1'; ModuleVersion='1.0.0'; FunctionsToExport=@('Get-ADUser') }");
         var spec = new PowerShellCompilationBuildSpec(
             fixture.ScriptPath,
             fixture.OutputPath,
@@ -30,7 +30,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         Assert.Contains(result.Manifest!.DependencyGraph!.Nodes, static node =>
-            node.Identity.Name == "ActiveDirectory" && node.Disposition == PowerShellCompilationDependencyGraphDisposition.External);
+            node.Identity.Name == "GenericDirectory" && node.Disposition == PowerShellCompilationDependencyGraphDisposition.External);
         Assert.True(
             result.Manifest.CompiledMethods == 1,
             string.Join(Environment.NewLine, result.Manifest.Diagnostics.Select(static diagnostic => diagnostic.Code + ": " + diagnostic.Message)));

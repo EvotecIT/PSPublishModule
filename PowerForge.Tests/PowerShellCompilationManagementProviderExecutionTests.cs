@@ -288,17 +288,19 @@ public sealed class PowerShellCompilationManagementProviderExecutionTests
 
         var execution = RunProcessAsync(result.ArtifactPath!, TimeSpan.FromSeconds(45));
         await Task.Delay(TimeSpan.FromSeconds(2));
-        for (var attempt = 0; attempt < 3; attempt++)
+        // WMI polls for new processes once a second, so each trigger outlives one poll.
+        while (!execution.IsCompleted)
         {
             using var trigger = Process.Start(new ProcessStartInfo
             {
                 FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
-                Arguments = "/d /c exit 0",
+                Arguments = "/d /c ping -n 4 127.0.0.1 >nul",
                 UseShellExecute = false,
                 CreateNoWindow = true
             });
-            if (trigger is not null) await trigger.WaitForExitAsync();
-            await Task.Delay(TimeSpan.FromMilliseconds(500));
+            if (trigger is null) continue;
+            await Task.WhenAny(trigger.WaitForExitAsync(), execution, Task.Delay(TimeSpan.FromSeconds(15)));
+            if (!trigger.HasExited) trigger.Kill(entireProcessTree: true);
         }
         var run = await execution;
         Assert.Equal(0, run.ExitCode);

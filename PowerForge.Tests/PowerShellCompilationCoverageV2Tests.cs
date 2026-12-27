@@ -24,7 +24,8 @@ public sealed class PowerShellCompilationCoverageV2Tests
             Assert.Equal(1, product.Coverage.AnalyzerEligibleFunctions);
             Assert.Equal(1, product.Coverage.EmittedFunctions);
             Assert.Equal(0, product.Coverage.DroppedEligibleFunctions);
-            Assert.Equal(0, product.Coverage.FallbackFunctions);
+            // The function is compiled, and module startup binds it through PowerShell.
+            Assert.Equal(1, product.Coverage.FallbackFunctions);
             Assert.Equal(1, product.Coverage.TotalScriptUnits);
             Assert.Equal(1, product.Coverage.StructurallyEligibleScriptUnits);
             Assert.Equal(1, product.Coverage.FallbackScriptUnits);

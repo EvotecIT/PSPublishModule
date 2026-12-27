@@ -32,16 +32,20 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationArtifactKind.BinaryModule, PowerShellCompilationMode.Hybrid,
             allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        foreach (var name in fixtureHashes.Keys)
+        foreach (var name in fixtureHashes.Keys.Append("Exit-Install"))
         {
             var entry = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, unit => unit.Name == name);
             Assert.True(entry.EmittedClrMethod, name + ": " +
                 string.Join("; ", entry.DiagnosticChain.Select(cause => cause.Message)));
         }
-        var retainedExit = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries,
-            unit => unit.Name == "Exit-Install");
-        Assert.False(retainedExit.EmittedClrMethod);
-        Assert.True(retainedExit.RetainedHostedSource);
+        foreach (var arguments in new[] { "", " 7" })
+        {
+            var exits = new[] { fixture.ScriptPath, result.ArtifactPath! }.Select(module => RunProcess(host, "-NoProfile", "-NonInteractive",
+                "-Command", "$env:CI='true'; Import-Module -Name '" + module.Replace("'", "''", StringComparison.Ordinal) + "'; 'before'; Exit-Install" + arguments + "; 'after'")).ToArray();
+            Assert.Equal(arguments.Length == 0 ? 1 : 7, exits[0].ExitCode);
+            Assert.Equal((exits[0].ExitCode, exits[0].StandardOutput, exits[0].StandardError),
+                (exits[1].ExitCode, exits[1].StandardOutput, exits[1].StandardError));
+        }
 
         const string probe = """
             $ErrorActionPreference = 'Stop'

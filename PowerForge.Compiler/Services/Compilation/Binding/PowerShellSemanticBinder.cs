@@ -409,8 +409,12 @@ internal sealed partial class PowerShellSemanticBinder
             }
 
             var contract = PowerShellParameterContractBinder.Bind(parameter, targetFramework, capabilities, _semanticProfile.ProfileId);
+            // PowerShell resolves these types when the function binds. The result must not depend on
+            // whether something in the compiler process happens to have loaded them already.
             var dependencyParameter = parameter.Attributes.OfType<TypeConstraintAst>().Any(constraint =>
-                document.NativeDependencyTypes.Qualifies(constraint.TypeName, capabilities));
+                document.NativeDependencyTypes.Qualifies(constraint.TypeName, capabilities) ||
+                capabilities.HasFlag(PowerShellCompilationCapability.NativeFunctionBinding) &&
+                PowerShellCompilationParameterTypePolicy.IsHostProvidedParameterType(constraint.TypeName.FullName));
             var clrType = dependencyParameter ? typeof(object) : parameter.StaticType == typeof(System.Management.Automation.SwitchParameter)
                 ? typeof(bool)
                 : parameter.StaticType;

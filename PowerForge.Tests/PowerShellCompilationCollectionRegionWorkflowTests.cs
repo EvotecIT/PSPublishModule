@@ -153,12 +153,12 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     public void CompleteWorkflow_ConditionalReturnsPreserveClosedCollectionOutputContracts(string framework, string host)
     {
         using var fixture = ArtifactFixture.Create("""
-            function Get-VectorReturn { param([string[]]$Value, [bool]$Return) if ($Return) { return $Value }; 'continued' }
-            function Get-ArrayReturn { param([Array]$Value, [bool]$Return) if ($Return) { return $Value }; 'continued' }
-            function Get-ArrayListReturn { param([Collections.ArrayList]$Value, [bool]$Return) if ($Return) { return $Value }; 'continued' }
-            function Get-ListReturn { param([Collections.Generic.List[object]]$Value, [bool]$Return) if ($Return) { return $Value }; 'continued' }
-            function Get-MapReturn { param([hashtable]$Value, [bool]$Return) if ($Return) { return $Value }; 'continued' }
-            function Get-NoEnumerateReturn { param([Array]$Value, [bool]$Return) if ($Return) { return ,$Value }; 'continued' }
+            function Get-VectorReturn { param([string[]]$Value, [bool]$Return) if ($Return) { return $Value }; Write-Output 'continued' }
+            function Get-ArrayReturn { param([Array]$Value, [bool]$Return) if ($Return) { return $Value }; Write-Output 'continued' }
+            function Get-ArrayListReturn { param([Collections.ArrayList]$Value, [bool]$Return) if ($Return) { return $Value }; Write-Output 'continued' }
+            function Get-ListReturn { param([Collections.Generic.List[object]]$Value, [bool]$Return) if ($Return) { return $Value }; Write-Output 'continued' }
+            function Get-MapReturn { param([hashtable]$Value, [bool]$Return) if ($Return) { return $Value }; Write-Output 'continued' }
+            function Get-NoEnumerateReturn { param([Array]$Value, [bool]$Return) if ($Return) { return ,$Value }; Write-Output 'continued' }
             Export-ModuleMember -Function Get-*Return
             """, ".psm1");
 

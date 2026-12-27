@@ -105,7 +105,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("$Items | ForEach-Object {$_} 2>$null", false)]
     [InlineData("$Items | ForEach-Object {$_} &", false)]
     [InlineData("$Items | Out-Null", false)]
-    [InlineData("[enum]::GetValues([DayOfWeek]) | ForEach-Object {$_}", false)]
+    [InlineData("[enum]::GetValues([DayOfWeek]) | ForEach-Object {$_}", true)]
     public void LiteralPipelineValue_RetainsExcludedPipelineOwners(string value, bool emits)
     {
         var document = PowerShellSourceParser.Parse("function Get-Literal {[CmdletBinding()]param($Items);[pscustomobject]@{Result=" + value + "}}",

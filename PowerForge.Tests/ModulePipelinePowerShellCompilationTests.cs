@@ -8,6 +8,7 @@ using PowerForge;
 namespace PowerForge.Tests;
 
 [Trait("Category", "PowerShellCompilation")]
+[Collection(ProcessEnvironmentCollection.Name)]
 public sealed partial class ModulePipelinePowerShellCompilationTests
 {
     [WindowsCodeSigningFact]
@@ -255,6 +256,15 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
         var driftMarker = Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N") + ".drift");
         const string moduleName = "Generic.Random.Module";
         Directory.CreateDirectory(sourceRoot);
+        const string dependencyName = "Generic.Random.Dependency";
+        var dependencyRoot = Path.Combine(testRoot, "dependencies");
+        foreach (var version in new[] { "1.2.3", "1.2.4" })
+        {
+            var versionRoot = Directory.CreateDirectory(Path.Combine(dependencyRoot, dependencyName, version)).FullName;
+            File.WriteAllText(Path.Combine(versionRoot, dependencyName + ".psd1"),
+                $"@{{ ModuleVersion = '{version}'; GUID = '5d0b39ad-5e4b-4f35-8f33-0ab6ec3ad2e5' }}");
+        }
+        var originalModulePath = Environment.GetEnvironmentVariable("PSModulePath");
         var sourceManifest = Path.Combine(sourceRoot, moduleName + ".psd1");
         var sourceModule = Path.Combine(sourceRoot, moduleName + ".psm1");
         File.WriteAllText(sourceModule,
@@ -289,13 +299,14 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
 
         try
         {
+            Environment.SetEnvironmentVariable("PSModulePath", dependencyRoot + Path.PathSeparator + originalModulePath);
             var requiredModuleSegment = new ConfigurationModuleSegment
             {
                 Kind = ModuleDependencyKind.RequiredModule,
                 Configuration = new ModuleDependencyConfiguration
                 {
-                    ModuleName = "Pester",
-                    RequiredVersion = "5.7.1"
+                    ModuleName = dependencyName,
+                    RequiredVersion = "1.2.3"
                 }
             };
             var segments = new List<IConfigurationSegment>
@@ -534,10 +545,10 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
                 Assert.Contains("compilation contract", releasePlanError.Message, StringComparison.Ordinal);
                 spec.Build.Version = "1.0.0";
 
-                requiredModuleSegment.Configuration.RequiredVersion = "6.0.1";
+                requiredModuleSegment.Configuration.RequiredVersion = "1.2.4";
                 var requiredModuleError = Assert.Throws<InvalidOperationException>(() => new ModulePipelineRunner(new NullLogger()).Run(spec));
                 Assert.Contains("compilation contract", requiredModuleError.Message, StringComparison.Ordinal);
-                requiredModuleSegment.Configuration.RequiredVersion = "5.7.1";
+                requiredModuleSegment.Configuration.RequiredVersion = "1.2.3";
 
                 var sourceText = File.ReadAllText(sourceModule);
                 File.WriteAllText(sourceModule, sourceText + Environment.NewLine + "# changed compiler input");
@@ -603,6 +614,7 @@ public sealed partial class ModulePipelinePowerShellCompilationTests
         }
         finally
         {
+            Environment.SetEnvironmentVariable("PSModulePath", originalModulePath);
             if (File.Exists(driftMarker)) File.Delete(driftMarker);
             if (Directory.Exists(testRoot)) Directory.Delete(testRoot, recursive: true);
         }

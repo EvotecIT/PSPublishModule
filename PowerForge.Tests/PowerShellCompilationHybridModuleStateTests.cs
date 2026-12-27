@@ -233,12 +233,13 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Fact]
-    public void Build_HybridModuleInstallsCleanupBeforeAnEarlyModuleReturn()
+    public void Build_HybridModulePreservesAnEarlyModuleReturn()
     {
         const string artifactName = "PowerForge.HybridModuleStateEarlyReturn";
         const string source = """
             $script:State = 'initial'
             function Get-EarlyState { [CmdletBinding()] param() return $script:State }
+            function Set-EarlyState { [CmdletBinding()] param($Value) $script:State = $Value }
             return
             Export-ModuleMember -Function Get-EarlyState
             """;
@@ -255,26 +256,19 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         });
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
-        var proof =
-            "$null = Import-Module -Name '" + escapedPath + "' -Force; " +
-            "$module = Get-Module -Name '" + artifactName + "' | Where-Object ModuleType -EQ Script | Select-Object -First 1; " +
-            "$assembly = [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq '" + artifactName + "' } | Select-Object -First 1; " +
-            "$type = $assembly.GetTypes() | Where-Object Name -Like '*PowerShellRegionHost' | Select-Object -First 1; " +
-            "$id = [System.Management.Automation.Runspaces.Runspace]::DefaultRunspace.InstanceId; " +
-            "$value = $type.GetMethod('ReadModuleVariable').Invoke($null, @($id, 'State')).Value; " +
-            "$hasCleanup = $null -ne $module.OnRemove; Remove-Module -ModuleInfo $module -Force; " +
-            "try { [void]$type.GetMethod('ReadModuleVariable').Invoke($null, @($id, 'State')); $state = 'leaked' } catch { $state = 'cleared' }; " +
-            "\"$hasCleanup|$value|$state\"";
-        var run = RunModuleStateHostProcess("pwsh", "-NoProfile", "-NonInteractive", "-Command", proof);
-
-        Assert.True(run.ExitCode == 0, run.StandardError + Environment.NewLine + run.StandardOutput);
-        Assert.Equal("True|initial|cleared", run.StandardOutput.Trim());
-        Assert.True(string.IsNullOrWhiteSpace(run.StandardError), run.StandardError);
+        Assert.All(result.Manifest!.UnitDispositionLedger!.Entries, static entry => Assert.True(entry.EmittedClrMethod, entry.Name));
+        const string proof =
+            "Get-EarlyState; Set-EarlyState changed; Get-EarlyState; " +
+            "$module = (Get-Command Get-EarlyState).Module; Remove-Module -ModuleInfo $module -Force; " +
+            "$null -eq (Get-Command Get-EarlyState -ErrorAction Ignore); " +
+            "Import-Module $module.Path -Force; Get-EarlyState";
+        var compiled = RunModuleProof(result.ArtifactPath!, proof);
+        Assert.Equal(new[] { "initial", "changed", "True", "initial" }, compiled.Split(Environment.NewLine));
+        Assert.Equal(RunModuleProof(fixture.ScriptPath, proof), compiled);
     }
 
     [Fact]
-    public void Build_HybridModuleComposesAuthoredOnRemoveWithGeneratedCleanup()
+    public void Build_HybridModuleRunsAuthoredOnRemove()
     {
         const string artifactName = "PowerForge.HybridModuleStateAuthoredCleanup";
         const string source = """
@@ -304,22 +298,15 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         });
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(2, result.Manifest!.CompiledMethods);
-        var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
-        var proof =
-            "Remove-Item Env:PowerForgeHybridAuthoredCleanup -ErrorAction Ignore; " +
-            "$null = Import-Module -Name '" + escapedPath + "' -Force; " +
-            "$module = Get-Module -Name '" + artifactName + "' | Where-Object ModuleType -EQ Script | Select-Object -First 1; " +
-            "$type = (Get-Command Get-AuthoredCleanupState).ImplementingType.Assembly.GetTypes() | " +
-            "Where-Object Name -Like '*PowerShellRegionHost' | Select-Object -First 1; " +
-            "$id = [System.Management.Automation.Runspaces.Runspace]::DefaultRunspace.InstanceId; " +
-            "try { Remove-Module -ModuleInfo $module -Force -ErrorAction Stop } catch { }; " +
-            "try { [void]$type.GetMethod('ReadModuleVariable').Invoke($null, @($id, 'State')); $reader = 'leaked' } catch { $reader = 'cleared' }; " +
-            "\"$env:PowerForgeHybridAuthoredCleanup|$reader\"";
-        var run = RunModuleStateHostProcess("pwsh", "-NoProfile", "-NonInteractive", "-Command", proof);
-
-        Assert.True(run.ExitCode == 0, run.StandardError + Environment.NewLine + run.StandardOutput);
-        Assert.Equal("ran|cleared", run.StandardOutput.Trim());
+        Assert.All(result.Manifest!.UnitDispositionLedger!.Entries, static entry => Assert.True(entry.EmittedClrMethod, entry.Name));
+        const string proof =
+            "Get-AuthoredCleanupState; Test-AuthoredCleanupRegion; " +
+            "$module = (Get-Command Get-AuthoredCleanupState).Module; " +
+            "try { Remove-Module -ModuleInfo $module -Force -ErrorAction Stop } catch { $_.Exception.Message }; " +
+            "$env:PowerForgeHybridAuthoredCleanup";
+        var compiled = RunModuleProof(result.ArtifactPath!, proof);
+        Assert.Equal(new[] { "initial", "False", "authored cleanup failed", "ran" }, compiled.Split(Environment.NewLine));
+        Assert.Equal(RunModuleProof(fixture.ScriptPath, proof), compiled);
     }
 
     [Fact]
@@ -347,9 +334,8 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         var ledger = Assert.IsType<PowerShellCompilationUnitDispositionLedger>(result.Manifest!.UnitDispositionLedger);
         var outer = Assert.Single(ledger.Entries, static entry => entry.Name == "Get-OuterState");
-        Assert.True(outer.RuntimeRouted);
-        Assert.Equal(1, outer.ModuleStateBoundaryCrossings);
-        Assert.Contains(outer.BoundaryCauses, static cause => cause.Contains("compiled local call", StringComparison.Ordinal));
+        Assert.True(outer.EmittedClrMethod);
+        Assert.False(outer.RetainedHostedSource);
         Assert.Equal(
             new[] { "initial", "changed" },
             RunModuleProof(result.ArtifactPath!, "Get-OuterState; Set-OuterState changed; Get-OuterState").Split(Environment.NewLine));

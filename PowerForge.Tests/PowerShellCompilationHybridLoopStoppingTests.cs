@@ -1,5 +1,4 @@
 using PowerForge;
-using System.Text.RegularExpressions;
 
 namespace PowerForge.Tests;
 
@@ -8,7 +7,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [Trait("Category", "PowerShellCompilerGate")]
     [MemberData(nameof(StatementErrorHosts))]
-    public void HybridLoopRegions_ObserveNativeStoppingAndAllowLaterInvocation(string framework, string host)
+    public void HybridLoops_ObserveNativeStoppingAndAllowLaterInvocation(string framework, string host)
     {
         const string source = """
             function Invoke-HybridLoop([double]$Limit) {
@@ -22,60 +21,29 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             fixture.ScriptPath, fixture.OutputPath, "Generated.HybridLoopStops", PowerShellCompilationArtifactKind.BinaryModule,
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        var module = File.ReadAllText(result.ArtifactPath!);
-        var helper = Regex.Match(module, @"\[([A-Za-z0-9_.]+)\]::(__PowerForgeRegion_[A-Za-z0-9_]+)\(");
-        Assert.True(helper.Success, module);
-        Assert.Contains("CreateLoopInterrupt($ExecutionContext)", module, StringComparison.Ordinal);
-        var plan = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(
-            new[] { fixture.ScriptPath }, "Generated.RegionEvidence", "Methods", framework, PowerShellCompilationCapabilities.HybridModule);
-        Assert.True(Assert.Single(plan.PromotedRegions).RequiresPowerShellStopping);
-        const string probe = AcknowledgedStopProbe + """
-            Add-Type -TypeDefinition @'
-            using System;
-            using System.Collections.Generic;
-            using System.Reflection;
-            using System.Runtime.ExceptionServices;
-            using System.Threading;
-            public static class HybridLoopStopProbe {
-                public static object Invoke(Type owner, string name, Action nativeCheck,
-                    ManualResetEvent started, ManualResetEvent release, List<object> observed) {
-                    bool entered = false;
-                    Action checkpoint = () => {
-                        if(!entered) { entered=true; observed.Add("entered"); started.Set(); release.WaitOne(); }
-                        nativeCheck();
-                    };
-                    try { return owner.GetMethod(name).Invoke(null, new object[] { double.MaxValue, checkpoint }); }
-                    catch(TargetInvocationException error) {
-                        if(error.InnerException != null) ExceptionDispatchInfo.Capture(error.InnerException).Throw();
-                        throw;
-                    }
-                }
-            }
-            '@
+        Assert.True(Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, static entry => entry.Name == "Invoke-HybridLoop").EmittedClrMethod);
+        const string probe = """
             $started=[Threading.ManualResetEvent]::new($false)
-            $release=[Threading.ManualResetEvent]::new($false)
             $observed=[Collections.Generic.List[object]]::new()
             $ps=[powershell]::Create()
             try {
                 [void]$ps.AddCommand('Import-Module').AddParameter('Name',$modulePath)
                 [void]$ps.Invoke(); $ps.Commands.Clear()
-                $script={ param($compiled,$owner,$member,$started,$release,$observed)
+                $script={ param($started,$observed)
                     try {
-                        if($compiled) {
-                            $check=[PowerForge.Generated.Runtime.PowerShellStatementErrorContext]::CreateLoopInterrupt($ExecutionContext)
-                            [HybridLoopStopProbe]::Invoke([type]$owner,$member,$check,$started,$release,$observed)
-                        } else {
-                            $observed.Add('entered'); [void]$started.Set(); [void]$release.WaitOne()
-                            Invoke-HybridLoop ([double]::MaxValue)
-                        }
+                        $observed.Add('entered'); [void]$started.Set()
+                        Invoke-HybridLoop ([double]::MaxValue)
+                        $observed.Add('returned')
                     } catch { $observed.Add('caught') }
                     finally { $observed.Add('finally') }
                 }
-                [void]$ps.AddScript($script.ToString()).AddArgument($useCompiled).AddArgument($owner).AddArgument($member).AddArgument($started).AddArgument($release).AddArgument($observed)
+                [void]$ps.AddScript($script.ToString()).AddArgument($started).AddArgument($observed)
                 $running=$ps.BeginInvoke()
                 if(-not $started.WaitOne(5000)) { throw "No loop entry: $($ps.Streams.Error)" }
-                $stop=Start-CompilerTestStop $ps
-                [void]$release.Set()
+                # The loop never ends by itself, so it is running when the stop arrives.
+                [Threading.Thread]::Sleep(300)
+                if($running.IsCompleted) { throw "The loop ended early: $($ps.Streams.Error)" }
+                $stop=$ps.BeginStop($null,$null)
                 if(-not $stop.AsyncWaitHandle.WaitOne(5000)) { throw 'The generated loop ignored native stopping.' }
                 $ps.EndStop($stop)
                 try { [void]$ps.EndInvoke($running) } catch [Management.Automation.PipelineStoppedException] {}
@@ -86,14 +54,12 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
                 $later=@($ps.Invoke())
                 'later='+$later.Count+'/'+$later[0]+'/'+$ps.Streams.Error.Count
             } finally {
-                [void]$release.Set()
-                $ps.Dispose(); $started.Dispose(); $release.Dispose()
+                $ps.Dispose(); $started.Dispose()
             }
             """;
-        var original = RunStatementErrorProbe(host, "$useCompiled=$false; $modulePath='" + EscapeStatementErrorPath(fixture.ScriptPath) + "'; " + probe,
+        var original = RunStatementErrorProbe(host, "$modulePath='" + EscapeStatementErrorPath(fixture.ScriptPath) + "'; " + probe,
             fixture.RootPath, "original-hybrid-loop-stop");
-        var compiled = RunStatementErrorProbe(host, "$useCompiled=$true; $owner='" + helper.Groups[1].Value + "'; $member='" + helper.Groups[2].Value +
-            "'; $modulePath='" + EscapeStatementErrorPath(result.ArtifactPath!) + "'; " + probe,
+        var compiled = RunStatementErrorProbe(host, "$modulePath='" + EscapeStatementErrorPath(result.ArtifactPath!) + "'; " + probe,
             fixture.RootPath, "compiled-hybrid-loop-stop");
         Assert.True(original.ExitCode == 0, original.StandardOutput + original.StandardError);
         Assert.True(compiled.ExitCode == 0, compiled.StandardOutput + compiled.StandardError);

@@ -96,11 +96,11 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Fact]
-    public void Build_HybridBinaryModuleKeepsPreDeclarationInvocationTimingOnFallback()
+    public void Build_HybridBinaryModulePreservesPreDeclarationInvocationTiming()
     {
         using var fixture = ArtifactFixture.Create(
-            "$script:Before = Get-FrontierLate; function Get-FrontierLate { return 42 }; " +
-            "Export-ModuleMember -Function Get-FrontierLate",
+            "$script:Before = try { Get-FrontierLate } catch { 'missing' }; function Get-FrontierLate { return 42 }; " +
+            "function Get-Before { return $script:Before }; Export-ModuleMember -Function Get-FrontierLate, Get-Before",
             ".psm1");
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
             fixture.ScriptPath,
@@ -110,9 +110,10 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(0, result.Manifest!.CompiledMethods);
-        Assert.Contains(result.Manifest.Diagnostics, diagnostic =>
-            diagnostic.Message.Contains("availability timing", StringComparison.OrdinalIgnoreCase));
+        Assert.All(result.Manifest!.UnitDispositionLedger!.Entries, static entry => Assert.True(entry.EmittedClrMethod, entry.Name));
+        var compiled = RunModuleProof(result.ArtifactPath!, "Get-Before; Get-FrontierLate");
+        Assert.Equal(new[] { "missing", "42" }, compiled.Split(Environment.NewLine));
+        Assert.Equal(RunModuleProof(fixture.ScriptPath, "Get-Before; Get-FrontierLate"), compiled);
     }
 
     [Theory]

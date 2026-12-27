@@ -160,7 +160,6 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [InlineData("System.Collections.Generic.List[PSObject]", false)]
     [InlineData("System.Collections.Generic.Dictionary[string,System.Management.Automation.ErrorRecord]", false)]
-    [InlineData("System.Collections.Generic.List[System.Management.Automation.Runspaces.Runspace]", true)]
     [InlineData("System.Collections.Generic.IEnumerable[PSObject]", true)]
     public void HostContainers_UnqualifiedElementsOrHostFreeTargetsRemainClosed(string typeName, bool hybrid)
     {

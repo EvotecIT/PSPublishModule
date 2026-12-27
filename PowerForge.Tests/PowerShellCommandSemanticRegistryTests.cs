@@ -50,7 +50,9 @@ public sealed class PowerShellCommandSemanticRegistryTests
 
         Assert.Equal(new[] { "PSPath" }, literalPath.Aliases);
         Assert.Equal(new[] { "EA" }, errorAction.Aliases);
-        Assert.DoesNotContain(provider.Parameters, static parameter => parameter.Name == "Path");
+        var path = Assert.Single(provider.Parameters, static parameter => parameter.Name == "Path");
+        Assert.Empty(path.Aliases);
+        Assert.Equal(0, path.Position);
         Assert.Equal(PowerShellCompilationCommandErrors.None, provider.Errors);
     }
 
