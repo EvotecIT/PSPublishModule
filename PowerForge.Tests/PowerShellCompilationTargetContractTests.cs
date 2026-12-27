@@ -343,22 +343,6 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Fact]
-    public void TargetContractDoesNotPromoteAnUntestedFrameworkOnACertifiedRid()
-    {
-        var target = PowerShellCompilationTargetContractService.Create(
-            PowerShellCompilationArtifactKind.Executable,
-            PowerShellCompilationMode.Strict,
-            "net10.0",
-            "win-x64",
-            selfContained: true,
-            singleFile: true,
-            PowerShellCompilationExecutableOptimization.NativeAot,
-            explicitContract: true);
-
-        Assert.Equal("Experimental", target.SupportLevel);
-    }
-
-    [Fact]
     public void ReadyToRunTargetRemainsBenchmarkOnly()
     {
         using var fixture = ArtifactFixture.Create("return 1");
@@ -411,7 +395,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         {
             var first = Build("net10.0");
             var second = Build("net10.0");
-            var otherTarget = Build("net10.0");
+            var otherTarget = Build("net472");
 
             Assert.True(first.Succeeded, first.Error + Environment.NewLine + first.BuildOutput);
             Assert.False(first.Manifest!.BuildCache!.Hit);

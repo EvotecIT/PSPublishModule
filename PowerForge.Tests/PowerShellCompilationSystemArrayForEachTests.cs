@@ -37,22 +37,26 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Equal(typeof(Array), loop.Collection.Type.ClrType);
     }
 
-    [Fact]
-    public void Analyze_TypedExecutableKeepsSystemArrayForEachOutsideRuntimeFreeContract()
+    [Theory]
+    [InlineData("@('a', 2, 3)", 3)]
+    [InlineData("@()", 0)]
+    [InlineData("$null", 0)]
+    public void Build_StrictExecutablePreservesSystemArrayForEachCardinality(string argument, int expected)
     {
-        using var fixture = ArtifactFixture.Create(SystemArrayForEachSource);
-
-        var plan = new PowerShellCompilationAnalyzer().Analyze(new PowerShellCompilationSpec(
+        using var fixture = ArtifactFixture.Create(SystemArrayForEachSource + Environment.NewLine + "Measure-SystemArray " + argument);
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
             fixture.ScriptPath,
+            fixture.OutputPath,
+            "PowerForge.SystemArrayExecutable",
+            PowerShellCompilationArtifactKind.Executable,
             PowerShellCompilationMode.Strict,
-            targetFramework: "net10.0",
-            capabilities: PowerShellCompilationCapabilities.TypedExecutable));
+            allowUnreviewedDependencyResolution: true));
 
-        var unit = Assert.Single(Assert.Single(plan.Files).Units);
-        Assert.False(unit.IsCompilable);
-        Assert.Contains(unit.Diagnostics, static diagnostic =>
-            diagnostic.FeatureId == PowerShellCompilationFeatureIds.ParameterType ||
-            diagnostic.FeatureId == PowerShellCompilationFeatureIds.ForSyntax("ForEachStatementAst"));
+        Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
+        var original = RunProcess("pwsh", "-NoProfile", "-NonInteractive", "-File", fixture.ScriptPath);
+        var compiled = RunProcess(result.ArtifactPath!);
+        Assert.Equal(expected.ToString(System.Globalization.CultureInfo.InvariantCulture), original.StandardOutput.Trim());
+        Assert.Equal((original.ExitCode, original.StandardOutput.Trim()), (compiled.ExitCode, compiled.StandardOutput.Trim()));
     }
 
     [Theory]

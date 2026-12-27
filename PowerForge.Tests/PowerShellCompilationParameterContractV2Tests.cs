@@ -159,10 +159,10 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [InlineData("net10.0")]
     [InlineData("net472")]
-    public void Analyze_HybridModuleRetainsUnresolvedHostTypeWithoutNativeBinding(string targetFramework)
+    public void Analyze_HybridModuleRetainsUnresolvedParameterType(string targetFramework)
     {
         using var fixture = ArtifactFixture.Create(
-            "function Read-Session { param([Microsoft.PowerShell.Commands.WebRequestSession] $Session) return 42 }", ".psm1");
+            "function Read-Session { param([Generic.Missing.Commands.Session] $Session) return 42 }", ".psm1");
         var plan = new PowerShellCompilationAnalyzer().Analyze(new PowerShellCompilationSpec(
             fixture.ScriptPath,
             PowerShellCompilationMode.Hybrid,

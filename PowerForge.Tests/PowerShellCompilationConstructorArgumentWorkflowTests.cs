@@ -8,7 +8,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [InlineData("net10.0")]
     [InlineData("net472")]
-    public void ConstructorArguments_DoNotAdmitNestedTypeValuesOrRuntimeFreeReport(string framework)
+    public void ConstructorArguments_NestedTypeValuesNeedNativeBindingAndReportStaysOutOfStrict(string framework)
     {
         using var fixture = ArtifactFixture.Create("""
             function Read-TypeCollection {
@@ -21,8 +21,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         var result = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(
             new[] { fixture.ScriptPath }, "Generated.ConstructorTypeValues", "Methods", framework,
             PowerShellCompilationCapabilities.HybridModule);
-        Assert.DoesNotContain(result.Methods, method => method.SourceName == "Read-TypeCollection");
-        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains("caught-error identity", StringComparison.Ordinal));
+        Assert.NotNull(Assert.Single(result.Methods, method => method.SourceName == "Read-TypeCollection").NativeFunctionBinding);
         var report = FindCompleteConversionWorkflow("CleanupMonster", "FullModule", "Private", "Export-ADComputerReportData.ps1");
         var strict = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(
             new[] { report }, "Generated.RuntimeFreeReport", "Methods", framework,

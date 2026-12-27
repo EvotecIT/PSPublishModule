@@ -139,7 +139,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 
     [Fact]
     [Trait("Category", "PowerShellCompilerGate")]
-    public void Transpile_HybridHashtableParameterReturnRemainsOutsideRegionTransferContract()
+    public void Transpile_HybridHashtableParameterReturnCompilesWithoutARegion()
     {
         using var fixture = ArtifactFixture.Create("""
             function Get-HashtableParameter {
@@ -154,7 +154,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             "net10.0",
             PowerShellCompilationCapabilities.HybridModule);
 
-        Assert.DoesNotContain(typed.Methods, static method => method.SourceName == "Get-HashtableParameter");
+        Assert.Contains(typed.Methods, static method => method.SourceName == "Get-HashtableParameter");
         Assert.DoesNotContain(typed.PromotedRegions, static region => region.SourceName == "Get-HashtableParameter");
     }
 

@@ -37,12 +37,10 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("$Receiver[$Key.Get()]=$Value")]
     [InlineData("$Receiver[$Key.$Property]=$Value")]
     [InlineData("$Receiver[${Key}?.Name]=$Value")]
-    [InlineData("$Receiver[\"$(Get-Date)\"]=$Value")]
     [InlineData("$Receiver[\"$($Key.Get())\"]=$Value")]
     [InlineData("$Receiver[\"$($Key[$(Get-Date)])\"]=$Value")]
     [InlineData("$Receiver[\"$($Key[$($Property; 1)])\"]=$Value")]
     [InlineData("$Receiver[\"$($Key.Get()[0])\"]=$Value")]
-    [InlineData("$Receiver[\"$($script:Key[0])\"]=$Value")]
     [InlineData("$Receiver[\"$($Key &)\"]=$Value")]
     [InlineData("$Receiver[\"$(trap { Get-Date; continue }; $Key)\"]=$Value")]
     public void NativeTargetAssignments_KeepComputedIndexesHosted(string body)

@@ -67,7 +67,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [InlineData("net10.0")]
     [InlineData("net472")]
-    public void StaticValueArgument_KeepsTypeProducingAndUnknownTransformsHosted(string framework)
+    public void StaticValueArgument_TypeProducingAndUnknownTransformsNeedNativeBinding(string framework)
     {
         var source = PowerShellSourceParser.Parse("""
             function Read-Value { [CmdletBinding()]param([ValidateRange(1,9)][int]$Seed=1) try { [object]::ReferenceEquals([Text.Encoding]::UTF8,[Text.Encoding]::UTF8) } catch { $_.FullyQualifiedErrorId } }
@@ -76,8 +76,8 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             function Read-TypeArray { [CmdletBinding()]param([ValidateRange(1,9)][int]$Seed=1) try { [object]::ReferenceEquals([Type]::EmptyTypes,$null) } catch { $_.FullyQualifiedErrorId } }
             """, Path.Combine(Path.GetTempPath(), "static-value-arguments.ps1"));
         var hybrid = new PowerShellSemanticCompilationPipeline().Compile(new[] { source }, framework, PowerShellCompilationCapabilities.HybridModule);
-        Assert.Contains(hybrid.Emitted.Methods, method => method.GeneratedName == "Read_Value" && method.NativeFunctionBinding is not null);
-        Assert.DoesNotContain(hybrid.Emitted.Methods, method => method.GeneratedName is "Read_TypeTransform" or "Read_TypeArray" or "Read_ScalarGetter");
+        Assert.Equal(new[] { "Read_ScalarGetter", "Read_TypeArray", "Read_TypeTransform", "Read_Value" },
+            hybrid.Emitted.Methods.Where(method => method.NativeFunctionBinding is not null).Select(method => method.GeneratedName).OrderBy(name => name, StringComparer.Ordinal).ToArray());
         var strict = new PowerShellSemanticCompilationPipeline().Compile(new[] { source }, framework, PowerShellCompilationCapabilities.TypedLibrary);
         Assert.Empty(strict.Emitted.Methods);
     }

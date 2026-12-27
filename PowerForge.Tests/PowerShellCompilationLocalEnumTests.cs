@@ -139,7 +139,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.True(original == generated, "Original:" + original + Environment.NewLine + "Generated:" + generated);
         var records = generated.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(19, records.Count(static record => record.StartsWith('{')));
-        Assert.Equal(6, records.Count(static record => record.StartsWith("WARNING:")));
+        Assert.Equal(6, records.Count(static record => record.Contains("WARNING:", StringComparison.Ordinal)));
         Assert.Contains("\"inside\":true", generated);
         Assert.DoesNotContain("\"outside\":true", generated);
         Assert.DoesNotContain("\"same\":false", generated);

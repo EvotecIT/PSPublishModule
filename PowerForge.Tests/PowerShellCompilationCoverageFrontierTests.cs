@@ -320,7 +320,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     }
 
     [Fact]
-    public void Build_HybridBinaryModuleDoesNotCoalesceTailThatMutatesTypedPrefixLocal()
+    public void Build_HybridBinaryModulePreservesTailThatMutatesTypedPrefixLocal()
     {
         using var fixture = ArtifactFixture.Create(
             "function Get-FrontierMutation { [int] $value = 1; $Output = Get-Date -Format o; $value = 2; return $value }; " +
@@ -334,13 +334,13 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(0, result.Manifest!.CompiledMethods);
-        Assert.Equal(1, result.Manifest.RuntimeFallbackUnits);
+        Assert.Equal(1, result.Manifest!.CompiledMethods);
         Assert.Equal("2", RunModuleProof(result.ArtifactPath!, "Get-FrontierMutation"));
+        Assert.Equal(RunModuleProof(fixture.ScriptPath, "Get-FrontierMutation"), RunModuleProof(result.ArtifactPath!, "Get-FrontierMutation"));
     }
 
     [Fact]
-    public void Build_HybridBinaryModuleKeepsRecursiveFunctionCycleOnFallbackPath()
+    public void Build_HybridBinaryModulePreservesRecursiveFunctionCycle()
     {
         using var fixture = ArtifactFixture.Create(
             "function Get-FrontierEven { param([int] $Value) if ($Value -le 0) { return $true }; " +
@@ -357,9 +357,10 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(0, result.Manifest!.CompiledMethods);
-        Assert.Equal(2, result.Manifest.RuntimeFallbackUnits);
-        Assert.Equal("True", RunModuleProof(result.ArtifactPath!, "Get-FrontierEven -Value 4"));
+        Assert.Equal(2, result.Manifest!.CompiledMethods);
+        const string proof = "Get-FrontierEven -Value 4; Get-FrontierEven -Value 5";
+        Assert.Equal(new[] { "True", "False" }, RunModuleProof(result.ArtifactPath!, proof).Split(Environment.NewLine));
+        Assert.Equal(RunModuleProof(fixture.ScriptPath, proof), RunModuleProof(result.ArtifactPath!, proof));
     }
 
     private static (int ExitCode, string StandardOutput, string StandardError) RunModuleFailureProof(string modulePath, string command)
