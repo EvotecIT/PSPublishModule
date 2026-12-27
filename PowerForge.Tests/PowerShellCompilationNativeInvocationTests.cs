@@ -62,7 +62,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             "Original errors: " + original.StandardError + Environment.NewLine + "Generated errors: " + compiled.StandardError);
 
         // Windows PowerShell now and then names the wrapper of a value instead of its type.
-        static string[] Lines(string output) => output.Replace(
-            "because [System.Management.Automation.PSObject] does not contain", "because [NativeMethodProbe] does not contain", StringComparison.Ordinal).Split('\n');
+        string[] Lines(string output) => (host != "powershell.exe" ? output : output.Replace(
+            "because [System.Management.Automation.PSObject] does not contain", "because [NativeMethodProbe] does not contain", StringComparison.Ordinal)).Split('\n');
     }
 }

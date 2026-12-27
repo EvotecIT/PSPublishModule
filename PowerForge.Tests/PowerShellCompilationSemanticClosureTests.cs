@@ -10,8 +10,11 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
     // A process that the build started can still hold the folder for a moment.
     private static void DeleteClosureFixture(string root)
     {
-        try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        for (var attempt = 0; attempt < 10 && Directory.Exists(root); attempt++)
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Thread.Sleep(200); }
+        }
     }
 
     private static ProcessRunRequest CreateClosureFixtureBuildRequest(string root, IReadOnlyList<string> arguments, TimeSpan timeout)
