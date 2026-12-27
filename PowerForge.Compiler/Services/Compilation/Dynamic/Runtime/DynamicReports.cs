@@ -65,6 +65,8 @@ internal sealed partial class CommandStage
 
     private StreamWriter? _copy;
     private ConsoleSink? _copied;
+    /// <summary>-WhatIf on the calling function, so there is no file.</summary>
+    private bool _shows;
     private object? _previous;
     private bool _any;
 
@@ -74,7 +76,8 @@ internal sealed partial class CommandStage
         if (Has("Variable")) _items.Add(value);
         else if (Has("FilePath") || Has("LiteralPath"))
         {
-            try
+            if (_copied is null && !_shows && !(_shows = !Goes("Output to File", Ps.Str(Has("FilePath") ? this["FilePath"] : this["LiteralPath"])))) NoQuestion();
+            if (!_shows) try
             {
                 _copied ??= new ConsoleSink(_copy = new StreamWriter(Full(Ps.Str(Has("FilePath") ? this["FilePath"] : this["LiteralPath"])), On("Append"), Files.Encoding(this["Encoding"])), ConsoleSink.TextWidth());
                 _copied.Write(value);
@@ -185,10 +188,11 @@ internal sealed partial class CommandStage
 
     private void OpenItems(object? value)
     {
-        NoPreview();
+        NoQuestion();
         foreach (var (path, literal) in Paths(value))
             foreach (var item in Find(path, literal, true))
             {
+                if (!Goes("Invoke Item", $"Item: {item.FullName}")) continue;
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.FullName) { UseShellExecute = true })?.Dispose(); }
                 catch (System.ComponentModel.Win32Exception error) { Fail(error.Message, error); }
             }

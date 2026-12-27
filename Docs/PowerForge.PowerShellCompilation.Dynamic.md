@@ -43,11 +43,20 @@ powerforge powershell dynamic .\tool.ps1 --out .\dist --icon .\tool.png --versio
 - `try`/`catch`/`finally`, `$ErrorActionPreference`, `$Error`, `trap`, and continuing with the next statement after an error.
 - `$?`, and chains such as `a && b || c`.
 - Error records with an ID, a category and a target, also from `$PSCmdlet.WriteError()` and `Write-Error`.
+- `return`, `break` and `continue` inside a statement used as a value, such as `$x = if ($y) { return 1 }`.
+- The common parameters on every command and advanced function: `-ErrorVariable`, `-WarningVariable`, `-InformationVariable`,
+  `-OutVariable`, `-PipelineVariable`, `-ErrorAction`, `-WarningAction`, `-InformationAction`, `-Verbose` and `-Debug`.
+- `$PSDefaultParameterValues` that the script sets, `[ref]`, `data` sections and `switch -File`.
+- `$ExecutionContext.SessionState` for paths, variables and `LanguageMode`.
 - Loop labels, and `break` or `continue` that reach the loop of whoever called the code.
 - `$PSVersionTable`, which names the PowerShell the program behaves like, and `$Host` with `UI.RawUI`.
 - `Where-Object`, `ForEach-Object`, `Select-Object`, `Sort-Object`, `Group-Object`, `Measure-Object`, the `Write-*` commands,
   `Test-Path`, `Join-Path`, `Split-Path`, `Get-Date`, `New-Object`, `Add-Member`, `Start-Sleep`, `New-TimeSpan`, `New-Guid`,
-  `Get-Random`, `Get-Unique`, `Tee-Object`, `Compare-Object`, `Read-Host`, `Out-Host`, `Write-Progress`, which shows nothing.
+  `Get-Random`, `Get-Unique`, `Tee-Object`, `Compare-Object`, `Read-Host`, `Out-Host`, `Write-Progress`, which shows nothing,
+  `Join-String`, `ConvertFrom-StringData`, `Get-TimeZone`, `New-TemporaryFile`, and `Get-HotFix` on Windows, but not with `--native`.
+- `Add-Member` on custom objects, with script properties, script methods and alias properties.
+- `Import-PowerShellDataFile` for files with plain values, lists and tables. One with expressions, or with
+  thousands of levels of nesting, is an error.
 - `Get-Command` with a name, `Invoke-Command` on this computer, `Measure-Command`, and `Get-Variable`, `Set-Variable`,
   `New-Variable`, `Clear-Variable` and `Remove-Variable`.
 - Processes: `Get-Process`, `Start-Process`, `Stop-Process`, `Wait-Process`.
@@ -178,8 +187,11 @@ must be in double quotes: PowerShell 7 passes the text `$a,$b` itself, which no 
 `$PSCmdlet.ShouldProcess()` prints its preview under `-WhatIf`. A change that would ask for confirmation stops the script,
 because a compiled script doesn't ask; `-Confirm:$false` lets it go ahead.
 
-The commands for files and services have no preview of their own. `-WhatIf` and `-Confirm`, also from a calling function, and removing a
-folder with content without `-Recurse` stop the script before that command changes anything. Removing a folder also removes the links in it, but never what they point to.
+Commands that change files, the registry, processes and services show under `-WhatIf` what they would do, also when it comes from
+a calling function, and a `-Verbose` on the command itself tells what they did. As in PowerShell, `Invoke-WebRequest` and
+`Invoke-RestMethod` have no preview and still write the file of `-OutFile`. `Compress-Archive`, `Expand-Archive` and `Invoke-CimMethod` have no
+preview and stop the script instead. So do `-Confirm`, and removing a folder with content without `-Recurse`. Nothing is
+changed then. Removing a folder also removes the links in it, but never what they point to.
 
 Some cases only show up while the script runs, and raise an error: converting other .NET objects to JSON, displaying
 .NET objects that have no simple text form, and in a native build, reading a member of a type the script doesn't
@@ -195,6 +207,9 @@ name.
 - `Start-Process` without `-NoNewWindow` opens documents and addresses as PowerShell does, but cannot redirect the output.
 - C# types of `Add-Type` exist from the start, not only after the command. Their code can only use the libraries of .NET, and a
   mistake in it stops the build.
+- `-ErrorVariable` holds the error records only. PowerShell sometimes adds the exception of a stopped command as another item.
+- For a function, `-ErrorVariable` also holds the errors about pipeline input that fits no parameter. PowerShell only shows them.
+- Apart from changes to files, the registry, processes and services, commands write no messages of their own under `-Verbose`.
 - `[Credential()]` on a parameter doesn't turn a user name into a question for the password.
 - The headers and body of `Invoke-WebRequest` are the same, but its result has another type name.
 - A password or token that a web session saved over HTTPS isn't sent over HTTP without `-AllowUnencryptedAuthentication`. PowerShell sends it.

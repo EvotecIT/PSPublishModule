@@ -296,6 +296,7 @@ internal sealed partial class PowerShellDynamicCompiler
         if (syntax.ParamBlock is { Parameters.Count: > 0 }) Block(syntax.ParamBlock, PowerShellDynamicBlockerKind.Syntax, "param in a module");
         foreach (var trap in syntax.EndBlock?.Traps ?? Enumerable.Empty<TrapStatementAst>()) Block(trap, PowerShellDynamicBlockerKind.Syntax, "trap in a module");
         if (MayBeStrict(syntax)) unit.Strict = true;
+        _defaults |= MentionsDefaults(syntax);
         var folder = Path.GetDirectoryName(file)!;
         var statements = (syntax.EndBlock?.Statements ?? Enumerable.Empty<StatementAst>()).ToList();
         var sources = new Dictionary<StatementAst, List<string>>();

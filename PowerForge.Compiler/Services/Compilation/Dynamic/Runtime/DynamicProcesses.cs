@@ -107,7 +107,7 @@ internal sealed partial class CommandStage
         }
     }
 
-    private const string Unbound = "The input object cannot be bound to any parameters for the command either because the command does not take pipeline input or the input and its properties do not match any of the parameters that take pipeline input.";
+    internal const string Unbound = "The input object cannot be bound to any parameters for the command either because the command does not take pipeline input or the input and its properties do not match any of the parameters that take pipeline input.";
 
     /// <summary>PowerShell refuses two ways of naming processes in one call, before it touches any of them.</summary>
     private void OneSelection()
@@ -126,9 +126,10 @@ internal sealed partial class CommandStage
 
     private void StopProcesses(object? value)
     {
-        NoPreview();
+        NoQuestion();
         foreach (var process in Chosen(value))
         {
+            if (!Goes(name, $"{process.ProcessName} ({process.Id})")) continue;
             try { process.Kill(); }
             catch (Exception error) when (error is Win32Exception or InvalidOperationException)
             {
@@ -155,7 +156,7 @@ internal sealed partial class CommandStage
 
     private void StartProcess()
     {
-        NoPreview();
+        NoQuestion();
         if (!Has("FilePath")) throw new RuntimeException("Cannot process command because of one or more missing mandatory parameters: FilePath.");
         var file = Ps.Str(this["FilePath"]);
         if (Has("ArgumentList")) Checks.NotEmpty("ArgumentList", this["ArgumentList"]);
@@ -172,6 +173,7 @@ internal sealed partial class CommandStage
         if (On("NoNewWindow") && (Has("WindowStyle") || Has("Verb"))) throw new RuntimeException("Parameters \"-NoNewWindow\" and \"-WindowStyle\" or \"-Verb\" cannot be specified at the same time.");
         if (Has("WindowStyle")) start.WindowStyle = (ProcessWindowStyle)Ps.Convert(this["WindowStyle"], typeof(ProcessWindowStyle));
         if (Has("Verb")) start.Verb = Ps.Str(this["Verb"]);
+        if (!Goes(name, $"{program ?? file} {start.Arguments}")) return;
         Console.Out.Flush();
         // Windows can hand a document to a program that already runs. Then there is no process.
         var process = new Process { StartInfo = start };

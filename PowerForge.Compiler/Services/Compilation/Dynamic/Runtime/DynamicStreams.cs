@@ -17,6 +17,16 @@ internal sealed class PsVerboseRecord(string message) : PsMessage(message) { int
 internal sealed class PsDebugRecord(string message) : PsMessage(message) { internal override string Prefix => "DEBUG: "; }
 internal sealed class PsInformationRecord(string message, object? data) : PsMessage(message) { public object? MessageData { get; } = data; }
 
+/// <summary>What Write-Host showed, as the data of its information record.</summary>
+internal sealed class PsHostInformationMessage(string message, bool noNewLine, object? foreground, object? background)
+{
+    public string Message { get; } = message;
+    public bool NoNewLine { get; } = noNewLine;
+    public ConsoleColor ForegroundColor { get; } = foreground is null ? Console.ForegroundColor : (ConsoleColor)Ps.Convert(foreground, typeof(ConsoleColor))!;
+    public ConsoleColor BackgroundColor { get; } = background is null ? Console.BackgroundColor : (ConsoleColor)Ps.Convert(background, typeof(ConsoleColor))!;
+    public override string ToString() => Message;
+}
+
 /// <summary>Where one stream of a command goes. Stream 0 stands for all of them. No file means nowhere.</summary>
 internal sealed record Redirection(int From, bool Merge, object? File = null, bool Append = false);
 
@@ -48,6 +58,9 @@ internal sealed class RedirectStage(Scope scope, Stage inner, params Redirection
     private Out Target(Redirection item)
     {
         if (Ps.N(item.File) is not { } name) return Discard.Output;
+        // A file is a change as well, which -WhatIf on the calling function only shows.
+        if (Ps.Truth(scope.Cell("WhatIfPreference").Peek())) { PsCmdlet.Preview(PsCmdlet.Operation("Output to File", Ps.Str(name))); return Discard.Output; }
+        if (PsCmdlet.Confirms(scope, 2)) throw RuntimeException.Unsupported("Writing to a file under -Confirm is not supported in a compiled script. Nothing was changed.");
         var file = new FileOut(CommandStage.Full(Ps.Str(name)), item.Append, this);
         _files.Add(file);
         return file;

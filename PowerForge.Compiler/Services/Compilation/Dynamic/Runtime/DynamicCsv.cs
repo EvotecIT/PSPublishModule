@@ -158,7 +158,7 @@ internal sealed partial class CommandStage
     /// <summary>ConvertTo-Csv and Export-Csv.</summary>
     private void ToCsv(bool export)
     {
-        if (export) NoPreview();
+        if (export) NoQuestion();
         if (!HasInput && !Has("InputObject")) throw new RuntimeException("Cannot process command because of one or more missing mandatory parameters: InputObject.");
         var rows = new List<CsvRow>();
         foreach (var item in Has("InputObject") ? new object?[] { Row(this["InputObject"]) } : (IEnumerable<object?>)_items)
@@ -180,6 +180,7 @@ internal sealed partial class CommandStage
         }
         if (!Has("Path") && !Has("LiteralPath")) throw new RuntimeException("You must specify either the -Path or -LiteralPath parameters, but not both.");
         var written = Ps.Str(Has("LiteralPath") ? this["LiteralPath"] : this["Path"]);
+        if (!Goes("Export-Csv", written)) return;
         var file = Full(written);
         if (On("NoClobber") && !On("Append") && File.Exists(file)) { Fail($"The file '{file}' already exists."); return; }
         Attempt(() =>

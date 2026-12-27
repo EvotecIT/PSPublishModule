@@ -22,10 +22,11 @@ internal static class Classes
         var script = home.Script;
         var scope = new Scope(home, script);
         if (self is not null) scope.Cell("this").Set(self);
-        foreach (var argument in arguments) scope.Cell(argument.Name).Accept(argument.Type, argument.Value);
+        foreach (var argument in arguments) scope.Cell(argument.Name).Accept(argument.Type, argument.Value ?? (argument.Type == typeof(string) ? "" : null));
         var depth = script.TryDepth;
         script.TryDepth = depth + 1;
-        try { return Ps.N(body(scope, Discard.Output)); }
+        object? result = null;
+        try { Running.In(scope, Discard.Output, output => result = Ps.N(body(scope, output))); return result; }
         finally { script.TryDepth = depth; }
     }
 
@@ -57,6 +58,15 @@ internal static class UserTypes
         nameof(WriteErrorException) or nameof(ProcessCommandException) or nameof(ServiceStartupType) or nameof(ServiceCommandException) => "Microsoft.PowerShell.Commands.",
         _ => "System.Management.Automation."
     };
+
+    /// <summary>New-Object with the defaults of the script for what the call leaves out.</summary>
+    internal static object Create(Scope scope, Type type, object?[]? arguments, bool fills, object? values)
+    {
+        Defaults.For(scope, "New-Object", CommandStage.Declared("New-Object"));
+        if (arguments is null && Defaults.Has(scope, "New-Object", "ArgumentList", out var given)) arguments = Ps.Array(given);
+        if (!fills && Defaults.Has(scope, "New-Object", "Property", out var set)) values = set;
+        return Fill(Members.New(type, arguments ?? System.Array.Empty<object?>()), values);
+    }
 
     /// <summary>New-Object -Property.</summary>
     internal static object Fill(object target, object? values)

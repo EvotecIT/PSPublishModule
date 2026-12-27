@@ -44,6 +44,9 @@ internal static partial class Ps
         return Suffixed(wide && whole >= long.MinValue && whole <= long.MaxValue ? "l" : kind, whole);
     }
 
+    /// <summary>A number as a script writes it, or null.</summary>
+    internal static object? Literal(string text) => Scan(text);
+
     private static object? Suffixed(string kind, object value)
     {
         var whole = value is BigInteger given ? given : (BigInteger?)null;
