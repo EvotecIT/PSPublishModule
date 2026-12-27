@@ -53,6 +53,10 @@ internal static class Files
         return info.EnumerateDirectories(filter ?? "*", options).Cast<FileSystemInfo>().Concat(info.EnumerateFiles(filter ?? "*", options));
     }
 
+    /// <summary>What PowerShell lists: folders before files, each sorted by name.</summary>
+    internal static IEnumerable<FileSystemInfo> Listed(string folder, string? filter = null)
+        => Children(folder, filter).OrderBy(static item => item is not DirectoryInfo).ThenBy(static item => item.Name, StringComparer.CurrentCultureIgnoreCase);
+
     /// <summary>The encoding that the first bytes of a file name, or null when they name none.</summary>
     internal static Encoding? Marked(string path)
     {
@@ -144,7 +148,7 @@ internal sealed partial class CommandStage
             if (IsPattern(folder)) throw RuntimeException.Unsupported("A wildcard in a folder name is not supported in a compiled script.");
             var pattern = Ps.Wildcard(Path.GetFileName(native));
             folder = Full(folder.Length == 0 ? "." : folder);
-            return Directory.Exists(folder) ? Files.Children(folder).Where(item => pattern.IsMatch(item.Name) && (hidden || !Files.Hidden(item))).ToList() : new();
+            return Directory.Exists(folder) ? Files.Listed(folder).Where(item => pattern.IsMatch(item.Name) && (hidden || !Files.Hidden(item))).ToList() : new();
         }
         var full = Full(path);
         // A link whose target is gone is still an item.
@@ -272,16 +276,17 @@ internal sealed partial class CommandStage
         void Walk(string folder, string prefix, int left, Func<string, bool>? names)
         {
             bool Chosen(FileSystemInfo item) => Shown(item) && names?.Invoke(item.Name) != false && exclude?.Invoke(item.Name) != true;
-            var folders = left > 0 ? Files.Children(folder).OfType<DirectoryInfo>().Where(item => (On("Force") || !Files.Hidden(item)) && item.LinkTarget is null).ToList() : new();
+            // A plain search enters the folders in the order the file system returns them, other searches by name.
+            var folders = left > 0 ? (On("Name") || (names ?? exclude) is not null ? Files.Listed(folder) : Files.Children(folder)).OfType<DirectoryInfo>().Where(item => (On("Force") || !Files.Hidden(item)) && item.LinkTarget is null).ToList() : new();
             void Descend(DirectoryInfo item) => Attempt(() => Walk(item.FullName, prefix + item.Name + Path.DirectorySeparatorChar, left - 1, names));
             if ((names ?? exclude) is null || left == 0 && depth == 0)
             {
-                foreach (var item in Files.Children(folder, filter)) if (Chosen(item)) Send(item, prefix + item.Name);
+                foreach (var item in Files.Listed(folder, filter)) if (Chosen(item)) Send(item, prefix + item.Name);
                 foreach (var item in folders) Descend(item);
                 return;
             }
             // Searching by name goes to the bottom of each folder first.
-            foreach (var item in Files.Children(folder, filter))
+            foreach (var item in Files.Listed(folder, filter))
             {
                 if (Chosen(item)) Send(item, prefix + item.Name);
                 if (item is DirectoryInfo && folders.FirstOrDefault(child => child.Name == item.Name) is { } next) { folders.Remove(next); Descend(next); }

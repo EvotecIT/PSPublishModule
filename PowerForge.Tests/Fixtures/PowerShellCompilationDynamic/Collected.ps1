@@ -59,3 +59,8 @@ Get-Item . -ov files | Out-Null; $files.Count
 $x = @(pp -I 4 -ov v1); "$($v1[0]) $($v1.GetType().Name)"
 @{a=1} | ForEach-Object -OutVariable t1 { $_.a } ; $t1.Count
 Write-Error 'e' -ErrorVariable we -ErrorAction SilentlyContinue; "$we"
+# A program that writes to the console itself leaves nothing to collect.
+function n { [CmdletBinding()] param() if ($IsWindows) { cmd /c echo direct } else { /bin/echo direct }; $(if ($IsWindows) { cmd /c echo inner } else { /bin/echo inner }); 'out' }
+n -OutVariable o9; show o9 $o9; n -OutVariable o9 | ForEach-Object { $_ }; show o9 $o9; $z = n -OutVariable o9; show o9 $o9; show z $z
+function n2 { [CmdletBinding()] param() n -OutVariable script:o10 }
+n2 -OutVariable o9; show o9 $o9; show o10 $o10
