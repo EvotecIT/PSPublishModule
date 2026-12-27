@@ -7,7 +7,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
-    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\PowerShellCompilationForgedCancellationContractFixture\PowerShellCompilationForgedCancellationContractFixture.csproj" Aliases="ForgedCancellation" />

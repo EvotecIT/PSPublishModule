@@ -318,7 +318,7 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
                 {
                     if (IsBoolean(_targetType))
                         RequireBoolean(inputData, _targetType);
-                    else if (_advancedFunction && _targetType.IsArray && IsBoolean(_targetType.GetElementType()!))
+                    else if (_advancedFunction && inputData is not null && _targetType.IsArray && IsBoolean(_targetType.GetElementType()!))
                     {
                         var elementType = _targetType.GetElementType()!;
                         if ((inputData is PSObject wrapped ? wrapped.BaseObject : inputData) is global::System.Collections.IList items)
