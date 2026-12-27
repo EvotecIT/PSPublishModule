@@ -298,7 +298,9 @@ public sealed class PowerShellCompilationManagementProviderExecutionTests
                 UseShellExecute = false,
                 CreateNoWindow = true
             });
-            if (trigger is not null) await trigger.WaitForExitAsync();
+            if (trigger is null) continue;
+            await Task.WhenAny(trigger.WaitForExitAsync(), execution, Task.Delay(TimeSpan.FromSeconds(15)));
+            if (!trigger.HasExited) trigger.Kill(entireProcessTree: true);
         }
         var run = await execution;
         Assert.Equal(0, run.ExitCode);

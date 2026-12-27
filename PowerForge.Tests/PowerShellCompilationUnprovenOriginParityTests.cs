@@ -34,6 +34,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             function Test-ReferenceReference {[CmdletBinding()]param() $type=[Uri];$value="$type";$cell=[ref]$value;$cell.Value=$type;try{[Uri]::new([Uri]'https://example.invalid/',$value)}catch{$_.FullyQualifiedErrorId}}
             function Test-ReferenceUnknown {[CmdletBinding()]param([string]$Base) $value=[Activator]::CreateInstance([object]);try{[Uri]::new([Uri]$Base,$value)}catch{$_.FullyQualifiedErrorId}}
             function Test-ReferenceTransformed {[CmdletBinding()]param([string]$Content) $value=[Xml.XmlReader]::Create([IO.StringReader]::new($Content)).GetType();try{[Uri]::new([Uri]'https://example.invalid/',$value)}catch{$_.FullyQualifiedErrorId}}
+            function Read-StatementArgument {[CmdletBinding()]param([switch]$Bad) $type=[int];try{[Convert]::ToBase64String($(if($Bad){@($type)}else{@(1,2)}))}catch{$_.FullyQualifiedErrorId}}
             function Read-TypeCollection {
              param()
              $items=[Collections.Generic.List[object]]::new()
@@ -96,6 +97,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 
         var original = RunModuleProof(fixture.ScriptPath, probe, host);
         Assert.Contains("Read-Closed => String:", original, StringComparison.Ordinal);
+        Assert.DoesNotContain("CommandNotFoundException", original, StringComparison.Ordinal);
+        Assert.Contains("Read-StatementArgument => String:AQI=", original, StringComparison.Ordinal);
+        Assert.Contains("bad argument => String:MethodCountCouldNotFindBest", original, StringComparison.Ordinal);
         Assert.Contains("scoped,7", original, StringComparison.Ordinal);
         Assert.Equal(original, RunModuleProof(result.ArtifactPath!, probe, host));
     }
