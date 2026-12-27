@@ -159,12 +159,16 @@ public sealed partial class PowerShellCompilationAnalyzer
             }
             var type = parameter.StaticType;
             var hasExplicitType = parameter.Attributes.OfType<TypeConstraintAst>().Any();
-            if (PowerShellCompilationParameterTypePolicy.FindUnresolvedAuthoredType(parameter) is { } unresolvedType &&
-                !(unitRoot.Parent is FunctionDefinitionAst function &&
-                  (PowerShellCompilationParameterTypePolicy.IsHostProvidedParameterType(unresolvedType.TypeName.FullName) ||
-                   _nativeDependencyTypes.Qualifies(unresolvedType.TypeName, capabilities)) &&
-                  PowerShellNativeFunctionBindingPolicy.Select(function, capabilities, targetFramework,
-                      dependencyTypes: _nativeDependencyTypes) is not null))
+            // PowerShell resolves these types when the function binds. The result must not depend on
+            // whether something in the compiler process happens to have loaded them already.
+            var resolvedByHost = unitRoot.Parent is FunctionDefinitionAst function &&
+                parameter.Attributes.OfType<TypeConstraintAst>().Any(constraint =>
+                    PowerShellCompilationParameterTypePolicy.IsHostProvidedParameterType(constraint.TypeName.FullName) ||
+                    _nativeDependencyTypes.Qualifies(constraint.TypeName, capabilities)) &&
+                PowerShellNativeFunctionBindingPolicy.Select(function, capabilities, targetFramework,
+                    dependencyTypes: _nativeDependencyTypes) is not null;
+            if (resolvedByHost) type = typeof(object);
+            if (!resolvedByHost && PowerShellCompilationParameterTypePolicy.FindUnresolvedAuthoredType(parameter) is { } unresolvedType)
             {
                 diagnostics.Add(CreateDiagnostic(
                     PowerShellCompilationDiagnosticCode.UnsupportedParameterType,

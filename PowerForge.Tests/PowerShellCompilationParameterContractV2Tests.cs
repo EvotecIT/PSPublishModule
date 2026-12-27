@@ -180,6 +180,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("net472")]
     public void Analyze_HybridModuleAllowsKnownHostTypeWithNativeBinding(string targetFramework)
     {
+        // Compiling from PowerShell always finds this assembly loaded.
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(System.Reflection.Assembly
+            .Load("Microsoft.PowerShell.Commands.Utility").GetType("Microsoft.PowerShell.Commands.WebRequestSession", throwOnError: true)!.TypeHandle);
         using var fixture = ArtifactFixture.Create(
             "function Read-Session { param([Microsoft.PowerShell.Commands.WebRequestSession] $Session,$Name) return $Session.$Name }", ".psm1");
         var plan = new PowerShellCompilationAnalyzer().Analyze(new PowerShellCompilationSpec(
