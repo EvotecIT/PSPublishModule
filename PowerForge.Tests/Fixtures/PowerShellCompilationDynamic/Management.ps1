@@ -32,3 +32,4 @@ $service.WaitForStatus('Running', [timespan]::FromSeconds(1))
 Get-Service pf-no-such -ErrorAction SilentlyContinue; $Error[0].Exception.Message
 foreach ($command in 'Start-Service', 'Stop-Service', 'Restart-Service') { try { & $command pf-no-such -ErrorAction Stop } catch { "$_" } }
 try { Set-Service pf-no-such -StartupType Manual -ErrorAction Stop } catch { "$_" }
+$h = @(Get-HotFix | Sort-Object HotFixID); $h.Count; $h[0].HotFixID; $h[0].InstalledOn -is [datetime]; @(Get-HotFix $h[0].HotFixID).Count; Get-HotFix KB1 -ErrorVariable e -ErrorAction SilentlyContinue; "$e"; ($h | Select-Object HotFixID, InstalledOn -First 2 | Out-String).Trim()

@@ -52,13 +52,17 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             fixture.RootPath, "compiled-native-invocations");
         Assert.True(original.ExitCode == 0, original.StandardOutput + original.StandardError);
         Assert.True(compiled.ExitCode == 0, compiled.StandardOutput + compiled.StandardError);
-        var expected = original.StandardOutput.Split('\n');
-        var actual = compiled.StandardOutput.Split('\n');
+        var expected = Lines(original.StandardOutput);
+        var actual = Lines(compiled.StandardOutput);
         Assert.Equal(900, expected.Count(line => !string.IsNullOrWhiteSpace(line)));
         Assert.Equal(expected.Length, actual.Length);
         Assert.True(expected.SequenceEqual(actual), string.Join(Environment.NewLine, expected.Zip(actual)
             .Where(pair => pair.First != pair.Second).Take(8).Select(pair => "Original: " + pair.First + Environment.NewLine + "Generated: " + pair.Second)));
         Assert.True(original.StandardError == compiled.StandardError,
             "Original errors: " + original.StandardError + Environment.NewLine + "Generated errors: " + compiled.StandardError);
+
+        // Windows PowerShell now and then names the wrapper of a value instead of its type.
+        string[] Lines(string output) => (host != "powershell.exe" ? output : output.Replace(
+            "because [System.Management.Automation.PSObject] does not contain", "because [NativeMethodProbe] does not contain", StringComparison.Ordinal)).Split('\n');
     }
 }

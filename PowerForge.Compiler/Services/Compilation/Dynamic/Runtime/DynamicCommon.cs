@@ -139,7 +139,8 @@ internal sealed class WatchStage(Scope scope, Stage inner, List<(string Name, ob
 
     private sealed class Leaving(WatchStage stage) : Out
     {
-        internal override bool IsConsole => stage._results is null && stage._each is null && stage.Next.IsConsole;
+        // A program that writes to the console itself leaves nothing for -OutVariable.
+        internal override bool IsConsole => stage._each is null && stage.Next.IsConsole;
 
         public override void Write(object? value)
         {
