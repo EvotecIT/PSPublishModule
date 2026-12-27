@@ -156,7 +156,11 @@ namespace PowerForge.Generated.Runtime
                receiver.VariablePath.IsUnqualified ||
                expression is SubExpressionAst { SubExpression.Statements.Count: 1 } sub &&
                (sub.SubExpression.Traps is null || sub.SubExpression.Traps.Count == 0) &&
-               sub.SubExpression.Statements[0] is PipelineAst pipeline && IsNativeAssignmentIndexPipeline(pipeline, allowCommand: true);
+               sub.SubExpression.Statements[0] is PipelineAst pipeline &&
+               (IsNativeAssignmentIndexPipeline(pipeline, allowCommand: true) ||
+                !IsBackgroundAssignmentPipeline(pipeline) && pipeline.PipelineElements.Count == 1 &&
+                pipeline.PipelineElements[0] is CommandExpressionAst { Redirections.Count: 0 } nested &&
+                IsNativeAssignmentInterpolation(nested.Expression));
 
         private static bool IsBackgroundAssignmentPipeline(PipelineAst pipeline)
             => pipeline.GetType().GetProperty("Background")?.GetValue(pipeline) is true;
