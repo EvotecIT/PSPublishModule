@@ -7,6 +7,13 @@ namespace PowerForge.Tests;
 
 public sealed partial class PowerShellCompilationBoundPipelineTests
 {
+    // A process that the build started can still hold the folder for a moment.
+    private static void DeleteClosureFixture(string root)
+    {
+        try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+
     private static ProcessRunRequest CreateClosureFixtureBuildRequest(string root, IReadOnlyList<string> arguments, TimeSpan timeout)
         => PowerShellCompilationSdkProcessEnvironment.CreateInheritedRequest(root, arguments, timeout,
             new Dictionary<string, string?>
@@ -83,7 +90,7 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
         }
         finally
         {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            DeleteClosureFixture(root);
         }
     }
 
@@ -131,7 +138,7 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
         }
         finally
         {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            DeleteClosureFixture(root);
         }
     }
 
@@ -264,7 +271,7 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
         }
         finally
         {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            DeleteClosureFixture(root);
         }
     }
 
@@ -489,7 +496,7 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
         }
         finally
         {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            DeleteClosureFixture(root);
         }
     }
 
@@ -528,7 +535,7 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
         }
         finally
         {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            DeleteClosureFixture(root);
         }
     }
 
@@ -552,7 +559,7 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
         }
         finally
         {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            DeleteClosureFixture(root);
         }
     }
 
@@ -725,7 +732,7 @@ public sealed partial class PowerShellCompilationBoundPipelineTests
         }
         finally
         {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            DeleteClosureFixture(root);
         }
     }
 

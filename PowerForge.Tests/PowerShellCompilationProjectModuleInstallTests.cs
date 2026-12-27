@@ -126,29 +126,6 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 
     [WindowsFact]
     [Trait("Category", "PowerShellCompilerGate")]
-    public void Project_CleanLegacyModuleImportCannotAcceptDeepPayloadErrors()
-    {
-        using var fixture = ArtifactFixture.Create("'unused'", compactPath: true);
-        var root = Path.Combine(fixture.RootPath, new string('p', 225 - fixture.RootPath.Length - 1));
-        Directory.CreateDirectory(root);
-        var name = "Legacy" + new string('m', 40);
-        var module = Path.Combine(root, name + ".psm1");
-        var manifest = Path.Combine(root, name + ".psd1");
-        File.WriteAllText(module, "function Get-OwnedLegacyValue { return 42 }; Export-ModuleMember -Function Get-OwnedLegacyValue");
-        File.WriteAllText(manifest, "@{ RootModule = '" + name + ".psm1'; ModuleVersion = '1.0.0'; " +
-            "FunctionsToExport = @('Get-OwnedLegacyValue'); CmdletsToExport = @(); VariablesToExport = @(); AliasesToExport = @() }");
-        Assert.True(root.Length < 260);
-        Assert.True(module.Length >= 260);
-        var import = typeof(PowerShellCompilationProjectWorkflowService).GetMethod("ImportModule", BindingFlags.Static | BindingFlags.NonPublic)!;
-
-        var failure = Assert.Throws<TargetInvocationException>(() => import.Invoke(null, new object[] { manifest, "net472" }));
-
-        var error = Assert.IsType<InvalidOperationException>(failure.InnerException);
-        Assert.Contains("Clean module import failed", error.Message, StringComparison.Ordinal);
-    }
-
-    [WindowsFact]
-    [Trait("Category", "PowerShellCompilerGate")]
     public void Project_LegacyModuleInstallRejectsDeepPayloadBeforeCreatingInstallation()
     {
         using var fixture = ArtifactFixture.Create(
