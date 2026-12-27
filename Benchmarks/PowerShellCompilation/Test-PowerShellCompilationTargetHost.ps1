@@ -322,6 +322,8 @@ if ($useExistingArtifacts) {
     Assert-ExistingArtifactEvidence -Path $nativePath -Manifest $native.Manifest -RuntimeIdentifier $runtimeIdentifier -ExpectedOptimization NativeAot
 } else {
     Import-Module -Name $ModuleAssemblyPath -Force
+    # The module loads its compiler library only when a command needs it.
+    [void][Reflection.Assembly]::LoadFrom((Join-Path (Split-Path -Parent ([PowerForge.PowerShellCompilationBuildSpec].Assembly.Location)) 'PowerForge.Compiler.dll'))
     $managed = New-ReviewedArtifact -Name "PowerForge.TargetHost.Managed.$runtimeIdentifier" `
         -Optimization ([PowerForge.PowerShellCompilationExecutableOptimization]::None) `
         -SelfContained $false -RuntimeIdentifier $runtimeIdentifier -SourcePath $sourcePath
