@@ -111,8 +111,7 @@ public sealed partial class MissingFunctionsAnalyzer
         private static bool InitializationTouchesState(ScriptBlockAst script, string name, HashSet<Ast> deferred)
         {
             var statements = script.EndBlock!.Statements;
-            var functions = statements.OfType<FunctionDefinitionAst>()
-                .ToLookup(f => f.Name.Split(':').Last(), StringComparer.OrdinalIgnoreCase);
+            var functions = ImportFunctions(script);
             var pending = new Queue<Ast>(statements.Where(s => s is not FunctionDefinitionAst));
             var visited = new HashSet<FunctionDefinitionAst>();
             while (pending.Count != 0)

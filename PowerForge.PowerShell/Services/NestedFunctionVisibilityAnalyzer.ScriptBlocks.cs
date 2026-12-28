@@ -9,6 +9,22 @@ internal sealed partial class NestedFunctionVisibilityAnalyzer
     internal bool IsSynchronousScriptBlock(ScriptBlockExpressionAst expression)
         => !IsEscapingOrIsolatedScriptBlock(expression);
 
+    // Called after verifying the callback belongs to a synchronous cmdlet.
+    internal bool BindsPipelineItem(ScriptBlockExpressionAst expression)
+    {
+        if (expression.Parent is not CommandAst command) return false;
+        var name = NormalizeInvocationName(command.GetCommandName()).ToLowerInvariant();
+        return name switch
+        {
+            "foreach-object" => command.CommandElements.OfType<ScriptBlockExpressionAst>().Count() == 1 &&
+                IsScriptBlockBoundToAnyParameter(command, expression, "Process"),
+            "where-object" => IsScriptBlockBoundToAnyParameter(command, expression, "FilterScript"),
+            "sort-object" or "group-object" or "select-object" or "measure-object" =>
+                IsScriptBlockBoundToAnyParameter(command, expression, "Property"),
+            _ => false
+        };
+    }
+
     internal bool HasEstablishedLocalAlias(CommandAst invocation, string name)
     {
         var aliases = GetLocalAliasDeclarations(invocation, name, out var scope);

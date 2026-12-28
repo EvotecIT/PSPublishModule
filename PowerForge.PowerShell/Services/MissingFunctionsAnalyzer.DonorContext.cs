@@ -69,13 +69,14 @@ public sealed partial class MissingFunctionsAnalyzer
                     return DescribeContextVariable(path.UserPath);
                 continue;
             }
-            // The pipeline and catch blocks bind the current item even when
-            // module initialization left a variable with the same name.
-            if (source is null || !path.IsUnqualified || !IsPotentialModuleVariable(name) ||
-                name == "_" || name.Equals("PSItem", StringComparison.OrdinalIgnoreCase))
+            if (source is null || !path.IsUnqualified || !IsPotentialModuleVariable(name))
                 continue;
 
             moduleVariableNames ??= GetModuleScriptVariableNames(source);
+            // Both spellings refer to the same variable. Outside a binding
+            // context even an unqualified read can fall back to module state.
+            if (name.Equals("PSItem", StringComparison.OrdinalIgnoreCase)) name = "_";
+            if (name == "_" && BindsCurrentItem(variable)) continue;
             if ((!moduleVariableNames.Contains(name) && !data.StateVariables(source.Name).Contains(name, StringComparer.OrdinalIgnoreCase)) || IsLocalDeclaration(variable))
                 continue;
             if (!IsProvenLocalRead(variable, name))
@@ -93,6 +94,22 @@ public sealed partial class MissingFunctionsAnalyzer
             }
         }
         return null;
+
+        bool BindsCurrentItem(Ast read)
+        {
+            for (Ast? node = read; node != null; node = node.Parent)
+            {
+                if (node.Parent is CatchClauseAst or TrapStatementAst ||
+                    node.Parent is SwitchStatementAst statement && !ReferenceEquals(statement.Condition, node) ||
+                    node is NamedBlockAst { BlockKind: TokenKind.Process })
+                    return true;
+                if (node is ScriptBlockAst scope)
+                    return scope.Parent is ScriptBlockExpressionAst callback &&
+                        (callback.Parent is SwitchStatementAst ||
+                         CanReadEnclosingScope(scope) && visibility!.BindsPipelineItem(callback));
+            }
+            return false;
+        }
 
         bool IsProvenLocalRead(Ast read, string name)
             => !removals.Any(removal => removal.Affects(name) &&

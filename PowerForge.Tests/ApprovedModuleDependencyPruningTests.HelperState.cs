@@ -20,9 +20,11 @@ public sealed partial class ApprovedModuleDependencyPruningTests
                     $input
                     'row' | ForEach-Object { $_; $PSItem }
                     try { throw 'example' } catch { $_.Exception.Message }
+                    switch ('case') { { $_ -eq 'case' } { $PSItem } }
+                    'end' | Where-Object { $_ -eq 'end' }
                 }
                 """);
-            AssertMergedValues(root.FullName, "'piped' | Read-Items", ["PipelineTools"], "piped", "row", "row", "example");
+            AssertMergedValues(root.FullName, "'piped' | Read-Items", ["PipelineTools"], "piped", "row", "row", "example", "case", "end");
         }
         finally { root.Delete(true); }
     }
@@ -90,14 +92,17 @@ public sealed partial class ApprovedModuleDependencyPruningTests
         finally { root.Delete(true); }
     }
 
-    [Fact]
-    public void RejectsRenamingACallThatCanReferToALocalAlias()
+    [Theory]
+    [InlineData("Get-Label; Set-Alias Get-Label Get-Date; Get-Label", "local alias")]
+    [InlineData("if (Get-Command Get-Label -ErrorAction SilentlyContinue) { Get-Label }", "lookup")]
+    [InlineData("if (gcm -Name 'Get-Label') { Get-Label }", "lookup")]
+    public void RejectsRenamingWhenTheOriginalNameIsStillNeeded(string body, string reason)
     {
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            WriteModule(root.FullName, "First", """
-                function Read-First { Get-Label; Set-Alias Get-Label Get-Date; Get-Label }
+            WriteModule(root.FullName, "First", $$"""
+                function Read-First { {{body}} }
                 function Get-Label { 'first' }
                 Export-ModuleMember -Function Read-First
                 """);
@@ -107,7 +112,7 @@ public sealed partial class ApprovedModuleDependencyPruningTests
                 Export-ModuleMember -Function Read-Second
                 """);
             var result = AnalyzeApprovedState(root.FullName, "Read-First; Read-Second", "First", "Second");
-            Assert.Contains(result.ApprovedModuleMergeErrors, error => error.Contains("local alias 'Get-Label'"));
+            Assert.Contains(result.ApprovedModuleMergeErrors, error => error.Contains(reason) && error.Contains("Get-Label"));
             Assert.Empty(result.Functions);
         }
         finally { root.Delete(true); }
@@ -118,6 +123,8 @@ public sealed partial class ApprovedModuleDependencyPruningTests
     [InlineData("& $script:Settings.Execute")]
     [InlineData("$script:Reports = @{ Summary = $script:Settings }; & $script:Reports.Summary.Execute")]
     [InlineData("function Start-Map { & $script:Settings.Execute }; Start-Map")]
+    [InlineData("function Start-Map { & $script:Settings.Execute }; Set-Alias Invoke-Map Start-Map; Invoke-Map")]
+    [InlineData("function Start-Map { [Alias('Invoke-Map')]param() $script:Settings.Execute.Invoke() }; Invoke-Map")]
     [InlineData("(Get-Variable Settings -ValueOnly).Execute.Invoke()")]
     [InlineData("$ExecutionContext.SessionState.PSVariable.GetValue('Settings').Execute.Invoke()")]
     [InlineData("$script:Reports = @{ Summary = $script:Settings }; $script:Reports.Summary.Execute.Invoke()")]

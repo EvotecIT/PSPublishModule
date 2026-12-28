@@ -57,8 +57,10 @@ public sealed partial class MissingFunctionsAnalyzer
                 }
             }
 
-            var functions = statements.OfType<FunctionDefinitionAst>()
-                .ToLookup(f => f.Name.Split(':').Last(), comparer);
+            if (deferred.Count == 0 || statements.OfType<FunctionDefinitionAst>()
+                    .Any(PowerShellAdvancedFunctionPolicy.HasNonLiteralAlias))
+                return _deferred[script] = new HashSet<Ast>();
+            var functions = ImportFunctions(script);
             var queue = new Queue<Ast>(statements.Where(s => s is not FunctionDefinitionAst));
             var visited = new HashSet<Ast>();
             while (queue.Count != 0 && deferred.Count != 0)
@@ -80,7 +82,9 @@ public sealed partial class MissingFunctionsAnalyzer
                     if (node is CommandAst command)
                     {
                         var target = command.GetCommandName()?.Split('\\').Last();
-                        if (target?.ToLowerInvariant() is null or "get-variable" or "gv" or "get-item" or "gi"
+                        if (PowerShellAliasDefinitionPolicy.IsAliasDefinitionCommand(command) ||
+                            PowerShellAliasDefinitionPolicy.TargetsAliasProvider(command, script) ||
+                            target?.ToLowerInvariant() is null or "get-variable" or "gv" or "get-item" or "gi"
                             or "get-childitem" or "gci" or "ls" or "dir" or "invoke-expression" or "iex")
                             return _deferred[script] = new HashSet<Ast>();
                         foreach (var function in functions[target])
@@ -106,6 +110,15 @@ public sealed partial class MissingFunctionsAnalyzer
             _deferred.Add(script, deferred);
             return deferred;
         }
+
+        // A function-level alias is available as soon as the function is
+        // defined. Imperative alias changes instead disable callback deferral.
+        private static ILookup<string, FunctionDefinitionAst> ImportFunctions(ScriptBlockAst script)
+            => script.EndBlock!.Statements.OfType<FunctionDefinitionAst>()
+                .SelectMany(function => PowerShellAdvancedFunctionPolicy.GetAliases(function)
+                    .Concat(new[] { function.Name.Split(':').Last() })
+                    .Select(name => (name, function)))
+                .ToLookup(pair => pair.name, pair => pair.function, StringComparer.OrdinalIgnoreCase);
 
         private static string VariableName(VariableExpressionAst variable) =>
             PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(variable.VariablePath.UserPath);
