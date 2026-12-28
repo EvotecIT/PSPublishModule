@@ -352,4 +352,40 @@ public sealed partial class BenchmarkServicesTests
             count++;
         return count;
     }
+
+    [Fact]
+    public void EvidenceCells_KeepTheValidationOfTheirOwnVariant()
+    {
+        BenchmarkRunResult result = MeasuredResult(("OfficeIMO", "Read", Spread(10, 10)), ("Sep", "Read", Spread(20, 10)));
+        BenchmarkSample[] small = result.Samples;
+        BenchmarkSample[] large = MeasuredResult(("OfficeIMO", "Read", Spread(30, 10)), ("Sep", "Read", Spread(40, 10))).Samples;
+        foreach (BenchmarkSample sample in small)
+            sample.Variables = new Dictionary<string, string?> { ["Rows"] = "10" };
+        foreach (BenchmarkSample sample in large)
+            sample.Variables = new Dictionary<string, string?> { ["Rows"] = "1000" };
+        result.Samples = [.. small, .. large];
+        result.Summary = new BenchmarkSummaryService().Summarize(result.Samples);
+        BenchmarkOutputValidation Validation(string library, string? rows, BenchmarkValidationStatus status, string detail) => new()
+        {
+            Library = library,
+            Parameters = rows is null ? null : new Dictionary<string, string?> { ["Rows"] = rows },
+            Status = status,
+            Detail = detail
+        };
+        result.Validations =
+        [
+            Validation("OfficeIMO", null, BenchmarkValidationStatus.Passed, "any size"),
+            Validation("OfficeIMO", "1000", BenchmarkValidationStatus.Passed, "1000 rows read"),
+            Validation("Sep", "10", BenchmarkValidationStatus.Failed, "9 rows read"),
+            Validation("Sep", "1000", BenchmarkValidationStatus.Passed, "all rows read"),
+            // The same detail for another variant is a record of its own; no cell has this many rows.
+            Validation("Sep", "5000", BenchmarkValidationStatus.Failed, "9 rows read")
+        ];
+
+        string[] cells = BenchmarkEvidenceCellBuilder.Build(BenchmarkEvidenceResultCodec.Normalize(result), "comparison-a", new BenchmarkPublishPolicy())
+            .Select(cell => $"{cell.Library} {cell.Parameters["Rows"]}: {cell.Validation}, {cell.ValidationDetail}")
+            .Order(StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(["OfficeIMO 1000: passed, 1000 rows read", "OfficeIMO 10: passed, any size", "Sep 1000: passed, all rows read", "Sep 10: failed, 9 rows read"], cells);
+    }
 }
