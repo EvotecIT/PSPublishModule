@@ -104,7 +104,7 @@ public static partial class WebSiteBuilder
     /// Runs independent work in parallel. When several entries fail, the exception of the first one in order is
     /// rethrown as is, so a failing build reports the same error on every run.
     /// </summary>
-    private static void RunOrdered(int count, Action<int> action)
+    internal static void RunOrdered(int count, Action<int> action)
     {
         var failures = new Exception?[count];
         var result = Parallel.For(
