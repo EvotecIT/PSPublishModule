@@ -163,6 +163,39 @@ public class HtmlExporterMarkdownTests
         }
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://example.org/repository/docs/")]
+    public void Export_NeverReadsLocalPicturesForRepositoryDocuments(string? baseUri)
+    {
+        var name = Guid.NewGuid().ToString("N") + ".png";
+        var picture = Path.Combine(Directory.GetCurrentDirectory(), name);
+        File.WriteAllBytes(picture, Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+        try
+        {
+            var address = new Uri(picture).AbsoluteUri;
+            var document = Document("README", $"""
+                ![inline]({name}) ![dot](./{name}) ![reference][p] ![absolute](<{picture}>) ![slashes](<{picture.Replace('\\', '/')}>) ![file]({address})
+
+                <img src="{name}" alt="raw"> <img src="{address}" alt="raw file">
+
+                [p]: {name}
+                """, source: "Remote");
+            document.Path = "README.md";
+            document.BaseUri = baseUri;
+
+            var app = HtmlExporter.BuildApp(Module(), new[] { document });
+
+            Assert.DoesNotContain("data:image/png;base64,iVBOR", app.ToHtml(), StringComparison.Ordinal);
+            Assert.DoesNotContain("data:image/png;base64,iVBOR", app.ToHtml(RenderOutput.Print), StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(picture);
+        }
+    }
+
     [Fact]
     public void Export_GroupsDocumentsBySourceInTheNavigation()
     {
