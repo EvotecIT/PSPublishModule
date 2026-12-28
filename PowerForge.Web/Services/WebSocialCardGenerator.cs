@@ -17,11 +17,9 @@ internal static partial class WebSocialCardGenerator
         RegexOptions.Compiled | RegexOptions.CultureInvariant,
         SocialRegexTimeout);
     private static readonly Lazy<HashSet<string>> AvailableMagickFontFamilies = new(CreateAvailableMagickFontFamilies);
-    private static readonly Lazy<string> InstalledFonts = new(static () => Convert.ToHexString(
-        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-            string.Join("\n", AvailableMagickFontFamilies.Value.Order(StringComparer.Ordinal))))));
+    private static readonly Lazy<string> InstalledFonts = new(CreateInstalledFontsFingerprint);
 
-    /// <summary>Changes when fonts are installed or removed.</summary>
+    /// <summary>Changes when font families, or faces such as a bold one, are installed or removed.</summary>
     internal static string InstalledFontsFingerprint => InstalledFonts.Value;
     private static readonly Lazy<bool> MagickFontConfigInitialized = new(InitializeMagickFontConfig);
 
@@ -901,6 +899,22 @@ internal static partial class WebSocialCardGenerator
         }
 
         return families;
+    }
+
+    private static string CreateInstalledFontsFingerprint()
+    {
+        var fonts = new SortedSet<string>(AvailableMagickFontFamilies.Value, StringComparer.Ordinal);
+        try
+        {
+            fonts.UnionWith(MagickNET.FontNames);
+        }
+        catch
+        {
+            // The families alone still identify most changes.
+        }
+
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(string.Join("\n", fonts))));
     }
 
     private static void EnsureMagickFontConfigInitialized()

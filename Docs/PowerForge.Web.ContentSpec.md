@@ -1520,8 +1520,8 @@ Reuse rendered Markdown and generated social cards from earlier builds:
 ```
 Every page is still rendered on each build, because menus, lists and related links depend on the whole site.
 Files whose content did not change are left as they are.
-Social cards are always rendered again when remote images are allowed. The cache is not pruned; delete the
-folder to clear it.
+Social cards are always rendered again when remote images are allowed, and when fonts are installed or removed.
+The cache is not pruned; delete the folder to clear it, for example after replacing a system font with a new version.
 
 You can override per page via front matter:
 ```
