@@ -68,7 +68,7 @@ public static partial class WebSiteBuilder
         var specPath = Path.Combine(metaDir, "site-spec.json");
         var redirectsPath = Path.Combine(metaDir, "redirects.json");
 
-        var updated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var updated = new HashSet<string>(StringComparer.FromComparison(FileSystemPathComparison));
         using var pendingUpdates = new WebPendingUpdateLog(metaDir);
         var normalizedOut = NormalizeRootPathForSink(outDir);
         var buildStopwatch = Stopwatch.StartNew();
