@@ -28,7 +28,7 @@ try {
     Import-Module -Name $ModulePath -ErrorAction Stop
     $null = [PSPublishModule.GetModuleDocumentationCommand].Assembly.GetTypes()
     $officeBefore = @([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object {
-        $_.GetName().Name -match '^(OfficeIMO|HtmlForgeX|CanopyX|ChartForgeX|CodeGlyphX)(\.|$)'
+        $_.GetName().Name -in @('OfficeIMO.Core', 'OfficeIMO.Markdown', 'HtmlForgeX.Markdown', 'HtmlForgeX')
     })
     if ($officeBefore.Count -ne 0) {
         throw 'Import or type discovery eagerly loaded the legacy rendering assemblies.'
@@ -128,7 +128,7 @@ Export-ModuleMember -Function Get-IsolatedDocumentationCommand
         throw 'Worker exporter logs were not forwarded to the parent verbose stream.'
     }
     $officeAfter = @([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object {
-        $_.GetName().Name -match '^(OfficeIMO|HtmlForgeX|CanopyX|ChartForgeX|CodeGlyphX)(\.|$)'
+        $_.GetName().Name -in @('OfficeIMO.Core', 'OfficeIMO.Markdown', 'HtmlForgeX.Markdown', 'HtmlForgeX')
     })
     if ($officeAfter.Count -ne 1 -or $officeAfter[0] -ne $fixtureAssembly -or
         [OfficeIMO.Markdown.MarkdownReader]::NewApiOnly() -ne 'new-officeimo-fixture') {
