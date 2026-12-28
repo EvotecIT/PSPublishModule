@@ -50,14 +50,15 @@ internal static class BenchmarkEvidenceCellBuilder
             string status = string.IsNullOrWhiteSpace(row.Status)
                 ? row.SampleCount > 0 ? "Succeeded" : hasSkippedSamples ? "Skipped" : "Failed"
                 : row.Status;
-            (string validation, string detail) = ResolveValidation(result.Validations, row.Library, row.Scenario);
+            Dictionary<string, string?> parameters = CellParameters(row);
+            (string validation, string detail) = ResolveValidation(result.Validations, row.Library, row.Scenario, parameters);
             cells.Add(new BenchmarkEvidenceCell
             {
                 ComparisonId = comparisonId,
                 Case = row.Scenario,
                 Operation = row.Operation,
                 Library = row.Library ?? string.Empty,
-                Parameters = CellParameters(row),
+                Parameters = parameters,
                 Status = status,
                 Reason = row.FailureReasons.Count == 0
                     ? string.Empty
@@ -188,23 +189,34 @@ internal static class BenchmarkEvidenceCellBuilder
     private static (string Status, string Detail) ResolveValidation(
         IEnumerable<BenchmarkOutputValidation> validations,
         string? library,
-        string scenario)
+        string scenario,
+        IReadOnlyDictionary<string, string?> parameters)
     {
         BenchmarkOutputValidation[] matches = (validations ?? Array.Empty<BenchmarkOutputValidation>())
             .Where(validation => validation.Status is not null)
             .Where(validation =>
                 string.Equals(validation.Library, library, StringComparison.OrdinalIgnoreCase) &&
                 (string.IsNullOrWhiteSpace(validation.Case) ||
-                 string.Equals(validation.Case, scenario, StringComparison.OrdinalIgnoreCase)))
+                 string.Equals(validation.Case, scenario, StringComparison.OrdinalIgnoreCase)) &&
+                Covers(validation, parameters))
             .ToArray();
         if (matches.Length == 0)
             return ("missing", string.Empty);
         BenchmarkOutputValidation? failed = matches.FirstOrDefault(validation => validation.Status == BenchmarkValidationStatus.Failed);
         if (failed is not null)
             return ("failed", failed.Detail ?? string.Empty);
-        BenchmarkOutputValidation specific = matches.FirstOrDefault(validation => !string.IsNullOrWhiteSpace(validation.Case)) ?? matches[0];
+        BenchmarkOutputValidation specific = matches
+            .OrderByDescending(validation => validation.Parameters?.Count ?? 0)
+            .ThenByDescending(validation => !string.IsNullOrWhiteSpace(validation.Case))
+            .First();
         return ("passed", specific.Detail ?? string.Empty);
     }
+
+    // A parameter the cell doesn't have means the validation covers something else.
+    private static bool Covers(BenchmarkOutputValidation validation, IReadOnlyDictionary<string, string?> parameters)
+        => validation.Parameters is null || validation.Parameters.All(item =>
+            parameters.TryGetValue(item.Key, out string? value) &&
+            string.Equals(value ?? string.Empty, item.Value ?? string.Empty, StringComparison.Ordinal));
 
     private static string CellKey(
         string scenario,

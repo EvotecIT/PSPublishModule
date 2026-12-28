@@ -59,6 +59,13 @@ public sealed class BenchmarkOutputValidation
     /// <summary>Case the validation covers; empty when it covers every case of the library.</summary>
     public string Case { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Parameter values the validation covers, such as <c>Rows=1000</c>; without them it covers every variant of the
+    /// case. The names and values are the ones of the measured cell.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string?>? Parameters { get; set; }
+
     /// <summary>Validation status. Required: a record without one is not a validation outcome.</summary>
     public BenchmarkValidationStatus? Status { get; set; }
 
