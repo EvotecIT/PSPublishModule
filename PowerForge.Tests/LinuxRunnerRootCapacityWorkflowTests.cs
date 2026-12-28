@@ -1,4 +1,4 @@
-using YamlDotNet.Serialization;
+using OfficeIMO.Yaml;
 
 namespace PowerForge.Tests;
 
@@ -18,20 +18,20 @@ public sealed class LinuxRunnerRootCapacityWorkflowTests
     public void WorkflowIsManualOnlyAndRequiresFleetValidationBeforeApply()
     {
         var workflow = ReadWorkflow();
-        var triggers = Mapping(workflow["on"]);
-        var jobs = Mapping(workflow["jobs"]);
+        var triggers = workflow["on"].AsMapping();
+        var jobs = workflow["jobs"].AsMapping();
 
-        Assert.Equal(new[] { "workflow_dispatch" }, triggers.Keys.Cast<string>());
-        Assert.Equal(new[] { "validate-root", "expand-root" }, jobs.Keys.Cast<string>());
+        Assert.Equal(new[] { "workflow_dispatch" }, triggers.Select(entry => entry.Key.AsString()));
+        Assert.Equal(new[] { "validate-root", "expand-root" }, jobs.Select(entry => entry.Key.AsString()));
 
-        var validationJob = Mapping(jobs["validate-root"]);
-        var applyJob = Mapping(jobs["expand-root"]);
+        var validationJob = jobs["validate-root"].AsMapping();
+        var applyJob = jobs["expand-root"].AsMapping();
         Assert.Equal(ExpectedRunners, ReadMatrixRunners(validationJob));
         Assert.Equal(ExpectedRunners, ReadMatrixRunners(applyJob));
-        Assert.Equal("validate-root", applyJob["needs"]);
-        Assert.Equal("${{ inputs.apply == 'true' && needs.validate-root.result == 'success' }}", applyJob["if"]);
-        Assert.Equal("${{ fromJSON(matrix.runner.labels) }}", validationJob["runs-on"]);
-        Assert.Equal("${{ fromJSON(matrix.runner.labels) }}", applyJob["runs-on"]);
+        Assert.Equal("validate-root", applyJob["needs"].AsString());
+        Assert.Equal("${{ inputs.apply == 'true' && needs.validate-root.result == 'success' }}", applyJob["if"].AsString());
+        Assert.Equal("${{ fromJSON(matrix.runner.labels) }}", validationJob["runs-on"].AsString());
+        Assert.Equal("${{ fromJSON(matrix.runner.labels) }}", applyJob["runs-on"].AsString());
 
         AssertPinnedCheckout(validationJob);
         AssertPinnedCheckout(applyJob);
@@ -69,59 +69,54 @@ public sealed class LinuxRunnerRootCapacityWorkflowTests
         Assert.Contains("minimum_expanded_fs_bytes", script, StringComparison.Ordinal);
     }
 
-    private static IDictionary<object, object> ReadWorkflow()
+    private static YamlMapping ReadWorkflow()
     {
         var repoRoot = FindRepositoryRoot();
         var workflowPath = Path.Combine(repoRoot, ".github", "workflows", "linux-runner-root-capacity.yml");
-        return new DeserializerBuilder().Build().Deserialize<IDictionary<object, object>>(File.ReadAllText(workflowPath));
+        return WorkflowYaml.Read(File.ReadAllText(workflowPath));
     }
 
-    private static IDictionary<object, object> Mapping(object value)
-        => Assert.IsAssignableFrom<IDictionary<object, object>>(value);
-
-    private static IReadOnlyList<KeyValuePair<string, string>> ReadMatrixRunners(IDictionary<object, object> job)
+    private static IReadOnlyList<KeyValuePair<string, string>> ReadMatrixRunners(YamlMapping job)
     {
-        var strategy = Mapping(job["strategy"]);
-        var matrix = Mapping(strategy["matrix"]);
-        var runners = Assert.IsAssignableFrom<IEnumerable<object>>(matrix["runner"]);
+        var strategy = job["strategy"].AsMapping();
+        var matrix = strategy["matrix"].AsMapping();
+        var runners = matrix["runner"].AsSequence();
         return runners.Select(value =>
         {
-            var runner = Mapping(value);
+            var runner = value.AsMapping();
             return new KeyValuePair<string, string>(
-                Assert.IsType<string>(runner["name"]),
-                Assert.IsType<string>(runner["labels"]));
+                runner["name"].AsString(),
+                runner["labels"].AsString());
         }).ToArray();
     }
 
-    private static void AssertPinnedCheckout(IDictionary<object, object> job)
+    private static void AssertPinnedCheckout(YamlMapping job)
     {
-        var steps = Assert.IsAssignableFrom<IEnumerable<object>>(job["steps"]);
-        var checkout = steps.Select(Mapping).Single(step => Equals(step["name"], "Check out PSPublishModule"));
-        Assert.Equal("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", checkout["uses"]);
+        var checkout = Assert.Single(WorkflowYaml.Steps(job), step => WorkflowYaml.TextOf(step, "name") == "Check out PSPublishModule");
+        Assert.Equal("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", checkout["uses"].AsString());
     }
 
     private static void AssertCapacityStep(
-        IDictionary<object, object> job,
+        YamlMapping job,
         string stepName,
         string expectedApply,
         string? expectedConfirmation)
     {
-        var steps = Assert.IsAssignableFrom<IEnumerable<object>>(job["steps"]);
-        var step = steps.Select(Mapping).Single(candidate => Equals(candidate["name"], stepName));
-        var environment = Mapping(step["env"]);
-        Assert.Equal("bash", step["shell"]);
-        Assert.Equal("bash ./.github/scripts/expand-linux-runner-root.sh", step["run"]);
-        Assert.Equal(expectedApply, environment["APPLY"]);
-        Assert.Equal("${{ matrix.runner.name }}", environment["EXPECTED_RUNNER_NAME"]);
-        Assert.Equal("/dev/sda3", environment["EXPECTED_PV"]);
-        Assert.Equal("136365211648", environment["EXPECTED_DISK_BYTES"]);
-        Assert.Equal("133088411648", environment["EXPECTED_PARTITION_BYTES"]);
-        Assert.Equal("66542632960", environment["EXPECTED_INITIAL_LV_BYTES"]);
-        Assert.Equal("65174941696", environment["EXPECTED_INITIAL_FS_BYTES"]);
+        var step = Assert.Single(WorkflowYaml.Steps(job), candidate => WorkflowYaml.TextOf(candidate, "name") == stepName);
+        var environment = step["env"].AsMapping();
+        Assert.Equal("bash", step["shell"].AsString());
+        Assert.Equal("bash ./.github/scripts/expand-linux-runner-root.sh", step["run"].AsString());
+        Assert.Equal(expectedApply, environment["APPLY"].AsString());
+        Assert.Equal("${{ matrix.runner.name }}", environment["EXPECTED_RUNNER_NAME"].AsString());
+        Assert.Equal("/dev/sda3", environment["EXPECTED_PV"].AsString());
+        Assert.Equal("136365211648", environment["EXPECTED_DISK_BYTES"].AsString());
+        Assert.Equal("133088411648", environment["EXPECTED_PARTITION_BYTES"].AsString());
+        Assert.Equal("66542632960", environment["EXPECTED_INITIAL_LV_BYTES"].AsString());
+        Assert.Equal("65174941696", environment["EXPECTED_INITIAL_FS_BYTES"].AsString());
         if (expectedConfirmation is null)
             Assert.False(environment.ContainsKey("CONFIRMATION"));
         else
-            Assert.Equal(expectedConfirmation, environment["CONFIRMATION"]);
+            Assert.Equal(expectedConfirmation, environment["CONFIRMATION"].AsString());
     }
 
     private static string FindRepositoryRoot()

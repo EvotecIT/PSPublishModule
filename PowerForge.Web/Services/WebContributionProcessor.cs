@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using YamlDotNet.Serialization;
 
 namespace PowerForge.Web;
 
@@ -56,7 +55,6 @@ public static partial class WebContributionProcessor
         "^[a-zA-Z0-9_]{1,50}$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant,
         RegexTimeout);
-    private static readonly IDeserializer AuthorDeserializer = new DeserializerBuilder().Build();
     private static readonly HashSet<string> AllowedAssetExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".png",

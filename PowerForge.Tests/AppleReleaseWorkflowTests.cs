@@ -1,7 +1,6 @@
-using System.Collections;
 using System.Diagnostics;
 using System.Management.Automation.Language;
-using YamlDotNet.Serialization;
+using OfficeIMO.Yaml;
 
 namespace PowerForge.Tests;
 
@@ -736,8 +735,7 @@ public sealed partial class AppleReleaseWorkflowTests
                  })
         {
             var workflow = Read(root, ".github", "workflows", workflowName);
-            var document = new DeserializerBuilder().Build().Deserialize<object>(workflow);
-            Assert.NotNull(document);
+            var document = WorkflowYaml.Read(workflow);
             foreach (var script in EnumeratePowerShellRunScripts(document))
             {
                 Parser.ParseInput(script, out _, out var errors);
@@ -745,7 +743,7 @@ public sealed partial class AppleReleaseWorkflowTests
             }
         }
         var captureAction = Read(root, ".github", "actions", "apple-screenshot-capture", "action.yml");
-        var actionDocument = new DeserializerBuilder().Build().Deserialize<object>(captureAction);
+        var actionDocument = WorkflowYaml.Read(captureAction);
         foreach (var script in EnumeratePowerShellRunScripts(actionDocument))
         {
             Parser.ParseInput(script, out _, out var errors);
@@ -807,28 +805,11 @@ public sealed partial class AppleReleaseWorkflowTests
         }
     }
 
-    private static IEnumerable<string> EnumeratePowerShellRunScripts(object? node)
-    {
-        if (node is IDictionary<object, object> mapping)
-        {
-            if (mapping.TryGetValue("run", out var run) && run is string script &&
-                mapping.TryGetValue("shell", out var shell) &&
-                shell is string shellName && shellName.Equals("pwsh", StringComparison.OrdinalIgnoreCase))
-            {
-                yield return script;
-            }
-
-            foreach (var value in mapping.Values)
-            foreach (var child in EnumeratePowerShellRunScripts(value))
-                yield return child;
-        }
-        else if (node is IEnumerable sequence and not string)
-        {
-            foreach (var value in sequence)
-            foreach (var child in EnumeratePowerShellRunScripts(value))
-                yield return child;
-        }
-    }
+    private static IEnumerable<string> EnumeratePowerShellRunScripts(YamlMapping root) =>
+        root.Descendants().OfType<YamlMapping>()
+            .Where(step => step.ContainsKey("run") && step.TryGetValue("shell", out var shell) && (shell is YamlAlias alias ? alias.Target : shell) is YamlScalar name &&
+                name.AsString().Equals("pwsh", StringComparison.OrdinalIgnoreCase))
+            .Select(step => step["run"].AsString());
 
     private static string FindRepoRoot([System.Runtime.CompilerServices.CallerFilePath] string sourceFile = "")
     {

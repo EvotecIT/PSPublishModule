@@ -4,7 +4,6 @@ using System.IO;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
-using YamlDotNet.Serialization;
 
 namespace PowerForge.Web;
 
@@ -130,8 +129,7 @@ public static class FrontMatterParser
 
         try
         {
-            var deserializer = new DeserializerBuilder().Build();
-            var parsed = deserializer.Deserialize<object?>(yaml);
+            var parsed = WebYaml.ReadValue(yaml);
             if (parsed is null)
                 return true;
 

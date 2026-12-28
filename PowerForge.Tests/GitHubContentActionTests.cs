@@ -106,7 +106,7 @@ public sealed class GitHubContentActionTests
     {
         var repoRoot = FindRepoRoot();
         var workflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "powerforge-github-content.yml"));
-        var parsedWorkflow = new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<object>(workflow);
+        var parsedWorkflow = WorkflowYaml.Read(workflow);
 
         Assert.NotNull(parsedWorkflow);
         Assert.Contains("permissions:\n  contents: write", Normalize(workflow), StringComparison.Ordinal);

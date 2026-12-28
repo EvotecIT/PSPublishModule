@@ -1,6 +1,6 @@
+using OfficeIMO.Yaml;
 using PowerForge.Web;
 using System.Text.Json;
-using YamlDotNet.Serialization;
 
 public class WebSiteVerifierTocCoverageTests
 {
@@ -37,6 +37,48 @@ public class WebSiteVerifierTocCoverageTests
             Assert.True(result.Success);
             Assert.Equal("TOC for collection 'pages' contains 1 missing page(s): /missing/",
                 Assert.Single(result.Warnings, w => w.StartsWith("TOC for collection 'pages'", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Verify_ReadsYamlTocFlagsAndIgnoresUnknownKeys()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "pf-web-yaml-toc-" + Guid.NewGuid().ToString("N"));
+        var content = Path.Combine(root, "content");
+        try
+        {
+            Directory.CreateDirectory(content);
+            File.WriteAllText(Path.Combine(content, "index.md"), "---\ntitle: Home\n---\n# Home");
+            File.WriteAllText(Path.Combine(content, "toc.yml"), """
+                # Hidden entries are not checked.
+                - name: 2026
+                  href: /
+                  uid: ignored
+                  items:
+                    - { href: /hidden-yes/, hidden: yes }
+                    - { href: /hidden-quoted/, hidden: "true" }
+                    - { href: /shown-no/, hidden: no }
+                    - href: /shown-empty/
+                      hidden:
+                """);
+            var spec = new SiteSpec
+            {
+                Name = "YAML TOC", BaseUrl = "https://example.test", TrailingSlash = TrailingSlashMode.Always,
+                Collections = [new CollectionSpec { Name = "pages", Input = "content", Output = "/", UseToc = true }]
+            };
+            var configPath = Path.Combine(root, "site.json");
+            File.WriteAllText(configPath, "{}");
+
+            var result = WebSiteVerifier.Verify(spec, WebSitePlanner.Plan(spec, configPath));
+
+            Assert.Contains(result.Warnings, warning =>
+                warning.StartsWith("TOC for collection 'pages' contains 2 missing page(s):", StringComparison.Ordinal) &&
+                warning.Contains("/shown-no/", StringComparison.Ordinal) &&
+                warning.Contains("/shown-empty/", StringComparison.Ordinal));
         }
         finally
         {
@@ -149,7 +191,7 @@ public class WebSiteVerifierTocCoverageTests
 
             var tocText = format == "json"
                 ? JsonSerializer.Serialize(items)
-                : new SerializerBuilder().Build().Serialize(items);
+                : YamlSerializer.Serialize(items);
             var tocPath = Path.Combine(content, "toc." + format);
             File.WriteAllText(tocPath, tocText);
             var spec = new SiteSpec

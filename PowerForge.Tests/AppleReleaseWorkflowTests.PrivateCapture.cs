@@ -6,52 +6,50 @@ public sealed partial class AppleReleaseWorkflowTests
     public void PrivateCaptureSchedulesNativeWorkOnlyAfterHostedQualification()
     {
         var root = FindRepoRoot();
-        var parser = new YamlDotNet.Serialization.DeserializerBuilder().Build();
-        var workflow = parser.Deserialize<Dictionary<object, object>>(Read(root, ".github", "workflows", "powerforge-apple-private-screenshot-capture.yml"));
-        var inputs = (Dictionary<object, object>)((Dictionary<object, object>)((Dictionary<object, object>)workflow["on"])["workflow_call"])["inputs"];
+        var workflow = WorkflowYaml.Read(Read(root, ".github", "workflows", "powerforge-apple-private-screenshot-capture.yml"));
+        var inputs = workflow.Select("on.workflow_call.inputs")!.AsMapping();
         foreach (var name in new[] { "source_repository", "source_branch", "qualification_workflow", "required_checks_json", "runner_group" })
-            Assert.Equal("true", ((Dictionary<object, object>)inputs[name])["required"].ToString());
+            Assert.Equal("true", inputs[name].AsMapping()["required"].AsString());
         Assert.False(inputs.ContainsKey("simulator_tool_ref"));
-        var jobs = (Dictionary<object, object>)workflow["jobs"];
-        var qualify = (Dictionary<object, object>)jobs["qualify"];
-        var capture = (Dictionary<object, object>)jobs["capture"];
-        Assert.Equal("ubuntu-latest", qualify["runs-on"]);
+        var jobs = workflow["jobs"].AsMapping();
+        var qualify = jobs["qualify"].AsMapping();
+        var capture = jobs["capture"].AsMapping();
+        Assert.Equal("ubuntu-latest", qualify["runs-on"].AsString());
         Assert.False(qualify.ContainsKey("if"));
-        Assert.Equal("qualify", capture["needs"]);
-        Assert.Equal("${{ !cancelled() && needs.qualify.result == 'success' }}", capture["if"]);
-        Assert.Contains("inputs.runner_group", (string)capture["runs-on"], StringComparison.Ordinal);
-        var policySteps = ((List<object>)qualify["steps"]).Cast<Dictionary<object, object>>().ToArray();
-        Assert.Equal("${{ toJSON(job) }}", ((Dictionary<object, object>)policySteps[0]["env"])["JOB_WORKFLOW"]);
-        Assert.Equal("${{ steps.policy.outputs.owner_commit }}", ((Dictionary<object, object>)policySteps[1]["with"])["ref"]);
-        var captureSteps = ((List<object>)capture["steps"]).Cast<Dictionary<object, object>>().ToArray();
-        Assert.Equal("${{ needs.qualify.outputs.owner_commit }}", ((Dictionary<object, object>)captureSteps[0]["with"])["ref"]);
-        Assert.Equal("./capture-owner/.github/actions/apple-screenshot-capture", captureSteps[1]["uses"]);
-        Assert.Equal("${{ needs.qualify.outputs.owner_commit }}", ((Dictionary<object, object>)captureSteps[1]["with"])["simulator_tool_ref"]);
+        Assert.Equal("qualify", capture["needs"].AsString());
+        Assert.Equal("${{ !cancelled() && needs.qualify.result == 'success' }}", capture["if"].AsString());
+        Assert.Contains("inputs.runner_group", capture["runs-on"].AsString(), StringComparison.Ordinal);
+        var policySteps = WorkflowYaml.Steps(qualify);
+        Assert.Equal("${{ toJSON(job) }}", policySteps[0]["env"].AsMapping()["JOB_WORKFLOW"].AsString());
+        Assert.Equal("${{ steps.policy.outputs.owner_commit }}", policySteps[1]["with"].AsMapping()["ref"].AsString());
+        var captureSteps = WorkflowYaml.Steps(capture);
+        Assert.Equal("${{ needs.qualify.outputs.owner_commit }}", captureSteps[0]["with"].AsMapping()["ref"].AsString());
+        Assert.Equal("./capture-owner/.github/actions/apple-screenshot-capture", captureSteps[1]["uses"].AsString());
+        Assert.Equal("${{ needs.qualify.outputs.owner_commit }}", captureSteps[1]["with"].AsMapping()["simulator_tool_ref"].AsString());
 
-        var legacy = parser.Deserialize<Dictionary<object, object>>(Read(root, ".github", "workflows", "powerforge-apple-screenshot-capture.yml"));
-        var legacyInputs = (Dictionary<object, object>)((Dictionary<object, object>)((Dictionary<object, object>)legacy["on"])["workflow_call"])["inputs"];
+        var legacy = WorkflowYaml.Read(Read(root, ".github", "workflows", "powerforge-apple-screenshot-capture.yml"));
+        var legacyInputs = legacy.Select("on.workflow_call.inputs")!.AsMapping();
         Assert.False(legacyInputs.ContainsKey("runner_group"));
         Assert.False(legacyInputs.ContainsKey("source_repository"));
-        var legacyCapture = (Dictionary<object, object>)((Dictionary<object, object>)legacy["jobs"])["capture"];
-        var legacySteps = ((List<object>)legacyCapture["steps"]).Cast<Dictionary<object, object>>().ToArray();
-        Assert.Equal(captureSteps[1]["uses"], legacySteps[2]["uses"]);
-        Assert.False(((Dictionary<object, object>)legacySteps[2]["with"]).ContainsKey("source_repository"));
+        var legacyCapture = legacy["jobs"].AsMapping()["capture"];
+        var legacySteps = WorkflowYaml.Steps(legacyCapture);
+        Assert.Equal(captureSteps[1]["uses"].AsString(), legacySteps[2]["uses"].AsString());
+        Assert.False(legacySteps[2]["with"].AsMapping().ContainsKey("source_repository"));
     }
 
     [Fact]
     public void PrivateCaptureAuthenticatesWorkflowIdentityBeforeLoadingOwnerCode()
     {
         var root = FindRepoRoot();
-        var workflow = new YamlDotNet.Serialization.DeserializerBuilder().Build()
-            .Deserialize<Dictionary<object, object>>(Read(root, ".github", "workflows", "powerforge-apple-private-screenshot-capture.yml"));
-        var qualify = (Dictionary<object, object>)((Dictionary<object, object>)workflow["jobs"])["qualify"];
-        var first = (Dictionary<object, object>)((List<object>)qualify["steps"])[0];
+        var workflow = WorkflowYaml.Read(Read(root, ".github", "workflows", "powerforge-apple-private-screenshot-capture.yml"));
+        var qualify = workflow["jobs"].AsMapping()["qualify"];
+        var first = WorkflowYaml.Steps(qualify)[0];
         var fixture = Path.Combine(Path.GetTempPath(), $"powerforge-capture-identity-{Guid.NewGuid():N}");
         try
         {
             Directory.CreateDirectory(fixture);
             var gate = Path.Combine(fixture, "gate.ps1");
-            File.WriteAllText(gate, "$ErrorActionPreference = 'Stop'\n" + (string)first["run"]);
+            File.WriteAllText(gate, "$ErrorActionPreference = 'Stop'\n" + first["run"].AsString());
             var runner = Path.Combine(fixture, "exercise.ps1");
             File.WriteAllText(runner, """
                 param($Gate, $Fixture)

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using YamlDotNet.Serialization;
 
 namespace PowerForge.Tests;
 
@@ -326,45 +325,16 @@ public sealed partial class AppleReleaseWorkflowTests
 
     private static string ReadWorkflowStepScript(string workflowPath, string stepName)
     {
-        var document = new DeserializerBuilder().Build().Deserialize<IDictionary<object, object>>(
-            File.ReadAllText(workflowPath));
-        var jobs = Assert.IsAssignableFrom<IDictionary<object, object>>(document["jobs"]);
-        var doctor = Assert.IsAssignableFrom<IDictionary<object, object>>(jobs["doctor"]);
-        var steps = Assert.IsAssignableFrom<IEnumerable<object>>(doctor["steps"]);
-        foreach (var stepValue in steps)
-        {
-            if (stepValue is not IDictionary<object, object> step ||
-                !step.TryGetValue("name", out var name) ||
-                !string.Equals(name as string, stepName, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            return Assert.IsType<string>(step["run"]);
-        }
-
-        throw new InvalidOperationException($"Workflow step '{stepName}' was not found in '{workflowPath}'.");
+        var doctor = WorkflowYaml.Read(File.ReadAllText(workflowPath))["jobs"].AsMapping()["doctor"];
+        return WorkflowYaml.FindStep(doctor, stepName)?["run"].AsString()
+            ?? throw new InvalidOperationException($"Workflow step '{stepName}' was not found in '{workflowPath}'.");
     }
 
     private static string ReadCompositeActionStepScript(string actionPath, string stepName)
     {
-        var document = new DeserializerBuilder().Build().Deserialize<IDictionary<object, object>>(
-            File.ReadAllText(actionPath));
-        var runs = Assert.IsAssignableFrom<IDictionary<object, object>>(document["runs"]);
-        var steps = Assert.IsAssignableFrom<IEnumerable<object>>(runs["steps"]);
-        foreach (var stepValue in steps)
-        {
-            if (stepValue is not IDictionary<object, object> step ||
-                !step.TryGetValue("name", out var name) ||
-                !string.Equals(name as string, stepName, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            return Assert.IsType<string>(step["run"]);
-        }
-
-        throw new InvalidOperationException($"Action step '{stepName}' was not found in '{actionPath}'.");
+        var runs = WorkflowYaml.Read(File.ReadAllText(actionPath))["runs"];
+        return WorkflowYaml.FindStep(runs, stepName)?["run"].AsString()
+            ?? throw new InvalidOperationException($"Action step '{stepName}' was not found in '{actionPath}'.");
     }
 
     private sealed record MonitorIncidentStepResult(

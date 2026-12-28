@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using YamlDotNet.Serialization;
-using YamlDotNet.Serialization.NamingConventions;
 
 namespace PowerForge.Web;
 
@@ -242,13 +240,7 @@ public static partial class WebSiteVerifier
         if (ext is ".yml" or ".yaml")
         {
             var yaml = File.ReadAllText(path);
-            var deserializer = new DeserializerBuilder()
-                .WithNamingConvention(CamelCaseNamingConvention.Instance)
-                .IgnoreUnmatchedProperties()
-                .Build();
-
-            var items = deserializer.Deserialize<List<TocItem>>(yaml);
-            return items?.ToArray() ?? Array.Empty<TocItem>();
+            return WebYaml.ReadModel<TocItem[]>(yaml) ?? Array.Empty<TocItem>();
         }
 
         return Array.Empty<TocItem>();
@@ -258,7 +250,7 @@ public static partial class WebSiteVerifier
     {
         foreach (var item in items ?? Array.Empty<TocItem>())
         {
-            if (item is null || item.Hidden) continue;
+            if (item is null || item.Hidden == true) continue;
 
             var url = item.Url ?? item.Href;
             var normalized = NormalizeTocUrl(url, outputRoot, slashMode);
@@ -326,7 +318,7 @@ public static partial class WebSiteVerifier
         public string? Title { get; set; }
         public string? Href { get; set; }
         public string? Url { get; set; }
-        public bool Hidden { get; set; }
+        public bool? Hidden { get; set; }
         public TocItem[]? Items { get; set; }
     }
 

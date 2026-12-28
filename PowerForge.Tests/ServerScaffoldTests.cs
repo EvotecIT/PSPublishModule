@@ -35,7 +35,7 @@ public sealed class ServerScaffoldTests
         Assert.Contains("capture-user: powerforge-example-backup", recoveryValidationWorkflow, StringComparison.Ordinal);
         Assert.Contains("fail-on-warnings: true", recoveryValidationWorkflow, StringComparison.Ordinal);
         Assert.Contains("- \"Website/deploy/**\"", recoveryValidationWorkflow, StringComparison.Ordinal);
-        Assert.NotNull(new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<object>(recoveryValidationWorkflow));
+        Assert.NotNull(WorkflowYaml.Read(recoveryValidationWorkflow));
         Assert.Equal(1, recoveryValidationWorkflow.Split("uses:", StringSplitOptions.None).Length - 1);
         Assert.DoesNotContain("actions/checkout", recoveryValidationWorkflow, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("run:", recoveryValidationWorkflow, StringComparison.Ordinal);
@@ -132,7 +132,7 @@ public sealed class ServerScaffoldTests
         Assert.Contains("      - \"config/__ENGINE_REF__/**\"", workflow, StringComparison.Ordinal);
         Assert.Contains("      - \"config/__CUSTOM_TOKEN__/**\"", workflow, StringComparison.Ordinal);
         Assert.Contains("powerforge-server-recovery-validate@" + EngineRef, workflow, StringComparison.Ordinal);
-        Assert.NotNull(new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<object>(workflow));
+        Assert.NotNull(WorkflowYaml.Read(workflow));
         Assert.DoesNotContain("run:", workflow, StringComparison.Ordinal);
         Assert.DoesNotContain("${{ secrets.", workflow, StringComparison.OrdinalIgnoreCase);
     }
