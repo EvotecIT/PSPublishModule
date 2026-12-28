@@ -1,22 +1,29 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using ChartForgeX.Primitives;
+using ChartForgeX.Topology;
 using HtmlForgeX;
-using HtmlForgeX.Extensions;
-using HtmlForgeX.Markdown;
 using PowerForge;
 
 namespace PSPublishModule;
 
 internal sealed partial class HtmlExporter
 {
-    private static void RenderStructuredReleases(TablerTabsPanel panel, IEnumerable<RepoRelease> releases)
+    private static void AddReleases(PageSet pages, DocumentItem? item)
     {
-        var releaseList = OrderReleases(releases);
+        if (item == null) return;
+        if (item.Releases is not { Count: > 0 } releases)
+        {
+            pages.Add(null, "Releases", Icons.Package, (page, id) => AddMarkdown(page, pages.Module, item.Content, id, item));
+            return;
+        }
 
+        var releaseList = OrderReleases(releases);
         if (releaseList.Count == 0)
         {
-            panel.Markdown("No releases available.", new MarkdownOptions { HeadingsBaseLevel = 2 });
+            pages.Add(null, "Releases", Icons.Package, (page, _) => page.Text("No releases available."));
             return;
         }
 
@@ -24,181 +31,171 @@ internal sealed partial class HtmlExporter
         var latestStable = releaseList.FirstOrDefault(r => !IsPrerelease(r));
         var latestPreview = releaseList.FirstOrDefault(IsPrerelease);
         var totalAssets = releaseList.Sum(r => r.Assets.Count);
+        string Status(RepoRelease release) => ResolveReleaseStatus(release, latestStable, latestPreview);
 
-        panel.Card(card =>
+        var group = pages.Group("Releases", releaseList.Count);
+        group.InitiallyOpen = true;
+        pages.Add(group, "Timeline", Icons.Clock, (page, id) =>
         {
-            card.Header(h => h.Title("Release Overview"));
-            card.DataGrid(grid =>
+            page.Card("Release overview", card => card.Facts(facts =>
             {
-                grid.AddItem("Total releases", releaseList.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                grid.AddItem("Total assets", totalAssets.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                facts.Fact("Total releases", releaseList.Count.ToString(CultureInfo.InvariantCulture));
+                facts.Fact("Total assets", totalAssets.ToString(CultureInfo.InvariantCulture));
+                facts.Fact("Latest release", ResolveReleaseLabel(latest), fact => fact.Target = WebAddress(latest.Url));
+                if (latest.PublishedAt.HasValue) facts.Fact("Latest published", Day(latest.PublishedAt));
+                if (latestStable is not null) facts.Fact("Latest stable", ResolveReleaseLabel(latestStable));
+                if (latestPreview is not null) facts.Fact("Latest preview", ResolveReleaseLabel(latestPreview));
+            }));
 
-                var latestLabel = string.IsNullOrWhiteSpace(latest.Name) ? latest.Tag : latest.Name;
-                if (!string.IsNullOrWhiteSpace(latestLabel))
-                {
-                    grid.AddItem("Latest release", latestLabel!);
-                }
-
-                if (latest.PublishedAt.HasValue)
-                {
-                    grid.AddItem("Latest published", latest.PublishedAt.Value.ToString("yyyy-MM-dd"));
-                }
-
-                if (latestStable is not null)
-                {
-                    grid.AddItem("Latest stable", ResolveReleaseLabel(latestStable));
-                }
-
-                if (latestPreview is not null)
-                {
-                    grid.AddItem("Latest preview", ResolveReleaseLabel(latestPreview));
-                }
-
-                if (!string.IsNullOrWhiteSpace(latest.Url))
-                {
-                    grid.AddItem("Latest release page", new HtmlForgeX.Tags.Anchor(latest.Url!, latest.Url!));
-                }
-            });
-        });
-
-        panel.LineBreak();
-        panel.Tabs(inner =>
-        {
-            inner.AddTab("🕒 Timeline", timeline =>
+            if (releaseList.Count > 1 || totalAssets > 0)
             {
-                if (releaseList.Count > 1 || totalAssets > 0)
-                {
-                    var rows = releaseList.Select(release => new
-                    {
-                        Release = ResolveReleaseLabel(release),
-                        Tag = release.Tag ?? string.Empty,
-                        Status = ResolveReleaseStatus(release, latestStable, latestPreview),
-                        Published = release.PublishedAt?.ToString("yyyy-MM-dd") ?? string.Empty,
-                        Assets = release.Assets.Count,
-                        Url = release.Url ?? string.Empty
-                    }).ToList();
-
-                    timeline.Card(card =>
-                    {
-                        card.Header(h => h.Title("Release Index"));
-                        card.DataTable(rows, t => t
-                            .Settings(s => s.Preset(DataTablesPreset.Minimal))
-                            .Settings(s => s.Export(DataTablesExportFormat.Excel, DataTablesExportFormat.CSV, DataTablesExportFormat.Copy))
-                            .Settings(s => s.ToggleViewButton("Switch to ScrollX", ToggleViewMode.ScrollX, persist: true))
-                        );
-                    });
-                }
-
-                foreach (var release in releaseList)
-                {
-                    timeline.LineBreak();
-                    timeline.Card(card =>
-                    {
-                        card.Header(h => h.Title(ResolveReleaseLabel(release)));
-                        card.Body(body =>
-                        {
-                            body.DataGrid(grid =>
-                            {
-                                if (!string.IsNullOrWhiteSpace(release.Tag))
-                                {
-                                    grid.AddItem("Tag", release.Tag);
-                                }
-
-                                grid.AddItem("Status", ResolveReleaseStatus(release, latestStable, latestPreview));
-
-                                if (release.PublishedAt.HasValue)
-                                {
-                                    grid.AddItem("Published", release.PublishedAt.Value.ToString("yyyy-MM-dd"));
-                                }
-
-                                grid.AddItem("Assets", release.Assets.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
-
-                                if (!string.IsNullOrWhiteSpace(release.Url))
-                                {
-                                    grid.AddItem("Release page", new HtmlForgeX.Tags.Anchor(release.Url!, release.Url!));
-                                }
-                            });
-
-                            if (!string.IsNullOrWhiteSpace(release.Body))
-                            {
-                                body.Markdown("### Notes", new MarkdownOptions
-                                {
-                                    HeadingsBaseLevel = 2,
-                                    AutolinkBareUrls = true,
-                                });
-                                body.Markdown(release.Body.Trim(), new MarkdownOptions
-                                {
-                                    HeadingsBaseLevel = 3,
-                                    AutolinkBareUrls = true,
-                                    OpenLinksInNewTab = false,
-                                    AllowRelativeLinks = true,
-                                    TableMode = MarkdownTableMode.DataTables,
-                                    DataTables = new MarkdownDataTablesOptions
-                                    {
-                                        Responsive = true,
-                                        Export = true,
-                                        ExportFormats = new[] { DataTablesExportFormat.Excel, DataTablesExportFormat.CSV, DataTablesExportFormat.Copy },
-                                        StateSave = true
-                                    }
-                                });
-                            }
-
-                            if (release.Assets.Count > 0)
-                            {
-                                body.Markdown("### Assets", new MarkdownOptions
-                                {
-                                    HeadingsBaseLevel = 2,
-                                });
-
-                                var assetRows = release.Assets.Select(asset => new
-                                {
-                                    Name = asset.Name,
-                                    Download = asset.DownloadUrl,
-                                    Size = asset.Size.HasValue ? FormatBytes(asset.Size.Value) : string.Empty,
-                                    Type = asset.ContentType ?? string.Empty
-                                }).ToList();
-
-                                body.DataTable(assetRows, t => t
-                                    .Settings(s => s.Preset(DataTablesPreset.Minimal))
-                                    .Settings(s => s.Export(DataTablesExportFormat.Excel, DataTablesExportFormat.CSV, DataTablesExportFormat.Copy))
-                                    .Settings(s => s.ToggleViewButton("Switch to ScrollX", ToggleViewMode.ScrollX, persist: true))
-                                );
-                            }
-                        });
-                    });
-                }
-            });
-
-            if (totalAssets > 0)
-            {
-                var downloadRows = releaseList
-                    .SelectMany(release => release.Assets.Select(asset => new
-                    {
-                        Release = ResolveReleaseLabel(release),
-                        Tag = release.Tag ?? string.Empty,
-                        Status = ResolveReleaseStatus(release, latestStable, latestPreview),
-                        Published = release.PublishedAt?.ToString("yyyy-MM-dd") ?? string.Empty,
-                        Name = asset.Name,
-                        Download = asset.DownloadUrl,
-                        Size = asset.Size.HasValue ? FormatBytes(asset.Size.Value) : string.Empty,
-                        Type = asset.ContentType ?? string.Empty
-                    }))
-                    .ToList();
-
-                inner.AddTab("⬇️ Downloads", downloads =>
-                {
-                    downloads.Card(card =>
-                    {
-                        card.Header(h => h.Title("Release Downloads"));
-                        card.DataTable(downloadRows, t => t
-                            .Settings(s => s.Preset(DataTablesPreset.Minimal))
-                            .Settings(s => s.Export(DataTablesExportFormat.Excel, DataTablesExportFormat.CSV, DataTablesExportFormat.Copy))
-                            .Settings(s => s.ToggleViewButton("Switch to ScrollX", ToggleViewMode.ScrollX, persist: true))
-                        );
-                    });
-                });
+                AddGrid(page, "Release index", ReportDataset.Create("releases", releaseList, columns => columns
+                    .Column("release", r => LinkCell(ResolveReleaseLabel(r), r.Url), c => LinkColumn(c, "Release"))
+                    .Column("tag", r => r.Tag ?? string.Empty, c => c.Label = "Tag")
+                    .Column("status", Status, c => c.Label = "Status")
+                    .Column("published", r => Day(r.PublishedAt), c => c.Label = "Published")
+                    .Column("assets", r => r.Assets.Count, c => c.Label = "Assets")));
             }
+
+            for (var index = 0; index < releaseList.Count; index++)
+                AddRelease(page, pages.Module, releaseList[index], Status(releaseList[index]), id + "-" + (index + 1).ToString(CultureInfo.InvariantCulture));
         });
+
+        if (totalAssets == 0) return;
+        pages.Add(group, "Downloads", Icons.Download, (page, _) => AddGrid(page, "Release downloads", ReportDataset.Create("downloads",
+            releaseList.SelectMany(release => release.Assets.Select(asset => (Release: release, Asset: asset))), columns => columns
+                .Column("release", r => ResolveReleaseLabel(r.Release), c => c.Label = "Release")
+                .Column("tag", r => r.Release.Tag ?? string.Empty, c => c.Label = "Tag")
+                .Column("status", r => Status(r.Release), c => c.Label = "Status")
+                .Column("published", r => Day(r.Release.PublishedAt), c => c.Label = "Published")
+                .Column("name", r => LinkCell(r.Asset.Name, r.Asset.DownloadUrl), c => LinkColumn(c, "Name"))
+                .Column("size", r => AssetSize(r.Asset), c => c.Label = "Size")
+                .Column("type", r => r.Asset.ContentType ?? string.Empty, c => c.Label = "Type"))));
+    }
+
+    private static void AddRelease(Content page, ModuleInfoModel module, RepoRelease release, string status, string anchor) => page.Card(ResolveReleaseLabel(release), card =>
+    {
+        card.Facts(facts =>
+        {
+            if (!string.IsNullOrWhiteSpace(release.Tag)) facts.Fact("Tag", release.Tag);
+            facts.Fact("Status", status);
+            if (release.PublishedAt.HasValue) facts.Fact("Published", Day(release.PublishedAt));
+            if (WebAddress(release.Url) is string address) facts.Fact("Release page", address, fact => { fact.Target = address; fact.Wide = true; });
+        });
+        if (!string.IsNullOrWhiteSpace(release.Body)) AddMarkdown(card, module, release.Body.Trim(), anchor);
+        if (release.Assets.Count > 0)
+        {
+            card.Table(release.Assets, table =>
+            {
+                table.Label = "Assets";
+                // Every asset is in the Downloads grid as well, so the list under a release stays a plain table.
+                table.DataStore = DataStore.Html;
+                table.Column("Asset", asset => asset.Name, column => column.CellTarget = asset => WebAddress(asset.DownloadUrl))
+                    .Column("Size", AssetSize)
+                    .Column("Type", asset => asset.ContentType ?? string.Empty);
+            });
+        }
+    });
+
+    private static void AddGrid<T>(Content page, string title, ReportDataset<T> dataset) => page.Section(title, section => section.Grid(dataset, view =>
+    {
+        view.Label = title;
+        view.Exports = GridExports.Office;
+    }));
+
+    private static ReportCell LinkCell(string text, string? address) => new(text) { Href = WebAddress(address) };
+
+    private static void LinkColumn(ReportColumn column, string label)
+    {
+        column.Label = label;
+        column.Kind = ColumnKind.Text;
+        column.Link = ColumnLink.FromCells();
+    }
+
+    private static string Day(DateTimeOffset? time) => time?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+
+    private static string AssetSize(RepoReleaseAsset asset) => asset.Size.HasValue ? FormatBytes(asset.Size.Value) : string.Empty;
+
+    private static void AddDependencies(PageSet pages)
+    {
+        var module = pages.Module;
+        if (module.SkipDependencies || module.Dependencies.Count == 0) return;
+
+        var group = pages.Group("Dependencies", module.Dependencies.Count);
+        group.InitiallyOpen = true;
+        pages.Add(group, "Declared", Icons.List, (page, _) =>
+        {
+            var root = new[] { new { Relation = "Root", Level = 0, Parent = string.Empty, module.Name, Kinds = string.Empty, Version = module.Version ?? string.Empty, Guid = string.Empty } };
+            var direct = module.Dependencies
+                .GroupBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new
+                {
+                    Relation = "Direct",
+                    Level = 1,
+                    Parent = module.Name,
+                    Name = g.Key,
+                    Kinds = string.Join(", ", g.Select(x => x.Kind == DocumentationDocumentationModuleDependencyKind.External ? "External" : "Required").Distinct().OrderBy(k => k == "External" ? 0 : 1)),
+                    Version = g.Select(x => x.Version).FirstOrDefault(v => !string.IsNullOrEmpty(v)) ?? string.Empty,
+                    Guid = g.Select(x => x.Guid).FirstOrDefault(v => !string.IsNullOrEmpty(v)) ?? string.Empty
+                });
+            var nested = module.Dependencies.SelectMany(d => d.Children.Select(c => new
+            {
+                Relation = "Nested",
+                Level = 2,
+                Parent = d.Name,
+                c.Name,
+                Kinds = "Required",
+                Version = c.Version ?? string.Empty,
+                Guid = c.Guid ?? string.Empty
+            }));
+            var rows = root.Concat(direct).Concat(nested).OrderBy(r => r.Level).ThenBy(r => r.Parent).ThenBy(r => r.Name).ToList();
+            AddGrid(page, "Declared dependencies", ReportDataset.Create("dependencies", rows, columns => columns
+                .Column("relation", r => r.Relation, c => c.Label = "Relation")
+                .Column("level", r => r.Level, c => c.Label = "Level")
+                .Column("parent", r => r.Parent, c => c.Label = "Parent")
+                .Column("name", r => r.Name, c => c.Label = "Name")
+                .Column("kinds", r => r.Kinds, c => c.Label = "Kinds")
+                .Column("version", r => r.Version, c => c.Label = "Version")
+                .Column("guid", r => r.Guid, c => c.Label = "GUID")));
+        });
+        pages.Add(group, "Diagram", Icons.Hierarchy, (page, _) => page.Chart(DependencyDiagram(module)));
+    }
+
+    // A module that is both a direct and a nested dependency has a node at each level.
+    private static TopologyChart DependencyDiagram(ModuleInfoModel module)
+    {
+        var chart = TopologyChart.Create();
+        chart.LayoutMode = TopologyLayoutMode.Layered;
+        chart.LayoutDirection = TopologyLayoutDirection.LeftToRight;
+        chart.DefaultRenderOptions = new TopologyRenderOptions { Html = { ViewportControls = true, FindControls = true, FullscreenControl = true } };
+
+        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var edges = new HashSet<string>(StringComparer.Ordinal);
+        string Node(string name, string? version, int level)
+        {
+            var key = level.ToString(CultureInfo.InvariantCulture) + "|" + name;
+            if (nodes.TryGetValue(key, out var known)) return known;
+            var id = nodes[key] = "module-" + (nodes.Count + 1).ToString(CultureInfo.InvariantCulture);
+            chart.AddAutoNode(id, string.IsNullOrWhiteSpace(name) ? "Module" : name, subtitle: string.IsNullOrWhiteSpace(version) ? null : version,
+                width: Math.Min(360, Math.Max(160, 70 + name.Length * 8)));
+            return id;
+        }
+        void Edge(string from, string to, bool nested)
+        {
+            var id = from + "-" + to;
+            if (!edges.Add(id)) return;
+            chart.AddEdge(id, from, to, direction: VisualLinkDirection.Forward);
+            if (nested) chart.UpdateEdge(id, edge => edge.LineStyle = TopologyEdgeLineStyle.Dashed);
+        }
+
+        var root = Node(module.Name, module.Version, 0);
+        foreach (var dependency in module.Dependencies)
+        {
+            var direct = Node(dependency.Name, dependency.Version, 1);
+            Edge(root, direct, nested: false);
+            foreach (var child in dependency.Children) Edge(direct, Node(child.Name, child.Version, 2), nested: true);
+        }
+        return chart;
     }
 
     private static string ResolveReleaseLabel(RepoRelease release)
@@ -530,24 +527,5 @@ internal sealed partial class HtmlExporter
     private static string EscapePipe(string s)
     {
         return (s ?? string.Empty).Replace("|", "\\|");
-    }
-
-    private static string EmojiForCommand(string name)
-    {
-        if (string.IsNullOrEmpty(name)) return "⚙️";
-        if (name.StartsWith("Get-", StringComparison.OrdinalIgnoreCase)) return "🔎";
-        if (name.StartsWith("Set-", StringComparison.OrdinalIgnoreCase)) return "🛠️";
-        if (name.StartsWith("New-", StringComparison.OrdinalIgnoreCase)) return "✨";
-        if (name.StartsWith("Remove-", StringComparison.OrdinalIgnoreCase)) return "🗑️";
-        if (name.StartsWith("Show-", StringComparison.OrdinalIgnoreCase)) return "📄";
-        if (name.StartsWith("Install-", StringComparison.OrdinalIgnoreCase)) return "⬇️";
-        if (name.StartsWith("Export-", StringComparison.OrdinalIgnoreCase)) return "📤";
-        if (name.StartsWith("Import-", StringComparison.OrdinalIgnoreCase)) return "📥";
-        if (name.StartsWith("Test-", StringComparison.OrdinalIgnoreCase)) return "🧪";
-        if (name.StartsWith("Start-", StringComparison.OrdinalIgnoreCase)) return "▶️";
-        if (name.StartsWith("Stop-", StringComparison.OrdinalIgnoreCase)) return "⏹️";
-        if (name.StartsWith("Update-", StringComparison.OrdinalIgnoreCase)) return "🔄";
-        if (name.StartsWith("Invoke-", StringComparison.OrdinalIgnoreCase)) return "⚡";
-        return "⚙️";
     }
 }

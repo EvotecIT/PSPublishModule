@@ -46,7 +46,12 @@ public sealed class DocumentationRenderIsolationTests
             ModuleBootstrapperGenerator.Generate(root, "PSPublishModule",
                 new ExportSet(Array.Empty<string>(), new[] { "Get-ModuleDocumentation", "Show-ModuleDocumentation" }, Array.Empty<string>()),
                 new[] { "PSPublishModule.dll" }, handleRuntimes: false,
-                ignoreLibrariesOnLoad: new[] { "OfficeIMO.Core.dll", "OfficeIMO.Markdown.dll", "OfficeIMO.Toml.dll", "OfficeIMO.Yaml.dll", "HtmlForgeX.Markdown.dll", "HtmlForgeX.dll" },
+                ignoreLibrariesOnLoad: new[]
+                {
+                    "OfficeIMO.Core.dll", "OfficeIMO.Json.dll", "OfficeIMO.Markdown.dll", "OfficeIMO.Toml.dll", "OfficeIMO.Yaml.dll",
+                    "HtmlForgeX.Design.dll", "HtmlForgeX.Markdown.dll", "HtmlForgeX.dll", "CanopyX.dll", "CanopyX.Html.dll",
+                    "ChartForgeX.dll", "ChartForgeX.Interactivity.dll", "ChartForgeX.Interactivity.Html.dll", "CodeGlyphX.dll"
+                },
                 targetFrameworks: new[] { "net472" });
             var scriptPath = Path.Combine(repoRoot, "PowerForge.Tests", script);
             var request = new PowerShellRunRequest(scriptPath,
