@@ -17,35 +17,87 @@ public static partial class WebSiteBuilder
         MenuSpec[] menuSpecs,
         Action<string>? reportProgress)
     {
-        // Pages that share an output folder stay in queue order, so the last one still wins.
-        var pages = renderItems
-            .GroupBy(item => ResolveOutputDirectory(outDir, item.OutputPath), StringComparer.OrdinalIgnoreCase)
-            .Select(static group => group.ToArray())
-            .ToArray();
+        var outputOwners = ResolveOutputOwners(outDir, spec, renderItems);
         var total = renderItems.Count;
         var progress = new RenderProgress(total, reportProgress);
 
-        RunOrdered(pages.Length, index =>
+        RunOrdered(total, index =>
         {
-            foreach (var item in pages[index])
+            var item = renderItems[index];
+            var route = string.IsNullOrWhiteSpace(item.OutputPath) ? "/" : item.OutputPath;
+            var elapsed = Stopwatch.StartNew();
+            using (var heartbeat = reportProgress is null
+                       ? null
+                       : new Timer(
+                           _ => reportProgress($"render working: route={route} elapsed={elapsed.Elapsed:mm\\:ss}"),
+                           null,
+                           TimeSpan.FromSeconds(5),
+                           TimeSpan.FromSeconds(5)))
             {
-                var route = string.IsNullOrWhiteSpace(item.OutputPath) ? "/" : item.OutputPath;
-                var elapsed = Stopwatch.StartNew();
-                using (var heartbeat = reportProgress is null
-                           ? null
-                           : new Timer(
-                               _ => reportProgress($"render working: route={route} elapsed={elapsed.Elapsed:mm\\:ss}"),
-                               null,
-                               TimeSpan.FromSeconds(5),
-                               TimeSpan.FromSeconds(5)))
-                {
-                    WriteContentItem(outDir, spec, rootPath, item, allItems, data, projectMap, menuSpecs);
-                }
-
-                progress.Complete(route, elapsed.Elapsed);
+                WriteContentItem(outDir, spec, rootPath, item, allItems, data, projectMap, menuSpecs, outputOwners);
             }
+
+            progress.Complete(route, elapsed.Elapsed);
         });
     }
+
+    /// <summary>
+    /// Finds the page that writes each output file. Pages can share files: a section owns every file below it, so
+    /// nested bundles have the same resources, and a resource can have the path of a rendered page. Only the last
+    /// page in queue order writes a shared file, so the result does not depend on which page finishes first.
+    /// </summary>
+    private static Dictionary<string, ContentItem> ResolveOutputOwners(string outputRoot, SiteSpec spec, IReadOnlyList<ContentItem> renderItems)
+    {
+        var owners = new Dictionary<string, ContentItem>(
+            OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+        foreach (var item in renderItems.Where(static item => !item.Draft))
+        {
+            foreach (var format in ResolveOutputFormats(spec, item))
+                owners[ResolvePageOutputFile(outputRoot, item, format)] = item;
+            foreach (var (_, target) in EnumerateResourceCopies(outputRoot, item))
+                owners[target] = item;
+        }
+
+        return owners;
+    }
+
+    private static string ResolvePageOutputFile(string outputRoot, ContentItem item, OutputFormatSpec format)
+    {
+        var fileName = ResolveOutputFileName(format);
+        return Path.GetFullPath(IsNotFoundRoute(item) && string.Equals(fileName, "index.html", StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(outputRoot, "404.html")
+            : Path.Combine(ResolveOutputDirectory(outputRoot, item.OutputPath), fileName));
+    }
+
+    private static void CopyPageResources(string outputRoot, ContentItem item, IReadOnlyDictionary<string, ContentItem> owners)
+    {
+        foreach (var (source, target) in EnumerateResourceCopies(outputRoot, item))
+        {
+            if (ReferenceEquals(owners[target], item))
+                CopyFileIfChanged(source, target);
+        }
+    }
+
+    private static IEnumerable<(string Source, string Target)> EnumerateResourceCopies(string outputRoot, ContentItem item)
+    {
+        if (item.Resources is null || item.Resources.Length == 0)
+            yield break;
+
+        var targetDir = IsNotFoundRoute(item) ? outputRoot : ResolveOutputDirectory(outputRoot, item.OutputPath);
+        foreach (var resource in item.Resources)
+        {
+            if (string.IsNullOrWhiteSpace(resource.SourcePath) || !File.Exists(resource.SourcePath))
+                continue;
+
+            var relative = string.IsNullOrWhiteSpace(resource.RelativePath)
+                ? resource.Name
+                : resource.RelativePath.Replace('/', Path.DirectorySeparatorChar);
+            yield return (resource.SourcePath, Path.GetFullPath(Path.Combine(targetDir, relative)));
+        }
+    }
+
+    private static bool IsNotFoundRoute(ContentItem item) =>
+        string.Equals(NormalizePath(item.OutputPath), "404", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Runs independent work in parallel. When several entries fail, the exception of the first one in order is

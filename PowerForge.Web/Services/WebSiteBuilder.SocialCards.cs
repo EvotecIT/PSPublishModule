@@ -10,7 +10,7 @@ public static partial class WebSiteBuilder
 {
     private static readonly ConcurrentDictionary<string, GeneratedSocialCardRenderObservation> GeneratedSocialCardRenderObservations =
         new(StringComparer.Ordinal);
-    private static readonly TimeSpan SocialRegexTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan SocialRegexTimeout = WebRegex.BuildTimeout;
     private static readonly Regex MarkdownFenceRegex = new(
         "```[\\s\\S]*?```",
         RegexOptions.Compiled | RegexOptions.CultureInvariant,

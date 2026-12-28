@@ -62,7 +62,9 @@ internal sealed class ScribanTemplateEngine : ITemplateEngine
         globals.Add("extra_scripts_html", context.ExtraScriptsHtml);
         globals.Add("body_class", context.BodyClass);
         globals.Add("edit_url", context.Page.EditUrl ?? string.Empty);
-        globals.Add("data", ToScriptData(context.Data));
+        // The converted data is shared, so a template that assigns to it changes a copy of its own.
+        var data = ToScriptData(context.Data);
+        globals.Add("data", data is ScriptObject shared ? shared.Clone(deep: false) : data);
         globals.Add("canonical_html", context.CanonicalHtml);
         globals.Add("title_html", context.TitleHtml);
         globals.Add("description_meta_html", context.DescriptionMetaHtml);

@@ -7,7 +7,7 @@ namespace PowerForge.Web;
 /// <summary>Exports trusted builder sitemap metadata under _powerforge/sitemap-entries.json.</summary>
 public static partial class WebSiteBuilder
 {
-    private static readonly TimeSpan SitemapRenderedHtmlRegexTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan SitemapRenderedHtmlRegexTimeout = WebRegex.BuildTimeout;
     private static readonly Regex SitemapMetaTagRegex = new("<meta\\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant, SitemapRenderedHtmlRegexTimeout);
     private static readonly Regex SitemapHtmlAttributeRegex = new("(?<name>[a-zA-Z_:][\\w:.-]*)\\s*=\\s*(?<q>['\"])(?<value>.*?)\\k<q>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled | RegexOptions.CultureInvariant, SitemapRenderedHtmlRegexTimeout);
     private static readonly string[] SitemapNoIndexMetaNames = { "robots", "googlebot", "bingbot", "slurp" };

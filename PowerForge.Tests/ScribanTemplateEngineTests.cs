@@ -70,4 +70,14 @@ public class ScribanTemplateEngineTests
         Assert.Contains("first();\n\nsecond();", rendered, StringComparison.Ordinal);
         Assert.DoesNotContain("first();\n    \n    second();", rendered, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Render_KeepsTemplateAssignmentsToDataWithinThePage()
+    {
+        var engine = new ScribanTemplateEngine();
+        var context = new ThemeRenderContext { Data = new Dictionary<string, object?> { ["label"] = "site" } };
+
+        Assert.Equal("site,page", engine.Render("{{ data.label }}{{ data.label = 'page' }},{{ data.label }}", context, _ => null));
+        Assert.Equal("site", engine.Render("{{ data.label }}", context, _ => null));
+    }
 }

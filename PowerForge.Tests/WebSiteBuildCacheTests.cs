@@ -6,7 +6,7 @@ namespace PowerForge.Tests;
 public class WebSiteBuildCacheTests
 {
     [Fact]
-    public void Build_WithCache_ReusesSocialCardUntilItsSizeChanges()
+    public void Build_WithCache_ReusesSocialCardUntilItsSizeChangesAndIgnoresStoreFailures()
     {
         if (!WebSocialCardGenerator.IsPngRenderingAvailable())
             return;
@@ -49,6 +49,11 @@ public class WebSiteBuildCacheTests
             Assert.Equal(marker, BuildCard(root, spec, configPath));
 
             spec.Social.GeneratedCardWidth = 1000;
+            Assert.Equal(1000, ReadPngWidth(BuildCard(root, spec, configPath)));
+
+            // A file where the cache folder belongs stops the card from being stored, but not the build.
+            Directory.Delete(Path.GetDirectoryName(entry)!, recursive: true);
+            File.WriteAllText(Path.GetDirectoryName(entry)!, string.Empty);
             Assert.Equal(1000, ReadPngWidth(BuildCard(root, spec, configPath)));
         }
         finally

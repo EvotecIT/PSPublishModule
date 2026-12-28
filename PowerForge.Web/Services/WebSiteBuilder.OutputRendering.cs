@@ -20,12 +20,10 @@ public static partial class WebSiteBuilder
         IReadOnlyList<ContentItem> allItems,
         IReadOnlyDictionary<string, object?> data,
         IReadOnlyDictionary<string, ProjectSpec> projectMap,
-        MenuSpec[] menuSpecs)
+        MenuSpec[] menuSpecs,
+        IReadOnlyDictionary<string, ContentItem> outputOwners)
     {
         if (item.Draft) return;
-
-        var targetDir = ResolveOutputDirectory(outputRoot, item.OutputPath);
-        var isNotFoundRoute = string.Equals(NormalizePath(item.OutputPath), "404", StringComparison.OrdinalIgnoreCase);
 
         var effectiveData = ResolveDataForProject(data, item.ProjectSlug);
         var formats = ResolveOutputFormats(spec, item);
@@ -33,17 +31,15 @@ public static partial class WebSiteBuilder
         var alternateHeadLinksHtml = RenderAlternateOutputHeadLinks(outputs);
         foreach (var format in formats)
         {
-            var outputFileName = ResolveOutputFileName(format);
-            var outputFile = isNotFoundRoute && string.Equals(outputFileName, "index.html", StringComparison.OrdinalIgnoreCase)
-                ? Path.Combine(outputRoot, "404.html")
-                : Path.Combine(targetDir, outputFileName);
+            var outputFile = ResolvePageOutputFile(outputRoot, item, format);
             var outputDirectory = Path.GetDirectoryName(outputFile);
             if (!string.IsNullOrWhiteSpace(outputDirectory))
                 Directory.CreateDirectory(outputDirectory);
             var content = RenderOutput(outputRoot, spec, rootPath, item, allItems, effectiveData, projectMap, menuSpecs, format, outputs, alternateHeadLinksHtml);
-            WriteAllTextIfChanged(outputFile, content);
+            if (ReferenceEquals(outputOwners[outputFile], item))
+                WriteAllTextIfChanged(outputFile, content);
         }
-        CopyPageResources(item, isNotFoundRoute ? outputRoot : targetDir);
+        CopyPageResources(outputRoot, item, outputOwners);
     }
 
     private static string RenderHtmlPage(
@@ -621,27 +617,6 @@ public static partial class WebSiteBuilder
             orderedItems = orderedItems.Take(maxItems);
 
         return orderedItems;
-    }
-
-    private static void CopyPageResources(ContentItem item, string targetDir)
-    {
-        if (item.Resources is null || item.Resources.Length == 0)
-            return;
-
-        foreach (var resource in item.Resources)
-        {
-            if (string.IsNullOrWhiteSpace(resource.SourcePath) || !File.Exists(resource.SourcePath))
-                continue;
-
-            var relative = resource.RelativePath ?? string.Empty;
-            var target = string.IsNullOrWhiteSpace(relative)
-                ? Path.Combine(targetDir, resource.Name)
-                : Path.Combine(targetDir, relative.Replace('/', Path.DirectorySeparatorChar));
-            var targetFolder = Path.GetDirectoryName(target);
-            if (!string.IsNullOrWhiteSpace(targetFolder))
-                Directory.CreateDirectory(targetFolder);
-            CopyFileIfChanged(resource.SourcePath, target);
-        }
     }
 
     /// <summary>

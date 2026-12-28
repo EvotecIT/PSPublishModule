@@ -11,7 +11,7 @@ namespace PowerForge.Web;
 
 internal static partial class WebSocialCardGenerator
 {
-    private static readonly TimeSpan SocialRegexTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan SocialRegexTimeout = WebRegex.BuildTimeout;
     private static readonly Regex WhitespaceRegex = new(
         "\\s+",
         RegexOptions.Compiled | RegexOptions.CultureInvariant,

@@ -8,7 +8,7 @@ namespace PowerForge.Web;
 
 internal static class IncludePreprocessor
 {
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RegexTimeout = WebRegex.BuildTimeout;
     private static readonly Regex IncludeRegex = new Regex(@"\{\{<\s*include\s+path=""(?<path>[^""]+)""\s*>\}\}", RegexOptions.IgnoreCase | RegexOptions.Compiled, RegexTimeout);
     private static readonly StringComparison FileSystemPathComparison =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()

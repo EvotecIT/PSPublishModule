@@ -43,16 +43,16 @@ public static partial class WebSiteBuilder
     /// <summary>Writes through a temporary file, so a page rendering at the same time never reads half an entry.</summary>
     private static void WriteCacheFile(string path, byte[] content)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllBytes(temporary, content);
             File.Move(temporary, path, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Another page may be reading or storing the same entry; the build doesn't depend on it.
+            // The cache may be read-only, or another page may be using the same entry; the build doesn't depend on it.
             try { File.Delete(temporary); }
             catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
         }

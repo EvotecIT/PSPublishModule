@@ -6,7 +6,7 @@ namespace PowerForge.Web;
 internal static class WebGlobMatcher
 {
     private const int MaxCachedPatterns = 1024;
-    private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan MatchTimeout = WebRegex.BuildTimeout;
     private static readonly ConcurrentDictionary<string, Regex> PatternCache = new(StringComparer.Ordinal);
 
     internal static bool IsMatch(string? pattern, string? value)
