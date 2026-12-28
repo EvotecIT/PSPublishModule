@@ -807,7 +807,7 @@ public sealed partial class AppleReleaseWorkflowTests
 
     private static IEnumerable<string> EnumeratePowerShellRunScripts(YamlMapping root) =>
         root.Descendants().OfType<YamlMapping>()
-            .Where(step => step.ContainsKey("run") && step.TryGetValue("shell", out var shell) && shell is YamlScalar name &&
+            .Where(step => step.ContainsKey("run") && step.TryGetValue("shell", out var shell) && (shell is YamlAlias alias ? alias.Target : shell) is YamlScalar name &&
                 name.AsString().Equals("pwsh", StringComparison.OrdinalIgnoreCase))
             .Select(step => step["run"].AsString());
 
