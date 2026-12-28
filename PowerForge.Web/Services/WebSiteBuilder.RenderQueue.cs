@@ -48,8 +48,9 @@ public static partial class WebSiteBuilder
     /// </summary>
     private static Dictionary<string, ContentItem> ResolveOutputOwners(string outputRoot, SiteSpec spec, IReadOnlyList<ContentItem> renderItems)
     {
-        var owners = new Dictionary<string, ContentItem>(
-            StringComparer.FromComparison(WebVisualStoryStager.GetFileSystemPathComparison(outputRoot)));
+        // The check lists the parent of the folder it gets, and the parent of the output folder may not be readable.
+        var comparison = WebVisualStoryStager.GetFileSystemPathComparison(Path.Combine(outputRoot, "_powerforge"));
+        var owners = new Dictionary<string, ContentItem>(StringComparer.FromComparison(comparison));
         foreach (var item in renderItems.Where(static item => !item.Draft))
         {
             foreach (var format in ResolveOutputFormats(spec, item))

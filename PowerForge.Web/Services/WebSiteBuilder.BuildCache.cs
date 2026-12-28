@@ -35,10 +35,20 @@ public static partial class WebSiteBuilder
     /// </summary>
     private static byte[]? ReadCachedCard(string path)
     {
-        if (!File.Exists(path))
+        byte[] content;
+        try
+        {
+            if (!File.Exists(path))
+                return null;
+            content = File.ReadAllBytes(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The build can do without the cache, so an entry it may not read is the same as no entry.
             return null;
+        }
 
-        ReadOnlySpan<byte> entry = File.ReadAllBytes(path);
+        ReadOnlySpan<byte> entry = content;
         if (entry.Length <= SHA256.HashSizeInBytes)
             return null;
 
@@ -53,6 +63,8 @@ public static partial class WebSiteBuilder
             typeof(WebSocialCardGenerator).Module.ModuleVersionId,
             typeof(MagickImage).Module.ModuleVersionId,
             WebSocialCardGenerator.GetPngRendererIdentity(),
+            // Font stacks resolve to what is installed, and a cache can be restored on another machine.
+            WebSocialCardGenerator.InstalledFontsFingerprint,
             JsonSerializer.Serialize(options));
         return Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input))).ToLowerInvariant();
     }

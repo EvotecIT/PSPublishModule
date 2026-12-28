@@ -53,6 +53,10 @@ public class WebSiteBuildCacheTests
             File.WriteAllBytes(entry, [.. SHA256.HashData(marker), 1, 2, 4]);
             Assert.Equal(1200, ReadPngWidth(BuildCard(root, spec, configPath)));
 
+            // So is one that cannot be read.
+            using (new FileStream(entry, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Equal(1200, ReadPngWidth(BuildCard(root, spec, configPath)));
+
             spec.Social.GeneratedCardWidth = 1000;
             Assert.Equal(1000, ReadPngWidth(BuildCard(root, spec, configPath)));
 
