@@ -4,8 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using PowerForge.Web;
-using YamlDotNet.Serialization;
-using YamlDotNet.Serialization.NamingConventions;
 
 namespace PowerForge.Web;
 
@@ -359,7 +357,7 @@ public static partial class WebSiteBuilder
         public string? Title { get; set; }
         public string? Href { get; set; }
         public string? Url { get; set; }
-        public bool Hidden { get; set; }
+        public bool? Hidden { get; set; }
         public TocItem[]? Items { get; set; }
     }
 }

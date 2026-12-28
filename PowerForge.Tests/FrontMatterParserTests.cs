@@ -121,4 +121,46 @@ Body";
         var enAliases = Assert.IsType<string[]>(en["aliases"]);
         Assert.Equal(new[] { "/docs/old-faq/" }, enAliases);
     }
+
+    [Fact]
+    public void Parse_KeepsUnquotedValuesAsWritten()
+    {
+        var (matter, _) = FrontMatterParser.Parse(
+            "---\ntitle: 2026\nversion: 1.10\nbuild: 0x1F\nzip: 0755\nanswer: No\nlive: TRUE\ndate: 2026-12-28\nnone: ~\nblank:\nword: 'null'\n---\n");
+
+        Assert.Equal("2026", matter!.Title);
+        Assert.Equal("2026-12-28", matter.Meta["date"]);
+        Assert.Equal("1.10", matter.Meta["version"]);
+        Assert.Equal("0x1F", matter.Meta["build"]);
+        Assert.Equal("0755", matter.Meta["zip"]);
+        Assert.Equal("No", matter.Meta["answer"]);
+        Assert.Equal("TRUE", matter.Meta["live"]);
+        Assert.Null(matter.Meta["none"]);
+        Assert.Null(matter.Meta["blank"]);
+        Assert.Equal("null", matter.Meta["word"]);
+    }
+
+    [Fact]
+    public void Parse_UsesTheLastDuplicateKeyAndResolvesAliases()
+    {
+        var (matter, _) = FrontMatterParser.Parse(
+            "---\ntitle: First\ntitle: &name Second\ndescription: *name\ntags: &tags [a, b]\ncategories: *tags\n---\n");
+
+        Assert.Equal("Second", matter!.Title);
+        Assert.Equal("Second", matter.Description);
+        Assert.Equal(new[] { "a", "b" }, matter.Categories);
+    }
+
+    [Theory]
+    [InlineData("Release: what changed")]
+    [InlineData("@evotec on GitHub")]
+    [InlineData("!Important news")]
+    [InlineData("&loop [ *loop ]")]
+    public void Parse_KeepsTheWholeTitle_WhenItIsNotValidYaml(string title)
+    {
+        var (matter, _) = FrontMatterParser.Parse($"---\ntitle: {title}\ndescription: Still read\n---\n");
+
+        Assert.Equal(title, matter!.Title);
+        Assert.Equal("Still read", matter.Description);
+    }
 }

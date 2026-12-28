@@ -21,9 +21,11 @@ public static partial class WebContributionProcessor
             var slug = Path.GetFileNameWithoutExtension(path);
             try
             {
-                var map = AuthorDeserializer.Deserialize<Dictionary<string, object?>>(File.ReadAllText(path, Encoding.UTF8));
-                if (map is null)
+                var value = WebYaml.ReadValue(File.ReadAllText(path, Encoding.UTF8));
+                if (value is null)
                     continue;
+                if (value is not Dictionary<string, object?> map)
+                    throw new FormatException("Expected a mapping of profile fields.");
 
                 var profile = MapAuthorProfile(map, slug, path);
                 if (!string.IsNullOrWhiteSpace(profile.Slug))
