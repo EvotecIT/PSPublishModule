@@ -68,6 +68,7 @@ public static partial class WebSiteBuilder
         var redirectsPath = Path.Combine(metaDir, "redirects.json");
 
         var updated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using var pendingUpdates = new WebPendingUpdateLog(metaDir);
         var normalizedOut = NormalizeRootPathForSink(outDir);
         var buildStopwatch = Stopwatch.StartNew();
         void ReportProgress(string message)
@@ -90,7 +91,8 @@ public static partial class WebSiteBuilder
             var full = Path.GetFullPath(path);
             if (!PathContainment.IsWithin(normalizedOut, full, comparison: FileSystemPathComparison)) return;
             var relative = Path.GetRelativePath(outDir, full).Replace('\\', '/');
-            updated.Add(relative);
+            if (updated.Add(relative))
+                pendingUpdates.Add(relative);
         }
 
         var prevSink = UpdatedSink.Value;
@@ -228,6 +230,13 @@ public static partial class WebSiteBuilder
             WriteRedirectOutputs(outDir, redirects);
             EnsureNoJekyllFile(outDir);
             WriteContentMarkdownArtifacts(outDir, spec, renderItems);
+            foreach (var file in pendingUpdates.Unreported)
+            {
+                var path = Path.Combine(outDir, file);
+                if (File.Exists(path))
+                    MarkUpdated(path);
+            }
+            pendingUpdates.Complete();
             ReportProgress($"build complete: updated files {updated.Count}");
 
             return new WebBuildResult
