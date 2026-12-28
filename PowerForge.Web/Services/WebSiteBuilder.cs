@@ -94,7 +94,7 @@ public static partial class WebSiteBuilder
             if (string.IsNullOrWhiteSpace(path)) return;
             var full = Path.GetFullPath(path);
             if (!PathContainment.IsWithin(normalizedOut, full, comparison: FileSystemPathComparison)) return;
-            var relative = Path.GetRelativePath(outDir, full).Replace('\\', '/');
+            var relative = Path.GetRelativePath(outDir, full).Replace(Path.DirectorySeparatorChar, '/');
             lock (updated)
             {
                 if (updated.Add(relative))
