@@ -48,8 +48,20 @@ public static partial class WebSiteBuilder
     /// </summary>
     private static Dictionary<string, ContentItem> ResolveOutputOwners(string outputRoot, SiteSpec spec, IReadOnlyList<ContentItem> renderItems)
     {
-        // The check lists the parent of the folder it gets, and the parent of the output folder may not be readable.
-        var comparison = WebVisualStoryStager.GetFileSystemPathComparison(Path.Combine(outputRoot, "_powerforge"));
+        StringComparison comparison;
+        try
+        {
+            // The check lists the parent of the folder it gets, so this lists the output folder.
+            comparison = WebVisualStoryStager.GetFileSystemPathComparison(Path.Combine(outputRoot, "_powerforge"));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // A build can write to a folder it may not list.
+            comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+        }
+
         var owners = new Dictionary<string, ContentItem>(StringComparer.FromComparison(comparison));
         foreach (var item in renderItems.Where(static item => !item.Draft))
         {

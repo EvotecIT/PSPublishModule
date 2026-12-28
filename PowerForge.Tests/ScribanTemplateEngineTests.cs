@@ -81,6 +81,29 @@ public class ScribanTemplateEngineTests
         Assert.Equal("site", engine.Render("{{ data.label }}", context, _ => null));
     }
 
+    [Theory]
+    [InlineData("{{ data.settings.label = 'page' }}{{ data.settings.label }}", "page")]
+    [InlineData("{{ for card in data.cards }}{{ card.title = 'page' }}{{ card.title }}{{ end }}", "page")]
+    [InlineData("{{ data.cards[0] = 'page' }}{{ data.cards[0] }}", "page")]
+    [InlineData("{{ data.cards[1] = 'page' }}{{ data.cards[1] }}", "page")]
+    [InlineData("{{ data.settings['added'] = 'page' }}{{ data.settings.added }}", "page")]
+    [InlineData("{{ include 'partial' }}", "page")]
+    public void Render_KeepsTemplateAssignmentsToNestedDataWithinThePage(string template, string expected)
+    {
+        var engine = new ScribanTemplateEngine();
+        var context = new ThemeRenderContext
+        {
+            Data = new Dictionary<string, object?>
+            {
+                ["settings"] = new Dictionary<string, object?> { ["label"] = "site" },
+                ["cards"] = new List<object?> { new Dictionary<string, object?> { ["title"] = "site" } }
+            }
+        };
+
+        Assert.Equal(expected, engine.Render(template, context, _ => "{{ data.settings.label = 'page' }}{{ data.settings.label }}"));
+        Assert.Equal("site,site,1,", engine.Render("{{ data.settings.label }},{{ data.cards[0].title }},{{ data.cards.size }},{{ data.settings.added }}", context, _ => null));
+    }
+
     [Fact]
     public void Render_CachesAPartialUnderTheTextItWasParsedFrom()
     {

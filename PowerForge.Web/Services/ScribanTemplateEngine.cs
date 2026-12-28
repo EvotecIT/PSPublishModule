@@ -10,9 +10,24 @@ internal sealed class ScribanTemplateEngine : ITemplateEngine
 {
     private const int RenderCharacterLimit = 32 * 1024 * 1024;
     private static readonly ConcurrentDictionary<string, Template> ParsedTemplateCache = new(StringComparer.Ordinal);
-    private static readonly ConditionalWeakTable<IReadOnlyDictionary<string, object?>, object> DataScriptCache = new();
+    private static readonly ConditionalWeakTable<IReadOnlyDictionary<string, object?>, ScriptObject> DataScriptCache = new();
 
     public string Render(string template, ThemeRenderContext context, Func<string, string?> partialResolver)
+    {
+        // Pages render in parallel and share the site data, which is read-only below its first level. A template
+        // that assigns to a nested value fails on it, and renders again with a copy of all the data.
+        var shared = ToScriptData(context.Data);
+        try
+        {
+            return Render(template, context, partialResolver, (ScriptObject)shared.Clone(deep: false));
+        }
+        catch (Scriban.Syntax.ScriptRuntimeException)
+        {
+            return Render(template, context, partialResolver, (ScriptObject)CopyWritable(shared)!);
+        }
+    }
+
+    private static string Render(string template, ThemeRenderContext context, Func<string, string?> partialResolver, ScriptObject data)
     {
         if (string.IsNullOrEmpty(template)) return string.Empty;
 
@@ -62,9 +77,7 @@ internal sealed class ScribanTemplateEngine : ITemplateEngine
         globals.Add("extra_scripts_html", context.ExtraScriptsHtml);
         globals.Add("body_class", context.BodyClass);
         globals.Add("edit_url", context.Page.EditUrl ?? string.Empty);
-        // The converted data is shared, so a template that assigns to it changes a copy of its own.
-        var data = ToScriptData(context.Data);
-        globals.Add("data", data is ScriptObject shared ? shared.Clone(deep: false) : data);
+        globals.Add("data", data);
         globals.Add("canonical_html", context.CanonicalHtml);
         globals.Add("title_html", context.TitleHtml);
         globals.Add("description_meta_html", context.DescriptionMetaHtml);
@@ -520,7 +533,7 @@ internal sealed class ScribanTemplateEngine : ITemplateEngine
 
         if (value is IEnumerable<object?> list && value is not string)
         {
-            var scriptArray = new ScriptArray();
+            var scriptArray = new SharedScriptArray();
             foreach (var item in list)
             {
                 scriptArray.Add(ToScriptValue(item));
@@ -531,7 +544,73 @@ internal sealed class ScribanTemplateEngine : ITemplateEngine
         return value;
     }
 
-    private static object ToScriptData(IReadOnlyDictionary<string, object?> data)
+    private static object? CopyWritable(object? value)
+    {
+        switch (value)
+        {
+            case ScriptObject map:
+                var mapCopy = new ScriptObject();
+                foreach (var entry in map)
+                    mapCopy.Add(entry.Key, CopyWritable(entry.Value));
+                return mapCopy;
+            case ScriptArray list:
+                var listCopy = new ScriptArray();
+                foreach (var item in list)
+                    listCopy.Add(CopyWritable(item));
+                return listCopy;
+            default:
+                return value;
+        }
+    }
+
+    /// <summary>
+    /// A list that refuses changes once it is read-only. Scriban writes to lists by index through
+    /// <see cref="System.Collections.IList"/>, which ignores the flag.
+    /// </summary>
+    private sealed class SharedScriptArray : ScriptArray, System.Collections.IList
+    {
+        object? System.Collections.IList.this[int index]
+        {
+            get => this[index];
+            set
+            {
+                ThrowIfReadOnly();
+                this[index] = value;
+            }
+        }
+
+        int System.Collections.IList.Add(object? value)
+        {
+            ThrowIfReadOnly();
+            Add(value);
+            return Count - 1;
+        }
+
+        private void ThrowIfReadOnly()
+        {
+            if (IsReadOnly)
+                throw new Scriban.Syntax.ScriptRuntimeException(default, "The list is read-only.");
+        }
+    }
+
+    private static void MakeNestedReadOnly(IEnumerable<object?> values)
+    {
+        foreach (var value in values)
+        {
+            if (value is ScriptObject map)
+            {
+                MakeNestedReadOnly(map.Values);
+                map.IsReadOnly = true;
+            }
+            else if (value is ScriptArray list)
+            {
+                MakeNestedReadOnly(list);
+                list.IsReadOnly = true;
+            }
+        }
+    }
+
+    private static ScriptObject ToScriptData(IReadOnlyDictionary<string, object?> data)
     {
         // Pages render in parallel and site data can be large, so it is converted only once.
         lock (DataScriptCache)
@@ -539,7 +618,8 @@ internal sealed class ScribanTemplateEngine : ITemplateEngine
             if (DataScriptCache.TryGetValue(data, out var cached))
                 return cached;
 
-            var converted = ToScriptValue(data) ?? new ScriptObject();
+            var converted = ToScriptValue(data) as ScriptObject ?? new ScriptObject();
+            MakeNestedReadOnly(converted.Values);
             DataScriptCache.Add(data, converted);
             return converted;
         }
