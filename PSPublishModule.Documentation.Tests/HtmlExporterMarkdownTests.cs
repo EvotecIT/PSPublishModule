@@ -138,6 +138,31 @@ public class HtmlExporterMarkdownTests
         Assert.DoesNotMatch("<link[^>]*\\shref=\"https?:", html);
     }
 
+    [Theory]
+    [InlineData("Local", true)]
+    [InlineData("Remote", false)]
+    public void Export_ReadsPicturesOnlyFromBesideLocalDocuments(string source, bool embedded)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var path = Path.Combine(folder, "guide.md");
+            File.WriteAllText(path, "guide");
+            File.WriteAllBytes(Path.Combine(folder, "picture.png"), Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+            var document = Document("guide.md", "![Picture](picture.png)", source: source);
+            document.Path = path;
+
+            var html = HtmlExporter.BuildApp(Module(), new[] { document }).ToHtml(RenderOutput.Print);
+
+            Assert.Equal(embedded, html.Contains("data:image/png;base64,iVBOR", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void Export_GroupsDocumentsBySourceInTheNavigation()
     {
@@ -214,7 +239,7 @@ public class HtmlExporterMarkdownTests
         var html = app.ToHtml(RenderOutput.Print);
         Assert.Contains("Direct.Module", html, StringComparison.Ordinal);
         Assert.Contains("Nested", html, StringComparison.Ordinal);
-        Assert.Matches(new Regex("<svg[^>]*>(?:(?!</svg>).)*Shared\\.Module", RegexOptions.Singleline), html);
+        Assert.Equal(new[] { "1 Direct.Module > 2 Shared.Module (Dashed)", "0 ugit > 1 Direct.Module (Auto)", "0 ugit > 1 Shared.Module (Auto)" }.Order(StringComparer.Ordinal), DiagramEdges(html));
     }
 
     [Fact]
@@ -534,6 +559,18 @@ public class HtmlExporterMarkdownTests
         {
             File.Delete(path);
         }
+    }
+
+    // Every arrow in the dependency diagram, by the level and name of its two boxes. Fails when an arrow has no box at one end.
+    private static string[] DiagramEdges(string html)
+    {
+        var levels = Regex.Matches(html, "data-cfx-source-id=\"(?<id>module-\\d+)\" data-cfx-role=\"topology-node\"[^>]*data-cfx-meta-layer=\"(?<level>\\d+)\"")
+            .ToDictionary(match => match.Groups["id"].Value, match => match.Groups["level"].Value);
+        var names = Regex.Matches(html, "data-cfx-source-id=\"(?<id>module-\\d+)-label\"[^>]*>(?<label>.*?)</g>", RegexOptions.Singleline)
+            .ToDictionary(match => match.Groups["id"].Value, match => levels[match.Groups["id"].Value] + " " + Regex.Replace(match.Groups["label"].Value, "<[^>]+>", " ").Trim().Split(' ')[0]);
+        return Regex.Matches(html, "data-edge-id=\"(?<from>module-\\d+)-(?<to>module-\\d+)\"[^>]*data-edge-line-style=\"(?<line>\\w+)\"")
+            .Select(match => $"{names[match.Groups["from"].Value]} > {names[match.Groups["to"].Value]} ({match.Groups["line"].Value})")
+            .Distinct().OrderBy(edge => edge, StringComparer.Ordinal).ToArray();
     }
 
     // One entry per page, or per group with its pages, in the order the reader sees them.

@@ -115,8 +115,12 @@ internal sealed partial class HtmlExporter
         AddFileGroup(pages, both ? label + " (repository)" : label, icon, repository, DocumentTitle, markdown);
     }
 
+    // A repository document has a repository path, which says nothing about this computer.
+    private static bool HasLocalFile(DocumentItem item)
+        => !string.Equals(item.Source, "Remote", StringComparison.OrdinalIgnoreCase) && File.Exists(item.Path);
+
     private static string? ContentOrFile(DocumentItem item, Func<string, string> read)
-        => string.IsNullOrWhiteSpace(item.Content) && !string.IsNullOrWhiteSpace(item.Path) && File.Exists(item.Path)
+        => string.IsNullOrWhiteSpace(item.Content) && HasLocalFile(item)
             ? read(File.ReadAllText(item.Path!))
             : item.Content;
 
@@ -128,11 +132,11 @@ internal sealed partial class HtmlExporter
             CaptureSyntaxTree = false,
             BaseUri = item?.BaseUri
         });
-        var folder = string.IsNullOrWhiteSpace(item?.Path) ? null : Path.GetDirectoryName(Path.GetFullPath(item!.Path!));
+        var folder = item != null && HasLocalFile(item) ? Path.GetDirectoryName(Path.GetFullPath(item.Path!)) : null;
         content.Markdown(document, options =>
         {
             options.AnchorPrefix = anchorPrefix;
-            if (Directory.Exists(folder)) options.PictureFolder = folder;
+            if (folder != null) options.PictureFolder = folder;
         });
     }
 
