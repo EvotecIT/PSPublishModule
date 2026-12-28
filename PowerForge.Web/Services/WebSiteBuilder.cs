@@ -68,7 +68,8 @@ public static partial class WebSiteBuilder
         var specPath = Path.Combine(metaDir, "site-spec.json");
         var redirectsPath = Path.Combine(metaDir, "redirects.json");
 
-        var updated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var updated = new HashSet<string>(StringComparer.FromComparison(FileSystemPathComparison));
+        using var pendingUpdates = new WebPendingUpdateLog(metaDir);
         var normalizedOut = NormalizeRootPathForSink(outDir);
         var buildStopwatch = Stopwatch.StartNew();
         var progressLock = new object();
@@ -93,9 +94,12 @@ public static partial class WebSiteBuilder
             if (string.IsNullOrWhiteSpace(path)) return;
             var full = Path.GetFullPath(path);
             if (!PathContainment.IsWithin(normalizedOut, full, comparison: FileSystemPathComparison)) return;
-            var relative = Path.GetRelativePath(outDir, full).Replace('\\', '/');
+            var relative = Path.GetRelativePath(outDir, full).Replace(Path.DirectorySeparatorChar, '/');
             lock (updated)
-                updated.Add(relative);
+            {
+                if (updated.Add(relative))
+                    pendingUpdates.Add(relative);
+            }
         }
 
         var prevSink = UpdatedSink.Value;
@@ -188,7 +192,14 @@ public static partial class WebSiteBuilder
             WriteRedirectOutputs(outDir, redirects);
             EnsureNoJekyllFile(outDir);
             WriteContentMarkdownArtifacts(outDir, spec, renderItems);
+            foreach (var file in pendingUpdates.Unreported)
+            {
+                var path = Path.Combine(outDir, file);
+                if (File.Exists(path))
+                    MarkUpdated(path);
+            }
             ReportProgress($"build complete: updated files {updated.Count}");
+            pendingUpdates.Complete();
 
             return new WebBuildResult
             {
@@ -519,8 +530,9 @@ public static partial class WebSiteBuilder
             // If comparison fails, fall back to writing to keep the build correct.
         }
 
-        File.WriteAllText(path, content, Utf8NoBom);
+        // Reported before writing, so that a build stopped in between still knows about the file.
         UpdatedSink.Value?.Invoke(path);
+        File.WriteAllText(path, content, Utf8NoBom);
         return true;
     }
 
@@ -559,6 +571,7 @@ public static partial class WebSiteBuilder
         if (!string.IsNullOrWhiteSpace(destDir))
             Directory.CreateDirectory(destDir);
 
+        UpdatedSink.Value?.Invoke(destPath);
         File.Copy(sourcePath, destPath, overwrite: true);
         try
         {
@@ -570,7 +583,6 @@ public static partial class WebSiteBuilder
             // best-effort
         }
 
-        UpdatedSink.Value?.Invoke(destPath);
         return true;
     }
 

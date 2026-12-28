@@ -890,8 +890,8 @@ public static partial class WebSiteBuilder
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory);
 
-        File.WriteAllBytes(path, content);
         UpdatedSink.Value?.Invoke(path);
+        File.WriteAllBytes(path, content);
         return true;
     }
 
