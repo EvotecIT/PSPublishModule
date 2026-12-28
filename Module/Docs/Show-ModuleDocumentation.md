@@ -53,7 +53,7 @@ Show-ModuleDocumentation -DocsPath 'C:\Path'
 ## PARAMETERS
 
 ### -DisableTokenizer
-Disable code tokenizers and render code fences as plain text.
+Leave the language name out of code blocks.
 
 ```yaml
 Type: SwitchParameter
@@ -214,7 +214,7 @@ Accept wildcard characters: False
 ```
 
 ### -MaxCommands
-Limit the number of commands rendered in the Commands tab. Default 100.
+Limit the number of commands rendered. Default 100.
 
 ```yaml
 Type: Int32
@@ -230,7 +230,7 @@ Accept wildcard characters: False
 ```
 
 ### -Mode
-Selection policy for standard tabs when Local and Remote exist (applies only when -Online):
+Selection policy for standard documents when Local and Remote exist (applies only when -Online):
 PreferLocal (default), PreferRemote, or All.
 
 ```yaml
@@ -441,7 +441,7 @@ Accept wildcard characters: False
 ```
 
 ### -SkipCommands
-Skip building the Commands tab (fast export).
+Skip the command pages (fast export).
 
 ```yaml
 Type: SwitchParameter

@@ -7,6 +7,22 @@ public sealed class DocumentationRenderIsolationTests
     [DocumentationIsolationFact]
     [Trait("Category", "Integration")]
     public void DesktopDocumentationCommandsRenderWithIncompatibleOfficeImoInParent()
+        => RunDesktopScript(Path.Combine("Fixtures", "DocumentationIsolation", "Test-DocumentationIsolation.ps1"),
+            root => new[]
+            {
+                "-FixturePath",
+                Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Newer")).FullName, "OfficeIMO.Markdown.dll")
+            },
+            "DOCUMENTATION_ISOLATION_OK");
+
+    [DocumentationIsolationFact]
+    [Trait("Category", "Integration")]
+    public void DesktopCommandHelpSurvivesModuleWithScriptBlockAssemblyResolver()
+        => RunDesktopScript(Path.Combine("Scripts", "Test-DocumentationCommandHelp.ps1"),
+            root => new[] { "-WorkPath", Directory.CreateDirectory(Path.Combine(root, "Work")).FullName },
+            "DOCUMENTATION_COMMAND_HELP_OK");
+
+    private static void RunDesktopScript(string script, Func<string, string[]> arguments, string expectedOutput)
     {
         var repoRoot = FindDocumentationRepository();
         var configuration = typeof(DocumentationRenderIsolationTests).Assembly
@@ -30,18 +46,22 @@ public sealed class DocumentationRenderIsolationTests
             ModuleBootstrapperGenerator.Generate(root, "PSPublishModule",
                 new ExportSet(Array.Empty<string>(), new[] { "Get-ModuleDocumentation", "Show-ModuleDocumentation" }, Array.Empty<string>()),
                 new[] { "PSPublishModule.dll" }, handleRuntimes: false,
-                ignoreLibrariesOnLoad: new[] { "OfficeIMO.Core.dll", "OfficeIMO.Markdown.dll", "OfficeIMO.Toml.dll", "OfficeIMO.Yaml.dll", "HtmlForgeX.Markdown.dll", "HtmlForgeX.dll" },
+                ignoreLibrariesOnLoad: new[]
+                {
+                    "OfficeIMO.Core.dll", "OfficeIMO.Json.dll", "OfficeIMO.Markdown.dll", "OfficeIMO.Toml.dll", "OfficeIMO.Yaml.dll",
+                    "HtmlForgeX.Design.dll", "HtmlForgeX.Markdown.dll", "HtmlForgeX.dll", "CanopyX.dll", "CanopyX.Html.dll",
+                    "ChartForgeX.dll", "ChartForgeX.Interactivity.dll", "ChartForgeX.Interactivity.Html.dll", "CodeGlyphX.dll"
+                },
                 targetFrameworks: new[] { "net472" });
-            var scriptPath = Path.Combine(repoRoot, "PowerForge.Tests", "Fixtures", "DocumentationIsolation", "Test-DocumentationIsolation.ps1");
-            var newerAssembly = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Newer")).FullName, "OfficeIMO.Markdown.dll");
-            var request = new PowerShellRunRequest(scriptPath, new[]
-                { "-ModulePath", Path.Combine(root, "PSPublishModule.psm1"), "-FixturePath", newerAssembly },
+            var scriptPath = Path.Combine(repoRoot, "PowerForge.Tests", script);
+            var request = new PowerShellRunRequest(scriptPath,
+                new[] { "-ModulePath", Path.Combine(root, "PSPublishModule.psm1") }.Concat(arguments(root)).ToArray(),
                 TimeSpan.FromMinutes(3), preferPwsh: false,
                 hostRequirement: PowerShellHostRequirement.WindowsPowerShell);
             var result = new PowerShellRunner(new ProcessRunner(ownProcessTree: true)).Run(request);
 
             Assert.True(result.ExitCode == 0, result.StdOut + Environment.NewLine + result.StdErr);
-            Assert.Contains("DOCUMENTATION_ISOLATION_OK", result.StdOut);
+            Assert.Contains(expectedOutput, result.StdOut);
         }
         finally
         {

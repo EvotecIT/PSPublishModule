@@ -46,7 +46,7 @@ public sealed partial class ShowModuleDocumentationCommand
     /// <summary>Do not open the generated HTML after export.</summary>
     [Parameter]
     public SwitchParameter DoNotShow { get; set; }
-    /// <summary>Disable code tokenizers and render code fences as plain text.</summary>
+    /// <summary>Leave the language name out of code blocks.</summary>
     [Parameter]
     public SwitchParameter DisableTokenizer { get; set; }
 
@@ -55,11 +55,11 @@ public sealed partial class ShowModuleDocumentationCommand
     // Performance/scope controls
     /// <summary>Skip building the dependency list and graph.</summary>
     [Parameter] public SwitchParameter SkipDependencies { get; set; }
-    /// <summary>Skip building the Commands tab (fast export).</summary>
+    /// <summary>Skip the command pages (fast export).</summary>
     [Parameter] public SwitchParameter SkipCommands { get; set; }
     /// <summary>Convenience switch equal to -SkipRemote -SkipDependencies -SkipCommands.</summary>
     [Parameter] public SwitchParameter Fast { get; set; }
-    /// <summary>Limit the number of commands rendered in the Commands tab. Default 100.</summary>
+    /// <summary>Limit the number of commands rendered. Default 100.</summary>
     [Parameter] public int MaxCommands { get; set; } = 100;
     /// <summary>Per-command Get-Help timeout in seconds. Default 3.</summary>
     [Parameter] public int HelpTimeoutSeconds { get; set; } = 3;
@@ -103,7 +103,7 @@ public sealed partial class ShowModuleDocumentationCommand
     /// <summary>Enable repository access (fetch remote docs using manifest defaults or -Repository* overrides).</summary>
     [Parameter] public SwitchParameter Online { get; set; }
     /// <summary>
-    /// Selection policy for standard tabs when Local and Remote exist (applies only when -Online):
+    /// Selection policy for standard documents when Local and Remote exist (applies only when -Online):
     /// PreferLocal (default), PreferRemote, or All.
     /// </summary>
     [Parameter]

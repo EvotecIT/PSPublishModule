@@ -54287,7 +54287,7 @@ Build-Module { } to remain the primary authoring surface for combined module and
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>ToolPublishParallelism</maml:name>
           <maml:description>
-            <maml:para>Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).</maml:para>
+            <maml:para>Maximum concurrent publishes for isolated tool runtimes (1-8, default 2 with at least four logical processors, otherwise 1).</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
           <dev:type>
@@ -55190,7 +55190,7 @@ Build-Module { } to remain the primary authoring surface for combined module and
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>ToolPublishParallelism</maml:name>
         <maml:description>
-          <maml:para>Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).</maml:para>
+          <maml:para>Maximum concurrent publishes for isolated tool runtimes (1-8, default 2 with at least four logical processors, otherwise 1).</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
         <dev:type>
@@ -55958,7 +55958,7 @@ module build should coordinate with that package lane.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>ToolPublishParallelism</maml:name>
           <maml:description>
-            <maml:para>Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).</maml:para>
+            <maml:para>Maximum concurrent publishes for isolated tool runtimes (1-8, default 2 with at least four logical processors, otherwise 1).</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
           <dev:type>
@@ -56273,7 +56273,7 @@ module build should coordinate with that package lane.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>ToolPublishParallelism</maml:name>
         <maml:description>
-          <maml:para>Maximum concurrent publishes for isolated tool runtimes (1-8, default 1).</maml:para>
+          <maml:para>Maximum concurrent publishes for isolated tool runtimes (1-8, default 2 with at least four logical processors, otherwise 1).</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
         <dev:type>
@@ -60424,6 +60424,18 @@ Anything that goes wrong becomes a warning with the command to finish by hand, a
           <dev:defaultValue>None</dev:defaultValue>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+          <maml:name>PrepareOnly</maml:name>
+          <maml:description>
+            <maml:para>Retain validated release packages without publishing or installing them.</maml:para>
+          </maml:description>
+          <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>SwitchParameter</maml:name>
+            <maml:uri />
+          </dev:type>
+          <dev:defaultValue>None</dev:defaultValue>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>PrimaryProject</maml:name>
           <maml:description>
             <maml:para>Primary package/project used when the version source is a package/project build.&#xD;
@@ -60521,7 +60533,7 @@ Publish runs resume a compatible incomplete checkpoint and skip destinations tha
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>VerificationTimeoutSeconds</maml:name>
           <maml:description>
-            <maml:para>Maximum time to wait for public destinations after publishing. Defaults to 1800 seconds.</maml:para>
+            <maml:para>Maximum time to wait for public destinations after publishing. Defaults to 7200 seconds.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
           <dev:type>
@@ -60617,6 +60629,18 @@ Anything that goes wrong becomes a warning with the command to finish by hand, a
         </command:parameterValueGroup>
         <dev:type>
           <maml:name>ReleaseVersionCommitMode</maml:name>
+          <maml:uri />
+        </dev:type>
+        <dev:defaultValue>None</dev:defaultValue>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
+        <maml:name>PrepareOnly</maml:name>
+        <maml:description>
+          <maml:para>Retain validated release packages without publishing or installing them.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
           <maml:uri />
         </dev:type>
         <dev:defaultValue>None</dev:defaultValue>
@@ -60719,7 +60743,7 @@ Publish runs resume a compatible incomplete checkpoint and skip destinations tha
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>VerificationTimeoutSeconds</maml:name>
         <maml:description>
-          <maml:para>Maximum time to wait for public destinations after publishing. Defaults to 1800 seconds.</maml:para>
+          <maml:para>Maximum time to wait for public destinations after publishing. Defaults to 7200 seconds.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
         <dev:type>
@@ -77220,7 +77244,7 @@ Connect metadata and build selection belong to higher-level Apple release comman
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>DisableTokenizer</maml:name>
           <maml:description>
-            <maml:para>Disable code tokenizers and render code fences as plain text.</maml:para>
+            <maml:para>Leave the language name out of code blocks.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -77344,7 +77368,7 @@ Default is ProseFirst.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>MaxCommands</maml:name>
           <maml:description>
-            <maml:para>Limit the number of commands rendered in the Commands tab. Default 100.</maml:para>
+            <maml:para>Limit the number of commands rendered. Default 100.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
           <dev:type>
@@ -77356,7 +77380,7 @@ Default is ProseFirst.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>Mode</maml:name>
           <maml:description>
-            <maml:para>Selection policy for standard tabs when Local and Remote exist (applies only when -Online):&#xD;
+            <maml:para>Selection policy for standard documents when Local and Remote exist (applies only when -Online):&#xD;
 PreferLocal (default), PreferRemote, or All.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
@@ -77496,7 +77520,7 @@ GitHub: PG_GITHUB_TOKEN or GITHUB_TOKEN; Azure DevOps: PG_AZDO_PAT or AZURE_DEVO
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>SkipCommands</maml:name>
           <maml:description>
-            <maml:para>Skip building the Commands tab (fast export).</maml:para>
+            <maml:para>Skip the command pages (fast export).</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -77523,7 +77547,7 @@ GitHub: PG_GITHUB_TOKEN or GITHUB_TOKEN; Azure DevOps: PG_AZDO_PAT or AZURE_DEVO
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>DisableTokenizer</maml:name>
           <maml:description>
-            <maml:para>Disable code tokenizers and render code fences as plain text.</maml:para>
+            <maml:para>Leave the language name out of code blocks.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -77647,7 +77671,7 @@ Default is ProseFirst.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>MaxCommands</maml:name>
           <maml:description>
-            <maml:para>Limit the number of commands rendered in the Commands tab. Default 100.</maml:para>
+            <maml:para>Limit the number of commands rendered. Default 100.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
           <dev:type>
@@ -77659,7 +77683,7 @@ Default is ProseFirst.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>Mode</maml:name>
           <maml:description>
-            <maml:para>Selection policy for standard tabs when Local and Remote exist (applies only when -Online):&#xD;
+            <maml:para>Selection policy for standard documents when Local and Remote exist (applies only when -Online):&#xD;
 PreferLocal (default), PreferRemote, or All.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
@@ -77799,7 +77823,7 @@ GitHub: PG_GITHUB_TOKEN or GITHUB_TOKEN; Azure DevOps: PG_AZDO_PAT or AZURE_DEVO
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>SkipCommands</maml:name>
           <maml:description>
-            <maml:para>Skip building the Commands tab (fast export).</maml:para>
+            <maml:para>Skip the command pages (fast export).</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -77826,7 +77850,7 @@ GitHub: PG_GITHUB_TOKEN or GITHUB_TOKEN; Azure DevOps: PG_AZDO_PAT or AZURE_DEVO
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>DisableTokenizer</maml:name>
           <maml:description>
-            <maml:para>Disable code tokenizers and render code fences as plain text.</maml:para>
+            <maml:para>Leave the language name out of code blocks.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -77962,7 +77986,7 @@ Default is ProseFirst.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>MaxCommands</maml:name>
           <maml:description>
-            <maml:para>Limit the number of commands rendered in the Commands tab. Default 100.</maml:para>
+            <maml:para>Limit the number of commands rendered. Default 100.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
           <dev:type>
@@ -77974,7 +77998,7 @@ Default is ProseFirst.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>Mode</maml:name>
           <maml:description>
-            <maml:para>Selection policy for standard tabs when Local and Remote exist (applies only when -Online):&#xD;
+            <maml:para>Selection policy for standard documents when Local and Remote exist (applies only when -Online):&#xD;
 PreferLocal (default), PreferRemote, or All.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
@@ -78090,7 +78114,7 @@ GitHub: PG_GITHUB_TOKEN or GITHUB_TOKEN; Azure DevOps: PG_AZDO_PAT or AZURE_DEVO
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>SkipCommands</maml:name>
           <maml:description>
-            <maml:para>Skip building the Commands tab (fast export).</maml:para>
+            <maml:para>Skip the command pages (fast export).</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -78117,7 +78141,7 @@ GitHub: PG_GITHUB_TOKEN or GITHUB_TOKEN; Azure DevOps: PG_AZDO_PAT or AZURE_DEVO
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>DisableTokenizer</maml:name>
           <maml:description>
-            <maml:para>Disable code tokenizers and render code fences as plain text.</maml:para>
+            <maml:para>Leave the language name out of code blocks.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -78241,7 +78265,7 @@ Default is ProseFirst.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>MaxCommands</maml:name>
           <maml:description>
-            <maml:para>Limit the number of commands rendered in the Commands tab. Default 100.</maml:para>
+            <maml:para>Limit the number of commands rendered. Default 100.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
           <dev:type>
@@ -78253,7 +78277,7 @@ Default is ProseFirst.</maml:para>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>Mode</maml:name>
           <maml:description>
-            <maml:para>Selection policy for standard tabs when Local and Remote exist (applies only when -Online):&#xD;
+            <maml:para>Selection policy for standard documents when Local and Remote exist (applies only when -Online):&#xD;
 PreferLocal (default), PreferRemote, or All.</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
@@ -78381,7 +78405,7 @@ GitHub: PG_GITHUB_TOKEN or GITHUB_TOKEN; Azure DevOps: PG_AZDO_PAT or AZURE_DEVO
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
           <maml:name>SkipCommands</maml:name>
           <maml:description>
-            <maml:para>Skip building the Commands tab (fast export).</maml:para>
+            <maml:para>Skip the command pages (fast export).</maml:para>
           </maml:description>
           <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
           <dev:type>
@@ -78408,7 +78432,7 @@ GitHub: PG_GITHUB_TOKEN or GITHUB_TOKEN; Azure DevOps: PG_AZDO_PAT or AZURE_DEVO
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>DisableTokenizer</maml:name>
         <maml:description>
-          <maml:para>Disable code tokenizers and render code fences as plain text.</maml:para>
+          <maml:para>Leave the language name out of code blocks.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>
@@ -78544,7 +78568,7 @@ Default is ProseFirst.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>MaxCommands</maml:name>
         <maml:description>
-          <maml:para>Limit the number of commands rendered in the Commands tab. Default 100.</maml:para>
+          <maml:para>Limit the number of commands rendered. Default 100.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">Int32</command:parameterValue>
         <dev:type>
@@ -78556,7 +78580,7 @@ Default is ProseFirst.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>Mode</maml:name>
         <maml:description>
-          <maml:para>Selection policy for standard tabs when Local and Remote exist (applies only when -Online):&#xD;
+          <maml:para>Selection policy for standard documents when Local and Remote exist (applies only when -Online):&#xD;
 PreferLocal (default), PreferRemote, or All.</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">String</command:parameterValue>
@@ -78720,7 +78744,7 @@ GitHub: PG_GITHUB_TOKEN or GITHUB_TOKEN; Azure DevOps: PG_AZDO_PAT or AZURE_DEVO
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="False" position="named" aliases="none">
         <maml:name>SkipCommands</maml:name>
         <maml:description>
-          <maml:para>Skip building the Commands tab (fast export).</maml:para>
+          <maml:para>Skip the command pages (fast export).</maml:para>
         </maml:description>
         <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
         <dev:type>
