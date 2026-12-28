@@ -21,13 +21,22 @@ public static partial class WebSiteBuilder
 
         var cacheFile = Path.Combine(cacheRoot, "social-cards", ComputeSocialCardCacheKey(options) + ".png");
         if (File.Exists(cacheFile))
-            return File.ReadAllBytes(cacheFile);
+        {
+            var cached = File.ReadAllBytes(cacheFile);
+            if (IsCompletePng(cached))
+                return cached;
+        }
 
         var bytes = WebSocialCardGenerator.RenderPng(options);
         if (bytes is { Length: > 0 })
             WriteCacheFile(cacheFile, bytes);
         return bytes;
     }
+
+    // A restored or copied cache can hold cut-off files, which must not end up on the site.
+    private static bool IsCompletePng(ReadOnlySpan<byte> content) =>
+        content.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) &&
+        content.EndsWith((ReadOnlySpan<byte>)[0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82]);
 
     // The published file name leaves out some options, such as the card size, so the cache has its own key.
     private static string ComputeSocialCardCacheKey(WebSocialCardGenerator.SocialCardRenderOptions options)

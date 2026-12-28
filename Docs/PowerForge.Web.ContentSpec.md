@@ -1518,7 +1518,8 @@ Reuse rendered Markdown and generated social cards from earlier builds:
   }
 }
 ```
-Every page is still written on each build, because menus, lists and related links depend on the whole site.
+Every page is still rendered on each build, because menus, lists and related links depend on the whole site.
+Files whose content did not change are left as they are.
 Social cards are always rendered again when remote images are allowed. The cache is not pruned; delete the
 folder to clear it.
 
