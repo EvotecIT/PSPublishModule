@@ -176,6 +176,8 @@ public class HtmlExporterMarkdownTests
         {
             var address = new Uri(picture).AbsoluteUri;
             var document = Document("README", $"""
+                Repository words
+
                 ![inline]({name}) ![dot](./{name}) ![reference][p] ![absolute](<{picture}>) ![slashes](<{picture.Replace('\\', '/')}>) ![file]({address})
 
                 <img src="{name}" alt="raw"> <img src="{address}" alt="raw file">
@@ -185,10 +187,14 @@ public class HtmlExporterMarkdownTests
             document.Path = "README.md";
             document.BaseUri = baseUri;
 
-            var app = HtmlExporter.BuildApp(Module(), new[] { document });
+            var module = Module();
+            module.Online = true;
+            var app = HtmlExporter.BuildApp(module, new[] { document });
+            var print = app.ToHtml(RenderOutput.Print);
 
             Assert.DoesNotContain("data:image/png;base64,iVBOR", app.ToHtml(), StringComparison.Ordinal);
-            Assert.DoesNotContain("data:image/png;base64,iVBOR", app.ToHtml(RenderOutput.Print), StringComparison.Ordinal);
+            Assert.Contains("Repository words", print, StringComparison.Ordinal);
+            Assert.DoesNotContain("data:image/png;base64,iVBOR", print, StringComparison.Ordinal);
         }
         finally
         {
