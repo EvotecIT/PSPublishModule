@@ -49,7 +49,7 @@ public static partial class WebSiteBuilder
     private static Dictionary<string, ContentItem> ResolveOutputOwners(string outputRoot, SiteSpec spec, IReadOnlyList<ContentItem> renderItems)
     {
         var owners = new Dictionary<string, ContentItem>(
-            OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+            StringComparer.FromComparison(WebVisualStoryStager.GetFileSystemPathComparison(outputRoot)));
         foreach (var item in renderItems.Where(static item => !item.Draft))
         {
             foreach (var format in ResolveOutputFormats(spec, item))

@@ -636,6 +636,8 @@ internal sealed class ScribanTemplateEngine : ITemplateEngine
     private sealed class InlineTemplateLoader : ITemplateLoader
     {
         private readonly Func<string, string?> _resolver;
+        // Parsed partials are cached by their text, so a file that changes during a render must not be read twice.
+        private readonly Dictionary<string, string> _loaded = new(StringComparer.Ordinal);
 
         public InlineTemplateLoader(Func<string, string?> resolver)
         {
@@ -649,7 +651,9 @@ internal sealed class ScribanTemplateEngine : ITemplateEngine
 
         public string Load(TemplateContext context, SourceSpan callerSpan, string templatePath)
         {
-            return _resolver(templatePath) ?? string.Empty;
+            if (!_loaded.TryGetValue(templatePath, out var text))
+                _loaded[templatePath] = text = _resolver(templatePath) ?? string.Empty;
+            return text;
         }
 
         public ValueTask<string?> LoadAsync(TemplateContext context, SourceSpan callerSpan, string templatePath)

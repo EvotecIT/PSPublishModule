@@ -80,4 +80,16 @@ public class ScribanTemplateEngineTests
         Assert.Equal("site,page", engine.Render("{{ data.label }}{{ data.label = 'page' }},{{ data.label }}", context, _ => null));
         Assert.Equal("site", engine.Render("{{ data.label }}", context, _ => null));
     }
+
+    [Fact]
+    public void Render_CachesAPartialUnderTheTextItWasParsedFrom()
+    {
+        var engine = new ScribanTemplateEngine();
+        var name = Guid.NewGuid().ToString("N");
+        var texts = new Queue<string>(["first", "second"]);
+
+        // The partial changes on disk between reads.
+        Assert.Equal("first", engine.Render($"{{{{ include '{name}' }}}}", new ThemeRenderContext(), _ => texts.Dequeue()));
+        Assert.Equal("first", engine.Render($"{{{{ include '{name}' }}}}", new ThemeRenderContext(), _ => "first"));
+    }
 }

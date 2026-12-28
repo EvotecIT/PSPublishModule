@@ -19,24 +19,32 @@ public static partial class WebSiteBuilder
         if (string.IsNullOrWhiteSpace(cacheRoot) || options.AllowRemoteMediaFetch)
             return WebSocialCardGenerator.RenderPng(options);
 
-        var cacheFile = Path.Combine(cacheRoot, "social-cards", ComputeSocialCardCacheKey(options) + ".png");
-        if (File.Exists(cacheFile))
-        {
-            var cached = File.ReadAllBytes(cacheFile);
-            if (IsCompletePng(cached))
-                return cached;
-        }
+        var cacheFile = Path.Combine(cacheRoot, "social-cards", ComputeSocialCardCacheKey(options) + ".card");
+        if (ReadCachedCard(cacheFile) is { } cached)
+            return cached;
 
         var bytes = WebSocialCardGenerator.RenderPng(options);
         if (bytes is { Length: > 0 })
-            WriteCacheFile(cacheFile, bytes);
+            WriteCacheFile(cacheFile, [.. SHA256.HashData(bytes), .. bytes]);
         return bytes;
     }
 
-    // A restored or copied cache can hold cut-off files, which must not end up on the site.
-    private static bool IsCompletePng(ReadOnlySpan<byte> content) =>
-        content.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) &&
-        content.EndsWith((ReadOnlySpan<byte>)[0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82]);
+    /// <summary>
+    /// Reads an entry, which is a SHA-256 checksum followed by the image. A restored or copied cache can hold
+    /// damaged files, and those must not end up on the site.
+    /// </summary>
+    private static byte[]? ReadCachedCard(string path)
+    {
+        if (!File.Exists(path))
+            return null;
+
+        ReadOnlySpan<byte> entry = File.ReadAllBytes(path);
+        if (entry.Length <= SHA256.HashSizeInBytes)
+            return null;
+
+        var image = entry[SHA256.HashSizeInBytes..];
+        return SHA256.HashData(image).AsSpan().SequenceEqual(entry[..SHA256.HashSizeInBytes]) ? image.ToArray() : null;
+    }
 
     // The published file name leaves out some options, such as the card size, so the cache has its own key.
     private static string ComputeSocialCardCacheKey(WebSocialCardGenerator.SocialCardRenderOptions options)

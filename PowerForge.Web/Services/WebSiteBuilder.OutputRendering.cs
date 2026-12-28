@@ -127,7 +127,8 @@ public static partial class WebSiteBuilder
         measure.Restart();
         var fullListItems = ResolveRenderListItems(spec, item, allItems);
         var pagination = ResolvePaginationRuntime(spec, item, fullListItems);
-        var listItems = ApplyPagination(fullListItems, pagination);
+        // The full list is shared with the other outputs, and a template can change the list it gets.
+        var listItems = ApplyPagination(fullListItems, pagination).ToList();
         var listMs = measure.ElapsedMilliseconds;
         measure.Restart();
         var headHtml = BuildHeadHtml(

@@ -241,8 +241,12 @@ public static partial class WebSiteBuilder
         var code = GetMetaString(item.Meta, "social_card_code");
         if (!string.IsNullOrWhiteSpace(code))
             hashInput += "|code=" + code;
+        // Pages with the same canonical address can still have cards with different labels.
+        var labelOverride = GetSocialRouteLabelOverride(item);
+        if (!string.IsNullOrWhiteSpace(labelOverride))
+            hashInput += "|label=" + routeLabel;
         // Keep legacy file names and bytes stable until a new rendering option is selected.
-        if (fonts.Count > 0 || spec.Social.GeneratedCardTextFit || !string.IsNullOrWhiteSpace(code))
+        if (fonts.Count > 0 || spec.Social.GeneratedCardTextFit || !string.IsNullOrWhiteSpace(code) || !string.IsNullOrWhiteSpace(labelOverride))
             hash = ComputeSocialHash(hashInput + "|text-fit=" + spec.Social.GeneratedCardTextFit + "|fonts=" + string.Join(";", fonts.Select(font => $"{font.Family}:{font.MinWeight}:{font.MaxWeight}:{font.Fingerprint}")));
         var fileName = $"{routeSlug}-{hash}.png";
         var relativePath = $"{generatedPath.TrimStart('/')}/{fileName}".TrimStart('/');
@@ -362,11 +366,13 @@ public static partial class WebSiteBuilder
         return string.IsNullOrWhiteSpace(normalized) ? "index" : normalized;
     }
 
+    private static string? GetSocialRouteLabelOverride(ContentItem item) => FirstNonEmpty(
+        GetMetaString(item.Meta, "social_card_route"),
+        GetMetaString(item.Meta, "social.route"));
+
     private static string ResolveSocialRouteLabel(ContentItem item, string? route)
     {
-        var routeOverride = FirstNonEmpty(
-            GetMetaString(item.Meta, "social_card_route"),
-            GetMetaString(item.Meta, "social.route"));
+        var routeOverride = GetSocialRouteLabelOverride(item);
         if (!string.IsNullOrWhiteSpace(routeOverride))
             return routeOverride!.Trim();
 

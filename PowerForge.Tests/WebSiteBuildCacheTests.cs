@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using PowerForge.Web;
 
 namespace PowerForge.Tests;
@@ -6,7 +7,7 @@ namespace PowerForge.Tests;
 public class WebSiteBuildCacheTests
 {
     [Fact]
-    public void Build_WithCache_ReusesOnlyCompleteSocialCardsOfTheSameSize()
+    public void Build_WithCache_ReusesOnlyIntactSocialCardsOfTheSameSize()
     {
         if (!WebSocialCardGenerator.IsPngRenderingAvailable())
             return;
@@ -44,12 +45,12 @@ public class WebSiteBuildCacheTests
 
             // A marker in the stored entry shows whether the next build used it.
             var entry = Assert.Single(Directory.GetFiles(Path.Combine(root, ".cache", "powerforge-web", "social-cards")));
-            byte[] marker = [0x89, .. "PNG\r\n"u8, 0x1A, 0x0A, 0, 0, 0, 0, .. "IEND"u8, 0xAE, 0x42, 0x60, 0x82];
-            File.WriteAllBytes(entry, marker);
+            byte[] marker = [1, 2, 3];
+            File.WriteAllBytes(entry, [.. SHA256.HashData(marker), .. marker]);
             Assert.Equal(marker, BuildCard(root, spec, configPath));
 
-            // A cut-off entry is rendered again.
-            File.WriteAllBytes(entry, marker[..^1]);
+            // A damaged entry is rendered again.
+            File.WriteAllBytes(entry, [.. SHA256.HashData(marker), 1, 2, 4]);
             Assert.Equal(1200, ReadPngWidth(BuildCard(root, spec, configPath)));
 
             spec.Social.GeneratedCardWidth = 1000;
