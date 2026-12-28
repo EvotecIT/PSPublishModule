@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Management.Automation;
 using System.Management.Automation.Language;
+using System.Management.Automation.Runspaces;
 using System.Threading;
 
 namespace PowerForge;
@@ -13,13 +14,18 @@ namespace PowerForge;
 /// </summary>
 internal sealed partial class GetHelpParser
 {
+    private readonly Runspace? _runspace;
+
+    /// <summary>Creates a parser that runs its help calls in <paramref name="runspace"/>, or in a new runspace per call.</summary>
+    public GetHelpParser(Runspace? runspace = null) => _runspace = runspace;
+
     public CommandHelpModel? Parse(string commandName, int timeoutSeconds = 5, ExamplesMode examplesMode = ExamplesMode.Auto)
         => Parse(commandName, timeoutSeconds, examplesMode, CancellationToken.None);
 
     public CommandHelpModel? Parse(string commandName, int timeoutSeconds, ExamplesMode examplesMode, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        using var ps = PowerShell.Create();
+        using var ps = CreatePowerShell(_runspace);
         ps.AddCommand("Get-Help")
             .AddParameter("Name", commandName)
             .AddParameter("Full")
@@ -146,6 +152,13 @@ internal sealed partial class GetHelpParser
 
         cancellationToken.ThrowIfCancellationRequested();
         return model;
+    }
+
+    internal static PowerShell CreatePowerShell(Runspace? runspace)
+    {
+        var ps = PowerShell.Create();
+        if (runspace != null) ps.Runspace = runspace;
+        return ps;
     }
 
     /// <summary>Waits for help output while allowing cancellation to stop the active pipeline.</summary>
@@ -356,7 +369,7 @@ internal sealed partial class GetHelpParser
     {
         try
         {
-            using var ps = PowerShell.Create();
+            using var ps = CreatePowerShell(_runspace);
             ps.AddCommand("Get-Help")
                 .AddParameter("Full")
                 .AddParameter("Name", commandName)

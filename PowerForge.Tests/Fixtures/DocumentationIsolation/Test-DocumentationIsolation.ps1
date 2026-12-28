@@ -127,6 +127,68 @@ Export-ModuleMember -Function Get-IsolatedDocumentationCommand
         $_.Message -eq 'Finalizing HTML...' }).Count) {
         throw 'Worker exporter logs were not forwarded to the parent verbose stream.'
     }
+    # While a script block handles AssemblyResolve, opening a runspace on a thread that has none can overflow the stack
+    # and end the process. PowerShell shortens the script block's text for its error, and loading the string for that
+    # asks the same handler again, so the handler below must stay longer than 40 characters. The import also outlasts
+    # the default help timeout, which must not cost any help.
+    $resolving = Join-Path $root 'DocumentationResolver'
+    $null = New-Item -ItemType Directory -Path $resolving
+    [IO.File]::WriteAllText((Join-Path $resolving 'DocumentationResolver.psd1'), @'
+@{
+    RootModule = 'DocumentationResolver.psm1'
+    ModuleVersion = '1.0.0'
+    GUID = '0b7a3f0e-6a5c-4c59-9d0e-3a1c2f6b8d47'
+    Author = 'Documentation regression fixture'
+    FunctionsToExport = @('Get-FirstResolverCommand', 'Get-SecondResolverCommand')
+}
+'@)
+    [IO.File]::WriteAllText((Join-Path $resolving 'DocumentationResolver.psm1'), @'
+$resolver = [ResolveEventHandler] {
+    param($Source, $Request)
+    # Resolves nothing, like a module resolver that is asked for an assembly it does not own.
+    return $null
+}
+[AppDomain]::CurrentDomain.SetData('DocumentationResolver', $resolver)
+[AppDomain]::CurrentDomain.add_AssemblyResolve($resolver)
+Start-Sleep -Seconds 4
+function Get-FirstResolverCommand {
+    <#
+    .SYNOPSIS
+    First command help survives the import.
+    #>
+    [CmdletBinding()]
+    param()
+}
+function Get-SecondResolverCommand {
+    <#
+    .SYNOPSIS
+    Second command help survives the import.
+    #>
+    [CmdletBinding()]
+    param()
+}
+'@)
+    # Only these modules are needed. Searching every installed module could use up the help timeout before the import.
+    $env:PSModulePath = $root + [IO.Path]::PathSeparator + (Join-Path $PSHOME 'Modules')
+    $resolverHtmlPath = Join-Path $root 'resolver.html'
+    try {
+        $null = Show-ModuleDocumentation -ModuleBase $resolving -OutputPath $resolverHtmlPath -DoNotShow
+    }
+    finally {
+        $resolver = [AppDomain]::CurrentDomain.GetData('DocumentationResolver')
+        if ($null -ne $resolver) {
+            [AppDomain]::CurrentDomain.remove_AssemblyResolve($resolver)
+        }
+    }
+    if ($null -eq $resolver) {
+        throw 'Collecting command help did not import the resolver fixture.'
+    }
+    $resolverHtml = [IO.File]::ReadAllText($resolverHtmlPath)
+    if ($resolverHtml -notmatch 'First command help survives the import\.' -or
+        $resolverHtml -notmatch 'Second command help survives the import\.') {
+        throw 'The HTML command lost command help for a module that resolves assemblies and imports slowly.'
+    }
+
     $officeAfter = @([AppDomain]::CurrentDomain.GetAssemblies() | Where-Object {
         $_.GetName().Name -in @('OfficeIMO.Core', 'OfficeIMO.Markdown', 'HtmlForgeX.Markdown', 'HtmlForgeX')
     })
