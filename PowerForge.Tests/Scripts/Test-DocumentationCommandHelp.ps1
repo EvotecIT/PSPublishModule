@@ -69,7 +69,7 @@ function Get-Help {
 $env:PSModulePath = $WorkPath + [IO.Path]::PathSeparator + (Join-Path $PSHOME 'Modules')
 $htmlPath = Join-Path $WorkPath 'resolver.html'
 try {
-    $null = Show-ModuleDocumentation -ModuleBase $moduleRoot -OutputPath $htmlPath -DoNotShow
+    $records = @(Show-ModuleDocumentation -ModuleBase $moduleRoot -OutputPath $htmlPath -DoNotShow -Verbose 4>&1)
 }
 finally {
     $resolver = [AppDomain]::CurrentDomain.GetData('DocumentationResolver')
@@ -81,9 +81,13 @@ if ($null -eq $resolver) {
     throw 'Collecting command help did not import the module.'
 }
 $html = [IO.File]::ReadAllText($htmlPath)
-foreach ($expected in 'First command help survives the import\.', 'Second command help survives the import\.') {
-    if ($html -notmatch $expected) {
-        throw "The exported documentation lost command help: $expected"
+foreach ($name in 'First', 'Second') {
+    if ($html -notmatch "$name command help survives the import\.") {
+        throw "The exported documentation lost the help of Get-${name}ResolverCommand."
+    }
+    # The plain text fallback also contains the synopsis, so check that the structured help was used.
+    if (-not ($records -match "^Rendering help for Get-${name}ResolverCommand\.\.\. \(structured:")) {
+        throw "The exported documentation fell back to plain text for Get-${name}ResolverCommand."
     }
 }
 'DOCUMENTATION_COMMAND_HELP_OK'

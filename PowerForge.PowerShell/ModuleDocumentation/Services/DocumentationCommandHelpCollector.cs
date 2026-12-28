@@ -333,11 +333,14 @@ internal sealed class DocumentationCommandHelpCollector
         using var ps = GetHelpParser.CreatePowerShell(runspace);
         ps.AddCommand("Import-Module")
             .AddParameter("Name", moduleName)
-            .AddParameter("ErrorAction", ActionPreference.SilentlyContinue);
+            .AddParameter("ErrorAction", ActionPreference.Continue);
         try
         {
             if (GetHelpParser.InvokeHelp(ps, Math.Max(timeoutSeconds, 120), cancellationToken) == null)
                 log?.Invoke($"[WARN]Importing {moduleName} for command help timed out.");
+            // Some failures, such as a missing required module, only write an error.
+            foreach (var error in ps.Streams.Error)
+                log?.Invoke($"Importing {moduleName} for command help reported an error: {error}");
         }
         catch (RuntimeException ex)
         {
