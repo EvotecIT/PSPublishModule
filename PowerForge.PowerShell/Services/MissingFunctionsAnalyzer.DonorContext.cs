@@ -69,7 +69,10 @@ public sealed partial class MissingFunctionsAnalyzer
                     return DescribeContextVariable(path.UserPath);
                 continue;
             }
-            if (source is null || !path.IsUnqualified || !IsPotentialModuleVariable(name))
+            // The pipeline and catch blocks bind the current item even when
+            // module initialization left a variable with the same name.
+            if (source is null || !path.IsUnqualified || !IsPotentialModuleVariable(name) ||
+                name == "_" || name.Equals("PSItem", StringComparison.OrdinalIgnoreCase))
                 continue;
 
             moduleVariableNames ??= GetModuleScriptVariableNames(source);
@@ -238,7 +241,8 @@ param($module)
                     return true;
                 if (defaultParameter is null &&
                     (ReferenceEquals(scope, root) || scope.Parent is FunctionDefinitionAst) &&
-                    name.Equals("PSBoundParameters", StringComparison.OrdinalIgnoreCase))
+                    (name.Equals("PSBoundParameters", StringComparison.OrdinalIgnoreCase) ||
+                     name.Equals("input", StringComparison.OrdinalIgnoreCase)))
                     return true;
                 // begin runs in the same function scope before process and end.
                 if (defaultParameter is null && scope.BeginBlock is { } begin &&

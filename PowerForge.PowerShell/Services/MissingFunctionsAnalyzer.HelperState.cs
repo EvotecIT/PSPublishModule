@@ -74,16 +74,17 @@ public sealed partial class MissingFunctionsAnalyzer
             _consumerNames ??= new HashSet<string>(consumer.FindAll(node => node is VariableExpressionAst, true)
                 .Cast<VariableExpressionAst>().Select(v => PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(v.VariablePath.UserPath)),
                 StringComparer.OrdinalIgnoreCase);
-            if (_consumerNames.Contains(key) || InitializationTouchesState(script, name))
+            var deferred = DeferredCallbacks(script);
+            if (_consumerNames.Contains(key) || InitializationTouchesState(script, name, deferred))
                 return false;
 
             var initializer = string.Empty;
             foreach (var statement in script.EndBlock!.Statements)
             {
                 if (statement is FunctionDefinitionAst) continue;
-                if (statement.Find(node => node is VariableExpressionAst v &&
+                if (statement.Find(node => (node is VariableExpressionAst v &&
                         (IsScriptName(v, name) || v.VariablePath.UserPath.Equals(name, StringComparison.OrdinalIgnoreCase)) ||
-                        node is CommandAst command && WritesVariable(command, name), true) == null)
+                        node is CommandAst command && WritesVariable(command, name)) && !InCallback(node, deferred), true) == null)
                     continue;
                 // An argument completer stored in a separate variable can read the
                 // same immutable table. It is not part of the selected helpers.
@@ -107,7 +108,7 @@ public sealed partial class MissingFunctionsAnalyzer
 
         // Follow import-time calls, including indirect calls. A helper reached this way
         // can mutate even a literal table without mentioning it at the call site.
-        private static bool InitializationTouchesState(ScriptBlockAst script, string name)
+        private static bool InitializationTouchesState(ScriptBlockAst script, string name, HashSet<Ast> deferred)
         {
             var statements = script.EndBlock!.Statements;
             var functions = statements.OfType<FunctionDefinitionAst>()
@@ -117,7 +118,7 @@ public sealed partial class MissingFunctionsAnalyzer
             while (pending.Count != 0)
             {
                 var current = pending.Dequeue();
-                foreach (CommandAst call in current.FindAll(n => n is CommandAst, true))
+                foreach (CommandAst call in current.FindAll(n => n is CommandAst && !InCallback(n, deferred), true))
                 {
                     var target = call.GetCommandName();
                     if (target is null) continue;

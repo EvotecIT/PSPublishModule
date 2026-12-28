@@ -20,8 +20,8 @@ public sealed partial class MissingFunctionsAnalyzer
             _privateNames.TryGetValue(command.Source + "\\" + GetInlineFunctionName(command), out var name)
                 ? name : GetInlineFunctionName(command);
 
-        // Only a direct consumer binding can own the public spelling. Keep other
-        // exports, aliases and ambiguous sibling bindings on the conflict path.
+        // A direct call needs one unambiguous export. When the consumer
+        // never calls the name, each donor can keep its own private copy.
         internal void PlanPrivateCommands(MissingFunctionCommand[] functions, ParsedInput consumer,
             List<ApprovedInvocationScope> scopes, IReadOnlyDictionary<string, ApprovedModuleSource> sources,
             MissingFunctionsAnalyzer analyzer)
@@ -30,17 +30,17 @@ public sealed partial class MissingFunctionsAnalyzer
             foreach (var group in functions.GroupBy(GetInlineFunctionName, comparer))
             {
                 string name = group.Key;
-                if (!consumer.CommandNames.Contains(name, comparer) ||
-                    group.Select(f => f.Source).Distinct(comparer).Count() < 2 ||
+                bool direct = consumer.CommandNames.Contains(name, comparer);
+                if (group.Select(f => f.Source).Distinct(comparer).Count() < 2 ||
                     group.Any(f => f.IsAlias || f.InlineFunctionName != null)) continue;
                 var exports = group.Select(f => f.Source).Distinct(comparer)
                     .Where(owner => sources.TryGetValue(owner, out var selected) &&
                         analyzer.GetOrCreateModuleScopeSession(selected).Module.ExportedCommands.ContainsKey(name))
                     .ToArray();
-                if (exports.Length != 1) continue;
+                if (exports.Length > 1 || (direct && exports.Length != 1)) continue;
                 foreach (var f in group)
                 {
-                    if (!sources.ContainsKey(f.Source) || comparer.Equals(f.Source, exports[0]))
+                    if (!sources.ContainsKey(f.Source) || exports.Contains(f.Source, comparer))
                         continue;
 
                     var callers = scopes.Where(scope => comparer.Equals(scope.Donor?.Name, f.Source)).ToArray();

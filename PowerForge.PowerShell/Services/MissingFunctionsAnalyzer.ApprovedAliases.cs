@@ -82,6 +82,8 @@ public sealed partial class MissingFunctionsAnalyzer
                 return "creates a local alias whose name or target cannot be resolved statically.";
             if (consumerAliases.SharedNames.Contains(alias))
                 return $"creates local alias '{alias}', which conflicts with a consumer alias shared with child scopes.";
+            if (data.Redirected(source?.Name, alias))
+                return $"creates local alias '{alias}', which would be hidden by a renamed private helper.";
 
             visibility ??= NestedFunctionVisibilityAnalyzer.Create(body);
             if (visibility.HasLocalAliasDeclaration(command, target))
@@ -231,6 +233,18 @@ public sealed partial class MissingFunctionsAnalyzer
             Donor = donor;
             InvokedNames = new HashSet<string>(parsed.CommandNames, StringComparer.OrdinalIgnoreCase);
             LocalFunctionCalls = parsed.LocalFunctionCalls;
+            // Copied definitions are parsed together per donor. A recursive call
+            // or a call to a sibling in that batch follows its renamed definition.
+            if (donor is null || LocalFunctionCalls.Count == 0) return;
+            foreach (var name in parsed.FunctionNames.Where(LocalFunctionCalls.Contains))
+            {
+                if (parsed.Root.FindAll(node => node is FunctionDefinitionAst f &&
+                        string.Equals(NestedFunctionVisibilityAnalyzer.NormalizeDeclaredFunctionName(f.Name),
+                            name, StringComparison.OrdinalIgnoreCase), true).Count() != 1)
+                    continue;
+                LocalFunctionCalls.Remove(name);
+                InvokedNames.Add(name);
+            }
         }
 
         public ApprovedModuleSource? Donor { get; }

@@ -1,0 +1,155 @@
+using System;
+using System.IO;
+using System.Linq;
+using Xunit;
+
+namespace PowerForge.Tests;
+
+public sealed partial class ApprovedModuleDependencyPruningTests
+{
+    [Fact]
+    public void AutomaticPipelineAndCatchValuesSurviveModuleScopeNames()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "PipelineTools", """
+                $script:_ = 'donor'
+                $script:input = 'donor'
+                function Read-Items {
+                    $input
+                    'row' | ForEach-Object { $_; $PSItem }
+                    try { throw 'example' } catch { $_.Exception.Message }
+                }
+                """);
+            AssertMergedValues(root.FullName, "'piped' | Read-Items", ["PipelineTools"], "piped", "row", "row", "example");
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void StoredReportCallbacksDoNotRunAtImportOrResetHelperCaches()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "Reports", """
+                $script:Settings = [ordered] @{
+                    Execute = { Invoke-Report }
+                    Process = { $script:Report['items'] = 99 }
+                }
+                $script:Reports = [ordered] @{ Summary = $script:Settings }
+                $null = $script:Reports.Keys
+                $script:Store = [ordered] @{ reads = 0 }
+                function Invoke-Report {
+                    $script:Report = [ordered] @{items = 2}
+                    $script:Store.reads++
+                    Read-Record
+                    $script:Report.items
+                    $script:Store.reads
+                }
+                function Read-Record {
+                    if (!$script:Cache) { $script:Cache = @{} }
+                    if (!$script:Cache.ContainsKey('key')) { $script:Cache.key = $script:Store.reads }
+                    $script:Cache.key
+                    Read-Id
+                }
+                function Read-Id {
+                    if (!$script:Id) { $script:Id = Get-Id }
+                    $script:Id
+                }
+                function Get-Id { "id-$($script:Store.reads)" }
+                Export-ModuleMember -Function Invoke-Report
+                """);
+            AssertMergedValues(root.FullName, "Invoke-Report; Invoke-Report", ["Reports"],
+                "1", "id-1", "2", "1", "1", "id-1", "2", "2");
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("Read-First")]
+    [InlineData("Read-First,Get-Label")]
+    public void TransitiveHelpersKeepEachDonorsOwnImplementation(string exports)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "First", $$"""
+                function Read-First { Get-Label 1 }
+                function Get-Label { param($depth) if ($depth) { Get-Label 0 } else { 'first' } }
+                Export-ModuleMember -Function {{exports}}
+                """);
+            WriteModule(root.FullName, "Second", """
+                function Read-Second { Get-Label }
+                function Get-Label { 'second' }
+                Export-ModuleMember -Function Read-Second
+                """);
+            AssertMergedValues(root.FullName, "Read-Second; Read-First", ["First", "Second"], "second", "first");
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void RejectsRenamingACallThatCanReferToALocalAlias()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "First", """
+                function Read-First { Get-Label; Set-Alias Get-Label Get-Date; Get-Label }
+                function Get-Label { 'first' }
+                Export-ModuleMember -Function Read-First
+                """);
+            WriteModule(root.FullName, "Second", """
+                function Read-Second { Get-Label }
+                function Get-Label { 'second' }
+                Export-ModuleMember -Function Read-Second
+                """);
+            var result = AnalyzeApprovedState(root.FullName, "Read-First; Read-Second", "First", "Second");
+            Assert.Contains(result.ApprovedModuleMergeErrors, error => error.Contains("local alias 'Get-Label'"));
+            Assert.Empty(result.Functions);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("& { Initialize-Map }")]
+    [InlineData("& $script:Settings.Execute")]
+    [InlineData("$script:Reports = @{ Summary = $script:Settings }; & $script:Reports.Summary.Execute")]
+    [InlineData("function Start-Map { & $script:Settings.Execute }; Start-Map")]
+    [InlineData("(Get-Variable Settings -ValueOnly).Execute.Invoke()")]
+    [InlineData("$ExecutionContext.SessionState.PSVariable.GetValue('Settings').Execute.Invoke()")]
+    [InlineData("$script:Reports = @{ Summary = $script:Settings }; $script:Reports.Summary.Execute.Invoke()")]
+    [InlineData("$script:Table = @{ Keys = { Initialize-Map } }; & $script:Table.Keys")]
+    [InlineData("$script:Table = @{ Value = $(Initialize-Map) }")]
+    [InlineData("$script:Table = @{ Execute = { $script:Cache.count++ } }; & $script:Table.Execute")]
+    public void ExecutedInitializationStillPreventsCopyingAnIncompleteCache(string initialization)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "Reports", """
+                $script:Cache = @{ count = 0 }
+                function Initialize-Map { $script:Cache.count = 10 }
+                $script:Settings = @{ Execute = { Initialize-Map } }
+                function Read-Cache { $script:Cache.count }
+                """ + Environment.NewLine + initialization);
+            var result = AnalyzeApprovedState(root.FullName, "Read-Cache", "Reports");
+            Assert.NotEmpty(result.ApprovedModuleMergeErrors);
+            Assert.Empty(result.Functions);
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static void AssertMergedValues(string root, string consumer, string[] donors, params string[] expected)
+    {
+        var result = AnalyzeApprovedState(root, consumer, donors);
+        Assert.Empty(result.ApprovedModuleMergeErrors);
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.AddScript(string.Join(Environment.NewLine, result.Functions) + Environment.NewLine + consumer);
+        var actual = shell.Invoke().Select(value => value.ToString()).ToArray();
+        Assert.False(shell.HadErrors, string.Join(Environment.NewLine, shell.Streams.Error));
+        Assert.Equal(expected, actual);
+    }
+}
