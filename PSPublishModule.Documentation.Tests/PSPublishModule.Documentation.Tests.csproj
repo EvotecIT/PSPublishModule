@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The module ships an older OfficeIMO.Markdown than PowerForge.Web. PowerForge.Tests references both and gets
-       the newer one, so tests that render module documentation run here, with the versions the module ships. -->
+  <!-- Tests that render module documentation run here, with the package versions the module ships and none of the
+       ones PowerForge.Web brings into PowerForge.Tests. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

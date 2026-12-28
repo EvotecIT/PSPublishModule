@@ -24,11 +24,11 @@
 
   <ItemGroup>
     <PackageReference Include="PowerShellStandard.Library" Version="5.1.1" PrivateAssets="all" />
-    <PackageReference Include="ConsoleMonster.Markdown" Version="3.0.0" />
-    <PackageReference Include="ConsoleMonster.PowerShell.Display" Version="3.0.0" />
-    <PackageReference Include="HtmlForgeX" Version="2.10.0" />
-    <PackageReference Include="HtmlForgeX.Markdown" Version="2.10.0" />
-    <PackageReference Include="OfficeIMO.Markdown" Version="3.6.2" />
+    <PackageReference Include="ConsoleMonster.Markdown" Version="3.2.3" />
+    <PackageReference Include="ConsoleMonster.PowerShell.Display" Version="3.2.3" />
+    <PackageReference Include="HtmlForgeX" Version="3.15.0" />
+    <PackageReference Include="HtmlForgeX.Markdown" Version="3.15.0" />
+    <PackageReference Include="OfficeIMO.Markdown" Version="4.1.0" />
   </ItemGroup>
 
   <ItemGroup Condition=" '$(TargetFramework)' == 'net10.0' ">
