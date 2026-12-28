@@ -120,8 +120,14 @@ public sealed partial class MissingFunctionsAnalyzer
                     .Select(name => (name, function)))
                 .ToLookup(pair => pair.name, pair => pair.function, StringComparer.OrdinalIgnoreCase);
 
-        private static string VariableName(VariableExpressionAst variable) =>
-            PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(variable.VariablePath.UserPath);
+        private static string VariableName(VariableExpressionAst variable)
+        {
+            var path = variable.VariablePath.UserPath;
+            const string provider = "variable:";
+            if (path.StartsWith(provider, StringComparison.OrdinalIgnoreCase))
+                path = path.Substring(provider.Length);
+            return PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(path);
+        }
 
         private static bool InCallback(Ast node, HashSet<Ast> deferred)
         {

@@ -239,16 +239,28 @@ public sealed partial class MissingFunctionsAnalyzer
         {
             Donor = donor;
             InvokedNames = new HashSet<string>(parsed.CommandNames, StringComparer.OrdinalIgnoreCase);
-            LocalFunctionCalls = parsed.LocalFunctionCalls;
+            LocalFunctionCalls = new HashSet<string>(parsed.LocalFunctionCalls, StringComparer.OrdinalIgnoreCase);
+            // Even an unused local declaration can shadow a generated call.
+            DeclaredNames = new HashSet<string>(parsed.DeclaredAliases.Names, StringComparer.OrdinalIgnoreCase);
+            var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var node in parsed.Root.FindAll(n => n is FunctionDefinitionAst or CommandAst, true))
+            {
+                if (node is FunctionDefinitionAst function)
+                {
+                    var declared = NestedFunctionVisibilityAnalyzer.NormalizeDeclaredFunctionName(function.Name);
+                    if (!DeclaredNames.Add(declared)) duplicates.Add(declared);
+                    DeclaredNames.UnionWith(PowerShellAdvancedFunctionPolicy.GetAliases(function));
+                }
+                else if (node is CommandAst command &&
+                    PowerShellAliasDefinitionPolicy.TryGetLiteralDefinition(command, out string alias, out _))
+                    DeclaredNames.Add(alias);
+            }
             // Copied definitions are parsed together per donor. A recursive call
             // or a call to a sibling in that batch follows its renamed definition.
             if (donor is null || LocalFunctionCalls.Count == 0) return;
             foreach (var name in parsed.FunctionNames.Where(LocalFunctionCalls.Contains))
             {
-                if (parsed.Root.FindAll(node => node is FunctionDefinitionAst f &&
-                        string.Equals(NestedFunctionVisibilityAnalyzer.NormalizeDeclaredFunctionName(f.Name),
-                            name, StringComparison.OrdinalIgnoreCase), true).Count() != 1)
-                    continue;
+                if (duplicates.Contains(name)) continue;
                 LocalFunctionCalls.Remove(name);
                 InvokedNames.Add(name);
             }
@@ -257,6 +269,7 @@ public sealed partial class MissingFunctionsAnalyzer
         public ApprovedModuleSource? Donor { get; }
         public HashSet<string> InvokedNames { get; }
         public HashSet<string> LocalFunctionCalls { get; }
+        public HashSet<string> DeclaredNames { get; }
     }
 
     private MissingFunctionCommand CreateApprovedResolution(

@@ -72,13 +72,18 @@ public sealed partial class ApprovedModuleDependencyPruningTests
     [Theory]
     [InlineData("Read-First")]
     [InlineData("Read-First,Get-Label")]
-    public void TransitiveHelpersKeepEachDonorsOwnImplementation(string exports)
+    [InlineData("Read-First", "function __PF_First_GetZ002DLabel { 'local' }")]
+    [InlineData("Read-First", "Set-Alias __PF_First_GetZ002DLabel Get-Date")]
+    public void TransitiveHelpersKeepEachDonorsOwnImplementation(string exports, string declaration = "")
     {
         var root = Directory.CreateTempSubdirectory();
         try
         {
             WriteModule(root.FullName, "First", $$"""
-                function Read-First { Get-Label 1 }
+                function Read-First {
+                    {{declaration}}
+                    Get-Label 1
+                }
                 function Get-Label { param($depth) if ($depth) { Get-Label 0 } else { 'first' } }
                 Export-ModuleMember -Function {{exports}}
                 """);
@@ -126,6 +131,7 @@ public sealed partial class ApprovedModuleDependencyPruningTests
     [InlineData("function Start-Map { & $script:Settings.Execute }; Set-Alias Invoke-Map Start-Map; Invoke-Map")]
     [InlineData("function Start-Map { [Alias('Invoke-Map')]param() $script:Settings.Execute.Invoke() }; Invoke-Map")]
     [InlineData("(Get-Variable Settings -ValueOnly).Execute.Invoke()")]
+    [InlineData("${variable:Settings}.Execute.Invoke()")]
     [InlineData("$ExecutionContext.SessionState.PSVariable.GetValue('Settings').Execute.Invoke()")]
     [InlineData("$script:Reports = @{ Summary = $script:Settings }; $script:Reports.Summary.Execute.Invoke()")]
     [InlineData("$script:Table = @{ Keys = { Initialize-Map } }; & $script:Table.Keys")]

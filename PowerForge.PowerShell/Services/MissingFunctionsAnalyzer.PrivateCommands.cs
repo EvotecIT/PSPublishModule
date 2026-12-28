@@ -49,8 +49,9 @@ public sealed partial class MissingFunctionsAnalyzer
                         ReadFunctionAliases(f).Any(alias => callers.Any(scope => scope.InvokedNames.Contains(alias))))
                         continue;
                     string unique = "__PF_" + Encode(f.Source) + "_" + Encode(name);
-                    if (scopes.Any(scope => scope.InvokedNames.Contains(unique) || scope.LocalFunctionCalls.Contains(unique)))
-                        continue;
+                    while (scopes.Any(scope => scope.InvokedNames.Contains(unique) ||
+                             scope.LocalFunctionCalls.Contains(unique) || scope.DeclaredNames.Contains(unique)))
+                        unique += "_";
                     _privateNames[f.Source + "\\" + name] = unique;
                 }
             }
