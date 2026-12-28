@@ -348,7 +348,7 @@ public sealed partial class RunnerHousekeepingService
             : !run.Spec.Runners.Any(runner => PathsEqual(root.RootPath, runner.TempPath))).ToArray();
         if (!run.Deep || run.Expired || producers.Length == 0) return;
         string servicePaths;
-        try { servicePaths = MaintenanceServicePaths(run.Spec.Runners[0].RootPath); }
+        try { servicePaths = MaintenanceServicePaths(run); }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
         {
             run.Retained.Add("Legacy fixtures retained because installed service paths could not be checked.");
@@ -387,12 +387,18 @@ public sealed partial class RunnerHousekeepingService
         }
     }
 
-    private static string MaintenanceServicePaths(string directory)
+    private static string MaintenanceServicePaths(MaintenanceRun run)
     {
+        var directory = run.Spec.Runners[0].RootPath;
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            return RunnerMaintenanceProcesses.Run("powershell.exe", directory, TimeSpan.FromSeconds(15),
+        {
+            // Starting Windows PowerShell and reading every service can take over 15 seconds on a busy machine.
+            var remaining = TimeSpan.FromSeconds(run.Spec.MaximumRunSeconds) - run.Clock.Elapsed;
+            var limit = TimeSpan.FromSeconds(45);
+            return RunnerMaintenanceProcesses.Run("powershell.exe", directory, remaining < limit ? remaining : limit,
                 PowerShellRunner.WindowsPowerShellEnvironment(null), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
                 "$ErrorActionPreference='Stop'; Get-CimInstance Win32_Service | ForEach-Object { $_.PathName }");
+        }
         if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
             return RunnerMaintenanceProcesses.Run("launchctl", directory, "print", "system") + RunnerMaintenanceProcesses.Run("launchctl", directory, "print",
                 "gui/" + RunnerMaintenanceProcesses.Run("id", directory, "-u").Trim());
