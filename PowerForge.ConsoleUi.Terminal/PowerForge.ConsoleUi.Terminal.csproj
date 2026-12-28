@@ -9,7 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\PowerForge.Modules\PowerForge.Modules.csproj" />
-    <PackageReference Include="ConsoleMonster" Version="3.2.3" />
+    <PackageReference Include="ConsoleMonster" Version="3.3.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />

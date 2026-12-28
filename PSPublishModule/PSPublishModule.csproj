@@ -24,8 +24,8 @@
 
   <ItemGroup>
     <PackageReference Include="PowerShellStandard.Library" Version="5.1.1" PrivateAssets="all" />
-    <PackageReference Include="ConsoleMonster.Markdown" Version="3.2.3" />
-    <PackageReference Include="ConsoleMonster.PowerShell.Display" Version="3.2.3" />
+    <PackageReference Include="ConsoleMonster.Markdown" Version="3.3.0" />
+    <PackageReference Include="ConsoleMonster.PowerShell.Display" Version="3.3.0" />
     <PackageReference Include="HtmlForgeX" Version="3.15.0" />
     <PackageReference Include="HtmlForgeX.Markdown" Version="3.15.0" />
     <PackageReference Include="OfficeIMO.Markdown" Version="4.1.0" />
