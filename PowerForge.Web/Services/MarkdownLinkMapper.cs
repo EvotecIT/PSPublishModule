@@ -69,13 +69,13 @@ public static class MarkdownLinkMapper
 
         protected override void VisitImageLinkInline(ImageLinkInline image)
         {
-            MapDestination(image.LinkUrl, image.LinkUrlSourceSpan);
+            MapDestination(image.Hyperlink, image.HyperlinkSourceSpan);
             base.VisitImageLinkInline(image);
         }
 
         protected override void VisitImageBlock(ImageBlock image)
         {
-            MapDestination(image.LinkUrl, image.LinkUrlSourceSpan);
+            MapDestination(image.Hyperlink, image.HyperlinkSourceSpan);
             base.VisitImageBlock(image);
         }
 

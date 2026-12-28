@@ -5,7 +5,7 @@ namespace PowerForge.Web;
 
 internal static class MarkdownMediaTagNormalizer
 {
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RegexTimeout = WebRegex.BuildTimeout;
     private static readonly Regex FenceRegex = new("^(?:```|~~~)", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
     private static readonly HashSet<string> MediaTagNames = new(StringComparer.OrdinalIgnoreCase)
     {

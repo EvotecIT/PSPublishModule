@@ -13,7 +13,7 @@ namespace PowerForge.Web;
 /// <summary>Optimizes generated site assets (critical CSS, minification).</summary>
 public static partial class WebAssetOptimizer
 {
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RegexTimeout = WebRegex.BuildTimeout;
     private static readonly StringComparer FileSystemPathComparer = GetFileSystemPathComparer(
         OperatingSystem.IsWindows(),
         OperatingSystem.IsMacOS());
@@ -70,6 +70,29 @@ public static partial class WebAssetOptimizer
     public static int Optimize(WebAssetOptimizerOptions options)
     {
         return OptimizeDetailed(options).UpdatedCount;
+    }
+
+    /// <summary>
+    /// Rewrites pages in parallel and saves the ones that change. <paramref name="onChanged"/> gets the file, the
+    /// old text and the new text, and runs for one page at a time, so it can update shared results.
+    /// </summary>
+    private static void RewriteHtmlFiles(
+        string[] htmlFiles,
+        Func<string, string, string> rewrite,
+        Action<string, string, string> onChanged)
+    {
+        var changedLock = new object();
+        WebSiteBuilder.RunOrdered(htmlFiles.Length, index =>
+        {
+            var htmlFile = htmlFiles[index];
+            var html = File.ReadAllText(htmlFile);
+            if (string.IsNullOrWhiteSpace(html)) return;
+            var updated = rewrite(htmlFile, html);
+            if (string.Equals(updated, html, StringComparison.Ordinal)) return;
+            File.WriteAllText(htmlFile, updated);
+            lock (changedLock)
+                onChanged(htmlFile, html, updated);
+        });
     }
 
     /// <summary>Runs asset optimization and returns detailed counters.</summary>
@@ -139,19 +162,13 @@ public static partial class WebAssetOptimizer
                 .Where(path => !protectedStoryArtifacts.Contains(Path.GetFullPath(path)))
                 .ToArray();
             result.HtmlSelectedFileCount = htmlFiles.Length;
-            foreach (var htmlFile in htmlFiles)
-            {
-                var content = File.ReadAllText(htmlFile);
-                if (string.IsNullOrWhiteSpace(content)) continue;
-                var relativeHtmlPath = Path.GetRelativePath(siteRoot, htmlFile).Replace('\\', '/');
-                var updated = RewriteHtmlAssets(content, applicableRewrites, relativeHtmlPath);
-                updated = WebSiteBuilder.OptimizeNetworkHints(updated);
-                if (!string.Equals(updated, content, StringComparison.Ordinal))
-                {
-                    File.WriteAllText(htmlFile, updated);
-                    MarkUpdated(htmlFile);
-                }
-            }
+            RewriteHtmlFiles(
+                htmlFiles,
+                (htmlFile, content) => WebSiteBuilder.OptimizeNetworkHints(RewriteHtmlAssets(
+                    content,
+                    applicableRewrites,
+                    Path.GetRelativePath(siteRoot, htmlFile).Replace('\\', '/'))),
+                (htmlFile, _, _) => MarkUpdated(htmlFile));
         }
         var criticalCss = LoadCriticalCss(options.CriticalCssPath);
         Regex cssPattern;
@@ -165,21 +182,18 @@ public static partial class WebAssetOptimizer
             cssPattern = new Regex("(app|api-docs)\\.css", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
         }
 
-        foreach (var htmlFile in htmlFiles)
+        if (!string.IsNullOrWhiteSpace(criticalCss))
         {
-            var content = File.ReadAllText(htmlFile);
-            if (string.IsNullOrWhiteSpace(content)) continue;
-
-            if (!string.IsNullOrWhiteSpace(criticalCss) && !content.Contains("<!-- critical-css -->", StringComparison.OrdinalIgnoreCase))
-            {
-                var updated = InlineCriticalCss(content, criticalCss, cssPattern, options.CssStrategy);
-                if (!string.Equals(updated, content, StringComparison.Ordinal))
+            RewriteHtmlFiles(
+                htmlFiles,
+                (_, content) => content.Contains("<!-- critical-css -->", StringComparison.OrdinalIgnoreCase)
+                    ? content
+                    : InlineCriticalCss(content, criticalCss, cssPattern, options.CssStrategy),
+                (htmlFile, _, _) =>
                 {
-                    File.WriteAllText(htmlFile, updated);
                     result.CriticalCssInlinedCount++;
                     MarkUpdated(htmlFile);
-                }
-            }
+                });
         }
 
         // Optimize images before hashing so hashed filenames always match final image bytes.
@@ -258,31 +272,28 @@ public static partial class WebAssetOptimizer
 
         if (options.MinifyHtml)
         {
-            foreach (var htmlFile in htmlFiles)
-            {
-                var html = File.ReadAllText(htmlFile);
-                if (string.IsNullOrWhiteSpace(html)) continue;
-                string? minified = null;
-                try
+            RewriteHtmlFiles(
+                htmlFiles,
+                (htmlFile, html) =>
                 {
-                    minified = HtmlOptimizer.OptimizeHtml(html, cssDecodeEscapes: true, treatAsDocument: true);
-                    minified = PreserveJsonLdScriptTypeQuotes(minified);
-                }
-                catch (Exception ex)
+                    try
+                    {
+                        var minified = PreserveJsonLdScriptTypeQuotes(
+                            HtmlOptimizer.OptimizeHtml(html, cssDecodeEscapes: true, treatAsDocument: true));
+                        return string.IsNullOrWhiteSpace(minified) ? html : minified;
+                    }
+                    catch (Exception ex)
+                    {
+                        Trace.TraceWarning($"HTML minify failed for {htmlFile}: {ex.GetType().Name}: {ex.Message}");
+                        return html;
+                    }
+                },
+                (htmlFile, html, minified) =>
                 {
-                    Trace.TraceWarning($"HTML minify failed for {htmlFile}: {ex.GetType().Name}: {ex.Message}");
-                    minified = null;
-                }
-                if (!string.IsNullOrWhiteSpace(minified) && !string.Equals(html, minified, StringComparison.Ordinal))
-                {
-                    var beforeBytes = Encoding.UTF8.GetByteCount(html);
-                    var afterBytes = Encoding.UTF8.GetByteCount(minified);
-                    File.WriteAllText(htmlFile, minified);
                     result.HtmlMinifiedCount++;
-                    result.HtmlBytesSaved += Math.Max(0, beforeBytes - afterBytes);
+                    result.HtmlBytesSaved += Math.Max(0, Encoding.UTF8.GetByteCount(html) - Encoding.UTF8.GetByteCount(minified));
                     MarkUpdated(htmlFile);
-                }
-            }
+                });
         }
 
         if (policy?.CacheHeaders?.Enabled == true)
@@ -564,19 +575,14 @@ public static partial class WebAssetOptimizer
         IReadOnlyDictionary<string, string> cssRewriteIdentityByRoute,
         Action<string>? onUpdated = null)
     {
-        foreach (var htmlFile in htmlFiles)
-        {
-            var html = File.ReadAllText(htmlFile);
-            if (string.IsNullOrWhiteSpace(html)) continue;
-            var relativeHtmlPath = Path.GetRelativePath(siteRoot, htmlFile).Replace('\\', '/');
-            var updated = RewriteReferences(html, map, relativeHtmlPath);
-            if (!string.Equals(updated, html, StringComparison.Ordinal))
+        RewriteHtmlFiles(
+            htmlFiles,
+            (htmlFile, html) => RewriteReferences(html, map, Path.GetRelativePath(siteRoot, htmlFile).Replace('\\', '/')),
+            (htmlFile, _, _) =>
             {
-                File.WriteAllText(htmlFile, updated);
                 rewrittenHtmlFiles.Add(Path.GetFullPath(htmlFile));
                 onUpdated?.Invoke(htmlFile);
-            }
-        }
+            });
 
         foreach (var cssFile in Directory.EnumerateFiles(siteRoot, "*.css", SearchOption.AllDirectories))
         {

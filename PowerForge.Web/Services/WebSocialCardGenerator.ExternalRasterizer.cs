@@ -53,9 +53,9 @@ internal static partial class WebSocialCardGenerator
 
     private static string NormalizeSvgMvg(string mvg)
     {
-        mvg = Regex.Replace(mvg, @"(?m)^compliance ""SVG""\r?$", string.Empty, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-        mvg = Regex.Replace(mvg, @"(?m)^push gradient ""([A-Za-z0-9_-]+)"" ", "push gradient $1 ", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-        return Regex.Replace(mvg, @"(?m)^(fill|stroke) ""url\(#([A-Za-z0-9_-]+)\)""\r?$", "$1 url(#$2)", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        mvg = Regex.Replace(mvg, @"(?m)^compliance ""SVG""\r?$", string.Empty, RegexOptions.CultureInvariant, WebRegex.BuildTimeout);
+        mvg = Regex.Replace(mvg, @"(?m)^push gradient ""([A-Za-z0-9_-]+)"" ", "push gradient $1 ", RegexOptions.CultureInvariant, WebRegex.BuildTimeout);
+        return Regex.Replace(mvg, @"(?m)^(fill|stroke) ""url\(#([A-Za-z0-9_-]+)\)""\r?$", "$1 url(#$2)", RegexOptions.CultureInvariant, WebRegex.BuildTimeout);
     }
 
     private static bool RunExternalRasterizer(ExternalImageMagickCommand command, IReadOnlyList<string> arguments)

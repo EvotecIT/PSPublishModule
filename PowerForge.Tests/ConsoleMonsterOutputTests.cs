@@ -69,32 +69,6 @@ public sealed class ConsoleMonsterOutputTests
         GoldenFile.Match(GoldenPath("ModuleStatePlan.txt"), text);
     }
 
-    [Fact]
-    public void ModuleDocumentation_AppliesDefaultLanguageAndSystemJsonPreference()
-    {
-        const string markdown = """
-            # Contoso.Tools
-
-            Install with **PowerShellGet** and see [the docs](https://contoso.test/docs).
-
-            ```
-            Install-Module -Name Contoso.Tools -Scope CurrentUser # quick start
-            ```
-
-            ```json
-            {"name":"Contoso.Tools","tags":["build","release"]}
-            ```
-
-            | Setting | Default |
-            |---------|---------|
-            | Scope   | `CurrentUser` |
-            """;
-
-        var text = Render(GlyphTier.Full, () => new Renderer(JsonRendererPreference.System, "powershell").ShowContent("README.md", markdown, raw: false));
-
-        GoldenFile.Match(GoldenPath("ModuleDocumentation.txt"), text);
-    }
-
     [Theory]
     [InlineData("ascii", GlyphTier.Ascii)]
     [InlineData("unicode", GlyphTier.Basic)]

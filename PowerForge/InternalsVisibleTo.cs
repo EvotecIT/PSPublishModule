@@ -14,3 +14,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("PowerForgeStudio.Tests")]
 [assembly: InternalsVisibleTo("PowerForgeStudio.Orchestrator")]
 [assembly: InternalsVisibleTo("PSPublishModule")]
+[assembly: InternalsVisibleTo("PSPublishModule.Documentation.Tests")]
