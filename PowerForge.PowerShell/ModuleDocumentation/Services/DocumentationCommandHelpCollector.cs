@@ -65,11 +65,11 @@ internal sealed class DocumentationCommandHelpCollector
     {
         using var ps = GetHelpParser.CreatePowerShell(runspace);
         // Use -Full for richer content; convert basic sections to markdown headings
-        ps.AddCommand("Get-Help")
+        ps.AddCommand(GetHelpParser.GetHelpCommand)
             .AddParameter("Full")
             .AddParameter("Name", command)
             .AddParameter("ErrorAction", ActionPreference.SilentlyContinue)
-            .AddCommand("Out-String");
+            .AddCommand(GetHelpParser.OutStringCommand);
         var output = GetHelpParser.InvokeHelp(ps, timeoutSeconds, cancellationToken);
         if (output == null) return "_Get-Help timed out._";
         var text = string.Join("", output.Select(p => p?.ToString()));

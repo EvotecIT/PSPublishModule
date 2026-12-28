@@ -14,6 +14,10 @@ namespace PowerForge;
 /// </summary>
 internal sealed partial class GetHelpParser
 {
+    // Qualified names keep a module that exports its own Get-Help or Out-String from replacing the built-in commands.
+    internal const string GetHelpCommand = @"Microsoft.PowerShell.Core\Get-Help";
+    internal const string OutStringCommand = @"Microsoft.PowerShell.Utility\Out-String";
+
     private readonly Runspace? _runspace;
 
     /// <summary>Creates a parser that runs its help calls in <paramref name="runspace"/>, or in a new runspace per call.</summary>
@@ -26,7 +30,7 @@ internal sealed partial class GetHelpParser
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var ps = CreatePowerShell(_runspace);
-        ps.AddCommand("Get-Help")
+        ps.AddCommand(GetHelpCommand)
             .AddParameter("Name", commandName)
             .AddParameter("Full")
             .AddParameter("ErrorAction", ActionPreference.SilentlyContinue);
@@ -370,11 +374,11 @@ internal sealed partial class GetHelpParser
         try
         {
             using var ps = CreatePowerShell(_runspace);
-            ps.AddCommand("Get-Help")
+            ps.AddCommand(GetHelpCommand)
                 .AddParameter("Full")
                 .AddParameter("Name", commandName)
                 .AddParameter("ErrorAction", ActionPreference.SilentlyContinue)
-                .AddCommand("Out-String")
+                .AddCommand(OutStringCommand)
                 .AddParameter("Width", 1048576);
             var output = InvokeHelp(ps, timeoutSeconds, cancellationToken);
             if (output == null) return null;
