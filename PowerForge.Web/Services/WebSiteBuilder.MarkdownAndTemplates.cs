@@ -23,7 +23,7 @@ public static partial class WebSiteBuilder
             return MarkdownRenderer.ApplyImageHints(File.ReadAllText(cacheFile), markdown, sourcePath, rootPath);
 
         var html = MarkdownRenderer.RenderToHtml(content, markdown, sourcePath, rootPath);
-        File.WriteAllText(cacheFile, html);
+        WriteCacheFile(cacheFile, System.Text.Encoding.UTF8.GetBytes(html));
         return html;
     }
 

@@ -95,7 +95,7 @@ public static partial class WebSiteBuilder
         if (!PathContainment.IsWithin(normalizedOutputRoot, fullPath, comparison: FileSystemPathComparison))
             return string.Empty;
         var route = "/" + plan.RelativePath.Replace('\\', '/');
-        var bytes = WebSocialCardGenerator.RenderPng(plan.RenderOptions);
+        var bytes = RenderSocialCardPng(plan.RenderOptions);
         if (bytes is null || bytes.Length == 0)
         {
             RecordGeneratedSocialCardRenderObservation(route, fullPath, rendered: false);
@@ -106,7 +106,9 @@ public static partial class WebSiteBuilder
             return string.Empty;
         }
 
-        WriteAllBytesIfChanged(fullPath, bytes);
+        // Pages render in parallel and two of them can resolve to the same card.
+        lock (SocialCardWriteLock)
+            WriteAllBytesIfChanged(fullPath, bytes);
         RecordGeneratedSocialCardRenderObservation(route, fullPath, rendered: true);
         return route;
     }

@@ -90,7 +90,7 @@ internal sealed class ScribanTemplateEngine : ITemplateEngine
         pf.Add("editorial_post_nav", new PfEditorialPostNavFunction(helpers));
         globals.Add("pf", pf);
 
-        var templateContext = new TemplateContext
+        var templateContext = new CachedPartialTemplateContext
         {
             TemplateLoader = new InlineTemplateLoader(partialResolver),
             StrictVariables = false,
@@ -531,12 +531,16 @@ internal sealed class ScribanTemplateEngine : ITemplateEngine
 
     private static object ToScriptData(IReadOnlyDictionary<string, object?> data)
     {
-        if (DataScriptCache.TryGetValue(data, out var cached))
-            return cached;
+        // Pages render in parallel and site data can be large, so it is converted only once.
+        lock (DataScriptCache)
+        {
+            if (DataScriptCache.TryGetValue(data, out var cached))
+                return cached;
 
-        var converted = ToScriptValue(data) ?? new ScriptObject();
-        DataScriptCache.Add(data, converted);
-        return converted;
+            var converted = ToScriptValue(data) ?? new ScriptObject();
+            DataScriptCache.Add(data, converted);
+            return converted;
+        }
     }
 
     private static ScriptObject ToPaginationScript(PaginationRuntime pagination)
@@ -602,6 +606,29 @@ internal sealed class ScribanTemplateEngine : ITemplateEngine
             ["count"] = summary.Count,
             ["latest_date_utc"] = summary.LatestDateUtc
         };
+    }
+
+    /// <summary>Reuses parsed partials between pages; Scriban on its own parses every include again for each page.</summary>
+    private sealed class CachedPartialTemplateContext : TemplateContext
+    {
+        private const int MaxParsedPartials = 1024;
+        private static readonly ConcurrentDictionary<(string Path, string Text), Template> ParsedPartialCache = new();
+
+        protected override Template CreateTemplate(string templatePath, Scriban.Syntax.ScriptNode? callerContext)
+        {
+            var text = ((InlineTemplateLoader)TemplateLoader!).Load(this, callerContext?.Span ?? CurrentSpan, templatePath);
+            if (ParsedPartialCache.TryGetValue((templatePath, text), out var cached))
+            {
+                CachedTemplates.Add(templatePath, cached);
+                return cached;
+            }
+
+            var template = base.CreateTemplate(templatePath, callerContext);
+            if (ParsedPartialCache.Count >= MaxParsedPartials)
+                ParsedPartialCache.Clear();
+            ParsedPartialCache.TryAdd((templatePath, text), template);
+            return template;
+        }
     }
 
     private sealed class InlineTemplateLoader : ITemplateLoader

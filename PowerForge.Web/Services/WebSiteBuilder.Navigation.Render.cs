@@ -217,8 +217,8 @@ public static partial class WebSiteBuilder
                 trimmed = absolute.AbsolutePath;
         }
 
-        if (!trimmed.StartsWith("/")) trimmed = "/" + trimmed;
-        if (!trimmed.EndsWith("/")) trimmed += "/";
+        if (!trimmed.StartsWith('/')) trimmed = "/" + trimmed;
+        if (!trimmed.EndsWith('/')) trimmed += "/";
         return trimmed;
     }
 

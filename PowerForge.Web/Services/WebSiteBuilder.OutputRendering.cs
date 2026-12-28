@@ -125,10 +125,11 @@ public static partial class WebSiteBuilder
             : $"<meta name=\"description\" content=\"{System.Web.HttpUtility.HtmlEncode(pageDescription)}\" />";
         var crawlMeta = BuildCrawlMetaHtml(spec, item);
         projectMap.TryGetValue(item.ProjectSlug ?? string.Empty, out var projectSpec);
-        var breadcrumbs = BuildBreadcrumbs(spec, item, menuSpecs);
+        var navigation = BuildNavigation(spec, item, menuSpecs);
+        var breadcrumbs = BuildBreadcrumbs(spec, item, navigation);
         var navMs = measure.ElapsedMilliseconds;
         measure.Restart();
-        var fullListItems = ResolveListItems(spec, item, allItems);
+        var fullListItems = ResolveRenderListItems(spec, item, allItems);
         var pagination = ResolvePaginationRuntime(spec, item, fullListItems);
         var listItems = ApplyPagination(fullListItems, pagination);
         var listMs = measure.ElapsedMilliseconds;
@@ -148,7 +149,7 @@ public static partial class WebSiteBuilder
         var headMs = measure.ElapsedMilliseconds;
         measure.Restart();
         var taxonomyTerms = BuildTaxonomyTermsRuntime(spec, item, allItems);
-        var taxonomyIndex = BuildTaxonomyIndexRuntime(spec, item, allItems);
+        var taxonomyIndex = BuildTaxonomyIndexRuntime(item, taxonomyTerms);
         var taxonomyTermSummary = BuildTaxonomyTermSummaryRuntime(spec, item, allItems);
         var taxonomyMs = measure.ElapsedMilliseconds;
         measure.Restart();
@@ -163,7 +164,7 @@ public static partial class WebSiteBuilder
             AllItems = allItems,
             Data = data,
             Project = projectSpec,
-            Navigation = BuildNavigation(spec, item, menuSpecs),
+            Navigation = navigation,
             Localization = localization,
             Versioning = BuildVersioningRuntime(spec, item.OutputPath),
             Outputs = outputs.ToArray(),
@@ -312,10 +313,12 @@ public static partial class WebSiteBuilder
 
     private sealed class BuildRenderCache
     {
+        public string? CacheRoot { get; set; }
         public string? ThemeRoot { get; set; }
         public ThemeLoader Loader { get; } = new();
         public ThemeManifest? Manifest { get; set; }
         public AssetRegistrySpec? AssetRegistry { get; set; }
+        public ConcurrentDictionary<(IReadOnlyList<ContentItem> Items, ContentItem Item), IReadOnlyList<ContentItem>> ListItems { get; } = new();
         public ConcurrentDictionary<string, string> LayoutTemplateCache { get; } = new(StringComparer.OrdinalIgnoreCase);
         public ConcurrentDictionary<string, string> PartialTemplateCache { get; } = new(StringComparer.OrdinalIgnoreCase);
         public ConcurrentDictionary<string, string> CriticalCssCache { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -563,7 +566,7 @@ public static partial class WebSiteBuilder
 
     private static string RenderJsonOutput(SiteSpec spec, ContentItem item, IReadOnlyList<ContentItem> items)
     {
-        var listItems = ResolveListItems(spec, item, items);
+        var listItems = ResolveRenderListItems(spec, item, items);
         var payload = new Dictionary<string, object?>
         {
             ["title"] = item.Title,
@@ -611,7 +614,7 @@ public static partial class WebSiteBuilder
 
     private static IEnumerable<ContentItem> ResolveFeedItems(SiteSpec spec, ContentItem item, IReadOnlyList<ContentItem> items, int maxItems)
     {
-        IEnumerable<ContentItem> orderedItems = ResolveListItems(spec, item, items)
+        IEnumerable<ContentItem> orderedItems = ResolveRenderListItems(spec, item, items)
             .OrderByDescending(entry => entry.Date ?? DateTime.MinValue)
             .ThenBy(entry => entry.Title, StringComparer.OrdinalIgnoreCase);
         if (maxItems > 0)
@@ -639,6 +642,21 @@ public static partial class WebSiteBuilder
                 Directory.CreateDirectory(targetFolder);
             CopyFileIfChanged(resource.SourcePath, target);
         }
+    }
+
+    /// <summary>
+    /// Resolves the list of a page once per build. Taxonomy pages need the list of every term, and those terms
+    /// are pages of their own. Only for use while rendering, when the items no longer change.
+    /// </summary>
+    private static IReadOnlyList<ContentItem> ResolveRenderListItems(SiteSpec spec, ContentItem item, IReadOnlyList<ContentItem> items)
+    {
+        if (item.Kind is not (PageKind.Section or PageKind.Taxonomy or PageKind.Term))
+            return Array.Empty<ContentItem>();
+
+        var cache = BuildRenderCacheScope.Value;
+        return cache is null
+            ? ResolveListItems(spec, item, items)
+            : cache.ListItems.GetOrAdd((items, item), key => ResolveListItems(spec, key.Item, key.Items));
     }
 
     private static IReadOnlyList<ContentItem> ResolveListItems(SiteSpec spec, ContentItem item, IReadOnlyList<ContentItem> items)
@@ -693,13 +711,14 @@ public static partial class WebSiteBuilder
             if (string.IsNullOrWhiteSpace(term))
                 return Array.Empty<ContentItem>();
 
+            var taxonomySpec = new TaxonomySpec { Name = taxonomy };
             var termItems = items
                 .Where(i => !i.Draft)
                 .Where(i => i.Kind == PageKind.Page || i.Kind == PageKind.Home)
+                .Where(i => GetTaxonomyValues(i, taxonomySpec).Any(t =>
+                    string.Equals(t, term, StringComparison.OrdinalIgnoreCase)))
                 .Where(i => ResolveEffectiveLanguageCode(localization, i.Language)
                     .Equals(itemLanguage, StringComparison.OrdinalIgnoreCase))
-                .Where(i => GetTaxonomyValues(i, new TaxonomySpec { Name = taxonomy }).Any(t =>
-                    string.Equals(t, term, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
             return SortListItems(termItems, sortBy: null, sortOrder: null, editorialDefaultByDate: false);
         }

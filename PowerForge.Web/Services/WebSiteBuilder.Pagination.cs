@@ -144,7 +144,7 @@ public static partial class WebSiteBuilder
         return fullItems.Skip(skip).Take(pagination.PageSize).ToList();
     }
 
-    private static TaxonomyIndexRuntime? BuildTaxonomyIndexRuntime(SiteSpec spec, ContentItem item, IReadOnlyList<ContentItem> allItems)
+    private static TaxonomyIndexRuntime? BuildTaxonomyIndexRuntime(ContentItem item, TaxonomyTermRuntime[] terms)
     {
         if (item.Kind != PageKind.Taxonomy)
             return null;
@@ -153,7 +153,6 @@ public static partial class WebSiteBuilder
         if (string.IsNullOrWhiteSpace(taxonomyKey))
             return null;
 
-        var terms = BuildTaxonomyTermsRuntime(spec, item, allItems);
         var totalItems = terms.Sum(term => term.Count);
         return new TaxonomyIndexRuntime
         {
@@ -184,7 +183,7 @@ public static partial class WebSiteBuilder
             .Where(candidate => string.Equals(GetMetaString(candidate.Meta, "taxonomy"), taxonomyKey, StringComparison.OrdinalIgnoreCase))
             .Select(candidate =>
             {
-                var termItems = ResolveListItems(spec, candidate, allItems);
+                var termItems = ResolveRenderListItems(spec, candidate, allItems);
                 return new TaxonomyTermRuntime
                 {
                     Name = GetMetaString(candidate.Meta, "term"),
@@ -211,7 +210,7 @@ public static partial class WebSiteBuilder
         if (string.IsNullOrWhiteSpace(term))
             return null;
 
-        var termItems = ResolveListItems(spec, item, allItems);
+        var termItems = ResolveRenderListItems(spec, item, allItems);
         return new TaxonomyTermSummaryRuntime
         {
             Name = term,
