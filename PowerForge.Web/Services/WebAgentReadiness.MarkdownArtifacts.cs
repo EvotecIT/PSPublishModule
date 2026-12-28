@@ -29,17 +29,17 @@ public static partial class WebAgentReadiness
         return content[stamp..] == MarkdownArtifactStamp + hash + " -->\n";
     }
 
-    internal static string[] WriteContentMarkdownArtifacts(string siteRoot, AgentMarkdownArtifactsSpec spec, IReadOnlyDictionary<string, ContentItem> sources)
+    internal static void WriteContentMarkdownArtifacts(string siteRoot, AgentMarkdownArtifactsSpec spec, IReadOnlyDictionary<string, ContentItem> sources,
+        Action<string>? beforeWrite)
     {
         var warnings = new List<string>();
-        var result = WriteMarkdownArtifacts(siteRoot, spec, warnings, sources);
+        WriteMarkdownArtifacts(siteRoot, spec, warnings, sources, beforeWrite);
         foreach (var warning in warnings)
             System.Diagnostics.Trace.TraceWarning(warning);
-        return result.WrittenPaths;
     }
 
     private static MarkdownArtifactWriteResult WriteMarkdownArtifacts(string siteRoot, AgentMarkdownArtifactsSpec spec, List<string> warnings,
-        IReadOnlyDictionary<string, ContentItem>? sources = null)
+        IReadOnlyDictionary<string, ContentItem>? sources = null, Action<string>? beforeWrite = null)
     {
         if (!Directory.Exists(siteRoot))
             return new MarkdownArtifactWriteResult(Array.Empty<string>(), Array.Empty<string>(), null);
@@ -58,6 +58,11 @@ public static partial class WebAgentReadiness
         }
 
         var written = new List<string>();
+        void RecordWrite(string path)
+        {
+            written.Add(path);
+            beforeWrite?.Invoke(path);
+        }
         var available = new List<string>();
         foreach (var htmlPath in candidates)
         {
@@ -70,29 +75,29 @@ public static partial class WebAgentReadiness
             {
                 warnings.Add($"Preserved existing Markdown file '{ToSiteRoute(siteRoot, outputPath)}'; it is authored or modified content, not an unchanged generated artifact.");
                 available.Add(outputPath);
-                AdvertiseMarkdownArtifact(siteRoot, htmlPath, outputPath, written);
+                AdvertiseMarkdownArtifact(siteRoot, htmlPath, outputPath, RecordWrite);
                 continue;
             }
             if (source is null && previous?.Contains(MarkdownSourceStamp, StringComparison.Ordinal) == true &&
                 previous.Contains(SourceMarkdownStamp(html, spec), StringComparison.Ordinal))
             {
                 available.Add(outputPath);
-                AdvertiseMarkdownArtifact(siteRoot, htmlPath, outputPath, written);
+                AdvertiseMarkdownArtifact(siteRoot, htmlPath, outputPath, RecordWrite);
                 continue;
             }
             var markdown = ConvertHtmlDocumentToMarkdown(html, spec, source);
             if (string.IsNullOrWhiteSpace(markdown))
                 continue;
 
-            AdvertiseMarkdownArtifact(siteRoot, htmlPath, outputPath, written);
+            AdvertiseMarkdownArtifact(siteRoot, htmlPath, outputPath, RecordWrite);
             if (source?.MarkdownContent is not null)
                 markdown += SourceMarkdownStamp(File.ReadAllText(htmlPath, Encoding.UTF8), spec);
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(markdown)));
             var next = markdown + MarkdownArtifactStamp + hash + " -->\n";
             if (previous != next)
             {
+                RecordWrite(outputPath);
                 File.WriteAllText(outputPath, next, Utf8WithoutBom);
-                written.Add(outputPath);
             }
             available.Add(outputPath);
         }
@@ -102,7 +107,7 @@ public static partial class WebAgentReadiness
         return new MarkdownArtifactWriteResult(available.ToArray(), written.ToArray(), rootRoute);
     }
 
-    private static void AdvertiseMarkdownArtifact(string siteRoot, string htmlPath, string markdownPath, List<string> written)
+    private static void AdvertiseMarkdownArtifact(string siteRoot, string htmlPath, string markdownPath, Action<string> recordWrite)
     {
         var html = File.ReadAllText(htmlPath, Encoding.UTF8);
         var route = ToSiteRoute(siteRoot, markdownPath);
@@ -112,8 +117,8 @@ public static partial class WebAgentReadiness
         var end = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
         if (end < 0) return;
         var link = "<link rel=\"alternate\" type=\"text/markdown\" href=\"" + System.Net.WebUtility.HtmlEncode(route) + "\" />\n";
+        recordWrite(htmlPath);
         File.WriteAllText(htmlPath, html.Insert(end, link), Utf8WithoutBom);
-        written.Add(htmlPath);
     }
 
     private static bool ShouldSkipMarkdownArtifactCandidate(string siteRoot, string path)

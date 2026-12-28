@@ -18,6 +18,7 @@
       "PowerForge.Web.Sample.App\\PowerForge.Web.Sample.App.csproj",
       "PowerForge.Web\\PowerForge.Web.csproj",
       "PowerForge\\PowerForge.csproj",
+      "PSPublishModule.Documentation.Tests\\PSPublishModule.Documentation.Tests.csproj",
       "PSPublishModule\\PSPublishModule.csproj"
     ]
   }

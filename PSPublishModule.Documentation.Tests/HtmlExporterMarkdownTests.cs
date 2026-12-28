@@ -17,7 +17,7 @@ public class HtmlExporterMarkdownTests
             HeadingRules = DocumentationHeadingRules.H1AndH2
         };
 
-        var prepared = HtmlExporter.PrepareMarkdownForTesting(module, """
+        var prepared = Prepare(module, """
         # Title
         Text
         ## Section
@@ -32,7 +32,7 @@ public class HtmlExporterMarkdownTests
         Assert.Contains("```powershell\n# Not a heading\n```", prepared, StringComparison.Ordinal);
 
         module.HeadingRules = DocumentationHeadingRules.H1;
-        prepared = HtmlExporter.PrepareMarkdownForTesting(module, """
+        prepared = Prepare(module, """
         # Title
         Text
         ## Section
@@ -689,4 +689,8 @@ public class HtmlExporterMarkdownTests
             }
         }
     }
+
+    // The source file, and so its literals, may have been checked out with Windows line endings.
+    private static string Prepare(ModuleInfoModel module, string markdown)
+        => HtmlExporter.PrepareMarkdownForTesting(module, markdown).ReplaceLineEndings("\n");
 }

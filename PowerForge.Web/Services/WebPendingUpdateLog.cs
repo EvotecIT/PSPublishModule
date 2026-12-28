@@ -8,6 +8,9 @@ namespace PowerForge.Web;
 /// </summary>
 internal sealed class WebPendingUpdateLog : IDisposable
 {
+    // File names can contain line breaks on Linux and macOS, but never this character.
+    private const char Separator = '\0';
+
     private readonly object _lock = new();
     private readonly string _path;
     private StreamWriter? _writer;
@@ -15,7 +18,9 @@ internal sealed class WebPendingUpdateLog : IDisposable
     internal WebPendingUpdateLog(string metaDir)
     {
         _path = Path.Combine(metaDir, "pending-updates.txt");
-        Unreported = File.Exists(_path) ? File.ReadAllLines(_path) : Array.Empty<string>();
+        Unreported = File.Exists(_path)
+            ? File.ReadAllText(_path).Split(Separator, StringSplitOptions.RemoveEmptyEntries)
+            : Array.Empty<string>();
     }
 
     /// <summary>Output files changed by earlier builds that did not finish, relative to the output folder.</summary>
@@ -27,7 +32,8 @@ internal sealed class WebPendingUpdateLog : IDisposable
         {
             // Flushed for every file, so that the list also survives a build that is killed.
             _writer ??= new StreamWriter(_path, append: true, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)) { AutoFlush = true };
-            _writer.WriteLine(relativePath);
+            // The separator comes first, so that a path cut off when a build was killed stays apart from this one.
+            _writer.Write(Separator + relativePath);
         }
     }
 

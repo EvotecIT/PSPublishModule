@@ -1,3 +1,4 @@
+using OfficeIMO;
 using OfficeIMO.Markdown;
 
 namespace PowerForge.Web;
@@ -88,8 +89,8 @@ internal static class MarkdownRenderer
             var doc = MarkdownDocument.Parse(content, GitHubLikeReaderOptions);
             var options = new MarkdownHtmlExportOptions
             {
-                Kind = MarkdownHtmlKind.Fragment,
-                IncludeCssInFragment = false,
+                DocumentOutput = { DefaultStyles = OfficeHtmlStyleDelivery.None },
+                AssetOutputMode = MarkdownAssetOutputMode.ManifestOnly,
                 Prism = new MarkdownPrismOptions
                 {
                     Enabled = true,

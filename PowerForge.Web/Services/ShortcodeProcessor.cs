@@ -4,7 +4,7 @@ namespace PowerForge.Web;
 
 internal static class ShortcodeProcessor
 {
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RegexTimeout = WebRegex.BuildTimeout;
     private static readonly Regex ShortcodeRegex = new Regex(@"\{\{<\s*(?<name>[\w\-]+)\s*(?<attrs>[^>]*)>\}\}", RegexOptions.Compiled, RegexTimeout);
     private static readonly Regex AttrRegex = new Regex("(?<key>[A-Za-z0-9_-]+)\\s*=\\s*\"(?<value>[^\"]*)\"", RegexOptions.Compiled, RegexTimeout);
 

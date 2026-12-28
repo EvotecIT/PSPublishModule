@@ -17,7 +17,7 @@ internal sealed class XrefEntry
 
 internal static class WebXrefSupport
 {
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RegexTimeout = WebRegex.BuildTimeout;
     private static readonly Regex HtmlXrefHrefRegex = new(
         "href\\s*=\\s*(?<q>['\"])(?<value>xref:[^'\"]+)\\k<q>",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant,
