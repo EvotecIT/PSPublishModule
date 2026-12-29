@@ -79,6 +79,16 @@ internal static class SigningScheduler
         CancellationToken cancellationToken = default)
     {
         if (sign is null) throw new ArgumentNullException(nameof(sign));
+        return RunWithCaller(count, parallelism, (index, _) => sign(index), started, finished, cancellationToken);
+    }
+
+    // Workers may synchronously dispatch a thread-affine provider call. The caller
+    // pumps it alongside progress even while draining a failed run.
+    internal static SigningScheduleResult RunWithCaller(
+        int count, int parallelism, Func<int, Action<Action>, SigningItemOutcome> sign,
+        Action<int>? started = null, Action<int, SigningItemOutcome, Exception?>? finished = null,
+        CancellationToken cancellationToken = default)
+    {
         var result = new SigningScheduleResult(count);
         var next = 0;
 
@@ -87,7 +97,7 @@ internal static class SigningScheduler
         while (next < count && (!unlocked || parallelism <= 1))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var outcome = RunInline(next++, sign, started, finished, result);
+            var outcome = RunInline(next++, index => sign(index, action => action()), started, finished, result);
             if (outcome == SigningItemOutcome.Failed)
                 return result;
             unlocked |= outcome == SigningItemOutcome.Signed;
@@ -131,13 +141,35 @@ internal static class SigningScheduler
         int first,
         int count,
         int workers,
-        Func<int, SigningItemOutcome> sign,
+        Func<int, Action<Action>, SigningItemOutcome> sign,
         Action<int>? started,
         Action<int, SigningItemOutcome, Exception?>? finished,
         SigningScheduleResult result,
         CancellationToken cancellationToken)
     {
-        using var events = new BlockingCollection<Action>();
+        using var events = new BlockingCollection<(bool Required, Action Run)>();
+        void OnCaller(Action operation)
+        {
+            var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            events.Add((true, () =>
+            {
+                try
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (result.Stopped)
+                        throw new SigningStoppedException();
+                    operation();
+                    done.SetResult(true);
+                }
+                catch (Exception ex)
+                {
+                    result.StopClaims();
+                    done.SetException(ex);
+                }
+            }));
+            done.Task.GetAwaiter().GetResult();
+        }
+
         var next = first;
         var tasks = new Task[workers];
         for (var worker = 0; worker < workers; worker++)
@@ -150,11 +182,11 @@ internal static class SigningScheduler
                     if (cancellationToken.IsCancellationRequested || !result.TryClaim(ref next, count, out var index))
                         return;
 
-                    events.Add(() => started?.Invoke(index));
-                    var (outcome, error) = Invoke(sign, index);
+                    events.Add((false, () => started?.Invoke(index)));
+                    var (outcome, error) = Invoke(i => sign(i, OnCaller), index);
                     if (outcome == SigningItemOutcome.Failed)
                         result.RecordFailure(index, error);
-                    events.Add(() => finished?.Invoke(index, outcome, error));
+                    events.Add((false, () => finished?.Invoke(index, outcome, error)));
                 }
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
@@ -163,11 +195,11 @@ internal static class SigningScheduler
         ExceptionDispatchInfo? reportFailure = null;
         foreach (var report in events.GetConsumingEnumerable())
         {
-            if (reportFailure is not null)
+            if (reportFailure is not null && !report.Required)
                 continue;
             try
             {
-                report();
+                report.Run();
             }
             catch (Exception ex)
             {
@@ -181,6 +213,12 @@ internal static class SigningScheduler
         completion.Wait();
         reportFailure?.Throw();
     }
+}
+
+/// <summary>A pending key call suppressed after another operation failed.</summary>
+internal sealed class SigningStoppedException : OperationCanceledException
+{
+    internal SigningStoppedException() : base("Provider call cancelled after signing stopped.") { }
 }
 
 /// <summary>What happened to one scheduled signing item.</summary>
@@ -210,10 +248,10 @@ internal sealed class SigningScheduleResult
     /// <summary>Items that were started, by index.</summary>
     internal bool[] Attempted { get; }
 
-    /// <summary>Failures in the order they were recorded; the first one stopped the run.</summary>
+    /// <summary>Recorded failures in order, followed by any key calls suppressed as a consequence.</summary>
     internal IReadOnlyList<SigningScheduleFailure> Failures
     {
-        get { lock (_gate) return _failures.ToArray(); }
+        get { lock (_gate) return _failures.OrderBy(failure => failure.Error is SigningStoppedException).ToArray(); }
     }
 
     /// <summary>True when every item was started and none failed.</summary>
@@ -243,6 +281,8 @@ internal sealed class SigningScheduleResult
             _failures.Add(new SigningScheduleFailure(index, error));
         }
     }
+
+    internal bool Stopped { get { lock (_gate) return _stopped; } }
 
     internal void StopClaims()
     {

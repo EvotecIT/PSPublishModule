@@ -199,7 +199,12 @@ internal sealed partial class PowerForgeReleaseService
                                    ShouldPublishUnifiedGitHub(spec, request, runModule);
 
         if (publishUnifiedGitHub)
+        {
             PowerForgeWingetReleaseOutputs.ValidateDraftWingetSubmission(spec, request);
+            if (UsesStandaloneToolDraft(spec, request) && !request.PlanOnly && !request.ValidateOnly &&
+                ReleaseGitHubPublisher.ResolveUnifiedGitHubConfiguration(spec, spec.GitHub!, configDirectory).Error is { } error)
+                throw new InvalidOperationException(error.ErrorMessage);
+        }
 
         if ((runPackages || runModule && spec.Module!.IncludesPackages && !request.ModuleOnly) &&
             spec.Packages?.Changelog is not null)

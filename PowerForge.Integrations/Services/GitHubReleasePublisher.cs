@@ -60,9 +60,13 @@ public sealed partial class GitHubReleasePublisher : IGitHubReleasePublisher
         var apiBaseUrl = NormalizeApiBaseUrl(request.ApiBaseUrl);
         var tagName = request.TagName;
         var releaseName = request.ReleaseName;
-        var releaseNotes = request.ReleaseNotes;
+        var releaseNotes = request.ReleaseNotes is { } notes ? GitHubReleaseNotes.Prepare(notes) : null;
+        bool shortened = request.ReleaseNotes?.Length > GitHubReleaseNotes.MaximumLength;
+        if (shortened && !string.IsNullOrWhiteSpace(request.ExpectedReleaseBodyMarker) &&
+            releaseNotes!.IndexOf(request.ExpectedReleaseBodyMarker!, StringComparison.Ordinal) < 0)
+            throw new InvalidOperationException("Shortening release notes would remove the required release marker.");
         var commitish = request.Commitish;
-        var generateReleaseNotes = request.GenerateReleaseNotes;
+        var generateReleaseNotes = request.GenerateReleaseNotes && !shortened;
         var overlap = request.CompleteRegistryVerification != null;
         var isDraft = request.IsDraft || overlap;
         var isPreRelease = request.IsPreRelease;

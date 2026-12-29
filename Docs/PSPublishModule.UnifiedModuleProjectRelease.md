@@ -51,6 +51,23 @@ intentional partial operation: `-ModuleOnly -RunMode Publish`, `-PackagesOnly -P
 `-ToolsOnly -PublishToolGitHub`. Full publication rejects those lane selectors and the lane-specific GitHub
 publication switches so a partial public release cannot become visible before the coordinated registries succeed.
 
+For a standalone tools configuration, `-ToolsOnly -PublishToolGitHub` creates one draft
+across runtimes when root `GitHub.IsDraft` is true, `GitHub.VersionSource` is `Assets`
+and `Tools.GitHub` has no overrides. Leave out module, package and Apple sections.
+Set the root owner, repository and tag template. Use `Commitish: "HEAD"` to bind a
+.NET build to its verified checkout. Supply one token source in the configuration
+or pass `-GitHubTokenFilePath` to the PowerShell command. Missing credentials fail
+before the build. The draft includes final payloads, detached evidence and the
+release manifest and checksums when configured. Intermediate reports and build
+configurations stay local.
+
+For scripts that edit notes after publication, keep the original Markdown and
+write `[PowerForge.GitHubReleaseNotes]::Prepare($markdown, $changelogUrl)` to
+a separate file for `gh release edit --notes-file`. Bodies over 125,000 characters
+include a digest of the complete text and a link to the supplied HTTPS changelog.
+PowerForge applies the same size limit to supplied notes on creation and disables
+automatic additions when it shortens the body.
+
 `Build/Build-Project.ps1` loads `Build/release.json`, which coordinates the module recipe in `powerforge.json`
 with packages, tools, signing, and the unified GitHub release. External module repositories can continue using
 the `Build-Module {}` DSL; both entry-point styles run the same shared module and release engines.
