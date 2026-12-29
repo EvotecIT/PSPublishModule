@@ -27,6 +27,7 @@ public sealed partial class RunnerHousekeepingService
             run.State.LastSimulatorCacheSweepUtc > DateTime.UtcNow.AddHours(-run.Spec.DeepIntervalHours)) return;
 
         var retired = new List<(string Store, string Path)>();
+        var complete = true;
         FileStream? session = null;
         try
         {
@@ -45,7 +46,7 @@ public sealed partial class RunnerHousekeepingService
             {
                 if (run.Expired) break;
                 var store = Path.Combine(data, SimulatorPosterStore);
-                MaintenanceRetainOnIo(run, store, () =>
+                complete &= MaintenanceRetainOnIo(run, store, () =>
                 {
                     foreach (var cache in MaintenanceSimulatorPreviews(store).ToArray())
                     {
@@ -65,7 +66,7 @@ public sealed partial class RunnerHousekeepingService
         finally { session?.Dispose(); }
 
         foreach (var group in retired.GroupBy(item => item.Store))
-            MaintenanceRetainOnIo(run, group.Key, () =>
+            complete &= MaintenanceRetainOnIo(run, group.Key, () =>
             {
                 var summary = Path.Combine(group.Key, "**", SimulatorPreviewCache);
                 if (run.DryRun) run.Planned.Add(summary);
@@ -84,7 +85,8 @@ public sealed partial class RunnerHousekeepingService
                 }
             });
         if (run.Expired) run.Retained.Add("Simulator wallpaper preview cleanup deferred by the execution budget.");
-        else if (!run.DryRun) run.State.LastSimulatorCacheSweepUtc = DateTime.UtcNow;
+        // A store that failed keeps the sweep due, so the next scheduled pass retries it.
+        else if (complete && !run.DryRun) run.State.LastSimulatorCacheSweepUtc = DateTime.UtcNow;
     }
 
     private static IEnumerable<string> MaintenanceShutdownSimulators(MaintenanceRun run, string json)

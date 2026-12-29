@@ -63,6 +63,28 @@ public sealed partial class RunnerMaintenanceTests
         Assert.False(File.Exists(preview));
     }
 
+    [Fact]
+    public void Maintain_RetriesSimulatorStoresThatFailedOnTheNextPass()
+    {
+        // An open file blocks the folder move only on Windows.
+        if (!OperatingSystem.IsWindows()) return;
+        using var fixture = new Installation();
+        fixture.Spec.AppleSimulatorSessionRootPath = Path.Combine(fixture.Root, "sessions");
+        var locked = AddSimulator(fixture, out var lockedData);
+        var free = AddSimulator(fixture, out var freeData);
+        var lockedPreview = AddPreview(lockedData, "configurations");
+        var freePreview = AddPreview(freeData, "configurations");
+        var service = SimulatorService((locked, lockedData, "Shutdown"), (free, freeData, "Shutdown"));
+
+        using (new FileStream(lockedPreview, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal("preview".Length, service.Maintain(fixture.Spec, dryRun: false).RemovedBytes);
+        Assert.True(File.Exists(lockedPreview));
+        Assert.False(File.Exists(freePreview));
+
+        Assert.Equal("preview".Length, service.Maintain(fixture.Spec, dryRun: false).RemovedBytes);
+        Assert.False(File.Exists(lockedPreview));
+    }
+
     private static RunnerHousekeepingService SimulatorService(params (string Id, string Data, string State)[] devices)
     {
         var inventory = JsonSerializer.Serialize(new Dictionary<string, object>
