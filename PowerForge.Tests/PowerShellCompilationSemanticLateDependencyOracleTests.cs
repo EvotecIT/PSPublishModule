@@ -51,7 +51,7 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
             } | ConvertTo-Json -Compress
             """;
         var modernHost = Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH");
-        Assert.False(string.IsNullOrWhiteSpace(modernHost), "The exact PowerShell 7.6.6 host is required.");
+        Assert.False(string.IsNullOrWhiteSpace(modernHost), "The exact PowerShell 7.6.11 host is required.");
         foreach (var (framework, profile, host) in new[]
                  {
                      ("net10.0", PowerShellCompilationSemanticOracleCatalog.PowerShell76ProfileId, modernHost),

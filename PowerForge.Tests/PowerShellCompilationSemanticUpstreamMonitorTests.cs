@@ -35,8 +35,8 @@ public sealed class PowerShellCompilationSemanticUpstreamMonitorTests
         using var report = JsonDocument.Parse(File.ReadAllText(fixture.OutputPath));
         var review = Assert.Single(report.RootElement.GetProperty("ReviewRequests").EnumerateArray());
         Assert.Equal(PowerShellCompilationSemanticOracleCatalog.PowerShell76ProfileId, review.GetProperty("ProfileId").GetString());
-        Assert.Equal("v7.6.6", review.GetProperty("PinnedTag").GetString());
-        Assert.Equal("v7.6.7", review.GetProperty("ObservedTag").GetString());
+        Assert.Equal("v7.6.11", review.GetProperty("PinnedTag").GetString());
+        Assert.Equal("v7.6.12", review.GetProperty("ObservedTag").GetString());
         Assert.Equal(
             PowerShellCompilationSemanticOracleCaseCatalog.Cases.Count,
             review.GetProperty("AffectedCaseIds").GetArrayLength());
@@ -102,15 +102,15 @@ public sealed class PowerShellCompilationSemanticUpstreamMonitorTests
     private const string CurrentRefsJson = """
     [
       { "tag": "v7.4.20", "commit": "013edf910bbe781f503c27370941ce54d02d3f33" },
-      { "tag": "v7.6.6", "commit": "f260eb9c31ec72c5282f98e5ea24d9be4f8d7536" }
+      { "tag": "v7.6.11", "commit": "d81a58a5e0863fd40f152eb65fad7c8e4a74a8da" }
     ]
     """;
 
     private const string ChangedRefsJson = """
     [
       { "tag": "v7.4.20", "commit": "013edf910bbe781f503c27370941ce54d02d3f33" },
-      { "tag": "v7.6.6", "commit": "f260eb9c31ec72c5282f98e5ea24d9be4f8d7536" },
-      { "tag": "v7.6.7", "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }
+      { "tag": "v7.6.11", "commit": "d81a58a5e0863fd40f152eb65fad7c8e4a74a8da" },
+      { "tag": "v7.6.12", "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }
     ]
     """;
 

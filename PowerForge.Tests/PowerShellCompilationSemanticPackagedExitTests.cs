@@ -58,7 +58,7 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
             ("plain", 0, $"missing{eol}after{eol}", string.Empty)
         };
         var modern = Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH");
-        Assert.False(string.IsNullOrWhiteSpace(modern), "The exact PowerShell 7.6.6 host is required.");
+        Assert.False(string.IsNullOrWhiteSpace(modern), "The exact PowerShell 7.6.11 host is required.");
         var desktop = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
         using var pinFixture = OracleFixture.Create("'qualified host'");
         using var fixture = OracleFixture.Create(source);

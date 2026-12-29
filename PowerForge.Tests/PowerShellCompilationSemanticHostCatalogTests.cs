@@ -19,7 +19,7 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
         Assert.Empty(windows.UpstreamCommit);
         Assert.Equal("Core", current.PowerShellEdition);
         Assert.Equal(7, current.PowerShellMajorVersion);
-        Assert.Equal("f260eb9c31ec72c5282f98e5ea24d9be4f8d7536", current.UpstreamCommit);
+        Assert.Equal("d81a58a5e0863fd40f152eb65fad7c8e4a74a8da", current.UpstreamCommit);
         Assert.All(PowerShellCompilationSemanticOracleCatalog.Profiles, profile =>
         {
             Assert.NotEmpty(profile.ProfileId);

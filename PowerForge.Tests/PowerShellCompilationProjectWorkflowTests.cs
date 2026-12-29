@@ -21,7 +21,7 @@ public sealed class PowerShellCompilationProjectWorkflowTests
             TargetContractSha256 = proof.RootElement.GetProperty("targetContractSha256").GetString()!,
             ArtifactSetSha256 = proof.RootElement.GetProperty("artifactSetSha256").GetString()!,
             TestEvidenceSha256 = proof.RootElement.GetProperty("evidenceSha256").GetString()!,
-            ReferenceHostVersions = new[] { framework == "net472" ? "5.1.26100.9818" : "7.6.6" },
+            ReferenceHostVersions = new[] { framework == "net472" ? "5.1.26100.9818" : "7.6.11" },
             MatchedCases = 2,
             EmittedCases = 2,
             Timing = new[] { new PowerShellCompilationWorkloadTiming
@@ -355,7 +355,7 @@ public sealed class PowerShellCompilationProjectWorkflowTests
             TargetContractSha256 = proof.RootElement.GetProperty("targetContractSha256").GetString()!,
             ArtifactSetSha256 = proof.RootElement.GetProperty("artifactSetSha256").GetString()!,
             TestEvidenceSha256 = proof.RootElement.GetProperty("evidenceSha256").GetString()!,
-            ReferenceHostVersions = new[] { "7.6.6" },
+            ReferenceHostVersions = new[] { "7.6.11" },
             MatchedCases = 1,
             EmittedCases = 1
         }, PowerShellCompilationProjectManifestService.JsonOptions));

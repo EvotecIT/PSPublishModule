@@ -104,7 +104,7 @@ public static class PowerShellCompilationSemanticOracleCatalog
             "invariant-per-case",
             new[] { "CoreEdition", "CrossPlatform", "CimCmdlets" },
             "https://github.com/PowerShell/PowerShell",
-            "f260eb9c31ec72c5282f98e5ea24d9be4f8d7536",
+            "d81a58a5e0863fd40f152eb65fad7c8e4a74a8da",
             "https://learn.microsoft.com/powershell/scripting/whats-new/what-s-new-in-powershell-76");
     }
 
