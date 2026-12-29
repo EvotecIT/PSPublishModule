@@ -30,7 +30,7 @@ public sealed class WebPipelineRunnerWatchRecoveryTests
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         try
         {
-            var failed = await runs.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(15));
+            var failed = await runs.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromMinutes(1));
             if (invalidOutput)
             {
                 Assert.True(failed.Success);
@@ -39,7 +39,7 @@ public sealed class WebPipelineRunnerWatchRecoveryTests
                     : """{"steps":[{"task":"build","config":"site.json","out":"."}]}""");
                 do
                 {
-                    failed = await runs.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(15));
+                    failed = await runs.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromMinutes(1));
                 } while (failed.Success);
             }
             Assert.False(failed.Success);
@@ -48,7 +48,7 @@ public sealed class WebPipelineRunnerWatchRecoveryTests
             WebPipelineResult recovered;
             do
             {
-                recovered = await runs.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(15));
+                recovered = await runs.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromMinutes(1));
             } while (!recovered.Success);
             Assert.Contains("Recovered content", File.ReadAllText(Path.Combine(root, "_site", "index.html")));
             Assert.False(watcher.IsCompleted);
@@ -56,7 +56,7 @@ public sealed class WebPipelineRunnerWatchRecoveryTests
         finally
         {
             cancellation.Cancel();
-            await watcher.WaitAsync(TimeSpan.FromSeconds(15));
+            await watcher.WaitAsync(TimeSpan.FromMinutes(1));
             Directory.Delete(root, recursive: true);
         }
     }

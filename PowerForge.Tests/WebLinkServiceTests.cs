@@ -2130,11 +2130,13 @@ public sealed class WebLinkServiceTests
             File.WriteAllText(sourcePath,
                 """
                 legacy_url,target_url,status,language
-                /old-post/,/new-post/,301,en
+                /old-post/#section,/new-post/,301,en
                 /oferta/uslugi-serwisowe/,/pl/uslugi-serwisowe/,301,pl
                 https://evotec.xyz/already/amp/,/already/,301,en
                 /?p=123,/query-target/,301,en
                 /bad-status/,/should-not-emit/,200,en
+                /#section,/new-home/,301,en
+                /retired/,/,301,en
                 """);
 
             var result = WebLinkService.GenerateLegacyAmpRedirects(new WebLegacyAmpRedirectOptions
@@ -2145,10 +2147,11 @@ public sealed class WebLinkServiceTests
                 DefaultPolishHost = "evotec.pl"
             });
 
-            Assert.Equal(5, result.SourceRowCount);
-            Assert.Equal(2, result.GeneratedCount);
-            Assert.Equal(3, result.SkippedCount);
+            Assert.Equal(7, result.SourceRowCount);
+            Assert.Equal(3, result.GeneratedCount);
+            Assert.Equal(4, result.SkippedCount);
             var csv = File.ReadAllText(outputPath);
+            Assert.Contains("\"https://evotec.xyz/retired/amp/\",\"https://evotec.xyz/\",\"301\"", csv, StringComparison.Ordinal);
             Assert.Contains("\"https://evotec.xyz/old-post/amp/\",\"https://evotec.xyz/new-post/\",\"301\"", csv, StringComparison.Ordinal);
             Assert.Contains("\"https://evotec.pl/oferta/uslugi-serwisowe/amp/\",\"https://evotec.pl/uslugi-serwisowe/\",\"301\"", csv, StringComparison.Ordinal);
             Assert.DoesNotContain("already/amp/amp", csv, StringComparison.OrdinalIgnoreCase);
