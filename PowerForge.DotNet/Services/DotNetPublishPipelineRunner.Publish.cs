@@ -139,10 +139,7 @@ public sealed partial class DotNetPublishPipelineRunner
                     signingProvenance.NoBuildPublishInputs,
                     plan.NoBuildInPublish));
                 provenanceLease?.ValidateUnchanged();
-                string executable = ResolvePrimaryExecutable(
-                    outputDir,
-                    rid,
-                    EnumerateEffectiveExecutableIdentities(target))
+                string executable = ResolvePublishedProgram(target, outputDir, rid)
                     ?? throw new InvalidOperationException(
                         "Signed portable output does not contain a primary executable matching the configured project identity.");
                 FileVersionInfo versionInfo = FileVersionInfo.GetVersionInfo(executable);
@@ -228,7 +225,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         var summary = SummarizeDirectory(outputDir, rid);
         string? primaryExecutable = Directory.Exists(outputDir)
-            ? ResolvePrimaryExecutable(outputDir, rid, target.ExecutableIdentities)
+            ? ResolvePublishedProgram(target, outputDir, rid)
             : null;
         finalSourceProvenance = signingProvenance ?? verifiedSourceProvenance;
         return new DotNetPublishArtefactResult

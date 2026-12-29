@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.IO.Compression;
+using System.Text.Json;
 
 namespace PowerForge.Tests;
 
@@ -26,6 +28,8 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
 
             Assert.True(result.Succeeded, result.ErrorMessage);
             DotNetPublishArtefactResult artefact = Assert.Single(result.Artefacts);
+            Assert.Equal(Path.Combine(artefact.OutputDir, expectedName), artefact.ExePath);
+            Assert.Equal(new FileInfo(artefact.ExePath!).Length, artefact.ExeBytes);
             using ZipArchive archive = ZipFile.OpenRead(artefact.ZipPath!);
             Assert.Equal(
                 companions.Append(expectedName).OrderBy(name => name, StringComparer.Ordinal),
@@ -37,6 +41,137 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
         finally
         {
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("linux-x64", "mytool")]
+    [InlineData("linux-x64", "my.renamed.tool")]
+    [InlineData("osx-arm64", "mytool")]
+    [InlineData("osx-arm64", "my.renamed.tool")]
+    public void Publish_UsesRenamedProgramWhenTheOldNameIsStillInTheOutput(string runtime, string renameTo)
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            string output = Directory.CreateDirectory(Path.Combine(root, "Artifacts", "tool")).FullName;
+            File.WriteAllText(Path.Combine(output, "My.Tool"), "left by an earlier publish");
+
+            DotNetPublishResult result = Publish(root, runtime, renameTo, ["My.Tool"], clearOutput: false);
+
+            Assert.True(result.Succeeded, result.ErrorMessage);
+            DotNetPublishArtefactResult artefact = Assert.Single(result.Artefacts);
+            Assert.Equal(Path.Combine(output, renameTo), artefact.ExePath);
+            using ZipArchive archive = ZipFile.OpenRead(artefact.ZipPath!);
+            Assert.Equal(ExecutableFileAttributes, archive.GetEntry(renameTo)!.ExternalAttributes);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("linux-x64", "mytool")]
+    [InlineData("linux-x64", "my.renamed.tool")]
+    [InlineData("osx-arm64", "mytool")]
+    [InlineData("osx-arm64", "my.renamed.tool")]
+    public void BuildBundle_ReportsRenamedProgram(string runtime, string renameTo)
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            string publishDir = Directory.CreateDirectory(Path.Combine(root, "publish")).FullName;
+            File.WriteAllText(Path.Combine(publishDir, renameTo), "program");
+            File.WriteAllText(Path.Combine(publishDir, "My.Tool.dll"), "library");
+            var plan = new DotNetPublishPlan
+            {
+                ProjectRoot = root,
+                Targets =
+                [
+                    new DotNetPublishTargetPlan
+                    {
+                        Name = "tool",
+                        ExecutableIdentities = ["My.Tool"],
+                        Publish = new DotNetPublishPublishOptions { RenameTo = renameTo }
+                    }
+                ],
+                Bundles = [new DotNetPublishBundlePlan { Id = "portable", PrepareFromTarget = "tool", Zip = true }]
+            };
+            var source = new DotNetPublishArtefactResult
+            {
+                Category = DotNetPublishArtefactCategory.Publish,
+                Target = "tool",
+                Framework = "net10.0",
+                Runtime = runtime,
+                Style = DotNetPublishStyle.PortableCompat,
+                OutputDir = publishDir,
+                PublishDir = publishDir
+            };
+            string bundleDir = Path.Combine(root, "bundle");
+
+            DotNetPublishArtefactResult bundle = new DotNetPublishPipelineRunner(new NullLogger()).BuildBundle(
+                plan,
+                [source],
+                new DotNetPublishStep
+                {
+                    Key = "bundle",
+                    Kind = DotNetPublishStepKind.Bundle,
+                    BundleId = "portable",
+                    TargetName = "tool",
+                    Framework = "net10.0",
+                    Runtime = runtime,
+                    Style = DotNetPublishStyle.PortableCompat,
+                    BundleOutputPath = bundleDir,
+                    BundleZipPath = Path.Combine(root, "bundle.zip")
+                });
+
+            Assert.Equal(Path.Combine(bundleDir, renameTo), bundle.ExePath);
+            Assert.NotNull(bundle.ExeBytes);
+            using ZipArchive archive = ZipFile.OpenRead(bundle.ZipPath!);
+            Assert.Equal(ExecutableFileAttributes, archive.GetEntry(renameTo)!.ExternalAttributes);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("mytool", true)]
+    [InlineData("my.renamed.tool", false)]
+    public void Publish_FinalizesSignedWindowsProgramAfterRename(string renameTo, bool zip)
+    {
+        if (!DotNetPublishPaths.IsWindows()) return;
+        string root = CreateTempRoot();
+        try
+        {
+            InitializeRepository(root);
+            string signTool = Path.Combine(root, "Artifacts", "signtool.exe");
+            Directory.CreateDirectory(Path.GetDirectoryName(signTool)!);
+            File.WriteAllText(signTool, "never started: every file already counts as signed");
+
+            DotNetPublishResult result = Publish(
+                root,
+                "win-x64",
+                renameTo,
+                ["PowerForge.Tests.exe"],
+                zip: zip,
+                sign: new DotNetPublishSignOptions { Enabled = true, ToolPath = signTool, SubjectName = "CN=Publisher" },
+                configuredIdentity: "PowerForge.Tests",
+                sourceFile: typeof(DotNetPublishPipelineRunnerDottedProgramNameTests).Assembly.Location);
+
+            Assert.True(result.Succeeded, result.ErrorMessage);
+            DotNetPublishArtefactResult artefact = Assert.Single(result.Artefacts);
+            Assert.Equal(Path.Combine(artefact.OutputDir, renameTo + ".exe"), artefact.ExePath);
+            PowerForgePortablePayloadInventory inventory = JsonSerializer.Deserialize<PowerForgePortablePayloadInventory>(
+                File.ReadAllBytes(artefact.EvidencePaths[0]))!;
+            Assert.Equal(renameTo + ".exe", inventory.ExecutablePath);
+            Assert.Equal("PowerForge.Tests", inventory.ExecutableIdentity);
+        }
+        finally
+        {
+            DeleteRepository(root);
         }
     }
 
@@ -75,7 +210,16 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
             executablePath: Path.Combine("Artifacts", fileName)));
     }
 
-    private static DotNetPublishResult Publish(string root, string runtime, string? renameTo, string[] publishedFiles)
+    private static DotNetPublishResult Publish(
+        string root,
+        string runtime,
+        string? renameTo,
+        string[] publishedFiles,
+        bool clearOutput = true,
+        bool zip = true,
+        DotNetPublishSignOptions? sign = null,
+        string? configuredIdentity = null,
+        string? sourceFile = null)
     {
         string projectPath = Path.Combine(root, "My.Tool.csproj");
         File.WriteAllText(projectPath, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
@@ -89,7 +233,7 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
                     Name = "tool",
                     ProjectPath = projectPath,
                     ExecutableIdentities =
-                        DotNetPublishPipelineRunner.ResolvePortableExecutableIdentities(projectPath, configuredIdentity: null),
+                        DotNetPublishPipelineRunner.ResolvePortableExecutableIdentities(projectPath, configuredIdentity),
                     Publish = new DotNetPublishPublishOptions
                     {
                         Framework = "net10.0",
@@ -97,7 +241,9 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
                         Style = DotNetPublishStyle.PortableCompat,
                         OutputPath = Path.Combine("Artifacts", "tool"),
                         RenameTo = renameTo,
-                        Zip = true
+                        ClearOutput = clearOutput,
+                        Sign = sign,
+                        Zip = zip
                     }
                 }
             ],
@@ -114,7 +260,14 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
                 }
             ]
         };
-        var runner = new DotNetPublishPipelineRunner(new NullLogger(), new PublishingProcessRunner(publishedFiles));
+        var runner = new DotNetPublishPipelineRunner(
+            new NullLogger(),
+            new PublishingProcessRunner(publishedFiles, sourceFile),
+            hasAuthenticodeSignature: _ => true,
+            signPortableInventory: (_, _) => [1],
+            signatureMatchesPublisher: (_, _) => true,
+            readAuthenticodeSignature: _ => new DotNetPublishReleaseArtifactVerifier.AuthenticodeResult(
+                true, 0, "CN=Publisher", new string('A', 40)));
         return runner.Run(plan, progress: null);
     }
 
@@ -122,8 +275,36 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
         Directory.CreateDirectory(
             Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N"))).FullName;
 
+    private static void InitializeRepository(string root)
+    {
+        File.WriteAllText(Path.Combine(root, "My.Tool.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        File.WriteAllText(Path.Combine(root, ".gitignore"), "Artifacts/\n");
+        RunGit(root, "init", "--quiet");
+        RunGit(root, "add", ".");
+        RunGit(root, "-c", "user.name=PowerForge Tests", "-c", "user.email=powerforge-tests@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "source");
+    }
+
+    private static void RunGit(string root, params string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo("git") { WorkingDirectory = root, UseShellExecute = false };
+        foreach (string argument in arguments)
+            startInfo.ArgumentList.Add(argument);
+        using Process process = Process.Start(startInfo)!;
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+    }
+
+    private static void DeleteRepository(string root)
+    {
+        // Git marks its object files read-only, which blocks deletion on Windows.
+        foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(root, recursive: true);
+    }
+
     /// <summary>Stands in for <c>dotnet publish</c> by writing the files to its output folder.</summary>
-    private sealed class PublishingProcessRunner(string[] publishedFiles) : IProcessRunner
+    private sealed class PublishingProcessRunner(string[] publishedFiles, string? sourceFile) : IProcessRunner
     {
         public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken = default)
         {
@@ -132,7 +313,13 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
             if (output >= 0)
             {
                 foreach (string file in publishedFiles)
-                    File.WriteAllText(Path.Combine(arguments[output + 1], file), file);
+                {
+                    string path = Path.Combine(arguments[output + 1], file);
+                    if (sourceFile is null)
+                        File.WriteAllText(path, file);
+                    else
+                        File.Copy(sourceFile, path);
+                }
             }
             return Task.FromResult(
                 new ProcessRunResult(0, string.Empty, string.Empty, request.FileName, TimeSpan.Zero, timedOut: false));

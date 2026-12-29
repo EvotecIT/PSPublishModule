@@ -170,13 +170,7 @@ public sealed partial class DotNetPublishPipelineRunner
         string renameTo,
         IEnumerable<string> expectedIdentities)
     {
-        var isWindowsRid = rid.StartsWith("win-", StringComparison.OrdinalIgnoreCase);
-        var desired = renameTo;
-        if (isWindowsRid && !desired.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            desired += ".exe";
-        if (!isWindowsRid && desired.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            desired = Path.GetFileNameWithoutExtension(desired);
-
+        var desired = ResolveRenamedProgramFileName(renameTo, rid);
         var candidate = ResolvePrimaryExecutable(publishDir, rid, expectedIdentities);
         if (string.IsNullOrWhiteSpace(candidate) || !File.Exists(candidate))
         {
@@ -200,6 +194,15 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             _logger.Warn($"Failed to rename executable ({rid}). Error: {ex.Message}");
         }
+    }
+
+    private static string ResolveRenamedProgramFileName(string renameTo, string rid)
+    {
+        string fileName = renameTo.Trim();
+        bool hasExeExtension = fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+        if (rid.StartsWith("win-", StringComparison.OrdinalIgnoreCase))
+            return hasExeExtension ? fileName : fileName + ".exe";
+        return hasExeExtension ? Path.GetFileNameWithoutExtension(fileName) : fileName;
     }
 
     internal static string? FindMainExecutable(string root, string rid)
@@ -267,7 +270,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 outputDir,
                 rid,
                 zipPath,
-                EnumerateEffectiveExecutableIdentities(target));
+                target);
             return zipPath;
         }
         catch (Exception ex)
@@ -297,17 +300,14 @@ public sealed partial class DotNetPublishPipelineRunner
         string outputRoot,
         string runtime,
         string archivePath,
-        IEnumerable<string> expectedIdentities)
+        DotNetPublishTargetPlan target)
     {
         if (runtime.StartsWith("win-", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
-        string? executablePath = ResolvePrimaryExecutable(
-            outputRoot,
-            runtime,
-            expectedIdentities);
+        string? executablePath = ResolvePublishedProgram(target, outputRoot, runtime);
         if (string.IsNullOrWhiteSpace(executablePath))
         {
             return;
@@ -320,14 +320,31 @@ public sealed partial class DotNetPublishPipelineRunner
             executablePath);
     }
 
-    internal static IEnumerable<string> EnumerateEffectiveExecutableIdentities(
-        DotNetPublishTargetPlan target)
-        => (target.ExecutableIdentities ?? Array.Empty<string>())
-            .Concat(string.IsNullOrWhiteSpace(target.Publish?.RenameTo)
-                ? Array.Empty<string>()
-                : new[] { target.Publish!.RenameTo! })
-            .Where(static identity => !string.IsNullOrWhiteSpace(identity))
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Finds the target's program in finished output, where <c>RenameTo</c> may already have changed its name.
+    /// Linux and macOS programs carry no version information, so after a rename only the new name identifies them.
+    /// </summary>
+    internal static string? ResolvePublishedProgram(
+        DotNetPublishTargetPlan target,
+        string root,
+        string rid,
+        bool recursive = false)
+    {
+        string? renameTo = target.Publish?.RenameTo;
+        if (!string.IsNullOrWhiteSpace(renameTo))
+        {
+            string fileName = ResolveRenamedProgramFileName(renameTo!, rid);
+            string[] renamed = Directory
+                .EnumerateFiles(root, "*", recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
+                .Where(path => string.Equals(Path.GetFileName(path), fileName, StringComparison.OrdinalIgnoreCase))
+                .Take(2)
+                .ToArray();
+            if (renamed.Length == 1)
+                return renamed[0];
+        }
+
+        return ResolvePrimaryExecutable(root, rid, target.ExecutableIdentities, recursive);
+    }
 
     internal static string? ResolvePrimaryExecutable(
         string root,
