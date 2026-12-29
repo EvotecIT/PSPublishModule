@@ -2,8 +2,10 @@
 
 These results describe two fixed external packets on Windows x64 with SDK
 10.0.404. The public module probes, external assessment runner, workload
-observers and semantic oracle use the pinned PowerShell 7.6.6 package.
-Applicable oracle cases also run on Windows PowerShell 5.1.
+observers and semantic oracle used the PowerShell 7.6.6 package that was pinned
+for these runs. The current reference host is PowerShell 7.6.11, and the
+measurements below keep the version they ran on. Applicable oracle cases also
+run on Windows PowerShell 5.1.
 
 An emitted unit is a complete CLR method in the final output. A smaller compiled
 region inside retained source does not count as another emitted unit. An
@@ -644,7 +646,7 @@ own bodies.
 
 ## Semantic and performance limits
 
-Windows compiler CI downloads and verifies the pinned PowerShell **7.6.6** archive,
+Windows compiler CI downloads and verifies the pinned PowerShell **7.6.11** archive,
 sets `POWERFORGE_PWSH76_PATH` and
 `POWERFORGE_REQUIRE_PINNED_SEMANTIC_HOSTS=true`, and selects the semantic oracle in
 the normal compiler tests. The report records pass/fail/skip counts and refuses
