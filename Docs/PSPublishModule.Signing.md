@@ -106,6 +106,13 @@ Module, Authenticode and NuGet batches sign one item at a time by default.
 This keeps a smart card or redirected key on a single signing worker. Independent
 build processes still need exclusive access to a provider that cannot share a key.
 
+For Windows batches with at least 32 pending DLLs or executables and no explicit
+parallelism setting, the default overlaps preparation and verification of two files.
+The first key operation runs alone. All subsequent key calls stay on the original
+thread. If worker runspaces cannot load the provider, the batch stays serial.
+Set project `SignParallelism` to 1 to keep the signing loop entirely on that thread.
+Signature checks before and after replacement still apply to every cached copy.
+
 Use `New-ConfigurationBuild -SignParallelism 1` or `Options.Signing.Parallelism`
 to pin a module build to serial signing, even when the process has set
 `POWERFORGE_SIGNING_PARALLELISM`. Only choose a higher limit (up to 32) for

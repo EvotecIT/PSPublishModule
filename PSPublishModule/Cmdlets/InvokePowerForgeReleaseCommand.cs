@@ -104,6 +104,11 @@ public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
     [Parameter(ParameterSetName = ParameterSetProject)]
     public SwitchParameter PublishToolGitHub { get; set; }
 
+    /// <summary>Supply the token file for a unified GitHub release without storing credentials in its build configuration.</summary>
+    [Parameter(ParameterSetName = ParameterSetConfig)]
+    [ValidateNotNullOrEmpty]
+    public string? GitHubTokenFilePath { get; set; }
+
     /// <summary>
     /// Optional configuration override.
     /// </summary>
@@ -720,6 +725,13 @@ public sealed partial class InvokePowerForgeReleaseCommand : PSCmdlet
                     ? configFullPath
                     : Path.GetFullPath(EffectiveConfigurationPath!.Trim().Trim('"'));
                 spec = LoadConfig(configurationToLoad);
+                if (!string.IsNullOrWhiteSpace(GitHubTokenFilePath))
+                {
+                    if (spec.GitHub is null || !string.IsNullOrWhiteSpace(spec.GitHub.Token) ||
+                        !string.IsNullOrWhiteSpace(spec.GitHub.TokenFilePath) || !string.IsNullOrWhiteSpace(spec.GitHub.TokenEnvName))
+                        throw new InvalidOperationException("GitHubTokenFilePath requires a root GitHub section without another token source.");
+                    spec.GitHub.TokenFilePath = SessionState.Path.GetUnresolvedProviderPathFromPSPath(GitHubTokenFilePath);
+                }
                 requestDefaults = new PowerForgeReleaseRequest
                 {
                     ConfigPath = configFullPath

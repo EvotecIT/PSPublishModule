@@ -9,7 +9,35 @@ namespace PowerForge.Tests;
 public sealed partial class GitHubReleasePublisherTests
 {
     [Fact]
-    public async Task PublishRelease_SendsMetadataWithGeneratedReleaseNotes()
+    public void NotesPreserveBoundariesAndDistinguishChangesBeyondTheLimit()
+    {
+        var exact = new string('x', 125000);
+        Assert.Same(exact, GitHubReleaseNotes.Prepare(exact));
+        string paragraph = GitHubReleaseNotes.Prepare(exact + "x");
+        Assert.Equal(125000, paragraph.Length);
+        Assert.EndsWith("xxx", paragraph);
+        int cutoff = paragraph.Length - paragraph.IndexOf("\n\nxxx", StringComparison.Ordinal) - 2;
+        Assert.False(char.IsHighSurrogate(GitHubReleaseNotes.Prepare(
+            new string('x', cutoff - 1) + "\U0001F604" + exact).Last()));
+        const string prefix = "## Breaking changes\r\n- upgrade \U0001F604\r\n";
+        string notes = prefix + string.Concat(Enumerable.Repeat("- item \U0001F604\r\n", 18000));
+        const string link = "https://example.org/changelog/#4.1.0";
+        string body = GitHubReleaseNotes.Prepare(notes, link);
+        Assert.Contains(link, body);
+        Assert.Contains(prefix, body);
+        Assert.EndsWith("- item \U0001F604", body);
+        Assert.InRange(body.Length, 124980, 125000);
+        Assert.Equal(body, GitHubReleaseNotes.Prepare(body, link));
+        Assert.NotEqual(body, GitHubReleaseNotes.Prepare(notes + "different", link));
+        Assert.Throws<ArgumentException>(() => GitHubReleaseNotes.Prepare(notes, "file:///local"));
+        Assert.Throws<InvalidOperationException>(() => new GitHubReleasePublisher(new NullLogger()).PublishRelease(
+            new GitHubReleasePublishRequest { ReleaseNotes = notes + "marker", ExpectedReleaseBodyMarker = "marker" }));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublishRelease_SendsMetadataWithGeneratedReleaseNotes(bool oversized)
     {
         var listener = new HttpListener();
         var port = GetAvailablePort();
@@ -32,7 +60,8 @@ public sealed partial class GitHubReleasePublisherTests
             await context.Response.OutputStream.WriteAsync(responseBody);
             context.Response.Close();
         });
-        const string metadata = "<!-- release provenance -->";
+        string metadata = "<!-- release provenance -->";
+        if (oversized) metadata += "\n## Breaking changes\n" + new string('x', 165360);
         try
         {
             var result = new GitHubReleasePublisher(new NullLogger()).PublishRelease(
@@ -51,8 +80,10 @@ public sealed partial class GitHubReleasePublisherTests
             Assert.True(result.Succeeded);
             Assert.Equal(42, result.ReleaseId);
             var request = JsonNode.Parse(requestBody!)!.AsObject();
-            Assert.Equal(metadata, request["body"]!.GetValue<string>());
-            Assert.True(request["generate_release_notes"]!.GetValue<bool>());
+            string sent = request["body"]!.GetValue<string>();
+            Assert.Equal(GitHubReleaseNotes.Prepare(metadata), sent);
+            Assert.Contains("<!-- release provenance -->", sent);
+            Assert.Equal(!oversized, request["generate_release_notes"]?.GetValue<bool>() ?? false);
         }
         finally
         {

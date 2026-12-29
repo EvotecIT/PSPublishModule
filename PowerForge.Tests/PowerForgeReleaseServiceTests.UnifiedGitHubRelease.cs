@@ -5,6 +5,103 @@ namespace PowerForge.Tests;
 public sealed partial class PowerForgeReleaseServiceTests
 {
     [Fact]
+    public void StandaloneToolDraftRejectsMissingCredentialsBeforeBuild()
+    {
+        var root = CreateSandbox();
+        try
+        {
+            bool ran = false;
+            var service = new PowerForgeReleaseService(new NullLogger(),
+                executePackages: (_, _, _) => throw new InvalidOperationException("unexpected packages"),
+                publishGitHubRelease: _ => throw new InvalidOperationException("unexpected publication"),
+                planTools: (_, _, _) => new PowerForgeToolReleasePlan(),
+                runTools: _ => { ran = true; throw new InvalidOperationException("unexpected build"); });
+            var spec = new PowerForgeReleaseSpec
+            {
+                Tools = new PowerForgeToolReleaseSpec
+                {
+                    Targets = [new PowerForgeToolReleaseTarget { Name = "Application", ProjectPath = "Application.csproj" }]
+                },
+                GitHub = new PowerForgeReleaseGitHubOptions
+                {
+                    Owner = "org", Repository = "repo", IsDraft = true,
+                    VersionSource = PowerForgeReleaseVersionSource.Assets
+                }
+            };
+            var error = Assert.Throws<InvalidOperationException>(() => service.Execute(spec, new PowerForgeReleaseRequest
+            {
+                ConfigPath = Path.Combine(root, "release.json"), ToolsOnly = true, PublishToolGitHub = true
+            }));
+            Assert.Contains("GitHub token", error.Message);
+            Assert.False(ran);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
+    public void StandaloneStudioDraftKeepsEvidenceButNotBuildRecords()
+    {
+        var root = CreateSandbox();
+        try
+        {
+            string FileAt(string name)
+            {
+                string path = Path.Combine(root, name);
+                File.WriteAllText(path, name);
+                return path;
+            }
+            var entries = new[] { "win-x64", "win-arm64" }.SelectMany(rid =>
+                new[] { ".msi", ".zip", ".zip.release-inventory.json", ".zip.release-inventory.p7s" }
+                    .Select(ext => new PowerForgeReleaseAssetEntry
+                    {
+                        Path = FileAt(rid + ext), Version = "0.1.9769", IsFinalPackageOutput = true,
+                        Source = "DotNetPublish", Category = ext == ".msi" ? PowerForgeReleaseAssetCategory.Installer :
+                            ext == ".zip" ? PowerForgeReleaseAssetCategory.Tool : PowerForgeReleaseAssetCategory.Metadata
+                    })).Append(new PowerForgeReleaseAssetEntry
+                    { Path = FileAt("configuration.json"), Category = PowerForgeReleaseAssetCategory.Metadata }).ToArray();
+            var built = new PowerForgeReleaseResult
+            {
+                ReleaseAssetEntries = entries, ReleaseAssets = entries.Select(e => e.Path).ToArray(),
+                ReleaseManifestPath = FileAt("windows-release-manifest.json"),
+                ReleaseChecksumsPath = FileAt("windows-SHA256SUMS.txt")
+            };
+            var calls = new List<GitHubReleasePublishRequest>();
+            var publisher = new ReleaseGitHubPublisher(new NullLogger(), (call, _) =>
+            {
+                calls.Add(call);
+                return new GitHubReleasePublishResult { Succeeded = true };
+            }, null, null, (_, _, _, _) => throw new InvalidOperationException(), (_, _, _, _, _, _) => true);
+            var spec = new PowerForgeReleaseSpec
+            {
+                Tools = new PowerForgeToolReleaseSpec(),
+                GitHub = new PowerForgeReleaseGitHubOptions
+                {
+                    Owner = "EvotecIT", Repository = "OfficeIMO", Token = "fixture",
+                    IsDraft = true, VersionSource = PowerForgeReleaseVersionSource.Assets,
+                    Commitish = new string('a', 40), TagTemplate = "Studio-v{Version}",
+                    ReleaseNameTemplate = "OfficeIMO Studio {Version}", ReuseExistingRelease = false
+                }
+            };
+            var request = new PowerForgeReleaseRequest { ToolsOnly = true, PublishToolGitHub = true };
+            var result = publisher.PublishUnifiedGitHubRelease(spec, root, built, null, request);
+            Assert.True(result.Success, result.ErrorMessage);
+            var call = Assert.Single(calls);
+            Assert.True(call.IsDraft);
+            Assert.False(call.ReuseExistingReleaseOnConflict);
+            Assert.False(call.ReplaceExistingAssets);
+            Assert.Equal(spec.GitHub.Commitish, call.ExpectedTagCommitSha);
+            Assert.Equal("Studio-v0.1.9769", call.TagName);
+            Assert.Equal("OfficeIMO Studio 0.1.9769", call.ReleaseName);
+            Assert.Equal(10, call.AssetFilePaths.Count);
+            Assert.DoesNotContain(entries.Last().Path, call.AssetFilePaths);
+            File.Delete(entries[3].Path);
+            Assert.False(publisher.PublishUnifiedGitHubRelease(spec, root, built, null, request).Success);
+            Assert.Single(calls);
+        }
+        finally { TryDelete(root); }
+    }
+
+    [Fact]
     public void UnifiedGitHubRelease_ModuleVersionSourceUsesResolvedManifestVersion()
     {
         var root = CreateSandbox();
@@ -1077,7 +1174,32 @@ public sealed partial class PowerForgeReleaseServiceTests
     }
 
     [Fact]
-    public void TargetedToolRelease_DoesNotApplyTheInactiveModuleBuildGateToUnifiedGitHubPublishing()
+    public void StandaloneToolDraftRequiresExplicitSelectionAndNoCompetingPublisher()
+    {
+        var spec = new PowerForgeReleaseSpec
+        {
+            Tools = new PowerForgeToolReleaseSpec(),
+            GitHub = new PowerForgeReleaseGitHubOptions { IsDraft = true, VersionSource = PowerForgeReleaseVersionSource.Assets }
+        };
+        var request = new PowerForgeReleaseRequest { ToolsOnly = true };
+        bool Selected() => PowerForgeReleaseService.ShouldPublishUnifiedGitHub(spec, request, false);
+        Assert.False(Selected());
+        request.PublishToolGitHub = true;
+        Assert.True(Selected());
+        spec.Tools.GitHub.Owner = "another";
+        Assert.False(Selected());
+        spec.Tools.GitHub.Owner = null;
+        spec.GitHub.IsDraft = false;
+        Assert.False(Selected());
+        spec.GitHub.IsDraft = true;
+        spec.Module = new PowerForgeModuleReleaseOptions();
+        Assert.False(Selected());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TargetedToolRelease_DoesNotApplyTheInactiveModuleBuildGateToUnifiedGitHubPublishing(bool standalone)
     {
         var root = CreateSandbox();
         try
@@ -1111,7 +1233,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             var result = service.Execute(
                 new PowerForgeReleaseSpec
                 {
-                    Module = new PowerForgeModuleReleaseOptions
+                    Module = standalone ? null : new PowerForgeModuleReleaseOptions
                     {
                         RepositoryRoot = root,
                         ScriptPath = "Missing-Build-Module.ps1"
@@ -1130,7 +1252,8 @@ public sealed partial class PowerForgeReleaseServiceTests
                     },
                     GitHub = new PowerForgeReleaseGitHubOptions
                     {
-                        Publish = true,
+                        Publish = !standalone,
+                        IsDraft = standalone,
                         VersionSource = PowerForgeReleaseVersionSource.Assets,
                         Owner = "EvotecIT",
                         Repository = "PSPublishModule",
@@ -1140,12 +1263,15 @@ public sealed partial class PowerForgeReleaseServiceTests
                 new PowerForgeReleaseRequest
                 {
                     ConfigPath = Path.Combine(root, "release.json"),
+                    ToolsOnly = standalone,
+                    PublishToolGitHub = standalone,
                     Targets = ["PowerForge"]
                 });
 
             Assert.True(result.Success);
             Assert.Null(result.ModulePlan);
-            Assert.Single(publishCalls);
+            Assert.Equal(standalone, Assert.Single(publishCalls).IsDraft);
+            Assert.Empty(result.ToolGitHubReleases);
             Assert.NotNull(result.UnifiedGitHubRelease);
         }
         finally
