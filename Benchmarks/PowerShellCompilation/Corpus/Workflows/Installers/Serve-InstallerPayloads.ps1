@@ -69,7 +69,7 @@ try {
             if ($shutdown) { $bytes = [Text.Encoding]::UTF8.GetBytes('shutdown') }
             elseif ($path -ceq '/metadata.json') {
                 $type = 'application/json'
-                $bytes = [Text.Encoding]::UTF8.GetBytes('{"ReleaseTag":"v7.6.6","PreviewReleaseTag":"v7.6.6"}')
+                $bytes = [Text.Encoding]::UTF8.GetBytes('{"ReleaseTag":"v7.6.11","PreviewReleaseTag":"v7.6.11"}')
             } elseif ($valid -and $payloads.ContainsKey($path)) {
                 $type = 'application/zip'
                 $payload = [IO.File]::Open($payloads[$path].path, 'Open', 'Read', 'Read')

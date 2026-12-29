@@ -90,7 +90,7 @@ scratch directory. Scoop declares a five-minute acceptance deadline. GetBIOS
 and Autopilot add ten scenarios with scoped
 firmware, device, remoting and registration fixtures.
 
-Locksmith2 adds five scenarios on pinned PowerShell 7.6.6 for Windows. Set
+Locksmith2 adds five scenarios on pinned PowerShell 7.6.11 for Windows. Set
 `POWERFORGE_PWSH76_PATH` to the pinned executable and
 `POWERFORGE_EXTERNAL_AD_AUDIT_TARGET` to the DNS name of an approved AD and
 AD CS lab to opt in. Use a lab-scoped identity with read-only access. The audit
@@ -100,7 +100,7 @@ local scenarios use disposable state. The observers verify all 100 owned
 functions through active PowerShell source or CLR method frames and direct
 value and state checks.
 
-Classic Locksmith adds three offline scenarios on pinned PowerShell 7.6.6 for
+Classic Locksmith adds three offline scenarios on pinned PowerShell 7.6.11 for
 Windows. Install the Windows ActiveDirectory module so PowerShell can bind its
 actual object types. The scenarios use in-memory records and fixture directory
 responses. They cover the public read-only audit, incomplete input, local
@@ -154,7 +154,7 @@ and verifies script bytes before dispatch through the native binder, preserving
 the original script path variables. Schema-2 test evidence authenticates the
 acceptance-script hash as well as the project, target and artifact set. Default
 bare-import tests retain schema 1. Installer acceptance explicitly selects the
-pinned 7.6.6 observer through `POWERFORGE_PWSH76_PATH`.
+pinned 7.6.11 observer through `POWERFORGE_PWSH76_PATH`.
 The Scoop fixture requires an ASCII workspace because the unchanged installer
 writes ASCII configuration. Its command environment excludes Git and pre-existing
 Scoop, and every observed installation requires exactly one successful request

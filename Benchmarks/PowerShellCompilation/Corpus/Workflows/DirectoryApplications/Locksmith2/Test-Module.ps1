@@ -1,7 +1,7 @@
 param([Parameter(Mandatory)] [string] $ArtifactPath)
 $ErrorActionPreference = 'Stop'
-if (!$IsWindows -or $PSVersionTable.PSVersion.ToString() -cne '7.6.6') {
-    throw 'Locksmith2 qualification requires PowerShell 7.6.6 on Windows.'
+if (!$IsWindows -or $PSVersionTable.PSVersion.ToString() -cne '7.6.11') {
+    throw 'Locksmith2 qualification requires PowerShell 7.6.11 on Windows.'
 }
 if ([Uri]::CheckHostName($env:POWERFORGE_EXTERNAL_AD_AUDIT_TARGET) -ne [UriHostNameType]::Dns -or
     $env:POWERFORGE_EXTERNAL_AD_AUDIT_TARGET -notmatch '\.') {

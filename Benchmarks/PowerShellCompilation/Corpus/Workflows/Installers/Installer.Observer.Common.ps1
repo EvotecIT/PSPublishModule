@@ -53,7 +53,7 @@ function Initialize-InstallerObservation {
     $client.Proxy = $null
     try { $metadata = $client.DownloadString($identity.origin + '/metadata.json') | ConvertFrom-Json }
     finally { $client.Dispose() }
-    if ($metadata.ReleaseTag -cne 'v7.6.6') { throw 'The pinned transport fixture did not respond.' }
+    if ($metadata.ReleaseTag -cne 'v7.6.11') { throw 'The pinned transport fixture did not respond.' }
     Add-Type -Path (Join-Path $PSScriptRoot 'InstallerRegistryScope.cs')
     $scope = [PowerForge.Corpus.InstallerRegistryScope]::new($PSHOME)
     try {

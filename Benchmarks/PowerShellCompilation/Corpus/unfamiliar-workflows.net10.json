@@ -22,7 +22,7 @@
       },
       "entryPoint": "scripts/check-ipv4-address.ps1",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "example address and malformed octet",
@@ -46,7 +46,7 @@
       },
       "entryPoint": "scripts/check-ps1-file.ps1",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "valid script and unmatched syntax",
@@ -70,7 +70,7 @@
       },
       "entryPoint": "scripts/convert-zip2dir.ps1",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "contained two-file ZIP and invalid ZIP; compare delivered file bytes and native status",
@@ -94,7 +94,7 @@
       },
       "entryPoint": "scripts/count-characters.ps1",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "ordinary and multiword input",
@@ -118,7 +118,7 @@
       },
       "entryPoint": "scripts/count-lines.ps1",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "nested text fixture and absent path",
@@ -142,7 +142,7 @@
       },
       "entryPoint": "scripts/get-sha512.ps1",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "fixed bytes and absent file",
@@ -166,7 +166,7 @@
       },
       "entryPoint": "scripts/list-calendar.ps1",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "February 2024 and invalid month",
@@ -190,7 +190,7 @@
       },
       "entryPoint": "scripts/list-dir-tree.ps1",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "nested fixed bytes and absent path",
@@ -214,7 +214,7 @@
       },
       "entryPoint": "scripts/list-empty-dirs.ps1",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "nested directories and absent path",
@@ -238,7 +238,7 @@
       },
       "entryPoint": "scripts/list-anagrams.ps1",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "three distinct characters and repeated characters",
@@ -262,7 +262,7 @@
       },
       "entryPoint": "scripts/write-pi.ps1",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "12 digits and invalid numeric argument",
@@ -286,7 +286,7 @@
       },
       "entryPoint": "tools/AttackSurfaceAnalyzer/Summarize-AsaResults.ps1",
       "applicableOracleHosts": [
-        "7.6.6"
+        "7.6.11"
       ],
       "probe": "synthetic local report and malformed JSON",
       "artifactTargets": [
@@ -309,7 +309,7 @@
       },
       "entryPoint": "DxDispatch/tools/GenerateParsingHelpers.ps1",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "local schema with explicit feature level and invalid schema",
@@ -333,14 +333,14 @@
       },
       "entryPoint": "tools/Get-OSSConhostLog.ps1",
       "applicableOracleHosts": [
-        "7.6.6"
+        "7.6.11"
       ],
       "probe": "local Git history with fixed commits and invalid revision",
       "artifactTargets": [
         "net10.0"
       ],
       "hostPrerequisites": {
-        "7.6.6": [
+        "7.6.11": [
           "Git available on PATH. All operations use a temporary repository."
         ]
       }
@@ -361,7 +361,7 @@
       },
       "entryPoint": ".build/BuildScriptVersions.ps1",
       "applicableOracleHosts": [
-        "7.6.6"
+        "7.6.11"
       ],
       "probe": "generated release inventory for local fixed files and absent CSV",
       "artifactTargets": [
@@ -386,7 +386,7 @@
       "probe": "local document with inline header and a table",
       "entryCommand": "New-HTML",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "artifactTargets": [
@@ -412,7 +412,7 @@
       "probe": "Compare output, log bytes, and the parameter binding error for an invalid console color.",
       "entryCommand": "Write-Color",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "artifactTargets": [
@@ -438,7 +438,7 @@
       "probe": "known and unknown country code",
       "entryCommand": "Convert-CountryCodeToCountry",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "artifactTargets": [
@@ -464,7 +464,7 @@
       "probe": "Build an SVG containing a rectangle and observe the serialized XML.",
       "entryCommand": "SVG.svg",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "artifactTargets": [
@@ -495,7 +495,7 @@
       "probe": "pipeline of fixed records",
       "entryCommand": "New-MDTable",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "artifactTargets": [
@@ -521,7 +521,7 @@
       "probe": "scan tokens including mismatch and end of input",
       "entryCommand": "New-PSStringScanner",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "artifactTargets": [
@@ -547,7 +547,7 @@
       "probe": "render a local HTML report and invalid format",
       "entryCommand": "Document and Export-Document",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "artifactTargets": [
@@ -573,7 +573,7 @@
       "probe": "local versioned project fixture and missing input",
       "entryCommand": "Get-ProjectName",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "artifactTargets": [
@@ -599,7 +599,7 @@
       "probe": "local DSC source as data and malformed source",
       "entryCommand": "ConvertTo-DSCObject",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "artifactTargets": [
@@ -625,7 +625,7 @@
       "probe": "Pass a fixed input object to a local document definition and inspect the resulting Markdown.",
       "entryCommand": "Invoke-PSDocument",
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "artifactTargets": [
@@ -663,7 +663,7 @@
         }
       ],
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "temporary directory sizes and JSON report; missing directory",
@@ -705,7 +705,7 @@
         }
       ],
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "scratch-only source formatting and dry run; invalid named argument",
@@ -743,7 +743,7 @@
         }
       ],
       "applicableOracleHosts": [
-        "7.6.6"
+        "7.6.11"
       ],
       "probe": "contained Markdown links; broken link; PowerShell 7 required",
       "artifactTargets": [
@@ -784,7 +784,7 @@
         }
       ],
       "applicableOracleHosts": [
-        "7.6.6"
+        "7.6.11"
       ],
       "probe": "generated local report bundle and invalid ZIP; PowerShell 7 required",
       "artifactTargets": [
@@ -821,7 +821,7 @@
         }
       ],
       "applicableOracleHosts": [
-        "7.6.6",
+        "7.6.11",
         "5.1.26100.9818"
       ],
       "probe": "local ETW XML to .resx and C# output; invalid XML",
@@ -840,7 +840,7 @@
     "net10.0": {
       "operatingSystem": "Windows",
       "architecture": "x64",
-      "referenceHost": "7.6.6",
+      "referenceHost": "7.6.11",
       "appliesTo": [
         "Script",
         "Module"
