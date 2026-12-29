@@ -11,8 +11,12 @@ public sealed partial class RunnerHousekeepingService
 {
     private readonly RunnerMaintenanceProcessReader _maintenanceProcesses = RunnerMaintenanceProcesses.Read;
 
-    internal RunnerHousekeepingService(ILogger logger, RunnerMaintenanceProcessReader processes) : this(logger)
-        => _maintenanceProcesses = processes ?? throw new ArgumentNullException(nameof(processes));
+    internal RunnerHousekeepingService(ILogger logger, RunnerMaintenanceProcessReader processes,
+        Func<TimeSpan, string>? simulators = null) : this(logger)
+    {
+        _maintenanceProcesses = processes ?? throw new ArgumentNullException(nameof(processes));
+        if (simulators is not null) _maintenanceSimulators = simulators;
+    }
 
     /// <summary>Runs host-local maintenance or an installed job lifecycle hook.</summary>
     /// <param name="spec">Enrolled machine-local policy.</param>
@@ -149,6 +153,8 @@ public sealed partial class RunnerHousekeepingService
                 MaintenanceWindowsToolPhase(run, windowsTools!);
             MaintenanceRecover(run, recoverWindowsTools: false);
             foreach (var runner in idleRegistrations) MaintenanceRunnerOutput(run, runner);
+            if (phase == RunnerMaintenancePhase.Scheduled)
+                MaintenanceRetainOnIo(run, "Simulator wallpaper previews", () => MaintenanceSimulatorCaches(run));
             if (run.SharedIdle && !run.Expired)
             {
                 MaintenanceLegacyTemp(run);
@@ -238,6 +244,11 @@ public sealed partial class RunnerHousekeepingService
             if (spec.Runners.Any(other => !ReferenceEquals(runner, other) &&
                 (MaintenanceContains(runner.TempPath, other.TempPath) || MaintenanceContains(other.TempPath, runner.TempPath))))
                 throw new ArgumentException("Private temporary roots cannot contain one another.");
+        if (!string.IsNullOrEmpty(spec.AppleSimulatorSessionRootPath))
+        {
+            if (!Path.IsPathRooted(spec.AppleSimulatorSessionRootPath!)) throw new ArgumentException("The simulator session root must be absolute.");
+            MaintenancePhysicalPath(spec.AppleSimulatorSessionRootPath!);
+        }
         foreach (var path in spec.NuGetConfigPaths)
             if (!Path.IsPathRooted(path)) throw new ArgumentException("NuGet configuration paths must be absolute.");
         foreach (var runner in spec.Runners)

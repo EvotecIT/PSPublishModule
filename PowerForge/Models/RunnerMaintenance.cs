@@ -64,6 +64,12 @@ public sealed class RunnerMaintenanceSpec
     /// <summary>Optional retained Docker builder-cache budget. Images, containers and volumes are outside this policy.</summary>
     public int? DockerBuilderCacheGiB { get; set; }
 
+    /// <summary>
+    /// Coordination directory used by <c>powerforge apple-simulator</c> on this Mac. When set, the scheduled pass clears the wallpaper
+    /// preview caches of simulators that are shut down. Simulators, apps and their data are outside this policy.
+    /// </summary>
+    public string? AppleSimulatorSessionRootPath { get; set; }
+
     /// <summary>Optional retention of superseded Windows build tooling, enabled on the machine by its operator.</summary>
     public RunnerWindowsToolRetention? WindowsToolRetention { get; set; }
 }

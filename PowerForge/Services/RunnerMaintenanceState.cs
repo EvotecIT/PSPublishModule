@@ -8,6 +8,7 @@ internal sealed class RunnerMaintenanceState
 {
     public int SchemaVersion { get; set; } = 1;
     public DateTime LastDeepSweepUtc { get; set; }
+    public DateTime LastSimulatorCacheSweepUtc { get; set; }
     public long PressureTargetBytes { get; set; }
     public bool Due { get; set; }
     public Dictionary<string, DateTime> PackageUse { get; set; } = new(StringComparer.OrdinalIgnoreCase);
