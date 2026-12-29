@@ -289,8 +289,9 @@ public class WebPipelineRunnerProjectApiDocsTests
                 """);
             var dotNetRoot = Path.Combine(root, "data", "project-api", "multi", "dotnet");
             Directory.CreateDirectory(dotNetRoot);
-            File.Copy(typeof(PowerForgeFacade).Assembly.Location, Path.Combine(dotNetRoot, "PowerForge.dll"));
-            File.Copy(typeof(WebApiDocsGenerator).Assembly.Location, Path.Combine(dotNetRoot, "PowerForge.Web.dll"));
+            // The generator resolves dependencies only from the documented project, so the bundle carries its own.
+            foreach (var assembly in Directory.EnumerateFiles(AppContext.BaseDirectory, "*.dll"))
+                File.Copy(assembly, Path.Combine(dotNetRoot, Path.GetFileName(assembly)));
             File.WriteAllText(Path.Combine(dotNetRoot, "PowerForge.xml"),
                 """
                 <doc><assembly><name>PowerForge</name></assembly><members>

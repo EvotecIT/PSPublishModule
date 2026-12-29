@@ -294,7 +294,12 @@ public sealed partial class WebSiteAuditOwnedDomainsTests : IDisposable
                 await context.Response.OutputStream.WriteAsync(bytes);
             }
             catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }
-            finally { context.Response.Close(); }
+            finally
+            {
+                // The test can end and close the listener while this response is still open.
+                try { context.Response.Close(); }
+                catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException) { }
+            }
         }
     }
     public void Dispose()

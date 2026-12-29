@@ -3,6 +3,7 @@ using System.Text.Json;
 
 namespace PowerForge.Tests;
 
+[Collection(TraceListenerCollection.Name)]
 public sealed class WebSocialCardContentTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "pf-social-content-" + Guid.NewGuid().ToString("N"));

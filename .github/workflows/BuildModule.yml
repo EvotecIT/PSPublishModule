@@ -815,14 +815,14 @@ jobs:
           -c Release --nologo
           --filter 'FullyQualifiedName~AgentPluginPackageServiceTests|FullyQualifiedName~AgentPluginReleaseVersionBindingTests|FullyQualifiedName~RedirectedProcessOutputTests|FullyQualifiedName~ProcessOutputShutdownTests|FullyQualifiedName~ModulePipelinePackageBuild|FullyQualifiedName~AppleSimulatorSessionServiceTests|FullyQualifiedName~DotNetBuildEnvironmentLifetimeTests|FullyQualifiedName~ProcessRunnerEnvironmentTests|FullyQualifiedName~DotNetReleaseBuildContractTests|FullyQualifiedName~DotnetPublisherTests|FullyQualifiedName~PowerForgePluginCatalogServiceTests|FullyQualifiedName~PowerForgeToolReleaseServiceTests|FullyQualifiedName~RecoveryFileReplacement|FullyQualifiedName~PublishedNuGetAssetRecoveryServiceTests|FullyQualifiedName~PublishedModuleAssetRecoveryServiceTests'
 
-      - name: Test cross-platform website contracts
+      - name: Test the website engine
         if: needs.changes.outputs.web == 'true'
         shell: pwsh
         timeout-minutes: 10
         run: >
           dotnet test .\PowerForge.Tests\PowerForge.Tests.csproj
           -c Release --nologo
-          --filter 'FullyQualifiedName~WebPipelineRunnerParallelStepsTests|FullyQualifiedName~WebPipelineRunnerApiDocsBatchTests|FullyQualifiedName~GitHubWebsiteRunWorkflowTests|FullyQualifiedName~WebSiteVerifierTocCoverageTests|FullyQualifiedName~WebSiteVerifierTests|FullyQualifiedName~WebPipelineRunnerCloudflareTests|FullyQualifiedName~WebApiDocsGenerator|FullyQualifiedName~WebApiMemberSearchTests|FullyQualifiedName~WebApiSourceRevisionTests|FullyQualifiedName~WebPipelineProjectSetTests|FullyQualifiedName~WebSiteApiSearchTests|FullyQualifiedName~WebDotNetProcessLifetimeTests|FullyQualifiedName~WebWebsiteRunnerTests|FullyQualifiedName~WebSocialCard|FullyQualifiedName~WebApiSocialCard'
+          --filter 'FullyQualifiedName~PowerForge.Tests.Web|FullyQualifiedName~GitHubWebsiteRunWorkflowTests'
 
       - name: Test the compiler app on Linux
         timeout-minutes: 10
