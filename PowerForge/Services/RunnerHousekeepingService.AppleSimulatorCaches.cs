@@ -41,7 +41,7 @@ public sealed partial class RunnerHousekeepingService
                     return;
                 }
             }
-            var budget = TimeSpan.FromSeconds(run.Spec.MaximumRunSeconds) - run.Clock.Elapsed;
+            var budget = TimeSpan.FromSeconds(Math.Min(30, run.Spec.MaximumRunSeconds - run.Clock.Elapsed.TotalSeconds));
             foreach (var data in MaintenanceShutdownSimulators(run, _maintenanceSimulators(budget)))
             {
                 if (run.Expired) break;

@@ -153,8 +153,6 @@ public sealed partial class RunnerHousekeepingService
                 MaintenanceWindowsToolPhase(run, windowsTools!);
             MaintenanceRecover(run, recoverWindowsTools: false);
             foreach (var runner in idleRegistrations) MaintenanceRunnerOutput(run, runner);
-            if (phase == RunnerMaintenancePhase.Scheduled)
-                MaintenanceRetainOnIo(run, "Simulator wallpaper previews", () => MaintenanceSimulatorCaches(run));
             if (run.SharedIdle && !run.Expired)
             {
                 MaintenanceLegacyTemp(run);
@@ -165,6 +163,9 @@ public sealed partial class RunnerHousekeepingService
             else if (run.Deep) run.Retained.Add("Shared maintenance is due after other active work finishes.");
 
             MaintenanceDeleteIsolated(run);
+            // Runs last so a slow simulator service can't take time from the other phases.
+            if (phase == RunnerMaintenancePhase.Scheduled)
+                MaintenanceRetainOnIo(run, "Simulator wallpaper previews", () => MaintenanceSimulatorCaches(run));
             if (!dryRun)
             {
                 if (!run.Expired && run.SharedIdle && MaintenanceFreeBytes(spec.StateRootPath) >= run.State.PressureTargetBytes)
