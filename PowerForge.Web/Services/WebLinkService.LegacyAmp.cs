@@ -299,10 +299,8 @@ public static partial class WebLinkService
         var normalized = path.Trim();
         if (!normalized.StartsWith("/", StringComparison.Ordinal))
             normalized = "/" + normalized.TrimStart('/');
-        if (normalized.Length > 1)
-            normalized = normalized.TrimEnd('/');
         // Legacy WordPress AMP aliases and redirect targets were slash-canonical.
-        return normalized + "/";
+        return normalized.TrimEnd('/') + "/";
     }
 
     private static void WriteLegacyAmpRedirectCsv(string outputPath, IEnumerable<LegacyAmpRedirectRow> rows)
