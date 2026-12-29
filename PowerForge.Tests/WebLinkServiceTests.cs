@@ -2130,7 +2130,7 @@ public sealed class WebLinkServiceTests
             File.WriteAllText(sourcePath,
                 """
                 legacy_url,target_url,status,language
-                /old-post/,/new-post/,301,en
+                /old-post/#section,/new-post/,301,en
                 /oferta/uslugi-serwisowe/,/pl/uslugi-serwisowe/,301,pl
                 https://evotec.xyz/already/amp/,/already/,301,en
                 /?p=123,/query-target/,301,en

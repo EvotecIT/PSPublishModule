@@ -5,10 +5,11 @@ using PowerForge.Web;
 
 namespace PowerForge.Tests;
 
-// The time limit only means something when no other test competes for the processor.
+/// <summary>Runs timed scans alone, because a time limit means little while other tests use the processor.</summary>
 [CollectionDefinition("Scan time", DisableParallelization = true)]
 public sealed class ScanTimeCollection;
 
+/// <summary>Checks that scan time does not grow quadratically with the content.</summary>
 [Collection("Scan time")]
 public sealed class WebAgentContentSecurityScanTimeTests
 {

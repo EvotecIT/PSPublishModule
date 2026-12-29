@@ -822,7 +822,7 @@ jobs:
         run: >
           dotnet test .\PowerForge.Tests\PowerForge.Tests.csproj
           -c Release --nologo
-          --filter 'FullyQualifiedName~PowerForge.Tests.Web|FullyQualifiedName~GitHubWebsiteRunWorkflowTests'
+          --filter 'FullyQualifiedName~Web'
 
       - name: Test the compiler app on Linux
         timeout-minutes: 10

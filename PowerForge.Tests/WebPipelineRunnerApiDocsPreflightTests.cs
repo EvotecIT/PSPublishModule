@@ -22,7 +22,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
             File.WriteAllText(pipeline, $$"""
                 { "steps": [{ "task": "apidocs", "xml": "./test.xml", "out": "./api", "format": "json", "{{optionName}}": "assembly" }] }
                 """);
-            var result = WebPipelineRunner.RunPipeline(pipeline, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipeline, logger: null, mode: "dev");
             Assert.False(result.Success);
             Assert.Contains("requires AssemblyPath or AssemblyPaths", Assert.Single(result.Steps).Message, StringComparison.Ordinal);
         }
@@ -62,7 +62,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -110,7 +110,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.Single(result.Steps);
@@ -152,7 +152,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -194,7 +194,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -238,7 +238,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -284,7 +284,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.Single(result.Steps);
@@ -325,7 +325,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.Single(result.Steps);
@@ -370,7 +370,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -410,7 +410,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -467,7 +467,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -520,7 +520,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -579,7 +579,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -653,7 +653,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -732,7 +732,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.Single(result.Steps);
@@ -865,7 +865,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.Single(result.Steps);
@@ -1024,7 +1024,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.Single(result.Steps);
@@ -1099,7 +1099,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             if (!valid)
             {
@@ -1213,7 +1213,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.Single(result.Steps);
@@ -1293,7 +1293,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.Single(result.Steps);
@@ -1337,7 +1337,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.Single(result.Steps);
@@ -1415,7 +1415,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.Single(result.Steps);
@@ -1491,7 +1491,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -1586,7 +1586,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -1643,7 +1643,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.Single(result.Steps);
@@ -1708,7 +1708,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -1753,7 +1753,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.True(result.Success);
             Assert.Single(result.Steps);
             Assert.True(result.Steps[0].Success);
@@ -1807,7 +1807,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -1865,7 +1865,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.False(result.Success);
             Assert.Single(result.Steps);
             Assert.False(result.Steps[0].Success);
@@ -1926,7 +1926,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.False(result.Success);
             Assert.Single(result.Steps);
@@ -2002,7 +2002,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.False(result.Success);
             Assert.Single(result.Steps);
             Assert.False(result.Steps[0].Success);
@@ -2042,7 +2042,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.False(result.Success);
             Assert.Single(result.Steps);
             Assert.False(result.Steps[0].Success);
@@ -2136,7 +2136,7 @@ public class WebPipelineRunnerApiDocsPreflightTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.Single(result.Steps);

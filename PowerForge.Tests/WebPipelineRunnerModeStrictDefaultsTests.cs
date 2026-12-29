@@ -27,10 +27,10 @@ public class WebPipelineRunnerModeStrictDefaultsTests
                 }
                 """);
 
-            var defaultMode = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
-            Assert.True(defaultMode.Success);
-            Assert.Single(defaultMode.Steps);
-            Assert.True(defaultMode.Steps[0].Success, defaultMode.Steps[0].Message);
+            var devMode = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
+            Assert.True(devMode.Success);
+            Assert.Single(devMode.Steps);
+            Assert.True(devMode.Steps[0].Success, devMode.Steps[0].Message);
 
             var ciMode = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "ci");
             Assert.False(ciMode.Success);

@@ -224,6 +224,10 @@ public static partial class WebLinkService
             return uri.AbsolutePath;
         }
 
+        // Browsers never send the fragment, so it can't be part of a redirect source.
+        var fragmentIndex = trimmed.IndexOf('#');
+        if (fragmentIndex >= 0)
+            trimmed = trimmed[..fragmentIndex];
         if (trimmed.Contains('?', StringComparison.Ordinal))
             return null;
         return trimmed.StartsWith("/", StringComparison.Ordinal) ? trimmed : "/" + trimmed.TrimStart('/');
