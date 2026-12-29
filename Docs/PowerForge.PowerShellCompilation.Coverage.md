@@ -123,6 +123,11 @@ AD CS lab and was not run. The ten Windows PowerShell 5.1 lanes were not run
 either, because the packet pins 5.1.26100.9818 and the test machine has a newer
 build. The committed baselines therefore still hold the earlier complete runs.
 
+The updated external packet has a new hash, so `Invoke-ExternalAssessment.ps1`
+currently reports a `packetSha256` regression and stops before it compares
+workload counts with the committed baseline. A complete run with the lab and
+`-RefreshBaseline` restores that comparison.
+
 PowerShell wraps error text to the console width, so an error that quotes a
 missing path can break at a different word in the source, built, and installed
 case folders. `list-dir-tree` and `list-empty-dirs` differed for that reason in
@@ -494,6 +499,8 @@ the ten probes do not separately compare original modules. External assessment
 with `-ExecuteWorkloads` runs the reviewed complete-workload contracts; without
 that option it performs acquisition and census only. `-RefreshBaseline` deliberately
 records new measured counts. Omit it for comparison against the committed counts.
+The external comparison stops at the packet hash until a complete run refreshes
+its baseline, as described in the [7.6.11 results](#results-on-powershell-7611).
 The public refresh requires the complete module packet on the baseline host.
 It keeps the comparison to the previous Hybrid results and saves the run report
 before replacing the Hybrid baseline. The Strict timing budgets remain in place.
