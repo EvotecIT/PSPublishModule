@@ -197,6 +197,119 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
     }
 
     [Theory]
+    [InlineData("linux-x64")]
+    [InlineData("osx-arm64")]
+    public void Publish_FailsWhenProgramCannotBeRenamed(string runtime)
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            // A folder with the wanted name blocks the rename on every operating system.
+            Directory.CreateDirectory(Path.Combine(root, "Artifacts", "tool", "mytool"));
+
+            DotNetPublishResult result = Publish(root, runtime, "mytool", ["My.Tool"], useStaging: false);
+
+            Assert.False(result.Succeeded);
+            Assert.Contains("could not rename 'My.Tool' to 'mytool'", result.ErrorMessage);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("config/appsettings.json", false)]
+    public void Publish_PutsPreservedStateBackWhenRenameFails(string? destinationPath, bool overwrite)
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            string output = Directory.CreateDirectory(Path.Combine(root, "Artifacts", "tool")).FullName;
+            string settings = Path.Combine(output, "appsettings.json");
+            File.WriteAllText(settings, "customized");
+
+            DotNetPublishResult result = Publish(
+                root, "linux-x64", "mytool", ["appsettings.json"], useStaging: false,
+                state: PreserveSettings(destinationPath, overwrite));
+
+            Assert.False(result.Succeeded);
+            Assert.Contains("has no program matching", result.ErrorMessage);
+            Assert.Equal("customized", File.ReadAllText(settings));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Publish_ReportsPublishErrorAndKeepsBackupWhenStateCannotBePutBack()
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            string output = Directory.CreateDirectory(Path.Combine(root, "Artifacts", "tool")).FullName;
+            File.WriteAllText(Path.Combine(output, "appsettings.json"), "customized");
+
+            // The published output has a folder where the preserved file belongs.
+            DotNetPublishResult result = Publish(
+                root, "linux-x64", "mytool", ["appsettings.json/"], useStaging: false,
+                state: PreserveSettings(destinationPath: null, overwrite: true));
+
+            Assert.False(result.Succeeded);
+            Assert.Contains("has no program matching", result.ErrorMessage);
+            Assert.Equal("customized", File.ReadAllText(Path.Combine(root, "Artifacts", "state", "appsettings.json")));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("sub/tool")]
+    [InlineData("sub\\tool")]
+    [InlineData("../tool.exe")]
+    public void Plan_RejectsRenameToWithFolder(string renameTo)
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "My.Tool.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+            var spec = new DotNetPublishSpec
+            {
+                DotNet = new DotNetPublishDotNetOptions { ProjectRoot = root },
+                Targets =
+                [
+                    new DotNetPublishTarget
+                    {
+                        Name = "tool",
+                        ProjectPath = "My.Tool.csproj",
+                        Publish = new DotNetPublishPublishOptions
+                        {
+                            Framework = "net10.0",
+                            Runtimes = ["linux-x64"],
+                            RenameTo = renameTo
+                        }
+                    }
+                ]
+            };
+
+            ArgumentException error = Assert.Throws<ArgumentException>(
+                () => new DotNetPublishPipelineRunner(new NullLogger()).Plan(spec, null));
+
+            Assert.Contains("RenameTo", error.Message);
+            Assert.Contains(renameTo, error.Message);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData("My.Tool", "My.Tool")]
     [InlineData("My.Tool.exe", "My.Tool")]
     [InlineData("My.Tool.dll", "My.Tool")]
@@ -210,6 +323,21 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
             executablePath: Path.Combine("Artifacts", fileName)));
     }
 
+    private static DotNetPublishStatePreservationOptions PreserveSettings(string? destinationPath, bool overwrite) => new()
+    {
+        Enabled = true,
+        StoragePath = "Artifacts/state",
+        Rules =
+        [
+            new DotNetPublishStateRule
+            {
+                SourcePath = "appsettings.json",
+                DestinationPath = destinationPath,
+                Overwrite = overwrite
+            }
+        ]
+    };
+
     private static DotNetPublishResult Publish(
         string root,
         string runtime,
@@ -219,7 +347,9 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
         bool zip = true,
         DotNetPublishSignOptions? sign = null,
         string? configuredIdentity = null,
-        string? sourceFile = null)
+        string? sourceFile = null,
+        bool useStaging = true,
+        DotNetPublishStatePreservationOptions? state = null)
     {
         string projectPath = Path.Combine(root, "My.Tool.csproj");
         File.WriteAllText(projectPath, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
@@ -241,6 +371,8 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
                         Style = DotNetPublishStyle.PortableCompat,
                         OutputPath = Path.Combine("Artifacts", "tool"),
                         RenameTo = renameTo,
+                        UseStaging = useStaging,
+                        State = state,
                         ClearOutput = clearOutput,
                         Sign = sign,
                         Zip = zip
@@ -315,7 +447,12 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
                 foreach (string file in publishedFiles)
                 {
                     string path = Path.Combine(arguments[output + 1], file);
-                    if (sourceFile is null)
+                    if (file.EndsWith('/'))
+                    {
+                        File.Delete(path.TrimEnd('/'));
+                        Directory.CreateDirectory(path);
+                    }
+                    else if (sourceFile is null)
                         File.WriteAllText(path, file);
                     else
                         File.Copy(sourceFile, path);

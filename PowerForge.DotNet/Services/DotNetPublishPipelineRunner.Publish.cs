@@ -73,41 +73,54 @@ public sealed partial class DotNetPublishPipelineRunner
         if (staging is not null)
             _logger.Info($"Using staging publish dir -> {publishDir}");
 
-        var publishArgs = BuildPublishArguments(
-            plan,
-            target,
-            tfm,
-            rid,
-            style,
-            publishDir,
-            reservationOwner,
-            inputSnapshot?.TargetsPath);
-
-        _logger.Info($"Publishing {target.Name} ({rid}) -> {publishDir}");
-        provenanceLease?.ValidateUnchanged();
-        _processExecutor.RunDotnet(plan.ProjectRoot, publishArgs, plan.EnvironmentVariables);
-        inputSnapshot?.ValidateUnchanged();
-        provenanceLease?.ValidateUnchanged();
-
-        var cleanup = ApplyCleanup(publishDir, target.Publish);
-
-        if (!string.IsNullOrWhiteSpace(target.Publish.RenameTo))
-            TryRenameMainExecutable(publishDir, rid, target.Publish.RenameTo!.Trim(), target.ExecutableIdentities);
-
-        if (target.Publish.UseStaging)
+        // Without staging, dotnet publish writes straight into the output folder.
+        bool outputChanged = staging is null;
+        DotNetPublishCleanupResult cleanup;
+        try
         {
-            if (target.Publish.ClearOutput && Directory.Exists(outputDir))
+            var publishArgs = BuildPublishArguments(
+                plan,
+                target,
+                tfm,
+                rid,
+                style,
+                publishDir,
+                reservationOwner,
+                inputSnapshot?.TargetsPath);
+
+            _logger.Info($"Publishing {target.Name} ({rid}) -> {publishDir}");
+            provenanceLease?.ValidateUnchanged();
+            _processExecutor.RunDotnet(plan.ProjectRoot, publishArgs, plan.EnvironmentVariables);
+            inputSnapshot?.ValidateUnchanged();
+            provenanceLease?.ValidateUnchanged();
+
+            cleanup = ApplyCleanup(publishDir, target.Publish);
+
+            if (!string.IsNullOrWhiteSpace(target.Publish.RenameTo))
+                RenameMainExecutable(publishDir, rid, target.Publish.RenameTo!.Trim(), target.ExecutableIdentities);
+
+            if (target.Publish.UseStaging)
             {
-                try { Directory.Delete(outputDir, recursive: true); }
-                catch { /* best effort */ }
-                Directory.CreateDirectory(outputDir);
+                outputChanged = true;
+                if (target.Publish.ClearOutput && Directory.Exists(outputDir))
+                {
+                    try { Directory.Delete(outputDir, recursive: true); }
+                    catch { /* best effort */ }
+                    Directory.CreateDirectory(outputDir);
+                }
+
+                DotNetPublishPaths.DirectoryCopy(publishDir, outputDir);
             }
 
-            DotNetPublishPaths.DirectoryCopy(publishDir, outputDir);
+            if (stateTransfer is not null)
+                RestorePreservedState(outputDir, stateTransfer);
         }
-
-        if (stateTransfer is not null)
-            RestorePreservedState(outputDir, stateTransfer);
+        catch
+        {
+            if (stateTransfer is not null && outputChanged)
+                PutBackPreservedState(outputDir, stateTransfer);
+            throw;
+        }
 
         DotNetPublishServicePackageResult? servicePackage = null;
         if (target.Publish.Service is not null)

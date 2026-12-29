@@ -164,7 +164,7 @@ public sealed partial class DotNetPublishPipelineRunner
     }
 
 
-    private void TryRenameMainExecutable(
+    private void RenameMainExecutable(
         string publishDir,
         string rid,
         string renameTo,
@@ -192,7 +192,9 @@ public sealed partial class DotNetPublishPipelineRunner
         }
         catch (Exception ex)
         {
-            _logger.Warn($"Failed to rename executable ({rid}). Error: {ex.Message}");
+            throw new InvalidOperationException(
+                $"Publish.RenameTo could not rename '{Path.GetFileName(candidate)}' to '{desired}' in the {rid} output. {ex.Message}",
+                ex);
         }
     }
 

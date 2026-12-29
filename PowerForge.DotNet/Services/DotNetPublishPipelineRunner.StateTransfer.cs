@@ -121,6 +121,30 @@ public sealed partial class DotNetPublishPipelineRunner
             $"State restore completed from {state.StoragePath} ({state.RestoredFiles} file(s) restored).");
     }
 
+    /// <summary>
+    /// Returns preserved files to where they came from after a failed publish. A retry would otherwise preserve
+    /// the newly published defaults over the only copy. Never throws, so the publish error is the one reported.
+    /// </summary>
+    private void PutBackPreservedState(string outputDir, DotNetPublishStateTransferResult state)
+    {
+        foreach (var entry in state.Entries.Where(entry => entry.PreservedFiles > 0))
+        {
+            try
+            {
+                CopyPathWithMode(
+                    DotNetPublishPaths.ResolvePath(state.StoragePath, entry.DestinationPath),
+                    DotNetPublishPaths.ResolvePath(outputDir, entry.SourcePath),
+                    overwrite: true);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error(
+                    $"Publishing failed and '{entry.SourcePath}' could not be put back. " +
+                    $"Copy it from '{state.StoragePath}' before publishing again. {ex.Message}");
+            }
+        }
+    }
+
     private static int CopyPathWithMode(string sourcePath, string destinationPath, bool overwrite)
     {
         if (File.Exists(sourcePath))
