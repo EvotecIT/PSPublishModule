@@ -97,7 +97,8 @@ public sealed partial class DotNetPublishPipelineRunner
             cleanup = ApplyCleanup(publishDir, target.Publish);
 
             if (!string.IsNullOrWhiteSpace(target.Publish.RenameTo))
-                RenameMainExecutable(publishDir, rid, target.Publish.RenameTo!.Trim(), target.ExecutableIdentities);
+                RenameMainExecutable(
+                    publishDir, rid, target.Publish.RenameTo!.Trim(), target.ExecutableIdentities, staged: staging is not null);
 
             if (target.Publish.UseStaging)
             {
@@ -117,10 +118,13 @@ public sealed partial class DotNetPublishPipelineRunner
         }
         catch
         {
-            if (stateTransfer is not null && outputChanged)
-                PutBackPreservedState(outputDir, stateTransfer);
+            if (stateTransfer is not null && (!outputChanged || PutBackPreservedState(outputDir, stateTransfer)))
+                DeleteRollbackCopies(stateTransfer);
             throw;
         }
+
+        if (stateTransfer is not null)
+            DeleteRollbackCopies(stateTransfer);
 
         DotNetPublishServicePackageResult? servicePackage = null;
         if (target.Publish.Service is not null)

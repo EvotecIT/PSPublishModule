@@ -168,10 +168,12 @@ public sealed partial class DotNetPublishPipelineRunner
         string publishDir,
         string rid,
         string renameTo,
-        IEnumerable<string> expectedIdentities)
+        string[] expectedIdentities,
+        bool staged)
     {
         var desired = ResolveRenamedProgramFileName(renameTo, rid);
-        var candidate = ResolvePrimaryExecutable(publishDir, rid, expectedIdentities);
+        var candidate = (staged ? null : FindProgramNamedByIdentity(publishDir, rid, expectedIdentities))
+            ?? ResolvePrimaryExecutable(publishDir, rid, expectedIdentities);
         if (string.IsNullOrWhiteSpace(candidate) || !File.Exists(candidate))
         {
             throw new InvalidOperationException(
@@ -182,12 +184,17 @@ public sealed partial class DotNetPublishPipelineRunner
         }
 
         var dest = Path.Combine(Path.GetDirectoryName(candidate)!, desired);
-        if (string.Equals(candidate, dest, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(Path.GetFileName(candidate), desired, StringComparison.Ordinal))
             return;
 
         try
         {
-            if (File.Exists(dest)) File.Delete(dest);
+            // When only the case differs, File.Exists can find the program itself. The folder listing shows
+            // the wanted name only when it is a separate file.
+            bool occupied = string.Equals(Path.GetFileName(candidate), desired, StringComparison.OrdinalIgnoreCase)
+                ? Directory.EnumerateFiles(publishDir).Any(path => string.Equals(Path.GetFileName(path), desired, StringComparison.Ordinal))
+                : File.Exists(dest);
+            if (occupied) File.Delete(dest);
             File.Move(candidate, dest);
         }
         catch (Exception ex)
@@ -196,6 +203,20 @@ public sealed partial class DotNetPublishPipelineRunner
                 $"Publish.RenameTo could not rename '{Path.GetFileName(candidate)}' to '{desired}' in the {rid} output. {ex.Message}",
                 ex);
         }
+    }
+
+    /// <summary>
+    /// Output that isn't staged can still hold the program renamed by an earlier publish, which matches the same
+    /// identity. The program just built is the one that still has its original name.
+    /// </summary>
+    private static string? FindProgramNamedByIdentity(string root, string rid, string[] expectedIdentities)
+    {
+        string extension = rid.StartsWith("win-", StringComparison.OrdinalIgnoreCase) ? ".exe" : string.Empty;
+        string[] matches = Directory.EnumerateFiles(root)
+            .Where(path => (expectedIdentities ?? Array.Empty<string>()).Any(identity =>
+                string.Equals(Path.GetFileName(path), identity + extension, StringComparison.Ordinal)))
+            .ToArray();
+        return matches.Length == 1 ? matches[0] : null;
     }
 
     private static string ResolveRenamedProgramFileName(string renameTo, string rid)
@@ -339,8 +360,9 @@ public sealed partial class DotNetPublishPipelineRunner
             string[] renamed = Directory
                 .EnumerateFiles(root, "*", recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
                 .Where(path => string.Equals(Path.GetFileName(path), fileName, StringComparison.OrdinalIgnoreCase))
-                .Take(2)
                 .ToArray();
+            if (renamed.Length > 1)
+                renamed = renamed.Where(path => string.Equals(Path.GetFileName(path), fileName, StringComparison.Ordinal)).ToArray();
             if (renamed.Length == 1)
                 return renamed[0];
         }

@@ -269,6 +269,216 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
     }
 
     [Theory]
+    [InlineData("a.json", "a.json", "shared.json", "shared.json")]
+    [InlineData("data", "data/a.json", "keep", "keep/b.json")]
+    public void Publish_PutsEachStateSourceBackWhenRulesShareStorage(
+        string firstSource, string firstFile, string firstDestination, string secondDestination)
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            string output = Path.Combine(root, "Artifacts", "tool");
+            string first = Path.Combine(output, firstFile);
+            string second = Path.Combine(output, "b.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(first)!);
+            File.WriteAllText(first, "customized a");
+            File.WriteAllText(second, "customized b");
+
+            DotNetPublishResult result = Publish(
+                root, "linux-x64", "mytool", ["b.json"], useStaging: false,
+                state: Preserve((firstSource, firstDestination, true), ("b.json", secondDestination, true)));
+
+            Assert.False(result.Succeeded);
+            Assert.Contains("has no program matching", result.ErrorMessage);
+            Assert.Equal("customized a", File.ReadAllText(first));
+            Assert.Equal("customized b", File.ReadAllText(second));
+            Assert.False(File.Exists(Path.Combine(output, "data", "b.json")));
+            Assert.Empty(Directory.GetDirectories(Path.Combine(root, "Artifacts"), "*.rollback-*"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Publish_StillAcceptsStateRulesThatShareStorage()
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            string output = Directory.CreateDirectory(Path.Combine(root, "Artifacts", "tool")).FullName;
+            File.WriteAllText(Path.Combine(output, "a.json"), "customized a");
+            File.WriteAllText(Path.Combine(output, "b.json"), "customized b");
+
+            DotNetPublishResult result = Publish(
+                root, "linux-x64", "mytool", ["My.Tool"],
+                state: Preserve(("a.json", "shared.json", true), ("b.json", "shared.json", true)));
+
+            Assert.True(result.Succeeded, result.ErrorMessage);
+            Assert.Equal("customized b", File.ReadAllText(Path.Combine(output, "shared.json")));
+            Assert.Empty(Directory.GetDirectories(Path.Combine(root, "Artifacts"), "*.rollback-*"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Publish_PutsRemainingStateBackWhenLoggingThrows()
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            string output = Directory.CreateDirectory(Path.Combine(root, "Artifacts", "tool")).FullName;
+            File.WriteAllText(Path.Combine(output, "a.json"), "customized a");
+            File.WriteAllText(Path.Combine(output, "b.json"), "customized b");
+
+            DotNetPublishResult result = Publish(
+                root, "linux-x64", "mytool", ["a.json/", "b.json"], useStaging: false,
+                state: Preserve(("a.json", null, true), ("b.json", null, true)),
+                logger: new ThrowingLogger());
+
+            Assert.False(result.Succeeded);
+            Assert.Contains("has no program matching", result.ErrorMessage);
+            Assert.Equal("customized b", File.ReadAllText(Path.Combine(output, "b.json")));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("linux-x64", true)]
+    [InlineData("linux-x64", false)]
+    [InlineData("osx-arm64", true)]
+    [InlineData("osx-arm64", false)]
+    public void Publish_AppliesRenameThatChangesOnlyCase(string runtime, bool useStaging)
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            // The second publish finds the program renamed by the first one when the output isn't staged.
+            for (int run = 0; run < 2; run++)
+            {
+                DotNetPublishResult result = Publish(root, runtime, "my.tool", ["My.Tool"], useStaging: useStaging);
+
+                Assert.True(result.Succeeded, result.ErrorMessage);
+                DotNetPublishArtefactResult artefact = Assert.Single(result.Artefacts);
+                Assert.Equal("my.tool", Path.GetFileName(Assert.Single(Directory.GetFiles(artefact.OutputDir))));
+                Assert.Equal(Path.Combine(artefact.OutputDir, "my.tool"), artefact.ExePath);
+                Assert.Equal("My.Tool", File.ReadAllText(artefact.ExePath!));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Publish_ReplacesRenamedWindowsProgramFromEarlierPublish()
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            for (int run = 0; run < 2; run++)
+            {
+                // Both copies carry the same version details, so only the file name tells them apart.
+                DotNetPublishResult result = Publish(
+                    root, "win-x64", "mytool", ["PowerForge.Tests.exe"], zip: false, useStaging: false,
+                    configuredIdentity: "PowerForge.Tests",
+                    sourceFile: typeof(DotNetPublishPipelineRunnerDottedProgramNameTests).Assembly.Location);
+
+                Assert.True(result.Succeeded, result.ErrorMessage);
+                DotNetPublishArtefactResult artefact = Assert.Single(result.Artefacts);
+                Assert.Equal("mytool.exe", Path.GetFileName(Assert.Single(Directory.GetFiles(artefact.OutputDir))));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void BuildBundle_ReportsPrimaryProgramWhenIncludedProgramHasTheSameName()
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            DotNetPublishArtefactResult CreateSource(string runtime)
+            {
+                string directory = Directory.CreateDirectory(Path.Combine(root, "publish", runtime)).FullName;
+                File.WriteAllText(Path.Combine(directory, "mytool"), runtime);
+                return new DotNetPublishArtefactResult
+                {
+                    Category = DotNetPublishArtefactCategory.Publish,
+                    Target = "tool",
+                    Framework = "net10.0",
+                    Runtime = runtime,
+                    Style = DotNetPublishStyle.PortableCompat,
+                    OutputDir = directory,
+                    PublishDir = directory
+                };
+            }
+            var plan = new DotNetPublishPlan
+            {
+                ProjectRoot = root,
+                Targets =
+                [
+                    new DotNetPublishTargetPlan
+                    {
+                        Name = "tool",
+                        ExecutableIdentities = ["My.Tool"],
+                        Publish = new DotNetPublishPublishOptions { RenameTo = "mytool" }
+                    }
+                ],
+                Bundles =
+                [
+                    new DotNetPublishBundlePlan
+                    {
+                        Id = "portable",
+                        PrepareFromTarget = "tool",
+                        Includes =
+                        [
+                            new DotNetPublishBundleIncludePlan
+                            {
+                                Target = "tool", Runtime = "linux-arm64", Subdirectory = "arm64", Required = true
+                            }
+                        ]
+                    }
+                ]
+            };
+            string bundleDir = Path.Combine(root, "bundle");
+
+            DotNetPublishArtefactResult bundle = new DotNetPublishPipelineRunner(new NullLogger()).BuildBundle(
+                plan,
+                [CreateSource("linux-x64"), CreateSource("linux-arm64")],
+                new DotNetPublishStep
+                {
+                    Key = "bundle",
+                    Kind = DotNetPublishStepKind.Bundle,
+                    BundleId = "portable",
+                    TargetName = "tool",
+                    Framework = "net10.0",
+                    Runtime = "linux-x64",
+                    Style = DotNetPublishStyle.PortableCompat,
+                    BundleOutputPath = bundleDir
+                });
+
+            Assert.True(File.Exists(Path.Combine(bundleDir, "arm64", "mytool")));
+            Assert.Equal(Path.Combine(bundleDir, "mytool"), bundle.ExePath);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData("sub/tool")]
     [InlineData("sub\\tool")]
     [InlineData("../tool.exe")]
@@ -323,19 +533,22 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
             executablePath: Path.Combine("Artifacts", fileName)));
     }
 
-    private static DotNetPublishStatePreservationOptions PreserveSettings(string? destinationPath, bool overwrite) => new()
+    private static DotNetPublishStatePreservationOptions PreserveSettings(string? destinationPath, bool overwrite) =>
+        Preserve(("appsettings.json", destinationPath, overwrite));
+
+    private static DotNetPublishStatePreservationOptions Preserve(
+        params (string Source, string? Destination, bool Overwrite)[] rules) => new()
     {
         Enabled = true,
         StoragePath = "Artifacts/state",
-        Rules =
-        [
-            new DotNetPublishStateRule
+        Rules = rules
+            .Select(rule => new DotNetPublishStateRule
             {
-                SourcePath = "appsettings.json",
-                DestinationPath = destinationPath,
-                Overwrite = overwrite
-            }
-        ]
+                SourcePath = rule.Source,
+                DestinationPath = rule.Destination,
+                Overwrite = rule.Overwrite
+            })
+            .ToArray()
     };
 
     private static DotNetPublishResult Publish(
@@ -349,7 +562,8 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
         string? configuredIdentity = null,
         string? sourceFile = null,
         bool useStaging = true,
-        DotNetPublishStatePreservationOptions? state = null)
+        DotNetPublishStatePreservationOptions? state = null,
+        ILogger? logger = null)
     {
         string projectPath = Path.Combine(root, "My.Tool.csproj");
         File.WriteAllText(projectPath, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
@@ -393,7 +607,7 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
             ]
         };
         var runner = new DotNetPublishPipelineRunner(
-            new NullLogger(),
+            logger ?? new NullLogger(),
             new PublishingProcessRunner(publishedFiles, sourceFile),
             hasAuthenticodeSignature: _ => true,
             signPortableInventory: (_, _) => [1],
@@ -433,6 +647,23 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
         foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
             File.SetAttributes(file, FileAttributes.Normal);
         Directory.Delete(root, recursive: true);
+    }
+
+    /// <summary>Throws like the PowerShell logger does under <c>-ErrorAction Stop</c>.</summary>
+    private sealed class ThrowingLogger : ILogger
+    {
+        public bool IsVerbose => false;
+        public void Info(string message) { }
+        public void Success(string message) { }
+        public void Verbose(string message) { }
+        public void Warn(string message) => ThrowForRollback(message);
+        public void Error(string message) => ThrowForRollback(message);
+
+        private static void ThrowForRollback(string message)
+        {
+            if (message.Contains("could not be put back"))
+                throw new InvalidOperationException("logger stopped");
+        }
     }
 
     /// <summary>Stands in for <c>dotnet publish</c> by writing the files to its output folder.</summary>

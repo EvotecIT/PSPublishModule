@@ -105,6 +105,7 @@ public sealed partial class DotNetPublishPipelineRunner
         RemoveCopiedPortableEvidence(plan, sourceArtefact, primaryDestination);
         var bundleExecutables = new List<(string Runtime, string Path)>();
         AddCopiedBundleExecutable(plan, sourceArtefact, primaryDestination, bundleExecutables);
+        string? copiedPrimaryExecutable = bundleExecutables.Select(entry => entry.Path).FirstOrDefault();
         var serviceDestinations = new List<string> { primaryDestination };
 
         foreach (var include in bundle.Includes ?? Array.Empty<DotNetPublishBundleIncludePlan>())
@@ -307,7 +308,13 @@ public sealed partial class DotNetPublishPipelineRunner
 
         var summary = SummarizeDirectory(outputDir, runtime);
         if (primaryExecutable is null && sourceTargetPlan is not null)
-            primaryExecutable = ResolvePublishedProgram(sourceTargetPlan, outputDir, runtime, recursive: true);
+        {
+            // An included target can have a program with the same name, so prefer the one copied from the primary target.
+            primaryExecutable = File.Exists(copiedPrimaryExecutable)
+                ? copiedPrimaryExecutable
+                : ResolvePublishedProgram(sourceTargetPlan, outputDir, runtime, recursive: true);
+        }
+
         return new DotNetPublishArtefactResult
         {
             Category = DotNetPublishArtefactCategory.Bundle,
