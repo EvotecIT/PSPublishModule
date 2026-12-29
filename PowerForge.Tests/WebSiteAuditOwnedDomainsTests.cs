@@ -293,12 +293,12 @@ public sealed partial class WebSiteAuditOwnedDomainsTests : IDisposable
                 else context.Response.ContentLength64 = bytes.Length;
                 await context.Response.OutputStream.WriteAsync(bytes);
             }
-            catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }
+            catch (Exception ex) when (ex is HttpListenerException or IOException or InvalidOperationException) { }
             finally
             {
                 // The test can end and close the listener while this response is still open.
                 try { context.Response.Close(); }
-                catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException) { }
+                catch (Exception ex) when (ex is HttpListenerException or InvalidOperationException) { }
             }
         }
     }

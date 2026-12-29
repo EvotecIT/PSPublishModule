@@ -659,7 +659,9 @@ internal static partial class WebProjectCatalogTask
 
                 var aliasToken = alias.Trim();
                 var isRouteAlias = false;
-                if (Uri.TryCreate(aliasToken, UriKind.Absolute, out var absoluteAlias))
+                // On Linux and macOS a site path also parses as an absolute file URI, with its query in the path.
+                var isSitePath = aliasToken.StartsWith('/') && !aliasToken.StartsWith("//", StringComparison.Ordinal);
+                if (!isSitePath && Uri.TryCreate(aliasToken, UriKind.Absolute, out var absoluteAlias))
                 {
                     aliasToken = absoluteAlias.AbsolutePath;
                     isRouteAlias = true;

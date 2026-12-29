@@ -386,8 +386,11 @@ public partial class WebVisualStoryStagerTests
             var source = Path.Combine(root, "source");
             var media = Path.Combine(source, "media");
             Directory.CreateDirectory(media);
+            // A second directory where file names are case-sensitive, the same one elsewhere.
+            var mixedCaseMedia = Path.Combine(source, "Media");
+            Directory.CreateDirectory(mixedCaseMedia);
             File.Move(Path.Combine(source, "demo.svg"), Path.Combine(media, "demo.svg"));
-            File.Move(Path.Combine(source, "demo.png"), Path.Combine(media, "demo.png"));
+            File.Move(Path.Combine(source, "demo.png"), Path.Combine(mixedCaseMedia, "demo.png"));
             var manifest = Path.Combine(source, "story.json");
             var bundle = JsonSerializer.Deserialize<WebVisualStoryBundle>(
                 File.ReadAllText(manifest),

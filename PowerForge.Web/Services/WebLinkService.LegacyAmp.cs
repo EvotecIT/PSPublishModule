@@ -212,7 +212,9 @@ public static partial class WebLinkService
         if (string.IsNullOrWhiteSpace(trimmed))
             return null;
 
-        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        // On Linux and macOS a site path such as "/old-post/" also parses as an absolute file URI.
+        var isSitePath = trimmed.StartsWith('/') && !trimmed.StartsWith("//", StringComparison.Ordinal);
+        if (!isSitePath && Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
         {
             if (!uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
                 !uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
