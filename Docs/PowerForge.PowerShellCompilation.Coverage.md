@@ -109,6 +109,25 @@ PowerShell 7.6.6. The file-scan difference still keeps the workflow outside
 the matched count. Basic Hybrid entries also preserve bare unknown switches
 in `$args`, as verified against PowerShell 7.6.6 and Windows PowerShell 5.1.
 
+### Results on PowerShell 7.6.11
+
+A run on 2026-12-29 repeated the 30 `net10.0` lanes on PowerShell 7.6.11 with
+compiler `43a4458a8`. Every lane ends with the same outcome as in the qualified
+baseline: 24 match, two differ, and four stop during analysis. The
+`Format-SourceHygiene` unknown-switch message now matches the source in the
+built and installed copies.
+
+Six of the seven external workloads pass on the same host, with 29 scenarios on
+the original, built, and installed surfaces. Locksmith2 needs an approved AD and
+AD CS lab and was not run. The ten Windows PowerShell 5.1 lanes were not run
+either, because the packet pins 5.1.26100.9818 and the test machine has a newer
+build. The committed baselines therefore still hold the earlier complete runs.
+
+PowerShell wraps error text to the console width, so an error that quotes a
+missing path can break at a different word in the source, built, and installed
+case folders. `list-dir-tree` and `list-empty-dirs` differed for that reason in
+one workspace and matched in a shorter one.
+
 Separate delivery checks used private side-by-side installations. PSWriteColor
 1.0.6 and 1.0.7 each passed the same two cases on both pinned hosts. Adding
 1.0.7 selected the newer version, and `Import-Module -RequiredVersion 1.0.6`
