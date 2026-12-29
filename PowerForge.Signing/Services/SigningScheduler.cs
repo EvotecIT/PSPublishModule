@@ -157,7 +157,7 @@ internal static class SigningScheduler
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     if (result.Stopped)
-                        throw new OperationCanceledException("Provider call cancelled after signing stopped.");
+                        throw new SigningStoppedException();
                     operation();
                     done.SetResult(true);
                 }
@@ -215,6 +215,12 @@ internal static class SigningScheduler
     }
 }
 
+/// <summary>A pending key call suppressed after another operation failed.</summary>
+internal sealed class SigningStoppedException : OperationCanceledException
+{
+    internal SigningStoppedException() : base("Provider call cancelled after signing stopped.") { }
+}
+
 /// <summary>What happened to one scheduled signing item.</summary>
 internal enum SigningItemOutcome
 {
@@ -242,10 +248,10 @@ internal sealed class SigningScheduleResult
     /// <summary>Items that were started, by index.</summary>
     internal bool[] Attempted { get; }
 
-    /// <summary>Failures in the order they were recorded; the first one stopped the run.</summary>
+    /// <summary>Recorded failures in order, followed by any key calls suppressed as a consequence.</summary>
     internal IReadOnlyList<SigningScheduleFailure> Failures
     {
-        get { lock (_gate) return _failures.ToArray(); }
+        get { lock (_gate) return _failures.OrderBy(failure => failure.Error is SigningStoppedException).ToArray(); }
     }
 
     /// <summary>True when every item was started and none failed.</summary>

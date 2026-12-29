@@ -96,6 +96,11 @@ public sealed partial class PowerForgeReleaseServiceTests
             Assert.DoesNotContain(entries.Last().Path, call.AssetFilePaths);
             File.Delete(entries[3].Path);
             Assert.False(publisher.PublishUnifiedGitHubRelease(spec, root, built, null, request).Success);
+            foreach (var entry in entries) entry.IsFinalPackageOutput = false;
+            var empty = publisher.PublishUnifiedGitHubRelease(spec, root, built, null, request);
+            Assert.False(empty.Success);
+            Assert.Equal("0.1.9769", empty.Version);
+            Assert.Contains("No final tool outputs", empty.ErrorMessage);
             Assert.Single(calls);
         }
         finally { TryDelete(root); }

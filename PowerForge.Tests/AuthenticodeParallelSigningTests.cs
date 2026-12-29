@@ -31,18 +31,35 @@ public sealed class AuthenticodeParallelSigningTests
     public void CallerDispatchStopsQueuedKeyUseAndDrainsWorkersAfterDenial()
     {
         int caller = Environment.CurrentManagedThreadId;
+        using var workers = new Barrier(2);
+        using var cancellationReported = new ManualResetEventSlim();
+        var denied = new InvalidOperationException("The handle is invalid");
         int calls = 0;
         var result = SigningScheduler.RunWithCaller(40, 2, (index, dispatch) =>
         {
-            dispatch(() =>
+            if (index > 0) Assert.True(workers.SignalAndWait(TimeSpan.FromSeconds(10)));
+            try
             {
-                Assert.Equal(caller, Environment.CurrentManagedThreadId);
-                if (++calls == 3) throw new InvalidOperationException("The handle is invalid");
-            });
+                dispatch(() =>
+                {
+                    Assert.Equal(caller, Environment.CurrentManagedThreadId);
+                    if (++calls == 2) throw denied;
+                });
+            }
+            catch (InvalidOperationException ex) when (ReferenceEquals(ex, denied))
+            {
+                // Force the queued worker to record its cancellation before the provider failure.
+                Assert.True(cancellationReported.Wait(TimeSpan.FromSeconds(10)));
+                throw;
+            }
             return SigningItemOutcome.Signed;
+        }, finished: (_, _, error) =>
+        {
+            if (error is OperationCanceledException) cancellationReported.Set();
         });
-        Assert.Equal(3, calls);
-        Assert.Contains(result.Failures, f => f.Error?.Message == "The handle is invalid");
+        Assert.Equal(2, calls);
+        Assert.Same(denied, result.Failures[0].Error);
+        Assert.IsAssignableFrom<OperationCanceledException>(result.Failures[1].Error);
         Assert.Contains(false, result.Attempted);
     }
 

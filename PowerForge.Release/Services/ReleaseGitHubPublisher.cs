@@ -154,7 +154,16 @@ internal sealed partial class ReleaseGitHubPublisher
                 .Select(entry => entry.StagedPath ?? entry.Path).ToArray()
             : result.ReleaseAssets;
         if (standalone && payloads.Length == 0)
-            throw new InvalidOperationException("No final tool outputs were available for the draft.");
+        {
+            return new PowerForgeUnifiedGitHubReleaseResult
+            {
+                Owner = resolved.Owner ?? string.Empty,
+                Repository = resolved.Repository ?? string.Empty,
+                Version = version!,
+                Success = false,
+                ErrorMessage = "No final tool outputs were available for the draft."
+            };
+        }
         var expectedAssets = payloads
             .Concat(new[]
             {
