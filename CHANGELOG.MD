@@ -2,6 +2,7 @@
 
 ## Unreleased
 ### What's Changed
+- .NET publish finds a Linux or macOS program whose name contains a dot, such as `My.Tool`. `RenameTo` now renames it and the ZIP marks it as executable; before, both were skipped without a message. Publishing now fails when `RenameTo` is set and the output has no program matching the project, on every runtime. Set `ExecutableIdentity` when the assembly name comes from an imported file.
 - `Show-ModuleDocumentation` builds its HTML with HtmlForgeX 3 and OfficeIMO.Markdown 4.1. Documents, commands, releases and dependencies are now pages in one navigation, in the same order as the earlier tabs, with a search box, a link for every page and a layout that fits narrow screens. Raw HTML in a README keeps its text and links instead of appearing as source, pictures from the web become links, and the files are much smaller. Code blocks have a copy button but no syntax highlighting.
 - A benchmark output validation can name the variant it covers in `parameters`. Each evidence cell then keeps the outcome and detail of its own variant, instead of the first detail recorded for the library and case, and a failed variant no longer marks the others as failed. Records without `parameters` still cover every variant.
 - Generated external help now writes each syntax item's own pipeline binding. A parameter that accepts pipeline input in only one parameter set no longer shows it in the others. The shared parameter section and Markdown still report the input accepted by any set.

@@ -179,7 +179,13 @@ public sealed partial class DotNetPublishPipelineRunner
 
         var candidate = ResolvePrimaryExecutable(publishDir, rid, expectedIdentities);
         if (string.IsNullOrWhiteSpace(candidate) || !File.Exists(candidate))
-            return;
+        {
+            throw new InvalidOperationException(
+                $"Publish.RenameTo is set to '{renameTo}', but the {rid} output has no program matching " +
+                $"'{string.Join("', '", expectedIdentities ?? Array.Empty<string>())}'. " +
+                "Set Publish.ExecutableIdentity to the assembly name of the published program, " +
+                "or remove RenameTo when the project does not produce one.");
+        }
 
         var dest = Path.Combine(Path.GetDirectoryName(candidate)!, desired);
         if (string.Equals(candidate, dest, StringComparison.OrdinalIgnoreCase))
@@ -338,14 +344,14 @@ public sealed partial class DotNetPublishPipelineRunner
         string[] candidates = FindIdentityMatchingPrimaryCandidates(
             root,
             isWindowsRid ? "*.exe" : "*",
-            requireNoExtension: !isWindowsRid,
+            requireProgramFileName: !isWindowsRid,
             expected: expected,
             recursive);
         if (candidates.Length == 0 && isWindowsRid)
             candidates = FindIdentityMatchingPrimaryCandidates(
                 root,
                 "*.dll",
-                requireNoExtension: false,
+                requireProgramFileName: false,
                 expected: expected,
                 recursive);
         if (candidates.Length > 1)
@@ -359,12 +365,15 @@ public sealed partial class DotNetPublishPipelineRunner
     private static string[] FindIdentityMatchingPrimaryCandidates(
         string root,
         string pattern,
-        bool requireNoExtension,
+        bool requireProgramFileName,
         IReadOnlyCollection<string> expected,
         bool recursive)
     {
         return Directory.EnumerateFiles(root, pattern, recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
-            .Where(path => !requireNoExtension || string.IsNullOrWhiteSpace(Path.GetExtension(path)))
+            // Linux and macOS programs have no extension, but "My.Tool" looks like it has one.
+            .Where(path => !requireProgramFileName ||
+                string.IsNullOrWhiteSpace(Path.GetExtension(path)) ||
+                expected.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
             .Where(path =>
             {
                 FileVersionInfo versionInfo = FileVersionInfo.GetVersionInfo(path);

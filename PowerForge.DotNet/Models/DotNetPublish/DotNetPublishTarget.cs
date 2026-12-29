@@ -111,6 +111,7 @@ public sealed class DotNetPublishPublishOptions
 
     /// <summary>
     /// Optional executable rename (applied after publish). For Windows runtimes, <c>.exe</c> is appended when missing.
+    /// Publishing fails when the output has no program matching the project identity.
     /// </summary>
     public string? RenameTo { get; set; }
 
