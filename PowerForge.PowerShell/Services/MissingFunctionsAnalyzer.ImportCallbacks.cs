@@ -74,8 +74,10 @@ public sealed partial class MissingFunctionsAnalyzer
                     // reference. Keep the original conservative scan in that case.
                     if (node is MemberExpressionAst memberAccess)
                     {
-                        if (memberAccess.Member is StringConstantExpressionAst property &&
-                            comparer.Equals(property.Value, "PSVariable"))
+                        if (memberAccess.Member is not StringConstantExpressionAst property ||
+                            comparer.Equals(property.Value, "PSVariable") ||
+                            memberAccess is InvokeMemberExpressionAst invocation &&
+                            (IsRuntimeCodeInvocation(invocation) || comparer.Equals(property.Value, "ExpandString")))
                             return _deferred[script] = new HashSet<Ast>();
                         continue;
                     }

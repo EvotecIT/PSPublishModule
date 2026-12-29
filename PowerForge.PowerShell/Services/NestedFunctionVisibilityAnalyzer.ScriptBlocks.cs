@@ -16,7 +16,10 @@ internal sealed partial class NestedFunctionVisibilityAnalyzer
         var name = NormalizeInvocationName(command.GetCommandName()).ToLowerInvariant();
         return name switch
         {
-            "foreach-object" => command.CommandElements.OfType<ScriptBlockExpressionAst>().Count() == 1 &&
+            // Additional callbacks can promote the first Process script to
+            // Begin, even when the remaining scripts are supplied by variable.
+            "foreach-object" => TryHasAnyBoundParameter(command, "RemainingScripts") == false &&
+                command.CommandElements.OfType<ScriptBlockExpressionAst>().Count() == 1 &&
                 IsScriptBlockBoundToAnyParameter(command, expression, "Process"),
             "where-object" => IsScriptBlockBoundToAnyParameter(command, expression, "FilterScript"),
             "sort-object" or "group-object" or "select-object" or "measure-object" =>

@@ -7,6 +7,22 @@ namespace PowerForge.Tests;
 
 public sealed partial class ApprovedModuleDependencyPruningTests
 {
+    [Theory]
+    [InlineData("param($PSItem = 'local') $PSItem")]
+    [InlineData("$PSItem = 'local'; $_")]
+    [InlineData("foreach ($PSItem in 'local') { $_ }")]
+    [InlineData("foreach ($local:_ in 'local') { $PSItem }")]
+    public void CurrentItemSpellingsShareLocalBindings(string body)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "PipelineTools", "$script:_ = 'donor'; function Read-Items { " + body + " }");
+            AssertMergedValues(root.FullName, "Read-Items", ["PipelineTools"], "local");
+        }
+        finally { root.Delete(true); }
+    }
+
     [Fact]
     public void AutomaticPipelineAndCatchValuesSurviveModuleScopeNames()
     {
@@ -74,6 +90,7 @@ public sealed partial class ApprovedModuleDependencyPruningTests
     [InlineData("Read-First,Get-Label")]
     [InlineData("Read-First", "function __PF_First_GetZ002DLabel { 'local' }")]
     [InlineData("Read-First", "Set-Alias __PF_First_GetZ002DLabel Get-Date")]
+    [InlineData("Read-First", "$null = Get-Command Get-Date -ErrorVariable Get-Label")]
     public void TransitiveHelpersKeepEachDonorsOwnImplementation(string exports, string declaration = "")
     {
         var root = Directory.CreateTempSubdirectory();
@@ -101,6 +118,10 @@ public sealed partial class ApprovedModuleDependencyPruningTests
     [InlineData("Get-Label; Set-Alias Get-Label Get-Date; Get-Label", "local alias")]
     [InlineData("if (Get-Command Get-Label -ErrorAction SilentlyContinue) { Get-Label }", "lookup")]
     [InlineData("if (gcm -Name 'Get-Label') { Get-Label }", "lookup")]
+    [InlineData("param($name = 'Get-Label') if (Get-Command $name -EA SilentlyContinue) { Get-Label }", "lookup")]
+    [InlineData("if (Get-Command -Name Get-Lab*) { Get-Label }", "lookup")]
+    [InlineData("$p = @{Name='Get-Label'}; if (Get-Command @p) { Get-Label }", "lookup")]
+    [InlineData("if (Get-Command Get-Date,Get-Label) { Get-Label }", "lookup")]
     public void RejectsRenamingWhenTheOriginalNameIsStillNeeded(string body, string reason)
     {
         var root = Directory.CreateTempSubdirectory();
@@ -124,7 +145,47 @@ public sealed partial class ApprovedModuleDependencyPruningTests
     }
 
     [Theory]
+    [InlineData("-Name Get-Date", true)]
+    [InlineData("-Name Get-Label", false)]
+    [InlineData("-Name $unknown", false)]
+    [InlineData("-Name Get-Date; Read-First -Name Get-Label", false)]
+    public void LookupParameterMustBeUnrelatedAtEveryCallSite(string arguments, bool safe)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "First", """
+                function Read-First {
+                    param([string] $Name, [switch] $Quiet = $false)
+                    $found = Get-Command -Name $Name -ErrorAction SilentlyContinue
+                    if ($found) { Get-Label }
+                }
+                function Get-Label { 'first' }
+                Export-ModuleMember -Function Read-First
+                """);
+            WriteModule(root.FullName, "Second", """
+                function Read-Second { Get-Label }
+                function Get-Label { 'second' }
+                Export-ModuleMember -Function Read-Second
+                """);
+            var code = "Read-Second; Read-First " + arguments;
+            if (safe)
+                AssertMergedValues(root.FullName, code, ["First", "Second"], "second", "first");
+            else
+            {
+                var result = AnalyzeApprovedState(root.FullName, code, "First", "Second");
+                Assert.NotEmpty(result.ApprovedModuleMergeErrors);
+                Assert.Empty(result.Functions);
+            }
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Theory]
     [InlineData("& { Initialize-Map }")]
+    [InlineData("[scriptblock]::Create('$script:Settings.Execute.Invoke()').Invoke()")]
+    [InlineData("function Start-Map { $script:Settings.Execute.Invoke() }; ${function:Start-Map}.Invoke()")]
+    [InlineData("$null = $ExecutionContext.InvokeCommand.ExpandString('$($script:Settings.Execute.Invoke())')")]
     [InlineData("& $script:Settings.Execute")]
     [InlineData("$script:Reports = @{ Summary = $script:Settings }; & $script:Reports.Summary.Execute")]
     [InlineData("function Start-Map { & $script:Settings.Execute }; Start-Map")]

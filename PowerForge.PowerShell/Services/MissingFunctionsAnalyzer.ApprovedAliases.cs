@@ -67,13 +67,6 @@ public sealed partial class MissingFunctionsAnalyzer
         NestedFunctionVisibilityAnalyzer? visibility = null;
         foreach (var command in body.FindAll(static node => node is CommandAst, searchNestedScriptBlocks: true).Cast<CommandAst>())
         {
-            if (data.HasRenames && command.GetCommandName()?.Split('\\').Last().ToLowerInvariant() is "get-command" or "gcm")
-            {
-                var lookup = command.Find(node => node is StringConstantExpressionAst literal &&
-                    data.Redirected(source?.Name, literal.Value), false);
-                if (lookup != null)
-                    return $"uses a command lookup for {lookup.Extent.Text}, which would be renamed during merging.";
-            }
             if (!PowerShellAliasDefinitionPolicy.IsAliasDefinitionCommand(command))
             {
                 if (PowerShellAliasDefinitionPolicy.TargetsAliasProvider(command, body))
@@ -159,6 +152,11 @@ public sealed partial class MissingFunctionsAnalyzer
             if (FindDonorContextIssue(body, source, consumerFunctions, consumer.DeclaredAliases, data, consumer.Root, data.Renamed(function)) is { } contextIssue)
             {
                 function.Error = $"Command '{function.Name}' from '{function.Source}' {contextIssue}";
+                continue;
+            }
+            if (data.HasRenames && data.UnsafeLookup(body, function, consumer.Root, functions) is { } lookup)
+            {
+                function.Error = $"Command '{function.Name}' from '{function.Source}' uses a command lookup that may depend on renamed helper '{lookup}'.";
                 continue;
             }
             if (FindUnpreservableAlias(body, source, resolveInvocation, consumerFunctions, consumer.DeclaredAliases, data) is { } aliasError)
