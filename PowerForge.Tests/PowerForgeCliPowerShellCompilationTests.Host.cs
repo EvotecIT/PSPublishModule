@@ -56,7 +56,7 @@ public sealed partial class PowerForgeCliPowerShellCompilationTests
         }
         finally
         {
-            Directory.Delete(root, recursive: true);
+            DeleteBuiltExecutableRoot(root);
         }
     }
 
@@ -498,7 +498,19 @@ public sealed partial class PowerForgeCliPowerShellCompilationTests
         }
         finally
         {
+            DeleteBuiltExecutableRoot(root);
+        }
+    }
+
+    private static void DeleteBuiltExecutableRoot(string root)
+    {
+        try
+        {
             Directory.Delete(root, recursive: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Windows can keep a program locked for a moment after it exits; the folder stays in temp.
         }
     }
 
