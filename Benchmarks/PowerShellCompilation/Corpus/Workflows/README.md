@@ -22,12 +22,12 @@ The module packages and their binaries are external comparison inputs. Acquire t
 
 ## Unfamiliar workflow baseline
 
-The [unfamiliar workflow packet](../unfamiliar-workflows.net10.json) pins 15 standalone scripts, ten Gallery modules, and five multi-file applications. It declares 30 Windows x64 lanes using PowerShell 7.6.6 for source observations and ten additional module lanes using Windows PowerShell 5.1. Source-host entries in the packet describe workload applicability. The selected target determines which host runs each source observation.
+The [unfamiliar workflow packet](../unfamiliar-workflows.net10.json) pins 15 standalone scripts, ten Gallery modules, and five multi-file applications. It declares 30 Windows x64 lanes using PowerShell 7.6.11 for source observations and ten additional module lanes using Windows PowerShell 5.1. Source-host entries in the packet describe workload applicability. The selected target determines which host runs each source observation.
 
 Run the observation suite from the corpus directory with the PowerForge assembly from the compiler revision under assessment. Choose a short, dedicated scratch path. Each project installs into its own directory under that path.
 
 ```powershell
-./Invoke-WorkflowBaseline.ps1 -CliAssemblyPath $cli -PowerShell76Path $pwsh766 `
+./Invoke-WorkflowBaseline.ps1 -CliAssemblyPath $cli -PowerShell76Path $pwsh76 `
     -WorkspacePath $scratch -AllowExternalExecution
 ```
 

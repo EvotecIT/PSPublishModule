@@ -10,8 +10,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path (Split-Path -LiteralPath $PSScriptRoot) 'DirectoryObserver.Common.ps1')
-if ($PSVersionTable.PSVersion.ToString() -cne '7.6.6' -or -not $IsWindows) {
-    throw 'Locksmith2 qualification requires PowerShell 7.6.6 on Windows.'
+if ($PSVersionTable.PSVersion.ToString() -cne '7.6.11' -or -not $IsWindows) {
+    throw 'Locksmith2 qualification requires PowerShell 7.6.11 on Windows.'
 }
 $target = $env:POWERFORGE_EXTERNAL_AD_AUDIT_TARGET
 if ([Uri]::CheckHostName($target) -ne [UriHostNameType]::Dns -or $target -notmatch '\.') {

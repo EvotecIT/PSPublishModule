@@ -465,7 +465,7 @@ $scratch = Join-Path ([IO.Path]::GetTempPath()) 'PowerForgeCoverage'
     -EvidencePath "$scratch/external.json" -ExecuteWorkloads -RefreshBaseline
 ```
 
-Run external execution in PowerShell 7.6.6 with the Windows module and lab
+Run external execution in PowerShell 7.6.11 with the Windows module and lab
 prerequisites in the [corpus README](../Benchmarks/PowerShellCompilation/Corpus/README.md).
 
 Both commands acquire exact hashes from the checked-in packets. Public module

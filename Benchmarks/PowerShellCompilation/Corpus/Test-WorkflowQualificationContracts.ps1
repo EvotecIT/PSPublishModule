@@ -516,11 +516,11 @@ try {
 
 . (Join-Path $PSScriptRoot 'Workflows/Unfamiliar/Unfamiliar.Fixtures.ps1')
 . (Join-Path $PSScriptRoot 'Corpus.WorkflowBaseline.ps1')
-$profile = [pscustomobject]@{ referenceHost = '7.6.6'; operatingSystem = 'Windows'; architecture = 'x64' }
-$hostIdentity = @{ version = '7.6.6'; operatingSystem = 'Windows'; architecture = 'x64' }
+$profile = [pscustomobject]@{ referenceHost = '7.6.11'; operatingSystem = 'Windows'; architecture = 'x64' }
+$hostIdentity = @{ version = '7.6.11'; operatingSystem = 'Windows'; architecture = 'x64' }
 Assert-WorkflowReferenceHost $hostIdentity $profile 'net10.0'
 foreach ($mismatch in @(
-    @{ key = 'version'; value = '7.6.5' },
+    @{ key = 'version'; value = '7.6.6' },
     @{ key = 'architecture'; value = 'arm64' },
     @{ key = 'operatingSystem'; value = 'Other' }
 )) {
@@ -528,7 +528,7 @@ foreach ($mismatch in @(
     $other[$mismatch.key] = $mismatch.value
     Assert-RejectedContract ('reject reference host ' + $mismatch.key) {
         Assert-WorkflowReferenceHost $other $profile 'net10.0'
-    } 'oracle must be Windows x64 PowerShell 7.6.6'
+    } 'oracle must be Windows x64 PowerShell 7.6.11'
 }
 
 $htmlRoot = Join-Path $WorkspacePath ('report-effect-' + [guid]::NewGuid().ToString('N'))

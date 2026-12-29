@@ -4,8 +4,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if (!$IsWindows -or $PSVersionTable.PSVersion.ToString() -cne '7.6.6') {
-    throw 'Classic Locksmith qualification requires PowerShell 7.6.6 on Windows.'
+if (!$IsWindows -or $PSVersionTable.PSVersion.ToString() -cne '7.6.11') {
+    throw 'Classic Locksmith qualification requires PowerShell 7.6.11 on Windows.'
 }
 $env:ADPS_LoadDefaultDrive = '0'
 $windowsModules = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell/v1.0/Modules'

@@ -32,7 +32,7 @@ try {
     function global:Invoke-WebRequest {
         [CmdletBinding()]
         param([uri] $Uri, [string] $OutFile)
-        if ($Uri.AbsoluteUri -cne 'https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/PowerShell-7.6.6-win-x64.zip') { throw 'Unexpected installer payload request.' }
+        if ($Uri.AbsoluteUri -cne 'https://github.com/PowerShell/PowerShell/releases/download/v7.6.11/PowerShell-7.6.11-win-x64.zip') { throw 'Unexpected installer payload request.' }
         $path = [IO.Path]::GetFullPath($OutFile)
         $root = $global:PowerForgeInstallerFixture.root.TrimEnd('\') + '\'
         if (-not $path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw 'Installer download escapes its owned directory.' }
@@ -63,7 +63,7 @@ try {
         throw 'The installed executable differs from the pinned observing host.'
     }
     $version = & $installedHost -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
-    if ($LASTEXITCODE -ne 0 -or $version -cne '7.6.6') { throw 'The installed portable PowerShell did not execute successfully.' }
+    if ($LASTEXITCODE -ne 0 -or $version -cne '7.6.11') { throw 'The installed portable PowerShell did not execute successfully.' }
     $scenarios = [Collections.Generic.List[object]]::new()
     $installed = [ordered]@{version=$version;installedExecutableSha256=(Get-FileHash -LiteralPath $installedHost).Hash.ToLowerInvariant()}
     $scenarios.Add((New-InstallerScenario 'portable-install' 'install-powershell.ps1' @('Expand-ArchiveInternal', 'Remove-Destination') $installed))
