@@ -172,6 +172,47 @@ public sealed partial class ApprovedModuleDependencyPruningTests
                 """);
             AssertMergedValues(root.FullName, "Read-Second; Read-First; Find-Available Get-Date",
                 ["First", "Second"], "second", "first", "Get-Date");
+            var result = AnalyzeApprovedState(root.FullName,
+                "Read-Second; Read-First; Find-Available Get-Label", "First", "Second");
+            Assert.Contains(result.ApprovedModuleMergeErrors, error => error.Contains("lookup") && error.Contains("Get-Label"));
+            Assert.Empty(result.Functions);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("Find-Available Get-Label", false)]
+    [InlineData("Find-Available -Name Get-Lab*", false)]
+    [InlineData("Find-Available -Name $unknown", false)]
+    [InlineData("Test-Available Get-Label", false)]
+    [InlineData("Find-Available Get-Date", true)]
+    [InlineData("Find-Available -Name Get-Date", true)]
+    public void IndirectLookupGuardsMustKeepTheirTarget(string guard, bool safe)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            WriteModule(root.FullName, "First", $$"""
+                function Read-First { if ({{guard}}) { Get-Label } }
+                function Test-Available { param($Name) Find-Available $Name }
+                function Find-Available { param($Name) Get-Command $Name -ErrorAction SilentlyContinue }
+                function Get-Label { 'first' }
+                Export-ModuleMember -Function Read-First
+                """);
+            WriteModule(root.FullName, "Second", """
+                function Read-Second { Get-Label }
+                function Get-Label { 'second' }
+                Export-ModuleMember -Function Read-Second
+                """);
+            const string code = "Read-Second; Read-First";
+            if (safe)
+                AssertMergedValues(root.FullName, code, ["First", "Second"], "second", "first");
+            else
+            {
+                var result = AnalyzeApprovedState(root.FullName, code, "First", "Second");
+                Assert.Contains(result.ApprovedModuleMergeErrors, error => error.Contains("lookup") && error.Contains("Get-Label"));
+                Assert.Empty(result.Functions);
+            }
         }
         finally { root.Delete(true); }
     }
@@ -223,6 +264,7 @@ public sealed partial class ApprovedModuleDependencyPruningTests
     [InlineData("function Start-Map { & $script:Settings.Execute }; (Get-Command Start-Map).ScriptBlock.Invoke()")]
     [InlineData("function Start-Map { & $script:Settings.Execute }; Invoke-Command -ScriptBlock (Get-Command Start-Map).ScriptBlock")]
     [InlineData("$null = $ExecutionContext.InvokeCommand.ExpandString('$($script:Settings.Execute.Invoke())')")]
+    [InlineData("Invoke-Command -ScriptBlock ($ExecutionContext.InvokeCommand.NewScriptBlock('& $script:Settings.Execute'))")]
     [InlineData("& $script:Settings.Execute")]
     [InlineData("$script:Reports = @{ Summary = $script:Settings }; & $script:Reports.Summary.Execute")]
     [InlineData("function Start-Map { & $script:Settings.Execute }; Start-Map")]

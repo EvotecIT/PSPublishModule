@@ -29,21 +29,22 @@ public sealed partial class MissingFunctionsAnalyzer
                 if (lookup.GetCommandName() is not { } command ||
                     !lookups.Contains(GetUnqualifiedCommandName(command))) continue;
                 var target = BoundArgument(AsGetCommand(lookup), "Name", true);
-                if (target is VariableExpressionAst variable &&
-                    called != null &&
-                    HasOnlyLiteralArguments(variable, lookup, owner, body, consumer, functions, names))
-                    continue;
-                // A general lookup utility can take an arbitrary command name.
-                // A dynamic guard in a caller of a renamed helper is ambiguous.
                 IEnumerable<Ast?> operands = target is ArrayLiteralAst array ? array.Elements : new[] { target };
+                bool dynamicName = false;
                 foreach (var operand in operands)
                 {
                     if (operand is StringConstantExpressionAst literal)
                     {
                         if (Match(literal.Value, names) is { } match) return match;
                     }
-                    else if (called != null) return called;
+                    else dynamicName = true;
                 }
+                // A lookup can guard a call in a different function. Check
+                // arguments from both the consumer and the other helpers.
+                if (!dynamicName) continue;
+                if (target is not VariableExpressionAst variable ||
+                    !HasOnlyLiteralArguments(variable, lookup, owner, body, consumer, functions, names))
+                    return called ?? names[0];
             }
             return null;
         }
@@ -102,9 +103,21 @@ public sealed partial class MissingFunctionsAnalyzer
             catch (RuntimeException) { return null; }
         }
 
-        // A helper can look up the caller's command to read its version.
-        // Only accept a direct first-statement lookup of an unchanged string
-        // parameter supplied by name at every call site in the merged module.
+        // A helper can return a command, assign it or read a property
+        // directly, as in (Get-Command $Name).Name.
+        private static bool IsFirstLookup(CommandAst lookup, ScriptBlockAst body)
+        {
+            if (lookup.Parent is not PipelineAst { PipelineElements.Count: 1 } pipeline) return false;
+            if (pipeline.Parent is ParenExpressionAst paren && paren.Parent is MemberExpressionAst member &&
+                ReferenceEquals(member.Expression, paren) &&
+                member.Parent is CommandExpressionAst { Parent: PipelineAst { PipelineElements.Count: 1 } outer })
+                pipeline = outer;
+            Ast statement = pipeline.Parent is AssignmentStatementAst assignment ? assignment : pipeline;
+            return ReferenceEquals(body.EndBlock?.Statements.FirstOrDefault(), statement);
+        }
+
+        // Check a direct first-statement lookup against every call site.
+        // Positional binding is unambiguous for a single plain parameter.
         private static bool HasOnlyLiteralArguments(VariableExpressionAst variable, CommandAst lookup,
             MissingFunctionCommand owner, ScriptBlockAst body, ScriptBlockAst consumer,
             MissingFunctionCommand[] functions, string[] names)
@@ -115,16 +128,16 @@ public sealed partial class MissingFunctionsAnalyzer
                 body.ParamBlock is null || body.ParamBlock.Parameters.Any(p =>
                     p.DefaultValue?.Find(node => !IsLiteralNode(node), true) != null) ||
                 !body.ParamBlock.Parameters.Any(p => comparer.Equals(p.Name.VariablePath.UserPath, parameter) &&
-                    p.StaticType == typeof(string)) ||
+                    (p.StaticType == typeof(string) || p.Attributes.Count == 0)) ||
                 body.BeginBlock != null || body.ProcessBlock != null || body.DynamicParamBlock != null ||
-                lookup.Parent is not PipelineAst { PipelineElements.Count: 1 } pipeline ||
-                pipeline.Parent is not AssignmentStatementAst assignment ||
-                !ReferenceEquals(body.EndBlock?.Statements.FirstOrDefault(), assignment) ||
+                !IsFirstLookup(lookup, body) ||
                 lookup.CommandElements.Any(arg => arg is not (StringConstantExpressionAst or CommandParameterAst) &&
                     arg.Extent.StartOffset != variable.Extent.StartOffset))
                 return false;
 
             string name = GetInlineFunctionName(owner);
+            bool positional = body.ParamBlock.Parameters.Count == 1 && body.ParamBlock.Attributes.Count == 0 &&
+                body.ParamBlock.Parameters[0].Attributes.Count == 0;
             bool found = false;
             foreach (var root in functions.Select(f => f.ScriptBlock!.Ast).Concat(new Ast[] { consumer }))
             {
@@ -133,8 +146,10 @@ public sealed partial class MissingFunctionsAnalyzer
                     if (PowerShellAliasDefinitionPolicy.TryGetLiteralDefinition(call, out _, out var aliasTarget) &&
                         comparer.Equals(aliasTarget, name)) return false;
                     if (!comparer.Equals(call.GetCommandName(), name)) continue;
-                    if (BoundArgument(call, parameter, false) is not StringConstantExpressionAst literal ||
-                        Match(literal.Value, names) != null) return false;
+                    var argument = positional && call.CommandElements.Count == 2
+                        ? call.CommandElements[1] : BoundArgument(call, parameter, false);
+                    if (argument is not StringConstantExpressionAst literal || Match(literal.Value, names) != null)
+                        return false;
                     found = true;
                 }
             }

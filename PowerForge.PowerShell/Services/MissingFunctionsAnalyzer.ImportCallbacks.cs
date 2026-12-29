@@ -77,6 +77,7 @@ public sealed partial class MissingFunctionsAnalyzer
                         if (memberAccess.Member is not StringConstantExpressionAst property ||
                             comparer.Equals(property.Value, "PSVariable") ||
                             comparer.Equals(property.Value, "ScriptBlock") ||
+                            comparer.Equals(property.Value, "NewScriptBlock") ||
                             memberAccess is InvokeMemberExpressionAst invocation &&
                             (IsRuntimeCodeInvocation(invocation) || comparer.Equals(property.Value, "ExpandString")))
                             return _deferred[script] = new HashSet<Ast>();
