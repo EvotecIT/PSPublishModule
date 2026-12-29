@@ -101,7 +101,8 @@ public sealed partial class MissingFunctionsAnalyzer
             {
                 if (node.Parent is CatchClauseAst or TrapStatementAst ||
                     node.Parent is SwitchStatementAst statement && !ReferenceEquals(statement.Condition, node) ||
-                    node is NamedBlockAst { BlockKind: TokenKind.Process })
+                    node is NamedBlockAst { BlockKind: TokenKind.Process, Parent: ScriptBlockAst process } &&
+                    (ReferenceEquals(process, root) || process.Parent is FunctionDefinitionAst))
                     return true;
                 if (node is ScriptBlockAst scope)
                     return scope.Parent is ScriptBlockExpressionAst callback &&

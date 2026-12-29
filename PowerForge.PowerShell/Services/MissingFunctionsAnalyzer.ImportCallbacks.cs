@@ -76,6 +76,7 @@ public sealed partial class MissingFunctionsAnalyzer
                     {
                         if (memberAccess.Member is not StringConstantExpressionAst property ||
                             comparer.Equals(property.Value, "PSVariable") ||
+                            comparer.Equals(property.Value, "ScriptBlock") ||
                             memberAccess is InvokeMemberExpressionAst invocation &&
                             (IsRuntimeCodeInvocation(invocation) || comparer.Equals(property.Value, "ExpandString")))
                             return _deferred[script] = new HashSet<Ast>();
@@ -94,6 +95,8 @@ public sealed partial class MissingFunctionsAnalyzer
                         continue;
                     }
                     var variable = (VariableExpressionAst)node;
+                    if (comparer.Equals(variable.VariablePath.DriveName, "function"))
+                        return _deferred[script] = new HashSet<Ast>();
                     if (!stored.TryGetValue(VariableName(variable), out var entries)) continue;
                     // Listing a literal table's keys for completion does not
                     // read its values. A key named Keys shadows the property.

@@ -13,6 +13,10 @@ internal sealed partial class NestedFunctionVisibilityAnalyzer
     internal bool BindsPipelineItem(ScriptBlockExpressionAst expression)
     {
         if (expression.Parent is not CommandAst command) return false;
+        // Without input, a callback can inherit the donor's current item.
+        // Explicit -InputObject $null still supplies an item.
+        if (!(command.Parent is PipelineAst pipeline && pipeline.PipelineElements.IndexOf(command) > 0) &&
+            TryHasAnyBoundParameter(command, "InputObject") != true) return false;
         var name = NormalizeInvocationName(command.GetCommandName()).ToLowerInvariant();
         return name switch
         {

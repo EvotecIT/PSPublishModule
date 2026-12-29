@@ -985,6 +985,8 @@ public sealed partial class ApprovedModuleDependencyPruningTests
     [InlineData("$script:_ = 'donor'; function Read-Store { $_ }")]
     [InlineData("$script:_ = 'donor'; function Read-Store { $PSItem }")]
     [InlineData("$script:_ = 'donor'; function Read-Store { $read = { $_ }; & $read }")]
+    [InlineData("$script:_ = 'donor'; function Read-Store { ForEach-Object { $_ } }")]
+    [InlineData("$script:_ = 'donor'; function Read-Store { 'row' | ForEach-Object -Begin { process { $_ } } -Process { 'processed' } }")]
     [InlineData("$script:_ = 'donor'; function Read-Store { $tail = { 'tail' }; 'row' | ForEach-Object -Process { $_ } -RemainingScripts $tail }")]
     [InlineData("$script:_ = 'donor'; function Read-Store { $tail = { 'tail' }; 'row' | ForEach-Object { $_ } $tail }")]
     [InlineData("function Read-Store { $script:ErrorActionPreference = 'Stop'; Write-Error 'stop' }")]

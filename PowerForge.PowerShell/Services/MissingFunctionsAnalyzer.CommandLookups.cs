@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Management.Automation;
 using System.Management.Automation.Language;
@@ -15,28 +16,79 @@ public sealed partial class MissingFunctionsAnalyzer
             ScriptBlockAst consumer, MissingFunctionCommand[] functions)
         {
             string prefix = owner.Source + "\\";
-            var names = _privateNames.Keys.Where(key => key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                .Select(key => key.Substring(prefix.Length)).ToArray();
+            var names = _privateNames.Where(pair => pair.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .SelectMany(pair => new[] { pair.Key.Substring(prefix.Length), pair.Value }).ToArray();
             if (names.Length == 0) return null;
 
-            foreach (CommandAst lookup in body.FindAll(node => node is CommandAst command &&
-                         command.GetCommandName()?.Split('\\').Last().ToLowerInvariant() is "get-command" or "gcm", true))
+            var commands = body.FindAll(node => node is CommandAst, true).Cast<CommandAst>().ToArray();
+            var called = commands.Select(c => c.GetCommandName())
+                .FirstOrDefault(name => name != null && Redirected(owner.Source, name));
+            var lookups = LookupNames(commands);
+            foreach (var lookup in commands)
             {
-                var target = BoundArgument(lookup, "Name", true);
+                if (lookup.GetCommandName() is not { } command ||
+                    !lookups.Contains(GetUnqualifiedCommandName(command))) continue;
+                var target = BoundArgument(AsGetCommand(lookup), "Name", true);
                 if (target is VariableExpressionAst variable &&
+                    called != null &&
                     HasOnlyLiteralArguments(variable, lookup, owner, body, consumer, functions, names))
                     continue;
-                if (target is ArrayLiteralAst array && array.Elements.All(item => Unrelated(item, names)))
-                    continue;
-                if (!Unrelated(target, names)) return names[0];
+                // A general lookup utility can take an arbitrary command name.
+                // A dynamic guard in a caller of a renamed helper is ambiguous.
+                IEnumerable<Ast?> operands = target is ArrayLiteralAst array ? array.Elements : new[] { target };
+                foreach (var operand in operands)
+                {
+                    if (operand is StringConstantExpressionAst literal)
+                    {
+                        if (Match(literal.Value, names) is { } match) return match;
+                    }
+                    else if (called != null) return called;
+                }
             }
             return null;
         }
 
-        private static bool Unrelated(Ast? target, string[] names)
-            => target is StringConstantExpressionAst literal &&
-               !WildcardPattern.ContainsWildcardCharacters(literal.Value) &&
-               !names.Contains(literal.Value, StringComparer.OrdinalIgnoreCase);
+        private static string? Match(string value, string[] names)
+        {
+            try
+            {
+                var pattern = new WildcardPattern(value, WildcardOptions.IgnoreCase);
+                return names.FirstOrDefault(pattern.IsMatch);
+            }
+            catch (WildcardPatternException) { return names[0]; }
+        }
+
+        private static HashSet<string> LookupNames(CommandAst[] commands)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Get-Command", "gcm" };
+            var aliases = new List<(string Alias, string Target)>();
+            foreach (var command in commands)
+                if (PowerShellAliasDefinitionPolicy.TryGetLiteralDefinition(command, out var alias, out var target))
+                    aliases.Add((alias, GetUnqualifiedCommandName(target)));
+
+            bool added;
+            do
+            {
+                added = false;
+                foreach (var alias in aliases)
+                    if (names.Contains(alias.Target)) added |= names.Add(alias.Alias);
+            } while (added);
+            return names;
+        }
+
+        // The build host does not know aliases defined inside the donor function.
+        private static CommandAst AsGetCommand(CommandAst lookup)
+        {
+            if (string.Equals(lookup.GetCommandName(), "Get-Command", StringComparison.OrdinalIgnoreCase))
+                return lookup;
+            var elements = lookup.CommandElements.Select((element, index) => index == 0
+                ? new StringConstantExpressionAst(element.Extent, @"Microsoft.PowerShell.Core\Get-Command", StringConstantType.BareWord)
+                : (CommandElementAst)element.Copy());
+            var command = new CommandAst(lookup.Extent, elements, lookup.InvocationOperator, null);
+            // StaticParameterBinder expects a parent pipeline even for a single command.
+            _ = new PipelineAst(lookup.Extent, command);
+            return command;
+        }
 
         private static Ast? BoundArgument(CommandAst command, string parameter, bool resolve)
         {
@@ -69,7 +121,7 @@ public sealed partial class MissingFunctionsAnalyzer
                 pipeline.Parent is not AssignmentStatementAst assignment ||
                 !ReferenceEquals(body.EndBlock?.Statements.FirstOrDefault(), assignment) ||
                 lookup.CommandElements.Any(arg => arg is not (StringConstantExpressionAst or CommandParameterAst) &&
-                    !ReferenceEquals(arg, variable)))
+                    arg.Extent.StartOffset != variable.Extent.StartOffset))
                 return false;
 
             string name = GetInlineFunctionName(owner);
@@ -81,7 +133,8 @@ public sealed partial class MissingFunctionsAnalyzer
                     if (PowerShellAliasDefinitionPolicy.TryGetLiteralDefinition(call, out _, out var aliasTarget) &&
                         comparer.Equals(aliasTarget, name)) return false;
                     if (!comparer.Equals(call.GetCommandName(), name)) continue;
-                    if (!Unrelated(BoundArgument(call, parameter, false), names)) return false;
+                    if (BoundArgument(call, parameter, false) is not StringConstantExpressionAst literal ||
+                        Match(literal.Value, names) != null) return false;
                     found = true;
                 }
             }

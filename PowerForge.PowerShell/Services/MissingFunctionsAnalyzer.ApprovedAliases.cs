@@ -65,6 +65,19 @@ public sealed partial class MissingFunctionsAnalyzer
         AuthoredAliases consumerAliases, DonorData data)
     {
         NestedFunctionVisibilityAnalyzer? visibility = null;
+        // Even a conditional declaration can shadow a direct call at runtime.
+        // Rewriting the call unconditionally would bypass that local binding.
+        if (data.HasRenames)
+        {
+            foreach (FunctionDefinitionAst nested in body.FindAll(n => n is FunctionDefinitionAst, true))
+            {
+                var name = NestedFunctionVisibilityAnalyzer.NormalizeDeclaredFunctionName(nested.Name);
+                var conflict = PowerShellAdvancedFunctionPolicy.GetAliases(nested).Concat(new[] { name })
+                    .FirstOrDefault(candidate => data.Redirected(source?.Name, candidate));
+                if (conflict != null)
+                    return $"declares a nested function or alias that can shadow renamed helper '{conflict}'.";
+            }
+        }
         foreach (var command in body.FindAll(static node => node is CommandAst, searchNestedScriptBlocks: true).Cast<CommandAst>())
         {
             if (!PowerShellAliasDefinitionPolicy.IsAliasDefinitionCommand(command))
