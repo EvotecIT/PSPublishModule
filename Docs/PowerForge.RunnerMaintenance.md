@@ -85,12 +85,25 @@ Preserved custom hooks retain their foreground duration, output, exit status and
 | Expanded NuGet packages | Combine completion metadata with observed CI project and installed-tool references. Retire complete, known-public versions after thirty days of disuse. Disk pressure below twenty GiB retains a thirty-GiB recovery target until eligible cleanup finishes. Private, incomplete and unknown-source packages are retained. |
 | CodeQL cache | Keep the two newest stable versions. Older completed versions become eligible after thirty days. |
 | Docker builder cache | Optional `dockerBuilderCacheGiB` enables Docker's own unused-builder-cache pruning after seven days, with the configured retained budget. |
+| iOS Simulator wallpaper previews | Optional `appleSimulatorSessionRootPath` clears the previews that iOS keeps rendering in each simulator. See [iOS Simulator wallpaper previews](#ios-simulator-wallpaper-previews). |
 
 Package eviction uses NuGet's shared per-package lock keyed by the full `.nupkg` path. Directory isolation atomically removes the complete cache entry, including its completion marker. A durable journal records the move before deletion, so interrupted cleanup can resume without rebuilding or restoring the maintenance payload. The NuGet scratch directory must match the enrolled runners.
 
 Source-qualified fixture roots inside a runner's private temp directory follow that registration's activity gate and retain independent build activity. Shared legacy fixture roots wait for host-wide cache admission.
 
 Browser revisions continue through HtmlTinkerX's installation and repair lifecycle. Installed SDKs, Windows servicing, Docker images, containers and volumes keep their separate maintenance procedures.
+
+### iOS Simulator wallpaper previews
+
+iOS stores each rendered wallpaper preview in the simulator's `SnapshotCache.cachedb` folders and lets them pile up. A simulator that is started often can collect more than 20 GB. Set `appleSimulatorSessionRootPath` in the policy of a Mac to clear them once per `deepIntervalHours`:
+
+```json
+"appleSimulatorSessionRootPath": "/Users/runner/Library/Application Support/PowerForge/AppleSimulator"
+```
+
+Use the coordination directory of [`powerforge apple-simulator`](PowerForge.AppleSimulator.md) on that Mac. The scheduled pass takes the same session lock, so it skips the hour when a simulator session is active, and it only touches simulators that report `Shutdown`. It covers the default device set of the account that runs maintenance. Simulators, the selected wallpaper, installed apps and their data stay in place, and iOS renders previews again when it needs them.
+
+This step doesn't wait for the host to be idle, because long-running services on a shared Mac can look like builds.
 
 ### Windows build tooling
 

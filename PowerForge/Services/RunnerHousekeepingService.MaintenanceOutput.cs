@@ -247,11 +247,18 @@ public sealed partial class RunnerHousekeepingService
 
     private static string MaintenanceJobHttpCache(RunnerMaintenanceRegistration runner) => Path.Combine(runner.TempPath, "nuget-http");
 
-    private static void MaintenanceRetainOnIo(MaintenanceRun run, string path, Action cleanup)
+    private static bool MaintenanceRetainOnIo(MaintenanceRun run, string path, Action cleanup)
     {
-        try { cleanup(); }
+        try
+        {
+            cleanup();
+            return true;
+        }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
-        { run.Retained.Add(path + " — " + error.Message); }
+        {
+            run.Retained.Add(path + " — " + error.Message);
+            return false;
+        }
     }
 
     private static void MaintenanceWorkspaceOutput(MaintenanceRun run, RunnerMaintenanceRegistration runner, RunnerMaintenanceJob job)
