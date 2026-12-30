@@ -119,6 +119,31 @@ Use `linux-x64` and omit the `.exe` suffix on Linux. The example counts all
 lines, then reports the number and total character count of lines that meet the
 minimum length. It reports a missing file as a terminating error.
 
+## Errors in Strict executables
+
+A Strict executable handles a failed statement the way PowerShell does with the
+default `$ErrorActionPreference`. It writes the error message to standard error
+and continues with the next statement. An assignment that fails keeps the
+earlier value, and the process can still exit with code 0.
+
+```powershell
+[int] $retries = 3
+$retries = [int]::Parse('many')   # reported
+"retries: $retries"               # prints 3
+```
+
+Inside a `try` or `catch` body, including functions called from there, the error
+goes to the matching handler instead. `throw` ends the script with exit code 1
+unless a `catch` handles it. Use `try`/`catch` with `throw` when a caller needs a
+nonzero exit code for a failed command.
+
+PowerShell reads a variable as `$null` when its first assignment failed. A
+compiled number cannot hold `$null`, so if a later statement reads that variable
+the executable stops with exit code 1 instead of using a wrong value. Give the
+variable a value first, or handle the error with `try`/`catch`. An error inside
+`@()` stops the script for the same reason. Messages contain the .NET error text
+without PowerShell's position details.
+
 ## Everyday expressions in Strict executables
 
 On .NET 10 a pipeline can use a local array initialized with homogeneous scalar

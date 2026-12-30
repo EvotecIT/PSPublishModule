@@ -55,6 +55,7 @@ internal sealed partial class PowerShellSemanticAnalyzer
         yield return new EffectPass();
         yield return new CapabilityPass();
         yield return new FallbackPass();
+        yield return new PowerShellRuntimeFreeStatementErrorPass();
     }
 
     private sealed class LocalTypePass : IPowerShellSemanticPass

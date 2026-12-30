@@ -496,7 +496,7 @@ internal sealed partial class PowerShellTypedLowerer
             PowerShellBoundStatementErrorBoundary boundary => new PowerShellLoweredStatementErrorBoundary(
                 boundary.Span, LowerStatements(boundary.Body, functions, symbolTypes, localTypes, declared, names, targetCapabilities),
                 boundary.SourcePath, boundary.SourceText, names.Allocate("pf_statement_error"), boundary.NativeSuccessStatus,
-                boundary.NativeSequencePoint, boundary.RuntimeFree),
+                boundary.NativeSequencePoint, boundary.RuntimeFree, boundary.Resumption),
             PowerShellBoundAssignmentStatement assignment => new PowerShellLoweredAssignmentStatement(
                 assignment.Span,
                 assignment.Target,
@@ -606,7 +606,8 @@ internal sealed partial class PowerShellTypedLowerer
                     targetCapabilities.HasFlag(PowerShellCompilationCapability.PowerShellObjects))).ToArray(),
                 tryStatement.FinallyBlock is null ? null : LowerStatements(tryStatement.FinallyBlock, functions, symbolTypes, localTypes, declared, names, targetCapabilities),
                 RequiresHostExceptionHandling(tryStatement, functions),
-                names.Allocate("pf_handler_exception"), names.Allocate("pf_handler_clause"), names.Allocate("pf_handler_record")),
+                names.Allocate("pf_handler_exception"), names.Allocate("pf_handler_clause"), names.Allocate("pf_handler_record"),
+                tryStatement.IsLifecycleCleanup),
             PowerShellBoundBreakStatement transfer => new PowerShellLoweredBreakStatement(statement.Span, transfer.TargetLoop, transfer.TransferToCaller,
                 transfer.CallerLabel is null ? null : LowerExpression(transfer.CallerLabel, functions, names, targetCapabilities)),
             PowerShellBoundContinueStatement transfer => new PowerShellLoweredContinueStatement(statement.Span, transfer.TargetLoop, transfer.TransferToCaller,

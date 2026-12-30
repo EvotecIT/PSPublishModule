@@ -4,6 +4,7 @@ internal static class PowerForgeProviderProcessIsolation
     private const byte WorkerReady = 0x52;
     private const byte WorkerSucceeded = 0x00;
     private const byte WorkerFailed = 0x01;
+    private const byte WorkerRejected = 0x02;
     private const int MaxProviderIdBytes = 4096;
     private const int MaxRequestCharacters = 16 * 1024 * 1024;
     private const int MaxRequestBytes = MaxRequestCharacters * 4;
@@ -38,6 +39,8 @@ internal static class PowerForgeProviderProcessIsolation
         using var responsePipe = new global::System.IO.Pipes.AnonymousPipeClientStream(
             global::System.IO.Pipes.PipeDirection.Out,
             responseHandle);
+        // Only an exception from the provider itself is an ordinary failure. Everything else breaks the worker contract.
+        var failureStatus = WorkerRejected;
         try
         {
             await responsePipe.WriteAsync(new byte[] { WorkerReady }).ConfigureAwait(false);
@@ -52,11 +55,13 @@ internal static class PowerForgeProviderProcessIsolation
                 global::System.Threading.CancellationToken.None).ConfigureAwait(false);
             if (request.Length > MaxRequestCharacters)
                 throw new global::System.InvalidOperationException("The provider worker request exceeded the bounded process-isolation contract.");
+            failureStatus = WorkerFailed;
             var result = providerId switch
             {
 {{PROVIDER_WORKER_CASES}}
-                _ => throw new global::System.InvalidOperationException("The requested provider worker identity is not present in this compiled artifact.")
-            } ?? throw new global::System.InvalidOperationException("The provider worker returned a null result outside its contract.");
+                _ => throw Reject("The requested provider worker identity is not present in this compiled artifact.")
+            } ?? throw Reject("The provider worker returned a null result outside its contract.");
+            failureStatus = WorkerRejected;
             if (result.Length > MaxResultCharacters)
                 throw new global::System.InvalidOperationException("The provider worker result exceeded the bounded process-isolation contract.");
             await WriteResponseAsync(responsePipe, WorkerSucceeded, result, MaxResultBytes).ConfigureAwait(false);
@@ -66,7 +71,13 @@ internal static class PowerForgeProviderProcessIsolation
             var diagnostic = NormalizeDiagnostic(exception.Message);
             if (diagnostic.Length > MaxDiagnosticCharacters)
                 diagnostic = diagnostic.Substring(0, MaxDiagnosticCharacters);
-            await WriteResponseAsync(responsePipe, WorkerFailed, diagnostic, MaxDiagnosticBytes).ConfigureAwait(false);
+            await WriteResponseAsync(responsePipe, failureStatus, diagnostic, MaxDiagnosticBytes).ConfigureAwait(false);
+        }
+
+        global::System.Exception Reject(string message)
+        {
+            failureStatus = WorkerRejected;
+            return new global::System.InvalidOperationException(message);
         }
 
         // The parent deliberately keeps the direct worker alive until it has consumed the framed
@@ -86,17 +97,17 @@ internal static class PowerForgeProviderProcessIsolation
         global::System.Threading.CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(providerId))
-            throw new global::System.ArgumentException("A provider worker identity is required.", nameof(providerId));
+            throw global::PowerForge.Generated.Runtime.PowerShellStrictStatementErrors.Terminate(new global::System.ArgumentException("A provider worker identity is required.", nameof(providerId)));
         if (request is null)
-            throw new global::System.ArgumentNullException(nameof(request));
+            throw global::PowerForge.Generated.Runtime.PowerShellStrictStatementErrors.Terminate(new global::System.ArgumentNullException(nameof(request)));
         if (request.Length > MaxRequestCharacters)
-            throw new global::System.InvalidOperationException("The provider worker request exceeded the bounded process-isolation contract.");
+            throw global::PowerForge.Generated.Runtime.PowerShellStrictStatementErrors.Terminate(new global::System.InvalidOperationException("The provider worker request exceeded the bounded process-isolation contract."));
         if (timeoutSeconds is < 1 or > 3600)
-            throw new global::System.ArgumentOutOfRangeException(nameof(timeoutSeconds));
+            throw global::PowerForge.Generated.Runtime.PowerShellStrictStatementErrors.Terminate(new global::System.ArgumentOutOfRangeException(nameof(timeoutSeconds)));
 
         var executablePath = global::System.Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(executablePath))
-            throw new global::System.InvalidOperationException("The compiled executable path is unavailable for provider process isolation.");
+            throw global::PowerForge.Generated.Runtime.PowerShellStrictStatementErrors.Terminate(new global::System.InvalidOperationException("The compiled executable path is unavailable for provider process isolation."));
         using var requestPipe = new global::System.IO.Pipes.AnonymousPipeServerStream(
             global::System.IO.Pipes.PipeDirection.Out,
             global::System.IO.HandleInheritability.Inheritable);
@@ -117,7 +128,7 @@ internal static class PowerForgeProviderProcessIsolation
         {
             var entryAssemblyPath = global::System.Reflection.Assembly.GetEntryAssembly()?.Location;
             if (string.IsNullOrWhiteSpace(entryAssemblyPath))
-                throw new global::System.InvalidOperationException("The compiled entry assembly path is unavailable for provider process isolation.");
+                throw global::PowerForge.Generated.Runtime.PowerShellStrictStatementErrors.Terminate(new global::System.InvalidOperationException("The compiled entry assembly path is unavailable for provider process isolation."));
             startInfo.ArgumentList.Add(entryAssemblyPath);
         }
         startInfo.ArgumentList.Add(WorkerArgument);
@@ -130,6 +141,8 @@ internal static class PowerForgeProviderProcessIsolation
         using var linked = global::System.Threading.CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
             deadline.Token);
+        // An error that the provider reports fails its statement. A broken isolation boundary ends the script.
+        var providerReportedFailure = false;
         global::System.Threading.Tasks.Task<WorkerOutput>? standardOutputTask = null;
         global::System.Threading.Tasks.Task<WorkerOutput>? standardErrorTask = null;
         try
@@ -160,9 +173,12 @@ internal static class PowerForgeProviderProcessIsolation
             var output = await DrainOutputAsync(standardOutputTask, standardErrorTask).ConfigureAwait(false);
             if (output.StandardOutput.LimitExceeded || output.StandardError.LimitExceeded)
                 throw new global::System.InvalidOperationException("The provider worker exceeded its bounded diagnostic-output contract.");
-            if (status[0] == WorkerFailed)
+            if (status[0] is WorkerFailed or WorkerRejected)
+            {
+                providerReportedFailure = status[0] == WorkerFailed;
                 throw new global::System.InvalidOperationException(
                     "Provider worker '" + providerId + "' failed: " + NormalizeDiagnostic(response));
+            }
             if (status[0] != WorkerSucceeded)
                 throw new global::System.InvalidOperationException("The provider worker returned an unknown response status.");
             return response;
@@ -175,12 +191,13 @@ internal static class PowerForgeProviderProcessIsolation
         catch (global::System.OperationCanceledException) when (deadline.IsCancellationRequested)
         {
             await TerminateAndObserveAsync(process, standardOutputTask, standardErrorTask).ConfigureAwait(false);
-            throw new global::System.TimeoutException(
-                "Provider worker '" + providerId + "' exceeded its " + timeoutSeconds.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + " second isolation deadline.");
+            throw global::PowerForge.Generated.Runtime.PowerShellStrictStatementErrors.Terminate(new global::System.TimeoutException(
+                "Provider worker '" + providerId + "' exceeded its " + timeoutSeconds.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + " second isolation deadline."));
         }
-        catch
+        catch (global::System.Exception exception)
         {
             await TerminateAndObserveAsync(process, standardOutputTask, standardErrorTask).ConfigureAwait(false);
+            if (!providerReportedFailure) global::PowerForge.Generated.Runtime.PowerShellStrictStatementErrors.Terminate(exception);
             throw;
         }
     }
@@ -284,7 +301,13 @@ internal static class PowerForgeProviderProcessIsolation
         global::System.Threading.Tasks.Task<WorkerOutput>? standardOutputTask,
         global::System.Threading.Tasks.Task<WorkerOutput>? standardErrorTask)
     {
-        await TerminateAsync(process).ConfigureAwait(false);
+        try { await TerminateAsync(process).ConfigureAwait(false); }
+        catch (global::System.Exception exception)
+        {
+            // The worker may still be running, so the script must not continue.
+            global::PowerForge.Generated.Runtime.PowerShellStrictStatementErrors.Terminate(exception);
+            throw;
+        }
         if (standardOutputTask is null || standardErrorTask is null) return;
         try { await DrainOutputAsync(standardOutputTask, standardErrorTask).ConfigureAwait(false); }
         catch (global::System.Exception) { }

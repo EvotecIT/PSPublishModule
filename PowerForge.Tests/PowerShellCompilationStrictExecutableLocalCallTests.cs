@@ -144,7 +144,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         var valid = RunProcess(result.ArtifactPath!, "--Value=3");
         var invalid = RunProcess(result.ArtifactPath!, "--Value=8");
         Assert.Equal((0, "3", string.Empty), (valid.ExitCode, valid.StandardOutput.Trim(), valid.StandardError.Trim()));
-        Assert.NotEqual(0, invalid.ExitCode);
+        Assert.Equal((0, string.Empty), (invalid.ExitCode, invalid.StandardOutput.Trim()));
         Assert.Contains("outside its validation range", invalid.StandardError, StringComparison.OrdinalIgnoreCase);
         var generated = File.ReadAllText(Path.Combine(result.GeneratedSourcePath!, "CompiledPowerShellScript.cs"));
         Assert.Contains("outside its validation range", generated, StringComparison.Ordinal);
@@ -168,7 +168,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         var invalid = RunProcess(result.ArtifactPath!, "--Value=NaN");
-        Assert.NotEqual(0, invalid.ExitCode);
+        Assert.Equal((0, string.Empty), (invalid.ExitCode, invalid.StandardOutput.Trim()));
         Assert.Contains("outside its validation range", invalid.StandardError, StringComparison.OrdinalIgnoreCase);
         var generated = File.ReadAllText(Path.Combine(result.GeneratedSourcePath!, "CompiledPowerShellScript.cs"));
         Assert.Contains("Double.IsNaN", generated, StringComparison.Ordinal);

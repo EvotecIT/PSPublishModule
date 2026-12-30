@@ -90,9 +90,9 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
 
         Assert.Empty(result.Emitted.Diagnostics.Select(static diagnostic => diagnostic.Code + ": " + diagnostic.Message));
         var lowered = Assert.IsType<PowerShellLoweredRuntimeStateExpression>(
-            Assert.IsType<PowerShellLoweredAssignmentStatement>(Assert.Single(result.Lowered.Functions).Statements[0]).Value);
+            Assert.Single(Assert.Single(result.Lowered.Functions).Statements.Select(StrictStatementBoundary.Authored).OfType<PowerShellLoweredAssignmentStatement>()).Value);
         Assert.Equal(PowerShellRuntimeStateIntrinsicKind.FormattedCurrentLocalDateTime, lowered.Kind);
-        Assert.Equal(typeof(string), Assert.Single(result.Analyzed.Functions).Locals.Single().Type.ClrType);
+        Assert.Equal(typeof(string), Assert.Single(StrictStatementBoundary.AuthoredLocals(Assert.Single(result.Analyzed.Functions))).Type.ClrType);
         var method = Assert.Single(result.Emitted.Methods);
         Assert.Contains("global::System.DateTime.Now.ToString", method.Source, StringComparison.Ordinal);
         Assert.DoesNotContain("System.Management.Automation", method.Source, StringComparison.Ordinal);

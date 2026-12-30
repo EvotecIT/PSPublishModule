@@ -851,6 +851,7 @@ internal sealed class PowerShellCSharpMethodEmission
     internal bool SupportsBasicCommandQuerySurface { get; }
     internal bool SupportsBasicSuccessSurface { get; }
     internal bool UsesStrictTruth { get; set; }
+    internal bool UsesRuntimeFreeStatementErrors { get; set; }
     internal string[] ModuleStateVariableNames { get; }
     internal int ModuleStateReadSiteCount { get; }
     internal string[] WrittenModuleStateVariableNames { get; }
