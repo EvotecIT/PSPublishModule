@@ -95,7 +95,7 @@ public sealed partial class DotNetPublishPipelineRunner
             productName,
             internalName,
             originalFileName,
-            Path.GetFileNameWithoutExtension(executablePath)
+            NormalizePortableExecutableIdentity(Path.GetFileName(executablePath))
         }
         .Where(value => !string.IsNullOrWhiteSpace(value))
         .Select(value => value!.Trim())

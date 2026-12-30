@@ -59,6 +59,8 @@ public sealed partial class DotNetPublishPipelineRunner
             return result;
         }
 
+        result.RollbackDirectory = storagePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
+            ".rollback-" + Guid.NewGuid().ToString("N").Substring(0, 8);
         foreach (var entry in result.Entries)
         {
             var sourcePath = DotNetPublishPaths.ResolvePath(outputDir, entry.SourcePath);
@@ -74,8 +76,29 @@ public sealed partial class DotNetPublishPipelineRunner
                 continue;
             }
 
+            // Rules may share storage, which then no longer tells their sources apart.
+            bool sharesStorage = Directory.Exists(storageEntryPath) || result.Entries.Any(other =>
+                !ReferenceEquals(other, entry) &&
+                PathsOverlap(storageEntryPath, DotNetPublishPaths.ResolvePath(storagePath, other.DestinationPath)));
+            entry.RollbackPath = sharesStorage
+                ? Path.Combine(result.RollbackDirectory, Array.IndexOf(result.Entries, entry).ToString())
+                : storageEntryPath;
             entry.PreservedFiles = CopyPathWithMode(sourcePath, storageEntryPath, overwrite: true);
             result.PreservedFiles += entry.PreservedFiles;
+        }
+
+        try
+        {
+            foreach (var entry in result.Entries.Where(entry =>
+                         entry.PreservedFiles > 0 && PathsOverlap(result.RollbackDirectory, entry.RollbackPath)))
+            {
+                CopyPathWithMode(DotNetPublishPaths.ResolvePath(outputDir, entry.SourcePath), entry.RollbackPath, overwrite: true);
+            }
+        }
+        catch
+        {
+            DeleteRollbackCopies(result);
+            throw;
         }
 
         _logger.Info(
@@ -83,14 +106,16 @@ public sealed partial class DotNetPublishPipelineRunner
         return result;
     }
 
-    private void RestorePreservedState(string outputDir, DotNetPublishStateTransferResult? state)
+    /// <returns>False when a preserved copy could not be restored and must be kept.</returns>
+    private bool RestorePreservedState(string outputDir, DotNetPublishStateTransferResult? state)
     {
         if (state is null)
-            return;
+            return true;
 
         if (!Directory.Exists(state.StoragePath))
-            return;
+            return false;
 
+        bool complete = true;
         foreach (var entry in state.Entries ?? Array.Empty<DotNetPublishStateTransferEntry>())
         {
             if (entry is null || string.IsNullOrWhiteSpace(entry.DestinationPath))
@@ -111,14 +136,75 @@ public sealed partial class DotNetPublishPipelineRunner
             }
             catch (Exception ex)
             {
+                complete = false;
+                // Under Fail the caller puts the files back instead of leaving the copy behind.
+                string copy = state.OnRestoreFailure == DotNetPublishPolicyMode.Fail
+                    ? string.Empty
+                    : $" The preserved copy is in '{entry.RollbackPath}'.";
                 HandlePolicy(
                     state.OnRestoreFailure,
-                    $"State restore failed for '{entry.DestinationPath}'. {ex.Message}");
+                    $"State restore failed for '{entry.DestinationPath}'. {ex.Message}{copy}");
             }
         }
 
         _logger.Info(
             $"State restore completed from {state.StoragePath} ({state.RestoredFiles} file(s) restored).");
+        return complete;
+    }
+
+    /// <summary>
+    /// Returns preserved files to where they came from after a failed publish. A retry would otherwise preserve
+    /// the newly published defaults over the only copy. Never throws, so the publish error is the one reported.
+    /// </summary>
+    /// <returns>True when every file is back in place.</returns>
+    private bool PutBackPreservedState(string outputDir, DotNetPublishStateTransferResult state)
+    {
+        bool complete = true;
+        foreach (var entry in state.Entries.Where(entry => entry.PreservedFiles > 0))
+        {
+            try
+            {
+                int copied = CopyPathWithMode(
+                    entry.RollbackPath,
+                    DotNetPublishPaths.ResolvePath(outputDir, entry.SourcePath),
+                    overwrite: true);
+                if (copied < entry.PreservedFiles)
+                    throw new IOException("The backup is incomplete.");
+            }
+            catch (Exception ex)
+            {
+                complete = false;
+                string message = $"Publishing failed and '{entry.SourcePath}' could not be put back. " +
+                    $"Copy it from '{entry.RollbackPath}' before publishing again. {ex.Message}";
+                // Error throws under -ErrorAction Stop. The remaining files still have to be put back.
+                try { _logger.Error(message); }
+                catch
+                {
+                    try { _logger.Warn(message); }
+                    catch { /* the publish error is still reported */ }
+                }
+            }
+        }
+
+        return complete;
+    }
+
+    private static void DeleteRollbackCopies(DotNetPublishStateTransferResult state)
+    {
+        try
+        {
+            if (Directory.Exists(state.RollbackDirectory))
+                Directory.Delete(state.RollbackDirectory, recursive: true);
+        }
+        catch { /* best effort */ }
+    }
+
+    private static bool PathsOverlap(string first, string second)
+    {
+        first = first.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        second = second.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return first.StartsWith(second, StringComparison.OrdinalIgnoreCase) ||
+            second.StartsWith(first, StringComparison.OrdinalIgnoreCase);
     }
 
     private static int CopyPathWithMode(string sourcePath, string destinationPath, bool overwrite)

@@ -86,6 +86,10 @@ internal static partial class DotNetPublishPlanner
                 throw new ArgumentException("Target.Name is required.", nameof(spec));
             if (t.Publish is null)
                 throw new ArgumentException($"Target.Publish is required for '{t.Name}'.", nameof(spec));
+            if (t.Publish.RenameTo?.IndexOfAny(new[] { '/', '\\' }) >= 0)
+                throw new ArgumentException(
+                    $"Publish.RenameTo for '{t.Name}' must be a file name without folders: '{t.Publish.RenameTo}'.",
+                    nameof(spec));
 
             var resolvedProjectPath = ResolveTargetProjectPath(projectRoot, t, projectCatalog);
             if (!File.Exists(resolvedProjectPath))

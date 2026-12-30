@@ -832,7 +832,7 @@
         "Zip": { "type": "boolean" },
         "ZipPath": { "type": ["string", "null"] },
         "ZipNameTemplate": { "type": ["string", "null"] },
-        "RenameTo": { "type": ["string", "null"] },
+        "RenameTo": { "type": ["string", "null"], "pattern": "^[^/\\\\]*$" },
         "ExecutableIdentity": { "type": ["string", "null"] },
         "ReadyToRun": { "type": ["boolean", "null"] },
         "MsBuildProperties": {
