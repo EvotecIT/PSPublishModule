@@ -151,7 +151,9 @@ public static partial class WebApiDocsGenerator
             list.Add(("inheritance", "Inheritance"));
         if (hasDerived)
             list.Add(("derived-types", "Derived Types"));
-        if (!string.IsNullOrWhiteSpace(type.Remarks))
+        if (type.TopicSections.Count > 0)
+            list.AddRange(type.TopicSections.Select(static section => (section.Id, section.Title)));
+        else if (!string.IsNullOrWhiteSpace(type.Remarks))
             list.Add(("remarks", "Remarks"));
         if (hasRelatedContent)
             list.Add(("guides-and-samples", "Guides & Samples"));
@@ -197,24 +199,13 @@ public static partial class WebApiDocsGenerator
             var name = System.Web.HttpUtility.HtmlDecode(match.Groups["name"].Value);
             return LinkifyCref(name, baseUrl, slugMap);
         });
-        linked = HrefTokenRegex.Replace(linked, match =>
-        {
-            var href = TryDecodeHrefToken(match.Groups["url"].Value);
-            var label = TryDecodeHrefToken(match.Groups["label"].Value);
-            if (string.IsNullOrWhiteSpace(href))
-                return System.Web.HttpUtility.HtmlEncode(label);
-
-            var safeHref = System.Web.HttpUtility.HtmlAttributeEncode(href);
-            var safeLabel = System.Web.HttpUtility.HtmlEncode(string.IsNullOrWhiteSpace(label) ? href : label);
-            if (IsExternal(href))
-                return $"<a href=\"{safeHref}\" target=\"_blank\" rel=\"noopener\">{safeLabel}</a>";
-            return $"<a href=\"{safeHref}\">{safeLabel}</a>";
-        });
+        linked = HrefTokenRegex.Replace(linked, RenderHrefToken);
         linked = AboutTokenRegex.Replace(linked, match =>
         {
-            var token = match.Value;
-            if (!slugMap.TryGetValue(token, out var slug))
-                return token;
+            // Links made above, and the addresses inside them, stay as they are.
+            var token = match.Groups["name"].Value;
+            if (token.Length == 0 || !slugMap.TryGetValue(token, out var slug))
+                return match.Value;
 
             var href = BuildDocsTypeUrl(baseUrl, slug);
             var safeHref = System.Web.HttpUtility.HtmlAttributeEncode(href);
@@ -222,6 +213,29 @@ public static partial class WebApiDocsGenerator
             return $"<a href=\"{safeHref}\">{safeLabel}</a>";
         });
         return linked;
+    }
+
+    private static string RenderHrefToken(Match match)
+    {
+        var href = TryDecodeHrefToken(match.Groups["url"].Value);
+        var label = TryDecodeHrefToken(match.Groups["label"].Value);
+        var safeLabel = System.Web.HttpUtility.HtmlEncode(string.IsNullOrWhiteSpace(label) ? href : label);
+        if (string.IsNullOrWhiteSpace(href) || !IsSafeLinkTarget(href))
+            return safeLabel;
+
+        var safeHref = System.Web.HttpUtility.HtmlAttributeEncode(href);
+        return IsExternal(href)
+            ? $"<a href=\"{safeHref}\" target=\"_blank\" rel=\"noopener\">{safeLabel}</a>"
+            : $"<a href=\"{safeHref}\">{safeLabel}</a>";
+    }
+
+    /// <summary>Web, mail, relative and anchor targets are links; any other scheme, such as script, is not.</summary>
+    private static bool IsSafeLinkTarget(string href)
+    {
+        // Browsers ignore whitespace and control characters when they read the scheme.
+        var target = new string(href.Where(static ch => !char.IsControl(ch) && !char.IsWhiteSpace(ch)).ToArray());
+        var end = target.IndexOfAny([':', '/', '\\', '?', '#']);
+        return end < 0 || target[end] != ':' || target[..end].ToLowerInvariant() is "http" or "https" or "mailto";
     }
 
     internal static string StripCrefTokens(string? text)

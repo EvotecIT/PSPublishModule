@@ -15,6 +15,7 @@ PowerForge CLI commands accept JSON configuration files (`--config <file.json>`)
 - Web front matter: `Schemas/powerforge.web.frontmatter.schema.json`
 - Web theme: `Schemas/powerforge.web.themespec.schema.json` (maps to `theme.json`)
 - Web pipeline: `Schemas/powerforge.web.pipelinespec.schema.json` (maps to `powerforge-web pipeline` JSON)
+- Web example media: `Schemas/powerforge.web.examplesmedia.schema.json` (a module's `Examples/examples.media.json`)
 - Web publish: `Schemas/powerforge.web.publishspec.schema.json` (maps to `powerforge-web publish` JSON)
 - Shared enums: `Schemas/powerforge.common.schema.json`
 - Benchmark declarations: `Schemas/powerforge.benchmark-declarations.schema.json` (maps to `PowerForge.BenchmarkDeclarationDocument`, the library policy and comparisons read by `Test-BenchmarkDeclaration`, `Select-BenchmarkLibrary` and the evidence catalog cmdlets)

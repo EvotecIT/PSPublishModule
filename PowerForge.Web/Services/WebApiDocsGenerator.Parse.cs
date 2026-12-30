@@ -246,6 +246,7 @@ public static partial class WebApiDocsGenerator
             }
 
             AppendPowerShellExamples(type, command, commandNs, mamlNs, devNs);
+            AppendPowerShellRelatedLinks(type, command, commandNs, mamlNs);
 
             apiDoc.Types[type.FullName] = type;
         }
@@ -258,7 +259,9 @@ public static partial class WebApiDocsGenerator
             options,
             options.PowerShellExampleValidationResult,
             warnings);
+        AppendPowerShellExampleMedia(apiDoc, helpPath, resolved, manifestPath, options, warnings);
         AppendPowerShellAboutTopics(apiDoc, helpPath, resolved, moduleName ?? string.Empty, manifestPath, warnings);
+        ResolvePowerShellLinks(apiDoc, options.BaseUrl);
         return apiDoc;
     }
 
@@ -1039,12 +1042,11 @@ public static partial class WebApiDocsGenerator
                 continue;
             }
 
-            var normalized = NormalizePowerShellAboutText(content);
-            if (string.IsNullOrWhiteSpace(normalized))
+            if (string.IsNullOrWhiteSpace(content))
                 continue;
 
-            var summary = GetPowerShellAboutSummary(normalized, aboutName);
-            var remarks = GetPowerShellAboutRemarks(normalized, aboutName);
+            var topic = ParsePowerShellAboutContent(file, aboutName, content);
+            var remarks = string.Join("\n\n", topic.Sections.Select(static section => $"## {section.Title}\n\n{section.Markdown}"));
 
             var type = new ApiTypeModel
             {
@@ -1053,9 +1055,11 @@ public static partial class WebApiDocsGenerator
                 Namespace = moduleName ?? string.Empty,
                 Kind = "About",
                 Slug = Slugify(aboutName),
-                Summary = summary,
-                Remarks = remarks
+                Summary = topic.Summary,
+                Remarks = remarks.Length == 0 ? null : remarks
             };
+            type.TopicSections.AddRange(topic.Sections);
+            type.SeeAlso.AddRange(topic.SeeAlso);
             type.OriginFiles.Add(file);
 
             apiDoc.Types[type.FullName] = type;
@@ -1121,64 +1125,6 @@ public static partial class WebApiDocsGenerator
             return null;
 
         return name;
-    }
-
-    private static string NormalizePowerShellAboutText(string content)
-    {
-        if (string.IsNullOrWhiteSpace(content))
-            return string.Empty;
-        var normalized = content.Replace("\uFEFF", string.Empty, StringComparison.Ordinal)
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Trim();
-        return normalized;
-    }
-
-    private static string? GetPowerShellAboutSummary(string text, string aboutName)
-    {
-        var lines = text.Split('\n')
-            .Select(x => x.Trim())
-            .Where(x => !string.IsNullOrWhiteSpace(x))
-            .ToList();
-        if (lines.Count == 0)
-            return null;
-
-        foreach (var line in lines)
-        {
-            var normalized = line.TrimStart('#').Trim();
-            if (string.IsNullOrWhiteSpace(normalized))
-                continue;
-            if (string.Equals(normalized, aboutName, StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (string.Equals(normalized, "TOPIC", StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (string.Equals(normalized, "SHORT DESCRIPTION", StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (string.Equals(normalized, "LONG DESCRIPTION", StringComparison.OrdinalIgnoreCase))
-                continue;
-            return normalized;
-        }
-
-        return lines[0];
-    }
-
-    private static string? GetPowerShellAboutRemarks(string text, string aboutName)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-            return null;
-
-        var lines = text.Split('\n')
-            .Select(x => x.TrimEnd())
-            .ToList();
-
-        if (lines.Count > 0)
-        {
-            var first = lines[0].TrimStart('#').Trim();
-            if (string.Equals(first, aboutName, StringComparison.OrdinalIgnoreCase))
-                lines.RemoveAt(0);
-        }
-
-        var remarks = string.Join(Environment.NewLine, lines).Trim();
-        return string.IsNullOrWhiteSpace(remarks) ? null : remarks;
     }
 
     private static string? ResolvePowerShellModuleManifestPath(string resolvedHelpPath, string moduleName, string? explicitManifestPath)
