@@ -14,6 +14,8 @@ internal sealed partial class AppleReleaseCoordinator
         foreach (var app in apps)
         {
             var result = results[app];
+            if (result.ResumedExistingBuild)
+                continue; // TryResumeAppleUpload already verified processing.
             try
             {
                 result.RemoteState = WaitForAppleBuild(plan, app, buildUploadId: result.Upload!.BuildUploadId);
@@ -51,7 +53,7 @@ internal sealed partial class AppleReleaseCoordinator
             var target = resultsByApp[plan.Apps[index]];
             if (index == failedIndex)
                 continue;
-            if (pipelineUploads && target.Upload?.Succeeded == true)
+            if (pipelineUploads && (target.ResumedExistingBuild || target.Upload?.Succeeded == true))
             {
                 if (target.Distribution is not null || target.TestFlight is not null ||
                     target.ReviewSubmission is not null || target.TestFlightBetaReviewSubmission is not null)

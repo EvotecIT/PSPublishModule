@@ -235,12 +235,12 @@ internal sealed partial class AppleReleaseCoordinator
             }
         }
 
-        // A fresh multi-platform Ship can use Apple's processing time to archive
+        // A journaled multi-platform Ship can use Apple's processing time to archive
         // the next platform. Keep Xcode serial and preserve the existing resume path.
         var pipelineUploads = plan.Action == PowerForgeAppleReleaseAction.Ship &&
                               plan.Upload && !plan.Rehearse && plan.Automation.WaitForProcessing &&
-                              releaseApps.Length > 1 &&
-                              releaseApps.All(app => UsesAppStoreConnect(app) && !resumedByApp[app]);
+                              plan.Automation.WriteReceipt && releaseApps.Length > 1 &&
+                              releaseApps.All(UsesAppStoreConnect);
 
         foreach (var app in releaseApps)
         {
