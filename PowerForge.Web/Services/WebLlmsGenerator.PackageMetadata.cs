@@ -178,6 +178,8 @@ public static partial class WebLlmsGenerator
         if (propsPath is not null)
             ReadMsBuildPropertyFile(propsPath, properties);
 
+        // The SDK assigns properties from here on, so an unseen property may already have a value.
+        properties.UnseenPropertiesAreEmpty = false;
         ReadMsBuildPropertyFile(projectFullPath, properties);
         var targetsPath = ResolveDirectoryBuildTargetsPath(projectFullPath, properties);
         if (targetsPath is not null)
@@ -293,54 +295,21 @@ public static partial class WebLlmsGenerator
                 !TryEvaluateSimpleMsBuildCondition(
                     property.Attribute("Condition")?.Value,
                     properties,
-                    out var propertyApplies))
+                    out var propertyApplies,
+                    assignedProperty: name))
             {
                 properties.ConditionalNames.Add(name);
                 continue;
             }
             if (!propertyApplies)
+            {
+                properties.SkippedNames.Add(name);
                 continue;
+            }
 
             properties.Values[name] = ExpandMsBuildPropertyAtAssignment(property.Value.Trim(), properties);
             properties.ConditionalNames.Remove(name);
         }
-    }
-
-    private static bool TryEvaluateSimpleMsBuildCondition(
-        string? condition,
-        MsBuildPropertySet properties,
-        out bool result)
-    {
-        if (string.IsNullOrWhiteSpace(condition))
-        {
-            result = true;
-            return true;
-        }
-
-        var expanded = ExpandMsBuildPropertyAtAssignment(condition, properties);
-        if (expanded.Contains("$(", StringComparison.Ordinal) ||
-            expanded.Contains("@(", StringComparison.Ordinal) ||
-            expanded.Contains("%(", StringComparison.Ordinal))
-        {
-            result = false;
-            return false;
-        }
-
-        var match = Regex.Match(
-            expanded,
-            "^\\s*(?<left>'[^']*'|\\\"[^\\\"]*\\\")\\s*(?<operator>==|!=)\\s*(?<right>'[^']*'|\\\"[^\\\"]*\\\")\\s*$",
-            RegexOptions.CultureInvariant);
-        if (!match.Success)
-        {
-            result = false;
-            return false;
-        }
-
-        var left = match.Groups["left"].Value[1..^1];
-        var right = match.Groups["right"].Value[1..^1];
-        var equal = string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
-        result = match.Groups["operator"].Value == "==" ? equal : !equal;
-        return true;
     }
 
     private static void EvaluateImport(XElement import, string importingFile, MsBuildPropertySet properties, string? inheritedCondition = null)
@@ -373,6 +342,7 @@ public static partial class WebLlmsGenerator
 
         if (isConditional)
         {
+            properties.UnseenPropertiesAreEmpty = false;
             var conditionalNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             CollectImportedPropertyNames(importedPath, conditionalNames, properties.InputPaths, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
             foreach (var name in conditionalNames)
@@ -483,6 +453,7 @@ public static partial class WebLlmsGenerator
 
     private static void MarkAllPackageMetadataConditional(MsBuildPropertySet properties)
     {
+        properties.UnseenPropertiesAreEmpty = false;
         foreach (var name in PackageMetadataPropertyNames)
             properties.ConditionalNames.Add(name);
     }
@@ -542,6 +513,14 @@ public static partial class WebLlmsGenerator
         public Dictionary<string, string> Values { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> ConditionalNames { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> InputPaths { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Properties whose assignment was skipped because its condition is false.</summary>
+        public HashSet<string> SkippedNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// True while every assignment evaluated so far was visible, which makes a property nobody assigned empty.
+        /// </summary>
+        public bool UnseenPropertiesAreEmpty { get; set; } = true;
     }
 
     private static readonly HashSet<string> PackageMetadataPropertyNames = new(StringComparer.OrdinalIgnoreCase)
