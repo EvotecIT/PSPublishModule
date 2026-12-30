@@ -13,13 +13,16 @@ public partial class WebAgentReadinessTests
             recorder,
             TimeSpan.FromMilliseconds(100)));
 
+        // The recorder can see the first request later than the handler started it, so the time counts from before it.
+        DateTimeOffset beforeFirst = DateTimeOffset.UtcNow;
         _ = await client.GetAsync("https://example.test/first");
         _ = await client.GetAsync("https://example.test/second");
 
         Assert.Equal(2, recorder.StartedAt.Count);
+        TimeSpan untilSecond = recorder.StartedAt[1] - beforeFirst;
         Assert.True(
-            recorder.StartedAt[1] - recorder.StartedAt[0] >= TimeSpan.FromMilliseconds(75),
-            $"Requests started only {(recorder.StartedAt[1] - recorder.StartedAt[0]).TotalMilliseconds:F0} ms apart.");
+            untilSecond >= TimeSpan.FromMilliseconds(75),
+            $"The second request started after only {untilSecond.TotalMilliseconds:F0} ms.");
     }
 
     private sealed class RequestStartRecorder : HttpMessageHandler

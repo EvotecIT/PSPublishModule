@@ -313,7 +313,7 @@ public sealed class ModuleBootstrapperGeneratorCoreVersionTests
         // The in-process host is PowerShell 7, so the edition and version it would report are substituted.
         string script = check
             .Replace("$PSEdition", "'" + edition + "'", StringComparison.Ordinal)
-            .Replace("$PSVersionTable.PSVersion", "[System.Management.Automation.SemanticVersion]'" + hostVersion + "'", StringComparison.Ordinal);
+            .Replace("$PSVersionTable.PSVersion", "([System.Management.Automation.SemanticVersion]'" + hostVersion + "')", StringComparison.Ordinal);
 
         using var powerShell = System.Management.Automation.PowerShell.Create();
         powerShell.AddScript(script);
