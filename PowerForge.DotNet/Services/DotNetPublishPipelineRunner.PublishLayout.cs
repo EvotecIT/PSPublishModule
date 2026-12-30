@@ -168,12 +168,10 @@ public sealed partial class DotNetPublishPipelineRunner
         string publishDir,
         string rid,
         string renameTo,
-        string[] expectedIdentities,
-        bool staged)
+        IEnumerable<string> expectedIdentities)
     {
         var desired = ResolveRenamedProgramFileName(renameTo, rid);
-        var candidate = (staged ? null : FindProgramNamedByIdentity(publishDir, rid, expectedIdentities))
-            ?? ResolvePrimaryExecutable(publishDir, rid, expectedIdentities);
+        var candidate = ResolvePrimaryExecutable(publishDir, rid, expectedIdentities);
         if (string.IsNullOrWhiteSpace(candidate) || !File.Exists(candidate))
         {
             throw new InvalidOperationException(
@@ -203,20 +201,6 @@ public sealed partial class DotNetPublishPipelineRunner
                 $"Publish.RenameTo could not rename '{Path.GetFileName(candidate)}' to '{desired}' in the {rid} output. {ex.Message}",
                 ex);
         }
-    }
-
-    /// <summary>
-    /// Output that isn't staged can still hold the program renamed by an earlier publish, which matches the same
-    /// identity. The program just built is the one that still has its original name.
-    /// </summary>
-    private static string? FindProgramNamedByIdentity(string root, string rid, string[] expectedIdentities)
-    {
-        string extension = rid.StartsWith("win-", StringComparison.OrdinalIgnoreCase) ? ".exe" : string.Empty;
-        string[] matches = Directory.EnumerateFiles(root)
-            .Where(path => (expectedIdentities ?? Array.Empty<string>()).Any(identity =>
-                string.Equals(Path.GetFileName(path), identity + extension, StringComparison.Ordinal)))
-            .ToArray();
-        return matches.Length == 1 ? matches[0] : null;
     }
 
     private static string ResolveRenamedProgramFileName(string renameTo, string rid)
@@ -398,7 +382,9 @@ public sealed partial class DotNetPublishPipelineRunner
         if (candidates.Length > 1)
         {
             throw new InvalidOperationException(
-                $"Publish output must contain exactly one primary executable matching the configured project identity; found {candidates.Length}.");
+                $"Publish output must contain exactly one primary executable matching the configured project identity; found {candidates.Length}: " +
+                $"'{string.Join("', '", candidates.Select(path => Path.GetFileName(path)))}'. " +
+                "If an earlier publish left one of them, remove it or publish with UseStaging.");
         }
         return candidates.SingleOrDefault();
     }

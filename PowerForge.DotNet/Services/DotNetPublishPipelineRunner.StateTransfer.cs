@@ -106,14 +106,16 @@ public sealed partial class DotNetPublishPipelineRunner
         return result;
     }
 
-    private void RestorePreservedState(string outputDir, DotNetPublishStateTransferResult? state)
+    /// <returns>False when a preserved copy could not be restored and must be kept.</returns>
+    private bool RestorePreservedState(string outputDir, DotNetPublishStateTransferResult? state)
     {
         if (state is null)
-            return;
+            return true;
 
         if (!Directory.Exists(state.StoragePath))
-            return;
+            return false;
 
+        bool complete = true;
         foreach (var entry in state.Entries ?? Array.Empty<DotNetPublishStateTransferEntry>())
         {
             if (entry is null || string.IsNullOrWhiteSpace(entry.DestinationPath))
@@ -134,14 +136,20 @@ public sealed partial class DotNetPublishPipelineRunner
             }
             catch (Exception ex)
             {
+                complete = false;
+                // Under Fail the caller puts the files back instead of leaving the copy behind.
+                string copy = state.OnRestoreFailure == DotNetPublishPolicyMode.Fail
+                    ? string.Empty
+                    : $" The preserved copy is in '{entry.RollbackPath}'.";
                 HandlePolicy(
                     state.OnRestoreFailure,
-                    $"State restore failed for '{entry.DestinationPath}'. {ex.Message}");
+                    $"State restore failed for '{entry.DestinationPath}'. {ex.Message}{copy}");
             }
         }
 
         _logger.Info(
             $"State restore completed from {state.StoragePath} ({state.RestoredFiles} file(s) restored).");
+        return complete;
     }
 
     /// <summary>

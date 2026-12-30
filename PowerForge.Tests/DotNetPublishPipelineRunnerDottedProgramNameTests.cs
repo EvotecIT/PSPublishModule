@@ -326,6 +326,35 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
     }
 
     [Fact]
+    public void Publish_KeepsSeparateStateCopiesWhenRestoreOnlyWarns()
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            string output = Directory.CreateDirectory(Path.Combine(root, "Artifacts", "tool")).FullName;
+            File.WriteAllText(Path.Combine(output, "a.json"), "customized a");
+            File.WriteAllText(Path.Combine(output, "b.json"), "customized b");
+            var logger = new WarningLogger();
+
+            // The published output has a folder where the restored file belongs.
+            DotNetPublishResult result = Publish(
+                root, "linux-x64", "mytool", ["My.Tool", "shared.json/"],
+                state: Preserve(("a.json", "shared.json", true), ("b.json", "shared.json", true)),
+                logger: logger);
+
+            Assert.True(result.Succeeded, result.ErrorMessage);
+            string copies = Assert.Single(Directory.GetDirectories(Path.Combine(root, "Artifacts"), "*.rollback-*"));
+            string copy = Path.Combine(copies, "0");
+            Assert.Equal("customized a", File.ReadAllText(copy));
+            Assert.Contains(logger.Warnings, warning => warning.Contains(copy));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Publish_PutsRemainingStateBackWhenLoggingThrows()
     {
         string root = CreateTempRoot();
@@ -360,17 +389,13 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
         string root = CreateTempRoot();
         try
         {
-            // The second publish finds the program renamed by the first one when the output isn't staged.
-            for (int run = 0; run < 2; run++)
-            {
-                DotNetPublishResult result = Publish(root, runtime, "my.tool", ["My.Tool"], useStaging: useStaging);
+            DotNetPublishResult result = Publish(root, runtime, "my.tool", ["My.Tool"], useStaging: useStaging);
 
-                Assert.True(result.Succeeded, result.ErrorMessage);
-                DotNetPublishArtefactResult artefact = Assert.Single(result.Artefacts);
-                Assert.Equal("my.tool", Path.GetFileName(Assert.Single(Directory.GetFiles(artefact.OutputDir))));
-                Assert.Equal(Path.Combine(artefact.OutputDir, "my.tool"), artefact.ExePath);
-                Assert.Equal("My.Tool", File.ReadAllText(artefact.ExePath!));
-            }
+            Assert.True(result.Succeeded, result.ErrorMessage);
+            DotNetPublishArtefactResult artefact = Assert.Single(result.Artefacts);
+            Assert.Equal("my.tool", Path.GetFileName(Assert.Single(Directory.GetFiles(artefact.OutputDir))));
+            Assert.Equal(Path.Combine(artefact.OutputDir, "my.tool"), artefact.ExePath);
+            Assert.Equal("My.Tool", File.ReadAllText(artefact.ExePath!));
         }
         finally
         {
@@ -379,23 +404,24 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
     }
 
     [Fact]
-    public void Publish_ReplacesRenamedWindowsProgramFromEarlierPublish()
+    public void Publish_FailsWhenEarlierRenamedProgramCannotBeToldApart()
     {
         string root = CreateTempRoot();
         try
         {
-            for (int run = 0; run < 2; run++)
-            {
-                // Both copies carry the same version details, so only the file name tells them apart.
-                DotNetPublishResult result = Publish(
-                    root, "win-x64", "mytool", ["PowerForge.Tests.exe"], zip: false, useStaging: false,
-                    configuredIdentity: "PowerForge.Tests",
-                    sourceFile: typeof(DotNetPublishPipelineRunnerDottedProgramNameTests).Assembly.Location);
+            // The product name is also the new name, but the assembly is called App.
+            DotNetPublishResult PublishApp() => Publish(
+                root, "win-x64", "PowerForge.Tests", ["App.exe"], zip: false, useStaging: false,
+                configuredIdentity: "PowerForge.Tests",
+                sourceFile: typeof(DotNetPublishPipelineRunnerDottedProgramNameTests).Assembly.Location);
+            DotNetPublishResult first = PublishApp();
+            Assert.True(first.Succeeded, first.ErrorMessage);
 
-                Assert.True(result.Succeeded, result.ErrorMessage);
-                DotNetPublishArtefactResult artefact = Assert.Single(result.Artefacts);
-                Assert.Equal("mytool.exe", Path.GetFileName(Assert.Single(Directory.GetFiles(artefact.OutputDir))));
-            }
+            DotNetPublishResult second = PublishApp();
+
+            Assert.False(second.Succeeded);
+            Assert.Contains("App.exe", second.ErrorMessage);
+            Assert.Contains("PowerForge.Tests.exe", second.ErrorMessage);
         }
         finally
         {
@@ -647,6 +673,17 @@ public sealed class DotNetPublishPipelineRunnerDottedProgramNameTests
         foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
             File.SetAttributes(file, FileAttributes.Normal);
         Directory.Delete(root, recursive: true);
+    }
+
+    private sealed class WarningLogger : ILogger
+    {
+        public List<string> Warnings { get; } = [];
+        public bool IsVerbose => false;
+        public void Info(string message) { }
+        public void Success(string message) { }
+        public void Verbose(string message) { }
+        public void Warn(string message) => Warnings.Add(message);
+        public void Error(string message) { }
     }
 
     /// <summary>Throws like the PowerShell logger does under <c>-ErrorAction Stop</c>.</summary>

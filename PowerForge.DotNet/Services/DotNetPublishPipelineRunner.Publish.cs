@@ -75,6 +75,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         // Without staging, dotnet publish writes straight into the output folder.
         bool outputChanged = staging is null;
+        bool stateRestored = true;
         DotNetPublishCleanupResult cleanup;
         try
         {
@@ -97,8 +98,7 @@ public sealed partial class DotNetPublishPipelineRunner
             cleanup = ApplyCleanup(publishDir, target.Publish);
 
             if (!string.IsNullOrWhiteSpace(target.Publish.RenameTo))
-                RenameMainExecutable(
-                    publishDir, rid, target.Publish.RenameTo!.Trim(), target.ExecutableIdentities, staged: staging is not null);
+                RenameMainExecutable(publishDir, rid, target.Publish.RenameTo!.Trim(), target.ExecutableIdentities);
 
             if (target.Publish.UseStaging)
             {
@@ -114,7 +114,7 @@ public sealed partial class DotNetPublishPipelineRunner
             }
 
             if (stateTransfer is not null)
-                RestorePreservedState(outputDir, stateTransfer);
+                stateRestored = RestorePreservedState(outputDir, stateTransfer);
         }
         catch
         {
@@ -123,7 +123,7 @@ public sealed partial class DotNetPublishPipelineRunner
             throw;
         }
 
-        if (stateTransfer is not null)
+        if (stateTransfer is not null && stateRestored)
             DeleteRollbackCopies(stateTransfer);
 
         DotNetPublishServicePackageResult? servicePackage = null;
