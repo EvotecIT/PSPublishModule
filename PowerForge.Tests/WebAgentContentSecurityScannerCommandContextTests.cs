@@ -13,6 +13,9 @@ public sealed partial class WebAgentContentSecurityScannerTests
     [InlineData("- public static String Serialize(AuthBundle bundle) — Serializes an auth bundle to JSON text.")]
     [InlineData("- public static AuthBundle Deserialize(String json) — Deserializes an auth bundle from JSON text.")]
     [InlineData("- public static String ResolveAuthPath() — Resolves the default auth bundle path.")]
+    [InlineData("- [Example API index](/api/dotnet/example/index.json): Type and package metadata.")]
+    [InlineData("- [Example API type template](/api/dotnet/example/types/{slug}.json): Per-type API details.")]
+    [InlineData("- [Example .NET API reference](https://example.com/api/dotnet/example/)")]
     public void Scan_IgnoresPackageManagerWordsInGeneratedApiProse(string prose)
     {
         using var scanner = new WebAgentContentSecurityScanner();
@@ -60,6 +63,34 @@ public sealed partial class WebAgentContentSecurityScannerTests
             Assert.False(result.Success);
             Assert.Contains(result.Findings, static finding =>
                 finding.Code == "PFAGENT.PACKAGE.UNVERIFIABLE_OPERAND");
+        }
+        finally
+        {
+            TryDeleteDirectory(root);
+        }
+    }
+
+    [Theory]
+    [InlineData("./tools/dotnet tool install Example")]
+    [InlineData("/opt/npm/npm install example")]
+    [InlineData("[Example](/api/dotnet/example/) then ./dotnet tool install Example")]
+    public void Scan_StillRejectsPackageCommandsStartedFromAPath(string command)
+    {
+        using var scanner = new WebAgentContentSecurityScanner();
+        var root = CreateArtifact("llms.txt", command);
+
+        try
+        {
+            var result = scanner.Scan(new WebAgentContentSecurityOptions
+            {
+                SiteRoot = root,
+                Files = ["llms.txt"],
+                VerifyPackages = false
+            });
+
+            Assert.False(result.Success);
+            Assert.Contains(result.Findings, static finding =>
+                finding.Code == "PFAGENT.PACKAGE.OBFUSCATED_COMMAND");
         }
         finally
         {
