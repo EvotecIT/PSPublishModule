@@ -711,7 +711,7 @@ public sealed partial class PowerShellCompilationProviderPackageTests
 
         public string PackagePath(string name) => Path.Combine(RootPath, name);
 
-        public PowerShellCompilationProviderResolution BuildPackage(string name)
+        public PowerShellCompilationProviderResolution BuildPackage(string name, string? assemblyPath = null)
             => new PowerShellCompilationProviderPackageBuilder().Build(new PowerShellCompilationProviderPackageBuildRequest(
                 PackagePath(name),
                 Manifest)
@@ -719,7 +719,7 @@ public sealed partial class PowerShellCompilationProviderPackageTests
                 Assemblies = new[]
                 {
                     new PowerShellCompilationProviderAssemblyInput(
-                        typeof(Generic.Semantic.Provider.NoticeAdapter).Assembly.Location,
+                        assemblyPath ?? typeof(Generic.Semantic.Provider.NoticeAdapter).Assembly.Location,
                         "lib/net10.0/Generic.Semantic.Provider.dll")
                 }
             });

@@ -184,6 +184,66 @@ public sealed partial class PowerShellCompilationProviderPackageTests
             (run.ExitCode, run.StandardOutput.Trim(), run.StandardError.Trim()));
     }
 
+    [Theory]
+    [InlineData("Fail", 0, "after", "provider-failure:value")]
+    [InlineData("ReturnNull", 1, "", "returned a null result")]
+    public void ProcessIsolatedProviderFailureResumesOnlyWhenTheWorkerKeptItsContract(
+        string method, int exitCode, string output, string error)
+    {
+        using var providerFixture = ProviderFixture.Create();
+        var provider = CreateProcessIsolatedProvider();
+        provider.Adapter.EntryPoint!.MethodName = method;
+        provider.Adapter.ProcessIsolationTimeoutSeconds = 10;
+        providerFixture.Manifest.Providers = new[] { provider };
+        var packagePath = providerFixture.PackagePath("process-isolated-failure.nupkg");
+        var resolution = providerFixture.BuildPackage("process-isolated-failure.nupkg", CompileFailingProvider(providerFixture.RootPath));
+        using var artifactFixture = ScriptFixture.Create("Invoke-PackageIsolatedCore 'value'\n'after'");
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
+            artifactFixture.ScriptPath,
+            artifactFixture.OutputPath,
+            "ProcessIsolatedProviderFailure",
+            PowerShellCompilationArtifactKind.Executable,
+            PowerShellCompilationMode.Strict,
+            allowUnreviewedDependencyResolution: true)
+        {
+            ProviderPackages = new[] { new PowerShellCompilationProviderPackageReference(packagePath) },
+            ExpectedProviderLock = resolution.Lock,
+            ProviderTrustPolicy = CreateProviderTrust(provider.ProviderId)
+        });
+
+        Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
+        var run = RunProviderProcess(result.ArtifactPath!);
+        Assert.Equal((exitCode, output), (run.ExitCode, run.StandardOutput.Trim()));
+        Assert.Contains(error, run.StandardError, StringComparison.Ordinal);
+    }
+
+    private static string CompileFailingProvider(string directory)
+    {
+        const string source = """
+            namespace Generic.Semantic.Provider;
+            public static class NoticeAdapter
+            {
+                public static string Fail(string value, System.Threading.CancellationToken cancellationToken)
+                    => throw new System.InvalidOperationException("provider-failure:" + value);
+                public static string ReturnNull(string value, System.Threading.CancellationToken cancellationToken) => null!;
+            }
+            """;
+        var path = Path.Combine(directory, "Generic.Semantic.Provider.dll");
+        // Generated projects compile against the reference assemblies, so the provider must too.
+        var dotnetRoot = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "..", "..", ".."));
+        var reference = Directory.EnumerateDirectories(Path.Combine(dotnetRoot, "packs", "Microsoft.NETCore.App.Ref"), "10.*")
+            .Select(static pack => Path.Combine(pack, "ref", "net10.0", "System.Runtime.dll")).First(File.Exists);
+        using var assembly = File.Create(path);
+        var emitted = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
+            "Generic.Semantic.Provider",
+            new[] { Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(source) },
+            new[] { Microsoft.CodeAnalysis.MetadataReference.CreateFromFile(reference) },
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(
+                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary)).Emit(assembly);
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        return path;
+    }
+
     [Fact]
     public void GeneratedWorkerDispatchIncludesOnlyReachableProvidersAndRequiresPipeCapability()
     {
