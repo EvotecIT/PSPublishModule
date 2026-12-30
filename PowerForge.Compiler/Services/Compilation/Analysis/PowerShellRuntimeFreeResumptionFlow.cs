@@ -11,9 +11,22 @@ internal sealed class PowerShellRuntimeFreeResumptionFlow
     {
         internal State() : base(StringComparer.Ordinal) { }
 
+        /// <summary>False after a statement that never continues with the next one.</summary>
+        internal bool Reachable { get; private set; } = true;
+
+        internal void Leave()
+        {
+            Reachable = false;
+            Clear();
+        }
+
+        internal bool Matches(State other)
+            => Reachable == other.Reachable && Count == other.Count &&
+               this.All(item => other.TryGetValue(item.Key, out var origins) && origins.SetEquals(item.Value));
+
         internal State Copy()
         {
-            var copy = new State();
+            var copy = new State { Reachable = Reachable };
             foreach (var item in this) copy[item.Key] = new(item.Value);
             return copy;
         }
@@ -21,18 +34,38 @@ internal sealed class PowerShellRuntimeFreeResumptionFlow
         internal void ReplaceWith(IEnumerable<State> paths)
         {
             var merged = new State();
-            foreach (var item in paths.SelectMany(static path => path))
+            var reachable = paths.Where(static path => path.Reachable).ToArray();
+            foreach (var item in reachable.SelectMany(static path => path))
             {
                 if (!merged.TryGetValue(item.Key, out var origins)) merged[item.Key] = origins = new();
                 origins.UnionWith(item.Value);
             }
             Clear();
+            Reachable = reachable.Length != 0;
             foreach (var item in merged) this[item.Key] = item.Value;
         }
     }
 
+    /// <summary>An enclosing loop or switch, with the values held by each break and continue that leaves its body.</summary>
+    private sealed class Target
+    {
+        internal Target(PowerShellBoundStatement statement, bool isLoop)
+        {
+            Statement = statement;
+            IsLoop = isLoop;
+        }
+
+        internal PowerShellBoundStatement Statement { get; }
+        internal bool IsLoop { get; }
+        internal List<State> Breaks { get; } = new();
+        internal List<State> Continues { get; } = new();
+    }
+
     private readonly IReadOnlyDictionary<string, PowerShellTypeFact> _locals;
     private readonly ISet<PowerShellBoundStatementErrorBoundary> _guarded;
+    private readonly Stack<Target> _targets = new();
+    private readonly List<State> _exits = new();
+    private HashSet<string> _assigned = new(StringComparer.Ordinal);
     private HashSet<PowerShellBoundStatementErrorBoundary>? _missing;
 
     private PowerShellRuntimeFreeResumptionFlow(PowerShellBoundFunction function, ISet<PowerShellBoundStatementErrorBoundary> guarded)
@@ -53,7 +86,7 @@ internal sealed class PowerShellRuntimeFreeResumptionFlow
             foreach (var key in flow._locals.Keys) state[key] = new();
             flow.Visit(body, state);
             if (flow._missing is null) return guarded;
-            guarded.UnionWith(flow._missing);
+            guarded.Add(flow._missing.OrderBy(static boundary => boundary.Span.StartOffset).ThenBy(static boundary => boundary.Span.EndOffset).First());
         }
     }
 
@@ -64,26 +97,29 @@ internal sealed class PowerShellRuntimeFreeResumptionFlow
 
     private void Visit(PowerShellBoundStatement statement, State state)
     {
+        if (!state.Reachable) return;
         switch (statement)
         {
             case PowerShellBoundStatementErrorBoundary boundary:
                 var failed = state.Copy();
+                var assignedBefore = _assigned;
+                _assigned = new(StringComparer.Ordinal);
                 Visit(boundary.Body, state);
+                var assigned = _assigned;
+                assignedBefore.UnionWith(assigned);
+                _assigned = assignedBefore;
                 if (_guarded.Contains(boundary)) return;
                 foreach (var item in failed)
-                    if (!state.ContainsKey(item.Key)) item.Value.Add(boundary);
+                    if (state.Reachable ? !state.ContainsKey(item.Key) : assigned.Contains(item.Key)) item.Value.Add(boundary);
+                // The statement may fail after a nested one has already lost its value.
+                foreach (var nested in PowerShellSemanticAnalyzer.EnumerateStatements(boundary.Body).OfType<PowerShellBoundStatementErrorBoundary>())
+                    LoseMissingResult(nested, failed);
                 state.ReplaceWith(new[] { state.Copy(), failed });
-                if (boundary.Resumption?.MissingResultTarget is { } target && _locals.TryGetValue(target.StableKey, out var targetType) &&
-                    targetType.Provenance != PowerShellTypeFactProvenance.Explicit)
-                {
-                    // The called function may report its error and produce nothing, which replaces the earlier value with null.
-                    if (!state.TryGetValue(target.StableKey, out var origins)) state[target.StableKey] = origins = new();
-                    origins.Add(boundary);
-                }
+                LoseMissingResult(boundary, state);
                 return;
             case PowerShellBoundOutputCaptureStatement capture:
                 Visit(capture.Body, state);
-                if (capture.Target is not null) state.Remove(capture.Target.StableKey);
+                if (capture.Target is not null) Assign(capture.Target, state);
                 return;
             case PowerShellBoundIfStatement conditional:
                 var branches = new List<State>();
@@ -95,39 +131,61 @@ internal sealed class PowerShellRuntimeFreeResumptionFlow
                 branches.Add(conditional.ElseBlock is null ? state.Copy() : Branch(conditional.ElseBlock, state));
                 state.ReplaceWith(branches);
                 return;
-            case PowerShellBoundWhileStatement { Kind: PowerShellBoundLoopKind.While } loop:
-                Read(loop.Condition, state);
-                VisitLoop(loop.Body, state);
-                return;
             case PowerShellBoundWhileStatement loop:
-                state.ReplaceWith(new[] { VisitLoop(loop.Body, state) });
-                Read(loop.Condition, state);
+                VisitLoop(loop, state, entry => Read(loop.Condition, entry), loop.Body, loop.Kind == PowerShellBoundLoopKind.While);
                 return;
             case PowerShellBoundForStatement loop:
                 if (loop.Initializer is not null) Read(loop.Initializer, state);
-                if (loop.Condition is not null) Read(loop.Condition, state);
-                var iteration = VisitLoop(loop.Body, state);
-                if (loop.Iterator is not null) Read(loop.Iterator, iteration);
+                VisitLoop(loop, state, entry => { if (loop.Condition is not null) Read(loop.Condition, entry); }, loop.Body,
+                    iterate: next => { if (loop.Iterator is not null) Read(loop.Iterator, next); });
                 return;
             case PowerShellBoundForEachStatement loop:
                 Read(loop.Collection, state);
                 if (loop.NullCollectionElement is not null) Read(loop.NullCollectionElement, state);
-                state.Remove(loop.Variable.StableKey);
-                VisitLoop(loop.Body, state);
+                Assign(loop.Variable, state);
+                VisitLoop(loop, state, static _ => { }, loop.Body, begin: entry => Assign(loop.Variable, entry));
+                return;
+            case PowerShellBoundBreakStatement { TransferToCaller: false } breaking:
+                if (_targets.FirstOrDefault(target => breaking.TargetLoop is not { } span || target.Statement.Span.Equals(span)) is { } broken)
+                    broken.Breaks.Add(state.Copy());
+                state.Leave();
+                return;
+            case PowerShellBoundContinueStatement { TransferToCaller: false } next:
+                // A continue inside a switch ends the clause or the enclosing iteration, so both keep its values.
+                foreach (var target in _targets)
+                {
+                    if (next.TargetLoop is { } span && !target.Statement.Span.Equals(span)) continue;
+                    (target.IsLoop ? target.Continues : target.Breaks).Add(state.Copy());
+                    if (target.IsLoop) break;
+                }
+                state.Leave();
                 return;
             case PowerShellBoundSwitchStatement selection:
                 Read(selection.Value, state);
                 foreach (var clause in selection.Clauses) Read(clause.Value, state);
+                var exits = new Target(selection, isLoop: false);
+                _targets.Push(exits);
                 var clauses = selection.Clauses.Select(clause => Branch(clause.Body, state)).ToList();
                 if (selection.DefaultBlock is not null) clauses.Add(Branch(selection.DefaultBlock, state));
                 if (selection.DefaultBlock is null || selection.InputKind != PowerShellBoundSwitchInputKind.Scalar) clauses.Add(state.Copy());
-                state.ReplaceWith(clauses);
+                _targets.Pop();
+                state.ReplaceWith(clauses.Concat(exits.Breaks));
                 return;
             case PowerShellBoundTryStatement attempted:
+                var transfers = _targets.SelectMany(static target => new[] { target.Breaks, target.Continues })
+                    .Select(static states => (States: states, Count: states.Count)).ToArray();
+                var started = state.Copy();
+                var exited = _exits.Count;
                 var paths = new List<State> { Branch(attempted.Body, state) };
                 paths.AddRange(attempted.Catches.Select(clause => Branch(clause.Body, state)));
                 state.ReplaceWith(paths);
-                if (attempted.FinallyBlock is not null) Visit(attempted.FinallyBlock, state);
+                if (attempted.FinallyBlock is null) return;
+                Visit(attempted.FinallyBlock, state);
+                // A break or continue that leaves the try runs the finally block first.
+                foreach (var (states, count) in transfers)
+                    foreach (var transfer in states.Skip(count).ToArray()) Visit(attempted.FinallyBlock, transfer);
+                // So does a return, and an error that nothing in the try handles.
+                foreach (var exit in _exits.Skip(exited).Prepend(started).ToArray()) Visit(attempted.FinallyBlock, exit.Copy());
                 return;
         }
 
@@ -135,16 +193,63 @@ internal sealed class PowerShellRuntimeFreeResumptionFlow
         if (statement is PowerShellBoundAssignmentStatement assignment)
         {
             if (assignment.Operation != PowerShellBoundMutationOperator.Assign) RequireValue(assignment.Target, state);
-            state.Remove(assignment.Target.StableKey);
+            Assign(assignment.Target, state);
         }
-        else if (statement is PowerShellBoundCommandCaptureStatement command) state.Remove(command.Target.StableKey);
+        else if (statement is PowerShellBoundCommandCaptureStatement command) Assign(command.Target, state);
+        else if (statement is PowerShellBoundReturnStatement or PowerShellBoundThrowStatement or PowerShellBoundExitStatement or
+                 PowerShellBoundBreakStatement or PowerShellBoundContinueStatement)
+        {
+            _exits.Add(state.Copy());
+            state.Leave();
+        }
     }
 
-    /// <summary>Visits a loop body a second time with the values that the first iteration may have left behind.</summary>
-    private State VisitLoop(PowerShellBoundBlock body, State state)
+    /// <summary>The called function may report its error and produce nothing, which replaces the earlier value with null.</summary>
+    private void LoseMissingResult(PowerShellBoundStatementErrorBoundary boundary, State state)
     {
-        state.ReplaceWith(new[] { state.Copy(), Branch(body, state) });
-        return Branch(body, state);
+        if (_guarded.Contains(boundary) || boundary.Resumption?.MissingResultTarget is not { } target ||
+            !_locals.TryGetValue(target.StableKey, out var type) || type.Provenance == PowerShellTypeFactProvenance.Explicit) return;
+        if (!state.TryGetValue(target.StableKey, out var origins)) state[target.StableKey] = origins = new();
+        origins.Add(boundary);
+    }
+
+    /// <summary>Repeats a loop until no iteration adds values that an earlier one may have left behind.</summary>
+    private void VisitLoop(PowerShellBoundStatement loop, State state, Action<State> condition, PowerShellBoundBlock body,
+        bool testsFirst = true, Action<State>? begin = null, Action<State>? iterate = null)
+    {
+        while (true)
+        {
+            var target = new Target(loop, isLoop: true);
+            var current = state.Copy();
+            if (testsFirst) condition(current);
+            var completed = current.Copy();
+            begin?.Invoke(current);
+            _targets.Push(target);
+            Visit(body, current);
+            _targets.Pop();
+            current.ReplaceWith(target.Continues.Append(current.Copy()));
+            iterate?.Invoke(current);
+            if (!testsFirst)
+            {
+                condition(current);
+                completed = current.Copy();
+            }
+
+            var entry = state.Copy();
+            entry.ReplaceWith(new[] { state, current });
+            if (entry.Matches(state))
+            {
+                state.ReplaceWith(target.Breaks.Append(completed));
+                return;
+            }
+            state.ReplaceWith(new[] { entry });
+        }
+    }
+
+    private void Assign(PowerShellSymbolId symbol, State state)
+    {
+        _assigned.Add(symbol.StableKey);
+        state.Remove(symbol.StableKey);
     }
 
     private State Branch(PowerShellBoundBlock block, State state)
@@ -172,12 +277,12 @@ internal sealed class PowerShellRuntimeFreeResumptionFlow
         foreach (var child in PowerShellSemanticAnalyzer.EnumerateExpressionChildren(expression)) Read(child, state, nullStringContext);
         if (expression is not PowerShellBoundMutationExpression mutation) return;
         if (mutation.Operation != PowerShellBoundMutationOperator.Assign) RequireValue(mutation.Target, state);
-        state.Remove(mutation.Target.StableKey);
+        Assign(mutation.Target, state);
     }
 
     private void RequireValue(PowerShellSymbolId symbol, State state)
     {
-        if (_missing is null && state.TryGetValue(symbol.StableKey, out var origins) && origins.Count != 0)
+        if (state.Reachable && _missing is null && state.TryGetValue(symbol.StableKey, out var origins) && origins.Count != 0)
             _missing = new(origins);
     }
 }

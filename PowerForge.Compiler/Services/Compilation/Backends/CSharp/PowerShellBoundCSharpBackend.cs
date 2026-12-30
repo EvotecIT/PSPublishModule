@@ -238,7 +238,7 @@ internal sealed partial class PowerShellBoundCSharpBackend
                 return;
             case PowerShellLoweredTryStatement tryStatement:
                 var runtimeFreeExecutable = _targetCapabilities == PowerShellCompilationCapabilities.TypedExecutable;
-                var tracksHandler = runtimeFreeExecutable && !IsLifecycleCleanup(tryStatement);
+                var tracksHandler = runtimeFreeExecutable && !tryStatement.IsLifecycleCleanup;
                 builder.Append(prefix).AppendLine("try");
                 if (tracksHandler) EnterHandler(builder, prefix);
                 EmitBlock(builder, tryStatement.Statements, indent, getTemporaryIdentifier, discardHelper, sourceMap,

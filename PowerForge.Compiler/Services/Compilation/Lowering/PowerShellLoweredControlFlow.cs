@@ -218,9 +218,11 @@ internal sealed class PowerShellLoweredTryStatement : PowerShellLoweredStatement
         bool preserveStatementErrors = false,
         string exceptionTemporary = "",
         string clauseTemporary = "",
-        string recordTemporary = "")
+        string recordTemporary = "",
+        bool isLifecycleCleanup = false)
         : base(span)
     {
+        IsLifecycleCleanup = isLifecycleCleanup;
         Statements = statements;
         Catches = catches;
         FinallyStatements = finallyStatements is null ? null : new PowerShellImmutableArray<PowerShellLoweredStatement>(finallyStatements);
@@ -230,6 +232,7 @@ internal sealed class PowerShellLoweredTryStatement : PowerShellLoweredStatement
         RecordTemporary = recordTemporary;
     }
 
+    internal bool IsLifecycleCleanup { get; }
     internal PowerShellImmutableArray<PowerShellLoweredStatement> Statements { get; }
     internal PowerShellImmutableArray<PowerShellLoweredCatchClause> Catches { get; }
     internal PowerShellImmutableArray<PowerShellLoweredStatement>? FinallyStatements { get; }

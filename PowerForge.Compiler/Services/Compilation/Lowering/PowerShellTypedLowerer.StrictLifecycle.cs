@@ -43,7 +43,11 @@ internal sealed partial class PowerShellTypedLowerer
                 new PowerShellLoweredExpressionStatement(statement.Span, record, discardValue: false, attachedLifecycleRecord: record),
             PowerShellLoweredStatementErrorBoundary { RuntimeFree: true } boundary => new PowerShellLoweredStatementErrorBoundary(
                 boundary.Span, boundary.Statements.Select(AttachRecord).ToArray(), boundary.SourcePath, boundary.SourceText,
-                boundary.ExceptionTemporary, boundary.NativeSuccessStatus, boundary.NativeSequencePoint, runtimeFree: true, boundary.Resumption),
+                boundary.ExceptionTemporary, boundary.NativeSuccessStatus, boundary.NativeSequencePoint, runtimeFree: true,
+                // An attached stage writes the returned record, so a missing one is simply not written.
+                boundary.Resumption is { MissingResult: Generated.Runtime.PowerShellStrictMissingResult.Propagate } resumption
+                    ? resumption with { MissingResult = Generated.Runtime.PowerShellStrictMissingResult.Accept }
+                    : boundary.Resumption),
             _ => statement
         };
 }

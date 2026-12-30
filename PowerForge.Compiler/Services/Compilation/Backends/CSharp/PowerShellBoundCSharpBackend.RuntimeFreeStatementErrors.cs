@@ -84,9 +84,6 @@ internal sealed partial class PowerShellBoundCSharpBackend
             $" {{ {RuntimeFreeStatementErrors}.Report({error}); return string.Empty; }} }})()";
     }
 
-    private bool IsLifecycleCleanup(PowerShellLoweredTryStatement attempted)
-        => attempted.Catches.Length == 0 && _sourceFunction is { } function && attempted.Span.Equals(function.Span);
-
     // Exception filters run before finally blocks, so each boundary compares against the depth at which its function was entered.
     private void EnterHandler(StringBuilder builder, string prefix)
         => builder.Append(prefix).Append("{ ").Append(HandlerDepth(++_handlerDepth)).AppendLine(";");

@@ -39,7 +39,32 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         'done'
         """;
 
+    private const string ValueFlowScript = """
+        $first = [int]::Parse('1')
+        $first = [int]::Parse('x')
+        "first $first"
+        [int]::Parse('x').ToString()
+        'receiver'
+        [int] $count = 0
+        [string[]] $texts = '1', 'x', '3'
+        foreach ($text in $texts) { if ($text -eq '3') { break }; $count = [int]::Parse($text) }
+        "count $count"
+        """;
+
+    private const string MissingRecordScript = """
+        function Get-Nothing { [OutputType([int])] param() return [int]::Parse('x') }
+        function Send-Record { [CmdletBinding()] [OutputType([int])] param([Parameter(ValueFromPipeline)][int] $Record) process { } end { Get-Nothing } }
+        function Receive-Record { [CmdletBinding()] [OutputType([int])] param([Parameter(ValueFromPipeline)][int] $Record) process { $Record } }
+        [int[]] $records = 1, 2
+        $records | Send-Record | Receive-Record
+        'done'
+        """;
+
     [Theory]
+    [InlineData(ValueFlowScript, "first 1\nreceiver\ncount 1", 0, 3)]
+    [InlineData(MissingRecordScript, "done", 0, 1)]
+    [InlineData("try { [int] $n = 0; $n = [int]::Parse('x'); 'not reached' } finally { 'finally' }", "finally", 0, 1)]
+    [InlineData("function Stop-Now { [System.Exception] $failure = $null; throw $failure }; 'before'; Stop-Now; 'after'", "before", 1, 1)]
     [InlineData(ResumeScript, "kept 5\nremainder 5\noverflow 2147483647\nloop 7\nloop 7\nloop 9\nfunction 1\nnothing 0\ntext []\nunassigned []\ndone", 0, 9)]
     [InlineData(HandlerScript, "caught\nbody\nfinally\nhandler\ncleanup\ninner\nouter\ndone", 0, 4)]
     [InlineData("'before'; throw [System.InvalidOperationException]::new('stop'); 'after'", "before", 1, 1)]
@@ -52,11 +77,16 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.Equal(errors, actual.StandardError.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
     }
 
-    [Fact]
-    public void StrictExecutableStopsWhenAnUnassignedValueCannotBeRepresented()
+    [Theory]
+    [InlineData("$number = [int]::Parse('x'); \"value [$number]\"")]
+    [InlineData("param([switch] $Assign) $number = [int]::Parse('x'); do { if (-not $Assign) { break }; $number = 5 } while ($false); \"value [$number]\"")]
+    [InlineData("param([switch] $Assign) $number = [int]::Parse('x'); [int[]] $items = 1, 2; foreach ($item in $items) { if (-not $Assign) { continue }; $number = $item }; \"value [$number]\"")]
+    [InlineData("function Get-Nothing { [OutputType([int])] param() return [int]::Parse('x') }; $number = 0; while ($number -eq 0) { $number = Get-Nothing }; 'not reached'")]
+    [InlineData("function Get-Value { [OutputType([int])] param() $number = [int]::Parse('x'); try { return 1 } finally { $copy = $number + 1 } }; $result = Get-Value; 'not reached'")]
+    public void StrictExecutableStopsWhenAnUnassignedValueCannotBeRepresented(string source)
     {
-        // PowerShell prints an empty value here. A compiled integer would print 0, so the script stops instead.
-        var actual = RunStrictStatementErrors("$number = [int]::Parse('x'); \"value [$number]\"");
+        // PowerShell reads null here. A compiled integer would read 0, so the script stops instead.
+        var actual = RunStrictStatementErrors(source);
 
         Assert.Equal((1, string.Empty), (actual.ExitCode, actual.StandardOutput));
         Assert.NotEmpty(actual.StandardError);

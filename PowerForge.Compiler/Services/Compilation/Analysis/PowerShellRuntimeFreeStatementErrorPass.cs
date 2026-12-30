@@ -23,7 +23,7 @@ internal sealed class PowerShellRuntimeFreeStatementErrorPass : IPowerShellSeman
             .Concat(function.Parameters.Select(static parameter => (parameter.Symbol, parameter.Type)))
             .GroupBy(static item => item.Symbol.StableKey, StringComparer.Ordinal)
             .ToDictionary(static group => group.Key, static group => group.First().Type, StringComparer.Ordinal);
-        var body = RewriteBlock(function.Body, function.Body, types);
+        var body = RewriteBlock(function.Body, types);
         var guarded = PowerShellRuntimeFreeResumptionFlow.FindGuardedBoundaries(function, body);
         if (guarded.Count == 0) return ReferenceEquals(body, function.Body)
             ? function : function.WithAnalyzedBody(body, function.Locals.ToArray());
@@ -34,11 +34,7 @@ internal sealed class PowerShellRuntimeFreeStatementErrorPass : IPowerShellSeman
             .OrderBy(static local => local.Symbol.StableKey, StringComparer.Ordinal).ToArray());
     }
 
-    /// <summary>A pipeline function's clean block is lowered as a finally block, but PowerShell does not treat it as a handler.</summary>
-    internal static bool IsLifecycleCleanup(PowerShellBoundTryStatement attempted, PowerShellBoundBlock functionBody)
-        => attempted.Catches.Length == 0 && attempted.Span.Equals(functionBody.Span);
-
-    private static PowerShellBoundBlock RewriteBlock(PowerShellBoundBlock block, PowerShellBoundBlock functionBody,
+    private static PowerShellBoundBlock RewriteBlock(PowerShellBoundBlock block,
         IReadOnlyDictionary<string, PowerShellTypeFact> types)
     {
         var result = new List<PowerShellBoundStatement>();
@@ -50,8 +46,9 @@ internal sealed class PowerShellRuntimeFreeStatementErrorPass : IPowerShellSeman
                    group.Any(member => Overlaps(member.Span, block.Statements[index].Span)))
                 group.Add(block.Statements[index++]);
 
-            var rewritten = group.Select(statement => RewriteNested(statement, functionBody, types)).ToArray();
-            if (!group.Any(CanFail))
+            var rewritten = group.Select(statement => RewriteNested(statement, types)).ToArray();
+            // Statements inside a clean block's wrapper already have their own boundaries.
+            if (!group.Any(CanFail) || group[0] is PowerShellBoundTryStatement { IsLifecycleCleanup: true })
             {
                 result.AddRange(rewritten);
                 continue;
@@ -65,16 +62,16 @@ internal sealed class PowerShellRuntimeFreeStatementErrorPass : IPowerShellSeman
         return new PowerShellBoundBlock(block.Span, result.ToArray());
     }
 
-    private static PowerShellBoundStatement RewriteNested(PowerShellBoundStatement statement, PowerShellBoundBlock functionBody,
+    private static PowerShellBoundStatement RewriteNested(PowerShellBoundStatement statement,
         IReadOnlyDictionary<string, PowerShellTypeFact> types)
         => statement switch
         {
-            PowerShellBoundTryStatement attempted when !IsLifecycleCleanup(attempted, functionBody) => new PowerShellBoundTryStatement(
+            PowerShellBoundTryStatement { IsLifecycleCleanup: false } attempted => new PowerShellBoundTryStatement(
                 attempted.Span, attempted.Body, attempted.Catches.ToArray(),
-                attempted.FinallyBlock is null ? null : RewriteBlock(attempted.FinallyBlock, functionBody, types),
+                attempted.FinallyBlock is null ? null : RewriteBlock(attempted.FinallyBlock, types),
                 attempted.SuspendHostStopping),
             PowerShellBoundStatementErrorBoundary { RuntimeFree: true } => statement,
-            _ => PowerShellBoundStatementRewriter.RewriteNestedBlocks(statement, nested => RewriteBlock(nested, functionBody, types))
+            _ => PowerShellBoundStatementRewriter.RewriteNestedBlocks(statement, nested => RewriteBlock(nested, types))
         };
 
     private static PowerShellRuntimeFreeStatementResumption DescribeResumption(PowerShellBoundStatement[] statements,
@@ -184,7 +181,8 @@ internal sealed class PowerShellRuntimeFreeStatementErrorPass : IPowerShellSeman
             PowerShellBoundClrMemberExpression { MemberName: nameof(List<int>.Count), Receiver: { } receiver } when IsCollector(receiver.Type.ClrType) => false,
             PowerShellBoundClrMemberExpression { MemberName: nameof(Array.Length), Receiver: { } receiver,
                 ReceiverBehavior: PowerShellClrReceiverBehavior.NormalizeNullCount } when typeof(Array).IsAssignableFrom(receiver.Type.ClrType) => CanFail(receiver),
-            PowerShellBoundClrInvocationExpression invocation => invocation.Arguments.Any(CanFail) ||
+            PowerShellBoundClrInvocationExpression invocation => invocation.Receiver is { } receiver && CanFail(receiver) ||
+                invocation.Arguments.Any(CanFail) ||
                 !IsCollectorOperation(invocation) &&
                 !PowerShellClrPrimitiveInvocationPolicy.IsNonThrowing(invocation.DeclaringType, invocation.MemberName,
                     invocation.InvocationKind, invocation.Type.ClrType, invocation.ParameterTypes),

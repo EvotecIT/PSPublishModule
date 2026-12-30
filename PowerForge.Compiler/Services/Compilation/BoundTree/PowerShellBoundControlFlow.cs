@@ -278,6 +278,12 @@ internal sealed class PowerShellBoundTryStatement : PowerShellBoundStatement
         SuspendHostStopping = suspendHostStopping;
     }
 
+    /// <summary>
+    /// A pipeline function's clean block binds to a finally block around the whole function, but PowerShell does not treat it
+    /// as a handler. An authored try is always larger than its body.
+    /// </summary>
+    internal bool IsLifecycleCleanup => Catches.Length == 0 && Body.Span.Equals(Span);
+
     internal PowerShellBoundBlock Body { get; }
     internal PowerShellImmutableArray<PowerShellBoundCatchClause> Catches { get; }
     internal PowerShellBoundBlock? FinallyBlock { get; }
