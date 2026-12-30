@@ -150,7 +150,8 @@ public sealed partial class AgentPluginPackageService
         var generated = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         using var mcp = allFiles.TryGetValue("mcp.json", out var mcpPath) ? ParsePackageJson(mcpPath, plannedContents) : null;
         if (mcp is not null) ValidateMcp(mcp.RootElement, root);
-        GenerateCompatibility(manifest.RootElement, mcp?.RootElement, generated);
+        var environmentVariables = ReadMcpEnvironmentVariables(manifest.RootElement, mcp?.RootElement);
+        GenerateCompatibility(manifest.RootElement, mcp?.RootElement, environmentVariables, generated);
         foreach (var pair in allFiles)
         {
             if (CompatibilityFiles.Contains(pair.Key, StringComparer.Ordinal) || pair.Key == ".claude-plugin/icon.png") continue;

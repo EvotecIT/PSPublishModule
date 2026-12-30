@@ -66,7 +66,7 @@ public sealed partial class AgentPluginPackageService
         }
     }
 
-    private static void GenerateCompatibility(JsonElement manifest, JsonElement? mcp, Dictionary<string, byte[]> output)
+    private static void GenerateCompatibility(JsonElement manifest, JsonElement? mcp, IReadOnlyDictionary<string, string[]> environmentVariables, Dictionary<string, byte[]> output)
     {
         output[".claude-plugin/plugin.json"] = WriteJson(writer =>
         {
@@ -79,15 +79,15 @@ public sealed partial class AgentPluginPackageService
             writer.WriteStartObject();
             WriteCommonFields(writer, manifest);
             if (manifest.TryGetProperty("extensions", out var extensions) && extensions.TryGetProperty("com.openai", out var openai))
-                foreach (var property in openai.EnumerateObject()) property.WriteTo(writer);
+                foreach (var property in openai.EnumerateObject().Where(p => p.Name != McpEnvironmentVariablesField)) property.WriteTo(writer);
             writer.WriteString("skills", "./skills/");
             if (mcp.HasValue) writer.WriteString("mcpServers", "./.mcp.json");
             writer.WriteEndObject();
         });
         if (mcp.HasValue)
         {
-            output[".mcp.json"] = GenerateLegacyMcp(mcp.Value, "${CLAUDE_PLUGIN_ROOT}");
-            output[".codex-plugin/mcp.json"] = GenerateLegacyMcp(mcp.Value, "${PLUGIN_ROOT}");
+            output[".mcp.json"] = GenerateLegacyMcp(mcp.Value, "${CLAUDE_PLUGIN_ROOT}", environmentVariables);
+            output[".codex-plugin/mcp.json"] = GenerateLegacyMcp(mcp.Value, "${PLUGIN_ROOT}", environmentVariables);
         }
     }
 
