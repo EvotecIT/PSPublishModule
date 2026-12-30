@@ -24,7 +24,8 @@ public sealed partial class AppleAppArchiveService
         var verifyBundles = request.RequireArchiveAttestation
             || (request.RequiredEmbeddedBundleIds ?? Array.Empty<string>()).Any(static value => !string.IsNullOrWhiteSpace(value))
             || (request.RequiredEntitlementKeys ?? Array.Empty<string>()).Any(static value => !string.IsNullOrWhiteSpace(value));
-        if (requiredKeys.Length == 0 && !verifyVersion && string.IsNullOrWhiteSpace(request.BundleId) && !verifyBundles)
+        var selectApp = requiredKeys.Length > 0 || verifyVersion || !string.IsNullOrWhiteSpace(request.BundleId) || verifyBundles;
+        if (!selectApp && !IsAppStoreExport(request))
             return;
         var invalidKey = requiredKeys.FirstOrDefault(key => !PrivacyUsageDescriptionKey.IsMatch(key));
         if (invalidKey is not null)
@@ -34,6 +35,14 @@ public sealed partial class AppleAppArchiveService
         var appPaths = Directory.Exists(applicationsPath)
             ? Directory.GetDirectories(applicationsPath, "*.app", SearchOption.TopDirectoryOnly)
             : Array.Empty<string>();
+        if (!selectApp)
+        {
+            // Standalone exports can omit the target identity. Inspect every app
+            // without requiring a plist or enabling signature attestation.
+            foreach (var appPath in appPaths)
+                InspectArchivedBundles(appPath, checkIntents: true, cancellationToken);
+            return;
+        }
         if (appPaths.Length == 0)
             throw new InvalidOperationException($"Apple archive contains no primary app under '{applicationsPath}'.");
 

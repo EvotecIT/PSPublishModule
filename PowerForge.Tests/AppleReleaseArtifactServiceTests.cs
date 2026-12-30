@@ -147,12 +147,11 @@ public sealed class AppleReleaseArtifactServiceTests
         Directory.CreateDirectory(root);
         try
         {
-            if (PathComparison.ForDirectory(root) != StringComparison.OrdinalIgnoreCase)
-                return;
-
             var archiveRoot = Path.Combine(root, "archives");
             var exportRoot = Path.Combine(root, "exports");
             var accepted = Directory.CreateDirectory(Path.Combine(archiveRoot, "Accepted.xcarchive"));
+            if (!Directory.Exists(Path.Combine(archiveRoot, "accepted.xcarchive")))
+                return;
             Directory.CreateDirectory(exportRoot);
             File.WriteAllText(Path.Combine(accepted.FullName, "payload"), "accepted notarization bytes");
             Directory.SetLastWriteTimeUtc(accepted.FullName, DateTime.UtcNow.AddDays(-30));
@@ -448,7 +447,7 @@ public sealed class AppleReleaseArtifactServiceTests
         Directory.CreateDirectory(root);
         try
         {
-            if (PathComparison.ForDirectory(root) != StringComparison.Ordinal)
+            if (Directory.Exists(caseVariant))
                 return;
             Directory.CreateDirectory(caseVariant);
             var plan = new PowerForgeAppleReleasePlan

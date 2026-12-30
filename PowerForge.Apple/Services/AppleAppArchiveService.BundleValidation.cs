@@ -12,40 +12,17 @@ public sealed partial class AppleAppArchiveService
     {
         var embeddedIds = RequiredArchiveValues(request.RequiredEmbeddedBundleIds);
         var entitlementKeys = RequiredArchiveValues(request.RequiredEntitlementKeys);
-        if (!request.RequireArchiveAttestation && embeddedIds.Count == 0 && entitlementKeys.Count == 0)
+        var verifySignatures = request.RequireArchiveAttestation || embeddedIds.Count > 0 || entitlementKeys.Count > 0;
+        var checkIntents = IsAppStoreExport(request);
+        if (!verifySignatures && !checkIntents)
             return;
 
         var primaryPath = Path.GetDirectoryName(primaryInfoPlist)!;
         if (Path.GetFileName(primaryPath).Equals("Contents", StringComparison.Ordinal))
             primaryPath = Path.GetDirectoryName(primaryPath)!;
-        if ((File.GetAttributes(primaryPath) & FileAttributes.ReparsePoint) != 0)
-            throw new InvalidOperationException("The archived primary app must be a regular bundle directory.");
-
-        var bundles = new List<string> { primaryPath };
-        var pending = new Stack<string>();
-        pending.Push(primaryPath);
-        while (pending.Count > 0)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            foreach (var child in new DirectoryInfo(pending.Pop()).EnumerateFileSystemInfos()
-                         .OrderBy(static directory => directory.Name, StringComparer.Ordinal))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if ((child.Attributes & FileAttributes.ReparsePoint) != 0)
-                {
-                    AppleArtifactCopy.InspectContainedSymbolicLink(primaryPath, child.FullName);
-                    continue;
-                }
-
-                if (child is not DirectoryInfo)
-                    continue;
-                if (child.Extension.Equals(".app", StringComparison.OrdinalIgnoreCase) ||
-                    child.Extension.Equals(".appex", StringComparison.OrdinalIgnoreCase) ||
-                    child.Extension.Equals(".watchkitapp", StringComparison.OrdinalIgnoreCase))
-                    bundles.Add(child.FullName);
-                pending.Push(child.FullName);
-            }
-        }
+        var bundles = InspectArchivedBundles(primaryPath, checkIntents, cancellationToken);
+        if (!verifySignatures)
+            return;
 
         var actualEmbeddedIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var bundle in bundles)
@@ -74,6 +51,48 @@ public sealed partial class AppleAppArchiveService
             if (!actualEmbeddedIds.Contains(required))
                 throw new InvalidOperationException($"The final archive is missing required embedded bundle '{required}'.");
 
+    }
+
+    private static bool IsAppStoreExport(AppleAppArchiveUploadRequest request)
+        => string.Equals(ResolveExportMethod(request), "app-store-connect", StringComparison.OrdinalIgnoreCase);
+
+    private static List<string> InspectArchivedBundles(
+        string primaryPath, bool checkIntents, CancellationToken cancellationToken)
+    {
+        if ((File.GetAttributes(primaryPath) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidOperationException("The archived primary app must be a regular bundle directory.");
+
+        var bundles = new List<string> { primaryPath };
+        var pending = new Stack<string>();
+        pending.Push(primaryPath);
+        while (pending.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var child in new DirectoryInfo(pending.Pop()).EnumerateFileSystemInfos()
+                         .OrderBy(static directory => directory.Name, StringComparer.Ordinal))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if ((child.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    AppleArtifactCopy.InspectContainedSymbolicLink(primaryPath, child.FullName);
+                    continue;
+                }
+
+                if (checkIntents && child is FileInfo metadata &&
+                    metadata.Name == "extract.actionsdata" && metadata.Directory?.Name == "Metadata.appintents")
+                    ValidateAppIntentDescriptions(metadata);
+
+                if (child is not DirectoryInfo)
+                    continue;
+                if (child.Extension.Equals(".app", StringComparison.OrdinalIgnoreCase) ||
+                    child.Extension.Equals(".appex", StringComparison.OrdinalIgnoreCase) ||
+                    child.Extension.Equals(".watchkitapp", StringComparison.OrdinalIgnoreCase))
+                    bundles.Add(child.FullName);
+                pending.Push(child.FullName);
+            }
+        }
+
+        return bundles;
     }
 
     private async Task ValidateArchivedBundleSignaturePolicyAsync(

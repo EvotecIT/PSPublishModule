@@ -641,6 +641,7 @@ function Invoke-RedactedProcess {
         [Parameter(Mandatory)][string[]] $Arguments,
         [Parameter(Mandatory)][string] $NuGetPackagesPath,
         [string] $CaptureStandardOutputPath,
+        [switch] $DiagnosticsOnly,
         [switch] $IncludeAppleCredentials
     )
     $start = [Diagnostics.ProcessStartInfo]::new()
@@ -687,6 +688,8 @@ function Invoke-RedactedProcess {
         $safeStdErr = Get-RedactedToolText -Text ($stderr.GetAwaiter().GetResult())
         if (-not [string]::IsNullOrWhiteSpace($CaptureStandardOutputPath)) {
             [IO.File]::WriteAllText($CaptureStandardOutputPath, $safeStdOut)
+        } elseif ($DiagnosticsOnly) {
+            if ($safeStdOut.Length -gt 0) { [Console]::Error.Write($safeStdOut) }
         } elseif ($safeStdOut.Length -gt 0) { [Console]::Out.Write($safeStdOut) }
         if ($safeStdErr.Length -gt 0) { [Console]::Error.Write($safeStdErr) }
         return $process.ExitCode
@@ -749,16 +752,18 @@ try {
     $artifactsRoot = Join-Path $temporaryRoot 'artifacts'
     $cliOutput = Join-Path $temporaryRoot 'cli'
     New-Item -ItemType Directory -Path $nugetPackages, $artifactsRoot, $cliOutput -Force | Out-Null
+    $brief = $ArgumentList[0] -eq 'apple-release' -and $ArgumentList -contains '--brief'
+    $verbosity = if ($brief) { 'quiet' } else { 'minimal' }
     $restoreExitCode = Invoke-RedactedProcess `
         -FilePath $dotnet `
-        -WorkingDirectory $buildToolRoot `
-        -Arguments @('restore', $cliProject, '--packages', $nugetPackages, '--artifacts-path', $artifactsRoot, '--verbosity', 'minimal') `
+        -WorkingDirectory $buildToolRoot -DiagnosticsOnly:$brief `
+        -Arguments @('restore', $cliProject, '--packages', $nugetPackages, '--artifacts-path', $artifactsRoot, '--verbosity', $verbosity) `
         -NuGetPackagesPath $nugetPackages
     if ($restoreExitCode -ne 0) { exit $restoreExitCode }
     $buildExitCode = Invoke-RedactedProcess `
         -FilePath $dotnet `
-        -WorkingDirectory $buildToolRoot `
-        -Arguments @('build', $cliProject, '--configuration', 'Release', '--framework', 'net10.0', '--no-restore', '--artifacts-path', $artifactsRoot, '--output', $cliOutput, "--property:RestorePackagesPath=$nugetPackages", '--verbosity', 'minimal') `
+        -WorkingDirectory $buildToolRoot -DiagnosticsOnly:$brief `
+        -Arguments @('build', $cliProject, '--configuration', 'Release', '--framework', 'net10.0', '--no-restore', '--artifacts-path', $artifactsRoot, '--output', $cliOutput, "--property:RestorePackagesPath=$nugetPackages", '--verbosity', $verbosity) `
         -NuGetPackagesPath $nugetPackages
     if ($buildExitCode -ne 0) { exit $buildExitCode }
     $cliAssembly = Join-Path $cliOutput 'PowerForge.Cli.dll'
@@ -804,8 +809,13 @@ try {
     Assert-ConsumerRepositoryContent
     Assert-TrackedSourceLinks
 
-    Write-Host "PowerForge source: $toolHead"
-    Write-Host "Consumer source: $consumerHead"
+    if ($brief) {
+        [Console]::Error.WriteLine("PowerForge source: $toolHead")
+        [Console]::Error.WriteLine("Consumer source: $consumerHead")
+    } else {
+        Write-Host "PowerForge source: $toolHead"
+        Write-Host "Consumer source: $consumerHead"
+    }
     $toolExitCode = Invoke-RedactedProcess `
         -FilePath $dotnet `
         -WorkingDirectory $consumer `

@@ -154,7 +154,13 @@ public sealed partial class PowerForgeReleaseServiceTests
                 app,
                 new AppStoreConnectControlPlaneState { AppId = "app-1" });
 
-            Assert.Contains(diagnostics, item => item.Code == "APPLE_REVIEW_DETAILS_MISSING");
+            Assert.Contains(diagnostics, item => item.Code == "APPLE_REVIEW_DETAILS_PENDING_VERSION" && item.Severity == "info");
+            Assert.DoesNotContain(diagnostics, item => item.Code == "APPLE_REVIEW_DETAILS_MISSING");
+            var draft = AppleReleaseDoctor.Evaluate(
+                new PowerForgeAppleReleasePlan { Apps = new[] { app } },
+                app,
+                new AppStoreConnectControlPlaneState { AppId = "app-1", VersionId = "draft" });
+            Assert.Contains(draft, item => item.Code == "APPLE_REVIEW_DETAILS_MISSING" && item.Severity == "error");
             Assert.Contains(diagnostics, item => item.Code == "APPLE_AGE_RATING_MISSING");
             Assert.Contains(diagnostics, item => item.Code == "APPLE_PRICE_SCHEDULE_MISSING");
             Assert.Contains(diagnostics, item => item.Code == "APPLE_AVAILABILITY_MISSING");

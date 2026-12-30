@@ -339,13 +339,13 @@ public sealed partial class AppleReleaseWorkflowTests
             File.WriteAllText(Path.Combine(sandbox, "powerforge.release.json"),
                 """{ "AppleApps": { "ProjectRoot": ".", "SyncScreenshots": true, "ScreenshotConfigPaths": [ "screenshots.json", "other-screenshots.json", "beta-screenshots.json", "historical-screenshots.json" ], "Apps": [ { "Name": " App ", "BundleId": "com.example.app", "Platform": "IOS" }, { "Name": "Other", "BundleId": "com.example.other", "Platform": "IOS" }, { "Name": "Beta", "BundleId": "com.example.beta", "Platform": "IOS", "DistributionRoute": "TestFlightOnly", "AppStoreConnectAppId": "999" }, { "Name": "Direct", "BundleId": "com.example.direct", "Platform": "macOS", "DistributionRoute": "DirectNotarized", "AppStoreConnectAppId": "777" } ] } }""");
             File.WriteAllText(Path.Combine(sandbox, "screenshots.json"),
-                """{ "AppId": "123", "Platform": "IOS", "UseReleaseVersion": true, "Quality": { "ApprovalManifestPath": "screenshots.approval.json" } }""");
+                """{ "AppId": "123", "Platform": "IOS", "Locale": "en-US", "UseReleaseVersion": true, "Quality": { "ApprovalManifestPath": "screenshots.approval.json" } }""");
             File.WriteAllText(Path.Combine(sandbox, "other-screenshots.json"),
-                """{ "AppId": "888", "Platform": "IOS", "UseReleaseVersion": true, "Quality": { "ApprovalManifestPath": "other-screenshots.approval.json" } }""");
+                """{ "AppId": "888", "Platform": "IOS", "Locale": "en-US", "UseReleaseVersion": true, "Quality": { "ApprovalManifestPath": "other-screenshots.approval.json" } }""");
             File.WriteAllText(Path.Combine(sandbox, "beta-screenshots.json"),
-                """{ "AppId": "999", "Platform": "IOS", "UseReleaseVersion": true, "Quality": { "ApprovalManifestPath": "missing-beta.approval.json" } }""");
+                """{ "AppId": "999", "Platform": "IOS", "Locale": "en-US", "UseReleaseVersion": true, "Quality": { "ApprovalManifestPath": "missing-beta.approval.json" } }""");
             File.WriteAllText(Path.Combine(sandbox, "historical-screenshots.json"),
-                """{ "AppId": "123", "Platform": "IOS", "VersionString": "1.1.0", "Quality": { "ApprovalManifestPath": "missing-historical.approval.json" } }""");
+                """{ "AppId": "123", "Platform": "IOS", "Locale": "en-US", "VersionString": "1.1.0", "Quality": { "ApprovalManifestPath": "missing-historical.approval.json" } }""");
             File.WriteAllText(Path.Combine(sandbox, "screenshots.approval.json"), JsonSerializer.Serialize(new
             {
                 CaptureRunId = "42",

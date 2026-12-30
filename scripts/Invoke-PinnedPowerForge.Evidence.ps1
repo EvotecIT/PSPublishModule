@@ -152,7 +152,7 @@ function Get-AppleTargetResolutionArgumentList {
     $result = [Collections.Generic.List[string]]::new()
     for ($index = 0; $index -lt $Arguments.Count; $index++) {
         $argument = [string]$Arguments[$index]
-        if ($argument -in @('--plan', '--dry-run', '--validate', '--summary', '--apple-resolve-target-identities', '--confirm-apple-action')) { continue }
+        if ($argument -in @('--plan', '--dry-run', '--validate', '--summary', '--brief', '--apple-resolve-target-identities', '--confirm-apple-action')) { continue }
         $optionWithValue = $null
         foreach ($candidate in @('--apple-expected-plan-sha256', '--output')) {
             if ($argument -eq $candidate -or $argument.StartsWith("$candidate=", [StringComparison]::OrdinalIgnoreCase)) {

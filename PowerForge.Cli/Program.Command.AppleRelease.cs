@@ -11,7 +11,7 @@ internal static partial class Program
         "[--apple-testflight-target <Name[,Name...]>] [--apple-app-store-target <Name[,Name...]>] [--apple-sync-screenshots] [--apple-submit-beta-review] " +
         "[--apple-resume|--no-apple-resume] [--apple-wait|--no-apple-wait] " +
         "[--apple-timeout-seconds <seconds>] [--apple-poll-seconds <seconds>] " +
-        "[--target <Name[,Name...]>] [--summary] [--output json]. " +
+        "[--target <Name[,Name...]>] [--summary|--brief] [--output json]. " +
         "Local evidence: powerforge apple-release evidence --config <release.json> --source-commit <sha> --output json";
 
     private static int CommandAppleRelease(string[] filteredArgs, CliOptions cli, ILogger logger)
@@ -51,6 +51,8 @@ internal static partial class Program
         try
         {
             ValidateAppleReleaseArguments(argv.Skip(1).ToArray());
+            if (!outputJson && argv.Contains("--brief", StringComparer.OrdinalIgnoreCase))
+                throw new ArgumentException("--brief requires --output json.");
             var parsedAction = ParseAppleReleaseAction(action);
             if (parsedAction == PowerForgeAppleReleaseAction.Configured)
             {
@@ -84,6 +86,7 @@ internal static partial class Program
             "--apple-wait",
             "--no-apple-wait",
             "--summary",
+            "--brief",
             "--apple-resolve-target-identities",
             "--apple-sync-screenshots",
             "--apple-submit-beta-review"
