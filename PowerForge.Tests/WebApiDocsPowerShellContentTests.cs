@@ -318,6 +318,10 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
             ## Import/Export
 
             Again.
+
+            ## See Also
+
+            [Its second part](about_Other.md#importexport-1)
             """);
 
         Generate();
@@ -329,6 +333,7 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
         Assert.Contains("<a href=\"#import-export-2\">repeated</a>", html, StringComparison.Ordinal);
         Assert.Contains("/about-other/#import-export-2\">elsewhere</a>", html, StringComparison.Ordinal);
         Assert.Contains("id=\"import-export-2\"", ReadPage("about-other"), StringComparison.Ordinal);
+        Assert.Contains("/about-other/#import-export-2\">Its second part</a>", Section(html, "see-also"), StringComparison.Ordinal);
         Assert.Contains("PS output\n&gt;&gt; literal marker</code>", html, StringComparison.Ordinal);
         Assert.Contains("Get-Demo |\nSet-Demo</code>", html, StringComparison.Ordinal);
         Assert.Contains("Get-Demo -Name Foo</code></pre>", html, StringComparison.Ordinal);
