@@ -18,8 +18,9 @@ on:
         default: .powerforge/powerforge.tool.json
         type: string
       powerforge_ref:
-        description: Exact PSPublishModule commit containing the shared monitor.
-        required: true
+        description: Exact PSPublishModule commit to build. Defaults to the commit of this workflow.
+        required: false
+        default: ""
         type: string
       runner_labels_json:
         description: JSON array of trusted Apple runner labels.
@@ -58,7 +59,7 @@ jobs:
         shell: pwsh
         env:
           SOURCE_REF: ${{ inputs.source_ref }}
-          POWERFORGE_REF: ${{ inputs.powerforge_ref }}
+          POWERFORGE_REF: ${{ inputs.powerforge_ref || job.workflow_sha }}
           CALLER_SHA: ${{ github.sha }}
           CALLER_REF: ${{ github.ref }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -90,7 +91,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          POWERFORGE_REF: ${{ inputs.powerforge_ref }}
+          POWERFORGE_REF: ${{ inputs.powerforge_ref || job.workflow_sha }}
         run: |
           $ErrorActionPreference = 'Stop'
 
@@ -144,7 +145,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           repository: EvotecIT/PSPublishModule
-          ref: ${{ inputs.powerforge_ref }}
+          ref: ${{ inputs.powerforge_ref || job.workflow_sha }}
           fetch-depth: 1
           path: powerforge-shared
           persist-credentials: false

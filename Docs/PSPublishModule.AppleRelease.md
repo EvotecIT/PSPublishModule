@@ -1003,9 +1003,9 @@ verify completed captures. The approval deadline still applies to pending
 captures. Keep the completed release receipts and approved screenshot manifests
 for recovery.
 
-Callers must pass 40-character commit SHAs for `powerforge_ref` and release
-`source_ref`; the workflows reject branches and tags and verify both checked-out
-commits. Mutating reusable jobs select protected environments and require explicitly
+Except for the monitor, callers must pass a 40-character commit SHA for
+`powerforge_ref`, and all of them need one for release `source_ref`; the workflows
+reject branches and tags and verify both checked-out commits. Mutating reusable jobs select protected environments and require explicitly
 supplied App Store Connect credentials. The monitor is intentionally different: its
 read-only Doctor action uses only the fixed private profile on the self-hosted Mac and
 never copies that credential tuple into GitHub secrets, inputs, outputs, artifacts, or
@@ -1256,8 +1256,10 @@ permission-restricted `~/.appstoreconnect/env`; optional `ASC_*` compatibility e
 must be exact references to their canonical values. It requires the `.p8` file to remain inside
 that same private directory, validates an unencrypted PKCS#8 PEM shape, and keeps all
 values process-local. It accepts only the exact default-branch commit that invoked the
-workflow and executes only a `powerforge_ref` already merged into PSPublishModule's
-default branch, then retains the compact receipt and maintains one stable GitHub
+workflow. It builds PowerForge from the commit the workflow is pinned to, so one
+version in `uses:` is enough and Dependabot can update it; pass `powerforge_ref` only
+to build a different commit. Either one must already be merged into PSPublishModule's
+default branch. The run then retains the compact receipt and maintains one stable GitHub
 incident. The default `continuous` readiness policy keeps release-timing attestations
 (review contact/demo details, age rating, price, and territory availability) in the
 retained receipt without making an ordinary scheduled health run fail. Pass
