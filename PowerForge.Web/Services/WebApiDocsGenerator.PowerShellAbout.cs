@@ -95,7 +95,7 @@ public static partial class WebApiDocsGenerator
             var id = baseId;
             for (var suffix = 2; !usedIds.Add(id); suffix++)
                 id = $"{baseId}-{suffix}";
-            sections.Add(new ApiTopicSection(id, label, markdown, Slugify(title.Trim())));
+            sections.Add(new ApiTopicSection(id, label, markdown, GetAboutAnchor(title)));
         }
 
         if (summary is null && sections.Count > 0)
@@ -194,6 +194,10 @@ public static partial class WebApiDocsGenerator
         // Spaces before the first line stay: they can mark indented code.
         return output.ToString().Trim('\n');
     }
+
+    /// <summary>The id the Markdown renderer gives a heading, which is what links inside the topic use.</summary>
+    private static string GetAboutAnchor(string title)
+        => title.Length == 0 ? string.Empty : AboutHeadingIdRegex.Match(MarkdownRenderer.RenderToHtml("## " + title)).Groups["id"].Value;
 
     private static string GetAboutPlainText(string markdown)
     {
@@ -302,13 +306,14 @@ public static partial class WebApiDocsGenerator
         {
             var language = AboutLanguageClassRegex.Match(match.Groups["attrs"].Value);
             var code = System.Web.HttpUtility.HtmlDecode(match.Groups["code"].Value);
-            if (code.StartsWith("PS", StringComparison.Ordinal))
+            var languageName = language.Success ? language.Groups["name"].Value : string.Empty;
+            if (TrySplitPowerShellPrompt(code, languageName, out _, out _))
                 code = AboutContinuationPromptRegex.Replace(code, string.Empty);
             var block = new HtmlFragmentBuilder(initialIndent: 0);
             AppendExampleCodeBlock(
                 block,
                 code,
-                language.Success ? language.Groups["name"].Value : string.Empty);
+                languageName);
             return block.ToString().Trim();
         });
 

@@ -293,7 +293,7 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
 
             ## Long Description
 
-            [Jump](#usage), [languages](#c), [manual](https://example.org/manual/about_Other.md#notes), [bad](javascript:alert(1)).
+            [Jump](#usage), [languages](#c), [moves](#importexport), [manual](https://example.org/manual/about_Other.md#notes), [bad](javascript:alert(1)).
 
             ### Usage
 
@@ -302,12 +302,28 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
             ## C#
 
                 Get-Demo -Name Foo
+
+            ## Import/Export
+
+            ```text
+            PS output
+            >> literal marker
+            ```
+
+            ```powershell
+            PS> Get-Demo |
+            >> Set-Demo
+            ```
             """);
 
         Generate();
         var html = ReadPage("about-demo");
 
         Assert.Contains("<h2>C#</h2>", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"import-export\"", html, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"#import-export\">moves</a>", html, StringComparison.Ordinal);
+        Assert.Contains("PS output\n&gt;&gt; literal marker</code>", html, StringComparison.Ordinal);
+        Assert.Contains("Get-Demo |\nSet-Demo</code>", html, StringComparison.Ordinal);
         Assert.Contains("Get-Demo -Name Foo</code></pre>", html, StringComparison.Ordinal);
         Assert.Contains("<h3 id=\"usage-2\">Usage</h3>", html, StringComparison.Ordinal);
         Assert.Contains("href=\"#usage-2\"", html, StringComparison.Ordinal);
@@ -348,6 +364,23 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
         Assert.Contains("<a href=\"#usage-2\">How to use it</a>", links, StringComparison.Ordinal);
         Assert.Contains("report?id=A\"", links, StringComparison.Ordinal);
         Assert.Contains("report?id=a\"", links, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExampleMedia_AddressesThatDifferOnlyByCase_AreSeparate()
+    {
+        WriteMedia("""
+            { "Media": [
+              { "Command": "Get-Demo", "Src": "https://example.org/Shot.png", "Alt": "Upper" },
+              { "Command": "get-demo", "Src": "https://example.org/shot.png", "Alt": "Lower" },
+              { "Command": "get-demo", "Src": "https://example.org/Shot.png", "Alt": "Again" }
+            ] }
+            """);
+
+        Generate();
+
+        Assert.Equal(new[] { "Upper", "Lower" },
+            Regex.Matches(Section(ReadPage("get-demo"), "examples"), "alt=\"([^\"]+)").Select(static match => match.Groups[1].Value));
     }
 
     [Fact]

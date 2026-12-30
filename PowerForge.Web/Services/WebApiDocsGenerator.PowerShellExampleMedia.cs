@@ -50,8 +50,8 @@ public static partial class WebApiDocsGenerator
             .ToDictionary(static type => type.Name, StringComparer.OrdinalIgnoreCase);
         // Built module copies carry the same file, so an entry counts once. A copy without its media
         // does not use the entry up, and its problem is reported only when no copy works.
-        var published = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var problems = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        var published = new HashSet<string>(StringComparer.Ordinal);
+        var problems = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var placements = new List<(ApiTypeModel Type, int Index, ApiExampleModel Example)>();
         foreach (var file in ResolvePowerShellExampleMediaFiles(inputHelpPath, resolvedHelpPath, manifestPath, options.PowerShellExamplesPath))
         {
@@ -60,7 +60,8 @@ public static partial class WebApiDocsGenerator
             {
                 var item = items[index];
                 var where = $"API docs PowerShell coverage: {PowerShellExampleMediaFileName} entry {index + 1}";
-                var key = string.Join("|", item.Command, item.Example.ValueKind, item.Example.ToString(), item.Type, item.Src);
+                // File names can differ only by case, command names cannot.
+                var key = string.Join("|", item.Command?.Trim().ToUpperInvariant(), item.Example.ValueKind, item.Example.ToString(), item.Type, item.Src);
                 if (published.Contains(key))
                     continue;
                 var entryWarnings = new List<string>();
