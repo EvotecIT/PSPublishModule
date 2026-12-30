@@ -76,7 +76,7 @@ public sealed partial class AppleReleaseWorkflowTests
         Invoke-GitText -Root $consumer -Arguments @('symbolic-ref','HEAD','refs/heads/main') | Out-Null
         [IO.File]::WriteAllText((Join-Path $consumer '.gitignore'),"capture/`n")
         [IO.File]::WriteAllText((Join-Path $consumer 'source.txt'),'captured application source')
-        [IO.File]::WriteAllText((Join-Path $consumer 'screenshots.json'),'{"AppId":"123","Platform":"IOS","VersionString":"1.2.3","Quality":{"ApprovalManifestPath":"capture/approval.json"}}')
+        [IO.File]::WriteAllText((Join-Path $consumer 'screenshots.json'),'{"AppId":"123","Platform":"IOS","Locale":"en-US","VersionString":"1.2.3","Quality":{"ApprovalManifestPath":"capture/approval.json"}}')
         [IO.File]::WriteAllText((Join-Path $consumer 'powerforge.release.json'),'{"AppleApps":{"ProjectRoot":".","ScreenshotConfigPath":"screenshots.json","Apps":[{"Name":"App","Platform":"IOS","BundleId":"com.example.screenshot-fixture","AppStoreConnectAppId":"123"}]}}')
         $captured=CommitFixture 'Accepted capture source'
         Invoke-GitText -Root $Fixture -Arguments @('clone','--quiet','--bare','--no-hardlinks',$consumer,$origin) | Out-Null

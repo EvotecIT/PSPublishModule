@@ -4,9 +4,15 @@ namespace PowerForge.Tests;
 
 public sealed partial class AppleReleaseWorkflowTests
 {
+    public static IEnumerable<object[]> ReleaseShells()
+    {
+        yield return ["pwsh"];
+        if (OperatingSystem.IsWindows())
+            yield return ["powershell"];
+    }
+
     [Theory]
-    [InlineData("powershell")]
-    [InlineData("pwsh")]
+    [MemberData(nameof(ReleaseShells))]
     public void BuildProjectJsonRetainsFailedReleaseAssetsAndExitCode(string shell)
     {
         var root = Directory.CreateTempSubdirectory();
