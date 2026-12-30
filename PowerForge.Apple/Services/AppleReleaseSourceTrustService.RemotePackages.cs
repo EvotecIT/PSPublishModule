@@ -567,7 +567,7 @@ internal sealed partial class AppleReleaseSourceTrustService
     private static SafeFileHandle OpenExistingUnixRemotePackageMirrorLock(string lockPath)
     {
         var noFollow = OperatingSystem.IsMacOS() ? 0x0100 : 0x20000;
-        var descriptor = OpenUnix(lockPath, noFollow, 0);
+        var descriptor = OpenUnix(lockPath, noFollow);
         if (descriptor >= 0)
             return new SafeFileHandle(new IntPtr(descriptor), ownsHandle: true);
         var error = Marshal.GetLastWin32Error();
@@ -579,13 +579,28 @@ internal sealed partial class AppleReleaseSourceTrustService
         throw new IOException($"Unable to verify remote Swift package mirror lock '{lockPath}'.", new Win32Exception(error));
     }
 
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     private static FileStream OpenUnixRemotePackageMirrorLease(string lockPath)
     {
-        var create = OperatingSystem.IsMacOS() ? 0x0200 : 0x0040;
+        // The mode argument to variadic open(O_CREAT) is passed on the stack
+        // on Apple Silicon. A fixed P/Invoke signature can create a mode-000 lock.
+        // Create exclusively through the runtime, then reopen without following links.
+        RejectLinkedRemotePackageMirrorLock(lockPath);
+        if (!File.Exists(lockPath))
+        {
+            using var created = new FileStream(lockPath, new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.ReadWrite,
+                Share = FileShare.ReadWrite,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+            });
+        }
+
         var noFollow = OperatingSystem.IsMacOS() ? 0x0100 : 0x20000;
         const int readWrite = 0x0002;
         const uint userReadWrite = 0x0180;
-        var descriptor = OpenUnix(lockPath, readWrite | create | noFollow, userReadWrite);
+        var descriptor = OpenUnix(lockPath, readWrite | noFollow);
         if (descriptor < 0)
         {
             var error = Marshal.GetLastWin32Error();
@@ -623,7 +638,7 @@ internal sealed partial class AppleReleaseSourceTrustService
     }
 
     [DllImport("libc", EntryPoint = "open", SetLastError = true)]
-    private static extern int OpenUnix(string path, int flags, uint mode);
+    private static extern int OpenUnix(string path, int flags);
 
     [DllImport("libc", EntryPoint = "flock", SetLastError = true)]
     private static extern int FlockUnix(int descriptor, int operation);
