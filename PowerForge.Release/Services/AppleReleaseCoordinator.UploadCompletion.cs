@@ -45,19 +45,16 @@ internal sealed partial class AppleReleaseCoordinator
         PowerForgeAppleReleasePlan plan,
         Dictionary<PowerForgeAppleAppReleaseTargetPlan, PowerForgeAppleAppReleaseResult> resultsByApp,
         PowerForgeAppleAppReleaseTargetPlan failedApp,
-        bool pipelineUploads)
+        HashSet<PowerForgeAppleAppReleaseTargetPlan>? delivered)
     {
         var failedIndex = Array.IndexOf(plan.Apps, failedApp);
         for (var index = 0; index < plan.Apps.Length; index++)
         {
             var target = resultsByApp[plan.Apps[index]];
-            if (index == failedIndex)
+            if (index == failedIndex || delivered?.Contains(plan.Apps[index]) == true)
                 continue;
-            if (pipelineUploads && (target.ResumedExistingBuild || target.Upload?.Succeeded == true))
+            if (delivered != null && (target.ResumedExistingBuild || target.Upload?.Succeeded == true))
             {
-                if (target.Distribution is not null || target.TestFlight is not null ||
-                    target.ReviewSubmission is not null || target.TestFlightBetaReviewSubmission is not null)
-                    continue;
                 target.Success = false;
                 target.SkippedSteps = MergeAppleSkippedSteps(target.SkippedSteps, new[] { "delivery" });
             }

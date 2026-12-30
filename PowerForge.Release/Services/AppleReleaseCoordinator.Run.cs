@@ -241,6 +241,7 @@ internal sealed partial class AppleReleaseCoordinator
                               plan.Upload && !plan.Rehearse && plan.Automation.WaitForProcessing &&
                               plan.Automation.WriteReceipt && releaseApps.Length > 1 &&
                               releaseApps.All(UsesAppStoreConnect);
+        var delivered = pipelineUploads ? new HashSet<PowerForgeAppleAppReleaseTargetPlan>() : null;
 
         foreach (var app in releaseApps)
         {
@@ -318,7 +319,7 @@ internal sealed partial class AppleReleaseCoordinator
                         result.Success = false;
                         result.ErrorMessage = AppleToolFailureFormatter.Format(archive.ProcessResult, AppleToolCredentials(plan),
                             $"xcodebuild archive failed for '{app.Name}' with exit code {archive.ProcessResult.ExitCode}.");
-                        return CompleteAppleExecutionFailure(plan, resultsByApp, app, pipelineUploads);
+                        return CompleteAppleExecutionFailure(plan, resultsByApp, app, delivered);
                     }
 
                     var publishedArchiveSha256 = archiveBuildSnapshot!.Publish(app.ArchivePath, archive.ArchiveSha256);
@@ -458,7 +459,7 @@ internal sealed partial class AppleReleaseCoordinator
                     result.Success = false;
                     result.ErrorMessage = AppleToolFailureFormatter.Format(upload.ProcessResult, AppleToolCredentials(plan),
                         $"xcodebuild exportArchive {(direct ? "Developer ID export" : "upload")} failed for '{app.Name}' with exit code {upload.ProcessResult.ExitCode}.");
-                    return CompleteAppleExecutionFailure(plan, resultsByApp, app, pipelineUploads);
+                    return CompleteAppleExecutionFailure(plan, resultsByApp, app, delivered);
                 }
                 VerifyAppleArchiveUnchangedAfterUpload(app, result);
 
@@ -524,7 +525,7 @@ internal sealed partial class AppleReleaseCoordinator
                 result.WaitingForAppleBuildProcessing = processing.WaitingForProcessing;
             }
             result.MutationGateClosed = exception is AppleReleaseGateClosedException;
-            return CompleteAppleExecutionFailure(plan, resultsByApp, app, pipelineUploads);
+            return CompleteAppleExecutionFailure(plan, resultsByApp, app, delivered);
         }
 
         void Deliver(PowerForgeAppleAppReleaseTargetPlan app)
@@ -683,6 +684,7 @@ internal sealed partial class AppleReleaseCoordinator
                 });
             }
 
+            delivered?.Add(app);
             ReportAppleProgress(plan, app, PowerForgeReleaseProgressItemState.Completed, "Apple target completed");
         }
     }

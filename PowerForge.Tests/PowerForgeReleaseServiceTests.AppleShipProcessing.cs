@@ -9,8 +9,9 @@ public sealed partial class PowerForgeReleaseServiceTests
     [InlineData(true, ApplePlatform.macOS)]
     [InlineData(true, null, true)]
     [InlineData(true, null, false, false)]
+    [InlineData(true, null, false, true, true)]
     public void Execute_AppleShipRelease_RunsStoreStepsOnlyForExplicitAppStoreTargets(
-        bool wait, ApplePlatform? rejected, bool retry = false, bool journal = true)
+        bool wait, ApplePlatform? rejected, bool retry = false, bool journal = true, bool failSecondDelivery = false)
     {
         var root = CreateSandbox();
         try
@@ -40,6 +41,8 @@ public sealed partial class PowerForgeReleaseServiceTests
                     AppStoreConnectAppId = "6778025328"
                 }
             ];
+            if (failSecondDelivery)
+                Array.Reverse(spec.AppleApps.Apps);
             EnableInternalAppleShipTargets(spec);
             var sourceCommit = CommitAppleShipSource(root);
             var archived = new List<string>();
@@ -74,6 +77,8 @@ public sealed partial class PowerForgeReleaseServiceTests
                 prepareAppleDistribution: request =>
                 {
                     prepared.Add(request.Platform);
+                    if (failSecondDelivery)
+                        throw new InvalidOperationException("iOS preparation interrupted");
                     return CreateSuccessfulPreparation(request);
                 },
                 generateAppleProject: _ => true,
@@ -118,6 +123,17 @@ public sealed partial class PowerForgeReleaseServiceTests
                 AppleActionConfirmed = true
             };
             var execution = service.Execute(spec, confirmed);
+            if (failSecondDelivery)
+            {
+                Assert.Contains("iOS preparation interrupted", execution.ErrorMessage);
+                var completed = execution.AppleApps.First();
+                Assert.True(completed.Success);
+                Assert.Null(completed.TestFlight);
+                var macReceipt = Assert.Single(execution.AppleReceipt!.Targets, t => t.Platform == ApplePlatform.macOS);
+                Assert.DoesNotContain("delivery", macReceipt.SkippedSteps);
+                return;
+            }
+
             if (retry)
             {
                 Assert.Contains("Mac archive interrupted", execution.ErrorMessage);

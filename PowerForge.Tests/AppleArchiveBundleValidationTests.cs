@@ -43,10 +43,14 @@ public sealed class AppleArchiveBundleValidationTests
     [InlineData(false, "Ask about Siri.", true)]
     [InlineData(true, "SIRI reads the answer.", true)]
     [InlineData(false, "Find Sirius.", false)]
-    public async Task UploadArchiveAsync_checks_compiled_intent_descriptions(bool mac, string description, bool blocked)
+    [InlineData(false, "Ask about Siri.", true, "")]
+    [InlineData(false, "Ask about Siri.", true, " app-store-connect ")]
+    public async Task UploadArchiveAsync_checks_compiled_intent_descriptions(
+        bool mac, string description, bool blocked, string method = "app-store-connect")
     {
         using var fixture = new Fixture(mac);
         var request = fixture.Request();
+        request.Method = method;
         var bundle = Path.Combine(request.ArchivePath, "Products", "Applications", "Example.app");
         var resources = mac ? Path.Combine(bundle, "Contents", "Resources") : Path.Combine(bundle, "PlugIns", "Widget.appex");
         var directory = Directory.CreateDirectory(Path.Combine(resources, "Metadata.appintents"));

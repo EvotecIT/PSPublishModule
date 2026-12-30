@@ -39,7 +39,7 @@ public sealed partial class AppleAppArchiveService
 
                 if (child is FileInfo metadata &&
                     metadata.Name == "extract.actionsdata" && metadata.Directory?.Name == "Metadata.appintents" &&
-                    string.Equals(request.Method, "app-store-connect", StringComparison.OrdinalIgnoreCase))
+                    string.Equals(ResolveExportMethod(request), "app-store-connect", StringComparison.OrdinalIgnoreCase))
                     ValidateAppIntentDescriptions(metadata);
 
                 if (child is not DirectoryInfo)

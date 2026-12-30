@@ -595,6 +595,8 @@ internal sealed partial class AppleReleaseSourceTrustService
                 Share = FileShare.ReadWrite,
                 UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
             });
+            // A restrictive umask can remove owner access. Only adjust the inode we created.
+            File.SetUnixFileMode(created.SafeFileHandle, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
 
         var noFollow = OperatingSystem.IsMacOS() ? 0x0100 : 0x20000;

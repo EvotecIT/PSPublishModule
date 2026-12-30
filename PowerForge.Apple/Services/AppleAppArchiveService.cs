@@ -427,12 +427,15 @@ public sealed partial class AppleAppArchiveService
         return Path.Combine(ResolveExportPath(request), "ExportOptions.plist");
     }
 
+    private static string ResolveExportMethod(AppleAppArchiveUploadRequest request)
+        => string.IsNullOrWhiteSpace(request.Method) ? "app-store-connect" : request.Method.Trim();
+
     private static string BuildExportOptionsPlist(AppleAppArchiveUploadRequest request)
     {
         var entries = new List<(string Key, string Type, string Value)>
         {
             ("destination", "string", string.IsNullOrWhiteSpace(request.Destination) ? "upload" : request.Destination.Trim()),
-            ("method", "string", string.IsNullOrWhiteSpace(request.Method) ? "app-store-connect" : request.Method.Trim()),
+            ("method", "string", ResolveExportMethod(request)),
             ("signingStyle", "string", string.IsNullOrWhiteSpace(request.SigningStyle) ? "automatic" : request.SigningStyle.Trim()),
             ("manageAppVersionAndBuildNumber", "bool", request.ManageAppVersionAndBuildNumber ? "true" : "false"),
             ("uploadSymbols", "bool", request.UploadSymbols ? "true" : "false"),
