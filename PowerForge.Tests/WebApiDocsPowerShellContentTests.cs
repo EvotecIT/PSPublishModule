@@ -195,6 +195,10 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
 
     [Theory]
     [InlineData("""{ "command": "Get-Nothing", "src": "media/list.png", "alt": "x" }""", "names the command 'Get-Nothing'")]
+    [InlineData("""{ "command": "Get-Demo", "src": "missing.txt" }""", "must be an existing text file")]
+    [InlineData("""{ "command": "Get-Demo", "src": "https://example.org/out.txt" }""", "must be an existing text file")]
+    [InlineData("""{ "command": "Get-Demo", "src": "https://example.org/a.mp4", "srcDark": "media/list.png" }""", "only images have a dark version")]
+    [InlineData("""{ "command": "Get-Demo", "src": "media/list.png", "srcDark": "media/none.png", "alt": "x" }""", "which does not exist")]
     [InlineData("""{ "command": "Get-Demo", "example": 9, "src": "media/list.png", "alt": "x" }""", "points at example '9'")]
     [InlineData("""{ "command": "Get-Demo", "example": 0, "src": "media/list.png", "alt": "x" }""", "points at example '0'")]
     [InlineData("""{ "command": "Get-Demo", "example": "Renamed", "src": "media/list.png", "alt": "x" }""", "points at example 'Renamed'")]
@@ -388,6 +392,95 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
 
         Assert.Equal(new[] { "Upper", "Lower" },
             Regex.Matches(Section(ReadPage("get-demo"), "examples"), "alt=\"([^\"]+)").Select(static match => match.Groups[1].Value));
+    }
+
+    [Fact]
+    public void ExampleOutput_FollowsTheCodeAsPlainText()
+    {
+        WriteModuleFile("Examples/out.txt", "\r\nName  State\r\n\u001b[32mfirst\u001b[0m <ok>\r\n\r\n");
+        WriteMedia("""{ "Media": [ { "Command": "Get-Demo", "Example": 1, "Src": "out.txt" } ] }""");
+
+        var result = Generate();
+
+        Assert.DoesNotContain(result.Warnings, static warning => warning.Contains("examples.media.json", StringComparison.Ordinal));
+        var examples = Section(ReadPage("get-demo"), "examples");
+        Assert.Contains("<samp>Name  State\nfirst &lt;ok&gt;</samp>", examples, StringComparison.Ordinal);
+        Assert.True(examples.IndexOf("Get-Demo</code>", StringComparison.Ordinal) < examples.IndexOf("<samp>", StringComparison.Ordinal));
+        Assert.True(examples.IndexOf("<samp>", StringComparison.Ordinal) < examples.IndexOf("First remark.", StringComparison.Ordinal));
+        Assert.Contains("\"text\": \"Name  State\\n", File.ReadAllText(Path.Combine(Output, "types", "get-demo.json")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExampleImage_WithADarkVersion_ShowsBothToTheTheme()
+    {
+        WritePicture("light.png", 320, 180);
+        WritePicture("dark.png", 300, 170);
+        WriteMedia("""{ "Media": [ { "Command": "Get-Demo", "Src": "light.png", "SrcDark": "dark.png", "Alt": "Demos" } ] }""");
+
+        Generate();
+
+        var examples = Section(ReadPage("get-demo"), "examples");
+        Assert.Matches("<img class=\"example-media-light\" src=\"[^\"]*/light-[^\"]+\" alt=\"Demos\"[^>]* width=\"320\" height=\"180\"", examples);
+        Assert.Matches("<img class=\"example-media-dark\" src=\"[^\"]*/dark-[^\"]+\" alt=\"Demos\"[^>]* width=\"300\" height=\"170\"", examples);
+    }
+
+    [Fact]
+    public void TerminalRecording_PlaysOnlyOnItsPageAndKeepsAStillPictureAndLink()
+    {
+        // A full-screen app: empty at first, content, then cleared when it ends.
+        WriteModuleFile("Examples/run.cast", """
+            {"version":2,"width":20,"height":4,"title":"Demo run"}
+            [0,"o","\u001b[?25l"]
+            [1,"o","first line\r\nsecond line"]
+            [3,"o","\u001b[2J\u001b[H"]
+            """);
+        WriteMedia("""{ "Media": [ { "Command": "Get-Demo", "Src": "run.cast", "Alt": "A demo run" } ] }""");
+
+        var result = Generate();
+
+        Assert.DoesNotContain(result.Warnings, static warning => warning.Contains("run.cast", StringComparison.Ordinal));
+        var page = ReadPage("get-demo");
+        var host = Regex.Match(page, "<div class=\"example-media-recording\" data-cm-recording=\"(?<data>[^\"]+)\" data-cm-start=\"(?<start>[0-9.]+)\"><img src=\"(?<still>[^\"]+)\" alt=\"A demo run\"");
+        Assert.True(host.Success, page);
+        Assert.InRange(double.Parse(host.Groups["start"].Value, System.Globalization.CultureInfo.InvariantCulture), 900, 1200);
+        string Published(string group) => File.ReadAllText(Path.Combine(Output, host.Groups[group].Value[(BaseUrl.Length + 1)..]));
+        using var data = JsonDocument.Parse(Published("data"));
+        Assert.Equal("consolemonster-player", data.RootElement.GetProperty("format").GetString());
+        Assert.Contains("secondline", Regex.Replace(Published("still"), "<[^>]*>|\\s", string.Empty), StringComparison.Ordinal);
+        Assert.Matches("<a class=\"example-media-link\" href=\"[^\"]+\\.cast\"", page);
+        Assert.DoesNotContain("autoplay", Section(page, "examples"), StringComparison.Ordinal);
+
+        const string player = "<script src=\"" + BaseUrl + "/powerforge-recording-player.js\" defer></script>";
+        Assert.Contains(player, page, StringComparison.Ordinal);
+        Assert.DoesNotContain(player, ReadPage("set-demo"), StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(Output, "powerforge-recording-player.js")));
+    }
+
+    [Fact]
+    public void TerminalRecording_ThatCannotBeRead_IsReportedAndLinked()
+    {
+        WriteModuleFile("Examples/run.cast", """{"version":1}""");
+        WriteMedia("""{ "Media": [ { "Command": "Get-Demo", "Src": "run.cast" } ] }""");
+
+        var result = Generate();
+
+        Assert.Single(result.Warnings, static warning => warning.Contains("'run.cast' cannot be played", StringComparison.Ordinal));
+        var page = ReadPage("get-demo");
+        Assert.Contains("class=\"example-media-link\"", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-cm-recording", page, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(Output, "powerforge-recording-player.js")));
+    }
+
+    [Fact]
+    public void ParameterSets_MarkWhatBelongsToEachOfSeveral()
+    {
+        Generate();
+
+        var page = ReadPage("set-demo");
+        Assert.Equal(new[] { "0", "1" }, Regex.Matches(page, "data-parameter-set=\"([^\"]+)\"").Select(static match => match.Groups[1].Value));
+        Assert.Contains("<dt id=\"parameter-name\" data-parameter-sets=\"0\">", page, StringComparison.Ordinal);
+        Assert.Contains("<dt id=\"parameter-path\" data-parameter-sets=\"1\">", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-parameter-sets=", Section(ReadPage("get-demo"), "parameters"), StringComparison.Ordinal);
     }
 
     [Fact]

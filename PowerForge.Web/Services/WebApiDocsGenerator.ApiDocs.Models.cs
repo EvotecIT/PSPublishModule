@@ -77,6 +77,8 @@ public static partial class WebApiDocsGenerator
         public string? ParameterSetName { get; set; }
         public string? SourceParameterSetName { get; set; }
         public bool HasExplicitParameterSetName { get; set; }
+        /// <summary>Set on the syntaxes of a command that has several.</summary>
+        internal int? ParameterSetIndex { get; set; }
         public bool IncludesCommonParameters { get; set; }
         public string? Signature { get; set; }
         public string? ReturnType { get; set; }
@@ -138,6 +140,17 @@ public static partial class WebApiDocsGenerator
         public string? Alt { get; set; }
         public string? Caption { get; set; }
         public string? PosterUrl { get; set; }
+        /// <summary>The same picture for a dark page.</summary>
+        public string? DarkUrl { get; set; }
+        public int? DarkWidth { get; set; }
+        public int? DarkHeight { get; set; }
+        /// <summary>What an example prints.</summary>
+        public string? Text { get; set; }
+        /// <summary>Player data converted from a terminal recording.</summary>
+        internal string? RecordingUrl { get; set; }
+        internal string? FinalScreenUrl { get; set; }
+        /// <summary>Milliseconds to the first screen with something on it.</summary>
+        internal double RecordingStart { get; set; }
         public string? MimeType { get; set; }
         public int? Width { get; set; }
         public int? Height { get; set; }

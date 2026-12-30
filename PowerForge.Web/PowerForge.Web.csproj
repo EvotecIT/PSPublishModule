@@ -31,6 +31,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="ConsoleMonster" Version="3.3.0" />
     <PackageReference Include="Google.Apis.Auth" Version="1.78.0" />
     <PackageReference Include="HtmlTinkerX" Version="4.0.1" />
     <PackageReference Include="Magick.NET-Q8-AnyCPU" Version="15.1.0" />
@@ -50,6 +51,7 @@
     <EmbeddedResource Include="Assets\ApiDocs\docs-type.html" />
     <EmbeddedResource Include="Assets\ApiDocs\suite-portal.html" />
     <EmbeddedResource Include="Assets\ApiDocs\docs.js" />
+    <EmbeddedResource Include="Assets\ApiDocs\docs-content.js" />
     <EmbeddedResource Include="Assets\ApiDocs\api-header.html" />
     <EmbeddedResource Include="Assets\ApiDocs\api-footer.html" />
     <EmbeddedResource Include="Assets\WebMcp\site-search.v1.js" />

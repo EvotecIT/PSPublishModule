@@ -216,7 +216,7 @@
 /* Examples work without consumer script decoration. */
 :where(body.pf-api-docs) .example-title { margin-block:var(--pf-space-5) var(--pf-space-2); font-size:var(--pf-text-h3); }
 :where(body.pf-api-docs) .example-origin { margin-block:var(--pf-space-2); }
-:where(body.pf-api-docs) .example-media { margin-block:var(--pf-space-4); display:grid; gap:var(--pf-space-2); }
+:where(body.pf-api-docs) .example-media { margin:var(--pf-space-4) 0; display:grid; gap:var(--pf-space-2); }
 :where(body.pf-api-docs) .example-media-frame { overflow:hidden; border:var(--pf-line) solid var(--pf-border); border-radius:var(--pf-radius); background:var(--pf-code-bg); }
 :where(body.pf-api-docs) :is(.example-media-frame img,.example-media-frame video) { display:block; width:100%; }
 :where(body.pf-api-docs) .example-media-frame img[width] { width:auto; max-width:100%; height:auto; margin-inline:auto; }

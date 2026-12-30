@@ -753,7 +753,10 @@ public static partial class WebApiDocsGenerator
             ? $"Inherited from {member.DeclaringType}"
             : string.Empty;
 
-        html.Line($"<div class=\"member-card\" id=\"{memberId}\" data-kind=\"{memberKind}\" data-inherited=\"{inherited}\" data-search=\"{searchAttr}\">");
+        var parameterSet = member.ParameterSetIndex is { } setIndex
+            ? $" data-parameter-set=\"{setIndex}\" data-parameter-set-name=\"{System.Web.HttpUtility.HtmlAttributeEncode(GetPowerShellParameterSetName(member, setIndex))}\""
+            : string.Empty;
+        html.Line($"<div class=\"member-card\" id=\"{memberId}\" data-kind=\"{memberKind}\" data-inherited=\"{inherited}\" data-search=\"{searchAttr}\"{parameterSet}>");
         using (html.Indent())
         {
             var searchAnchor = GetMemberSearchAnchor(memberId);
@@ -1103,6 +1106,11 @@ public static partial class WebApiDocsGenerator
         string baseUrl,
         IReadOnlyDictionary<string, string> slugMap)
     {
+        if (html is not null && media?.Text is not null)
+        {
+            AppendExampleOutput(html, media, baseUrl, slugMap);
+            return;
+        }
         if (html is null || media is null || string.IsNullOrWhiteSpace(media.Url))
             return;
 
@@ -1133,7 +1141,17 @@ public static partial class WebApiDocsGenerator
                     html.Line("<div class=\"example-media-frame\">");
                     using (html.Indent())
                     {
-                        html.Line($"<img src=\"{safeUrl}\" alt=\"{safeAlt}\" loading=\"lazy\" decoding=\"async\"{widthAttr}{heightAttr} />");
+                        if (media.DarkUrl is null)
+                        {
+                            html.Line($"<img src=\"{safeUrl}\" alt=\"{safeAlt}\" loading=\"lazy\" decoding=\"async\"{widthAttr}{heightAttr} />");
+                        }
+                        else
+                        {
+                            // The page's theme switch decides, not the system, so both are present and CSS shows one.
+                            var darkSize = (media.DarkWidth is > 0 ? $" width=\"{media.DarkWidth}\"" : string.Empty) + (media.DarkHeight is > 0 ? $" height=\"{media.DarkHeight}\"" : string.Empty);
+                            html.Line($"<img class=\"example-media-light\" src=\"{safeUrl}\" alt=\"{safeAlt}\" loading=\"lazy\" decoding=\"async\"{widthAttr}{heightAttr} />");
+                            html.Line($"<img class=\"example-media-dark\" src=\"{System.Web.HttpUtility.HtmlEncode(media.DarkUrl)}\" alt=\"{safeAlt}\" loading=\"lazy\" decoding=\"async\"{darkSize} />");
+                        }
                     }
                     html.Line("</div>");
                     break;
@@ -1156,8 +1174,17 @@ public static partial class WebApiDocsGenerator
                     html.Line("<div class=\"example-media-frame example-media-frame-terminal\">");
                     using (html.Indent())
                     {
-                        if (!string.IsNullOrWhiteSpace(safePoster))
+                        if (media.RecordingUrl is not null)
+                        {
+                            // The player replaces the picture; without scripts the picture and the link stay.
+                            var still = string.IsNullOrWhiteSpace(safePoster) ? System.Web.HttpUtility.HtmlEncode(media.FinalScreenUrl) : safePoster;
+                            var start = media.RecordingStart > 0 ? $" data-cm-start=\"{media.RecordingStart.ToString(CultureInfo.InvariantCulture)}\"" : string.Empty;
+                            html.Line($"<div class=\"example-media-recording\" data-cm-recording=\"{System.Web.HttpUtility.HtmlEncode(media.RecordingUrl)}\"{start}><img src=\"{still}\" alt=\"{safeAlt}\" loading=\"lazy\" decoding=\"async\" class=\"example-media-poster\"{widthAttr}{heightAttr} /></div>");
+                        }
+                        else if (!string.IsNullOrWhiteSpace(safePoster))
+                        {
                             html.Line($"<img src=\"{safePoster}\" alt=\"{safeAlt}\" loading=\"lazy\" decoding=\"async\" class=\"example-media-poster\"{widthAttr}{heightAttr} />");
+                        }
                         html.Line($"<a class=\"example-media-link\" href=\"{safeUrl}\">{System.Web.HttpUtility.HtmlEncode(string.IsNullOrWhiteSpace(title) ? "Open terminal recording" : title)}</a>");
                     }
                     html.Line("</div>");

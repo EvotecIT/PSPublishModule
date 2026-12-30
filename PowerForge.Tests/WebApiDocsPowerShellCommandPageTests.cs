@@ -228,8 +228,8 @@ public class WebApiDocsPowerShellCommandPageTests
             Assert.Contains("<p>First description paragraph.</p>", typeHtml, StringComparison.Ordinal);
             Assert.Contains("<p>Second description paragraph.</p>", typeHtml, StringComparison.Ordinal);
 
-            Assert.Equal(1, CountOccurrences(typeHtml, "<dt id=\"parameter-path\">"));
-            Assert.Equal(1, CountOccurrences(typeHtml, "<dd>Output path.</dd>"));
+            Assert.Equal(1, CountOccurrences(typeHtml, "<dt id=\"parameter-path\""));
+            Assert.Equal(1, CountOccurrences(typeHtml, ">Output path.</dd>"));
             Assert.Contains("required in By Definition + Path", typeHtml, StringComparison.Ordinal);
             Assert.Contains("<span class=\"param-meta-chip param-meta-chip--position\">position: 0</span>", typeHtml, StringComparison.Ordinal);
             Assert.Contains("<span class=\"param-meta-chip pipeline param-meta-chip--pipeline\">pipeline: True (ByValue)</span>", typeHtml, StringComparison.Ordinal);
