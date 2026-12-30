@@ -8,6 +8,29 @@ public sealed partial class PowerForgeCliAppleReleaseTests
     private const string ApprovedSourceCommit = "0123456789abcdef0123456789abcdef01234567";
 
     [Fact]
+    public void AppleRelease_BriefShowsBothReviewedIdentities()
+    {
+        var receipt = new PowerForgeAppleReleaseReceipt
+        {
+            ShipRun = new AppleShipRun
+            {
+                Replacement = new AppleReviewReplacement
+                {
+                    Previous = new AppStoreConnectReviewWithdrawalPlan { ReviewSubmissionId = "submission-1" },
+                    BuildId = "build-29"
+                }
+            }
+        };
+        var assembly = System.Reflection.Assembly.LoadFrom(GetCliPath(FindRepositoryRoot()));
+        var type = assembly.GetType("PowerForge.Cli.AppleReleaseBrief", throwOnError: true)!;
+        var brief = type.GetMethod("From", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(null, [receipt]);
+        var replacement = Assert.IsType<AppleReviewReplacement>(type.GetProperty("Replacement")!.GetValue(brief));
+        Assert.Equal("submission-1", replacement.Previous.ReviewSubmissionId);
+        Assert.Equal("build-29", replacement.BuildId);
+    }
+
+    [Fact]
     public void AppleRelease_ContinueMapsApprovalWithoutRouteOverrides()
     {
         var request = BuildReleaseRequest(

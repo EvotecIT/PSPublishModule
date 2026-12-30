@@ -16,7 +16,8 @@ internal sealed record AppleReleaseBrief(
     string? BuildNumber,
     AppleTargetBrief[] Targets,
     AppleDiagnosticBrief[] Diagnostics,
-    string[] NextActions)
+    string[] NextActions,
+    AppleReviewReplacement? Replacement)
 {
     internal static AppleReleaseBrief From(PowerForgeAppleReleaseReceipt receipt)
         => new(receipt.Action, receipt.SourceCommit, receipt.OperationPhase, receipt.ShipPhase,
@@ -34,7 +35,7 @@ internal sealed record AppleReleaseBrief(
                 .ToArray(),
             receipt.Diagnostics.Select(d => new AppleDiagnosticBrief(d.Severity, d.Code, d.Summary,
                 d.Action, d.Retryable)).Distinct().ToArray(),
-            receipt.NextActions);
+            receipt.NextActions, receipt.ShipRun?.Replacement);
 }
 
 internal sealed record AppleTargetBrief(
