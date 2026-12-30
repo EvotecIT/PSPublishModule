@@ -609,6 +609,8 @@ public sealed class WebLlmsPublicationCatalogTests
     [Theory]
     [InlineData("Directory.Build.props", "Configuration", "")]
     [InlineData("Directory.Build.props", "Edition", "<Import Project=\"$(ToolsPath)/tools.props\" />")]
+    [InlineData("Directory.Build.props", "TargetFramework", "")]
+    [InlineData("Directory.Build.props", "UsingMicrosoftNETSdk", "")]
     [InlineData("Directory.Build.targets", "Edition", "")]
     public void PackageMetadata_RejectsVersionThatDependsOnADefaultAnotherSourceCanSet(
         string fileName,
@@ -628,6 +630,22 @@ public sealed class WebLlmsPublicationCatalogTests
         }));
 
         Assert.Contains("Cannot resolve MSBuild property", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<Configuration>Debug</Configuration>", "'$(Configuration)' == 'Debug' and true")]
+    [InlineData("<Flavor>Suite%2ECore</Flavor>", "$(Flavor.Contains('.'))")]
+    public void PackageMetadata_RejectsVersionWhoseConditionMsBuildReadsDifferently(string assignment, string condition)
+    {
+        using var fixture = new PublicationFixture();
+        var project = fixture.WriteFile(
+            "Selected.csproj",
+            $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup>{assignment}<Version>1.2.3</Version><Version Condition=\"{condition}\">9.9.9</Version></PropertyGroup></Project>");
+
+        var exception = Assert.Throws<InvalidDataException>(() => WebLlmsGenerator.Generate(
+            new WebLlmsOptions { SiteRoot = fixture.Root, ProjectFile = project }));
+
+        Assert.Contains("Cannot resolve MSBuild property 'Version'", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]

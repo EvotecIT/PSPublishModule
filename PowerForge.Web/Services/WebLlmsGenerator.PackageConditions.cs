@@ -4,10 +4,23 @@ namespace PowerForge.Web;
 
 public static partial class WebLlmsGenerator
 {
-    // Builds normally choose these on the command line, so a default in the project isn't proof of their value.
+    // Builds choose these on the command line, which overrides any value the project assigns.
     private static readonly HashSet<string> CallerSelectedPropertyNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Configuration", "Platform", "TargetFramework", "RuntimeIdentifier"
+        "Configuration", "Platform"
+    };
+
+    // Each target framework or runtime build passes these in, so they aren't empty just because no file sets them.
+    private static readonly HashSet<string> InnerBuildPropertyNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "TargetFramework", "RuntimeIdentifier"
+    };
+
+    // MSBuild and the SDK set properties with these prefixes before they import Directory.Build.props.
+    private static readonly string[] SdkPropertyPrefixes =
+    {
+        "MSBuild", "UsingMicrosoftNETSdk", "UsingNETSdk", "Import", "DirectoryBuildProps", "_DirectoryBuildProps",
+        "CustomAfterDirectoryBuildProps"
     };
 
     private static readonly Regex MsBuildConditionProperty = new(
@@ -41,6 +54,9 @@ public static partial class WebLlmsGenerator
                 return match.Value;
             if (!match.Groups["method"].Success)
                 return value;
+            // MSBuild decodes escapes such as %2E before it calls the method.
+            if (value.Contains('%'))
+                return match.Value;
 
             var argument = match.Groups["argument"].Value;
             var holds = match.Groups["method"].Value.ToUpperInvariant() switch
@@ -62,7 +78,7 @@ public static partial class WebLlmsGenerator
         out string value)
     {
         value = string.Empty;
-        if (properties.ConditionalNames.Contains(name))
+        if (properties.ConditionalNames.Contains(name) || CallerSelectedPropertyNames.Contains(name))
             return false;
         if (properties.Values.TryGetValue(name, out var assigned))
         {
@@ -74,6 +90,7 @@ public static partial class WebLlmsGenerator
         return properties.UnseenPropertiesAreEmpty &&
                (string.Equals(name, assignedProperty, StringComparison.OrdinalIgnoreCase) ||
                 properties.SkippedNames.Contains(name)) &&
-               !CallerSelectedPropertyNames.Contains(name);
+               !InnerBuildPropertyNames.Contains(name) &&
+               !SdkPropertyPrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 }
